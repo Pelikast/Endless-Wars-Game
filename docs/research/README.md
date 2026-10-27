@@ -28,18 +28,23 @@ PV internes 0–100, PV affichés = arrondi supérieur (1–10). Toutes les divi
 
 **AW2** (`sub_08024C58`, `sub_08024DDC`) : même structure, mais le bonus feu et le bonus contre sont additionnés puis appliqués une seule fois au tableau, **sans minimum de 1**, et la défense **n'est pas plafonnée**.
 
-**AW1** : formule d'AW2 en attendant la vérification dans le désassemblage.
+**AW1** (désassemblage, session 8 : base `0x08022BD0`, coup `0x0802329C`, riposte `0x080234A0`, prévision `0x08023524`) — différente d'AW2 :
+1. base = ⌊⌊⌊tableau × feu de la ligne d'unité du CO / 100⌋ × feu de l'armée (bloc +0x0B) / 100⌋ × ⌊subis de l'armée cible (bloc +0x0C) × subis de la ligne de la cible / 100⌋ / 100⌋ (« subis » : 100 = normal, 80 = −20 % de dégâts reçus) ; arme principale si elle fait plus que la secondaire ;
+2. coup : ⌊PV affichés × base / 10⌋ puis **chance après l'échelle des PV** : + aléa mod (10 + bonne chance du bloc +0x06) − malchance **fixe** (bloc +0x07 ; Sonja : −15..+9), minimum 0 (pas de chance si la base est nulle) ;
+3. terrain : ⌊PV affichés du défenseur × étoiles×10 / 10⌋ en %, étoiles×10 = table des terrains + ligne +0x0B du CO (Drake : +20 pour le naval), plafonné à 50, 0 pour les avions ; PV perdus = ⌊(100 − terrain) × coup / 100⌋ ;
+4. **riposte sans chance** : ⌊PV internes restants × base / 100⌋, puis le même terrain.
 
 ## Tables trouvées
 
 - **DS** : `Ov000_gUnitStats` (0x022f4fb8, 0x6c/unité), `Ov000_gTerrainStats`, 5 tableaux de déplacement (défaut, Prairie Dog, Pathfinder, les deux, « libre »), `gCoTable` (main 0x0215360c, 0x220/CO, un bloc par état de pouvoir). La neige double la consommation de carburant (sauf Olaf) au lieu de changer les coûts.
 - **AW2** : unités à 0x085D5ABC (0x5c/unité, mêmes numéros que DS, tableau de dégâts 2×26 colonnes dont « Sub plongé »), terrains à 0x085D5848 (20 o/terrain), COs à 0x085D3DD0 (0x104/CO : en-tête + 3 blocs de 0x44 avec 3 tableaux de déplacement clair/neige/pluie et 8 lignes de stats). 7 tableaux de déplacement distincts (normal, neige, pluie, « tout à 1 » de Sturm/Lash).
-- **AW1** : unités à 0x08283044 (0x70/unité, numéro DS − 1, ligne de coûts de déplacement intégrée à +0x44, terrains de réparation à +0x1C), tableaux de dégâts 24×24 à 0x08283ABC (arme principale) et 0x08283CFC (secondaire).
+- **AW1** : unités à 0x08283044 (0x70/unité, entrée i = unité DS i+1 ; le jeu numérote comme DS ; ligne de coûts de déplacement à +0x44 **inutilisée**, terrains de réparation à +0x1C), tableaux de dégâts 24×24 à 0x08283ABC (arme principale) et 0x08283CFC (secondaire), terrains à 0x082840E4 (20 o/terrain, +8 = étoiles×10, mêmes étoiles qu'AW2).
+- **COs d'AW1** (session 8) : contrairement à ce qu'on croyait, **une table** à 0x08284980, 0x124 o/CO, 12 COs dans l'ordre d'AW2 (0 Nell … 10 Sturm des missions, 11 un second Sturm de même nom, plus faible, frappe de 4 PV, non utilisé par les missions : `aw1:sturm2`). En-tête : `+08 u32` coût du pouvoir **en fonds** (Andy 30000, Sami 25000, Drake 40000, Kanbei/Eagle/Sturm 50000 ; × (100 + 20 × utilisations, 200 au-delà de 9) / 100, `0x0801BFEC`), `+0C` id du nom, `+10` fonction de lancement du pouvoir (`0x0801BA74` l'appelle après avoir vidé la jauge `joueur+0x20`). Puis 2 blocs de 0x80 (jour normal, pouvoir ; `joueur+0x1E` = pouvoir actif, `joueur+0x1D` = CO ; si les COs sont désactivés, `réglages+8 = 0`, le jeu prend le CO 1 neutre) : `+00` PV visibles (Sonja 0), `+01` vision perçante, `+06` bonne chance en plus de 10, `+07` malchance fixe, `+08` taux de charge de la jauge, `+09` coût des unités et des réparations (Kanbei 120 les deux), `+0A` réparation en plus pour Andy, `+0B` feu de l'armée %, `+0C` dégâts subis de l'armée % (pouvoir standard : 110 / 90), `+0D` capture (PV + PV >> (8 − n) ; Sami 7 = +50 %), `+10` 3 tableaux de déplacement (clair, neige, pluie : vrai tableau de neige d'AW1, pluie, « libre » de Sturm, ceux du pouvoir de Sami où l'infanterie paie 1 en rivière et montagne), `+1C` 25 pointeurs de **lignes par type d'unité** (12 o : `+00 s16` charge par PV en plus, `+04` réparation, `+05` feu %, `+06` subis %, `+07` déplacement, `+08` vision, `+09` portée, `+0A` carburant par jour (Eagle −2 aérien), `+0B` défense de terrain ×10). Effets propres (table 0x08285838 : filtre + effet par unité) : Andy +2 PV (`0x0801C238`), Eagle : les unités non fantassins déjà jouées rejouent (`0x0801C320`), Olaf : neige (`0x0801C170`), Drake : −1 PV à tous les ennemis, jamais sous 1, carburant intact (`0x0801C614`), Sturm : météore de 8 PV (`0x0801CC5C`, 4 PV pour le second). **Jauge** (`0x0802CED8` → `0x0801BF3C`) : chaque camp gagne ses PV affichés perdus × (coût/10 + ligne+0) × taux de charge de son CO / 100, plus **un quart** de ceux de l'adversaire (AW2/DS : la moitié), plafonnée au coût. Le déplacement lit le tableau du bloc (`0x0803A7FC`, type × 20 + terrain), d'où les roues à 3 en forêt.
 
 ## Différences notables entre les jeux (extraites)
 
 - DS a rééquilibré le naval et l'anti-aérien : Anti-Air vs hélicos 120 → 105, Croiseur vs avions/hélicos, Artillerie/Roquettes/Bombardier vs Croiseur, Croiseur peut toucher Cuirassé/Croiseur/Barge.
-- AW1 : les roues coûtent 4 en forêt (3 ensuite) ; Md Tank vs Croiseur 55 (45 en AW2, 30 en DS).
+- AW1 : Md Tank vs Croiseur 55 (45 en AW2, 30 en DS). (Les roues à 4 en forêt de la ligne d'unité ne servent pas : le déplacement prend 3, comme ensuite.)
 
 ## Cartes et missions (AW1, AW2, DS)
 
@@ -124,8 +129,7 @@ Lues par `packages/rom/src/save.ts` ; rien n'est commité (pas de `.sav` dans le
 
 ## Reste à vérifier
 
-- **COs d'AW1** : codés en dur dans le code machine, pas en table ; non extraits pour l'instant. Les cartes basées sur AW1 utilisent les COs d'AW2/DS en attendant.
-- AW1 : étoiles de terrain et coûts en neige repris d'AW2 ; formule de combat et jauge de pouvoir d'AW1 supposées identiques à AW2.
+- AW1 : durée de la neige de Blizzard et cible exacte du météore de Sturm (ceux d'AW2/DS utilisés) ; lequel des deux Sturm est celui du versus ; nombre d'étoiles affiché par la jauge (le moteur affiche coût / 10000 arrondi) ; effet de la vision +3 du pouvoir de Sonja (valeur lue, non essayée en jeu).
 - AW2 : jauge de pouvoir (9000 fonds/étoile, +20 %/utilisation) et bonus +10 % des pouvoirs supposés comme DS ; effets lancés par l'identité du CO (soins d'Andy, Eagle, Jess, Colin) ajoutés à la main.
 - Structures : épave des grandes structures détruites dans AW2 ; Deathray de DS (jamais placée ni tirée) laissée de côté.
 - Missions : scripts de DS : chronos de temps réel, apparitions d'Oozium, arrêt du volcan ; fonds de départ (AW2 : non trouvés, 0) ; modes Survie et Combat de DS ; codes de structure 30/31 d'AW2.

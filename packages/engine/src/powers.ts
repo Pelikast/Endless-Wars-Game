@@ -1,7 +1,7 @@
 import type { CoBlock, CoDef, PowerState } from './co.js';
 import { shownHp } from './combat.js';
 import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
-import { sameTeam, unitStats } from './query.js';
+import { activeBlock, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { tileIndex, type GameState, type Unit } from './state.js';
 
@@ -13,8 +13,12 @@ import { tileIndex, type GameState, type Unit } from './state.js';
  * the shown HP its units lost times UnitStats.chargePerHp, plus half of what
  * it made the other side lose. The meter stops at the Super CO Power cost and
  * does not fill while a power is on.
- * AW2 and AW1 count funds instead (cost / 10 per shown HP, 9000 per star,
- * same growth): to verify against their code.
+ * AW2 counts funds instead (cost / 10 per shown HP, 9000 per star, same
+ * growth): to verify against its code.
+ * AW1 (0x0802CED8, 0x0801BF3C, 0x0801BFEC): the CO's cost in funds
+ * (CoDef.powerCharge) with the same growth; a battle gives each side its own
+ * loss plus a quarter of the other side's, each unit worth (cost / 10) x the
+ * owner's chargePercent per shown HP; the meter stops at the cost.
  */
 
 /** PowerStarCharge: one star costs more with each power the CO used. */
@@ -25,6 +29,12 @@ function starCharge(rules: Ruleset, uses: number): number {
 
 function slotCost(rules: Ruleset, co: CoDef | null, uses: number, which: Exclude<PowerState, 'none'>): number {
   if (!co) return 0;
+  if (co.powerCharge && which === 'power') {
+    const percent = uses >= 10 ? 200 : 100 + uses * 20;
+    // Dual Strike counts 50 per star where the GBA games count 9000 funds.
+    const charge = rules.base === 'awds' ? Math.floor((co.powerCharge * 50) / 9000) : co.powerCharge;
+    return Math.floor((charge * percent) / 100);
+  }
   return starCharge(rules, uses) * (which === 'power' ? co.powerStars : co.superStars);
 }
 
@@ -55,9 +65,11 @@ export function canUseTagPower(s: GameState, rules: Ruleset, owner: PlayerIndex)
   return cost > 0 && t.charge >= cost;
 }
 
-function chargePerHp(rules: Ruleset, type: UnitTypeId): number {
-  const st = unitStats(rules, type);
-  return rules.base === 'awds' && st.chargePerHp ? st.chargePerHp : Math.floor(st.cost / 10);
+function chargePerHp(s: GameState, rules: Ruleset, unit: Unit): number {
+  const st = unitStats(rules, unit.type);
+  const base = rules.base === 'awds' && st.chargePerHp ? st.chargePerHp : Math.floor(st.cost / 10);
+  const percent = 100 + (activeBlock(s, unit.owner).chargePercent ?? 0);
+  return Math.floor((base * percent) / 100);
 }
 
 /** Player_AddPowerCharge: the front CO gets `amount`, a tag partner half of it, each capped at its Super cost. */
@@ -76,10 +88,11 @@ function addCharge(s: GameState, rules: Ruleset, owner: PlayerIndex, amount: num
 
 /** ActingUnit_StartAttack: charge for both sides after a battle. */
 export function addBattleCharge(s: GameState, rules: Ruleset, attacker: Unit, attackerLost: number, defender: Unit, defenderLost: number): void {
-  const aLoss = attackerLost * chargePerHp(rules, attacker.type);
-  const dLoss = defenderLost * chargePerHp(rules, defender.type);
-  addCharge(s, rules, attacker.owner, aLoss + (dLoss >> 1));
-  addCharge(s, rules, defender.owner, dLoss + (aLoss >> 1));
+  const aLoss = attackerLost * chargePerHp(s, rules, attacker);
+  const dLoss = defenderLost * chargePerHp(s, rules, defender);
+  const share = rules.base === 'aw1' ? 2 : 1;
+  addCharge(s, rules, attacker.owner, aLoss + (dLoss >> share));
+  addCharge(s, rules, defender.owner, dLoss + (aLoss >> share));
 }
 
 /** Power waves, strikes and heals skip carried units and Oozium (PowerDamage_HitNextEnemy, PowerDamage_HealNextUnit). */
@@ -212,6 +225,9 @@ export function activateEffects(
     case 'Tsunami':
       wave(s, owner, 10, 0, true);
       break;
+    case 'TsunamiNoFuel':
+      wave(s, owner, 10, 0, false);
+      break;
     case 'Typhoon':
       wave(s, owner, 20, 0, true);
       setWeather(s, 'rain');
@@ -252,9 +268,11 @@ export function activateEffects(
         if (site) strike(s, site[0], site[1], 30, false, owner);
       }
       break;
-    case 'MeteorStrike': {
-      const site = bestStrikeSite(s, rules, owner, 80, 'funds');
-      if (site) strike(s, site[0], site[1], 80, false, owner);
+    case 'MeteorStrike':
+    case 'MeteorStrike4': {
+      const damage = block.activate === 'MeteorStrike' ? 80 : 40;
+      const site = bestStrikeSite(s, rules, owner, damage, 'funds');
+      if (site) strike(s, site[0], site[1], damage, false, owner);
       break;
     }
   }

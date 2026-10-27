@@ -167,12 +167,12 @@ export function readAw1(rom: GbaRom): RomMission[] {
     const coIds: number[] = [];
     for (let s = 0; s < playerCount; s++) {
       const army = ARMIES[rom.u8(e + F.armies + s)] ?? 'orangeStar';
-      // 0 is "picked by the player" (AW1 has no Nell). AW1 COs are not extracted: AW2's stand in.
+      // 0 is "picked by the player" (AW1 has no Nell in its missions).
       const coId = rom.u8(e + F.cos + s);
       coIds.push(coId);
       const co = coId > 0 ? COS[coId] : undefined;
       if (!co) coChoice.push(s);
-      players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw2:${co ?? DEFAULT_CO[army]}` });
+      players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}` });
     }
     // Lists deployed by CO: the player's CO picks the entry, whose `FE slot` header names that player
     // (the other entries fall back on the main list).

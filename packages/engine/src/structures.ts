@@ -341,5 +341,5 @@ export function forecastStructureDamage(s: GameState, rules: Ruleset, u: Unit, s
   const w = structureWeapon(rules, u, st);
   if (!w) return 0;
   const atk = combatantFor(s, rules, u, w.chart, u.type);
-  return Math.min(st.hp, forecastDamage(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, terrainDefense10: 0 }));
+  return Math.min(st.hp, forecastDamage(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 }));
 }

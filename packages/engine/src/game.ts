@@ -619,7 +619,7 @@ function attackSeam(s: GameState, rules: Ruleset, u: Unit, x: number, y: number)
   const chart = weapon.chart;
   const atk = combatantFor(s, rules, u, chart, u.type);
   // A seam has no terrain stars or CO: plain defense 100.
-  const r = resolveBattle(rules.base, atk, { ...atk, hp: t.hp, chart: 0, defenseBonus: 0, terrainDefense10: 0 }, false, s.rng);
+  const r = resolveBattle(rules.base, atk, { ...atk, hp: t.hp, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 }, false, s.rng);
   if (weapon.weapon === 'primary') u.ammo--;
   t.hp = r.defenderHp;
   if (t.hp <= 0) {
@@ -633,7 +633,7 @@ function attackStructure(s: GameState, rules: Ruleset, u: Unit, st: StructureSta
   const w = structureWeapon(rules, u, st) ?? fail('cannot attack that structure');
   const atk = combatantFor(s, rules, u, w.chart, u.type);
   // Like a pipe seam: no terrain stars, no CO, no counterattack.
-  const r = resolveBattle(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, terrainDefense10: 0 }, false, s.rng);
+  const r = resolveBattle(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 }, false, s.rng);
   if (w.weapon === 'primary') u.ammo--;
   st.hp = Math.max(0, r.defenderHp);
   events.push({ type: 'structureHit', structure: st.id, attacker: u.id, hp: st.hp });

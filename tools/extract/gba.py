@@ -305,25 +305,133 @@ def aw1(rom, aw2_rules):
     return {"game": "aw1", "units": units, "moveCharts": {"default": rows_by_type}}
 
 
-def aw1_complete(aw1_rules, aw2_rules):
-    """Fills what AW1 keeps in code rather than tables, from AW2 (to verify).
+# AW1 CO table (0x124 bytes per CO, same order as AW2's): header, then one
+# block of 0x80 bytes per power state (day-to-day, CO Power).
+AW1_CO_TABLE = 0x08284980
+AW1_COS = ["nell", "andy", "max", "olaf", "sami", "grit", "kanbei", "sonja", "eagle", "drake", "sturm", "sturm2"]
+# Movement charts of the CO blocks, by address (clear, snow, rain).
+AW1_CHARTS = {0x082844BC: "default", 0x08284548: "snow", 0x082845D4: "rain", 0x08284804: "free",
+              0x08284660: "samiClear", 0x082846EC: "samiSnow", 0x08284778: "samiRain"}
+# What a CO Power does besides the block (header +0x10 starts it; the per-unit
+# effects are the CO's filter/apply pair at 0x08285838).
+AW1_POWER = {
+    "andy": {"unitBonus": "UnitRepair2HP"},  # 0x0801C238: block +0x0A + row +0x04 + 2 shown HP
+    "olaf": {"activate": "Blizzard"},  # 0x0801C170: weather 1 (snow)
+    "eagle": {"unitBonus": "UnitNonInfantryMove"},  # 0x0801C214 / 0x0801C320: clears "done" on non-foot units
+    "drake": {"activate": "TsunamiNoFuel"},  # 0x0801C614: every enemy -10 HP, never below 1, fuel untouched
+    "sturm": {"activate": "MeteorStrike"},  # 0x0801CC5C: strike of 0x50 (8 HP)
+    "sturm2": {"activate": "MeteorStrike4"},  # 0x0801CC74: strike of 0x28 (4 HP)
+}
+AW1_ROLES = {"directCombat", "indirectCombat", "transport"}
 
-    - Terrain stars: the AW1 terrain screen shows the same stars as AW2.
-    - Snow: AW1's snow costs are computed in code; AW2's snow chart is used.
-    - COs: AW1's CO effects are code, not data; not extracted yet.
-    """
+
+def aw1_role(u):
+    if u["minRange"] >= 2:
+        return "indirectCombat"
+    return "directCombat" if u.get("primary") or u.get("secondary") else "transport"
+
+
+def aw1_rows(rom, block, units):
+    """Per-unit-type rows (12 bytes: +5 firepower %, +6 damage taken %, +7 move,
+    +8 vision, +9 range, +0A fuel per day, +0B terrain defense x10), written as
+    the engine's rows: one per combat role (foot units: their class row), else
+    one per unit class."""
+    sb = lambda b: b - 256 if b > 127 else b
+    rows, vision, fuel = {}, set(), set()
+    for name, u in units.items():
+        r = rom.at(rom.u32(block + 0x1C + UNITS.index(name) * 4), 12)
+        if r[0] or r[1] or r[4]:
+            raise SystemExit(f"aw1 CO row {r.hex()}: unknown charge or repair offset")
+        rows[name] = {k: v for k, v in (("firepower", r[5] - 100), ("defense", 100 - r[6]), ("move", sb(r[7])),
+                                        ("range", sb(r[9])), ("terrain", r[11])) if v}
+        vision.add(r[8])
+        if sb(r[10]):
+            fuel.add((u["unitClass"] in ("plane", "copter"), sb(r[10])))
+    for key_of in (lambda u: "foot" if u["unitClass"] == "foot" else aw1_role(u), lambda u: u["unitClass"]):
+        out = {}
+        if all(out.setdefault(key_of(u), rows[n]) == rows[n] for n, u in units.items()):
+            return {k: v for k, v in out.items() if v}, vision, fuel
+    raise SystemExit(f"aw1 CO block {block:#x}: rows fit neither roles nor classes")
+
+
+def aw1_cos(rom, units):
+    cos = {}
+    for c, co_id in enumerate(AW1_COS):
+        rec = AW1_CO_TABLE + c * 0x124
+        blocks = []
+        for s in range(2):
+            b = rec + 0x24 + s * 0x80
+            raw = rom.at(b, 0x10)
+            if raw[2:6] != bytes(4) or raw[0x0A] or raw[0x0E:] != bytes(2):
+                raise SystemExit(f"aw1 {co_id}: unknown block bytes {raw.hex()}")
+            if raw[8] != raw[9]:
+                raise SystemExit(f"aw1 {co_id}: charge and cost rates differ")
+            if raw[0x0D] not in (0, 7):
+                raise SystemExit(f"aw1 {co_id}: capture shift {raw[0x0D]}")
+            block = {"goodLuck": 10 + raw[6], "towerFirepower": 10}
+            # Luck: random % (10 + good) - bad (0x0802329C), a fixed penalty.
+            for k, v in (("luckPenalty", raw[7]), ("costPercent", raw[9] - 100), ("chargePercent", raw[8] - 100),
+                         ("firepower", raw[0x0B] - 100), ("defense", 100 - raw[0x0C]),
+                         # Capture: shown HP + (shown HP >> (8 - n)) (0x0802614C); Sami 7 = +50 %.
+                         ("captureRate", 50 if raw[0x0D] == 7 else 0)):
+                if v:
+                    block[k] = v
+            skills = []
+            if raw[0] == 0:
+                skills.append("hiddenHp")
+            if raw[1]:
+                skills.append("piercingVision")
+            stats, vision, fuel = aw1_rows(rom, b, units)
+            if len(vision) != 1:
+                raise SystemExit(f"aw1 {co_id}: vision differs by unit")
+            if vision != {0}:
+                block["vision"] = vision.pop()
+            if fuel:
+                if fuel != {(True, -2)}:
+                    raise SystemExit(f"aw1 {co_id}: fuel offsets {fuel}")
+                skills.append("airFuelSaving")
+            if skills:
+                block["skills"] = skills
+            if stats:
+                block["stats"] = stats
+            charts = [AW1_CHARTS[rom.u32(b + 0x10 + w * 4)] for w in range(3)]
+            if charts != ["default", "snow", "rain"]:
+                block["weatherCharts"] = {w: charts[i] for i, w in enumerate(["clear", "snow", "rain"])}
+            if s == 1:
+                block.update(AW1_POWER.get(co_id, {}))
+            blocks.append(block)
+        cost = rom.u32(rec + 8)
+        # AW1 has one power: its cost is in funds of damage (0x0801BFEC), not stars.
+        cos[co_id] = {"id": co_id, "game": "aw1", "powerStars": round(cost / 10000), "superStars": 0,
+                      "powerCharge": cost, "blocks": [blocks[0], blocks[1], blocks[1]]}
+    return cos
+
+
+def aw1_chart(rom, addr):
+    return {MOVE_TYPES[m]: {t: v for t, v in costs_only(terrain_row(rom, addr + m * 20, 20)).items() if t in AW1_TERRAINS}
+            for m in range(7)}
+
+
+def aw1_complete(aw1_rules, aw2_rules, rom):
+    """Adds what AW1 keeps outside the unit table: terrain stars (0x082840E4,
+    20 bytes per terrain, +8 = stars x10), the movement charts the CO blocks
+    point to, and the COs."""
     out = dict(aw1_rules)
-    out["terrains"] = {t: v for t, v in aw2_rules["terrains"].items() if t in AW1_TERRAINS}
-    out["moveCharts"] = {"default": aw1_rules["moveCharts"]["default"], "snow": aw2_rules["moveCharts"]["snow"]}
-    out["weatherChart"] = {"snow": "snow"}
-    out["cos"] = {}
+    out["terrains"] = {TERRAINS[t]: {"defenseStars": rom.u8(0x082840E4 + t * 20 + 8) // 10}
+                       for t in range(1, 21) if TERRAINS[t] in AW1_TERRAINS}
+    # Movement reads these charts (0x0803A7FC: block chart for the weather,
+    # moveType * 20 + terrain), not the unit rows: tires cost 3 in woods, not 4.
+    out["moveCharts"] = {name: aw1_chart(rom, addr) for addr, name in AW1_CHARTS.items()}
+    out["weatherChart"] = {"snow": "snow", "rain": "rain"}
+    out["cos"] = aw1_cos(rom, aw1_rules["units"])
     return out
 
 
 if __name__ == "__main__":
     # gba.py AW1_ROM AW2_ROM OUT_DIR
     aw2_rules = aw2(Rom(sys.argv[2]))
-    aw1_rules = aw1_complete(aw1(Rom(sys.argv[1]), aw2_rules), aw2_rules)
+    aw1_rom = Rom(sys.argv[1])
+    aw1_rules = aw1_complete(aw1(aw1_rom, aw2_rules), aw2_rules, aw1_rom)
     for name, data in (("aw2", aw2_rules), ("aw1", aw1_rules)):
         with open(f"{sys.argv[3]}/{name}.json", "w") as f:
             json.dump(data, f, indent=1, sort_keys=True)

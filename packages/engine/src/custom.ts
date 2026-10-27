@@ -223,7 +223,11 @@ export function applyCustomRules(base: Ruleset, c: CustomRules): Ruleset {
   for (const [id, o] of Object.entries(c.cos ?? {})) {
     const co = r.cos[id];
     if (!co) continue;
-    if (o.powerStars !== undefined) co.powerStars = o.powerStars;
+    if (o.powerStars !== undefined) {
+      co.powerStars = o.powerStars;
+      // An AW1 CO's cost in funds gives way to the stars the creator chose.
+      delete co.powerCharge;
+    }
     if (o.superStars !== undefined) co.superStars = o.superStars;
     (o.blocks ?? []).forEach((b, i) => {
       if (!b) return;

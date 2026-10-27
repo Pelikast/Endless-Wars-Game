@@ -13,8 +13,12 @@ import { rollMod, type RngState } from './rng.js';
  *   Combat_StrikeAndCounter in the Dual Strike decompilation (copied in
  *   docs/research/awds/).
  * - aw2: sub_08024C58 / sub_08024DDC / sub_08024E60 in the AW2 decompilation.
- * - aw1: not decompiled to C yet; uses the AW2 formula until checked against
- *   the AW1 disassembly.
+ * - aw1: from the AW1 disassembly (no symbols): base 0x08022BD0, hit
+ *   0x0802329C, counter 0x080234A0, forecast 0x08023524. Unlike AW2, the CO's
+ *   unit row and army-wide values are two multipliers, the target's
+ *   "damage taken" is part of the base, luck is added after the HP scaling,
+ *   terrain is a plain percentage, and the counterattack has no luck and
+ *   scales with the defender's exact HP.
  */
 
 export function shownHp(hp: number): number {
@@ -39,6 +43,14 @@ export interface Combatant {
   goodLuck: number;
   /** Bad luck range: subtracts random % badLuck. 0 disables it. */
   badLuck: number;
+  /** Fixed luck penalty (AW1 Sonja: random % 25 - 15). */
+  luckPenalty?: number;
+  /**
+   * The army-wide part of firepowerBonus / defenseBonus (CO block, power,
+   * towers). AW1 applies it as a second multiplier after the unit row.
+   */
+  globalFirepower?: number;
+  globalDefense?: number;
 }
 
 interface Prepared {
@@ -71,12 +83,53 @@ function prepare(game: GameId, c: Combatant, isCounter: boolean, rng: RngState |
   if (damage < 0) damage = 0;
   const damageNoLuck = damage;
   if (damage !== 0 && rng) {
-    const good = rollMod(rng, Math.max(1, c.goodLuck));
-    const bad = c.badLuck > 0 ? rollMod(rng, c.badLuck) : 0;
-    damage = damage + good - bad;
+    damage += luckRoll(c, rng);
     if (damage < 0) damage = 0;
   }
   return { defense, damage, damageNoLuck };
+}
+
+function luckRoll(c: Combatant, rng: RngState): number {
+  const good = rollMod(rng, Math.max(1, c.goodLuck));
+  const bad = c.badLuck > 0 ? rollMod(rng, c.badLuck) : 0;
+  return good - bad - (c.luckPenalty ?? 0);
+}
+
+const pct = (a: number, b: number) => Math.max(0, Math.trunc((a * b) / 100));
+
+/** AW1 0x08022BD0: chart x unit-row firepower x army firepower x the target's damage taken (row x army). */
+function aw1Base(a: Combatant, d: Combatant, isCounter: boolean): number {
+  if (a.chart <= 0) return 0;
+  const globalFp = a.globalFirepower ?? 0;
+  const rowFp = 100 + a.firepowerBonus - globalFp + (isCounter ? a.counterBonus : 0);
+  const globalDef = d.globalDefense ?? 0;
+  const taken = pct(100 - globalDef, 100 - (d.defenseBonus - globalDef));
+  return pct(pct(pct(a.chart, rowFp), 100 + globalFp), taken);
+}
+
+/** AW1 terrain: shown HP x stars x10 / 10, in percent of the damage stopped. */
+const aw1Terrain = (c: Combatant) => Math.trunc((shownHp(c.hp) * c.terrainDefense10) / 10);
+
+function aw1Battle(attacker: Combatant, defender: Combatant, canCounter: boolean, rng: RngState): BattleResult {
+  let damage = Math.trunc((shownHp(attacker.hp) * aw1Base(attacker, defender, false)) / 10);
+  if (damage !== 0) damage = Math.max(0, damage + luckRoll(attacker, rng));
+  const defenderHpLost = pct(100 - aw1Terrain(defender), damage);
+  const defenderHp = Math.max(0, defender.hp - defenderHpLost);
+  let attackerHpLost = 0;
+  let countered = false;
+  if (canCounter && defenderHp > 0 && defender.chart > 0) {
+    countered = true;
+    // 0x080234A0: no luck, the defender's exact HP left.
+    const counter = pct(defenderHp, aw1Base(defender, attacker, true));
+    attackerHpLost = pct(100 - aw1Terrain(attacker), counter);
+  }
+  return {
+    defenderHp,
+    attackerHp: Math.max(0, attacker.hp - attackerHpLost),
+    defenderHpLost,
+    attackerHpLost,
+    countered,
+  };
 }
 
 function hpLost(damage: number, strikerHp: number, targetDefense: number): number {
@@ -110,6 +163,7 @@ export function resolveBattle(
   canCounter: boolean,
   rng: RngState,
 ): BattleResult {
+  if (game === 'aw1') return aw1Battle(attacker, defender, canCounter, rng);
   const a = prepare(game, attacker, false, rng);
   const d = canCounter ? prepare(game, defender, true, rng) : null;
   // The side not dealing damage still gets its defense computed.
@@ -137,6 +191,10 @@ export function resolveBattle(
  * its current HP. Returned in percent of a full unit (can exceed 100).
  */
 export function forecastDamage(game: GameId, attacker: Combatant, defender: Combatant): number {
+  if (game === 'aw1') {
+    const damage = Math.trunc((shownHp(attacker.hp) * aw1Base(attacker, defender, false)) / 10);
+    return Math.min(999, pct(100 - aw1Terrain(defender), damage));
+  }
   const a = prepare(game, attacker, false, null);
   const def = prepare(game, { ...defender, chart: 0 }, true, null).defense;
   const hp = shownHp(attacker.hp);

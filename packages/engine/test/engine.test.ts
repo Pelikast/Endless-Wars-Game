@@ -13,6 +13,9 @@ import {
   type Combatant,
   type MapDef,
   type TerrainId,
+  powerCost,
+  terrainDefense10,
+  unitCost,
 } from '../src/index.js';
 
 const plain = (hp = 100, chart = 55): Combatant => ({
@@ -70,12 +73,75 @@ describe('combat formulas', () => {
   });
 });
 
+describe('AW1 combat (0x08022BD0, 0x0802329C, 0x080234A0)', () => {
+  const sure = (c: Combatant): Combatant => ({ ...c, goodLuck: 1 });
+
+  it('counters without luck, scaled by the exact HP left', () => {
+    // 55 x 10 / 10 = 55, 10 % stopped by the plain: 49 lost, 51 left.
+    // Counter: 51 x 55 / 100 = 28, 10 % stopped: 25 (AW2 would use 6 shown HP).
+    const r = resolveBattle('aw1', sure(plain()), sure(plain()), true, seedRng(1));
+    expect(r).toMatchObject({ defenderHp: 51, attackerHp: 75 });
+    expect(forecastDamage('aw1', plain(), plain())).toBe(49);
+  });
+
+  it('multiplies the unit row, the army bonus and the target’s damage taken', () => {
+    // Kanbei: army +20 / +20. 55 x 100 % x 120 % = 66, taken 80 %: 52; plain 10 %: 46.
+    const kanbei = { ...plain(), firepowerBonus: 20, globalFirepower: 20, defenseBonus: 20, globalDefense: 20 };
+    expect(forecastDamage('aw1', kanbei, kanbei)).toBe(46);
+    // Max's power: row +70, army +10: 75 x 170 % = 127, x 110 % = 139; no terrain.
+    const max = { ...plain(100, 75), firepowerBonus: 80, globalFirepower: 10 };
+    expect(forecastDamage('aw1', max, { ...plain(), terrainDefense10: 0 })).toBe(139);
+  });
+
+  it('adds luck after the HP scaling, with Sonja’s fixed penalty', () => {
+    const sonja = { ...plain(10), goodLuck: 25, luckPenalty: 15 };
+    const hits = new Set<number>();
+    const rng = seedRng(7);
+    for (let i = 0; i < 300; i++) hits.add(resolveBattle('aw1', sonja, plain(), false, rng).defenderHpLost);
+    // 1 shown HP: 55 / 10 = 5, then -15..+9 luck, floored at 0, then 90 %.
+    expect(Math.max(...hits)).toBe(12);
+    expect(Math.min(...hits)).toBe(0);
+  });
+});
+
+describe('AW1 COs (table 0x08284980)', () => {
+  const cos = GAME_RULES.aw1.cos;
+
+  it('reads every CO with one power and its cost in funds', () => {
+    expect(Object.keys(cos)).toHaveLength(12);
+    expect(cos.andy).toMatchObject({ powerCharge: 30000, superStars: 0 });
+    expect(cos.sami?.powerCharge).toBe(25000);
+    expect(cos.kanbei?.blocks[0]).toMatchObject({ costPercent: 20, firepower: 20, defense: 20 });
+    expect(cos.max?.blocks[0].stats?.indirectCombat).toEqual({ firepower: -10, defense: -10, range: -1 });
+    expect(cos.drake?.blocks[0].stats?.navy).toEqual({ move: 1, terrain: 20 });
+    expect(cos.eagle?.blocks[1]).toMatchObject({ firepower: -20, defense: -30, unitBonus: 'UnitNonInfantryMove' });
+    expect(cos.sturm?.blocks[1].activate).toBe('MeteorStrike');
+  });
+
+  it('plays Kanbei’s prices, Drake’s navy terrain and the funds meter', () => {
+    const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
+    const map = makeMap(['sea', 'sea', ['base', 0], ['hq', 0], ['hq', 1]], {
+      rules: { base: 'aw1' },
+      players: [{ army: 'os', co: 'aw1:kanbei', funds: 5000 }, { army: 'bm', co: 'aw1:drake' }],
+      units: [{ type: 'cruiser', owner: 1, x: 0, y: 0 }],
+    });
+    const s = createGame(map, rules, 1);
+    expect(unitCost(s, rules, 0, 'infantry')).toBe(1200);
+    expect(powerCost(s, rules, 0, 'power')).toBe(50000);
+    s.players[0]!.powerUses = 2;
+    expect(powerCost(s, rules, 0, 'power')).toBe(70000);
+    // Sea has no stars; Drake's ships get 2.
+    expect(terrainDefense10(s, rules, s.units[0]!, 'sea')).toBe(20);
+  });
+});
+
 describe('rules data', () => {
   it('has the extracted stats', () => {
     expect(GAME_RULES.awds.units.tank).toMatchObject({ cost: 7000, move: 6, ammo: 9, fuel: 70, vision: 3 });
     expect(GAME_RULES.aw2.units.neotank?.cost).toBe(22000);
     expect(GAME_RULES.aw1.units.neotank).toBeUndefined();
-    expect(GAME_RULES.aw1.moveCharts.default?.tires?.wood).toBe(4);
+    // AW1 movement reads the CO blocks' charts (3), not the unit table rows (4).
+    expect(GAME_RULES.aw1.moveCharts.default?.tires?.wood).toBe(3);
     expect(GAME_RULES.aw2.moveCharts.default?.tires?.wood).toBe(3);
     expect(Object.keys(GAME_RULES.awds.cos)).toHaveLength(27);
     expect(Object.keys(GAME_RULES.aw2.cos)).toHaveLength(19);

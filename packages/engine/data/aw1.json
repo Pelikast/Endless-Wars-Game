@@ -1,5 +1,629 @@
 {
- "cos": {},
+ "cos": {
+  "andy": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "unitBonus": "UnitRepair2HP"
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "unitBonus": "UnitRepair2HP"
+    }
+   ],
+   "game": "aw1",
+   "id": "andy",
+   "powerCharge": 30000,
+   "powerStars": 3,
+   "superStars": 0
+  },
+  "drake": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -20
+      },
+      "navy": {
+       "move": 1,
+       "terrain": 20
+      },
+      "plane": {
+       "firepower": -20
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "default",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "TsunamiNoFuel",
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -20
+      },
+      "navy": {
+       "move": 1,
+       "terrain": 20
+      },
+      "plane": {
+       "firepower": -20
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "default",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "TsunamiNoFuel",
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -20
+      },
+      "navy": {
+       "move": 1,
+       "terrain": 20
+      },
+      "plane": {
+       "firepower": -20
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "default",
+      "snow": "snow"
+     }
+    }
+   ],
+   "game": "aw1",
+   "id": "drake",
+   "powerCharge": 40000,
+   "powerStars": 4,
+   "superStars": 0
+  },
+  "eagle": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "skills": [
+      "airFuelSaving"
+     ],
+     "stats": {
+      "copter": {
+       "defense": 10,
+       "firepower": 15
+      },
+      "navy": {
+       "firepower": -20
+      },
+      "plane": {
+       "defense": 10,
+       "firepower": 15
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "defense": -30,
+     "firepower": -20,
+     "goodLuck": 10,
+     "skills": [
+      "airFuelSaving"
+     ],
+     "stats": {
+      "copter": {
+       "defense": 10,
+       "firepower": 15
+      },
+      "navy": {
+       "firepower": -20
+      },
+      "plane": {
+       "defense": 10,
+       "firepower": 15
+      }
+     },
+     "towerFirepower": 10,
+     "unitBonus": "UnitNonInfantryMove"
+    },
+    {
+     "defense": -30,
+     "firepower": -20,
+     "goodLuck": 10,
+     "skills": [
+      "airFuelSaving"
+     ],
+     "stats": {
+      "copter": {
+       "defense": 10,
+       "firepower": 15
+      },
+      "navy": {
+       "firepower": -20
+      },
+      "plane": {
+       "defense": 10,
+       "firepower": 15
+      }
+     },
+     "towerFirepower": 10,
+     "unitBonus": "UnitNonInfantryMove"
+    }
+   ],
+   "game": "aw1",
+   "id": "eagle",
+   "powerCharge": 50000,
+   "powerStars": 5,
+   "superStars": 0
+  },
+  "grit": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -20
+      },
+      "foot": {
+       "firepower": -20
+      },
+      "indirectCombat": {
+       "range": 1
+      },
+      "transport": {
+       "firepower": -20
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -20
+      },
+      "foot": {
+       "firepower": -20
+      },
+      "indirectCombat": {
+       "firepower": 50,
+       "range": 3
+      },
+      "transport": {
+       "firepower": -20
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -20
+      },
+      "foot": {
+       "firepower": -20
+      },
+      "indirectCombat": {
+       "firepower": 50,
+       "range": 3
+      },
+      "transport": {
+       "firepower": -20
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw1",
+   "id": "grit",
+   "powerCharge": 30000,
+   "powerStars": 3,
+   "superStars": 0
+  },
+  "kanbei": {
+   "blocks": [
+    {
+     "chargePercent": 20,
+     "costPercent": 20,
+     "defense": 20,
+     "firepower": 20,
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "chargePercent": 20,
+     "costPercent": 20,
+     "defense": 30,
+     "firepower": 40,
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "chargePercent": 20,
+     "costPercent": 20,
+     "defense": 30,
+     "firepower": 40,
+     "goodLuck": 10,
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw1",
+   "id": "kanbei",
+   "powerCharge": 50000,
+   "powerStars": 5,
+   "superStars": 0
+  },
+  "max": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": 50
+      },
+      "indirectCombat": {
+       "defense": -10,
+       "firepower": -10,
+       "range": -1
+      },
+      "transport": {
+       "firepower": 50
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": 70,
+       "move": 1
+      },
+      "indirectCombat": {
+       "defense": -10,
+       "firepower": -10,
+       "range": -1
+      },
+      "transport": {
+       "firepower": 70,
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": 70,
+       "move": 1
+      },
+      "indirectCombat": {
+       "defense": -10,
+       "firepower": -10,
+       "range": -1
+      },
+      "transport": {
+       "firepower": 70,
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw1",
+   "id": "max",
+   "powerCharge": 30000,
+   "powerStars": 3,
+   "superStars": 0
+  },
+  "nell": {
+   "blocks": [
+    {
+     "goodLuck": 20,
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 60,
+     "towerFirepower": 10
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 60,
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw1",
+   "id": "nell",
+   "powerCharge": 30000,
+   "powerStars": 3,
+   "superStars": 0
+  },
+  "olaf": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "snow",
+      "snow": "default"
+     }
+    },
+    {
+     "activate": "Blizzard",
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "snow",
+      "snow": "default"
+     }
+    },
+    {
+     "activate": "Blizzard",
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "snow",
+      "snow": "default"
+     }
+    }
+   ],
+   "game": "aw1",
+   "id": "olaf",
+   "powerCharge": 30000,
+   "powerStars": 3,
+   "superStars": 0
+  },
+  "sami": {
+   "blocks": [
+    {
+     "captureRate": 50,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -10
+      },
+      "foot": {
+       "defense": 10,
+       "firepower": 20
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "captureRate": 50,
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -10
+      },
+      "foot": {
+       "defense": 20,
+       "firepower": 40,
+       "move": 1
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "samiClear",
+      "rain": "samiRain",
+      "snow": "samiSnow"
+     }
+    },
+    {
+     "captureRate": 50,
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -10
+      },
+      "foot": {
+       "defense": 20,
+       "firepower": 40,
+       "move": 1
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "samiClear",
+      "rain": "samiRain",
+      "snow": "samiSnow"
+     }
+    }
+   ],
+   "game": "aw1",
+   "id": "sami",
+   "powerCharge": 25000,
+   "powerStars": 2,
+   "superStars": 0
+  },
+  "sonja": {
+   "blocks": [
+    {
+     "goodLuck": 25,
+     "luckPenalty": 15,
+     "skills": [
+      "hiddenHp"
+     ],
+     "towerFirepower": 10,
+     "vision": 1
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 25,
+     "luckPenalty": 15,
+     "skills": [
+      "hiddenHp",
+      "piercingVision"
+     ],
+     "towerFirepower": 10,
+     "vision": 3
+    },
+    {
+     "defense": 10,
+     "firepower": 10,
+     "goodLuck": 25,
+     "luckPenalty": 15,
+     "skills": [
+      "hiddenHp",
+      "piercingVision"
+     ],
+     "towerFirepower": 10,
+     "vision": 3
+    }
+   ],
+   "game": "aw1",
+   "id": "sonja",
+   "powerCharge": 30000,
+   "powerStars": 3,
+   "superStars": 0
+  },
+  "sturm": {
+   "blocks": [
+    {
+     "defense": -20,
+     "firepower": 30,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "MeteorStrike",
+     "defense": -10,
+     "firepower": 50,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "MeteorStrike",
+     "defense": -10,
+     "firepower": 50,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    }
+   ],
+   "game": "aw1",
+   "id": "sturm",
+   "powerCharge": 50000,
+   "powerStars": 5,
+   "superStars": 0
+  },
+  "sturm2": {
+   "blocks": [
+    {
+     "defense": 20,
+     "firepower": -20,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "MeteorStrike4",
+     "defense": 30,
+     "firepower": -10,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "MeteorStrike4",
+     "defense": 30,
+     "firepower": -10,
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    }
+   ],
+   "game": "aw1",
+   "id": "sturm2",
+   "powerCharge": 50000,
+   "powerStars": 5,
+   "superStars": 0
+  }
+ },
  "game": "aw1",
  "moveCharts": {
   "default": {
@@ -68,7 +692,7 @@
     "port": 1,
     "road": 1,
     "shoal": 1,
-    "wood": 4
+    "wood": 3
    },
    "treads": {
     "airport": 1,
@@ -83,25 +707,22 @@
     "wood": 2
    }
   },
-  "snow": {
+  "free": {
    "air": {
-    "airport": 2,
-    "base": 2,
-    "bridge": 2,
-    "city": 2,
-    "hq": 2,
-    "lab": 2,
-    "mountain": 2,
-    "plain": 2,
-    "port": 2,
-    "reef": 2,
-    "river": 2,
-    "road": 2,
-    "sea": 2,
-    "shoal": 2,
-    "silo": 2,
-    "siloUsed": 2,
-    "wood": 2
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "wood": 1
    },
    "boots": {
     "airport": 1,
@@ -109,15 +730,12 @@
     "bridge": 1,
     "city": 1,
     "hq": 1,
-    "lab": 1,
-    "mountain": 2,
+    "mountain": 1,
     "plain": 1,
     "port": 1,
     "river": 1,
     "road": 1,
     "shoal": 1,
-    "silo": 1,
-    "siloUsed": 1,
     "wood": 1
    },
    "foot": {
@@ -126,15 +744,417 @@
     "bridge": 1,
     "city": 1,
     "hq": 1,
-    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 1,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 1,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 1,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 1,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   }
+  },
+  "rain": {
+   "air": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 2,
+    "plain": 1,
+    "port": 1,
+    "river": 2,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 3,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 4
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 3
+   }
+  },
+  "samiClear": {
+   "air": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 3
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 1,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 2
+   }
+  },
+  "samiRain": {
+   "air": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 3,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 4
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 3
+   }
+  },
+  "samiSnow": {
+   "air": {
+    "airport": 2,
+    "base": 2,
+    "bridge": 2,
+    "city": 2,
+    "hq": 2,
+    "mountain": 2,
+    "plain": 2,
+    "port": 2,
+    "reef": 2,
+    "river": 2,
+    "road": 2,
+    "sea": 2,
+    "shoal": 2,
+    "wood": 2
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 2,
+    "reef": 2,
+    "sea": 2,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 2,
+    "reef": 2,
+    "sea": 2
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 3,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 4
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 3
+   }
+  },
+  "snow": {
+   "air": {
+    "airport": 2,
+    "base": 2,
+    "bridge": 2,
+    "city": 2,
+    "hq": 2,
+    "mountain": 2,
+    "plain": 2,
+    "port": 2,
+    "reef": 2,
+    "river": 2,
+    "road": 2,
+    "sea": 2,
+    "shoal": 2,
+    "wood": 2
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "mountain": 2,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
     "mountain": 4,
     "plain": 2,
     "port": 1,
     "river": 2,
     "road": 1,
     "shoal": 1,
-    "silo": 1,
-    "siloUsed": 1,
     "wood": 2
    },
    "lander": {
@@ -154,14 +1174,11 @@
     "bridge": 1,
     "city": 1,
     "hq": 1,
-    "lab": 1,
     "plain": 3,
     "port": 1,
     "road": 1,
     "shoal": 1,
-    "silo": 1,
-    "siloUsed": 1,
-    "wood": 3
+    "wood": 4
    },
    "treads": {
     "airport": 1,
@@ -169,14 +1186,11 @@
     "bridge": 1,
     "city": 1,
     "hq": 1,
-    "lab": 1,
     "plain": 2,
     "port": 1,
     "road": 1,
     "shoal": 1,
-    "silo": 1,
-    "siloUsed": 1,
-    "wood": 2
+    "wood": 3
    }
   }
  },
@@ -822,6 +1836,7 @@
   }
  },
  "weatherChart": {
+  "rain": "rain",
   "snow": "snow"
  }
 }

@@ -122,7 +122,10 @@ export function terrainDefense10(s: GameState, rules: Ruleset, unit: Unit, terra
   let d = (rules.terrains[terrain]?.defenseStars ?? 0) * 10 - cut * 10;
   if (d < 0) return 0;
   if (hasSkill(s, unit.owner, 'doubleTerrain')) d += d;
-  return d;
+  d += statBonus(s, rules, unit.owner, unit.type, 'terrain');
+  // AW1 0x08022A2C: at most 50 (5 stars).
+  if (rules.base === 'aw1' && d > 50) d = 50;
+  return Math.max(0, d);
 }
 
 /** Which weapon a unit uses on a target, or null if it cannot attack it. */
@@ -149,7 +152,7 @@ export function firepowerBonus(s: GameState, rules: Ruleset, unit: Unit): number
   const terrain = s.tiles[tileIndex(s, unit.x, unit.y)]!.terrain;
   let fp = statBonus(s, rules, unit.owner, unit.type, 'firepower');
   fp += block.towerFirepower * comTowers(s, unit.owner);
-  fp += p.powerFirepower;
+  fp += p.powerFirepower + (block.firepower ?? 0);
   fp += tagFirepower(s, unit.owner);
   fp += block.terrainFirepower?.[terrain] ?? 0;
   if (hasSkill(s, unit.owner, 'terrainFirepower')) {
@@ -166,7 +169,7 @@ export function defenseBonus(s: GameState, rules: Ruleset, unit: Unit, attackerT
   if (st.unitClass === 'all') return 0;
   const p = s.players[unit.owner]!;
   const block = activeBlock(s, unit.owner);
-  let d = p.powerDefense + statBonus(s, rules, unit.owner, unit.type, 'defense');
+  let d = p.powerDefense + (block.defense ?? 0) + statBonus(s, rules, unit.owner, unit.type, 'defense');
   d += (block.towerDefense ?? 0) * comTowers(s, unit.owner);
   if (attackerType && combatRole(unitStats(rules, attackerType), attackerType) === 'indirectCombat') {
     if (hasSkill(s, unit.owner, 'indirectDefense20')) d += 20;
@@ -180,12 +183,19 @@ export function defenseBonus(s: GameState, rules: Ruleset, unit: Unit, attackerT
 export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: number, opponentType: UnitTypeId): Combatant {
   const block = activeBlock(s, unit.owner);
   const terrain = s.tiles[tileIndex(s, unit.x, unit.y)]!.terrain;
+  const fp = firepowerBonus(s, rules, unit);
+  const def = defenseBonus(s, rules, unit, opponentType);
+  const ooze = unitStats(rules, unit.type).unitClass === 'all';
   return {
     hp: unit.hp,
     chart,
-    firepowerBonus: firepowerBonus(s, rules, unit),
+    firepowerBonus: fp,
     counterBonus: block.counter ?? 0,
-    defenseBonus: defenseBonus(s, rules, unit, opponentType),
+    defenseBonus: def,
+    // Everything but the unit's own row is army-wide (AW1 keeps the two apart).
+    globalFirepower: ooze ? 0 : fp - statBonus(s, rules, unit.owner, unit.type, 'firepower'),
+    globalDefense: ooze ? 0 : def - statBonus(s, rules, unit.owner, unit.type, 'defense'),
+    luckPenalty: rules.general.luck !== undefined ? 0 : block.luckPenalty ?? 0,
     terrainDefense10: terrainDefense10(s, rules, unit, terrain),
     // Custom luck replaces every CO's luck (luck% bonus at most: roll % (luck + 1)).
     goodLuck: rules.general.luck !== undefined ? rules.general.luck + 1 : block.goodLuck + tagStars(s, unit.owner) * 5,

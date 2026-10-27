@@ -17,6 +17,8 @@ export interface StatRow {
   defense?: number;
   move?: number;
   range?: number;
+  /** Terrain defense x10 added on the unit's tile (AW1 Drake's navy: 20). */
+  terrain?: number;
 }
 
 /** Bit-like abilities (CO_SKILL1_* / CO_SKILL2_* in Dual Strike). */
@@ -35,7 +37,16 @@ export type CoSkill =
   | 'fundsPerProperty'
   | 'terrainFirepower';
 
-export type MoveChartId = 'default' | 'prairieDog' | 'pathfinder' | 'prairiePath' | 'free';
+export type MoveChartId =
+  | 'default'
+  | 'prairieDog'
+  | 'pathfinder'
+  | 'prairiePath'
+  | 'free'
+  /** AW1 Sami's CO Power: foot units pay 1 on rivers and mountains. */
+  | 'samiClear'
+  | 'samiSnow'
+  | 'samiRain';
 
 export interface CoBlock {
   /** Offsets per unit class / combat role. Foot units only use their class row. */
@@ -47,6 +58,17 @@ export interface CoBlock {
   /** Good luck roll maximum (random % goodLuck). 10 for most COs. */
   goodLuck: number;
   badLuck?: number;
+  /** Fixed amount taken off every luck roll (AW1 Sonja: 15). */
+  luckPenalty?: number;
+  /**
+   * Army-wide firepower / defense offsets in percent (AW1: Kanbei, Sturm and
+   * every CO Power). Kept apart from the unit rows because AW1 multiplies the
+   * two; the other games add them.
+   */
+  firepower?: number;
+  defense?: number;
+  /** Power charge offset in percent (AW1 Kanbei: his units count 20 % more). */
+  chargePercent?: number;
   /** Counterattack damage offset in percent. */
   counter?: number;
   /** Unit cost offset in percent (Kanbei +20, Colin -20). */
@@ -82,6 +104,11 @@ export interface CoDef {
   /** Star costs; 0 for a CO without that power (Von Bolt has no CO Power, AW1 has no Super). */
   powerStars: number;
   superStars: number;
+  /**
+   * AW1: the power's cost in funds of damage, used instead of stars x 9000
+   * (powerStars is then only for display).
+   */
+  powerCharge?: number;
   /** [day-to-day, CO Power, Super CO Power] */
   blocks: [CoBlock, CoBlock, CoBlock];
   /**
