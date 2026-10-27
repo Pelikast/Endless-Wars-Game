@@ -45,6 +45,7 @@ let settings: Settings = loadSettings();
 const music = new Music();
 music.setVolume(settings.music / 100);
 music.setEffectsVolume(settings.sfx / 100);
+music.setSource(settings.musicSource);
 // Exposed for automated browser tests.
 (window as unknown as { awmMusic: unknown }).awmMusic = music;
 setLanguage(settings.lang);
@@ -110,7 +111,7 @@ class GameScreen {
     });
     // The CO's theme on its turns, power themes, the result at the end.
     const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
-    const tune = () => music.play(music.forGame(session.state, humans));
+    const tune = () => music.play(music.forGame(session.state, humans, session.rules.choice.base));
     this.unsubscribe = this.ctrl.subscribe(() => {
       this.ui.render();
       tune();
@@ -480,6 +481,7 @@ function changeSettings(el: HTMLElement): void {
   app.ticker.maxFPS = settings.fps;
   music.setVolume(settings.music / 100);
   music.setEffectsVolume(settings.sfx / 100);
+  music.setSource(settings.musicSource);
   if (!settings.showFps) game?.ui.setFps(null);
   // Takes effect on the next board drawn (game or editor).
   void pickTheme();

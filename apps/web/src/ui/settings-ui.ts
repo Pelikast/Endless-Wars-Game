@@ -1,5 +1,5 @@
 import { LANGUAGES, t, type Lang } from '../i18n/index.js';
-import { AI_SPEEDS, ART_CHOICES, FPS_CHOICES, MUSIC_CHOICES, type AiSpeed, type ArtChoice, type Settings } from '../settings.js';
+import { AI_SPEEDS, ART_CHOICES, FPS_CHOICES, MUSIC_CHOICES, MUSIC_SOURCES, type AiSpeed, type ArtChoice, type MusicSource, type Settings } from '../settings.js';
 import { esc } from './dom.js';
 
 /** The settings sheet; buttons carry data-set / data-value, handled by applySettingsClick. */
@@ -22,6 +22,9 @@ export function settingsHtml(s: Settings): string {
     <h3>${esc(t('settings.music'))}</h3><div class="chips">${MUSIC_CHOICES.map(
       (k) => `<button class="chip${s.music === k ? ' on' : ''}" data-cmd="set" data-set="music" data-value="${k}">${k ? `${k} %` : esc(t('settings.musicOff'))}</button>`,
     ).join('')}</div>
+    <h3>${esc(t('settings.musicSource'))}</h3><div class="chips">${MUSIC_SOURCES.map(
+      (k) => `<button class="chip${s.musicSource === k ? ' on' : ''}" data-cmd="set" data-set="musicSource" data-value="${k}">${esc(t(`settings.arts.${k}`))}</button>`,
+    ).join('')}</div>
     <h3>${esc(t('settings.sfx'))}</h3><div class="chips">${MUSIC_CHOICES.map(
       (k) => `<button class="chip${s.sfx === k ? ' on' : ''}" data-cmd="set" data-set="sfx" data-value="${k}">${k ? `${k} %` : esc(t('settings.musicOff'))}</button>`,
     ).join('')}</div><p class="hint">${esc(t('settings.musicHint'))}</p>
@@ -39,6 +42,7 @@ export function applySettingsClick(s: Settings, el: HTMLElement): Settings | nul
   if (key === 'art' && ART_CHOICES.includes(v as ArtChoice)) return { ...s, art: v as ArtChoice };
   if (key === 'sfx' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, sfx: Number(v) };
   if (key === 'music' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, music: Number(v) };
+  if (key === 'musicSource' && MUSIC_SOURCES.includes(v as MusicSource)) return { ...s, musicSource: v as MusicSource };
   if (key === 'lang' && v in LANGUAGES) return { ...s, lang: v as Lang };
   return null;
 }

@@ -103,8 +103,8 @@ export async function saveSound(kit: SoundKit): Promise<void> {
   db.close();
 }
 
-/** The music kit of a ROM loaded on this device, if any. */
-export async function loadSound(): Promise<SoundKit | null> {
+/** The music kits of the ROMs loaded on this device (one per game). */
+export async function loadSounds(): Promise<SoundKit[]> {
   try {
     const db = await open();
     const req = db.transaction(SOUND, 'readonly').objectStore(SOUND).getAll();
@@ -113,9 +113,9 @@ export async function loadSound(): Promise<SoundKit | null> {
       req.onerror = () => reject(req.error);
     });
     db.close();
-    return list.find((k) => k.version === SOUND_VERSION) ?? null;
+    return list.filter((k) => k.version === SOUND_VERSION);
   } catch {
-    return null;
+    return [];
   }
 }
 

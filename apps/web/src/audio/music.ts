@@ -1,32 +1,42 @@
 import type { RenderedSong, SoundKit } from '@awm/rom';
 import { unitStats, type GameEvent, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
 import MusicWorker from './music-worker.ts?worker&inline';
-import { loadSound } from '../rom/store.js';
+import { loadSounds } from '../rom/store.js';
+import type { MusicSource } from '../settings.js';
 
 const FADE = 0.6;
 /** Rendered songs kept in memory (about 30 MB each for three minutes). */
 const KEEP = 3;
 
+/** A song of one of the loaded kits: `game:number` (`aw2:209`). */
+export type SongRef = string;
+
+/** Kits tried in order when the setting is automatic (or its game is not loaded). */
+const ORDER = ['awds', 'aw2', 'aw1'] as const;
+
 /**
- * Plays the music of the player's Dual Strike ROM: each CO's theme on its
- * turns, the power themes while a power runs, the result music at the end.
- * Silent until a ROM with music has been loaded on this device.
+ * Plays the music of the player's ROMs (Dual Strike, AW2, AW1): each CO's
+ * theme on its turns, the power themes while a power runs, the result music
+ * at the end. Sound effects come from Dual Strike. Silent until a ROM with
+ * music has been loaded on this device.
  */
 export class Music {
-  private kit: SoundKit | null = null;
+  private kits = new Map<string, SoundKit>();
   private worker: Worker | null = null;
   private ctx: AudioContext | null = null;
   private gain: GainNode | null = null;
-  private source: { node: AudioBufferSourceNode; gain: GainNode; id: number } | null = null;
-  private cache = new Map<number, AudioBuffer>();
-  private waiting = new Map<number, ((b: AudioBuffer | null) => void)[]>();
-  private wanted: number | null = null;
+  private source: { node: AudioBufferSourceNode; gain: GainNode; id: SongRef } | null = null;
+  private cache = new Map<SongRef, AudioBuffer>();
+  private waiting = new Map<SongRef, ((b: AudioBuffer | null) => void)[]>();
+  private wanted: SongRef | null = null;
+  /** Setting: which game's music; `auto` follows the map's game, then DS, AW2, AW1. */
+  private choice: MusicSource = 'auto';
   /** Named song asked for before the kit was loaded (the home screen at start-up). */
   private wantedUse: string | null = null;
   private volume = 0.5;
   private sfxGain: GainNode | null = null;
   private sfxVolume = 0.5;
-  private effects = new Map<number, AudioBuffer>();
+  private effects = new Map<SongRef, AudioBuffer>();
 
   constructor() {
     // Browsers start audio only after a gesture: resume on the first one.
@@ -36,17 +46,19 @@ export class Music {
   }
 
   async load(): Promise<void> {
-    this.kit = await loadSound();
+    this.kits = new Map((await loadSounds()).map((k) => [k.game, k]));
     this.cache.clear();
+    this.effects.clear();
     this.worker?.terminate();
     this.worker = null;
-    if (!this.kit) {
+    this.wanted = null;
+    if (!this.kits.size) {
       this.play(null);
       return;
     }
     const w = new MusicWorker();
-    w.onmessage = (e: MessageEvent<{ id: number; song: RenderedSong | null }>) => this.rendered(e.data.id, e.data.song);
-    w.postMessage({ type: 'kit', sdat: this.kit.sdat });
+    w.onmessage = (e: MessageEvent<{ key: SongRef; song: RenderedSong | null }>) => this.rendered(e.data.key, e.data.song);
+    for (const kit of this.kits.values()) w.postMessage({ type: 'kit', kit });
     this.worker = w;
     const want = this.wanted ?? this.song(this.wantedUse ?? '');
     this.wanted = null;
@@ -60,8 +72,33 @@ export class Music {
   }
 
   get available(): boolean {
-    return !!this.kit;
+    return this.kits.size > 0;
   }
+
+  /** Games whose music is loaded. */
+  get games(): string[] {
+    return [...this.kits.keys()];
+  }
+
+  /** Changes which game's music plays; the current song follows. */
+  setSource(choice: MusicSource): void {
+    if (choice === this.choice) return;
+    this.choice = choice;
+    if (this.wantedUse) this.play(this.song(this.wantedUse));
+    else if (this.game) this.play(this.forGame(this.game.s, this.game.humans, this.game.base));
+  }
+
+  /** The kit to play from: the chosen game's, else the map's game, else DS, AW2, AW1. */
+  private kit(base?: string): SoundKit | null {
+    const order = [this.choice === 'auto' ? base : this.choice, ...ORDER];
+    for (const g of order) {
+      const k = g && this.kits.get(g);
+      if (k) return k;
+    }
+    return null;
+  }
+
+  private game: { s: GameState; humans: number[]; base?: string } | null = null;
 
   setVolume(v: number): void {
     this.volume = v;
@@ -76,8 +113,9 @@ export class Music {
 
   /** Plays a sound effect once (`turn`, `move:foot`...); see `SoundKit.effects`. */
   effect(use: string): void {
-    const id = this.kit?.effects[use];
+    const id = this.kits.get('awds')?.effects[use];
     if (id === undefined || !this.sfxVolume || !this.worker) return;
+    const ref = `awds:${id}`;
     const play = (b: AudioBuffer) => {
       const ctx = this.audio();
       const node = ctx.createBufferSource();
@@ -85,11 +123,11 @@ export class Music {
       node.connect(this.sfxGain!);
       node.start();
     };
-    const hit = this.effects.get(id);
+    const hit = this.effects.get(ref);
     if (hit) return play(hit);
-    void this.buffer(id, 3).then((b) => {
+    void this.buffer(ref, 3).then((b) => {
       if (!b) return;
-      this.effects.set(id, b);
+      this.effects.set(ref, b);
       play(b);
     });
   }
@@ -117,34 +155,40 @@ export class Music {
     for (const k of kinds) this.effect(k);
   }
 
-  /** Sequence of a named song (`menu`, `editor`, `victory`...). */
-  song(use: string): number | null {
-    return this.kit?.songs[use] ?? null;
+  /** A named song (`menu`, `editor`, `victory`...). */
+  song(use: string, base?: string): SongRef | null {
+    const kit = this.kit(base);
+    const id = kit?.songs[use];
+    return kit && id !== undefined ? `${kit.game}:${id}` : null;
   }
 
-  /** The music for a game position: the current CO's theme, or its power's, or the result. */
-  forGame(s: GameState, humanTeams: number[]): number | null {
-    const kit = this.kit;
+  /** The music for a game position: the current CO's theme, or its power's, or the result. `base` is the map's game. */
+  forGame(s: GameState, humanTeams: number[], base?: string): SongRef | null {
+    this.game = { s, humans: humanTeams, base };
+    const kit = this.kit(base);
     if (!kit) return null;
-    if (s.winnerTeam !== null) return kit.songs[humanTeams.length && !humanTeams.includes(s.winnerTeam) ? 'defeat' : 'victory'] ?? null;
+    const ref = (id: number | undefined) => (id === undefined ? null : `${kit.game}:${id}`);
+    if (s.winnerTeam !== null) return ref(kit.songs[humanTeams.length && !humanTeams.includes(s.winnerTeam) ? 'defeat' : 'victory']);
     const p = s.players[s.current];
     if (!p) return null;
-    const name = (id: string | undefined) => (id ?? '').replace(/^[a-z0-9]+:/, '').replace(/2$/, '');
-    const co = name(p.co?.id);
+    const full = (p.co?.id ?? '').replace(/^[a-z0-9]+:/, '');
+    const co = full.replace(/2$/, '');
     const enemy = kit.blackHole.includes(co) || co === 'sturm';
     const side = enemy ? 'Enemy' : '';
-    if (p.tagHalf) return kit.songs[`tagPower${side}`] ?? null;
-    if (p.powerState === 'superPower') return kit.songs[`superPower${side}`] ?? null;
-    if (p.powerState === 'power') return kit.songs[`power${side}`] ?? null;
-    return kit.themes[co === 'sturm' ? 'vonBolt' : co] ?? kit.songs.map ?? null;
+    // AW1 has no power music: the CO's theme goes on.
+    const power = p.tagHalf ? 'tagPower' : p.powerState === 'superPower' ? 'superPower' : p.powerState === 'power' ? 'power' : null;
+    if (power && kit.songs[`${power}${side}`] !== undefined) return ref(kit.songs[`${power}${side}`]);
+    const theme = kit.themes[full] ?? kit.themes[co] ?? (co === 'sturm' ? kit.themes.vonBolt : co === 'vonBolt' ? kit.themes.sturm : undefined);
+    return ref(theme ?? kit.songs.map);
   }
 
-  /** Switches to sequence `id` (null: silence), with a short fade. */
-  play(id: number | null): void {
+  /** Switches to song `id` (null: silence), with a short fade. */
+  play(id: SongRef | null): void {
     if (id !== this.song(this.wantedUse ?? '')) this.wantedUse = null;
+    if (this.wantedUse) this.game = null;
     if (id === this.wanted) return;
     this.wanted = id;
-    if (id === null || !this.kit || this.volume === 0) {
+    if (id === null || !this.kits.size || this.volume === 0) {
       this.stop();
       return;
     }
@@ -161,7 +205,7 @@ export class Music {
     old.node.stop(this.ctx.currentTime + FADE);
   }
 
-  private start(id: number, b: AudioBuffer): void {
+  private start(id: SongRef, b: AudioBuffer): void {
     const ctx = this.audio();
     if (this.source?.id === id) return;
     this.stop();
@@ -194,7 +238,7 @@ export class Music {
     return this.ctx;
   }
 
-  private buffer(id: number, seconds: number): Promise<AudioBuffer | null> {
+  private buffer(id: SongRef, seconds: number): Promise<AudioBuffer | null> {
     const hit = this.cache.get(id);
     if (hit) return Promise.resolve(hit);
     return new Promise((resolve) => {
@@ -202,12 +246,13 @@ export class Music {
       if (list) list.push(resolve);
       else {
         this.waiting.set(id, [resolve]);
-        this.worker?.postMessage({ type: 'render', id, seconds });
+        const [game, n] = id.split(':');
+        this.worker?.postMessage({ type: 'render', key: id, game, id: Number(n), seconds });
       }
     });
   }
 
-  private rendered(id: number, song: RenderedSong | null): void {
+  private rendered(id: SongRef, song: RenderedSong | null): void {
     let b: AudioBuffer | null = null;
     if (song && song.left.length) {
       b = this.audio().createBuffer(2, song.left.length, song.sampleRate);
