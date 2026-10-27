@@ -154,6 +154,9 @@ interface Context {
   /** Tile -> damage of the enemy structures' next shots. */
   mapFire: Map<number, number>;
   aims: Aims;
+  /** distanceField results and per-tile move costs, valid for this decision (units do not matter). */
+  fields: Map<string, Float64Array>;
+  costs: Map<string, Int8Array>;
   strandedKey?: number;
   strandedCache?: Unit[];
 }
@@ -195,7 +198,7 @@ function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
   const view: View = { team, vis: visibleTiles(s, rules, team) };
   const enemies = s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, me) && visibleUnitAt(s, view, u.x, u.y) === u);
   const threats = enemies.map((unit) => ({ unit, tiles: threatTiles(s, rules, unit, reachableTiles(s, rules, unit).keys()) }));
-  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team), aims: aimsFor(s, me) };
+  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team), aims: aimsFor(s, me), fields: new Map(), costs: new Map() };
 }
 
 const cost = (c: Context, u: Unit) => unitStats(c.rules, u.type).cost;
@@ -225,7 +228,22 @@ function danger(c: Context, u: Unit, idx: number, ignore?: number): number {
  */
 function distanceField(c: Context, u: Unit, goals: number[]): Float64Array {
   const { s } = c;
+  // Units are ignored: the field depends only on how the unit moves and on the goals.
+  const moveType = unitStats(c.rules, u.type).moveType;
+  let h = 0x811c9dc5;
+  for (const g of goals) h = Math.imul(h ^ g, 0x01000193);
+  const key = `${u.owner}|${moveType}|${goals.length}|${h >>> 0}`;
+  const cached = c.fields.get(key);
+  if (cached) return cached;
+  const costKey = `${u.owner}|${moveType}`;
+  let costs = c.costs.get(costKey);
+  if (!costs) {
+    costs = new Int8Array(s.width * s.height);
+    for (let i = 0; i < costs.length; i++) costs[i] = tileMoveCost(s, c.rules, u, i % s.width, Math.floor(i / s.width));
+    c.costs.set(costKey, costs);
+  }
   const d = new Float64Array(s.width * s.height).fill(Infinity);
+  c.fields.set(key, d);
   const queue: number[] = [];
   for (const g of goals) {
     if (d[g] === 0) continue;
@@ -239,7 +257,7 @@ function distanceField(c: Context, u: Unit, goals: number[]): Float64Array {
       if (d[idx] !== k) continue;
       const x = idx % s.width;
       const y = Math.floor(idx / s.width);
-      const enter = tileMoveCost(s, c.rules, u, x, y);
+      const enter = costs[idx]!;
       // Goals the unit cannot stand on (a ship to shoot at) still pull from their neighbours.
       const step = enter > 0 ? enter : k === 0 ? 1 : -1;
       if (step < 0) continue;
@@ -667,16 +685,44 @@ function rollout(s: GameState, rules: Ruleset, first: Action, salt: number): num
   sim.rng = seedRng((s.rng[1] ^ salt) >>> 0);
   try {
     applyAction(sim, rules, first);
+    // The rest of this turn, then each opponent's turn, until it is ours again.
     let opponents = false;
-    for (let n = 0; n < 400 && sim.winnerTeam === null; n++) {
+    for (let n = 0; n < 8 && sim.winnerTeam === null; n++) {
       if (sim.current === me && opponents) break;
       if (sim.current !== me) opponents = true;
-      applyAction(sim, rules, decide(sim, rules, GREEDY));
+      quickTurn(sim, rules);
     }
   } catch {
     return -Infinity;
   }
   return evaluate(sim, rules, me);
+}
+
+/**
+ * Plays the current player's turn to its end as the greedy player would, but
+ * cheaply, for the searches: the units are ranked once, then each picks its
+ * best option when its time comes (seeing the board as it is by then).
+ */
+function quickTurn(s: GameState, rules: Ruleset): void {
+  const me = s.current;
+  // Powers first, as decide plays them.
+  for (let n = 0; n < 3; n++) {
+    const a = decide(s, rules, GREEDY, true);
+    if (!a || s.winnerTeam !== null) break;
+    applyAction(s, rules, a);
+  }
+  const c = context(s, rules, GREEDY);
+  const order = readyUnits(s)
+    .map((u) => ({ u, best: optionsFor(c, u).reduce((m, o) => Math.max(m, o.score), -Infinity) }))
+    .sort((a, b) => b.best - a.best);
+  for (const { u } of order) {
+    if (s.winnerTeam !== null || s.current !== me) return;
+    if (u.done || u.carriedBy !== null || !s.units.includes(u)) continue;
+    const choice = pick(c, optionsFor(c, u));
+    applyAction(s, rules, fogSafe(s, rules, choice?.action ?? { type: 'move', unit: u.id, path: [], then: { type: 'wait' } }));
+  }
+  // Units freed meanwhile (unloaded cargo does not act), deployments, then End turn.
+  for (let n = 0; n < 200 && s.winnerTeam === null && s.current === me; n++) applyAction(s, rules, decide(s, rules, GREEDY));
 }
 
 /**
@@ -687,7 +733,9 @@ export function nextAiAction(s: GameState, rules: Ruleset, level: AiLevel = 'har
   return decide(s, rules, LEVELS[level]);
 }
 
-function decide(s: GameState, rules: Ruleset, level: Level): Action {
+function decide(s: GameState, rules: Ruleset, level: Level): Action;
+function decide(s: GameState, rules: Ruleset, level: Level, powersOnly: true): Action | null;
+function decide(s: GameState, rules: Ruleset, level: Level, powersOnly = false): Action | null {
   const me = s.current;
   const p = s.players[me]!;
   const ready = readyUnits(s);
@@ -705,6 +753,7 @@ function decide(s: GameState, rules: Ruleset, level: Level): Action {
       if (!p.co.superStars && powers[0]) return powers[0];
     }
   }
+  if (powersOnly) return null;
   const c = context(s, rules, level);
   const perUnit = ready.map((u) => ({ u, options: optionsFor(c, u).sort((a, b) => b.score - a.score) }));
   if (level.search && ready.length) {
