@@ -1,0 +1,2299 @@
+{
+ "cos": {
+  "adder": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "move": 1
+      },
+      "directVehicle": {
+       "move": 1
+      },
+      "foot": {
+       "move": 1
+      },
+      "indirectVehicle": {
+       "move": 1
+      },
+      "navy": {
+       "move": 1
+      },
+      "plane": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "move": 2
+      },
+      "directVehicle": {
+       "move": 2
+      },
+      "foot": {
+       "move": 2
+      },
+      "indirectVehicle": {
+       "move": 2
+      },
+      "navy": {
+       "move": 2
+      },
+      "plane": {
+       "move": 2
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "adder",
+   "powerStars": 2,
+   "superStars": 5
+  },
+  "andy": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "unitBonus": "UnitRepair2HP"
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 20,
+       "move": 1
+      },
+      "directVehicle": {
+       "firepower": 20,
+       "move": 1
+      },
+      "foot": {
+       "firepower": 20,
+       "move": 1
+      },
+      "indirectVehicle": {
+       "firepower": 20,
+       "move": 1
+      },
+      "navy": {
+       "firepower": 20,
+       "move": 1
+      },
+      "plane": {
+       "firepower": 20,
+       "move": 1
+      }
+     },
+     "towerFirepower": 10,
+     "unitBonus": "UnitRepair5HP"
+    }
+   ],
+   "game": "aw2",
+   "id": "andy",
+   "powerStars": 3,
+   "superStars": 6
+  },
+  "colin": {
+   "blocks": [
+    {
+     "costPercent": -20,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -10
+      },
+      "directVehicle": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": -10
+      },
+      "indirectVehicle": {
+       "firepower": -10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "plane": {
+       "firepower": -10
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "activate": "GoldRush",
+     "calcBonus": "PowerDefaultBonus",
+     "costPercent": -20,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -10
+      },
+      "directVehicle": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": -10
+      },
+      "indirectVehicle": {
+       "firepower": -10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "plane": {
+       "firepower": -10
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "MoneyMultiplier",
+     "costPercent": -20,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -10
+      },
+      "directVehicle": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": -10
+      },
+      "indirectVehicle": {
+       "firepower": -10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "plane": {
+       "firepower": -10
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "colin",
+   "powerStars": 2,
+   "superStars": 6
+  },
+  "drake": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -30
+      },
+      "navy": {
+       "defense": 10,
+       "move": 1
+      },
+      "plane": {
+       "firepower": -30
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "default",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "Tsunami",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -30
+      },
+      "navy": {
+       "defense": 10,
+       "move": 1
+      },
+      "plane": {
+       "firepower": -30
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "default",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "Typhoon",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -30
+      },
+      "navy": {
+       "defense": 10,
+       "move": 1
+      },
+      "plane": {
+       "firepower": -30
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "default",
+      "snow": "snow"
+     }
+    }
+   ],
+   "game": "aw2",
+   "id": "drake",
+   "powerStars": 4,
+   "superStars": 7
+  },
+  "eagle": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "skills": [
+      "airFuelSaving"
+     ],
+     "stats": {
+      "copter": {
+       "defense": 10,
+       "firepower": 15
+      },
+      "navy": {
+       "firepower": -30
+      },
+      "plane": {
+       "defense": 10,
+       "firepower": 15
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "skills": [
+      "airFuelSaving"
+     ],
+     "stats": {
+      "copter": {
+       "defense": 20,
+       "firepower": 30
+      },
+      "navy": {
+       "firepower": -30
+      },
+      "plane": {
+       "defense": 20,
+       "firepower": 30
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "skills": [
+      "airFuelSaving"
+     ],
+     "stats": {
+      "copter": {
+       "defense": 20,
+       "firepower": 30
+      },
+      "navy": {
+       "firepower": -30
+      },
+      "plane": {
+       "defense": 20,
+       "firepower": 30
+      }
+     },
+     "towerFirepower": 10,
+     "unitBonus": "UnitNonInfantryMove"
+    }
+   ],
+   "game": "aw2",
+   "id": "eagle",
+   "powerStars": 3,
+   "superStars": 9
+  },
+  "flak": {
+   "blocks": [
+    {
+     "badLuck": 10,
+     "goodLuck": 15,
+     "towerFirepower": 10
+    },
+    {
+     "badLuck": 20,
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 40,
+     "towerFirepower": 10
+    },
+    {
+     "badLuck": 30,
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 80,
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "flak",
+   "powerStars": 3,
+   "superStars": 6
+  },
+  "grit": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -20
+      },
+      "indirectCombat": {
+       "firepower": 20,
+       "range": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -20
+      },
+      "indirectCombat": {
+       "firepower": 50,
+       "range": 2
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -20
+      },
+      "indirectCombat": {
+       "firepower": 50,
+       "range": 3
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "grit",
+   "powerStars": 3,
+   "superStars": 6
+  },
+  "hachi": {
+   "blocks": [
+    {
+     "costPercent": -10,
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "activate": "HachiFlash",
+     "calcBonus": "PowerDefaultBonus",
+     "costPercent": -50,
+     "goodLuck": 10,
+     "towerFirepower": 10
+    },
+    {
+     "activate": "HachiFlash",
+     "calcBonus": "PowerDefaultBonus",
+     "costPercent": -50,
+     "goodLuck": 10,
+     "skills": [
+      "deployFromCities"
+     ],
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "hachi",
+   "powerStars": 3,
+   "superStars": 5
+  },
+  "hawke": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 10
+      },
+      "directVehicle": {
+       "firepower": 10
+      },
+      "foot": {
+       "firepower": 10
+      },
+      "indirectVehicle": {
+       "firepower": 10
+      },
+      "navy": {
+       "firepower": 10
+      },
+      "plane": {
+       "firepower": 10
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "activate": "BlackWave",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 10
+      },
+      "directVehicle": {
+       "firepower": 10
+      },
+      "foot": {
+       "firepower": 10
+      },
+      "indirectVehicle": {
+       "firepower": 10
+      },
+      "navy": {
+       "firepower": 10
+      },
+      "plane": {
+       "firepower": 10
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "activate": "BlackStorm",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 10
+      },
+      "directVehicle": {
+       "firepower": 10
+      },
+      "foot": {
+       "firepower": 10
+      },
+      "indirectVehicle": {
+       "firepower": 10
+      },
+      "navy": {
+       "firepower": 10
+      },
+      "plane": {
+       "firepower": 10
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "hawke",
+   "powerStars": 5,
+   "superStars": 9
+  },
+  "jess": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -10
+      },
+      "directVehicle": {
+       "firepower": 10
+      },
+      "foot": {
+       "firepower": -10
+      },
+      "indirectVehicle": {
+       "firepower": 10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "plane": {
+       "firepower": -10
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -10
+      },
+      "directVehicle": {
+       "firepower": 30,
+       "move": 1
+      },
+      "foot": {
+       "firepower": -10
+      },
+      "indirectVehicle": {
+       "firepower": 30,
+       "move": 1
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "plane": {
+       "firepower": -10
+      }
+     },
+     "towerFirepower": 10,
+     "unitBonus": "UnitResupply"
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": -10
+      },
+      "directVehicle": {
+       "firepower": 50,
+       "move": 2
+      },
+      "foot": {
+       "firepower": -10
+      },
+      "indirectVehicle": {
+       "firepower": 50,
+       "move": 2
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "plane": {
+       "firepower": -10
+      }
+     },
+     "towerFirepower": 10,
+     "unitBonus": "UnitResupply"
+    }
+   ],
+   "game": "aw2",
+   "id": "jess",
+   "powerStars": 3,
+   "superStars": 6
+  },
+  "kanbei": {
+   "blocks": [
+    {
+     "costPercent": 20,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "defense": 30,
+       "firepower": 30
+      },
+      "directVehicle": {
+       "defense": 30,
+       "firepower": 30
+      },
+      "foot": {
+       "defense": 30,
+       "firepower": 30
+      },
+      "indirectVehicle": {
+       "defense": 30,
+       "firepower": 30
+      },
+      "navy": {
+       "defense": 30,
+       "firepower": 30
+      },
+      "plane": {
+       "defense": 30,
+       "firepower": 30
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "costPercent": 20,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "defense": 30,
+       "firepower": 50
+      },
+      "directVehicle": {
+       "defense": 30,
+       "firepower": 50
+      },
+      "foot": {
+       "defense": 30,
+       "firepower": 50
+      },
+      "indirectVehicle": {
+       "defense": 30,
+       "firepower": 50
+      },
+      "navy": {
+       "defense": 30,
+       "firepower": 50
+      },
+      "plane": {
+       "defense": 30,
+       "firepower": 50
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "costPercent": 20,
+     "counter": 50,
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "defense": 50,
+       "firepower": 50
+      },
+      "directVehicle": {
+       "defense": 50,
+       "firepower": 50
+      },
+      "foot": {
+       "defense": 50,
+       "firepower": 50
+      },
+      "indirectVehicle": {
+       "defense": 50,
+       "firepower": 50
+      },
+      "navy": {
+       "defense": 50,
+       "firepower": 50
+      },
+      "plane": {
+       "defense": 50,
+       "firepower": 50
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "kanbei",
+   "powerStars": 4,
+   "superStars": 7
+  },
+  "lash": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "skills": [
+      "terrainFirepower"
+     ],
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "skills": [
+      "terrainFirepower"
+     ],
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "skills": [
+      "doubleTerrain",
+      "terrainFirepower"
+     ],
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    }
+   ],
+   "game": "aw2",
+   "id": "lash",
+   "powerStars": 4,
+   "superStars": 7
+  },
+  "max": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": 20
+      },
+      "indirectCombat": {
+       "firepower": -10,
+       "range": -1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": 40,
+       "move": 1
+      },
+      "indirectCombat": {
+       "firepower": -10,
+       "range": -1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": 60,
+       "move": 2
+      },
+      "indirectCombat": {
+       "firepower": -10,
+       "range": -1
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "max",
+   "powerStars": 3,
+   "superStars": 6
+  },
+  "nell": {
+   "blocks": [
+    {
+     "goodLuck": 20,
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 60,
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 100,
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "nell",
+   "powerStars": 3,
+   "superStars": 6
+  },
+  "olaf": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "snow",
+      "snow": "default"
+     }
+    },
+    {
+     "activate": "Blizzard",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "snow",
+      "snow": "default"
+     }
+    },
+    {
+     "activate": "WinterFury",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "default",
+      "rain": "snow",
+      "snow": "default"
+     }
+    }
+   ],
+   "game": "aw2",
+   "id": "olaf",
+   "powerStars": 3,
+   "superStars": 7
+  },
+  "sami": {
+   "blocks": [
+    {
+     "captureRate": 50,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": 30
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "captureRate": 50,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": 50,
+       "move": 1
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "captureRate": 1900,
+     "goodLuck": 10,
+     "stats": {
+      "directCombat": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": 80,
+       "move": 2
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "sami",
+   "powerStars": 3,
+   "superStars": 8
+  },
+  "sensei": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 50
+      },
+      "directVehicle": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": 40
+      },
+      "indirectVehicle": {
+       "firepower": -10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "activate": "CopterCommand",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 75
+      },
+      "directVehicle": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": 40
+      },
+      "indirectVehicle": {
+       "firepower": -10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    },
+    {
+     "activate": "AirborneAssault",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "firepower": 75
+      },
+      "directVehicle": {
+       "firepower": -10
+      },
+      "foot": {
+       "firepower": 40
+      },
+      "indirectVehicle": {
+       "firepower": -10
+      },
+      "navy": {
+       "firepower": -10
+      },
+      "transport": {
+       "move": 1
+      }
+     },
+     "towerFirepower": 10
+    }
+   ],
+   "game": "aw2",
+   "id": "sensei",
+   "powerStars": 2,
+   "superStars": 6
+  },
+  "sonja": {
+   "blocks": [
+    {
+     "badLuck": 10,
+     "counter": 50,
+     "goodLuck": 10,
+     "skills": [
+      "hiddenHp"
+     ],
+     "towerFirepower": 10,
+     "vision": 1
+    },
+    {
+     "activate": "SonjaFlash",
+     "badLuck": 10,
+     "calcBonus": "PowerDefaultBonus",
+     "counter": 50,
+     "goodLuck": 10,
+     "skills": [
+      "hiddenHp",
+      "piercingVision"
+     ],
+     "towerFirepower": 10,
+     "vision": 2
+    },
+    {
+     "activate": "SonjaFlash",
+     "badLuck": 10,
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "skills": [
+      "hiddenHp",
+      "counterFirst",
+      "piercingVision"
+     ],
+     "towerFirepower": 10,
+     "vision": 2
+    }
+   ],
+   "game": "aw2",
+   "id": "sonja",
+   "powerStars": 3,
+   "superStars": 5
+  },
+  "sturm": {
+   "blocks": [
+    {
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "directVehicle": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "foot": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "indirectVehicle": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "navy": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "plane": {
+       "defense": 20,
+       "firepower": 20
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "directVehicle": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "foot": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "indirectVehicle": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "navy": {
+       "defense": 20,
+       "firepower": 20
+      },
+      "plane": {
+       "defense": 20,
+       "firepower": 20
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    },
+    {
+     "activate": "MeteorStrike",
+     "calcBonus": "PowerDefaultBonus",
+     "goodLuck": 10,
+     "stats": {
+      "copter": {
+       "defense": 40,
+       "firepower": 40
+      },
+      "directVehicle": {
+       "defense": 40,
+       "firepower": 40
+      },
+      "foot": {
+       "defense": 40,
+       "firepower": 40
+      },
+      "indirectVehicle": {
+       "defense": 40,
+       "firepower": 40
+      },
+      "navy": {
+       "defense": 40,
+       "firepower": 40
+      },
+      "plane": {
+       "defense": 40,
+       "firepower": 40
+      }
+     },
+     "towerFirepower": 10,
+     "weatherCharts": {
+      "clear": "free",
+      "rain": "free",
+      "snow": "snow"
+     }
+    }
+   ],
+   "game": "aw2",
+   "id": "sturm",
+   "powerStars": 0,
+   "superStars": 10
+  }
+ },
+ "game": "aw2",
+ "moveCharts": {
+  "default": {
+   "air": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 2,
+    "plain": 1,
+    "port": 1,
+    "river": 2,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 3
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 1,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 2
+   }
+  },
+  "free": {
+   "air": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 1,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 1,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 1,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 1,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   }
+  },
+  "rain": {
+   "air": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "reef": 1,
+    "river": 1,
+    "road": 1,
+    "sea": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 1,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 2,
+    "plain": 1,
+    "port": 1,
+    "river": 2,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "lander": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 1,
+    "reef": 2,
+    "sea": 1
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 3,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 4
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 3
+   }
+  },
+  "snow": {
+   "air": {
+    "airport": 2,
+    "base": 2,
+    "bridge": 2,
+    "city": 2,
+    "hq": 2,
+    "lab": 2,
+    "mountain": 2,
+    "plain": 2,
+    "port": 2,
+    "reef": 2,
+    "river": 2,
+    "road": 2,
+    "sea": 2,
+    "shoal": 2,
+    "silo": 2,
+    "siloUsed": 2,
+    "wood": 2
+   },
+   "boots": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 2,
+    "plain": 1,
+    "port": 1,
+    "river": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 1
+   },
+   "foot": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "mountain": 4,
+    "plain": 2,
+    "port": 1,
+    "river": 2,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 2
+   },
+   "lander": {
+    "port": 2,
+    "reef": 2,
+    "sea": 2,
+    "shoal": 1
+   },
+   "sea": {
+    "port": 2,
+    "reef": 2,
+    "sea": 2
+   },
+   "tires": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 3,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 3
+   },
+   "treads": {
+    "airport": 1,
+    "base": 1,
+    "bridge": 1,
+    "city": 1,
+    "hq": 1,
+    "lab": 1,
+    "plain": 2,
+    "port": 1,
+    "road": 1,
+    "shoal": 1,
+    "silo": 1,
+    "siloUsed": 1,
+    "wood": 2
+   }
+  }
+ },
+ "terrains": {
+  "airport": {
+   "defenseStars": 3
+  },
+  "base": {
+   "defenseStars": 3
+  },
+  "bridge": {
+   "defenseStars": 0
+  },
+  "city": {
+   "defenseStars": 3
+  },
+  "hq": {
+   "defenseStars": 4
+  },
+  "lab": {
+   "defenseStars": 3
+  },
+  "mountain": {
+   "defenseStars": 4
+  },
+  "pipe": {
+   "defenseStars": 0
+  },
+  "pipeSeam": {
+   "defenseStars": 0
+  },
+  "plain": {
+   "defenseStars": 1
+  },
+  "port": {
+   "defenseStars": 3
+  },
+  "reef": {
+   "defenseStars": 1
+  },
+  "river": {
+   "defenseStars": 0
+  },
+  "road": {
+   "defenseStars": 0
+  },
+  "sea": {
+   "defenseStars": 0
+  },
+  "shoal": {
+   "defenseStars": 0
+  },
+  "silo": {
+   "defenseStars": 3
+  },
+  "siloUsed": {
+   "defenseStars": 3
+  },
+  "wood": {
+   "defenseStars": 2
+  }
+ },
+ "units": {
+  "antiAir": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 8000,
+   "fuel": 60,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 6,
+   "moveType": "treads",
+   "primary": {
+    "antiAir": 45,
+    "apc": 50,
+    "artillery": 50,
+    "bCopter": 120,
+    "bomber": 75,
+    "fighter": 65,
+    "infantry": 105,
+    "mdTank": 10,
+    "mech": 105,
+    "missiles": 55,
+    "neotank": 5,
+    "recon": 60,
+    "rockets": 55,
+    "tCopter": 120,
+    "tank": 25
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "unitClass": "directVehicle",
+   "vision": 2
+  },
+  "apc": {
+   "ammo": 0,
+   "carries": {
+    "capacity": 1,
+    "types": [
+     "infantry",
+     "mech"
+    ]
+   },
+   "chargePerHp": 0,
+   "cost": 5000,
+   "fuel": 70,
+   "fuelPerDay": 0,
+   "maxRange": 0,
+   "minRange": 0,
+   "move": 6,
+   "moveType": "treads",
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "unitClass": "directVehicle",
+   "vision": 1
+  },
+  "artillery": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 6000,
+   "fuel": 50,
+   "fuelPerDay": 0,
+   "maxRange": 3,
+   "minRange": 2,
+   "move": 5,
+   "moveType": "treads",
+   "primary": {
+    "antiAir": 75,
+    "apc": 70,
+    "artillery": 75,
+    "battleship": 40,
+    "cruiser": 65,
+    "infantry": 90,
+    "lander": 55,
+    "mdTank": 45,
+    "mech": 85,
+    "missiles": 80,
+    "neotank": 40,
+    "recon": 80,
+    "rockets": 80,
+    "sub": 60,
+    "tank": 70
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "unitClass": "indirectVehicle",
+   "vision": 1
+  },
+  "bCopter": {
+   "ammo": 6,
+   "chargePerHp": 0,
+   "cost": 9000,
+   "fuel": 99,
+   "fuelPerDay": 2,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 6,
+   "moveType": "air",
+   "primary": {
+    "antiAir": 25,
+    "apc": 60,
+    "artillery": 65,
+    "battleship": 25,
+    "cruiser": 55,
+    "infantry": 45,
+    "lander": 25,
+    "mdTank": 25,
+    "mech": 50,
+    "missiles": 65,
+    "neotank": 20,
+    "recon": 55,
+    "rockets": 65,
+    "sub": 25,
+    "tank": 55
+   },
+   "repairOn": [
+    "airport"
+   ],
+   "secondary": {
+    "antiAir": 6,
+    "apc": 20,
+    "artillery": 25,
+    "bCopter": 65,
+    "infantry": 75,
+    "mdTank": 1,
+    "mech": 75,
+    "missiles": 35,
+    "neotank": 1,
+    "recon": 30,
+    "rockets": 35,
+    "tCopter": 95,
+    "tank": 6
+   },
+   "unitClass": "copter",
+   "vision": 3
+  },
+  "battleship": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 28000,
+   "fuel": 99,
+   "fuelPerDay": 1,
+   "maxRange": 6,
+   "minRange": 2,
+   "move": 5,
+   "moveType": "sea",
+   "primary": {
+    "antiAir": 85,
+    "apc": 80,
+    "artillery": 80,
+    "battleship": 50,
+    "cruiser": 95,
+    "infantry": 95,
+    "lander": 95,
+    "mdTank": 55,
+    "mech": 90,
+    "missiles": 90,
+    "neotank": 50,
+    "recon": 90,
+    "rockets": 85,
+    "sub": 95,
+    "tank": 80
+   },
+   "repairOn": [
+    "port"
+   ],
+   "unitClass": "navy",
+   "vision": 2
+  },
+  "bomber": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 22000,
+   "fuel": 99,
+   "fuelPerDay": 5,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 7,
+   "moveType": "air",
+   "primary": {
+    "antiAir": 95,
+    "apc": 105,
+    "artillery": 105,
+    "battleship": 75,
+    "cruiser": 85,
+    "infantry": 110,
+    "lander": 95,
+    "mdTank": 95,
+    "mech": 110,
+    "missiles": 105,
+    "neotank": 90,
+    "recon": 105,
+    "rockets": 105,
+    "sub": 95,
+    "tank": 105
+   },
+   "repairOn": [
+    "airport"
+   ],
+   "unitClass": "plane",
+   "vision": 2
+  },
+  "cruiser": {
+   "ammo": 9,
+   "carries": {
+    "capacity": 2,
+    "types": [
+     "bCopter",
+     "tCopter"
+    ]
+   },
+   "chargePerHp": 0,
+   "cost": 18000,
+   "fuel": 99,
+   "fuelPerDay": 1,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 6,
+   "moveType": "sea",
+   "primary": {
+    "sub": 90,
+    "subDived": 90
+   },
+   "repairOn": [
+    "port"
+   ],
+   "secondary": {
+    "bCopter": 115,
+    "bomber": 65,
+    "fighter": 55,
+    "tCopter": 115
+   },
+   "unitClass": "navy",
+   "vision": 3
+  },
+  "fighter": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 20000,
+   "fuel": 99,
+   "fuelPerDay": 5,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 9,
+   "moveType": "air",
+   "primary": {
+    "bCopter": 100,
+    "bomber": 100,
+    "fighter": 55,
+    "tCopter": 100
+   },
+   "repairOn": [
+    "airport"
+   ],
+   "unitClass": "plane",
+   "vision": 2
+  },
+  "infantry": {
+   "ammo": 0,
+   "chargePerHp": 0,
+   "cost": 1000,
+   "fuel": 99,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 3,
+   "moveType": "foot",
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "secondary": {
+    "antiAir": 5,
+    "apc": 14,
+    "artillery": 15,
+    "bCopter": 7,
+    "infantry": 55,
+    "mdTank": 1,
+    "mech": 45,
+    "missiles": 25,
+    "neotank": 1,
+    "recon": 12,
+    "rockets": 25,
+    "tCopter": 30,
+    "tank": 5
+   },
+   "unitClass": "foot",
+   "vision": 2
+  },
+  "lander": {
+   "ammo": 0,
+   "carries": {
+    "capacity": 2,
+    "types": [
+     "infantry",
+     "mech",
+     "mdTank",
+     "tank",
+     "recon",
+     "apc",
+     "neotank",
+     "artillery",
+     "rockets",
+     "antiAir",
+     "missiles"
+    ]
+   },
+   "chargePerHp": 0,
+   "cost": 12000,
+   "fuel": 99,
+   "fuelPerDay": 1,
+   "maxRange": 0,
+   "minRange": 0,
+   "move": 6,
+   "moveType": "lander",
+   "repairOn": [
+    "port"
+   ],
+   "unitClass": "navy",
+   "vision": 1
+  },
+  "mdTank": {
+   "ammo": 8,
+   "chargePerHp": 0,
+   "cost": 16000,
+   "fuel": 50,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 5,
+   "moveType": "treads",
+   "primary": {
+    "antiAir": 105,
+    "apc": 105,
+    "artillery": 105,
+    "battleship": 10,
+    "cruiser": 45,
+    "infantry": 50,
+    "lander": 35,
+    "mdTank": 55,
+    "mech": 45,
+    "missiles": 105,
+    "neotank": 45,
+    "recon": 105,
+    "rockets": 105,
+    "sub": 10,
+    "tank": 85
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "secondary": {
+    "antiAir": 7,
+    "apc": 45,
+    "artillery": 45,
+    "bCopter": 12,
+    "infantry": 105,
+    "mdTank": 1,
+    "mech": 95,
+    "missiles": 35,
+    "neotank": 1,
+    "recon": 45,
+    "rockets": 55,
+    "tCopter": 45,
+    "tank": 8
+   },
+   "unitClass": "directVehicle",
+   "vision": 1
+  },
+  "mech": {
+   "ammo": 3,
+   "chargePerHp": 0,
+   "cost": 3000,
+   "fuel": 70,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 2,
+   "moveType": "boots",
+   "primary": {
+    "antiAir": 65,
+    "apc": 75,
+    "artillery": 70,
+    "mdTank": 15,
+    "missiles": 85,
+    "neotank": 15,
+    "recon": 85,
+    "rockets": 85,
+    "tank": 55
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "secondary": {
+    "antiAir": 6,
+    "apc": 20,
+    "artillery": 32,
+    "bCopter": 9,
+    "infantry": 65,
+    "mdTank": 1,
+    "mech": 55,
+    "missiles": 35,
+    "neotank": 1,
+    "recon": 18,
+    "rockets": 35,
+    "tCopter": 35,
+    "tank": 6
+   },
+   "unitClass": "foot",
+   "vision": 2
+  },
+  "missiles": {
+   "ammo": 6,
+   "chargePerHp": 0,
+   "cost": 12000,
+   "fuel": 50,
+   "fuelPerDay": 0,
+   "maxRange": 5,
+   "minRange": 3,
+   "move": 4,
+   "moveType": "tires",
+   "primary": {
+    "bCopter": 120,
+    "bomber": 100,
+    "fighter": 100,
+    "tCopter": 120
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "unitClass": "indirectVehicle",
+   "vision": 5
+  },
+  "neotank": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 22000,
+   "fuel": 99,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 6,
+   "moveType": "treads",
+   "primary": {
+    "antiAir": 115,
+    "apc": 125,
+    "artillery": 115,
+    "battleship": 15,
+    "cruiser": 50,
+    "infantry": 50,
+    "lander": 40,
+    "mdTank": 75,
+    "mech": 45,
+    "missiles": 125,
+    "neotank": 55,
+    "recon": 125,
+    "rockets": 125,
+    "sub": 15,
+    "tank": 105
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "secondary": {
+    "antiAir": 17,
+    "apc": 65,
+    "artillery": 65,
+    "bCopter": 22,
+    "infantry": 125,
+    "mdTank": 1,
+    "mech": 115,
+    "missiles": 55,
+    "neotank": 1,
+    "recon": 65,
+    "rockets": 75,
+    "tCopter": 55,
+    "tank": 10
+   },
+   "unitClass": "directVehicle",
+   "vision": 1
+  },
+  "recon": {
+   "ammo": 0,
+   "chargePerHp": 0,
+   "cost": 4000,
+   "fuel": 80,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 8,
+   "moveType": "tires",
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "secondary": {
+    "antiAir": 4,
+    "apc": 45,
+    "artillery": 45,
+    "bCopter": 10,
+    "infantry": 70,
+    "mdTank": 1,
+    "mech": 65,
+    "missiles": 28,
+    "neotank": 1,
+    "recon": 35,
+    "rockets": 55,
+    "tCopter": 35,
+    "tank": 6
+   },
+   "unitClass": "directVehicle",
+   "vision": 5
+  },
+  "rockets": {
+   "ammo": 6,
+   "chargePerHp": 0,
+   "cost": 15000,
+   "fuel": 50,
+   "fuelPerDay": 0,
+   "maxRange": 5,
+   "minRange": 3,
+   "move": 5,
+   "moveType": "tires",
+   "primary": {
+    "antiAir": 85,
+    "apc": 80,
+    "artillery": 80,
+    "battleship": 55,
+    "cruiser": 85,
+    "infantry": 95,
+    "lander": 60,
+    "mdTank": 55,
+    "mech": 90,
+    "missiles": 90,
+    "neotank": 50,
+    "recon": 90,
+    "rockets": 85,
+    "sub": 85,
+    "tank": 80
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "unitClass": "indirectVehicle",
+   "vision": 1
+  },
+  "sub": {
+   "ammo": 6,
+   "chargePerHp": 0,
+   "cost": 20000,
+   "fuel": 60,
+   "fuelPerDay": 1,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 5,
+   "moveType": "sea",
+   "primary": {
+    "battleship": 55,
+    "cruiser": 25,
+    "lander": 95,
+    "sub": 55,
+    "subDived": 55
+   },
+   "repairOn": [
+    "port"
+   ],
+   "unitClass": "navy",
+   "vision": 5
+  },
+  "tCopter": {
+   "ammo": 0,
+   "carries": {
+    "capacity": 1,
+    "types": [
+     "infantry",
+     "mech"
+    ]
+   },
+   "chargePerHp": 0,
+   "cost": 5000,
+   "fuel": 99,
+   "fuelPerDay": 2,
+   "maxRange": 0,
+   "minRange": 0,
+   "move": 6,
+   "moveType": "air",
+   "repairOn": [
+    "airport"
+   ],
+   "unitClass": "copter",
+   "vision": 2
+  },
+  "tank": {
+   "ammo": 9,
+   "chargePerHp": 0,
+   "cost": 7000,
+   "fuel": 70,
+   "fuelPerDay": 0,
+   "maxRange": 1,
+   "minRange": 1,
+   "move": 6,
+   "moveType": "treads",
+   "primary": {
+    "antiAir": 65,
+    "apc": 75,
+    "artillery": 70,
+    "battleship": 1,
+    "cruiser": 5,
+    "infantry": 35,
+    "lander": 10,
+    "mdTank": 15,
+    "mech": 30,
+    "missiles": 85,
+    "neotank": 15,
+    "recon": 85,
+    "rockets": 85,
+    "sub": 1,
+    "tank": 55
+   },
+   "repairOn": [
+    "city",
+    "hq",
+    "base"
+   ],
+   "secondary": {
+    "antiAir": 5,
+    "apc": 45,
+    "artillery": 45,
+    "bCopter": 10,
+    "infantry": 75,
+    "mdTank": 1,
+    "mech": 70,
+    "missiles": 30,
+    "neotank": 1,
+    "recon": 40,
+    "rockets": 55,
+    "tCopter": 40,
+    "tank": 6
+   },
+   "unitClass": "directVehicle",
+   "vision": 3
+  }
+ },
+ "weatherChart": {
+  "rain": "rain",
+  "snow": "snow"
+ }
+}

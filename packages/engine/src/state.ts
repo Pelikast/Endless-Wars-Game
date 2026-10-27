@@ -56,6 +56,8 @@ export interface Unit {
   /** Ids of carried units (they have x/y of the transport). */
   cargo: number[];
   carriedBy: number | null;
+  /** Hit by Ex Machina: skips its next turn. */
+  paralysed: boolean;
 }
 
 export interface Player {
@@ -68,6 +70,9 @@ export interface Player {
   charge: number;
   powerState: PowerState;
   powerUses: number;
+  /** Firepower / defense set by the active power's calcBonus (PowerDefaultBonus: 10 / 10). */
+  powerFirepower: number;
+  powerDefense: number;
   ai: boolean;
   defeated: boolean;
 }

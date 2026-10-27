@@ -70,8 +70,8 @@ export const PROPERTY_TERRAINS: ReadonlySet<TerrainId> = new Set([
   'comTower',
 ]);
 
-/** Movement classes; each has a row in a game's movement cost table. */
-export const MOVE_TYPES = ['foot', 'boots', 'tires', 'treads', 'air', 'sea', 'lander', 'pipe'] as const;
+/** Movement classes; each is a row of a movement cost chart (Dual Strike order). */
+export const MOVE_TYPES = ['foot', 'boots', 'treads', 'tires', 'air', 'sea', 'lander', 'pipe', 'oozium'] as const;
 export type MoveType = (typeof MOVE_TYPES)[number];
 
 export const WEATHERS = ['clear', 'rain', 'snow', 'sandstorm'] as const;

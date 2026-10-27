@@ -1,6 +1,6 @@
 import { moveCost, type Ruleset } from './rules.js';
 import { inBounds, tileIndex, type GameState, type Unit } from './state.js';
-import { unitStats, movePoints, sameTeam } from './query.js';
+import { activeBlock, fuelRate, movePoints, sameTeam, unitStats } from './query.js';
 
 export interface Reach {
   /** Movement points spent to reach the tile. */
@@ -19,7 +19,14 @@ const DIRS: readonly [number, number][] = [
 export function tileMoveCost(s: GameState, rules: Ruleset, unit: Unit, x: number, y: number): number {
   const stats = unitStats(rules, unit.type);
   const tile = s.tiles[tileIndex(s, x, y)]!;
-  return moveCost(rules, s.weather, stats.moveType, tile.terrain);
+  const block = activeBlock(s, unit.owner);
+  const chart = block.weatherCharts?.[s.weather] ?? block.moveChart;
+  return moveCost(rules, chart, s.weather, stats.moveType, tile.terrain);
+}
+
+/** Movement points a unit may spend: its move, capped by the fuel it has at the current fuel rate. */
+export function moveBudget(s: GameState, rules: Ruleset, unit: Unit): number {
+  return Math.min(movePoints(s, rules, unit), Math.floor(unit.fuel / fuelRate(s, rules, unit.owner)));
 }
 
 /**
@@ -34,7 +41,7 @@ export function reachableTiles(
   unit: Unit,
   visible?: (x: number, y: number) => boolean,
 ): Map<number, Reach> {
-  const budget = Math.min(movePoints(s, rules, unit), unit.fuel);
+  const budget = moveBudget(s, rules, unit);
   const out = new Map<number, Reach>();
   const start = tileIndex(s, unit.x, unit.y);
   out.set(start, { cost: 0, prev: -1 });
@@ -95,7 +102,7 @@ export interface PathCheck {
  * hidden enemy as the games do.
  */
 export function walkPath(s: GameState, rules: Ruleset, unit: Unit, path: [number, number][]): PathCheck {
-  const budget = Math.min(movePoints(s, rules, unit), unit.fuel);
+  const budget = moveBudget(s, rules, unit);
   let x = unit.x;
   let y = unit.y;
   let cost = 0;

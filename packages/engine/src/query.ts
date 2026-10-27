@@ -1,8 +1,15 @@
-import { POWER_BASE_BONUS, selectorValue, type BySelector, type CoModifiers } from './co.js';
+import { NO_CO_BLOCK, powerIndex, type CoBlock, type CombatRole, type CoSkill, type StatRow } from './co.js';
 import type { Combatant } from './combat.js';
-import type { PlayerIndex, UnitTypeId } from './ids.js';
+import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import type { Ruleset, UnitStats } from './rules.js';
 import { tileIndex, type GameState, type Unit } from './state.js';
+
+/**
+ * Derived values (firepower, defense, movement, range...) following Dual
+ * Strike's co_stats functions (docs/research/awds): a CO's active block, the
+ * unit's class row plus its combat-role row (foot units only use the class
+ * row), Com Towers, skills and the power's base bonus.
+ */
 
 export function unitStats(rules: Ruleset, type: UnitTypeId): UnitStats {
   const s = rules.units[type];
@@ -14,59 +21,94 @@ export function sameTeam(s: GameState, a: PlayerIndex, b: PlayerIndex): boolean 
   return s.players[a]!.team === s.players[b]!.team;
 }
 
-/** Day-to-day modifiers plus the active power's, as one list to sum over. */
-export function activeModifiers(s: GameState, owner: PlayerIndex): CoModifiers[] {
+export function activeBlock(s: GameState, owner: PlayerIndex): CoBlock {
   const p = s.players[owner]!;
-  const co = p.co;
-  if (!co) return [];
-  const power = p.powerState === 'power' ? co.power : p.powerState === 'superPower' ? co.superPower : undefined;
-  if (!power) return [co.d2d];
-  return power.replaceD2D ? [power.modifiers] : [co.d2d, power.modifiers];
+  return p.co ? p.co.blocks[powerIndex(p.powerState)] : NO_CO_BLOCK;
 }
 
-function sumSel(mods: CoModifiers[], pick: (m: CoModifiers) => BySelector | undefined, rules: Ruleset, unit: Unit): number {
-  const st = unitStats(rules, unit.type);
-  const indirect = st.minRange > 1;
-  return mods.reduce((acc, m) => acc + selectorValue(pick(m), unit.type, st.unitClass, indirect), 0);
+export function hasSkill(s: GameState, owner: PlayerIndex, skill: CoSkill): boolean {
+  return activeBlock(s, owner).skills?.includes(skill) ?? false;
 }
 
-function lastDefined<T>(mods: CoModifiers[], pick: (m: CoModifiers) => T | undefined): T | undefined {
-  let v: T | undefined;
-  for (const m of mods) {
-    const x = pick(m);
-    if (x !== undefined) v = x;
-  }
-  return v;
+/** GetUnitCombatClass: what a unit type does in a fight. */
+export function combatRole(st: UnitStats, type: UnitTypeId): CombatRole {
+  if (st.minRange >= 2) return 'indirectCombat';
+  if (st.minRange === 1) return 'directCombat';
+  if (type === 'blackBomb' || type === 'oozium') return 'explodes';
+  return 'transport';
+}
+
+function statBonus(s: GameState, rules: Ruleset, owner: PlayerIndex, type: UnitTypeId, key: keyof StatRow): number {
+  const st = unitStats(rules, type);
+  if (st.unitClass === 'all') return 0;
+  const block = activeBlock(s, owner);
+  const classRow = block.stats?.[st.unitClass]?.[key] ?? 0;
+  if (st.unitClass === 'foot') return classRow;
+  return classRow + (block.stats?.[combatRole(st, type)]?.[key] ?? 0);
 }
 
 export function movePoints(s: GameState, rules: Ruleset, unit: Unit): number {
-  const mods = activeModifiers(s, unit.owner);
-  return Math.max(1, unitStats(rules, unit.type).move + sumSel(mods, (m) => m.move, rules, unit));
+  return Math.max(1, unitStats(rules, unit.type).move + statBonus(s, rules, unit.owner, unit.type, 'move'));
+}
+
+/** Fuel burnt per movement point (Dual Strike snow: 2, except for Olaf). */
+export function fuelRate(s: GameState, rules: Ruleset, owner: PlayerIndex): number {
+  const rate = rules.fuelRate[s.weather] ?? 1;
+  return rate > 1 && hasSkill(s, owner, 'snowFirepower') ? 1 : rate;
 }
 
 export function attackRange(s: GameState, rules: Ruleset, unit: Unit): [number, number] {
   const st = unitStats(rules, unit.type);
-  if (st.minRange <= 1) return [st.minRange, st.maxRange];
-  const bonus = sumSel(activeModifiers(s, unit.owner), (m) => m.range, rules, unit);
-  return [st.minRange, Math.max(st.minRange, st.maxRange + bonus)];
+  if (st.maxRange < 2) return [st.minRange, st.maxRange];
+  let bonus = statBonus(s, rules, unit.owner, unit.type, 'range');
+  if (s.weather === 'sandstorm') bonus -= 1;
+  if (st.maxRange + bonus < 2) bonus = 2 - st.maxRange;
+  return [st.minRange, st.maxRange + bonus];
 }
 
 export function visionRange(s: GameState, rules: Ruleset, unit: Unit): number {
   const st = unitStats(rules, unit.type);
   const tile = s.tiles[tileIndex(s, unit.x, unit.y)]!;
-  let v = st.vision + sumSel(activeModifiers(s, unit.owner), (m) => m.vision, rules, unit);
+  let v = st.vision + (activeBlock(s, unit.owner).vision ?? 0);
   if (st.unitClass === 'foot' && tile.terrain === 'mountain') v += 3;
   if (s.weather === 'rain' && rules.base !== 'aw1') v -= 1;
   return Math.max(1, v);
 }
 
 export function unitCost(s: GameState, rules: Ruleset, owner: PlayerIndex, type: UnitTypeId): number {
-  const pct = lastDefined(activeModifiers(s, owner), (m) => m.costPercent) ?? 100;
+  const pct = 100 + (activeBlock(s, owner).costPercent ?? 0);
   return Math.floor((unitStats(rules, type).cost * pct) / 100);
 }
 
+/** Capture points taken per action: shown HP times the capture rate. */
+export function captureAmount(s: GameState, owner: PlayerIndex, shown: number): number {
+  return Math.floor((shown * (100 + (activeBlock(s, owner).captureRate ?? 0))) / 100);
+}
+
+/** Shown HP repaired on an owned property each day (2, Rachel 3). */
+export function repairShownHp(s: GameState, owner: PlayerIndex): number {
+  return 2 + (activeBlock(s, owner).repair ?? 0);
+}
+
 export function comTowers(s: GameState, owner: PlayerIndex): number {
-  return s.tiles.reduce((n, t) => n + (t.terrain === 'comTower' && t.owner === owner ? 1 : 0), 0);
+  let n = 0;
+  for (const t of s.tiles) if (t.terrain === 'comTower' && t.owner === owner) n++;
+  return n;
+}
+
+/** DoubleTerrainStars: terrain defense x10 of a unit's tile, after star cuts and Lash's doubling. */
+export function terrainDefense10(s: GameState, rules: Ruleset, unit: Unit, terrain: TerrainId): number {
+  const st = unitStats(rules, unit.type);
+  if (st.unitClass === 'plane' || st.unitClass === 'copter') return 0;
+  let cut = 0;
+  for (const p of s.players) {
+    if (p.defeated || sameTeam(s, p.index, unit.owner)) continue;
+    cut += activeBlock(s, p.index).terrainStarCut ?? 0;
+  }
+  let d = (rules.terrains[terrain]?.defenseStars ?? 0) * 10 - cut * 10;
+  if (d < 0) return 0;
+  if (hasSkill(s, unit.owner, 'doubleTerrain')) d += d;
+  return d;
 }
 
 /** Which weapon a unit uses on a target, or null if it cannot attack it. */
@@ -76,7 +118,7 @@ export function pickWeapon(
   target: Unit,
 ): { weapon: 'primary' | 'secondary'; chart: number } | null {
   const st = unitStats(rules, attacker.type);
-  const column: keyof NonNullable<UnitStats['primary']> =
+  const column =
     target.dived && target.type === 'sub' ? 'subDived' : target.dived && target.type === 'stealth' ? 'stealthHidden' : target.type;
   const primary = st.primary?.[column] ?? 0;
   if (primary > 0 && attacker.ammo > 0) return { weapon: 'primary', chart: primary };
@@ -85,35 +127,52 @@ export function pickWeapon(
   return null;
 }
 
-/** Builds one side of a fight from the board, with every CO and terrain modifier applied. */
-export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: number): Combatant {
+export function firepowerBonus(s: GameState, rules: Ruleset, unit: Unit): number {
   const st = unitStats(rules, unit.type);
-  const mods = activeModifiers(s, unit.owner);
+  if (st.unitClass === 'all') return 0;
   const p = s.players[unit.owner]!;
-  const tile = s.tiles[tileIndex(s, unit.x, unit.y)]!;
-  const stars = rules.terrains[tile.terrain]?.defenseStars ?? 0;
-  const air = st.unitClass === 'plane' || st.unitClass === 'copter';
-  const powerBonus = p.powerState !== 'none' ? POWER_BASE_BONUS[rules.base] : 0;
-  const towers = comTowers(s, unit.owner) * 10;
+  const block = activeBlock(s, unit.owner);
+  const terrain = s.tiles[tileIndex(s, unit.x, unit.y)]!.terrain;
+  let fp = statBonus(s, rules, unit.owner, unit.type, 'firepower');
+  fp += block.towerFirepower * comTowers(s, unit.owner);
+  fp += p.powerFirepower;
+  fp += block.terrainFirepower?.[terrain] ?? 0;
+  if (hasSkill(s, unit.owner, 'terrainFirepower')) {
+    // Lash: Dual Strike halves the doubled-star value (TerrainFirepower), AW2 uses it whole.
+    const d = terrainDefense10(s, rules, unit, terrain);
+    fp += rules.base === 'awds' ? d >> 1 : d;
+  }
+  if (s.weather === 'snow' && hasSkill(s, unit.owner, 'snowFirepower')) fp += 20;
+  return fp;
+}
 
-  let starsEff = air ? 0 : stars + mods.reduce((a, m) => a + (m.terrainStarsBonus ?? 0), 0);
-  const mult = lastDefined(mods, (m) => m.terrainStarsMultiplier) ?? 1;
-  starsEff = Math.max(0, starsEff * mult);
+export function defenseBonus(s: GameState, rules: Ruleset, unit: Unit, attackerType: UnitTypeId | null): number {
+  const st = unitStats(rules, unit.type);
+  if (st.unitClass === 'all') return 0;
+  const p = s.players[unit.owner]!;
+  const block = activeBlock(s, unit.owner);
+  let d = p.powerDefense + statBonus(s, rules, unit.owner, unit.type, 'defense');
+  d += (block.towerDefense ?? 0) * comTowers(s, unit.owner);
+  if (attackerType && combatRole(unitStats(rules, attackerType), attackerType) === 'indirectCombat') {
+    if (hasSkill(s, unit.owner, 'indirectDefense20')) d += 20;
+    if (hasSkill(s, unit.owner, 'indirectDefense40')) d += 40;
+    if (hasSkill(s, unit.owner, 'indirectDefense80')) d += 80;
+  }
+  return d;
+}
 
-  const firepowerBonus =
-    sumSel(mods, (m) => m.firepower, rules, unit) +
-    powerBonus +
-    towers +
-    mods.reduce((a, m) => a + (m.firepowerPerStar ?? 0) * (air ? 0 : stars) + (m.firepowerOnTerrain?.[tile.terrain] ?? 0), 0);
-
+/** Builds one side of a fight from the board, with every CO and terrain modifier applied. */
+export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: number, opponentType: UnitTypeId): Combatant {
+  const block = activeBlock(s, unit.owner);
+  const terrain = s.tiles[tileIndex(s, unit.x, unit.y)]!.terrain;
   return {
     hp: unit.hp,
     chart,
-    firepowerBonus,
-    counterBonus: mods.reduce((a, m) => a + (m.counterBonus ?? 0), 0),
-    defenseBonus: sumSel(mods, (m) => m.defense, rules, unit) + powerBonus,
-    terrainDefense10: starsEff * 10,
-    goodLuck: lastDefined(mods, (m) => m.goodLuck) ?? rules.goodLuck,
-    badLuck: lastDefined(mods, (m) => m.badLuck) ?? 0,
+    firepowerBonus: firepowerBonus(s, rules, unit),
+    counterBonus: block.counter ?? 0,
+    defenseBonus: defenseBonus(s, rules, unit, opponentType),
+    terrainDefense10: terrainDefense10(s, rules, unit, terrain),
+    goodLuck: block.goodLuck,
+    badLuck: block.badLuck ?? 0,
   };
 }

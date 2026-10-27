@@ -8,7 +8,7 @@ import { rollMod, type RngState } from './rng.js';
  * up). All divisions truncate, as the games' Div/HwDiv32 do on these
  * non-negative values.
  *
- * Sources (see docs/research/combat.md):
+ * Sources (see docs/research/README.md):
  * - awds: Combatant_CalcDamage, ScaleChartDamage, Combatant_TakeHit,
  *   Combat_StrikeAndCounter in the Dual Strike decompilation (copied in
  *   docs/research/awds/).

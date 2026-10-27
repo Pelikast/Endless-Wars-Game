@@ -1,0 +1,257 @@
+import type { CoBlock, PowerState } from './co.js';
+import { shownHp } from './combat.js';
+import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
+import { sameTeam, unitStats } from './query.js';
+import type { Ruleset } from './rules.js';
+import { tileIndex, type GameState, type Unit } from './state.js';
+
+/**
+ * CO power meter and power effects.
+ *
+ * Dual Strike (copowers/ in the decompilation): a star costs
+ * 50 * (100 + 20 * uses, at most 200) / 100 charge; a battle gives each side
+ * the shown HP its units lost times UnitStats.chargePerHp, plus half of what
+ * it made the other side lose. The meter stops at the Super CO Power cost and
+ * does not fill while a power is on.
+ * AW2 and AW1 count funds instead (cost / 10 per shown HP, 9000 per star,
+ * same growth): to verify against their code.
+ */
+
+function starCharge(s: GameState, rules: Ruleset, owner: PlayerIndex): number {
+  const uses = s.players[owner]!.powerUses;
+  const percent = uses >= 10 ? 200 : 100 + uses * 20;
+  return Math.floor((percent * (rules.base === 'awds' ? 50 : 9000)) / 100);
+}
+
+export function powerCost(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): number {
+  const co = s.players[owner]!.co;
+  if (!co) return 0;
+  return starCharge(s, rules, owner) * (which === 'power' ? co.powerStars : co.superStars);
+}
+
+export function canUsePower(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): boolean {
+  const p = s.players[owner]!;
+  if (!p.co || p.powerState !== 'none') return false;
+  const cost = powerCost(s, rules, owner, which);
+  if (cost === 0) return false;
+  return p.charge >= cost;
+}
+
+function chargePerHp(rules: Ruleset, type: UnitTypeId): number {
+  const st = unitStats(rules, type);
+  return rules.base === 'awds' && st.chargePerHp ? st.chargePerHp : Math.floor(st.cost / 10);
+}
+
+function addCharge(s: GameState, rules: Ruleset, owner: PlayerIndex, amount: number): void {
+  const p = s.players[owner]!;
+  if (!p.co || p.powerState !== 'none') return;
+  const cap = powerCost(s, rules, owner, p.co.superStars ? 'superPower' : 'power');
+  p.charge = Math.min(cap, p.charge + amount);
+}
+
+/** ActingUnit_StartAttack: charge for both sides after a battle. */
+export function addBattleCharge(s: GameState, rules: Ruleset, attacker: Unit, attackerLost: number, defender: Unit, defenderLost: number): void {
+  const aLoss = attackerLost * chargePerHp(rules, attacker.type);
+  const dLoss = defenderLost * chargePerHp(rules, defender.type);
+  addCharge(s, rules, attacker.owner, aLoss + (dLoss >> 1));
+  addCharge(s, rules, defender.owner, dLoss + (aLoss >> 1));
+}
+
+function enemiesOf(s: GameState, owner: PlayerIndex): Unit[] {
+  return s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, owner));
+}
+
+/** Unit_DamageAtTile: power damage never destroys a unit (it stops at 1 internal HP). */
+function powerDamage(u: Unit, dmg: number): void {
+  u.hp = u.hp < dmg + 1 ? 1 : u.hp - dmg;
+}
+
+function heal(u: Unit, hp: number): void {
+  u.hp = u.hp > 100 - hp ? 100 : u.hp + hp;
+}
+
+/** StartPowerDamage: every enemy loses `damage`, every own unit gains `ownHeal`. */
+function wave(s: GameState, owner: PlayerIndex, damage: number, ownHeal: number, halveFuel: boolean, filter?: (u: Unit) => boolean): void {
+  for (const u of enemiesOf(s, owner)) {
+    if (filter && !filter(u)) continue;
+    powerDamage(u, damage);
+    if (halveFuel) u.fuel = u.fuel >> 1;
+  }
+  if (ownHeal) for (const u of s.units) if (u.owner === owner && u.carriedBy === null) heal(u, ownHeal);
+}
+
+function setWeather(s: GameState, w: GameState['weather']): void {
+  s.weather = w;
+  // Lasts until the caster's next turn.
+  s.weatherDaysLeft = s.players.length;
+}
+
+/** Creates a unit for the power's owner (Sensei's drops). */
+export type Spawn = (type: UnitTypeId, x: number, y: number) => Unit;
+
+type StrikeMode = 'funds' | 'hp' | 'infantry';
+
+/**
+ * Strike_FindBestSite: the radius-2 diamond that hurts the enemy most,
+ * minus four times what it would do to own units.
+ */
+function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage: number, mode: StrikeMode): [number, number] | null {
+  let best: [number, number] | null = null;
+  let bestScore = 0;
+  for (let y = 0; y < s.height; y++) {
+    for (let x = 0; x < s.width; x++) {
+      let score = 0;
+      for (const u of s.units) {
+        if (u.carriedBy !== null || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
+        const lost = Math.min(shownHp(u.hp) - 1, Math.floor(damage / 10));
+        let value = mode === 'funds' ? lost * Math.floor(unitStats(rules, u.type).cost / 10) : lost;
+        if (mode === 'infantry' && unitStats(rules, u.type).unitClass !== 'foot') value = 0;
+        score += sameTeam(s, u.owner, owner) ? -4 * value : value;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = [x, y];
+      }
+    }
+  }
+  return best;
+}
+
+function strike(s: GameState, x: number, y: number, damage: number, paralyse: boolean, owner: PlayerIndex): void {
+  for (const u of s.units) {
+    if (u.carriedBy !== null || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
+    powerDamage(u, damage);
+    if (paralyse && !sameTeam(s, u.owner, owner)) u.paralysed = true;
+  }
+}
+
+function dropUnits(s: GameState, owner: PlayerIndex, type: UnitTypeId, spawn: Spawn): void {
+  for (let y = 0; y < s.height; y++) {
+    for (let x = 0; x < s.width; x++) {
+      const t = s.tiles[tileIndex(s, x, y)]!;
+      if (t.terrain !== 'city' || t.owner !== owner) continue;
+      if (s.units.some((u) => u.carriedBy === null && u.x === x && u.y === y)) continue;
+      const u = spawn(type, x, y);
+      u.hp = 90;
+      u.done = true;
+    }
+  }
+}
+
+function unitFilter(affects: string | undefined, rules: Ruleset): (u: Unit) => boolean {
+  if (!affects) return () => true;
+  if (/Foot/i.test(affects)) return (u) => unitStats(rules, u.type).unitClass === 'foot';
+  if (/NonInfantry|AllButFoot/i.test(affects)) return (u) => unitStats(rules, u.type).unitClass !== 'foot';
+  return (u) => unitStats(rules, u.type).unitClass !== 'all';
+}
+
+export function activateEffects(
+  s: GameState,
+  rules: Ruleset,
+  owner: PlayerIndex,
+  block: CoBlock,
+  spawn: Spawn,
+): void {
+  const p = s.players[owner]!;
+  switch (block.calcBonus) {
+    case 'MoneyMultiplier':
+      p.powerFirepower = 10 + Math.floor(p.funds / 300);
+      p.powerDefense = 10;
+      break;
+    case 'UrbanMultiplier': {
+      const urban = s.tiles.filter((t) => t.owner === owner && PROPERTY_TERRAINS.has(t.terrain)).length;
+      p.powerFirepower = 10 + urban * 3;
+      p.powerDefense = 10;
+      break;
+    }
+    case 'PowerDefaultBonus':
+    case undefined:
+      p.powerFirepower = block.calcBonus ? 10 : 0;
+      p.powerDefense = block.calcBonus ? 10 : 0;
+      break;
+  }
+  const isUrban = (u: Unit) => PROPERTY_TERRAINS.has(s.tiles[tileIndex(s, u.x, u.y)]!.terrain);
+  switch (block.activate) {
+    case 'Blizzard':
+      setWeather(s, 'snow');
+      break;
+    case 'WinterFury':
+      wave(s, owner, 20, 0, false);
+      setWeather(s, 'snow');
+      break;
+    case 'Tsunami':
+      wave(s, owner, 10, 0, true);
+      break;
+    case 'Typhoon':
+      wave(s, owner, 20, 0, true);
+      setWeather(s, 'rain');
+      break;
+    case 'BlackWave':
+      wave(s, owner, 10, 10, false);
+      break;
+    case 'BlackStorm':
+      wave(s, owner, 20, 20, false);
+      break;
+    case 'UrbanBlight':
+      wave(s, owner, 30, 0, false, isUrban);
+      break;
+    case 'GoldRush':
+      p.funds += p.funds >> 1;
+      break;
+    case 'MarketCrash': {
+      const percent = Math.min(100, Math.floor(p.funds / 500));
+      for (const e of s.players) {
+        if (sameTeam(s, e.index, owner) || !e.co) continue;
+        const cost = Math.floor((powerCost(s, rules, e.index, e.co.superStars ? 'superPower' : 'power') * percent) / 100);
+        e.charge = e.charge < cost ? 0 : e.charge - cost;
+      }
+      break;
+    }
+    case 'CopterCommand':
+    case 'AirborneAssault':
+      dropUnits(s, owner, block.activate === 'CopterCommand' ? 'infantry' : 'mech', spawn);
+      break;
+    case 'ExMachina': {
+      const site = bestStrikeSite(s, rules, owner, 30, 'funds');
+      if (site) strike(s, site[0], site[1], 30, true, owner);
+      break;
+    }
+    case 'CoveringFire':
+      for (const mode of ['funds', 'hp', 'infantry'] as const) {
+        const site = bestStrikeSite(s, rules, owner, 30, mode);
+        if (site) strike(s, site[0], site[1], 30, false, owner);
+      }
+      break;
+    case 'MeteorStrike': {
+      const site = bestStrikeSite(s, rules, owner, 80, 'funds');
+      if (site) strike(s, site[0], site[1], 80, false, owner);
+      break;
+    }
+  }
+  if (block.unitBonus) {
+    const keep = unitFilter(block.affects, rules);
+    for (const u of s.units) {
+      if (u.owner !== owner || u.carriedBy !== null || !keep(u)) continue;
+      switch (block.unitBonus) {
+        case 'UnitRepair2HP':
+          u.hp = Math.min(100, u.hp + 20);
+          break;
+        case 'UnitRepair5HP':
+          u.hp = Math.min(100, u.hp + 50);
+          break;
+        case 'UnitNonInfantryMove':
+          if (unitStats(rules, u.type).unitClass !== 'foot') {
+            u.done = false;
+            u.paralysed = false;
+          }
+          break;
+        case 'UnitResupply': {
+          const st = unitStats(rules, u.type);
+          u.fuel = st.fuel;
+          u.ammo = st.ammo;
+          break;
+        }
+      }
+    }
+  }
+}

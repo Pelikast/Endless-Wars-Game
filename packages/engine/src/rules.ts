@@ -1,16 +1,18 @@
+import type { CoDef, MoveChartId } from './co.js';
 import type { GameId, MoveType, TerrainId, UnitTypeId, Weather } from './ids.js';
 
-/** Broad unit families, used by CO modifiers and targeting. */
-export type UnitClass = 'foot' | 'vehicle' | 'copter' | 'plane' | 'sea';
+/** Unit classes as Dual Strike's tables have them; CO stat rows key on these. */
+export type UnitClass = 'foot' | 'directVehicle' | 'indirectVehicle' | 'plane' | 'copter' | 'navy' | 'all';
 
 /**
  * Damage chart row of one weapon: base damage in percent against each
  * target. `subDived` / `stealthHidden` are the separate columns the games use
- * for a dived Sub and a hidden Stealth. Missing or 0: cannot hit.
+ * for a dived Sub and a hidden Stealth; `tile` is a pipe seam. Missing: cannot hit.
  */
-export type ChartRow = Partial<Record<UnitTypeId | 'subDived' | 'stealthHidden' | 'pipeSeam', number>>;
+export type ChartColumn = UnitTypeId | 'subDived' | 'stealthHidden' | 'tile';
+export type ChartRow = Partial<Record<ChartColumn, number>>;
 
-/** Fixed stats of one unit type in one game. */
+/** Fixed stats of one unit type in one game, read from the ROM. */
 export interface UnitStats {
   cost: number;
   move: number;
@@ -19,8 +21,6 @@ export interface UnitStats {
   fuel: number;
   /** Fuel burnt at the start of each of the owner's days (planes 5, copters 2, ships 1). */
   fuelPerDay: number;
-  /** Replaces fuelPerDay while dived / hidden (Sub 5, Stealth 8). */
-  fuelPerDayHidden?: number;
   vision: number;
   /** Primary weapon ammo. 0: no primary weapon (Infantry and Recon only have a machine gun, which needs none). */
   ammo: number;
@@ -29,63 +29,45 @@ export interface UnitStats {
   maxRange: number;
   primary?: ChartRow;
   secondary?: ChartRow;
-  canCapture?: boolean;
-  /** Transport capacity and what it may carry. */
+  /** Transport capacity and the unit types it takes aboard. */
   carries?: { capacity: number; types: UnitTypeId[] };
-  /** Resupplies adjacent units (APC, Black Boat) or carried units (Carrier). */
-  supplies?: 'adjacent' | 'cargo';
-  /** Black Boat repair action. */
-  canRepair?: boolean;
-  canDive?: boolean;
-  canHide?: boolean;
-  /** Destroyed when its fuel hits 0 (air and sea units). */
-  sinksWithoutFuel?: boolean;
-  /** Power meter charge per shown HP lost (DS only; older games use cost). */
-  chargePerHp?: number;
+  /** Terrains where the owner repairs and resupplies this unit. */
+  repairOn: TerrainId[];
+  /** Power meter charge per shown HP lost (Dual Strike). */
+  chargePerHp: number;
 }
 
 export interface TerrainStats {
   defenseStars: number;
-  /** Funds per turn when owned. */
-  income?: number;
-  /** Capture points (20 for every property in the three games). */
-  capturePoints?: number;
-  /** Unit classes repaired and resupplied here by the owner. */
-  repairs?: UnitClass[];
-  /** Unit classes this property builds. */
-  builds?: UnitClass[];
-  /** Hit points of a destructible tile (pipe seam: 99). */
-  hp?: number;
-  /** Vision bonus or fog behaviour: true when units on it are hidden in fog unless adjacent. */
-  hidesInFog?: boolean;
 }
 
-/** Movement cost per terrain for one move type. 0 or missing: impassable. */
+/** Movement cost per terrain for one move type. -1 or missing: impassable. */
 export type MoveCostRow = Partial<Record<TerrainId, number>>;
+export type MoveChart = Partial<Record<MoveType, MoveCostRow>>;
 
-/** Everything one game defines. Built from ROM extraction (see tools/extract). */
+/** Everything one game defines. Generated from the ROMs by tools/extract. */
 export interface GameRules {
   game: GameId;
   units: Partial<Record<UnitTypeId, UnitStats>>;
   terrains: Partial<Record<TerrainId, TerrainStats>>;
-  /** moveCosts[weather][moveType][terrain] */
-  moveCosts: Partial<Record<Weather, Partial<Record<MoveType, MoveCostRow>>>>;
-  /** Default luck range (10 in every game: 0-9). */
-  goodLuck: number;
-  /** HP repaired per day on an owned property, internal units (20 = 2 shown HP). */
-  repairHp: number;
+  /** Movement charts by id; 'default' always exists. */
+  moveCharts: Partial<Record<MoveChartId | Weather, MoveChart>>;
+  /** Chart used under a weather when the CO block does not pick one (AW2 snow, rain). */
+  weatherChart?: Partial<Record<Weather, MoveChartId | Weather>>;
+  /** Fuel burnt per movement point by weather (Dual Strike snow: 2). Default 1. */
+  fuelRate?: Partial<Record<Weather, number>>;
+  cos: Record<string, CoDef>;
 }
 
 /**
  * What a map creator picked. `base` is the game whose formulas and engine
- * behaviour apply; units and terrain can each come from any game.
+ * behaviour apply; units can each come from any game.
  */
 export interface RulesetChoice {
   base: GameId;
   units?: Partial<Record<UnitTypeId, GameId>>;
   /** Unit types that cannot be built on this map. */
   bannedUnits?: UnitTypeId[];
-  terrain?: GameId;
 }
 
 /** A ruleset resolved against the game data, ready for the engine. */
@@ -94,9 +76,11 @@ export interface Ruleset {
   base: GameId;
   units: Partial<Record<UnitTypeId, UnitStats & { from: GameId }>>;
   terrains: Partial<Record<TerrainId, TerrainStats>>;
-  moveCosts: GameRules['moveCosts'];
-  goodLuck: number;
-  repairHp: number;
+  moveCharts: GameRules['moveCharts'];
+  weatherChart: NonNullable<GameRules['weatherChart']>;
+  fuelRate: NonNullable<GameRules['fuelRate']>;
+  /** Every CO from every loaded game, keyed "game:id" (e.g. "awds:sami"). */
+  cos: Record<string, CoDef>;
 }
 
 const FALLBACK_ORDER: Record<GameId, GameId[]> = {
@@ -105,16 +89,9 @@ const FALLBACK_ORDER: Record<GameId, GameId[]> = {
   awds: ['awds', 'aw2', 'aw1'],
 };
 
-export function resolveRuleset(
-  choice: RulesetChoice,
-  data: Partial<Record<GameId, GameRules>>,
-): Ruleset {
-  const get = (g: GameId): GameRules => {
-    const r = data[g];
-    if (!r) throw new Error(`rules for ${g} are not loaded`);
-    return r;
-  };
-  const baseRules = get(choice.base);
+export function resolveRuleset(choice: RulesetChoice, data: Partial<Record<GameId, GameRules>>): Ruleset {
+  const baseRules = data[choice.base];
+  if (!baseRules) throw new Error(`rules for ${choice.base} are not loaded`);
   const banned = new Set(choice.bannedUnits ?? []);
   const units: Ruleset['units'] = {};
   const allTypes = new Set<UnitTypeId>();
@@ -123,22 +100,15 @@ export function resolveRuleset(
   }
   for (const type of allTypes) {
     if (banned.has(type)) continue;
-    const wanted = choice.units?.[type];
-    const order = wanted ? [wanted, ...FALLBACK_ORDER[choice.base]] : FALLBACK_ORDER[choice.base];
-    // Without an explicit choice, a unit only exists if the base game has it.
-    const candidates = wanted ? order : [choice.base];
-    for (const g of candidates) {
-      const stats = data[g]?.units[type];
-      if (stats) {
-        units[type] = { ...stats, from: g };
-        break;
-      }
-    }
+    // Without an explicit choice, a unit exists only if the base game has it.
+    const from = choice.units?.[type] ?? choice.base;
+    const stats = data[from]?.units[type];
+    if (stats) units[type] = { ...stats, from };
   }
   // Fill chart columns for targets the attacker's game never had (an AW1
   // Tank shooting a DS Megatank): take the value from the nearest game that
   // has both units.
-  for (const [type, stats] of Object.entries(units) as [UnitTypeId, NonNullable<Ruleset['units'][UnitTypeId]>][]) {
+  for (const [type, stats] of Object.entries(units) as [UnitTypeId, UnitStats & { from: GameId }][]) {
     for (const weapon of ['primary', 'secondary'] as const) {
       const row = stats[weapon];
       if (!row) continue;
@@ -146,29 +116,43 @@ export function resolveRuleset(
       for (const target of Object.keys(units) as UnitTypeId[]) {
         if (filled[target] !== undefined) continue;
         for (const g of FALLBACK_ORDER[stats.from]) {
-          const v = data[g]?.units[type]?.[weapon]?.[target];
-          if (v !== undefined) {
-            filled[target] = v;
-            break;
-          }
+          const other = data[g]?.units[type];
+          if (!other || !data[g]?.units[target]) continue;
+          // The other game knows both units: its chart is the answer, even
+          // when that answer is "cannot hit".
+          const v = other[weapon]?.[target];
+          if (v !== undefined) filled[target] = v;
+          break;
         }
       }
       stats[weapon] = filled;
     }
   }
-  const terrainRules = get(choice.terrain ?? choice.base);
+  const cos: Record<string, CoDef> = {};
+  for (const g of Object.values(data)) {
+    if (g) for (const co of Object.values(g.cos)) cos[`${g.game}:${co.id}`] = co;
+  }
   return {
     choice,
     base: choice.base,
     units,
-    terrains: { ...baseRules.terrains, ...terrainRules.terrains },
-    moveCosts: terrainRules.moveCosts,
-    goodLuck: baseRules.goodLuck,
-    repairHp: baseRules.repairHp,
+    terrains: baseRules.terrains,
+    moveCharts: baseRules.moveCharts,
+    weatherChart: baseRules.weatherChart ?? {},
+    fuelRate: baseRules.fuelRate ?? {},
+    cos,
   };
 }
 
-export function moveCost(rules: Ruleset, weather: Weather, moveType: MoveType, terrain: TerrainId): number {
-  const row = rules.moveCosts[weather]?.[moveType] ?? rules.moveCosts.clear?.[moveType];
-  return row?.[terrain] ?? 0;
+export function moveCost(
+  rules: Ruleset,
+  chart: MoveChartId | Weather | undefined,
+  weather: Weather,
+  moveType: MoveType,
+  terrain: TerrainId,
+): number {
+  const id = chart ?? rules.weatherChart[weather] ?? 'default';
+  const row = (rules.moveCharts[id] ?? rules.moveCharts.default)?.[moveType];
+  const cost = row?.[terrain] ?? -1;
+  return cost > 0 ? cost : -1;
 }
