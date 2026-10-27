@@ -1,0 +1,73 @@
+import type { PlayerIndex } from './ids.js';
+import { sameTeam } from './query.js';
+import { tileIndex, type GameState, type MapUnitPlacement } from './state.js';
+import type { StructureType } from './structures.js';
+
+/**
+ * Mission objectives on top of the usual rout and HQ capture (which always
+ * count). Each one names the player it is for: when it is met, that player's
+ * team wins (`protectUnit`: when it fails, that player is defeated). The same
+ * goal read from the other side gives the opponent's view: an enemy's
+ * `capture` of a city is "protect the city", an enemy's `day` is "win before
+ * day N".
+ */
+export type Objective =
+  /** Destroy `count` (default: every one) enemy structures, of one type or of any. */
+  | { type: 'destroyStructures'; player: PlayerIndex; kind?: StructureType; count?: number }
+  /** Break every pipe seam of the map. */
+  | { type: 'destroySeams'; player: PlayerIndex }
+  /** Own all these tiles (a lab, a city, the properties around a weapon...). */
+  | { type: 'capture'; player: PlayerIndex; tiles: { x: number; y: number }[] }
+  /** Have a unit on this tile. */
+  | { type: 'reach'; player: PlayerIndex; x: number; y: number }
+  /** Hold out: met when the turn of `turn` (default: `player`) starts on day `day`. */
+  | { type: 'day'; player: PlayerIndex; day: number; turn?: PlayerIndex }
+  /** Keep this unit (index in `MapDef.units`) alive, or lose. */
+  | { type: 'protectUnit'; player: PlayerIndex; unit: number };
+
+/**
+ * Scripted event: at the start of `player`'s turn on day `day` (and every
+ * `every` days after, for a factory), units appear and funds are given. A unit
+ * whose tile is taken is not deployed, as in the games.
+ */
+export interface MapEvent {
+  day: number;
+  /** Turn it happens at (default: player 0). */
+  player?: PlayerIndex;
+  every?: number;
+  units?: MapUnitPlacement[];
+  funds?: { player: PlayerIndex; amount: number }[];
+  /** For the client: reinforcements, or a factory's daily production. */
+  kind?: 'reinforcements' | 'factory';
+}
+
+export function eventDue(e: MapEvent, day: number, player: PlayerIndex): boolean {
+  if ((e.player ?? 0) !== player || day < e.day) return false;
+  return e.every ? (day - e.day) % e.every === 0 : day === e.day;
+}
+
+/** True when an objective other than `day` and `protectUnit` is met now. */
+export function objectiveMet(s: GameState, o: Objective): boolean {
+  switch (o.type) {
+    case 'destroyStructures': {
+      const enemy = s.structures.filter(
+        (st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0,
+      );
+      if (!enemy.length) return false;
+      const destroyed = enemy.filter((st) => st.destroyed).length;
+      return o.count ? destroyed >= o.count : destroyed === enemy.length;
+    }
+    case 'destroySeams':
+      return s.tiles.some((t) => t.terrain === 'brokenSeam') && !s.tiles.some((t) => t.terrain === 'pipeSeam');
+    case 'capture':
+      return o.tiles.every(({ x, y }) => {
+        const owner = s.tiles[tileIndex(s, x, y)]?.owner;
+        return owner !== null && owner !== undefined && sameTeam(s, owner, o.player);
+      });
+    case 'reach':
+      return s.units.some((u) => u.x === o.x && u.y === o.y && u.carriedBy === null && sameTeam(s, u.owner, o.player));
+    case 'day':
+    case 'protectUnit':
+      return false;
+  }
+}

@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyAction,
+  createGame,
+  GAME_RULES,
+  resolveRuleset,
+  STRUCTURE_SIZE,
+  tileIndex,
+  type MapDef,
+  type MapEvent,
+  type MapStructure,
+  type MapUnitPlacement,
+  type Objective,
+} from '../src/index.js';
+
+function setup(opts: {
+  units?: MapUnitPlacement[];
+  structures?: MapStructure[];
+  objectives?: Objective[];
+  events?: MapEvent[];
+  tiles?: Record<string, MapDef['tiles'][number]>;
+  funds?: number[];
+}) {
+  const w = 9;
+  const h = 9;
+  const tiles: MapDef['tiles'] = Array.from({ length: w * h }, () => ({ terrain: 'plain' }));
+  for (const st of opts.structures ?? []) {
+    const [sw, sh] = STRUCTURE_SIZE[st.type];
+    for (let y = st.y; y < st.y + sh; y++) for (let x = st.x; x < st.x + sw; x++) tiles[y * w + x] = { terrain: 'structure' };
+  }
+  tiles[0] = { terrain: 'hq', owner: 0 };
+  tiles[w * h - 1] = { terrain: 'hq', owner: 1 };
+  for (const [k, t] of Object.entries(opts.tiles ?? {})) {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    tiles[y * w + x] = t;
+  }
+  const map: MapDef = {
+    formatVersion: 1,
+    name: 'test',
+    width: w,
+    height: h,
+    tiles,
+    units: opts.units ?? [
+      { type: 'infantry', owner: 0, x: 1, y: 1 },
+      { type: 'infantry', owner: 1, x: 7, y: 7 },
+    ],
+    ...(opts.structures ? { structures: opts.structures } : {}),
+    players: [{ army: 'orangeStar', ...(opts.funds ? { funds: opts.funds[0] } : {}) }, { army: 'blackHole', ...(opts.funds ? { funds: opts.funds[1] } : {}) }],
+    rules: { base: 'aw2' },
+    ...(opts.objectives ? { objectives: opts.objectives } : {}),
+    ...(opts.events ? { events: opts.events } : {}),
+  };
+  const rules = resolveRuleset(map.rules, GAME_RULES);
+  return { s: createGame(map, rules, 3), rules };
+}
+
+const endTurns = (g: ReturnType<typeof setup>, n: number) => {
+  const all = [];
+  for (let i = 0; i < n && g.s.winnerTeam === null; i++) all.push(...applyAction(g.s, g.rules, { type: 'endTurn' }));
+  return all;
+};
+
+describe('objectives', () => {
+  it('destroyStructures: destroying every enemy structure of the kind wins', () => {
+    const g = setup({
+      units: [
+        { type: 'mdTank', owner: 0, x: 4, y: 5 },
+        { type: 'infantry', owner: 1, x: 8, y: 0 },
+      ],
+      structures: [
+        { type: 'minicannon', x: 4, y: 4, facing: 'up', owner: 1 },
+        { type: 'minicannon', x: 0, y: 8, facing: 'up', owner: 1 },
+      ],
+      objectives: [{ type: 'destroyStructures', player: 0, kind: 'minicannon' }],
+    });
+    g.s.structures[0]!.hp = 1;
+    const tank = g.s.units.find((u) => u.type === 'mdTank')!;
+    applyAction(g.s, g.rules, { type: 'move', unit: tank.id, path: [], then: { type: 'attack', x: 4, y: 4 } });
+    expect(g.s.structures[0]!.destroyed).toBe(true);
+    expect(g.s.winnerTeam).toBeNull();
+    g.s.structures[1]!.destroyed = true;
+    applyAction(g.s, g.rules, { type: 'endTurn' });
+    expect(g.s.winnerTeam).toBe(g.s.players[0]!.team);
+  });
+
+  it('destroyStructures with a count wins after that many', () => {
+    const g = setup({
+      structures: [
+        { type: 'laser', x: 4, y: 4, owner: 1 },
+        { type: 'laser', x: 5, y: 5, owner: 1 },
+      ],
+      objectives: [{ type: 'destroyStructures', player: 0, count: 1 }],
+    });
+    g.s.structures[1]!.destroyed = true;
+    applyAction(g.s, g.rules, { type: 'endTurn' });
+    expect(g.s.winnerTeam).toBe(g.s.players[0]!.team);
+  });
+
+  it('destroySeams: breaking the last pipe seam wins', () => {
+    const g = setup({
+      units: [
+        { type: 'mdTank', owner: 0, x: 4, y: 5 },
+        { type: 'infantry', owner: 1, x: 8, y: 0 },
+      ],
+      tiles: { '4,4': { terrain: 'pipeSeam' } },
+      objectives: [{ type: 'destroySeams', player: 0 }],
+    });
+    g.s.tiles[tileIndex(g.s, 4, 4)]!.hp = 1;
+    const tank = g.s.units.find((u) => u.type === 'mdTank')!;
+    const ev = applyAction(g.s, g.rules, { type: 'move', unit: tank.id, path: [], then: { type: 'attack', x: 4, y: 4 } });
+    expect(g.s.tiles[tileIndex(g.s, 4, 4)]!.terrain).toBe('brokenSeam');
+    expect(ev.some((e) => e.type === 'objective' && e.met)).toBe(true);
+    expect(g.s.winnerTeam).toBe(g.s.players[0]!.team);
+  });
+
+  it('capture: owning every listed tile wins (and an enemy capture objective is a city to protect)', () => {
+    const g = setup({
+      units: [
+        { type: 'infantry', owner: 0, x: 3, y: 3 },
+        { type: 'infantry', owner: 1, x: 7, y: 7 },
+      ],
+      tiles: { '3,3': { terrain: 'lab' }, '5,5': { terrain: 'city', owner: 0 } },
+      objectives: [
+        { type: 'capture', player: 0, tiles: [{ x: 3, y: 3 }] },
+        { type: 'capture', player: 1, tiles: [{ x: 5, y: 5 }] },
+      ],
+    });
+    const inf = g.s.units[0]!;
+    for (let i = 0; i < 2 && g.s.winnerTeam === null; i++) {
+      applyAction(g.s, g.rules, { type: 'move', unit: inf.id, path: [], then: { type: 'capture' } });
+      endTurns(g, 2);
+    }
+    expect(g.s.winnerTeam).toBe(g.s.players[0]!.team);
+  });
+
+  it('reach: a unit on the tile wins', () => {
+    const g = setup({ objectives: [{ type: 'reach', player: 0, x: 2, y: 1 }] });
+    applyAction(g.s, g.rules, { type: 'move', unit: g.s.units[0]!.id, path: [[2, 1]], then: { type: 'wait' } });
+    expect(g.s.winnerTeam).toBe(g.s.players[0]!.team);
+  });
+
+  it('day: the player wins when the named turn starts on that day (hold out / win before)', () => {
+    const g = setup({ objectives: [{ type: 'day', player: 1, day: 3, turn: 1 }] });
+    endTurns(g, 4); // day 3, player 0
+    expect(g.s.winnerTeam).toBeNull();
+    const ev = endTurns(g, 1); // day 3, player 1
+    expect(ev.some((e) => e.type === 'objective')).toBe(true);
+    expect(g.s.winnerTeam).toBe(g.s.players[1]!.team);
+  });
+
+  it('protectUnit: losing the unit loses the game', () => {
+    const g = setup({
+      units: [
+        { type: 'infantry', owner: 0, x: 1, y: 1 },
+        { type: 'infantry', owner: 0, x: 4, y: 4, hp: 1 },
+        { type: 'mdTank', owner: 1, x: 4, y: 5 },
+      ],
+      objectives: [{ type: 'protectUnit', player: 0, unit: 1 }],
+    });
+    applyAction(g.s, g.rules, { type: 'endTurn' });
+    const tank = g.s.units.find((u) => u.type === 'mdTank')!;
+    applyAction(g.s, g.rules, { type: 'move', unit: tank.id, path: [], then: { type: 'attack', x: 4, y: 4 } });
+    expect(g.s.players[0]!.defeated).toBe(true);
+    expect(g.s.winnerTeam).toBe(g.s.players[1]!.team);
+  });
+});
+
+describe('scripted events', () => {
+  it('deploys reinforcements at the start of the named turn, ready to act', () => {
+    const g = setup({
+      events: [{ day: 2, player: 1, units: [{ type: 'tank', owner: 1, x: 6, y: 6 }] }],
+    });
+    endTurns(g, 2); // day 2, player 0
+    expect(g.s.units.some((u) => u.type === 'tank')).toBe(false);
+    const ev = endTurns(g, 1);
+    const d = ev.find((e) => e.type === 'deployed');
+    expect(d).toMatchObject({ player: 1, kind: 'reinforcements' });
+    const tank = g.s.units.find((u) => u.type === 'tank')!;
+    expect(tank).toMatchObject({ owner: 1, x: 6, y: 6, done: false });
+  });
+
+  it('a factory event repeats and skips occupied tiles; funds are given', () => {
+    const g = setup({
+      funds: [0, 0],
+      events: [
+        { day: 1, player: 1, every: 2, kind: 'factory', units: [{ type: 'infantry', owner: 1, x: 7, y: 7 }, { type: 'mech', owner: 1, x: 6, y: 7 }] },
+        { day: 1, player: 0, funds: [{ player: 0, amount: 5000 }] },
+      ],
+    });
+    expect(g.s.players[0]!.funds).toBe(5000 + 1000); // + the HQ's income
+    endTurns(g, 1); // day 1 player 1: 7,7 taken by the starting infantry
+    expect(g.s.units.filter((u) => u.owner === 1).map((u) => u.type).sort()).toEqual(['infantry', 'mech']);
+    endTurns(g, 2); // day 2 player 1: nothing
+    expect(g.s.units.filter((u) => u.owner === 1).length).toBe(2);
+    endTurns(g, 2); // day 3 player 1: both tiles taken
+    expect(g.s.units.filter((u) => u.owner === 1).length).toBe(2);
+  });
+
+  it('replays identically', () => {
+    const mk = () => setup({ events: [{ day: 1, player: 1, every: 1, kind: 'factory', units: [{ type: 'tank', owner: 1, x: 5, y: 7 }] }] });
+    const a = mk();
+    const b = mk();
+    endTurns(a, 5);
+    endTurns(b, 5);
+    expect(JSON.stringify(a.s)).toBe(JSON.stringify(b.s));
+  });
+});

@@ -3,6 +3,7 @@ import type { PlayerIndex, TerrainId, UnitTypeId, Weather } from './ids.js';
 import { PROPERTY_TERRAINS } from './ids.js';
 import type { RulesetChoice } from './rules.js';
 import type { RngState } from './rng.js';
+import type { MapEvent, Objective } from './objectives.js';
 import type { MapStructure, StructureState } from './structures.js';
 
 /** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
@@ -40,6 +41,10 @@ export interface MapDef {
   /** Victory by day limit, property count... (HQ capture and rout always count). */
   dayLimit?: number;
   captureLimit?: number;
+  /** Mission objectives (see objectives.ts); rout and HQ capture always count too. */
+  objectives?: Objective[];
+  /** Scripted reinforcements, factory production, funds. */
+  events?: MapEvent[];
 }
 
 export interface Unit {
@@ -109,6 +114,10 @@ export interface GameState {
   dayLimit: number | null;
   captureLimit: number | null;
   winnerTeam: number | null;
+  objectives: Objective[];
+  events: MapEvent[];
+  /** Per objective: id of the unit a `protectUnit` objective guards (null otherwise). */
+  objectiveUnits: (number | null)[];
   /** Running stats used by leaderboards. */
   stats: { unitsLost: number[]; unitsBuilt: number[]; damageDealt: number[] };
 }

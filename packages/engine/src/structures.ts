@@ -175,6 +175,18 @@ export function structureWeapon(
   return null;
 }
 
+/**
+ * Chart value of the weapon `u` uses on a pipe seam. AW2's chart has no seam
+ * column: like map objects, it uses the Md Tank's (sub_080251D8).
+ */
+export function seamWeapon(rules: Ruleset, u: Unit): { weapon: 'primary' | 'secondary'; chart: number } | null {
+  const stats = unitStats(rules, u.type);
+  const value = (row: typeof stats.primary) => (row && 'tile' in row ? row.tile : row?.mdTank) ?? 0;
+  if (u.ammo > 0 && value(stats.primary) > 0) return { weapon: 'primary', chart: value(stats.primary) };
+  if (value(stats.secondary) > 0) return { weapon: 'secondary', chart: value(stats.secondary) };
+  return null;
+}
+
 /** Whether the structure acts on `player`'s turns. */
 export function structureActsFor(st: StructureState, player: PlayerIndex): boolean {
   return st.type === 'volcano' ? player === 0 : st.owner === player;

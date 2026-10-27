@@ -17,9 +17,11 @@ import {
 } from './query.js';
 import type { Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
+import { eventDue, objectiveMet } from './objectives.js';
 import {
   createStructures,
   runStructures,
+  seamWeapon,
   standingStructures,
   structureAt,
   structureWeapon,
@@ -61,6 +63,9 @@ export type GameEvent =
   | { type: 'turn'; player: PlayerIndex; day: number }
   | { type: 'defeated'; player: PlayerIndex }
   | { type: 'gameOver'; winnerTeam: number | null }
+  /** Units deployed by a scripted event (reinforcements, factory). */
+  | { type: 'deployed'; player: PlayerIndex; units: number[]; kind: 'reinforcements' | 'factory' }
+  | { type: 'objective'; index: number; player: PlayerIndex; met: boolean }
   | StructureEvent;
 
 export class ActionError extends Error {}
@@ -111,6 +116,9 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     dayLimit: map.dayLimit ?? null,
     captureLimit: map.captureLimit ?? null,
     winnerTeam: null,
+    objectives: map.objectives ?? [],
+    events: map.events ?? [],
+    objectiveUnits: [],
     stats: {
       unitsLost: map.players.map(() => 0),
       unitsBuilt: map.players.map(() => 0),
@@ -121,9 +129,14 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     if (st.x < 0 || st.y < 0 || st.x + st.width > s.width || st.y + st.height > s.height) fail('structure out of the map');
     if (st.owner !== null && !s.players[st.owner]) fail('structure owner is not a player');
   }
-  for (const p of map.units) {
+  const placed = map.units.map((p) => {
     const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
     if (p.hp !== undefined) u.hp = p.hp;
+    return u.id;
+  });
+  for (const o of s.objectives) {
+    if (!s.players[o.player]) fail('objective player is not a player');
+    s.objectiveUnits.push(o.type === 'protectUnit' ? placed[o.unit] ?? fail('protected unit is not on the map') : null);
   }
   startTurn(s, rules, []);
   return s;
@@ -230,6 +243,32 @@ function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
     }
   }
   runStructures(s, rules, p.index, events);
+  runEvents(s, rules, p.index, events);
+  // Hold-out objectives are met when the named turn starts.
+  s.objectives.forEach((o, i) => {
+    if (s.winnerTeam === null && o.type === 'day' && s.day >= o.day && (o.turn ?? o.player) === p.index && !s.players[o.player]!.defeated) {
+      events.push({ type: 'objective', index: i, player: o.player, met: true });
+      finish(s, s.players[o.player]!.team, events);
+    }
+  });
+}
+
+/** Scripted deployments and funds due at the start of this turn. */
+function runEvents(s: GameState, rules: Ruleset, player: PlayerIndex, events: GameEvent[]): void {
+  for (const e of s.events) {
+    if (!eventDue(e, s.day, player)) continue;
+    for (const f of e.funds ?? []) if (s.players[f.player]) s.players[f.player]!.funds += f.amount;
+    const deployed: number[] = [];
+    let owner: PlayerIndex = player;
+    for (const p of e.units ?? []) {
+      if (!s.players[p.owner] || s.players[p.owner]!.defeated || !inBounds(s, p.x, p.y) || unitAt(s, p.x, p.y)) continue;
+      const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
+      if (p.hp !== undefined) u.hp = p.hp;
+      deployed.push(u.id);
+      owner = p.owner;
+    }
+    if (deployed.length) events.push({ type: 'deployed', player: owner, units: deployed, kind: e.kind ?? 'reinforcements' });
+  }
 }
 
 /**
@@ -511,12 +550,12 @@ function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: number, e
 function attackSeam(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): void {
   const t = inBounds(s, x, y) ? s.tiles[tileIndex(s, x, y)]! : fail('out of the map');
   if (t.terrain !== 'pipeSeam') fail('nothing to attack');
-  const w = unitStats(rules, u.type);
-  const chart = (u.ammo > 0 ? w.primary?.tile : undefined) ?? w.secondary?.tile ?? fail('cannot attack the seam');
+  const weapon = seamWeapon(rules, u) ?? fail('cannot attack the seam');
+  const chart = weapon.chart;
   const atk = combatantFor(s, rules, u, chart, u.type);
   // A seam has no terrain stars or CO: plain defense 100.
   const r = resolveBattle(rules.base, atk, { ...atk, hp: t.hp, chart: 0, defenseBonus: 0, terrainDefense10: 0 }, false, s.rng);
-  if (u.ammo > 0 && w.primary?.tile) u.ammo--;
+  if (weapon.weapon === 'primary') u.ammo--;
   t.hp = r.defenderHp;
   if (t.hp <= 0) {
     t.terrain = 'brokenSeam';
@@ -570,6 +609,8 @@ function endTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
 
 function checkLimits(s: GameState, events: GameEvent[]): void {
   if (s.winnerTeam !== null) return;
+  checkObjectives(s, events);
+  if (s.winnerTeam !== null) return;
   const count = (team: number) =>
     s.tiles.filter((t) => t.owner !== null && isProperty(t.terrain) && s.players[t.owner]!.team === team).length;
   const teams = [...new Set(s.players.filter((p) => !p.defeated).map((p) => p.team))];
@@ -581,6 +622,22 @@ function checkLimits(s: GameState, events: GameEvent[]): void {
     const ranked = teams.map((t) => ({ t, n: count(t) })).sort((a, b) => b.n - a.n);
     finish(s, ranked.length > 1 && ranked[0]!.n === ranked[1]!.n ? null : ranked[0]?.t ?? null, events);
   }
+}
+
+function checkObjectives(s: GameState, events: GameEvent[]): void {
+  s.objectives.forEach((o, i) => {
+    if (s.winnerTeam !== null || s.players[o.player]!.defeated) return;
+    if (o.type === 'protectUnit') {
+      const id = s.objectiveUnits[i];
+      if (id !== null && id !== undefined && !unitById(s, id)) {
+        events.push({ type: 'objective', index: i, player: o.player, met: false });
+        defeat(s, o.player, null, events);
+      }
+    } else if (objectiveMet(s, o)) {
+      events.push({ type: 'objective', index: i, player: o.player, met: true });
+      finish(s, s.players[o.player]!.team, events);
+    }
+  });
 }
 
 function finish(s: GameState, winner: number | null, events: GameEvent[]): void {

@@ -11,6 +11,7 @@ import {
   sameTeam,
   shownHp,
   structureAt,
+  seamWeapon,
   structureWeapon,
   tileIndex,
   tileMoveCost,
@@ -118,8 +119,7 @@ export function attackTargets(s: GameState, rules: Ruleset, u: Unit, x: number, 
         const st = structureAt(s, tx, ty)!;
         if ((st.owner === null || !sameTeam(s, st.owner, u.owner)) && structureWeapon(rules, at, st)) out.push([tx, ty]);
       } else if (s.tiles[tileIndex(s, tx, ty)]!.terrain === 'pipeSeam') {
-        const tileChart = (u.ammo > 0 ? st.primary?.tile : undefined) ?? st.secondary?.tile;
-        if (tileChart) out.push([tx, ty]);
+        if (seamWeapon(rules, at)) out.push([tx, ty]);
       }
     }
   }
