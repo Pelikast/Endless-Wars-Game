@@ -1,0 +1,244 @@
+import type { MapDef } from '@awm/engine';
+import type { AiLevel } from '@awm/ai';
+import { cleanName, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
+import { checkPublish, cleanMeta } from './validate.js';
+import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
+
+/** Project settings: the public URL and the anonymous key (public by design; never the service role key). */
+export interface SupabaseConfig {
+  url: string;
+  anonKey: string;
+}
+
+interface AuthSession {
+  access: string;
+  refresh: string;
+  /** Expiry, in ms since 1970. */
+  expires: number;
+  profile: Profile;
+}
+
+/** Where the sign-in is kept between visits (localStorage in the app). */
+export interface SessionStore {
+  get(): string | null;
+  set(v: string | null): void;
+}
+
+const SUMMARY =
+  'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles(id,name)';
+
+type Row = Record<string, any>;
+
+function summary(r: Row): MapSummary {
+  return {
+    id: r.id,
+    owner: { id: r.owner?.id ?? '', name: r.owner?.name ?? '?' },
+    name: r.name,
+    description: r.description ?? '',
+    tags: r.tags ?? [],
+    base: r.base,
+    custom: !!r.custom,
+    width: r.width,
+    height: r.height,
+    players: r.players,
+    version: r.version,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    plays: r.plays ?? 0,
+    ratings: r.ratings ?? 0,
+    averages: { fun: r.avg_fun ?? null, balance: r.avg_balance ?? null, looks: r.avg_looks ?? null, difficulty: r.avg_difficulty ?? null },
+  };
+}
+
+/**
+ * The online service on a Supabase project, with plain `fetch` (no SDK in
+ * the bundle): GoTrue for e-mail codes, PostgREST for reads and marks, and
+ * the `publish-map` / `submit-run` edge functions for checked writes.
+ */
+export class SupabaseService implements OnlineService {
+  readonly remote = true;
+  private session: AuthSession | null = null;
+  private listeners = new Set<(p: Profile | null) => void>();
+
+  constructor(
+    private cfg: SupabaseConfig,
+    private store?: SessionStore,
+    private http: typeof fetch = (...a) => fetch(...a),
+    private clock: () => number = Date.now,
+  ) {
+    try {
+      const saved = store?.get();
+      if (saved) this.session = JSON.parse(saved) as AuthSession;
+    } catch {
+      this.session = null;
+    }
+  }
+
+  private keep(s: AuthSession | null) {
+    this.session = s;
+    this.store?.set(s ? JSON.stringify(s) : null);
+    for (const cb of this.listeners) cb(s?.profile ?? null);
+  }
+
+  /** A valid access token (refreshed when close to expiry), or null when signed out. */
+  private async token(): Promise<string | null> {
+    const s = this.session;
+    if (!s) return null;
+    if (this.clock() < s.expires - 60_000) return s.access;
+    try {
+      const r = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }, false);
+      this.keep({ ...s, access: r.access_token, refresh: r.refresh_token, expires: this.clock() + r.expires_in * 1000 });
+      return this.session!.access;
+    } catch (e) {
+      if (e instanceof OnlineError && e.code !== 'network') this.keep(null);
+      throw e;
+    }
+  }
+
+  private async call(method: string, path: string, body?: unknown, auth: boolean | 'required' = true, headers: Record<string, string> = {}): Promise<any> {
+    const token = auth ? await this.token() : null;
+    if (auth === 'required' && !token) throw new OnlineError('signedOut');
+    let res: Response;
+    try {
+      res = await this.http(this.cfg.url.replace(/\/$/, '') + path, {
+        method,
+        headers: {
+          apikey: this.cfg.anonKey,
+          Authorization: `Bearer ${token ?? this.cfg.anonKey}`,
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...headers,
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    } catch {
+      throw new OnlineError('network');
+    }
+    const text = await res.text();
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = text;
+    }
+    if (!res.ok) {
+      const known: OnlineErrorCode[] = ['signedOut', 'notFound', 'notOwner', 'invalid', 'badCode'];
+      if (data && known.includes(data.error)) throw new OnlineError(data.error, data.reason);
+      if (path.startsWith('/auth/v1/verify')) throw new OnlineError('badCode');
+      if (res.status === 401) throw new OnlineError('signedOut');
+      if (res.status === 404) throw new OnlineError('notFound');
+      if (res.status === 403) throw new OnlineError('notOwner');
+      if (res.status === 429) throw new OnlineError('invalid', 'tooMany');
+      if (res.status === 400 || res.status === 409 || res.status === 422) throw new OnlineError('invalid', data?.message ?? data?.msg);
+      throw new OnlineError('server', String(res.status));
+    }
+    return data;
+  }
+
+  user(): Profile | null {
+    return this.session?.profile ?? null;
+  }
+  onUserChange(cb: (p: Profile | null) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+  async requestCode(email: string): Promise<void> {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new OnlineError('invalid', 'email');
+    await this.call('POST', '/auth/v1/otp', { email: email.trim(), create_user: true }, false);
+  }
+  async verifyCode(email: string, code: string): Promise<Profile> {
+    const r = await this.call('POST', '/auth/v1/verify', { type: 'email', email: email.trim(), token: code.trim() }, false);
+    const id: string = r.user.id;
+    this.session = { access: r.access_token, refresh: r.refresh_token, expires: this.clock() + r.expires_in * 1000, profile: { id, name: '' } };
+    const rows: Row[] = await this.call('GET', `/rest/v1/profiles?id=eq.${id}&select=id,name`);
+    const profile = { id, name: rows[0]?.name ?? email.split('@')[0]! };
+    this.keep({ ...this.session, profile });
+    return profile;
+  }
+  async signOut(): Promise<void> {
+    try {
+      if (this.session) await this.call('POST', '/auth/v1/logout', {});
+    } catch {
+      // Signed out on this device whatever the server says.
+    }
+    this.keep(null);
+  }
+  async rename(name: string): Promise<Profile> {
+    const me = this.user();
+    if (!me) throw new OnlineError('signedOut');
+    const n = cleanName(name);
+    if (!n) throw new OnlineError('invalid', 'name');
+    await this.call('PATCH', `/rest/v1/profiles?id=eq.${me.id}`, { name: n }, 'required', { Prefer: 'return=minimal' });
+    const profile = { id: me.id, name: n };
+    this.keep({ ...this.session!, profile });
+    return profile;
+  }
+
+  async publish(map: MapDef, meta: MapMeta, id?: string): Promise<MapSummary> {
+    // Same checks as the server, to explain a refusal without a round trip.
+    const checked = checkPublish(map);
+    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+    const r = await this.call('POST', '/functions/v1/publish-map', { map: checked.value, meta: cleanMeta(meta), ...(id ? { id } : {}) }, 'required');
+    const got = await this.get(r.id);
+    if (!got) throw new OnlineError('notFound');
+    const { map: _m, ...s } = got;
+    return s;
+  }
+  async unpublish(id: string): Promise<void> {
+    const rows: Row[] = await this.call('DELETE', `/rest/v1/maps?id=eq.${encodeURIComponent(id)}`, undefined, 'required', { Prefer: 'return=representation' });
+    if (!rows.length) throw new OnlineError('notFound');
+  }
+  async search(q: MapQuery): Promise<MapSummary[]> {
+    const rows: Row[] = await this.call('POST', `/rest/v1/rpc/search_maps?select=${SUMMARY}`, {
+      p_text: q.text ?? null,
+      p_base: q.base ?? null,
+      p_players: q.players ?? null,
+      p_custom: q.custom ?? null,
+      p_owner: q.owner ?? null,
+      p_sort: q.sort ?? 'top',
+      p_limit: q.limit ?? 20,
+      p_offset: q.offset ?? 0,
+    });
+    return rows.map(summary);
+  }
+  async get(id: string): Promise<PublishedMap | null> {
+    const rows: Row[] = await this.call('GET', `/rest/v1/maps?id=eq.${encodeURIComponent(id)}&select=${SUMMARY},data`);
+    return rows[0] ? { ...summary(rows[0]), map: rows[0].data as MapDef } : null;
+  }
+  async rate(id: string, rating: Rating): Promise<void> {
+    const me = this.user();
+    if (!me) throw new OnlineError('signedOut');
+    const row = { map_id: id, user_id: me.id, fun: rating.fun ?? null, balance: rating.balance ?? null, looks: rating.looks ?? null, difficulty: rating.difficulty ?? null };
+    await this.call('POST', '/rest/v1/ratings?on_conflict=map_id,user_id', row, 'required', { Prefer: 'resolution=merge-duplicates,return=minimal' });
+  }
+  async myRating(id: string): Promise<Rating | null> {
+    const me = this.user();
+    if (!me) return null;
+    const rows: Row[] = await this.call('GET', `/rest/v1/ratings?map_id=eq.${encodeURIComponent(id)}&user_id=eq.${me.id}&select=fun,balance,looks,difficulty`);
+    if (!rows[0]) return null;
+    const r: Rating = {};
+    for (const k of ['fun', 'balance', 'looks', 'difficulty'] as const) if (rows[0][k] !== null) r[k] = rows[0][k];
+    return r;
+  }
+  async report(id: string, reason: string): Promise<void> {
+    await this.call('POST', '/rest/v1/reports', { map_id: id, reason: reason.slice(0, 200) }, 'required', { Prefer: 'return=minimal' });
+  }
+
+  async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {
+    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/start_run', { p_map: mapId, p_level: level }, 'required');
+    const r = rows[0];
+    if (!r) throw new OnlineError('notFound');
+    return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level };
+  }
+  async submitRun(sub: RunSubmission): Promise<RunResult> {
+    return this.call('POST', '/functions/v1/submit-run', sub, 'required');
+  }
+  async leaderboard(mapId: string, level: AiLevel, limit = 50): Promise<LeaderboardEntry[]> {
+    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/leaderboard', { p_map: mapId, p_level: level, p_limit: limit });
+    return rows.map((r) => ({ rank: Number(r.rank), player: { id: r.user_id, name: r.name }, days: r.days, unitsLost: r.units_lost, timeMs: r.time_ms ?? 0, at: r.at }));
+  }
+}
+
+/** The real service when a project is configured, otherwise `fallback` (the on-device one). */
+export function createOnlineService(cfg: Partial<SupabaseConfig> | undefined, fallback: () => OnlineService, store?: SessionStore): OnlineService {
+  return cfg?.url && cfg.anonKey ? new SupabaseService({ url: cfg.url, anonKey: cfg.anonKey }, store) : fallback();
+}

@@ -1,0 +1,4 @@
+/** What the Supabase edge functions need (bundled into supabase/functions/_shared/awm.js by `npm run build:functions`). */
+export { checkPublish, cleanMeta, verifyRun, MAX_ACTIONS } from './validate.js';
+export { cleanName } from './service.js';
+export { AI_LEVELS } from '@awm/ai';

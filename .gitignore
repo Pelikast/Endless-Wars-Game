@@ -12,3 +12,4 @@ roms/
 extracted/
 __pycache__/
 dist-single/
+supabase/functions/_shared/awm.js
