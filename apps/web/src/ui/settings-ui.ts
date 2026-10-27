@@ -21,6 +21,9 @@ export function settingsHtml(s: Settings): string {
     ).join('')}</div>
     <h3>${esc(t('settings.music'))}</h3><div class="chips">${MUSIC_CHOICES.map(
       (k) => `<button class="chip${s.music === k ? ' on' : ''}" data-cmd="set" data-set="music" data-value="${k}">${k ? `${k} %` : esc(t('settings.musicOff'))}</button>`,
+    ).join('')}</div>
+    <h3>${esc(t('settings.sfx'))}</h3><div class="chips">${MUSIC_CHOICES.map(
+      (k) => `<button class="chip${s.sfx === k ? ' on' : ''}" data-cmd="set" data-set="sfx" data-value="${k}">${k ? `${k} %` : esc(t('settings.musicOff'))}</button>`,
     ).join('')}</div><p class="hint">${esc(t('settings.musicHint'))}</p>
     <h3>${esc(t('settings.language'))}</h3><div class="chips">${langs}</div>
     <button data-cmd="closeModal">${esc(t('settings.close'))}</button>`;
@@ -34,6 +37,7 @@ export function applySettingsClick(s: Settings, el: HTMLElement): Settings | nul
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
   if (key === 'aiSpeed' && v in AI_SPEEDS) return { ...s, aiSpeed: v as AiSpeed };
   if (key === 'art' && ART_CHOICES.includes(v as ArtChoice)) return { ...s, art: v as ArtChoice };
+  if (key === 'sfx' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, sfx: Number(v) };
   if (key === 'music' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, music: Number(v) };
   if (key === 'lang' && v in LANGUAGES) return { ...s, lang: v as Lang };
   return null;

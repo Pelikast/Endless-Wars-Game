@@ -20,6 +20,8 @@ export interface Settings {
   fps: number;
   art: ArtChoice;
   music: number;
+  /** Sound effects volume in percent (same choices). */
+  sfx: number;
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
@@ -55,6 +57,7 @@ export function loadSettings(): Settings {
     showFps: saved.showFps ?? false,
     art: ART_CHOICES.includes(saved.art as never) ? saved.art! : 'auto',
     music: MUSIC_CHOICES.includes(saved.music as never) ? saved.music! : 50,
+    sfx: MUSIC_CHOICES.includes(saved.sfx as never) ? saved.sfx! : 50,
     aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
   };

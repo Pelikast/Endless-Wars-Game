@@ -19,9 +19,11 @@ export interface SoundKit {
   blackHole: string[];
   /** Other music by use: `power`, `superPower`, `tagPower` (`…Enemy` for Black Hole), `victory`, `defeat`, `menu`, `editor`, `map` (a CO without a theme). */
   songs: Record<string, number>;
+  /** Sound effects by use (`move:foot`, `explode:tank`, `capture`, `turn`...). */
+  effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 1;
+export const SOUND_VERSION = 2;
 
 /** Dual Strike CO ids in `gCoTable` order (tools/extract/awds.py). */
 const DS_COS = [null, 'nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'vonBolt', 'jugger', 'lash', 'koal', 'hawke', 'hachi', 'colin', 'jess', 'sensei', 'jake', 'rachel', 'sasha', 'javier', 'grimm', 'kindle', 'flak', 'adder'];
@@ -43,6 +45,40 @@ const SONGS: Record<string, string> = {
   menu: 'BGM_MODE_SELECT2',
   editor: 'BGM_MAP_EDIT1',
   map: 'BGM_GMAP1',
+};
+
+/** Sequence names of the map sound effects the client plays. */
+const EFFECTS: Record<string, string> = {
+  'move:foot': 'SE_MAN_MOVE01_1',
+  'move:tires': 'SE_CAR_MOVE01_1',
+  'move:treads': 'SE_TANK_MOVE01_1',
+  'move:plane': 'SE_JET_MOVE01_1',
+  'move:copter': 'SE_HELI_MOVE01_1',
+  'move:ship': 'SE_SEA_MOVE01',
+  'move:sub': 'SE_SENSUI_MOVE01',
+  'move:oozium': 'SE_SLIME_MOVE_1',
+  'move:pipe': 'SE_MOVE_PIPE',
+  'explode:foot': 'SE_EXPLOSION_CAR',
+  'explode:vehicle': 'SE_EXPLOSION_TANK',
+  'explode:plane': 'SE_EXPLOSION_PLANE',
+  'explode:copter': 'SE_EXPLOSION_HELI',
+  'explode:ship': 'SE_EXPLOSION_SHIP',
+  'explode:oozium': 'SE_SLIME_EXPLOSION',
+  attack: 'SE_EXPLOSE01',
+  capturing: 'SE_SENRYO',
+  captured: 'SE_SENRYO_STUMP01',
+  capturedHq: 'SE_SHUTO_SENRYO1',
+  turn: 'SE_TURN',
+  power: 'SE_BREAK01',
+  cannon: 'SE_BLACK_CANON_SHOT1',
+  minicannon: 'SE_MINI_CANON_SHOT1',
+  volcano: 'SE_VOLCANISM1',
+  missile: 'SE_MISSILE_SHOT1',
+  structureDestroyed: 'SE_BLACK_CANNON_DESTROY',
+  'weather:clear': 'SE_WEATHER_SUN',
+  'weather:rain': 'SE_WEATHER_RAIN',
+  'weather:snow': 'SE_WEATHER_SNOW',
+  'weather:sandstorm': 'SE_WEATHER_SANDSTORM',
 };
 
 const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
@@ -144,5 +180,10 @@ export function readDsSound(nds: NdsRom): SoundKit | null {
     const id = byName.get(name);
     if (id !== undefined) songs[use] = id;
   }
-  return { game: 'awds', version: SOUND_VERSION, sdat: raw.slice(), themes, blackHole, songs };
+  const effects: Record<string, number> = {};
+  for (const [use, name] of Object.entries(EFFECTS)) {
+    const id = byName.get(name);
+    if (id !== undefined) effects[use] = id;
+  }
+  return { game: 'awds', version: SOUND_VERSION, sdat: raw.slice(), themes, blackHole, songs, effects };
 }

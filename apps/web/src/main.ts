@@ -15,7 +15,7 @@ import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Setting
 import { GameUI } from './ui/game-ui.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
 import type { AiRequest } from './game/ai-worker.js';
-import type { Action, MapDef } from '@awm/engine';
+import type { Action, MapDef, UnitTypeId } from '@awm/engine';
 import { Editor } from './editor/editor.js';
 import { MapFileError, mapFileName, mapFileText, mapIssues, newMap, parseMapFile } from './editor/doc.js';
 import { deleteMap, listMaps, newMapId, putMap } from './editor/store.js';
@@ -44,6 +44,7 @@ let settings: Settings = loadSettings();
 /** The ROM's music (silent until a Dual Strike ROM has been loaded). */
 const music = new Music();
 music.setVolume(settings.music / 100);
+music.setEffectsVolume(settings.sfx / 100);
 // Exposed for automated browser tests.
 (window as unknown as { awmMusic: unknown }).awmMusic = music;
 setLanguage(settings.lang);
@@ -73,9 +74,17 @@ class GameScreen {
     session: Session,
     readonly ranked: RankedGame | null = null,
   ) {
+    // Unit types before each action: a destroyed unit's sound needs its type.
+    const unitTypes = new Map<number, UnitTypeId>();
+    const noteTypes = () => {
+      unitTypes.clear();
+      for (const u of session.state.units) unitTypes.set(u.id, u.type);
+    };
+    noteTypes();
     this.ctrl = new Controller(session, {
       onAction: (events) => {
         this.board.onEvents(events);
+        music.effectsFor(events, session.state, session.rules, unitTypes);
         const over = events.some((e) => e.type === 'gameOver');
         saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
         if (over && ranked) void this.submit(ranked);
@@ -105,6 +114,7 @@ class GameScreen {
     this.unsubscribe = this.ctrl.subscribe(() => {
       this.ui.render();
       tune();
+      noteTypes();
     });
     tune();
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
@@ -469,6 +479,7 @@ function changeSettings(el: HTMLElement): void {
   setLanguage(settings.lang);
   app.ticker.maxFPS = settings.fps;
   music.setVolume(settings.music / 100);
+  music.setEffectsVolume(settings.sfx / 100);
   if (!settings.showFps) game?.ui.setFps(null);
   // Takes effect on the next board drawn (game or editor).
   void pickTheme();
