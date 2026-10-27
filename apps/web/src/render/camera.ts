@@ -9,6 +9,8 @@ export class Camera {
   y = 0;
   /** Device pixels per tile. */
   tileDev = 48;
+  /** Size the zoom aims at, between two allowed sizes. */
+  private want = 48;
   viewW = 1;
   viewH = 1;
   /** Screen space covered by the interface at the top and bottom. */
@@ -19,7 +21,15 @@ export class Camera {
     public dpr: number,
     public mapW: number,
     public mapH: number,
+    /** Pixel-art themes: tiles are a whole multiple of this many device pixels (crisp scaling). */
+    public step = 1,
   ) {}
+
+  /** Nearest allowed tile size to `dev`, rounded down, up or to the nearest. */
+  private snap(dev: number, dir: -1 | 0 | 1 = 0): number {
+    const k = dir < 0 ? Math.floor(dev / this.step) : dir > 0 ? Math.ceil(dev / this.step) : Math.round(dev / this.step);
+    return Math.max(1, k) * this.step;
+  }
 
   /** CSS pixels per tile. */
   get tile(): number {
@@ -27,11 +37,11 @@ export class Camera {
   }
 
   get minTileDev(): number {
-    return Math.round(16 * this.dpr);
+    return this.snap(16 * this.dpr, 1);
   }
 
   get maxTileDev(): number {
-    return Math.round(160 * this.dpr);
+    return this.snap(160 * this.dpr, -1);
   }
 
   resize(w: number, h: number, dpr: number): void {
@@ -39,7 +49,7 @@ export class Camera {
     const cy = (this.viewH / 2 - this.y) / this.tile;
     const css = this.tile;
     this.dpr = dpr;
-    this.tileDev = Math.round(css * dpr);
+    this.tileDev = this.snap(css * dpr);
     this.viewW = w;
     this.viewH = h;
     this.x = w / 2 - cx * this.tile;
@@ -57,7 +67,7 @@ export class Camera {
   fit(): void {
     const availH = Math.max(100, this.viewH - this.insetTop - this.insetBottom);
     const css = Math.min(this.viewW / this.mapW, availH / this.mapH, 72);
-    this.tileDev = Math.max(this.minTileDev, Math.floor(css * this.dpr));
+    this.tileDev = Math.max(this.minTileDev, this.snap(css * this.dpr, -1));
     this.x = (this.viewW - this.mapW * this.tile) / 2;
     this.y = this.insetTop + (availH - this.mapH * this.tile) / 2;
     this.clamp();
@@ -67,7 +77,10 @@ export class Camera {
   zoomAt(factor: number, sx: number, sy: number): void {
     const wx = (sx - this.x) / this.tile;
     const wy = (sy - this.y) / this.tile;
-    const dev = Math.round(Math.min(this.maxTileDev, Math.max(this.minTileDev, this.tileDev * factor)));
+    // Pixel art: the wanted size moves smoothly (pinch), the drawn one by whole steps.
+    if (Math.abs(this.want - this.tileDev) >= this.step) this.want = this.tileDev;
+    this.want = Math.min(this.maxTileDev, Math.max(this.minTileDev, this.want * factor));
+    const dev = this.snap(this.want);
     if (dev === this.tileDev) return;
     this.tileDev = dev;
     this.x = sx - wx * this.tile;

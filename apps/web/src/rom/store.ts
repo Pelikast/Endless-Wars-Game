@@ -1,22 +1,25 @@
-import { ROM_READER_VERSION, type RomMission, type SaveKit } from '@awm/rom';
+import { ART_VERSION, ROM_READER_VERSION, type ArtKit, type RomMission, type SaveKit } from '@awm/rom';
 
 /**
  * Missions extracted from the player's ROMs, kept on this device only
  * (IndexedDB), with the maps read from their save files and, per game, the
  * ROM's tile table that reading a save needs (`SaveKit`). The ROM itself is
- * never stored nor sent anywhere.
+ * never stored nor sent anywhere. The map graphics read from a ROM (`ArtKit`)
+ * are kept here too.
  */
 const DB = 'awm-rom';
 const STORE = 'missions';
 const KITS = 'kits';
+const ART = 'art';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(KITS)) db.createObjectStore(KITS, { keyPath: 'game' });
+      if (!db.objectStoreNames.contains(ART)) db.createObjectStore(ART, { keyPath: 'game' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -66,6 +69,30 @@ export async function loadKits(): Promise<SaveKit[]> {
   }
 }
 
+export async function saveArt(kit: ArtKit): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(ART, 'readwrite');
+  tx.objectStore(ART).put(kit);
+  await done(tx);
+  db.close();
+}
+
+/** Graphics kits of the ROMs loaded on this device (those of an older reader are left out). */
+export async function loadArt(): Promise<ArtKit[]> {
+  try {
+    const db = await open();
+    const req = db.transaction(ART, 'readonly').objectStore(ART).getAll();
+    const list = await new Promise<ArtKit[]>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result as ArtKit[]);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return list.filter((k) => k.version === ART_VERSION);
+  } catch {
+    return [];
+  }
+}
+
 export async function loadMissions(): Promise<RomMission[]> {
   try {
     const db = await open();
@@ -85,9 +112,10 @@ export async function loadMissions(): Promise<RomMission[]> {
 
 export async function clearMissions(): Promise<void> {
   const db = await open();
-  const tx = db.transaction([STORE, KITS], 'readwrite');
+  const tx = db.transaction([STORE, KITS, ART], 'readwrite');
   tx.objectStore(STORE).clear();
   tx.objectStore(KITS).clear();
+  tx.objectStore(ART).clear();
   await done(tx);
   db.close();
 }

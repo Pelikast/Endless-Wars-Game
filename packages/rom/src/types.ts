@@ -94,6 +94,8 @@ export interface RomInfo {
   missions: RomMission[];
   /** What reading this game's save files needs from the ROM (kept on the device with the missions). */
   kit?: SaveKit;
+  /** Map graphics (terrain, buildings, units) for the client's ROM theme, when this game's are understood. */
+  art?: import('./art.js').ArtKit;
 }
 
 /**

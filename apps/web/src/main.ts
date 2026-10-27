@@ -7,7 +7,9 @@ import { attachKeyboard, type KeyTarget } from './input/keyboard.js';
 import { attachPointer } from './input/pointer.js';
 import { BoardView } from './render/board.js';
 import { Camera } from './render/camera.js';
-import { placeholderTheme } from './render/theme.js';
+import { placeholderTheme, type BoardTheme } from './render/theme.js';
+import { romTheme } from './render/rom-theme.js';
+import { loadArt } from './rom/store.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
@@ -17,7 +19,14 @@ import { HomeScreen } from './ui/home.js';
 import { applySettingsClick, settingsHtml } from './ui/settings-ui.js';
 import './style.css';
 
-const theme = placeholderTheme;
+/** Drawn with the player's ROM graphics when a ROM has been loaded on this device, else the built-in theme. */
+let theme: BoardTheme = placeholderTheme;
+
+async function pickTheme(): Promise<void> {
+  const kits = await loadArt();
+  const kit = kits.find((k) => k.game === 'aw2') ?? kits[0];
+  theme = kit ? romTheme(kit) : placeholderTheme;
+}
 let settings: Settings = loadSettings();
 setLanguage(settings.lang);
 
@@ -55,7 +64,7 @@ class GameScreen {
       onError: (msg) => console.warn('action refused:', msg),
     });
     const s = session.state;
-    this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height);
+    this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height, theme.pixelSize ?? 1);
     this.board = new BoardView(theme, this.camera, this.ctrl);
     app.stage.addChild(this.board.root);
     this.ui = new GameUI(uiRoot, this.ctrl, theme, {
@@ -162,6 +171,7 @@ function showHome(): void {
     hasSave: () => loadGame() !== null,
     settingsHtml: () => settingsHtml(settings),
     onSettingsClick: changeSettings,
+    artChanged: () => void pickTheme(),
   });
   home.render();
 }
@@ -231,6 +241,7 @@ async function boot(): Promise<void> {
   new ResizeObserver(relayout).observe(stage);
   new ResizeObserver(relayout).observe(uiRoot);
   window.addEventListener('resize', relayout);
+  await pickTheme();
   showHome();
 }
 

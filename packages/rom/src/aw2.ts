@@ -75,7 +75,8 @@ function group(category: number): MissionGroup | null {
   return null;
 }
 
-export function readAw2(rom: GbaRom): RomMission[] {
+/** `onMap` sees each map's raw tile ids (the graphics reader learns from them how the game draws terrain). */
+export function readAw2(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
   const table = findTable(rom);
   const tileTable = findTileTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW2 map table not found');
@@ -86,7 +87,7 @@ export function readAw2(rom: GbaRom): RomMission[] {
   const campaign = [...Array(table.count).keys()].filter((i) => group(rom.u16(table.start + i * STRIDE + F.category)) === 'campaign');
   const firstCampaign = campaign.length ? campaign[0]! + 1 : 0;
   const records = campaign.length ? findFactoryRecords(rom, firstCampaign, campaign.length) : null;
-  const ctx: Ctx = { tileTable, volcano, records, firstCampaign };
+  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap };
   const missions: RomMission[] = [];
   // After the last chapter, the campaign goes back to Orange Star: those entries
   // replace its missions in the hard campaign (Advance Campaign) and only exist there.
@@ -127,6 +128,7 @@ interface Ctx {
   /** AI mission records (factory production tables), and the map index of the first one. */
   records: number | null;
   firstCampaign: number;
+  onMap?: ((ids: Uint16Array, w: number, h: number) => void) | undefined;
 }
 
 function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name: string, hard: boolean, ctx: Ctx): RomMission | null {
@@ -140,6 +142,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
   if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
   const ids = new Uint16Array(w * h);
   for (let k = 0; k < w * h; k++) ids[k] = raw[2 + k * 2]! | (raw[3 + k * 2]! << 8);
+  ctx.onMap?.(ids, w, h);
 
   const playerCount = rom.u8(e + F.players);
   const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);

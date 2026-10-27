@@ -5,7 +5,7 @@ import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
-import { clearMissions, loadKits, loadMissions, saveMissions } from '../rom/store.js';
+import { clearMissions, loadKits, loadMissions, saveArt, saveMissions } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex } from './dom.js';
 import { objectiveLines } from './objectives.js';
@@ -17,6 +17,8 @@ export interface HomeHooks {
   hasSave(): boolean;
   settingsHtml(): string;
   onSettingsClick(el: HTMLElement): void;
+  /** The map graphics of the device's ROMs changed (a ROM was loaded or forgotten). */
+  artChanged(): void;
 }
 
 /** CO keys a player can pick: every CO of every game ("aw2:andy", "awds:andy"...), base game first. */
@@ -91,6 +93,10 @@ export class HomeScreen {
       this.romStatus = t('rom.loaded', { game: t(`games.${info.game}`), n: info.missions.length });
       try {
         await saveMissions(info.missions, info.kit);
+        if (info.art) {
+          await saveArt(info.art);
+          this.hooks.artChanged();
+        }
       } catch {
         this.romStatus += ' — ' + t('rom.errors.storage');
       }
@@ -318,7 +324,7 @@ export class HomeScreen {
         this.root.querySelector<HTMLInputElement>('.savefile')?.click();
         return;
       case 'clearRom':
-        void clearMissions();
+        void clearMissions().then(() => this.hooks.artChanged());
         this.setMissions([]);
         this.romStatus = '';
         if (this.mission) this.pickMap('island');

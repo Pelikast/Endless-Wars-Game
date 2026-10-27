@@ -22,6 +22,8 @@ export interface BoardTheme {
   unit(unit: Unit, look: UnitLook, size: number): Container;
   /** Army colour, also used by the interface. */
   armyColor(army: string): number;
+  /** Pixel-art theme: tiles are drawn at a whole multiple of this many source pixels (16). */
+  pixelSize?: number;
 }
 
 const ARMY_COLORS: Record<string, number> = {
@@ -151,6 +153,58 @@ function label(text: string, size: number, color: number, stroke?: number): Text
   });
 }
 
+/** Black Hole's structures: one block over their footprint, HP on the tile units attack. */
+export function drawStructures(s: GameState, armies: string[], size: number, armyColor: (army: string) => number): Container {
+  const layer = new Container();
+  const g = new Graphics();
+  layer.addChild(g);
+  const u = size / 16;
+  for (const st of s.structures) {
+    const px = st.x * size;
+    const py = st.y * size;
+    const color = st.owner !== null ? armyColor(armies[st.owner] ?? '') : 0x8a5a3a;
+    const fill = st.destroyed ? 0x3a3a3a : shade(color, 0.55);
+    g.roundRect(px + u, py + u, st.width * size - 2 * u, st.height * size - 2 * u, 3 * u)
+      .fill(fill)
+      .stroke({ width: Math.max(1, u), color: st.destroyed ? 0x222222 : shade(color, 0.3) });
+    const big = Math.min(st.width, st.height);
+    const name = label(st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : ''), (big > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
+    name.anchor.set(0.5);
+    name.position.set(Math.round(px + (st.width * size) / 2), Math.round(py + (st.height * size) / 2));
+    layer.addChild(name);
+    if (st.destroyed || st.maxHp === 0) continue;
+    const tx = (st.x + Math.floor(st.width / 2)) * size;
+    const ty = (st.y + st.height - 1) * size;
+    g.roundRect(tx + 8.5 * u, ty + 9.5 * u, 7.5 * u, 6.5 * u, u).fill(0x111111);
+    const hp = label(String(shownHp(st.hp)), 5 * u, 0xffd24a);
+    hp.anchor.set(0.5);
+    hp.position.set(Math.round(tx + 12.25 * u), Math.round(ty + 12.9 * u));
+    layer.addChild(hp);
+  }
+  return layer;
+}
+
+/** HP, capture and cargo marks drawn over a unit. */
+export function drawBadges(c: Container, look: UnitLook, size: number): void {
+  const g = new Graphics();
+  c.addChild(g);
+  const u = size / 16;
+    if (look.shownHp < 10) {
+    g.roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111);
+    const hp = label(String(look.shownHp), 5.5 * u, 0xffffff);
+    hp.anchor.set(0.5);
+    hp.position.set(Math.round(12.75 * u), Math.round(12.9 * u));
+    c.addChild(hp);
+  }
+  if (look.capturing || look.loaded) {
+    g.roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(look.capturing ? 0xffffff : 0x222222);
+    const mark = label(look.capturing ? '⚑' : '+', 5 * u, look.capturing ? 0x222222 : 0xffffff);
+    mark.anchor.set(0.5);
+    mark.position.set(Math.round(3.25 * u), Math.round(12.9 * u));
+    c.addChild(mark);
+  }
+}
+
 export const placeholderTheme: BoardTheme = {
   armyColor: (army) => ARMY_COLORS[army] ?? 0x999999,
 
@@ -237,29 +291,7 @@ export const placeholderTheme: BoardTheme = {
         g.rect(px, py, 1, size).fill({ color: 0x000000, alpha: 0.12 });
       }
     }
-    // Black Hole's structures: one block over their footprint, HP on the tile units attack.
-    for (const st of s.structures) {
-      const px = st.x * size;
-      const py = st.y * size;
-      const color = st.owner !== null ? this.armyColor(armies[st.owner] ?? '') : 0x8a5a3a;
-      const fill = st.destroyed ? 0x3a3a3a : shade(color, 0.55);
-      g.roundRect(px + u, py + u, st.width * size - 2 * u, st.height * size - 2 * u, 3 * u)
-        .fill(fill)
-        .stroke({ width: Math.max(1, u), color: st.destroyed ? 0x222222 : shade(color, 0.3) });
-      const big = Math.min(st.width, st.height);
-      const name = label(st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : ''), (big > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
-      name.anchor.set(0.5);
-      name.position.set(Math.round(px + (st.width * size) / 2), Math.round(py + (st.height * size) / 2));
-      layer.addChild(name);
-      if (st.destroyed || st.maxHp === 0) continue;
-      const tx = (st.x + Math.floor(st.width / 2)) * size;
-      const ty = (st.y + st.height - 1) * size;
-      g.roundRect(tx + 8.5 * u, ty + 9.5 * u, 7.5 * u, 6.5 * u, u).fill(0x111111);
-      const hp = label(String(shownHp(st.hp)), 5 * u, 0xffd24a);
-      hp.anchor.set(0.5);
-      hp.position.set(Math.round(tx + 12.25 * u), Math.round(ty + 12.9 * u));
-      layer.addChild(hp);
-    }
+    layer.addChild(drawStructures(s, armies, size, (a) => this.armyColor(a)));
     return layer;
   },
 
@@ -295,20 +327,7 @@ export const placeholderTheme: BoardTheme = {
     name.anchor.set(0.5);
     name.position.set(Math.round(8 * u), Math.round(8.5 * u));
     c.addChild(name);
-    if (look.shownHp < 10) {
-      g.roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111);
-      const hp = label(String(look.shownHp), 5.5 * u, 0xffffff);
-      hp.anchor.set(0.5);
-      hp.position.set(Math.round(12.75 * u), Math.round(12.9 * u));
-      c.addChild(hp);
-    }
-    if (look.capturing || look.loaded) {
-      g.roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(look.capturing ? 0xffffff : 0x222222);
-      const mark = label(look.capturing ? '⚑' : '+', 5 * u, look.capturing ? 0x222222 : 0xffffff);
-      mark.anchor.set(0.5);
-      mark.position.set(Math.round(3.25 * u), Math.round(12.9 * u));
-      c.addChild(mark);
-    }
+    drawBadges(c, look, size);
     return c;
   },
 };

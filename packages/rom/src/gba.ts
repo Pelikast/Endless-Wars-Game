@@ -39,6 +39,13 @@ const TERRAIN_CODES: (TerrainId | null)[] = [
   'port', 'bridge', 'shoal', 'base', 'pipe', 'pipeSeam', 'silo', 'siloUsed', 'reef', 'lab',
 ];
 
+/** Terrain code drawn for an engine terrain (a broken seam shows as plain, Dual Strike's com tower as a city). */
+export const TERRAIN_CODE_OF: Partial<Record<TerrainId, number>> = {
+  ...Object.fromEntries(TERRAIN_CODES.flatMap((t, i) => (t ? [[t, i]] : []))),
+  brokenSeam: 1,
+  comTower: 6,
+};
+
 /** Structure codes 21..31: kind and facing. */
 const STRUCTURE_CODES: Record<number, [StructureKind | null, number?]> = {
   21: ['minicannon', 0],

@@ -1,6 +1,7 @@
 import { GAME_RULES } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
+import { readAw2Art, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
@@ -9,6 +10,7 @@ import { GbaRom } from './bytes.js';
 import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission, type SaveKit } from './types.js';
 
 export * from './types.js';
+export * from './art.js';
 export { GbaRom, lz77 } from './bytes.js';
 export { NdsRom } from './nds.js';
 export { buildDesignRecord, buildSave, saveGame, type SaveInfo } from './save.js';
@@ -58,8 +60,15 @@ export function readRom(bytes: Uint8Array): RomInfo {
     const tiles = findTileTable(rom);
     const game = code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null;
     if (game) {
-      const missions = (game === 'aw2' ? readAw2(rom) : readAw1(rom)).map(checkPlayable);
-      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}) };
+      const maps: [Uint16Array, number, number][] = [];
+      const missions = (game === 'aw2' ? readAw2(rom, (ids, w, h) => maps.push([ids, w, h])) : readAw1(rom)).map(checkPlayable);
+      let art: ArtKit | null = null;
+      try {
+        art = game === 'aw2' && tiles ? readAw2Art(rom, tiles, maps) : null;
+      } catch {
+        // Graphics are optional: the game falls back to the built-in theme.
+      }
+      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}) };
     }
     throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
   }
