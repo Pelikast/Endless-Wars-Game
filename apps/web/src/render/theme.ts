@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { shownHp, type GameState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { shownHp, type GameState, type StructureState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 
 /**
  * Graphic theme: the only code that knows what tiles and units look like.
@@ -168,7 +168,14 @@ export function drawPropertyBadge(layer: Container, g: Graphics, terrain: Terrai
   return true;
 }
 
-export function drawStructures(s: GameState, armies: string[], size: number, armyColor: (army: string) => number): Container {
+export function drawStructures(
+  s: GameState,
+  armies: string[],
+  size: number,
+  armyColor: (army: string) => number,
+  /** The ROM's drawing of a structure, when it has one (Dual Strike). */
+  drawing?: (st: StructureState) => Container | null,
+): Container {
   const layer = new Container();
   const g = new Graphics();
   layer.addChild(g);
@@ -176,16 +183,20 @@ export function drawStructures(s: GameState, armies: string[], size: number, arm
   for (const st of s.structures) {
     const px = st.x * size;
     const py = st.y * size;
-    const color = st.owner !== null ? armyColor(armies[st.owner] ?? '') : 0x8a5a3a;
-    const fill = st.destroyed ? 0x3a3a3a : shade(color, 0.55);
-    g.roundRect(px + u, py + u, st.width * size - 2 * u, st.height * size - 2 * u, 3 * u)
-      .fill(fill)
-      .stroke({ width: Math.max(1, u), color: st.destroyed ? 0x222222 : shade(color, 0.3) });
-    const big = Math.min(st.width, st.height);
-    const name = label(st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : ''), (big > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
-    name.anchor.set(0.5);
-    name.position.set(Math.round(px + (st.width * size) / 2), Math.round(py + (st.height * size) / 2));
-    layer.addChild(name);
+    const pic = drawing?.(st);
+    if (pic) layer.addChildAt(pic, 0);
+    else {
+      const color = st.owner !== null ? armyColor(armies[st.owner] ?? '') : 0x8a5a3a;
+      const fill = st.destroyed ? 0x3a3a3a : shade(color, 0.55);
+      g.roundRect(px + u, py + u, st.width * size - 2 * u, st.height * size - 2 * u, 3 * u)
+        .fill(fill)
+        .stroke({ width: Math.max(1, u), color: st.destroyed ? 0x222222 : shade(color, 0.3) });
+      const big = Math.min(st.width, st.height);
+      const name = label(st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : ''), (big > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
+      name.anchor.set(0.5);
+      name.position.set(Math.round(px + (st.width * size) / 2), Math.round(py + (st.height * size) / 2));
+      layer.addChild(name);
+    }
     if (st.destroyed || st.maxHp === 0) continue;
     const tx = (st.x + Math.floor(st.width / 2)) * size;
     const ty = (st.y + st.height - 1) * size;

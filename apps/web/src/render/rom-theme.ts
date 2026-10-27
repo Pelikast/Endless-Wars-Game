@@ -1,6 +1,6 @@
 import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, type ArtKit } from '@awm/rom';
-import type { TerrainId, Weather } from '@awm/engine';
+import type { StructureState, TerrainId, Weather } from '@awm/engine';
 import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, type BoardTheme } from './theme.js';
 
 /** Weather palette of the kit: clear, snow, rain (sandstorms keep the clear one). */
@@ -49,6 +49,21 @@ export function romTheme(kit: ArtKit): BoardTheme {
     if (first === undefined) return null;
     return tex(`b:${terrain}:${a}`, () => buildingPixels(kit, first, armyPalette(kit, terrain === 'silo' || terrain === 'siloUsed' ? -1 : a)));
   };
+
+  /** Dual Strike's drawing of a structure, standing on the bottom of its footprint. */
+  const structureArt =
+    kit.structures &&
+    ((st: StructureState, size: number): Sprite | null => {
+      const all = kit.structures!;
+      const d = st.destroyed ? (st.width > 1 ? all.destroyed : undefined) : (all[`${st.type}:${st.facing}`] ?? all[st.type]);
+      if (!d) return null;
+      const [first, palette, w, h] = d;
+      const sp = new Sprite(tex(`s:${first}:${palette}`, () => tallPixels(kit, first, palette, w, h), w, h));
+      const scale = size / 16;
+      sp.scale.set(scale);
+      sp.position.set(Math.round((st.x + st.width / 2) * size - (w / 2) * scale), (st.y + st.height) * size - h * scale);
+      return sp;
+    });
 
   const theme: BoardTheme = {
     armyColor: placeholderTheme.armyColor,
@@ -108,7 +123,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
           layer.addChild(mark);
         }
       }
-      const structures = layer.addChild(drawStructures(s, armies, size, theme.armyColor));
+      const structures = layer.addChild(drawStructures(s, armies, size, theme.armyColor, structureArt && ((st) => structureArt(st, size))));
       if (kit.tall) {
         // Ground below everything, the badges and structures on top.
         layer.sortableChildren = true;

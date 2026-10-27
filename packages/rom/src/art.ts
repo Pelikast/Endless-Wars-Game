@@ -62,6 +62,12 @@ export interface ArtKit {
   tallBuildings?: Record<string, [number, number]>;
   /** Unit sprite size in pixels (16; Dual Strike 32, drawn at tile size). */
   unitSize?: number;
+  /**
+   * Dual Strike: structure drawings [first tile, palette, width, height in
+   * pixels], keys type or `type:facing`, and `destroyed`; they stand on the
+   * bottom of the footprint, centred.
+   */
+  structures?: Record<string, [number, number, number, number]>;
 }
 
 export const ART_VERSION = 1;
@@ -230,10 +236,11 @@ export function spritePixels(kit: ArtKit, n: number, pal: ArrayLike<number>): Ui
   return out;
 }
 
-/** RGBA pixels (16x32) of a Dual Strike drawing standing on a tile, in BG palette `palette` (colour 0 transparent). */
-export function tallPixels(kit: ArtKit, first: number, palette: number): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(16 * 32 * 4);
-  for (let q = 0; q < 8; q++) putTile(out, kit.bgTiles, first + q, kit.bgPalettes[0]!, palette * 16, (q & 1) * 8, (q >> 1) * 8, false, false, true, 16);
+/** RGBA pixels (16x32, or `w`x`h`) of a Dual Strike drawing, tiles in rows, in BG palette `palette` (colour 0 transparent). */
+export function tallPixels(kit: ArtKit, first: number, palette: number, w = 16, h = 32): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(w * h * 4);
+  const cols = w / 8;
+  for (let q = 0; q < (w * h) / 64; q++) putTile(out, kit.bgTiles, first + q, kit.bgPalettes[0]!, palette * 16, (q % cols) * 8, Math.floor(q / cols) * 8, false, false, true, w);
   return out;
 }
 
@@ -522,7 +529,11 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
   const tallFirst = flatCount * 4;
   const tall = textureImages(tallPx.subarray(0, DS_FLAT_FIRST * 256), 16, 32);
   const hqFirst = tallFirst + DS_FLAT_FIRST * 8;
-  const bgTiles = new Uint8Array((hqFirst + 5 * 8) * 32);
+  // Map objects (Black Cannon, Black Obelisk, volcano...): 64x64 over 8 drawing slots, from these slots.
+  const OBJECTS = [23, 31, 39, 47, 55, 63, 71];
+  const objFirst = hqFirst + 5 * 8;
+  const bgTiles = new Uint8Array((objFirst + OBJECTS.length * 64) * 32);
+  OBJECTS.forEach((g, i) => bgTiles.set(textureTiles(tallPx.subarray(g * 256, g * 256 + 2048), 64, 64), (objFirst + i * 64) * 32));
   bgTiles.set(flat);
   bgTiles.set(tall, tallFirst * 32);
   hqs.forEach((h, a) => bgTiles.set(textureTiles(h!.subarray(0, 256), 16, 32), (hqFirst + a * 8) * 32));
@@ -548,6 +559,20 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     } else if (tallKind(g) !== 2) tallOn[cell] = [tallFirst + g * 8, terrainPal(code)];
   }
   ARMY_ORDER.forEach((army, a) => (tallBuildings[`hq:${army}`] = [hqFirst + a * 8, terrainPal(8)]));
+  // Structures by the codes that stand for them (the owner bits give the facing: down, up, left, right).
+  const structures: Record<string, [number, number, number, number]> = {};
+  const FACING = ['down', 'up', 'left', 'right'];
+  const KINDS: Record<number, [string, boolean]> = { 21: ['minicannon', true], 23: ['blackCrystal', false], 26: ['blackCannon', true], 28: ['volcano', false], 29: ['blackObelisk', false] };
+  for (let cell = 0; cell < 480; cell++) {
+    const code = (table[cell] ?? 0) & 0x1f;
+    const k = KINDS[code];
+    const g = model(cell);
+    if (!k || g >= DS_FLAT_FIRST) continue;
+    const key = k[1] ? `${k[0]}:${FACING[(table[cell] ?? 0) >> 5]}` : k[0];
+    const obj = OBJECTS.indexOf(g);
+    if (!structures[key]) structures[key] = obj >= 0 ? [objFirst + obj * 64, terrainPal(code), 64, 64] : [tallFirst + g * 8, terrainPal(code), 16, 32];
+  }
+  structures.destroyed = [objFirst + OBJECTS.indexOf(39) * 64, terrainPal(26), 64, 64];
 
   const palette = new Uint16Array(256);
   for (let i = 0; i < Math.min(256, palPx.length / 2); i++) palette[i] = (palPx[i * 2]! | (palPx[i * 2 + 1]! << 8)) & 0x7fff;
@@ -586,6 +611,7 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     tall: tallOn,
     tallBuildings,
     unitSize: 32,
+    structures,
   };
 }
 
