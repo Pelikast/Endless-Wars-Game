@@ -65,6 +65,9 @@ export class OnlineScreen {
   private busy = false;
   private publishing: { map: MapDef; localId: string; id?: string; description: string; tags: string } | null = null;
   private afterSignIn: View = 'browse';
+  private renaming = false;
+  /** Command waiting for a second press (no confirm() dialog: embedded pages may block it). */
+  private armed: string | null = null;
   private unsubscribe: () => void;
 
   constructor(
@@ -144,9 +147,11 @@ export class OnlineScreen {
 
   render(): void {
     const me = this.service.user();
-    const account = me
-      ? `<span>${esc(t('online.signedInAs', { name: me.name }))}</span><button data-cmd="rename">${esc(t('online.rename'))}</button><button data-cmd="signOut">${esc(t('online.signOut'))}</button>`
-      : `<button data-cmd="signIn">${esc(t('online.signIn'))}</button>`;
+    const account = !me
+      ? `<button data-cmd="signIn">${esc(t('online.signIn'))}</button>`
+      : this.renaming
+        ? `<form class="row signin" data-form="rename"><input name="name" maxlength="24" required value="${esc(me.name)}" aria-label="${esc(t('online.newName'))}"><button class="primary" type="submit">${esc(t('online.rename'))}</button></form>`
+        : `<span>${esc(t('online.signedInAs', { name: me.name }))}</span><button data-cmd="rename">${esc(t('online.rename'))}</button><button data-cmd="signOut">${esc(t('online.signOut'))}</button>`;
     const body = { browse: () => this.browseHtml(), map: () => this.mapHtml(), signin: () => this.signInHtml(), publish: () => this.publishHtml() }[this.view]();
     this.root.innerHTML = `<div class="home online"><div class="inner">
       <div class="row"><button data-cmd="back">← ${esc(this.view === 'browse' ? t('online.home') : t('online.back'))}</button><h1 class="grow">${esc(t('online.title'))}</h1></div>
@@ -274,6 +279,12 @@ export class OnlineScreen {
         if (this.afterSignIn === 'publish' && this.publishing) this.view = 'publish';
         else await this.loadResults();
       });
+    } else if (form.dataset.form === 'rename') {
+      const name = String(data.get('name') ?? '');
+      void this.run(async () => {
+        await this.service.rename(name);
+        this.renaming = false;
+      });
     } else if (form.dataset.form === 'publish' && this.publishing) {
       const p = this.publishing;
       p.description = String(data.get('description') ?? '');
@@ -310,7 +321,16 @@ export class OnlineScreen {
     if (!el || this.busy) return;
     const id = el.dataset.id ?? '';
     const m = this.current;
-    switch (el.dataset.cmd) {
+    const cmd = el.dataset.cmd!;
+    // Report and unpublish ask for a second press.
+    if ((cmd === 'report' || cmd === 'unpublish') && this.armed !== cmd) {
+      this.armed = cmd;
+      this.status = t(cmd === 'report' ? 'online.reportConfirm' : 'online.unpublishConfirm') + ' ' + t('hints.confirmAgain');
+      this.render();
+      return;
+    }
+    this.armed = null;
+    switch (cmd) {
       case 'back':
         this.goBack();
         break;
@@ -322,11 +342,11 @@ export class OnlineScreen {
       case 'signOut':
         void this.run(() => this.service.signOut());
         break;
-      case 'rename': {
-        const name = prompt(t('online.newName'), this.service.user()?.name ?? '');
-        if (name !== null) void this.run(async () => void (await this.service.rename(name)));
+      case 'rename':
+        this.renaming = true;
+        this.render();
+        this.root.querySelector<HTMLInputElement>('form[data-form=rename] input')?.focus();
         break;
-      }
       case 'sort':
         this.sort = id as MapSort;
         void this.browse();
@@ -353,14 +373,14 @@ export class OnlineScreen {
           });
         break;
       case 'report':
-        if (m && confirm(t('online.reportConfirm')))
+        if (m)
           void this.run(async () => {
             await this.service.report(m.id, '');
             this.status = t('online.reportedOk');
           });
         break;
       case 'unpublish':
-        if (m && confirm(t('online.unpublishConfirm')))
+        if (m)
           void this.run(async () => {
             await this.service.unpublish(m.id);
             await this.loadResults();
