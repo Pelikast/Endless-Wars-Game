@@ -3,6 +3,7 @@ import type { PlayerIndex, TerrainId, UnitTypeId, Weather } from './ids.js';
 import { PROPERTY_TERRAINS } from './ids.js';
 import type { RulesetChoice } from './rules.js';
 import type { RngState } from './rng.js';
+import type { MapStructure, StructureState } from './structures.js';
 
 /** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
 export interface MapTile {
@@ -28,6 +29,8 @@ export interface MapDef {
   /** Row-major, width * height tiles. */
   tiles: MapTile[];
   units: MapUnitPlacement[];
+  /** Black Hole's map objects (cannons, laser, volcano...). Their tiles are `structure` terrain. */
+  structures?: MapStructure[];
   players: { army: string; team?: number; funds?: number; co?: string; ai?: boolean }[];
   rules: RulesetChoice;
   fog?: boolean;
@@ -92,6 +95,7 @@ export interface GameState {
   tiles: TileState[];
   units: Unit[];
   nextUnitId: number;
+  structures: StructureState[];
   players: Player[];
   current: PlayerIndex;
   day: number;

@@ -1,6 +1,7 @@
 import type { CoDef, MoveChartId } from './co.js';
 import { applyCustomRules, DEFAULT_GENERAL, type CustomRules, type ResolvedGeneral } from './custom.js';
 import type { GameId, MoveType, TerrainId, UnitTypeId, Weather } from './ids.js';
+import type { StructureStats, StructureType } from './structures.js';
 
 /** Unit classes as Dual Strike's tables have them; CO stat rows key on these. */
 export type UnitClass = 'foot' | 'directVehicle' | 'indirectVehicle' | 'plane' | 'copter' | 'navy' | 'all';
@@ -8,9 +9,10 @@ export type UnitClass = 'foot' | 'directVehicle' | 'indirectVehicle' | 'plane' |
 /**
  * Damage chart row of one weapon: base damage in percent against each
  * target. `subDived` / `stealthHidden` are the separate columns the games use
- * for a dived Sub and a hidden Stealth; `tile` is a pipe seam. Missing: cannot hit.
+ * for a dived Sub and a hidden Stealth; `tile` is a pipe seam; `structure` and
+ * `weakPoint` are Dual Strike's map objects and Grand Bolt weak points. Missing: cannot hit.
  */
-export type ChartColumn = UnitTypeId | 'subDived' | 'stealthHidden' | 'tile';
+export type ChartColumn = UnitTypeId | 'subDived' | 'stealthHidden' | 'tile' | 'structure' | 'weakPoint';
 export type ChartRow = Partial<Record<ChartColumn, number>>;
 
 /** Fixed stats of one unit type in one game, read from the ROM. */
@@ -62,6 +64,8 @@ export interface GameRules {
   /** Fuel burnt per movement point by weather (Dual Strike snow: 2). Default 1. */
   fuelRate?: Partial<Record<Weather, number>>;
   cos: Record<string, CoDef>;
+  /** Black Hole's map objects (AW2, Dual Strike). */
+  structures?: Partial<Record<StructureType, StructureStats>>;
 }
 
 /**
@@ -89,6 +93,8 @@ export interface Ruleset {
   /** Every CO from every loaded game, keyed "game:id" (e.g. "awds:sami"). */
   cos: Record<string, CoDef>;
   general: ResolvedGeneral;
+  /** Map structures: the base game's, else the nearest game's that has them (AW1 has none). */
+  structures: NonNullable<GameRules['structures']>;
   /** True when the map changes any rule of the exact games. */
   custom: boolean;
 }
@@ -157,6 +163,7 @@ export function resolveRuleset(choice: RulesetChoice, data: Partial<Record<GameI
     fuelRate: baseRules.fuelRate ?? {},
     cos,
     general: { ...DEFAULT_GENERAL },
+    structures: cloneData(FALLBACK_ORDER[choice.base].map((g) => data[g]?.structures).find((x) => x) ?? {}),
     custom: false,
   };
   return choice.custom ? applyCustomRules(exact, choice.custom) : exact;

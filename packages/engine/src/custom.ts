@@ -155,7 +155,7 @@ export function validateCustomRules(c: CustomRules, cos: Record<string, CoDef> =
     if (o.moveType !== undefined && !MOVE_TYPES.includes(o.moveType)) errors.push(`units.${type}.moveType is not a move type`);
     if (o.captures !== undefined && typeof o.captures !== 'boolean') errors.push(`units.${type}.captures must be true or false`);
     for (const w of ['primary', 'secondary'] as const) {
-      keys(`units.${type}.${w}`, o[w], [...UNIT_TYPES, 'subDived', 'stealthHidden', 'tile']);
+      keys(`units.${type}.${w}`, o[w], [...UNIT_TYPES, 'subDived', 'stealthHidden', 'tile', 'structure', 'weakPoint']);
       for (const [t, v] of Object.entries(o[w] ?? {})) range(`units.${type}.${w}.${t}`, v, LIMITS.chart);
     }
   }

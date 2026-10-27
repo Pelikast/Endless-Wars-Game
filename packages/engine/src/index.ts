@@ -9,5 +9,6 @@ export * from './query.js';
 export * from './movement.js';
 export * from './fog.js';
 export * from './powers.js';
+export * from './structures.js';
 export * from './game.js';
 export * from './data.js';

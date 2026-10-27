@@ -17,6 +17,15 @@ import {
 } from './query.js';
 import type { Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
+import {
+  createStructures,
+  runStructures,
+  standingStructures,
+  structureAt,
+  structureWeapon,
+  type StructureEvent,
+  type StructureState,
+} from './structures.js';
 import { inBounds, isProperty, tileIndex, unitAt, unitById, type GameState, type MapDef, type Unit } from './state.js';
 
 export type Then =
@@ -51,7 +60,8 @@ export type GameEvent =
   | { type: 'power'; player: PlayerIndex; which: PowerState }
   | { type: 'turn'; player: PlayerIndex; day: number }
   | { type: 'defeated'; player: PlayerIndex }
-  | { type: 'gameOver'; winnerTeam: number | null };
+  | { type: 'gameOver'; winnerTeam: number | null }
+  | StructureEvent;
 
 export class ActionError extends Error {}
 
@@ -75,6 +85,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     })),
     units: [],
     nextUnitId: 1,
+    structures: createStructures(map.structures, rules),
     players: map.players.map((p, i) => ({
       index: i,
       army: p.army,
@@ -106,6 +117,10 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
       damageDealt: map.players.map(() => 0),
     },
   };
+  for (const st of s.structures) {
+    if (st.x < 0 || st.y < 0 || st.x + st.width > s.width || st.y + st.height > s.height) fail('structure out of the map');
+    if (st.owner !== null && !s.players[st.owner]) fail('structure owner is not a player');
+  }
   for (const p of map.units) {
     const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
     if (p.hp !== undefined) u.hp = p.hp;
@@ -214,6 +229,17 @@ function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
       u.done = true;
     }
   }
+  runStructures(s, rules, p.index, events);
+}
+
+/**
+ * Rout: no unit left. A player without HQ or lab who owns structures fights
+ * on through them (AW2 Andy's Time: destroy the Black Cannon).
+ */
+function routed(s: GameState, owner: PlayerIndex): boolean {
+  if (s.units.some((x) => x.owner === owner)) return false;
+  const base = s.tiles.some((t) => t.owner === owner && (t.terrain === 'hq' || t.terrain === 'lab'));
+  return base || standingStructures(s, owner).length === 0;
 }
 
 function onRepairTile(s: GameState, rules: Ruleset, u: Unit): boolean {
@@ -443,7 +469,9 @@ function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: number, e
   if (dist < minR || dist > maxR) fail('target out of range');
   const target = unitAt(s, tx, ty);
   if (!target) {
-    attackSeam(s, rules, u, tx, ty);
+    const st = structureAt(s, tx, ty);
+    if (st) attackStructure(s, rules, u, st, events);
+    else attackSeam(s, rules, u, tx, ty);
     return;
   }
   const { vis, team } = viewerVisibility(s, rules);
@@ -476,7 +504,7 @@ function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: number, e
     if (dead.hp > 0) continue;
     const owner = dead.owner;
     removeUnit(s, dead, events, true);
-    if (!s.units.some((x) => x.owner === owner)) defeat(s, owner, dead === u ? target.owner : u.owner, events);
+    if (routed(s, owner)) defeat(s, owner, dead === u ? target.owner : u.owner, events);
   }
 }
 
@@ -494,6 +522,24 @@ function attackSeam(s: GameState, rules: Ruleset, u: Unit, x: number, y: number)
     t.terrain = 'brokenSeam';
     t.hp = 0;
   }
+}
+
+function attackStructure(s: GameState, rules: Ruleset, u: Unit, st: StructureState, events: GameEvent[]): void {
+  if (st.owner !== null && sameTeam(s, st.owner, u.owner)) fail('cannot attack an allied structure');
+  const w = structureWeapon(rules, u, st) ?? fail('cannot attack that structure');
+  const atk = combatantFor(s, rules, u, w.chart, u.type);
+  // Like a pipe seam: no terrain stars, no CO, no counterattack.
+  const r = resolveBattle(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, terrainDefense10: 0 }, false, s.rng);
+  if (w.weapon === 'primary') u.ammo--;
+  st.hp = Math.max(0, r.defenderHp);
+  events.push({ type: 'structureHit', structure: st.id, attacker: u.id, hp: st.hp });
+  if (st.hp > 0) return;
+  st.destroyed = true;
+  // 1x1 objects leave plain ground (MapObject_DestroyMinicannon, ..._DestroyBlackCrystal); a Grand
+  // Bolt weak point becomes Grand Bolt body; large ones stay as wreckage.
+  if (st.width === 1 && st.height === 1 && st.type !== 'gboltWeakPoint') s.tiles[tileIndex(s, st.x, st.y)]!.terrain = 'plain';
+  events.push({ type: 'structureDestroyed', structure: st.id });
+  if (st.owner !== null && routed(s, st.owner)) defeat(s, st.owner, u.owner, events);
 }
 
 function defeat(s: GameState, loser: PlayerIndex, by: PlayerIndex | null, events: GameEvent[]): void {
