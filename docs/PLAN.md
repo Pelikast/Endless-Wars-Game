@@ -80,7 +80,7 @@ Coûts estimés à partir du 27/10/2026 (il restait alors ≈ 177 $ sur 250 $ ; 
 | 4 | 27/10/2026 | Cartes perso des sauvegardes AW1/AW2/DS (format commun des trois jeux, `SaveKit`, bouton « Charger une sauvegarde ») ; AW2 Sinking Feeling (`eliminateType`) | ≈ 15 $ | ≈ 60 $ |
 | 5 | 27/10/2026 | Graphismes de la carte depuis la ROM d'AW2 (terrain, bâtiments, unités, palettes, autotiling appris sur les cartes du jeu), thème ROM dans le client, mise à l'échelle entière ; AW1 localisé en partie | ≈ 20 $ | ≈ 80 $ |
 | 6 | 27/10/2026 | Éditeur de cartes complet (outils, joueurs, objectifs, événements, règles exactes/personnalisées avec fiches et préréglages, problèmes, sauvegarde locale, export/import, essai contre l'IA, modèle depuis une mission) | ≈ 22 $ | ≈ 102 $ |
-| 7 | 28/10/2026 | Backend Supabase prêt à déployer (schéma + RLS testés, fonctions edge, rejeu des parties classées avec contrôle des coups de l'IA, client REST, service local) et écrans en ligne ; traductions es/de/it/pt | ≈ 25 $ | ≈ 127 $ |
+| 7 | 27/10/2026 | Backend Supabase prêt à déployer (schéma + RLS testés, fonctions edge, rejeu des parties classées avec contrôle des coups de l'IA, client REST, service local) et écrans en ligne ; traductions es/de/it/pt | ≈ 25 $ | ≈ 127 $ |
 
 Note : en session 3, `create_session` avait refusé d'enchaîner (limite de sessions lancées en chaîne) ; le propriétaire a lancé la session 4 à la main, et la session 4 a pu relancer la session 5 elle-même. Si le refus revient, finir proprement et donner au propriétaire le message de départ à coller.
 
