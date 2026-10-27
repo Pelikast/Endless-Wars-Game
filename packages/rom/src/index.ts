@@ -4,7 +4,7 @@ import { readAw2 } from './aw2.js';
 import { readDs } from './ds.js';
 import { NdsRom } from './nds.js';
 import { GbaRom } from './bytes.js';
-import { RomError, type RomInfo, type RomMission } from './types.js';
+import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission } from './types.js';
 
 export * from './types.js';
 export { GbaRom, lz77 } from './bytes.js';
@@ -36,6 +36,7 @@ export function checkPlayable(m: RomMission): RomMission {
     m.playable = false;
     m.issues.push({ type: 'objectiveMissing' });
   }
+  m.reader = ROM_READER_VERSION;
   return m;
 }
 

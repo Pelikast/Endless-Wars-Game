@@ -98,8 +98,17 @@ describe('readRom', () => {
     const campaign = info.missions.filter((m) => m.group === 'campaign' && !m.hard);
     expect(campaign.length).toBe(34);
     expect(info.missions.filter((m) => m.group === 'training' && !m.hard).length).toBe(14);
-    expect(campaign.filter((m) => m.map.units.length > 0).length).toBe(33);
+    expect(campaign.every((m) => m.map.units.length > 0)).toBe(true);
     expect(campaign.some((m) => m.map.fog)).toBe(true);
+    // Property goals and armies the player commands come from the setup scripts.
+    expect(campaign.some((m) => m.map.captureLimit)).toBe(true);
+    expect(campaign.some((m) => m.map.players.length === 4 && m.humans?.length)).toBe(true);
+    expect(campaign.every((m) => m.playable)).toBe(true);
+    // Every army of a campaign map starts with units or properties.
+    for (const m of campaign)
+      m.map.players.forEach((_, p) =>
+        expect(m.map.units.some((u) => u.owner === p) || m.map.tiles.some((t) => t.owner === p), m.id).toBe(true),
+      );
     checkMissions(info);
   });
 

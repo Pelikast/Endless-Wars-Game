@@ -9,7 +9,7 @@ import { armyName, terrainName, unitName } from '../names.js';
  * capture always count and come first.
  */
 export function objectiveLines(
-  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width'> & { units: MapUnitPlacement[] },
+  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit'> & { units: MapUnitPlacement[] },
   team: number,
 ): string[] {
   const teamOf = (p: number) => map.players[p]?.team ?? p + 1;
@@ -19,6 +19,7 @@ export function objectiveLines(
     return t('objectives.at', { what: terrain ? terrainName(terrain) : '', x: x + 1, y: y + 1 });
   };
   const lines = [t('objectives.default')];
+  if (map.captureLimit) lines.push(t('objectives.properties', { n: map.captureLimit }));
   for (const o of map.objectives ?? []) lines.push(line(o, teamOf(o.player) === team));
   const factory = new Set((map.events ?? []).filter((e) => e.kind === 'factory').map((e) => e.player ?? 0));
   for (const p of factory) lines.push(t('objectives.factory', { army: army(p) }));

@@ -131,6 +131,7 @@ export const fr: Messages = {
     weather: 'La météo change en cours de partie.',
     factory: 'L’usine de {army} fait sortir des unités chaque jour.',
     reinforcements: 'Des renforts arrivent en cours de partie.',
+    properties: 'Le premier camp qui possède {n} propriétés gagne.',
   },
   events: {
     reinforcements: 'Renforts : {army} !',

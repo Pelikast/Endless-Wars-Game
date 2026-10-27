@@ -110,7 +110,7 @@ export class HomeScreen {
     this.mapId = m.id;
     this.map = m.map;
     this.base = m.game;
-    this.ai = m.map.players.map((_, i) => i > 0);
+    this.ai = m.map.players.map((_, i) => i > 0 && !m.humans?.includes(i));
     this.aiLevel = m.map.players.map((_, i) => this.aiLevel[i] ?? 'normal');
     this.defaultCos();
   }
@@ -140,7 +140,7 @@ export class HomeScreen {
       .join('');
     const m = this.mission;
     const goals =
-      m && (m.map.objectives?.length || m.map.events?.length)
+      m && (m.map.objectives?.length || m.map.events?.length || m.map.captureLimit)
         ? `<div class="objectives"><b>${esc(t('objectives.title'))}</b><ul>${objectiveLines(m.map, m.map.players[0]?.team ?? 1)
             .map((l) => `<li>${esc(l)}</li>`)
             .join('')}</ul></div>`

@@ -38,7 +38,7 @@ Moteur : `MapDef.objectives` (détruire des structures, briser les jointures, ca
 
 - **AW2 : fait.** Les déclencheurs (`+04`) sont lus : conditions de victoire au jour N (Lash Out, Test of Time, T Minus 15, Two-Week Test, Neotanks!?, Sea of Hope, Sinking Feeling, Danger x 9, Final Front), destruction de structures (Andy's Time, Show Stopper, Drake's Dilemma, Foul Play, Sea Fortress, To the Rescue, Hot Pursuit, Final Front), jointures du tuyau (Liberation, Factory Blues, The Hunt's End, Great Sea Battle), cases à capturer (T Minus 15 ; Duty & Honor pour l'ennemi), case à atteindre (Nature Walk ; A Mirror Darkly pour l'ennemi). L'**usine** produit ses unités (table de l'IA). Toutes les missions de campagne AW2 sont jouables. Les « unités déployées par script » n'existaient pas : sans liste, la mission commence sans unités (chaque camp construit) ; les 8 missions de remplacement d'Orange Star ne sont plus listées qu'en difficile.
 - **Reste AW2** : Sinking Feeling (« détruire toutes les unités d'un type », signalé ; le moteur a maintenant `eliminateType`, reste à reconnaître la fonction Thumb) ; dialogues (non reproduits, sans effet de jeu) ; fonds de départ (non trouvés : 0, revenu au premier tour).
-- **AW1 : pas encore.** Andy Times Two! et The Final Battle! restent « Pas encore jouables » : leur carte n'a que deux camps alors que l'entrée liste 3–4 armées (Black Hole, la dernière, n'a ni unité ni propriété ; le script `0x1F` rend une seconde armée contrôlée par le joueur). Il faut trouver comment le jeu associe les camps de la carte aux armées. Conditions de victoire AW1 (`+34/+38`) non lues ; météo de départ (« Blizzard Battle! ») et fonctions écrivant `réglages+0x31` non identifiées ; COs d'AW1 remplacés par ceux d'AW2.
+- **AW1 : fait (session 2).** La table des cartes commence 0x18 octets plus tôt que prévu : chaque carte était associée au nom, aux armées et aux COs de l'entrée suivante (corrigé ; les missions déjà gardées dans le navigateur sont écartées, il faut recharger la ROM). Toutes les missions AW1 sont jouables : Andy Times Two! (Green Earth alliée, jouée par l'ordinateur, contre Black Hole), The Final Battle! (le joueur commande les trois armées alliées, dont les unités dépendent du CO allié), objectif de propriétés (Blizzard Battle! 12, Kanbei's Error? 15, Sami Marches On! 16, Captain Drake! 12/15). Les champs `+10/+14` choisissent la mission suivante, ce ne sont pas des conditions ; pas de météo de départ dans les scripts. Reste : COs d'AW1 (ceux d'AW2 les remplacent) ; les COs alliés de The Final Battle! sont ceux de l'entrée (Grit, Kanbei), le jeu les choisit selon l'histoire.
 
 ## Missions de Dual Strike : inventaire
 
@@ -61,7 +61,7 @@ Toutes les missions DS se chargent et se jouent contre l'IA (vérifié dans Chro
 
 ## Prochaine étape suggérée
 
-Missions : (1) ~~scripts de Dual Strike~~ (fait, session 1) ; (2) AW1 : armées d'Andy Times Two! et The Final Battle!, conditions `+34/+38` ; (3) tag battles DS et Oozium dans le moteur ; (4) cartes perso des sauvegardes. Pour tester : ROMs dans `roms/` (ignoré par git), `npx vitest run` dans `packages/rom`. Ensuite : vrais sprites depuis la ROM (nouveau thème derrière `BoardTheme`), puis éditeur de cartes.
+Missions : (1) ~~scripts de Dual Strike~~ (fait, session 1) ; (2) ~~AW1~~ (fait, session 2 ; restent les COs d'AW1) ; (3) tag battles DS et Oozium dans le moteur ; (4) cartes perso des sauvegardes. Pour tester : ROMs dans `roms/` (ignoré par git), `npx vitest run` dans `packages/rom`. Ensuite : vrais sprites depuis la ROM (nouveau thème derrière `BoardTheme`), puis éditeur de cartes.
 
 ## Journal des sessions (mode autonome, budget : voir CLAUDE.md)
 
@@ -71,10 +71,11 @@ Coûts estimés à partir du 27/10/2026 (il restait alors ≈ 177 $ sur 250 $ ; 
 |---|---|---|---|---|
 | 0 | 27/10/2026 | Scripts AW2 (objectifs, usine), moteur objectifs/événements, IA, client | (avant le mode autonome) | 0 $ |
 | 1 | 27/10/2026 | Scripts DS (overlay 1) → objectifs et météo ; objectif `eliminateType`, événements de météo ; Risky Vale jouable | ≈ 18 $ | ≈ 18 $ |
+| 2 | 27/10/2026 | AW1 : table des cartes recalée (cartes ↔ noms/armées décalés d'un cran), contrôleurs `0x1F`, objectif de propriétés, unités par CO de The Final Battle! ; toutes les missions AW1 jouables | ≈ 15 $ | ≈ 33 $ |
 
 Ordre de travail prévu (à ajuster) :
 1. ~~Scripts de Dual Strike~~ (fait en session 1 ; restent les chronos de temps réel, l'Oozium, l'arrêt du volcan, les tirs du Grand Bolt).
-2. AW1 : armées d'Andy Times Two! / The Final Battle!, conditions de victoire `+34/+38`, météo de départ ; COs d'AW1 (désassemblage).
+2. ~~AW1 : armées, objectifs, table des cartes~~ (fait en session 2). Restent les COs d'AW1 (désassemblage) et AW2 Sinking Feeling (`eliminateType`, fonction Thumb à reconnaître) : à glisser dans une session ultérieure.
 3. Tag battles de DS (deux COs, pouvoir de tag) et Oozium dans le moteur.
 4. Cartes perso des sauvegardes (.sav) AW1/AW2/DS.
 5. Assets depuis la ROM du joueur (sprites, palettes) dans un nouveau thème derrière `BoardTheme`.

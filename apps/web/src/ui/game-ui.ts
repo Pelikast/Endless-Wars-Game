@@ -319,7 +319,7 @@ export class GameUI {
   /** The mission's objectives for `team` (nothing on a map without any, unless `always`). */
   private objectivesHtml(team: number, always = false): string {
     const map = this.ctrl.session.setup.map;
-    if (!always && !map.objectives?.length && !map.events?.length) return '';
+    if (!always && !map.objectives?.length && !map.events?.length && !map.captureLimit) return '';
     const items = objectiveLines(map, team).map((l) => `<li>${esc(l)}</li>`).join('');
     return `<section class="objectives"><h2>${esc(t('objectives.title'))}</h2><ul>${items}</ul></section>`;
   }

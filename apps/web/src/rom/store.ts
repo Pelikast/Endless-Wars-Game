@@ -1,4 +1,4 @@
-import type { RomMission } from '@awm/rom';
+import { ROM_READER_VERSION, type RomMission } from '@awm/rom';
 
 /**
  * Missions extracted from the player's ROMs, kept on this device only
@@ -45,7 +45,8 @@ export async function loadMissions(): Promise<RomMission[]> {
       req.onerror = () => reject(req.error);
     });
     db.close();
-    return list;
+    // Missions read by an older reader may be wrong: the player loads the ROM again.
+    return list.filter((m) => m.reader === ROM_READER_VERSION);
   } catch {
     // Private browsing or storage blocked: nothing kept.
     return [];

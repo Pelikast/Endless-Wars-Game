@@ -130,6 +130,7 @@ export const en = {
     weather: 'The weather changes during the game.',
     factory: '{army}’s factory sends out units every day.',
     reinforcements: 'Reinforcements arrive during the game.',
+    properties: 'The first side to own {n} properties wins.',
   },
   events: {
     reinforcements: 'Reinforcements: {army}!',
