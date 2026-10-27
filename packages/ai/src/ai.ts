@@ -111,15 +111,19 @@ interface Level {
   samples: number;
   /** Chance to play the second-best candidate instead of the best. */
   slip: number;
+  /** Buys what the funds allow per free factory (else the best value per G). */
+  budget: boolean;
+  /** Fears danger less when its army outweighs the enemy it sees. */
+  bold: boolean;
 }
 
 /** Exported for the tuning arena (scripts/arena.test.ts). */
 export const LEVELS: Record<AiLevel, Level> = {
-  easy: { noise: 4000, blunder: 0.35, danger: 0, counter: false, powers: 'never', builds: 'random', spend: 0.5, search: 0, samples: 1, slip: 0 },
-  normal: { noise: 1500, blunder: 0.12, danger: 0.4, counter: true, powers: 'super', builds: 'basic', spend: 0.8, search: 0, samples: 1, slip: 0 },
-  hard: { noise: 300, blunder: 0.02, danger: 1, counter: true, powers: 'super', builds: 'counter', spend: 1, search: 0, samples: 1, slip: 0 },
-  extreme: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 3, samples: 1, slip: 0 },
-  impossible: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 6, samples: 3, slip: 0.03 },
+  easy: { noise: 4000, blunder: 0.35, danger: 0, counter: false, powers: 'never', builds: 'random', spend: 0.5, search: 0, samples: 1, slip: 0, budget: false, bold: false },
+  normal: { noise: 1500, blunder: 0.12, danger: 0.4, counter: true, powers: 'super', builds: 'basic', spend: 0.8, search: 0, samples: 1, slip: 0, budget: true, bold: true },
+  hard: { noise: 300, blunder: 0.02, danger: 1, counter: true, powers: 'super', builds: 'counter', spend: 1, search: 0, samples: 1, slip: 0, budget: true, bold: true },
+  extreme: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 3, samples: 1, slip: 0, budget: true, bold: true },
+  impossible: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 10, samples: 1, slip: 0, budget: true, bold: true },
 };
 
 /** The plain greedy player used inside searches. */
@@ -155,6 +159,8 @@ interface Context {
   mapFire: Map<number, number>;
   aims: Aims;
   /** distanceField results and per-tile move costs, valid for this decision (units do not matter). */
+  /** Weight of danger from the balance of forces: below 1 when this army outweighs the enemy it sees. */
+  caution: number;
   fields: Map<string, Float64Array>;
   costs: Map<string, Int8Array>;
   strandedKey?: number;
@@ -198,7 +204,11 @@ function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
   const view: View = { team, vis: visibleTiles(s, rules, team) };
   const enemies = s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, me) && visibleUnitAt(s, view, u.x, u.y) === u);
   const threats = enemies.map((unit) => ({ unit, tiles: threatTiles(s, rules, unit, reachableTiles(s, rules, unit).keys()) }));
-  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team), aims: aimsFor(s, me), fields: new Map(), costs: new Map() };
+  const worth = (us: Unit[]) => us.reduce((v, u) => v + (unitStats(rules, u.type).cost * u.hp) / 100, 0);
+  const mine = worth(s.units.filter((u) => u.owner === me));
+  const theirs = worth(enemies);
+  const caution = theirs > 0 ? Math.min(1.2, Math.max(0.4, theirs / Math.max(1, mine))) : 1;
+  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team), aims: aimsFor(s, me), caution, fields: new Map(), costs: new Map() };
 }
 
 const cost = (c: Context, u: Unit) => unitStats(c.rules, u.type).cost;
@@ -418,7 +428,7 @@ function optionsFor(c: Context, u: Unit): Choice[] {
   const myCost = cost(c, u);
   const fragile = st.minRange > 1 || st.maxRange === 0;
   // A unit the mission needs alive keeps well away from danger.
-  const dangerWeight = (fragile ? 0.9 : 0.4) * c.level.danger * (c.aims.protect.has(u.id) ? 4 : 1);
+  const dangerWeight = (fragile ? 0.9 : 0.4) * c.level.danger * (c.aims.protect.has(u.id) ? 4 : c.level.bold ? c.caution : 1);
   const perPoint = 60 + myCost / 60;
   const out: Choice[] = [];
   const cargoFields: Record<number, Float64Array> = {};
@@ -544,7 +554,7 @@ function joinScore(c: Context, u: Unit, o: Unit): number {
   if (hu > 5 && ho > 5) return 0;
   const gained = Math.min(10, hu + ho) - Math.max(hu, ho);
   // Topping up a capture under way finishes it sooner.
-  return 200 + (cost(c, u) * gained) / 25 + (o.capture ? 800 : 0);
+  return 400 + (cost(c, u) * gained) / 15 + (o.capture ? 800 : 0);
 }
 
 /** The option a unit settles on at this level: the best, give or take noise and blunders. */
@@ -603,6 +613,15 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
     if (ride) return { type: 'build', x, y, unitType: ride.type };
   }
 
+  // The funds shared out between the factories still free this turn.
+  let free = 0;
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i]!;
+    const fx = i % s.width;
+    const fy = Math.floor(i / s.width);
+    if (t.owner === c.me && buildOptions(s, rules, fx, fy)?.some((o) => o.affordable)) free++;
+  }
+  const budget = s.players[c.me]!.funds / Math.max(1, free);
   const known = c.enemies.length ? c.enemies.map((e) => e.type) : (['infantry', 'tank', 'artillery'] as UnitTypeId[]);
   const targets = c.enemies.length
     ? c.enemies.map((e) => tileIndex(s, e.x, e.y))
@@ -627,8 +646,10 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
       offense += (Math.min(100, chart(rules, o.type, e)) / 100) * eCost;
       exposure += (Math.min(100, chart(rules, e, o.type)) / 100) * o.cost;
     }
-    const score = (offense - 0.5 * exposure) / Math.sqrt(o.cost) + o.cost / 4000;
-    if (score > 0) scored.push({ type: o.type, score });
+    // Value per G, times what this factory can spend: a full purse buys strong units, not more infantry.
+    const efficiency = (offense - 0.5 * exposure) / o.cost;
+    const score = c.level.budget ? efficiency * Math.min(o.cost, budget) + o.cost / 40000 : (offense - 0.5 * exposure) / Math.sqrt(o.cost) + o.cost / 4000;
+    if (efficiency > 0) scored.push({ type: o.type, score });
   }
   scored.sort((a, b) => b.score - a.score);
   // The basic level picks among the three best, not always the best.
