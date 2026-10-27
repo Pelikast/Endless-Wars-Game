@@ -1,7 +1,7 @@
 import { GAME_RULES } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
-import { readAw2Art, type ArtKit } from './art.js';
+import { readAw1Art, readAw2Art, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
@@ -61,10 +61,11 @@ export function readRom(bytes: Uint8Array): RomInfo {
     const game = code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null;
     if (game) {
       const maps: [Uint16Array, number, number][] = [];
-      const missions = (game === 'aw2' ? readAw2(rom, (ids, w, h) => maps.push([ids, w, h])) : readAw1(rom)).map(checkPlayable);
+      const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
+      const missions = (game === 'aw2' ? readAw2(rom, onMap) : readAw1(rom, onMap)).map(checkPlayable);
       let art: ArtKit | null = null;
       try {
-        art = game === 'aw2' && tiles ? readAw2Art(rom, tiles, maps) : null;
+        art = !tiles ? null : game === 'aw2' ? readAw2Art(rom, tiles, maps) : readAw1Art(rom, tiles, maps);
       } catch {
         // Graphics are optional: the game falls back to the built-in theme.
       }

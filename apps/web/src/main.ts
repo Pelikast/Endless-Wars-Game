@@ -33,8 +33,8 @@ import './style.css';
 let theme: BoardTheme = placeholderTheme;
 
 async function pickTheme(): Promise<void> {
-  const kits = await loadArt();
-  const kit = kits.find((k) => k.game === 'aw2') ?? kits[0];
+  const kits = settings.art === 'builtin' ? [] : await loadArt();
+  const kit = settings.art === 'auto' ? (kits.find((k) => k.game === 'aw2') ?? kits[0]) : kits.find((k) => k.game === settings.art);
   theme = kit ? romTheme(kit) : placeholderTheme;
 }
 let settings: Settings = loadSettings();
@@ -452,6 +452,8 @@ function changeSettings(el: HTMLElement): void {
   setLanguage(settings.lang);
   app.ticker.maxFPS = settings.fps;
   if (!settings.showFps) game?.ui.setFps(null);
+  // Takes effect on the next board drawn (game or editor).
+  void pickTheme();
 }
 
 function showHome(): void {

@@ -1,7 +1,7 @@
-import { AnimatedSprite, Container, Sprite, Text, Texture } from 'pixi.js';
+import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, terrainBlocks, type ArtKit } from '@awm/rom';
 import type { TerrainId, Weather } from '@awm/engine';
-import { drawBadges, drawStructures, placeholderTheme, type BoardTheme } from './theme.js';
+import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, type BoardTheme } from './theme.js';
 
 /** Weather palette of the kit: clear, snow, rain (sandstorms keep the clear one). */
 const WEATHER: Partial<Record<Weather, number>> = { snow: 1, rain: 2 };
@@ -58,12 +58,19 @@ export function romTheme(kit: ArtKit): BoardTheme {
         sp.position.set((i % s.width) * size, Math.floor(i / s.width) * size);
         layer.addChild(sp);
       }
+      let badges: Graphics | null = null;
       for (let i = 0; i < s.tiles.length; i++) {
         const tile = s.tiles[i]!;
         const comTower = tile.terrain === 'comTower';
         if (!PROPERTIES.has(tile.terrain) && !comTower) continue;
-        const t = building(comTower ? 'city' : tile.terrain, tile.owner !== null ? armies[tile.owner] : undefined);
-        if (!t) continue;
+        const army = tile.owner !== null ? armies[tile.owner] : undefined;
+        const t = building(comTower ? 'city' : tile.terrain, army);
+        if (!t) {
+          // No drawing in this ROM's kit (AW1 buildings): the built-in badge.
+          if (!badges) layer.addChild((badges = new Graphics()));
+          drawPropertyBadge(layer, badges, tile.terrain, army ? theme.armyColor(army) : null, (i % s.width) * size, Math.floor(i / s.width) * size, size);
+          continue;
+        }
         const sp = new Sprite(t);
         sp.scale.set(scale);
         sp.position.set((i % s.width) * size, Math.floor(i / s.width) * size);

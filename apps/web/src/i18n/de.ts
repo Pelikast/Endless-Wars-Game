@@ -259,6 +259,8 @@ export const de: Messages = {
     aiFast: 'Schnell',
     aiInstant: 'Sofort',
     language: 'Sprache',
+    art: 'Kartengrafik',
+    arts: { auto: 'Automatisch', aw2: 'AW2', aw1: 'AW1', builtin: 'Eingebaut' },
     close: 'Schließen',
   },
   units: {

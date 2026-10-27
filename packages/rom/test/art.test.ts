@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, terrainBlocks, armyPalette } from '../src/index.js';
+import { readAw1 } from '../src/aw1.js';
 import { readAw2 } from '../src/aw2.js';
 import { decodeTiles, findTileTable } from '../src/gba.js';
 
@@ -46,6 +47,44 @@ describe.skipIf(!has)('AW2 map graphics', () => {
       }
     });
     // Most cells get exactly the block the game's own map uses.
+    expect(same / total).toBeGreaterThan(0.9);
+  });
+});
+
+const path1 = fileURLToPath(new URL('../../../roms/AdvanceWars1.gba', import.meta.url));
+const has1 = existsSync(path1);
+
+describe.skipIf(!has1)('AW1 map graphics', () => {
+  it('finds the tileset, blocks, palettes and unit sprites (buildings: built-in theme)', () => {
+    const bytes = new Uint8Array(readFileSync(path1));
+    const a = readRom(bytes).art!;
+    expect(a.game).toBe('aw1');
+    expect(a.blocks.length).toBe(0x400 * 4);
+    expect(a.bgPalettes.map((p) => p.length)).toEqual([128, 128, 128]);
+    expect(a.armyPalettes.length).toBe(160);
+    expect(a.buildings).toEqual({});
+    // 18 AW1 units, 26 drawings per frame (16 vehicles, infantry and mech of each army).
+    expect(Object.keys(a.units).length).toBe(18);
+    expect(a.frames).toEqual([0, 26, 52]);
+    expect(a.units.infantry).toEqual([16, 18, 20, 22, 24]);
+    expect(a.unitTiles.length).toBe(26 * 3 * 128);
+    const opaque = (px: Uint8ClampedArray) => px.filter((_, i) => i % 4 === 3 && px[i] === 255).length;
+    expect(opaque(blockPixels(a, 1))).toBe(256);
+    expect(opaque(spritePixels(a, a.units.tank![0]!, armyPalette(a, 0)))).toBeGreaterThan(60);
+    // Most cells of the game's maps get exactly the block the game uses.
+    const rom = new GbaRom(bytes);
+    const table = findTileTable(rom)!;
+    let same = 0;
+    let total = 0;
+    readAw1(rom, (ids, w, h) => {
+      const { tiles } = decodeTiles(ids, w, table, 4);
+      const drawn = terrainBlocks(a, w, h, (i) => tiles[i]!.terrain);
+      for (let i = 0; i < ids.length; i++) {
+        if ((table[ids[i]!]! & 0x1f) >= 21) continue;
+        total++;
+        if (drawn[i] === ids[i]) same++;
+      }
+    });
     expect(same / total).toBeGreaterThan(0.9);
   });
 });

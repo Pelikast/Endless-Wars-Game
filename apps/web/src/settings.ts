@@ -10,8 +10,13 @@ export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
 export const AI_SPEEDS = { aiSlow: 450, aiFast: 150, aiInstant: 0 } as const;
 export type AiSpeed = keyof typeof AI_SPEEDS;
 
+/** Map graphics: from the AW2 ROM when loaded (else AW1), from one game only, or always the built-in drawings. */
+export const ART_CHOICES = ['auto', 'aw2', 'aw1', 'builtin'] as const;
+export type ArtChoice = (typeof ART_CHOICES)[number];
+
 export interface Settings {
   fps: number;
+  art: ArtChoice;
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
@@ -45,6 +50,7 @@ export function loadSettings(): Settings {
   return {
     fps: FPS_CHOICES.includes(saved.fps as never) ? saved.fps! : 60,
     showFps: saved.showFps ?? false,
+    art: ART_CHOICES.includes(saved.art as never) ? saved.art! : 'auto',
     aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
   };

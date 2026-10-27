@@ -154,6 +154,20 @@ function label(text: string, size: number, color: number, stroke?: number): Text
 }
 
 /** Black Hole's structures: one block over their footprint, HP on the tile units attack. */
+/** Built-in drawing of a property (rounded square in the owner's colour, with its letter); false for other terrains. */
+export function drawPropertyBadge(layer: Container, g: Graphics, terrain: TerrainId, ownerColor: number | null, px: number, py: number, size: number): boolean {
+  const letter = PROPERTY_LETTERS[terrain];
+  if (!letter) return false;
+  const u = size / 16;
+  const fill = ownerColor ?? 0xe6e6e6;
+  g.roundRect(px + 2 * u, py + 2 * u, 12 * u, 12 * u, 2 * u).fill(shade(fill, ownerColor ? 1.15 : 1)).stroke({ width: Math.max(1, u), color: shade(fill, 0.55) });
+  const t = label(letter, 6.5 * u, shade(fill, 0.45));
+  t.anchor.set(0.5);
+  t.position.set(Math.round(px + 8 * u), Math.round(py + 8 * u));
+  layer.addChild(t);
+  return true;
+}
+
 export function drawStructures(s: GameState, armies: string[], size: number, armyColor: (army: string) => number): Container {
   const layer = new Container();
   const g = new Graphics();
@@ -277,15 +291,7 @@ export const placeholderTheme: BoardTheme = {
           default:
             break;
         }
-        const letter = PROPERTY_LETTERS[tile.terrain];
-        if (letter) {
-          const fill = ownerColor ?? 0xe6e6e6;
-          g.roundRect(px + 2 * u, py + 2 * u, 12 * u, 12 * u, 2 * u).fill(shade(fill, ownerColor ? 1.15 : 1)).stroke({ width: Math.max(1, u), color: shade(fill, 0.55) });
-          const t = label(letter, 6.5 * u, shade(fill, 0.45));
-          t.anchor.set(0.5);
-          t.position.set(Math.round(px + 8 * u), Math.round(py + 8 * u));
-          layer.addChild(t);
-        }
+        drawPropertyBadge(layer, g, tile.terrain, ownerColor, px, py, size);
         // Thin grid line: tiles stay readable at every zoom.
         g.rect(px, py, size, 1).fill({ color: 0x000000, alpha: 0.12 });
         g.rect(px, py, 1, size).fill({ color: 0x000000, alpha: 0.12 });

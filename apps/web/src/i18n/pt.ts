@@ -259,6 +259,8 @@ export const pt: Messages = {
     aiFast: 'Rápida',
     aiInstant: 'Instantânea',
     language: 'Idioma',
+    art: 'Gráficos do mapa',
+    arts: { auto: 'Automático', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
     close: 'Fechar',
   },
   units: {

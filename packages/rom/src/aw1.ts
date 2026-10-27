@@ -141,7 +141,8 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
   return res;
 }
 
-export function readAw1(rom: GbaRom): RomMission[] {
+/** `onMap` sees each map's raw tile ids (the graphics reader learns the autotiling from them). */
+export function readAw1(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
   const table = findTable(rom);
   const tileTable = findTileTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW1 map table not found');
@@ -159,6 +160,7 @@ export function readAw1(rom: GbaRom): RomMission[] {
     if (w === 0 || h === 0 || w > 64 || h > 64 || raw.length < 4 + w * h * 2) continue;
     const ids = new Uint16Array(w * h);
     for (let n = 0; n < w * h; n++) ids[n] = raw[4 + n * 2]! | (raw[5 + n * 2]! << 8);
+    onMap?.(ids, w, h);
 
     const playerCount = rom.u16(e + F.players);
     const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);

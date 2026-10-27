@@ -1,4 +1,4 @@
-import type { GameId, TerrainId, UnitTypeId } from '@awm/engine';
+import { isProperty, type GameId, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { GbaRom, lz77 } from './bytes.js';
 import { ARMIES, TERRAIN_CODE_OF, UNITS } from './gba.js';
 
@@ -17,6 +17,10 @@ import { ARMIES, TERRAIN_CODE_OF, UNITS } from './gba.js';
  *   Black Hole, then the same five dimmed);
  * - units are 16x16 sprites (four tiles each, three animation frames) indexed by
  *   army and unit type (sub_080261A4), coloured by the same army palettes.
+ *
+ * AW1 (`readAw1Art`): same tileset and block formats with the block quarters in
+ * another order; units are background tiles copied frame by frame; buildings
+ * are not found yet (the built-in theme draws them, `buildings` is empty).
  */
 export interface ArtKit {
   game: GameId;
@@ -320,4 +324,97 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     frames,
     autotile: learner.result(),
   };
+}
+
+/** AW1 unit sprite rows, unit types 3..24: the same for every army (only infantry and mech differ). */
+const AW1_SPRITE_ROW = [0, 0, 1, 2, 3, 0, 0, 4, 5, 0, 0, 6, 7, 8, 9, 0, 10, 11, 12, 13, 14, 15].flatMap(u16le);
+
+/**
+ * Reads AW1's map graphics (see `readAw2Art`). Everything is found by content or
+ * through the literal pools that point at it:
+ * - unit sprite table: six rows of 25 halfwords (row 0 empty, then one per army),
+ *   followed in a literal pool by the first of the three frame sheets (26 sprites each,
+ *   copied one after the other to 0x06003EC0 by func 0x0801FA68);
+ * - blocks (0x400 x 4 entries, quarters top left, bottom left, top right, bottom right)
+ *   after 0x02014340 in a literal pool (0x0802155C);
+ * - weather palettes: table of (pointer, flags) pairs, clear then snow then rain 0x100 apart;
+ * - army palettes: ten palettes (five armies, then dimmed) starting with 0x6739 | 0x8000, white.
+ */
+export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, number, number][]): ArtKit | null {
+  const bgTiles = findTileset(rom);
+  if (!bgTiles) return null;
+  let spriteTable = -1;
+  for (let at = rom.find(AW1_SPRITE_ROW); at !== -1 && spriteTable < 0; at = rom.find(AW1_SPRITE_ROW, at + 1)) {
+    const t = at - 0x32 - 6;
+    if (t >= 0 && rom.u16(t) === 0 && rom.u16(t + 0x32 * 2 + 2) === 18 && rom.u16(t + 0x32 + 4) === 17) spriteTable = t;
+  }
+  if (spriteTable < 0) return null;
+  const sheet = poolNext(rom, spriteTable + rom.base);
+  // Several pools hold 0x02014340: the blocks are the one whose entries all point into the tileset.
+  const blocksAt = poolNext(rom, 0x02014340, (p) => {
+    for (let i = 0; i < 0x1000; i++) if ((rom.u16(p + i * 2) & 0x3ff) >= 0x300) return false;
+    return true;
+  });
+  let clear = -1;
+  for (let at = rom.find([0x81, 0, 0, 0]); at !== -1 && clear < 0; at = rom.find([0x81, 0, 0, 0], at + 1)) {
+    const p = at >= 4 && at % 4 === 0 ? rom.ptrAt(at - 4) : null;
+    if (p !== null && rom.ptrAt(at + 4) === p + 0x100 && rom.ptrAt(at + 12) === p + 0x200) clear = p;
+  }
+  const armies = rom.find([0x39, 0xe7, 0xff, 0x7f]);
+  if (sheet === null || blocksAt === null || clear < 0 || armies < 0 || armies % 2) return null;
+  const blocks = new Uint16Array(0x400 * 4);
+  for (let i = 0; i < 0x400; i++) {
+    // Stored top left, bottom left, top right, bottom right; the kit keeps rows.
+    const q = [0, 2, 1, 3].map((k) => rom.u16(blocksAt + (i * 4 + k) * 2));
+    blocks.set(q, i * 4);
+  }
+  if ((blocks[4]! & 0x3ff) >= 0x300) return null;
+  const pal = (at: number, n: number) => {
+    const p = new Uint16Array(n);
+    for (let i = 0; i < n; i++) p[i] = rom.u16(at + i * 2) & 0x7fff;
+    return p;
+  };
+  const units: Partial<Record<UnitTypeId, number[]>> = {};
+  let count = 0;
+  for (let type = 1; type < 25; type++) {
+    const id = UNITS[type];
+    if (!id) continue;
+    const row = ARMY_ORDER.map((_, a) => rom.u16(spriteTable + (a + 1) * 0x32 + type * 2));
+    if (row.every((n) => n === 0) && id !== 'mdTank') continue;
+    units[id] = row;
+    count = Math.max(count, ...row);
+  }
+  count++;
+  const frames = [0, count, count * 2];
+  const learner = new AutotileLearner(table);
+  for (const [ids, w, h] of maps) learner.add(ids, w, h);
+  const autotile = learner.result();
+  // AW1's property blocks carry a mark of their own: the built-in badge goes over a plain instead.
+  const props = new Set(Object.entries(TERRAIN_CODE_OF).filter(([t]) => isProperty(t as TerrainId)).map(([, c]) => String(c)));
+  for (const k of Object.keys(autotile)) if (props.has(k.split(/[:|]/)[0]!)) delete autotile[k];
+  for (const c of props) autotile[c] = autotile['1']!;
+  return {
+    game: 'aw1',
+    version: ART_VERSION,
+    bgTiles,
+    blocks,
+    bgPalettes: [pal(clear, 128), pal(clear + 0x100, 128), pal(clear + 0x200, 128)],
+    armyPalettes: pal(armies, 160),
+    buildings: {},
+    unitTiles: rom.bytes.slice(sheet, sheet + frames.length * count * 4 * 32),
+    units,
+    frames,
+    autotile,
+  };
+}
+
+/** In a literal pool, the first ROM pointer following the word `value` that passes `ok` (offset in the ROM), or null. */
+function poolNext(rom: GbaRom, value: number, ok: (p: number) => boolean = () => true): number | null {
+  const word = [...u16le(value & 0xffff), ...u16le(value >>> 16)];
+  for (let at = rom.find(word); at !== -1; at = rom.find(word, at + 1)) {
+    if (at % 4) continue;
+    const p = rom.ptrAt(at + 4);
+    if (p !== null && p + 0x2000 <= rom.size && ok(p)) return p;
+  }
+  return null;
 }
