@@ -22,6 +22,10 @@ import { EditorBoard } from './render/editor-board.js';
 import { EditorUI } from './ui/editor-ui.js';
 import { t } from './i18n/index.js';
 import { HomeScreen } from './ui/home.js';
+import { OnlineScreen, onlineErrorText } from './ui/online-ui.js';
+import { online, publishedId, rememberPublished, type RankedGame } from './online/client.js';
+import { rankedSetup, type PublishedMap } from '@awm/online';
+import type { AiLevel } from '@awm/ai';
 import { applySettingsClick, settingsHtml } from './ui/settings-ui.js';
 import './style.css';
 
@@ -59,12 +63,14 @@ class GameScreen {
   constructor(
     private app: Application,
     session: Session,
+    readonly ranked: RankedGame | null = null,
   ) {
     this.ctrl = new Controller(session, {
       onAction: (events) => {
         this.board.onEvents(events);
         const over = events.some((e) => e.type === 'gameOver');
-        saveGame(over ? null : { setup: session.setup, log: session.log });
+        saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
+        if (over && ranked) void this.submit(ranked);
       },
       onRequest: (r) => (r === 'quit' ? leaveGame() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
@@ -77,12 +83,37 @@ class GameScreen {
       settingsHtml: () => settingsHtml(settings),
       onSettingsClick: (el) => changeSettings(el),
       quit: () => leaveGame(),
-      replay: () => startGame({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 }),
+      replay: () => {
+        if (!ranked) return startGame({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 });
+        void online()
+          .get(ranked.ticket.mapId)
+          .then((m) => m && playRanked(m, ranked.ticket.level, session.setup.cos[0] ?? null))
+          .catch((e) => this.ui.setResult(onlineErrorText(e)));
+      },
     });
     this.unsubscribe = this.ctrl.subscribe(() => this.ui.render());
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
     this.ui.render();
     this.layout();
+  }
+
+  /** Sends the finished ranked game; the server replays it before ranking it. */
+  private async submit(r: RankedGame): Promise<void> {
+    const s = this.ctrl.session;
+    this.ui.setResult(t('online.submitting'));
+    try {
+      const res = await online().submitRun({
+        runId: r.ticket.runId,
+        cos: s.setup.cos,
+        ...(s.setup.tagCos ? { tagCos: s.setup.tagCos } : {}),
+        actions: s.log,
+        timeMs: Date.now() - r.startedAt,
+      });
+      if (res.ok) this.ui.setResult(res.rank ? t('online.ranked_ok', { rank: res.rank }) : t('online.checked'));
+      else this.ui.setResult(res.reason === 'pending' ? t('online.pending') : t('online.rejected', { why: res.reason }));
+    } catch (e) {
+      this.ui.setResult(onlineErrorText(e));
+    }
   }
 
   /** Window or interface size changed. */
@@ -217,6 +248,16 @@ class EditorScreen {
         }
       },
       resized: () => this.refit(),
+      publish: () => {
+        const m = this.ctrl.map;
+        if (mapIssues(m, this.ctrl.rules()).some((i) => i.blocking)) {
+          this.ui.toast(t('editor.testBlocked'));
+          this.ui.open('issues');
+          return;
+        }
+        const id = this.mapId;
+        void this.save().then(() => showOnline(false).publish(structuredClone(m), id, publishedId(id)));
+      },
     });
     this.unsubscribe = this.ctrl.subscribe(() => this.changed());
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
@@ -323,13 +364,19 @@ let app: Application;
 let game: GameScreen | null = null;
 let home: HomeScreen | null = null;
 let editor: EditorScreen | null = null;
+let onlineScreen: OnlineScreen | null = null;
+/** Published map a ranked or free game was started from: leaving the game goes back to its page. */
+let onlineReturn: { id: string; level?: AiLevel } | null = null;
 /** The map being tested from the editor: leaving the game goes back to it. */
 let editorReturn: { id: string; map: MapDef } | null = null;
 
 function leaveGame(): void {
   const back = editorReturn;
   editorReturn = null;
+  const mapPage = onlineReturn;
+  onlineReturn = null;
   if (back) openEditor(back.map, back.id);
+  else if (mapPage) void showOnline(false).openMap(mapPage.id, mapPage.level);
   else showHome();
 }
 
@@ -340,6 +387,49 @@ function closeScreens(): void {
   game = null;
   editor?.destroy();
   editor = null;
+  onlineScreen?.destroy();
+  onlineScreen = null;
+}
+
+/** The online screens (maps shared by players, sign-in, publishing). */
+function showOnline(list = true): OnlineScreen {
+  closeScreens();
+  editorReturn = null;
+  stage.hidden = true;
+  homeRoot.hidden = false;
+  const screen = new OnlineScreen(homeRoot, online(), {
+    back: showHome,
+    playRanked,
+    playFree: (m) => {
+      onlineReturn = { id: m.id };
+      startGame({
+        mapId: `online:${m.id}`,
+        map: m.map,
+        base: m.map.rules.base,
+        cos: m.map.players.map((p) => p.co ?? null),
+        tagCos: m.map.players.map((p) => p.tagCo ?? null),
+        ai: m.map.players.map((p, i) => p.ai ?? i > 0),
+        seed: (Math.random() * 2 ** 31) | 0,
+      });
+    },
+    edit: (m) => openEditor(m.map),
+    published: (localId, id) => rememberPublished(localId, id),
+  });
+  onlineScreen = screen;
+  (window as unknown as { awmOnline: unknown }).awmOnline = screen;
+  screen.render();
+  if (list) void screen.browse();
+  return screen;
+}
+
+/** A ranked game against the computer: the service hands out the seed, the game is sent when it ends. */
+async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void> {
+  const ticket = await online().startRun(m.id, level);
+  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, [co]);
+  const ranked: RankedGame = { ticket, startedAt: Date.now() };
+  onlineReturn = { id: m.id, level };
+  saveGame({ setup, log: [], ranked });
+  openSession(new Session(setup), ranked);
 }
 
 /** Opens the editor on a map (a copy is edited; `id` keeps saving to the same stored map). */
@@ -370,7 +460,7 @@ function showHome(): void {
     start: startGame,
     resume: () => {
       const saved = loadGame();
-      if (saved) openSession(Session.replay(saved.setup, saved.log));
+      if (saved) openSession(Session.replay(saved.setup, saved.log), saved.ranked ?? null);
     },
     hasSave: () => loadGame() !== null,
     settingsHtml: () => settingsHtml(settings),
@@ -379,6 +469,7 @@ function showHome(): void {
     edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
     myMaps: listMaps,
     removeMap: deleteMap,
+    online: () => void showOnline(),
   });
   home.render();
 }
@@ -389,11 +480,11 @@ function startGame(setup: GameSetup): void {
   openSession(session);
 }
 
-function openSession(session: Session): void {
+function openSession(session: Session, ranked: RankedGame | null = null): void {
   closeScreens();
   homeRoot.hidden = true;
   stage.hidden = false;
-  game = new GameScreen(app, session);
+  game = new GameScreen(app, session, ranked);
   // Expose the game for automated browser tests.
   (window as unknown as { awm: unknown }).awm = game;
 }
@@ -402,7 +493,7 @@ const keyTarget: KeyTarget = {
   get ctrl() {
     return editor ? editor.ctrl : game!.ctrl;
   },
-  modalKey: (key) => (home ? home.key(key) : editor ? editor.ui.key(key) : !game || game.ui.modalKey(key)),
+  modalKey: (key) => (home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.ui.modalKey(key)),
   zoom: (f) => {
     const cam = editor?.camera ?? game?.camera;
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);

@@ -24,10 +24,12 @@ export interface HomeHooks {
   edit(map: MapDef | null, id?: string): void;
   myMaps(): Promise<SavedMap[]>;
   removeMap(id: string): Promise<void>;
+  /** Maps shared by players, sign-in and leaderboards. */
+  online(): void;
 }
 
 /** CO keys a player can pick: every CO of every game ("aw2:andy", "awds:andy"...), base game first. */
-function coChoices(base: GameId): string[] {
+export function coChoices(base: GameId): string[] {
   const { rules } = rulesFor(DEMO_MAPS.island!, base);
   const order = (k: string) => (k.startsWith(`${base}:`) ? 0 : 1);
   return Object.keys(rules.cos).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
@@ -299,6 +301,7 @@ export class HomeScreen {
     this.root.innerHTML = `<div class="home"><div class="inner">
       <h1>${esc(t('app.title'))}</h1><p class="sub">${esc(t('app.subtitle'))}</p>
       ${this.hooks.hasSave() ? `<button class="primary wide" data-cmd="resume">${esc(t('home.continue'))}</button>` : ''}
+      <button class="wide" data-cmd="online">${esc(t('home.online'))}</button>
       <h2>${esc(t('home.map'))}</h2><div class="maps">${maps}</div>
       ${this.myMapsHtml()}
       ${this.romHtml()}
@@ -389,6 +392,9 @@ export class HomeScreen {
         this.setMissions([]);
         this.romStatus = '';
         if (this.mission) this.pickMap('island');
+        break;
+      case 'online':
+        this.hooks.online();
         break;
       case 'resume':
         this.hooks.resume();

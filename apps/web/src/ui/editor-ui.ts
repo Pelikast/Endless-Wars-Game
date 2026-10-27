@@ -61,6 +61,8 @@ export interface EditorUiHooks {
   /** A new map replaced the edited one (new, imported). */
   replace(map: MapDef): void;
   exportFile(): void;
+  /** Shares the map online (after the same checks as Try). */
+  publish(): void;
   importFile(file: File): Promise<string | null>;
   /** Map size changed: the camera refits. */
   resized(): void;
@@ -287,7 +289,7 @@ export class EditorUI {
       .join('');
     return `<h2>${esc(t('editor.title'))}</h2>${this.toolsHtml()}
       <div class="ed-grid">${items}<button data-cmd="undo" ${this.ed.canUndo ? '' : 'disabled'}>${esc(t('editor.undo'))}</button><button data-cmd="redo" ${this.ed.canRedo ? '' : 'disabled'}>${esc(t('editor.redo'))}</button>
-      <button class="primary" data-cmd="test">${esc(t('editor.test'))}</button></div>
+      <button class="primary" data-cmd="test">${esc(t('editor.test'))}</button><button data-cmd="publish">${esc(t('editor.publish'))}</button></div>
       <p class="small">${esc(t('editor.controlsHint'))}</p>`;
   }
 
@@ -306,7 +308,7 @@ export class EditorUI {
     return `<h2>${esc(t('editor.panels.file'))}</h2>
       ${this.status ? `<p class="status" role="status">${esc(this.status)}</p>` : ''}
       <div class="ed-grid"><button data-cmd="save">${esc(t('editor.save'))}</button><button data-cmd="export">${esc(t('editor.export'))}</button>
-      <button data-cmd="import">${esc(t('editor.import'))}</button><button data-cmd="quit">${esc(t('editor.quit'))}</button></div>
+      <button data-cmd="import">${esc(t('editor.import'))}</button><button data-cmd="publish">${esc(t('editor.publish'))}</button><button data-cmd="quit">${esc(t('editor.quit'))}</button></div>
       <input type="file" class="mapfile" accept=".json,application/json" hidden>
       <p class="small">${esc(t('editor.autosave'))}</p>
       <h3>${esc(t('editor.newMap'))}</h3>
@@ -695,6 +697,10 @@ export class EditorUI {
         return;
       case 'export':
         this.hooks.exportFile();
+        return;
+      case 'publish':
+        this.close();
+        this.hooks.publish();
         return;
       case 'import':
         this.root.querySelector<HTMLInputElement>('.mapfile')?.click();

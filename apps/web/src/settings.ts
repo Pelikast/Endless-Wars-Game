@@ -1,6 +1,7 @@
 import { detectLanguage, LANGUAGES, type Lang } from './i18n/index.js';
 import type { Action } from '@awm/engine';
 import type { GameSetup } from './game/session.js';
+import type { RankedGame } from './online/client.js';
 
 /** Frame-rate caps offered in the settings; 0 is uncapped. */
 export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
@@ -57,6 +58,8 @@ export function saveSettings(s: Settings): void {
 export interface SavedGame {
   setup: GameSetup;
   log: Action[];
+  /** Ranked online game: sent for checking when it ends. */
+  ranked?: RankedGame;
 }
 
 export const loadGame = () => read<SavedGame>(SAVE_KEY);

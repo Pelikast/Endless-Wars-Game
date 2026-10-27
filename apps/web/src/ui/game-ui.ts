@@ -42,6 +42,8 @@ export class GameUI {
   modal: Modal = null;
   private els: Record<'hud' | 'card' | 'panel' | 'overlay' | 'modal' | 'toast', HTMLElement>;
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Line under the result of a ranked game (sent, checked, rank). */
+  private result: string | null = null;
   private num = new Intl.NumberFormat(language());
 
   constructor(
@@ -68,6 +70,11 @@ export class GameUI {
 
   private color(owner: number): string {
     return hex(this.theme.armyColor(this.ctrl.session.state.players[owner]!.army));
+  }
+
+  setResult(text: string | null): void {
+    this.result = text;
+    this.render();
   }
 
   render(): void {
@@ -282,6 +289,7 @@ export class GameUI {
         <h1>${esc(!winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'))}</h1>
         ${winner ? `<p class="army">${esc(t('victory.winner', { army: armyName(winner.army) }))}</p>` : ''}
         <p>${esc(t('victory.days', { n: s.day }))}</p>
+        ${this.result ? `<p class="status" role="status">${esc(this.result)}</p>` : ''}
         <div class="row"><button class="primary" data-cmd="replay">${esc(t('victory.again'))}</button><button data-cmd="quit">${esc(t('victory.home'))}</button></div>
       </div></div>`;
     } else if (ctrl.info) {

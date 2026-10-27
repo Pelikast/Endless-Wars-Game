@@ -213,3 +213,21 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   input[type='number'] { width: 6em; }
 }
 .ed-pick { margin: 6px 0; min-width: 12em; }
+
+/* Online screens */
+.online input, .online textarea {
+  font: inherit; color: var(--text); background: #1d212b; border: 1px solid var(--line);
+  border-radius: var(--radius); min-height: var(--tap); padding: 0 12px; box-sizing: border-box;
+}
+.online textarea { padding: 8px 12px; resize: vertical; width: 100%; }
+.online input:focus-visible, .online textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.online .search input, .online .signin input { flex: 1; min-width: 0; }
+.online .grow { flex: 1; margin: 0; }
+.online .account { color: var(--muted); }
+.online .ed-field.wide { flex-direction: column; align-items: stretch; }
+.online .board { padding-left: 0; list-style: none; }
+.online .board li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.online .board li.me { color: var(--accent); }
+.online .star-btn { min-width: var(--tap); padding: 0; }
+.victory .status { font-weight: 700; }
+.online h2.title { text-transform: none; font-size: 26px; color: var(--text); letter-spacing: 0; }
