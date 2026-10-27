@@ -17,7 +17,8 @@ export interface RenderedSong {
 }
 
 const DEFAULT_RATE = 32768;
-const FRAMES_PER_SECOND = 33513982 / 2 / (64 * 2728);
+/** Sound frames per second: the driver runs every 64 x 2728 cycles of the 33.5 MHz bus (about 192 Hz). */
+const FRAMES_PER_SECOND = 33513982 / (64 * 2728);
 /** Envelope floor (-72.3 dB in 1/128 of 0.1 dB). */
 const SILENT = -92544;
 const ATTACK_TABLE = [0x00, 0x01, 0x05, 0x0e, 0x1a, 0x26, 0x33, 0x3f, 0x49, 0x54, 0x5c, 0x64, 0x6d, 0x74, 0x7b, 0x7f, 0x84, 0x89, 0x8f];
