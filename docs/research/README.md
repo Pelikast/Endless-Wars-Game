@@ -133,7 +133,7 @@ Lues par `packages/rom/src/save.ts` ; rien n'est commité (pas de `.sav` dans le
 - AW2 : jauge de pouvoir (9000 fonds/étoile, +20 %/utilisation) et bonus +10 % des pouvoirs supposés comme DS ; effets lancés par l'identité du CO (soins d'Andy, Eagle, Jess, Colin) ajoutés à la main.
 - Structures : épave des grandes structures détruites dans AW2 ; Deathray de DS (jamais placée ni tirée) laissée de côté.
 - Missions : scripts de DS : chronos de temps réel, apparitions d'Oozium, arrêt du volcan ; fonds de départ (AW2 : non trouvés, 0) ; modes Survie et Combat de DS ; codes de structure 30/31 d'AW2.
-- Ordre exact des étapes de début de tour, transfert des propriétés à la défaite, dégâts de la Black Bomb (5 PV, rayon 3).
+- Ordre exact des étapes de début de tour (DS : `CurrentPlayer_StartTurn` encaisse les revenus avant les réparations, comme le moteur ; le reste se fait dans des tâches non suivies). **Vérifiés en session 10 (DS)** : Black Bomb (`BlackBombExplosion_Start` : 50 PV internes, liste de cases 3 = losange de rayon 3, 25 cases, `Unit_DamageAtTile` : jamais sous 1 PV, ni Oozium ni unités transportées) ; **défaite** (`LinkPlayerDefeatTask_TransferProperties`) : si le QG est capturé, les bâtiments urbains (`Ov000_gUrbanTerrain` : ville, QG, aéroport, port, base, labo, tour de com) passent au capteur, sinon (déroute, autres raisons) ils redeviennent **neutres** ; les QG deviennent des villes ; les captures en cours de l'équipe qui les reçoit s'arrêtent. Le moteur applique cette règle à tous les jeux (non vérifiée dans AW1/AW2).
 
 ## Tag battles et Oozium (Dual Strike, session 3)
 

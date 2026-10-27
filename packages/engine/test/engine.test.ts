@@ -154,6 +154,31 @@ describe('AW1 COs (table 0x08284980)', () => {
   });
 });
 
+describe('defeat', () => {
+  it('hands the buildings to whoever took the HQ, back to neutral after a rout', () => {
+    const rules = resolveRuleset({ base: 'awds' }, GAME_RULES);
+    const map = makeMap(['plain', ['hq', 1], ['city', 1], 'plain', ['city', 2], ['hq', 0], ['hq', 2]], {
+      players: [{ army: 'os' }, { army: 'bm' }, { army: 'ge' }],
+      units: [
+        { type: 'infantry', owner: 0, x: 0, y: 0 },
+        { type: 'tank', owner: 0, x: 3, y: 0 },
+        { type: 'infantry', owner: 2, x: 4, y: 0, hp: 10 },
+        { type: 'infantry', owner: 1, x: 2, y: 0 },
+      ],
+    });
+    const s = createGame(map, rules, 1);
+    // Blue Moon's HQ falls to Orange Star: its city goes with it, the HQ becomes a city.
+    s.tiles[1]!.capturePoints = 5;
+    applyAction(s, rules, { type: 'move', unit: s.units[0]!.id, path: [[1, 0]], then: { type: 'capture' } });
+    expect(s.players[1]!.defeated).toBe(true);
+    expect([s.tiles[1]!.terrain, s.tiles[1]!.owner, s.tiles[2]!.owner]).toEqual(['city', 0, 0]);
+    // Green Earth loses its last unit: its city turns neutral, its HQ a neutral city.
+    applyAction(s, rules, { type: 'move', unit: s.units[1]!.id, path: [], then: { type: 'attack', x: 4, y: 0 } });
+    expect(s.players[2]!.defeated).toBe(true);
+    expect([s.tiles[4]!.owner, s.tiles[6]!.owner, s.tiles[6]!.terrain]).toEqual([null, null, 'city']);
+  });
+});
+
 describe('rules data', () => {
   it('has the extracted stats', () => {
     expect(GAME_RULES.awds.units.tank).toMatchObject({ cost: 7000, move: 6, ammo: 9, fuel: 70, vision: 3 });

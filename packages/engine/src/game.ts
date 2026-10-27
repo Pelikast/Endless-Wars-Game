@@ -351,11 +351,11 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       endTurn(s, rules, events);
       break;
     case 'resign':
-      defeat(s, s.current, null, events);
+      defeat(s, rules, s.current, null, events);
       if (s.winnerTeam === null) endTurn(s, rules, events);
       break;
   }
-  checkLimits(s, events);
+  checkLimits(s, rules, events);
   return events;
 }
 
@@ -551,7 +551,7 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
       const o = occupant && !sameTeam(s, occupant.owner, u.owner) ? occupant : fail('no enemy there');
       const owner = o.owner;
       removeUnit(s, o, events, true);
-      if (routed(s, owner)) defeat(s, owner, u.owner, events);
+      if (routed(s, owner)) defeat(s, rules, owner, u.owner, events);
       break;
     }
     case 'launch': {
@@ -581,11 +581,11 @@ function completeCapture(s: GameState, rules: Ruleset, u: Unit, t: GameState['ti
   if (previous === null) return;
   if (t.terrain === 'hq') {
     t.terrain = 'city';
-    defeat(s, previous, u.owner, events);
+    defeat(s, rules, previous, u.owner, events, true);
   } else if (t.terrain === 'lab') {
     const hasHq = s.tiles.some((x) => x.terrain === 'hq' && x.owner === previous);
     const labsLeft = s.tiles.some((x) => x.terrain === 'lab' && x.owner === previous);
-    if (!hasHq && !labsLeft) defeat(s, previous, u.owner, events);
+    if (!hasHq && !labsLeft) defeat(s, rules, previous, u.owner, events, true);
   }
 }
 
@@ -630,7 +630,7 @@ function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: number, e
     if (dead.hp > 0) continue;
     const owner = dead.owner;
     removeUnit(s, dead, events, true);
-    if (routed(s, owner)) defeat(s, owner, dead === u ? target.owner : u.owner, events);
+    if (routed(s, owner)) defeat(s, rules, owner, dead === u ? target.owner : u.owner, events);
   }
 }
 
@@ -665,16 +665,33 @@ function attackStructure(s: GameState, rules: Ruleset, u: Unit, st: StructureSta
   // Bolt weak point becomes Grand Bolt body; large ones stay as wreckage.
   if (st.width === 1 && st.height === 1 && st.type !== 'gboltWeakPoint') s.tiles[tileIndex(s, st.x, st.y)]!.terrain = 'plain';
   events.push({ type: 'structureDestroyed', structure: st.id });
-  if (st.owner !== null && routed(s, st.owner)) defeat(s, st.owner, u.owner, events);
+  if (st.owner !== null && routed(s, st.owner)) defeat(s, rules, st.owner, u.owner, events);
 }
 
-function defeat(s: GameState, loser: PlayerIndex, by: PlayerIndex | null, events: GameEvent[]): void {
+function defeat(s: GameState, rules: Ruleset, loser: PlayerIndex, by: PlayerIndex | null, events: GameEvent[], captured = false): void {
   const p = s.players[loser]!;
   if (p.defeated) return;
   p.defeated = true;
   events.push({ type: 'defeated', player: loser });
   for (const u of s.units.filter((x) => x.owner === loser)) removeUnit(s, u, events, false);
-  for (const t of s.tiles) if (t.owner === loser) t.owner = by;
+  // DS LinkPlayerDefeatTask_TransferProperties: the buildings go to whoever
+  // captured the HQ (or the last lab), else back to neutral, HQs as cities;
+  // that team's captures of them stop.
+  const heir = captured ? by : null;
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i]!;
+    if (t.owner !== loser) continue;
+    t.owner = heir;
+    if (t.terrain === 'hq') t.terrain = 'city';
+    if (heir === null) continue;
+    const x = i % s.width;
+    const y = Math.floor(i / s.width);
+    const capturer = unitAt(s, x, y);
+    if (capturer?.capture && sameTeam(s, capturer.owner, heir)) {
+      capturer.capture = 0;
+      t.capturePoints = rules.general.capturePoints;
+    }
+  }
   const teams = new Set(s.players.filter((x) => !x.defeated).map((x) => x.team));
   if (teams.size <= 1) {
     s.winnerTeam = teams.size === 1 ? [...teams][0]! : null;
@@ -694,9 +711,9 @@ function endTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   startTurn(s, rules, events);
 }
 
-function checkLimits(s: GameState, events: GameEvent[]): void {
+function checkLimits(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   if (s.winnerTeam !== null) return;
-  checkObjectives(s, events);
+  checkObjectives(s, rules, events);
   if (s.winnerTeam !== null) return;
   const count = (team: number) =>
     s.tiles.filter((t) => t.owner !== null && isProperty(t.terrain) && s.players[t.owner]!.team === team).length;
@@ -711,14 +728,14 @@ function checkLimits(s: GameState, events: GameEvent[]): void {
   }
 }
 
-function checkObjectives(s: GameState, events: GameEvent[]): void {
+function checkObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   s.objectives.forEach((o, i) => {
     if (s.winnerTeam !== null || s.players[o.player]!.defeated) return;
     if (o.type === 'protectUnit') {
       const id = s.objectiveUnits[i];
       if (id !== null && id !== undefined && !unitById(s, id)) {
         events.push({ type: 'objective', index: i, player: o.player, met: false });
-        defeat(s, o.player, null, events);
+        defeat(s, rules, o.player, null, events);
       }
     } else if (objectiveMet(s, o)) {
       events.push({ type: 'objective', index: i, player: o.player, met: true });
