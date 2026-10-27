@@ -151,8 +151,10 @@ interface Track {
   pos: number;
   wait: number;
   ended: boolean;
-  calls: number[];
-  loops: { pos: number; count: number }[];
+  /** Calls and repeats share one stack of 3 (count 0: a call, or an endless repeat). */
+  stack: { pos: number; count: number }[];
+  /** Result of the last test (0xB8-0xBD), for the 0xA2 prefix. */
+  compare: boolean;
   program: number;
   volume: number;
   expression: number;
@@ -183,7 +185,7 @@ interface Track {
 
 function newTrack(pos: number): Track {
   return {
-    pos, wait: 0, ended: false, calls: [], loops: [], program: 0, volume: 127, expression: 127, pan: 64, transpose: 0, bend: 0, bendRange: 2,
+    pos, wait: 0, ended: false, stack: [], compare: true, program: 0, volume: 127, expression: 127, pan: 64, transpose: 0, bend: 0, bendRange: 2,
     noteWait: true, tie: false, tied: null, portamento: false, portaKey: 60, portaTime: 0, attack: 0xff, decay: 0xff, sustain: 0xff, release: 0xff,
     modDepth: 0, modSpeed: 16, modType: 0, modRange: 1, modDelay: 0, sweep: 0, seen: new Map(), jumpedBack: null,
   };
@@ -234,7 +236,6 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
   };
 
   const noteOn = (t: Track, key: number, velocity: number, length: number) => {
-    key = Math.max(0, Math.min(127, key + t.transpose));
     if (t.tie && t.tied && channels.includes(t.tied)) {
       const c = t.tied;
       c.key = key;
@@ -264,115 +265,188 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
     t.portaKey = key;
     if ((c.def.type === 1 || c.def.type === 4) && !c.sample) return;
     if (t.tie) t.tied = c;
+    // The hardware has 16 channels (squares on 6, noise on 2): the quietest voice of the kind gives way.
+    const kind = (x: Channel) => (x.def.type === 2 ? 'psg' : x.def.type === 3 ? 'noise' : 'pcm');
+    const limit = { pcm: 16, psg: 6, noise: 2 }[kind(c)];
+    const same = channels.filter((x) => kind(x) === kind(c) || kind(c) === 'pcm');
+    if (same.length >= limit || channels.length >= 16) {
+      const pool = channels.length >= 16 ? channels : same;
+      const victim = pool.reduce((a, b) => ((b.phase === 'release' ? 1 : 0) - (a.phase === 'release' ? 1 : 0) || a.ampl - b.ampl) > 0 ? b : a);
+      channels.splice(channels.indexOf(victim), 1);
+    }
     channels.push(c);
   };
 
+  // A small deterministic generator for the random commands (SndDrv_NextRandom: 16-bit results).
+  let seed = 0x12345678;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed >>> 16;
+  };
+  const arg = (t: Track, kind: 'u8' | 'u16' | 'var', override: 'random' | 'variable' | null): number => {
+    if (override === 'random') {
+      const min = s16(s, t.pos);
+      const max = s16(s, t.pos + 2);
+      t.pos += 4;
+      return min + ((random() * (max - min + 1)) >> 16);
+    }
+    if (override === 'variable') return vars[s[t.pos++]! & 31]!;
+    if (kind === 'u8') return s[t.pos++]!;
+    if (kind === 'u16') {
+      const v = u16(s, t.pos);
+      t.pos += 2;
+      return v;
+    }
+    return varlen(t);
+  };
+
+  /** One tick of a track (SndTrack_Step). */
   const step = (t: Track, frame: number) => {
+    if (t.ended) return;
+    if (t.wait > 0 && --t.wait > 0) return;
     while (!t.ended && t.wait === 0) {
       if (!t.seen.has(t.pos)) t.seen.set(t.pos, frame);
-      const cmd = s[t.pos++];
+      let cmd = s[t.pos++];
       if (cmd === undefined) {
         t.ended = true;
         break;
       }
+      let run = true;
+      let override: 'random' | 'variable' | null = null;
+      if (cmd === 0xa2) {
+        cmd = s[t.pos++]!;
+        run = t.compare;
+      }
+      if (cmd === 0xa0) {
+        cmd = s[t.pos++]!;
+        override = 'random';
+      }
+      if (cmd === 0xa1) {
+        cmd = s[t.pos++]!;
+        override = 'variable';
+      }
       if (cmd < 0x80) {
         const velocity = s[t.pos++]!;
-        const length = varlen(t);
-        noteOn(t, cmd, velocity, length);
+        const length = arg(t, 'var', override);
+        if (!run) continue;
+        const key = Math.max(0, Math.min(127, cmd + t.transpose));
+        noteOn(t, key, velocity, length > 0 ? length : -1);
+        t.portaKey = key;
         if (t.noteWait) t.wait = length;
         continue;
       }
-      switch (cmd) {
-        case 0x80: t.wait = varlen(t); break;
-        case 0x81: t.program = varlen(t); break;
-        case 0x93: {
-          const n = s[t.pos++]!;
-          const at = u24(t);
-          void n;
-          tracks.push(newTrack(base + at));
+      switch (cmd & 0xf0) {
+        case 0x80: {
+          const v = arg(t, 'var', override);
+          if (!run) break;
+          if (cmd === 0x80) t.wait = v;
+          else if (cmd === 0x81 && v < 0x10000) t.program = v;
           break;
         }
-        case 0x94: {
-          const to = base + u24(t);
-          if (to <= t.pos && !t.jumpedBack) t.jumpedBack = { from: t.pos, to, frame };
-          t.pos = to;
-          break;
-        }
-        case 0x95: {
-          const to = base + u24(t);
-          if (t.calls.length < 3) {
-            t.calls.push(t.pos);
+        case 0x90: {
+          if (cmd === 0x93) {
+            t.pos++;
+            const at = base + u24(t);
+            if (run) tracks.push(newTrack(at));
+          } else if (cmd === 0x94) {
+            const to = base + u24(t);
+            if (!run) break;
+            if (to <= t.pos && !t.jumpedBack) t.jumpedBack = { from: t.pos, to, frame };
             t.pos = to;
+          } else if (cmd === 0x95) {
+            const to = base + u24(t);
+            if (run && t.stack.length < 3) {
+              t.stack.push({ pos: t.pos, count: 0 });
+              t.pos = to;
+            }
           }
           break;
         }
-        // Random, variable and conditional prefixes: run the command with its first argument.
-        case 0xa0: case 0xa1: case 0xa2: {
-          const sub = s[t.pos]!;
-          if (cmd === 0xa2) break;
-          t.pos++;
-          if (sub < 0x80) {
-            t.pos++;
-            const length = 0;
-            noteOn(t, sub, 100, length);
-          } else t.pos += cmd === 0xa0 ? 4 : 1;
+        case 0xc0:
+        case 0xd0: {
+          const v = arg(t, 'u8', override) & 0xff;
+          if (!run) break;
+          const signed = (v << 24) >> 24;
+          switch (cmd) {
+            case 0xc0: t.pan = v; break;
+            case 0xc1: t.volume = v; break;
+            case 0xc2: master = v; break;
+            case 0xc3: t.transpose = signed; break;
+            case 0xc4: t.bend = signed; break;
+            case 0xc5: t.bendRange = v; break;
+            case 0xc7: t.noteWait = v !== 0; break;
+            case 0xc8:
+              t.tie = v !== 0;
+              for (const c of channels) if (c.track === t && c.phase !== 'release') c.phase = 'release';
+              t.tied = null;
+              break;
+            case 0xc9: t.portaKey = v + t.transpose; t.portamento = true; break;
+            case 0xca: t.modDepth = v; break;
+            case 0xcb: t.modSpeed = v; break;
+            case 0xcc: t.modType = v; break;
+            case 0xcd: t.modRange = v; break;
+            case 0xce: t.portamento = v !== 0; break;
+            case 0xcf: t.portaTime = v; break;
+            case 0xd0: t.attack = v; break;
+            case 0xd1: t.decay = v; break;
+            case 0xd2: t.sustain = v; break;
+            case 0xd3: t.release = v; break;
+            case 0xd4: if (t.stack.length < 3) t.stack.push({ pos: t.pos, count: v }); break;
+            case 0xd5: t.expression = v; break;
+          }
           break;
         }
-        case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5: case 0xb6: case 0xb7: case 0xb8: case 0xb9: case 0xba: case 0xbb: case 0xbc: case 0xbd: {
-          const v = s[t.pos++]!;
-          const val = s16(s, t.pos);
-          t.pos += 2;
-          if (cmd === 0xb0) vars[v & 31] = val;
-          else if (cmd === 0xb1) vars[v & 31] = vars[v & 31]! + val;
+        case 0xe0: {
+          const v = (arg(t, 'u16', override) << 16) >> 16;
+          if (!run) break;
+          if (cmd === 0xe1) tempo = v;
+          else if (cmd === 0xe0) t.modDelay = v;
+          else if (cmd === 0xe3) t.sweep = v;
           break;
         }
-        case 0xc0: t.pan = s[t.pos++]!; break;
-        case 0xc1: t.volume = s[t.pos++]!; break;
-        case 0xc2: master = s[t.pos++]!; break;
-        case 0xc3: t.transpose = (s[t.pos++]! << 24) >> 24; break;
-        case 0xc4: t.bend = (s[t.pos++]! << 24) >> 24; break;
-        case 0xc5: t.bendRange = s[t.pos++]!; break;
-        case 0xc6: t.pos++; break;
-        case 0xc7: t.noteWait = s[t.pos++] !== 0; break;
-        case 0xc8: t.tie = s[t.pos++] !== 0; if (!t.tie && t.tied) { t.tied.phase = 'release'; t.tied = null; } break;
-        case 0xc9: t.portaKey = s[t.pos++]! + t.transpose; t.portamento = true; break;
-        case 0xca: t.modDepth = s[t.pos++]!; break;
-        case 0xcb: t.modSpeed = s[t.pos++]!; break;
-        case 0xcc: t.modType = s[t.pos++]!; break;
-        case 0xcd: t.modRange = s[t.pos++]!; break;
-        case 0xce: t.portamento = s[t.pos++] !== 0; break;
-        case 0xcf: t.portaTime = s[t.pos++]!; break;
-        case 0xd0: t.attack = s[t.pos++]!; break;
-        case 0xd1: t.decay = s[t.pos++]!; break;
-        case 0xd2: t.sustain = s[t.pos++]!; break;
-        case 0xd3: t.release = s[t.pos++]!; break;
-        case 0xd4: t.loops.push({ pos: -1, count: s[t.pos++]! }); t.loops[t.loops.length - 1]!.pos = t.pos; break;
-        case 0xd5: t.expression = s[t.pos++]!; break;
-        case 0xd6: t.pos++; break;
-        case 0xd7: case 0xd8: case 0xd9: case 0xda: case 0xdb: case 0xdc: case 0xdd: case 0xde: case 0xdf: t.pos++; break;
-        case 0xe0: t.modDelay = u16(s, t.pos); t.pos += 2; break;
-        case 0xe1: tempo = u16(s, t.pos); t.pos += 2; break;
-        case 0xe2: case 0xe4: case 0xe5: case 0xe6: case 0xe7: t.pos += 2; break;
-        case 0xe3: t.sweep = s16(s, t.pos); t.pos += 2; break;
-        case 0xfc: {
-          const l = t.loops[t.loops.length - 1];
-          if (!l) break;
-          if (l.count === 0) t.pos = l.pos; // endless
-          else if (--l.count > 0) t.pos = l.pos;
-          else t.loops.pop();
+        case 0xb0: {
+          const index = s[t.pos++]! & 31;
+          const v = (arg(t, 'u16', override) << 16) >> 16;
+          if (!run) break;
+          const cur = vars[index]!;
+          switch (cmd) {
+            case 0xb0: vars[index] = v; break;
+            case 0xb1: vars[index] = cur + v; break;
+            case 0xb2: vars[index] = cur - v; break;
+            case 0xb3: vars[index] = cur * v; break;
+            case 0xb4: if (v) vars[index] = Math.trunc(cur / v); break;
+            case 0xb5: vars[index] = v >= 0 ? cur << v : cur >> -v; break;
+            case 0xb6: vars[index] = (v < 0 ? -1 : 1) * ((random() * (Math.abs(v) + 1)) >> 16); break;
+            case 0xb8: t.compare = cur === v; break;
+            case 0xb9: t.compare = cur >= v; break;
+            case 0xba: t.compare = cur > v; break;
+            case 0xbb: t.compare = cur <= v; break;
+            case 0xbc: t.compare = cur < v; break;
+            case 0xbd: t.compare = cur !== v; break;
+          }
           break;
         }
-        case 0xfd: {
-          const back = t.calls.pop();
-          if (back !== undefined) t.pos = back;
+        case 0xf0: {
+          if (!run) break;
+          if (cmd === 0xfd) {
+            const back = t.stack.pop();
+            if (back) t.pos = back.pos;
+          } else if (cmd === 0xfc) {
+            const top = t.stack[t.stack.length - 1];
+            if (!top) break;
+            if (top.count !== 0 && --top.count === 0) {
+              t.stack.pop();
+              break;
+            }
+            // An endless repeat is the song's loop, like a jump back.
+            if (top.count === 0 && !t.jumpedBack) t.jumpedBack = { from: t.pos, to: top.pos, frame };
+            t.pos = top.pos;
+          } else if (cmd === 0xfe) t.pos += 2;
+          else if (cmd === 0xff) t.ended = true;
           break;
         }
-        case 0xfe: t.pos += 2; break;
-        case 0xff: t.ended = true; break;
-        default: break;
       }
     }
-    if (t.wait > 0) t.wait--;
   };
 
   const sinLfo = (phase: number) => Math.sin(phase * 2 * Math.PI);
@@ -388,10 +462,10 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
     tempoCount += tempo;
     while (tempoCount >= 240) {
       tempoCount -= 240;
-      for (let i = 0; i < tracks.length; i++) step(tracks[i]!, frame);
       for (const c of channels) {
         if (c.length > 0 && --c.length === 0 && c.phase !== 'release') c.phase = 'release';
       }
+      for (let i = 0; i < tracks.length; i++) step(tracks[i]!, frame);
     }
     // The loop: every track that loops has jumped back once.
     const loopers = tracks.filter((t) => t.jumpedBack);
@@ -439,12 +513,14 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
       if (c.slide) {
         c.slide = Math.abs(c.slide) <= Math.abs(c.slideStep) ? 0 : c.slide - c.slideStep;
       }
-      const cb = decibel(c.velocity) + decibel(t.volume) + decibel(t.expression) + decibel(master) + (c.ampl >> 7) + (t.modType === 1 ? lfo / 64 : 0);
+      // SndExChannel_UpdateLfo: sine (±127) x depth x range, x 60 (volume, 0.1 dB) or x 64 (pan, pitch in 1/64 semitone), >> 14.
+      const lfoUnits = (lfo * 127) / 16384;
+      const cb = decibel(c.velocity) + decibel(t.volume) + decibel(t.expression) + decibel(master) + (c.ampl >> 7) + (t.modType === 1 ? lfoUnits * 60 : 0);
       const gain = cb <= -723 ? 0 : Math.pow(10, cb / 200);
-      const pan = Math.max(0, Math.min(127, t.pan + c.def.pan - 64 + (t.modType === 2 ? lfo / 128 : 0)));
+      const pan = Math.max(0, Math.min(127, t.pan + c.def.pan - 64 + (t.modType === 2 ? lfoUnits * 64 : 0)));
       const gl = (gain * (127 - pan)) / 127;
       const gr = (gain * pan) / 127;
-      const semis = c.key - c.def.root + (t.bend * t.bendRange) / 128 + c.slide + (t.modType === 0 ? lfo / 128 : 0);
+      const semis = c.key - c.def.root + (t.bend * t.bendRange) / 128 + c.slide + (t.modType === 0 ? lfoUnits : 0);
       const ratio = Math.pow(2, semis / 12);
       if (!gain) continue;
       if (c.sample) {
