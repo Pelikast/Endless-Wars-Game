@@ -55,6 +55,9 @@ describe('readRom', () => {
     expect(campaign.filter((m) => m.map.objectives?.length).length).toBeGreaterThan(15);
     expect(campaign.filter((m) => m.map.events?.some((e) => e.kind === 'factory')).length).toBeGreaterThanOrEqual(3);
     expect(campaign.every((m) => m.playable)).toBe(true);
+    // Every script condition is read (Sinking Feeling: sink the enemy's battleships).
+    expect(info.missions.some((m) => m.issues.some((i) => i.type === 'objectiveUnread'))).toBe(false);
+    expect(campaign.some((m) => m.map.objectives?.some((o) => o.type === 'eliminateType' && o.unit === 'battleship'))).toBe(true);
     checkMissions(info);
   });
 

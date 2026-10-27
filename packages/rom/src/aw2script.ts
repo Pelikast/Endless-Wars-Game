@@ -68,8 +68,33 @@ function isSeamCheck(rom: GbaRom, fn: number): boolean {
   return seam && hp;
 }
 
+/**
+ * "Player p has no unit of type t" (Sinking Feeling: no battleship left): `ldr r0, =first unit
+ * slot per player; ldrh r0, [r0, #2p]`, then a loop over 50 unit slots (12-byte units) that
+ * returns 0 at `cmp r1, #t` and 1 when the loop ends (`movs r0, #1; bx lr`).
+ */
+function noUnitOfType(rom: GbaRom, fn: number): { slot: number; type: number } | null {
+  if (!rom.isPtr(fn) || !(fn & 1)) return null;
+  const o = rom.off(fn & ~1);
+  const first = rom.u16(o + 2);
+  if ((rom.u16(o) & 0xff00) !== 0x4800 || (first & 0xf83f) !== 0x8800) return null;
+  const slot = (first >> 6) & 0x1f;
+  let type = 0;
+  for (let i = 4; i < 0x40; i += 2) {
+    const h = rom.u16(o + i);
+    if ((h & 0xff00) === 0x2900 && (h & 0xff) && (rom.u16(o + i + 2) & 0xff00) === 0xd100 && rom.u16(o + i + 4) === 0x2000) type = h & 0xff;
+    if (h === 0x2001 && rom.u16(o + i + 2) === 0x4770) return type && slot >= 1 && slot <= 4 ? { slot, type } : null;
+  }
+  return null;
+}
+
 /** The objective a list 3 condition function stands for, when it is one we know. */
 function objectiveFor(rom: GbaRom, fn: number, player: number): Objective | null {
+  const none = noUnitOfType(rom, fn);
+  if (none) {
+    const unit = UNITS[none.type];
+    return unit ? { type: 'eliminateType', player, target: none.slot - 1, unit } : null;
+  }
   const call = negatedCall(rom, fn);
   if (call) {
     if (call.arg === null) return isSeamCheck(rom, call.target) ? { type: 'destroySeams', player } : null;
