@@ -14,7 +14,7 @@ import {
   type TerrainId,
   type UnitTypeId,
 } from '@awm/engine';
-import { eraseAt, fillArea, paintTile, placeStructure, placeUnit, structureAt, unitAt } from './doc.js';
+import { boardUnit, eraseAt, fillArea, paintTile, placeStructure, placeUnit, structureAt, unitAt, unloadCargo } from './doc.js';
 
 export type Tool = 'terrain' | 'unit' | 'structure' | 'erase';
 export const TOOLS: Tool[] = ['terrain', 'unit', 'structure', 'erase'];
@@ -189,8 +189,15 @@ export class Editor {
           return this.fill
             ? fillArea(m, x, y, this.terrain, isProperty(this.terrain) ? this.owner : null) > 0
             : paintTile(m, x, y, this.terrain, isProperty(this.terrain) ? this.owner : null);
-        case 'unit':
-          return placeUnit(m, x, y, this.unitType, this.unitOwner, this.unitHp, this.layer);
+        case 'unit': {
+          // A unit dropped on a transport of its army that carries it boards it (nothing when full);
+          // otherwise it replaces what is there.
+          const tr = unitAt(m, x, y, this.layer);
+          const rules = this.rules();
+          return tr && tr.owner === this.unitOwner && rules.units[tr.type]?.carries?.types.includes(this.unitType)
+            ? boardUnit(m, rules, x, y, this.unitType, this.unitOwner, this.unitHp, this.layer)
+            : placeUnit(m, x, y, this.unitType, this.unitOwner, this.unitHp, this.layer);
+        }
         case 'structure':
           return placeStructure(m, this.structure, x, y, this.structureOwner, this.facing);
         case 'erase':
@@ -286,6 +293,12 @@ export class Editor {
     else if (this.tool === 'structure') this.structure = step(STRUCTURE_TYPES, this.structure);
     else this.tool = step(TOOLS, this.tool);
     this.touch();
+  }
+
+  /** Takes the i-th loaded unit out of the transport under the cursor. */
+  unload(i: number): void {
+    const [x, y] = this.cursor;
+    this.edit((m) => unloadCargo(m, x, y, i, this.layer));
   }
 
   /** Long press / right click / I: eyedropper, the brush takes what is on the tile. */

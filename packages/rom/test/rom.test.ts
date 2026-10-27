@@ -152,6 +152,13 @@ describe('readRom', () => {
     checkMissions(info);
   });
 
+  it.skipIf(!ds)('loads the units placed in transports (Omens and Signs, Pincer Strike)', () => {
+    const loaded = ds!.missions.flatMap((m) => m.map.units.filter((u) => u.cargo).map((u) => ({ name: m.name, u })));
+    expect(ds!.missions.some((m) => m.issues.some((i) => i.type === 'cargo'))).toBe(false);
+    expect(loaded.filter((l) => l.name === 'Omens and Signs' && l.u.type === 'carrier' && l.u.cargo![0]!.type === 'stealth').length).toBe(14);
+    expect(loaded.filter((l) => l.name === 'Pincer Strike' && l.u.type === 'apc' && l.u.cargo![0]!.type === 'infantry').length).toBe(2);
+  });
+
   it.skipIf(!ds)('finds the overlay and files through the header when a hack moves them', () => {
     const src = dsBytes!;
     const v = new DataView(src.buffer, src.byteOffset, src.byteLength);

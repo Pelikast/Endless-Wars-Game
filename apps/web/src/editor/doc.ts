@@ -3,6 +3,7 @@ import {
   MAX_PLAYERS,
   MAX_SIZE,
   MIN_SIZE,
+  cargoFits,
   createGame,
   createStructures,
   GAMES,
@@ -179,11 +180,32 @@ export function placeUnit(m: MapDef, x: number, y: number, type: UnitTypeId, own
   if (old >= 0) {
     const o = list[old]!;
     if (o.type === type && o.owner === owner && (o.hp ?? 100) === hp) return false;
+    // Same transport with another owner or HP keeps its cargo.
+    if (o.type === type && o.cargo) unit.cargo = o.cargo;
     list[old] = unit;
     if (event === null) for (const ob of m.objectives ?? []) if (ob.type === 'protectUnit' && ob.unit === old && ob.player !== owner) ob.player = owner;
   } else {
     list.push(unit);
   }
+  return true;
+}
+
+/** Loads a unit into the transport of the same owner on this tile, when the rules let it board and there is room. */
+export function boardUnit(m: MapDef, rules: Ruleset, x: number, y: number, type: UnitTypeId, owner: number, hp = 100, event: number | null = null): boolean {
+  const tr = unitAt(m, x, y, event);
+  if (!tr || tr.owner !== owner) return false;
+  const cargo = [...(tr.cargo ?? []), { type, ...(hp !== 100 ? { hp } : {}) }];
+  if (!cargoFits(rules, tr.type, cargo)) return false;
+  tr.cargo = cargo;
+  return true;
+}
+
+/** Takes the i-th loaded unit out of the transport on this tile. */
+export function unloadCargo(m: MapDef, x: number, y: number, i: number, event: number | null = null): boolean {
+  const tr = unitAt(m, x, y, event);
+  if (!tr?.cargo?.[i]) return false;
+  tr.cargo.splice(i, 1);
+  if (!tr.cargo.length) delete tr.cargo;
   return true;
 }
 
@@ -282,22 +304,31 @@ export function removePlayer(m: MapDef, index: number): boolean {
  */
 export function previewState(m: MapDef, rules: Ruleset): GameState {
   let id = 1;
-  const units = m.units.map((u) => ({
-    id: id++,
-    type: u.type,
-    owner: u.owner,
-    x: u.x,
-    y: u.y,
-    hp: u.hp ?? 100,
-    fuel: 0,
-    ammo: 0,
-    done: false,
-    dived: false,
-    capture: 0,
-    cargo: [],
-    carriedBy: null,
-    paralysed: false,
-  }));
+  const units: GameState['units'] = [];
+  const add = (u: { type: UnitTypeId; hp?: number }, owner: number, x: number, y: number, carriedBy: number | null) => {
+    const unit: GameState['units'][number] = {
+      id: id++,
+      type: u.type,
+      owner,
+      x,
+      y,
+      hp: u.hp ?? 100,
+      fuel: 0,
+      ammo: 0,
+      done: false,
+      dived: false,
+      capture: 0,
+      cargo: [],
+      carriedBy,
+      paralysed: false,
+    };
+    units.push(unit);
+    return unit;
+  };
+  for (const u of m.units) {
+    const tr = add(u, u.owner, u.x, u.y, null);
+    for (const c of u.cargo ?? []) tr.cargo.push(add(c, u.owner, u.x, u.y, tr.id).id);
+  }
   return {
     width: m.width,
     height: m.height,

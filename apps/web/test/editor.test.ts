@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GamepadInput } from '../src/input/gamepad.js';
-import { describeCustomRules, GAME_RULES, resolveRuleset, type CustomRules } from '@awm/engine';
+import { createGame, describeCustomRules, GAME_RULES, resolveRuleset, type CustomRules } from '@awm/engine';
 import {
   addPlayer,
   fillArea,
@@ -142,6 +142,41 @@ describe('editor', () => {
     expect(ed.map.units).toHaveLength(0);
     ed.undo();
     expect(ed.map.units).toEqual([{ type: 'recon', owner: 1, x: 4, y: 4 }]);
+  });
+
+  it('loads units into transports, takes them out, and the game starts with them aboard', () => {
+    const ed = new Editor(playable());
+    ed.setTool('unit');
+    ed.unitType = 'apc';
+    ed.tap(3, 3);
+    ed.unitType = 'mech';
+    ed.unitHp = 50;
+    ed.tap(3, 3);
+    expect(ed.map.units.find((u) => u.type === 'apc')!.cargo).toEqual([{ type: 'mech', hp: 50 }]);
+    // Full: nothing happens (the APC is not replaced); a tank is not carried: it replaces the APC.
+    ed.unitType = 'infantry';
+    ed.tap(3, 3);
+    expect(ed.map.units.find((u) => u.type === 'apc')!.cargo).toHaveLength(1);
+    // Another owner keeps the cargo, a game starts with it aboard.
+    ed.unitType = 'apc';
+    ed.unitOwner = 1;
+    ed.tap(3, 3);
+    const s = createGame(ed.map, ed.rules(), 1);
+    const apc = s.units.find((u) => u.type === 'apc')!;
+    expect(s.units.find((u) => u.carriedBy === apc.id)).toMatchObject({ type: 'mech', owner: 1, hp: 50 });
+    expect(mapIssues(ed.map, ed.rules())).toEqual([]);
+    expect(parseMapFile(JSON.stringify(ed.map)).units).toEqual(ed.map.units);
+    ed.cursor = [3, 3];
+    ed.unload(0);
+    expect(ed.map.units.find((u) => u.type === 'apc')!.cargo).toBeUndefined();
+    ed.undo();
+    expect(ed.map.units.find((u) => u.type === 'apc')!.cargo).toHaveLength(1);
+    ed.unitType = 'tank';
+    ed.tap(3, 3);
+    expect(ed.map.units.find((u) => u.x === 3 && u.y === 3)).toEqual({ type: 'tank', owner: 1, x: 3, y: 3, hp: 50 });
+    // A hand-edited file with too much cargo is reported.
+    const bad = { ...ed.map, units: [...ed.map.units, { type: 'apc' as const, owner: 0, x: 4, y: 4, cargo: [{ type: 'infantry' as const }, { type: 'mech' as const }] }] };
+    expect(mapIssues(bad, ed.rules()).map((i) => i.code)).toContain('cargo');
   });
 
   it('eyedropper, cycling brushes, cursor and objective picking', () => {

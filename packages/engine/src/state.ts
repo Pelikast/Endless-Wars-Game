@@ -19,6 +19,13 @@ export interface MapUnitPlacement {
   y: number;
   /** Internal HP, default 100. */
   hp?: number;
+  /** Units loaded in this transport at the start (same owner and tile, one level deep). */
+  cargo?: MapCargo[];
+}
+
+export interface MapCargo {
+  type: UnitTypeId;
+  hp?: number;
 }
 
 /** What the editor saves and the server shares. Contains no game assets. */

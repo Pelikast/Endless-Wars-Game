@@ -2,7 +2,7 @@ import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, type TerrainId, type UnitTypeId 
 import { isProperty, type MapDef, type MapUnitPlacement } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { validateCustomRules } from './custom.js';
-import { createGame } from './game.js';
+import { cargoFits, createGame } from './game.js';
 import type { Ruleset } from './rules.js';
 
 /**
@@ -14,6 +14,8 @@ import type { Ruleset } from './rules.js';
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 50;
 export const MAX_PLAYERS = 4;
+/** Largest transport capacity allowed by custom rules (`LIMITS.unit.capacity`). */
+export const MAX_CARGO = 4;
 export const ARMIES = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'] as const;
 
 export class MapFileError extends Error {}
@@ -26,6 +28,7 @@ export interface MapIssue {
     | 'playerEmpty'
     | 'unitTerrain'
     | 'unitUnknown'
+    | 'cargo'
     | 'objective'
     | 'customRules'
     | 'engine'
@@ -62,6 +65,8 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
     if (!rules.units[u.type]) out.push({ code: 'unitUnknown', blocking: true, x: u.x, y: u.y, unit: u.type });
     else if (!canStand(rules, u.type, m.tiles[u.y * m.width + u.x]!.terrain)) out.push({ code: 'unitTerrain', blocking: false, x: u.x, y: u.y, unit: u.type });
   }
+  for (const u of [...m.units, ...(m.events ?? []).flatMap((e) => e.units ?? [])])
+    if (rules.units[u.type] && !cargoFits(rules, u.type, u.cargo)) out.push({ code: 'cargo', blocking: true, x: u.x, y: u.y, unit: u.type });
   for (const o of m.objectives ?? []) {
     if (!m.players[o.player] || (o.type === 'capture' && !o.tiles.length) || (o.type === 'protectUnit' && !m.units[o.unit]))
       out.push({ code: 'objective', blocking: true, player: o.player });
@@ -109,7 +114,12 @@ export function parseMapFile(text: string): MapDef {
   const unit = (u: MapUnitPlacement): MapUnitPlacement => {
     if (!u || !UNIT_TYPES.includes(u.type) || !isInt(u.x, 0, w - 1) || !isInt(u.y, 0, h - 1) || !isInt(u.owner, 0, nPlayers - 1)) bad('units');
     if (u.hp !== undefined && !isInt(u.hp, 1, 100)) bad('units');
-    return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}) };
+    if (u.cargo !== undefined && (!Array.isArray(u.cargo) || u.cargo.length > MAX_CARGO)) bad('units');
+    const cargo = (u.cargo ?? []).map((c) => {
+      if (!c || !UNIT_TYPES.includes(c.type) || (c.hp !== undefined && !isInt(c.hp, 1, 100))) bad('units');
+      return { type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}) };
+    });
+    return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}), ...(cargo.length ? { cargo } : {}) };
   };
   if (!Array.isArray(r.units)) bad('units');
   const rules = r.rules;

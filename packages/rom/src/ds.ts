@@ -223,11 +223,12 @@ export function decodeDsTiles(ids: Uint16Array, w: number, table: Uint8Array, pl
 /**
  * Pre-deployed units, 13-byte rows: `FE slot` starts an army, `FF` ends the
  * list; otherwise x, y, type, flags, HP, ammo, fuel, cargo[2], AI order...
- * Returns the units and how many carried units were left out.
+ * Carried units (flag 0x08) sit on their transport's tile and are loaded in it.
+ * Returns the units and how many carried units found no transport.
  */
 function readUnits(ov: GbaRom, off: number, players: number, w: number, h: number) {
   const units: MapUnitPlacement[] = [];
-  let carried = 0;
+  const aboard: MapUnitPlacement[] = [];
   let slot = 0;
   for (let i = 0; i < 600 && off + 13 <= ov.size; i++, off += 13) {
     const x = ov.u8(off);
@@ -240,12 +241,15 @@ function readUnits(ov: GbaRom, off: number, players: number, w: number, h: numbe
     const type = UNITS[ov.u8(off + 2)];
     const hp = ov.u8(off + 4);
     if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
-    // MAP_UNIT_CARRIED: inside a transport, which the engine's maps cannot hold yet.
-    if (ov.u8(off + 3) & 0x08) {
-      carried++;
-      continue;
-    }
-    units.push({ type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}) });
+    const u: MapUnitPlacement = { type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}) };
+    // MAP_UNIT_CARRIED: inside the transport on the same tile.
+    (ov.u8(off + 3) & 0x08 ? aboard : units).push(u);
+  }
+  let carried = 0;
+  for (const c of aboard) {
+    const tr = units.find((t) => t.x === c.x && t.y === c.y && t.owner === c.owner);
+    if (!tr) carried++;
+    else (tr.cargo ??= []).push({ type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}) });
   }
   return { units, carried };
 }

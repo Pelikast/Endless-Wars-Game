@@ -231,3 +231,28 @@ describe('scripted events', () => {
     expect(JSON.stringify(a.s)).toBe(JSON.stringify(b.s));
   });
 });
+
+describe('cargo in map placements', () => {
+  it('starts loaded, unloads, and reinforcements bring their cargo', () => {
+    const g = setup({
+      units: [
+        { type: 'apc', owner: 0, x: 3, y: 3, cargo: [{ type: 'infantry', hp: 50 }] },
+        { type: 'infantry', owner: 1, x: 7, y: 7 },
+      ],
+      events: [{ day: 2, player: 0, units: [{ type: 'tCopter', owner: 0, x: 5, y: 1, cargo: [{ type: 'mech' }] }] }],
+    });
+    const apc = g.s.units.find((u) => u.type === 'apc')!;
+    const inf = g.s.units.find((u) => u.carriedBy === apc.id)!;
+    expect(apc.cargo).toEqual([inf.id]);
+    expect(inf).toMatchObject({ type: 'infantry', owner: 0, hp: 50, x: 3, y: 3 });
+    applyAction(g.s, g.rules, { type: 'move', unit: apc.id, path: [], then: { type: 'unload', drops: [{ unit: inf.id, x: 3, y: 4 }] } });
+    expect(inf).toMatchObject({ carriedBy: null, x: 3, y: 4 });
+    endTurns(g, 2);
+    const cop = g.s.units.find((u) => u.type === 'tCopter')!;
+    expect(g.s.units.find((u) => u.carriedBy === cop.id)?.type).toBe('mech');
+  });
+
+  it('refuses cargo the transport cannot carry', () => {
+    expect(() => setup({ units: [{ type: 'apc', owner: 0, x: 3, y: 3, cargo: [{ type: 'tank' }] }, { type: 'infantry', owner: 1, x: 7, y: 7 }] })).toThrow();
+  });
+});

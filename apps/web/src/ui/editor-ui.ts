@@ -28,6 +28,7 @@ import {
   removePlayer,
   resizeMap,
   transformMap,
+  unitAt,
   type MapIssue,
   type MapTransform,
   type Symmetry,
@@ -229,6 +230,14 @@ export class EditorUI {
         .map((n) => `<option value="${n * 10}" ${ed.unitHp === n * 10 ? 'selected' : ''}>${n}</option>`)
         .join('');
       options = `${this.ownerChips('unitOwner', ed.unitOwner, false)}<label class="ed-field">${esc(t('info.hp'))} <select data-set="unitHp">${hp}</select></label>`;
+      // The transport under the cursor: what is aboard, tap to take it out.
+      const tr = unitAt(ed.map, ed.cursor[0], ed.cursor[1], ed.layer);
+      if (tr && ed.rules().units[tr.type]?.carries) {
+        const aboard = (tr.cargo ?? []).map(
+          (c, i) => `<button class="chip" data-cmd="unload" data-id="${i}" title="${esc(t('editor.unload'))}">${esc(unitName(c.type))} ${Math.ceil((c.hp ?? 100) / 10)} ×</button>`,
+        );
+        options += `<span class="ed-field">${esc(t('editor.aboard'))}</span>${aboard.join('') || `<span class="ed-field">${esc(t('editor.aboardHint'))}</span>`}`;
+      }
     } else if (ed.tool === 'structure') {
       brush = STRUCTURE_TYPES.map(
         (s) => `<button class="chip${ed.structure === s ? ' on' : ''}" data-cmd="structure" data-id="${s}">${esc(t(`structures.${s}`))}</button>`,
@@ -819,6 +828,9 @@ export class EditorUI {
         });
         ed.layer = null;
         break;
+      case 'unload':
+        ed.unload(num);
+        return;
       case 'layer':
         ed.layer = num;
         ed.setTool('unit');

@@ -28,7 +28,7 @@ import {
   type StructureEvent,
   type StructureState,
 } from './structures.js';
-import { inBounds, isProperty, tileIndex, unitAt, unitById, type GameState, type MapDef, type Unit } from './state.js';
+import { inBounds, isProperty, tileIndex, unitAt, unitById, type GameState, type MapCargo, type MapDef, type Unit } from './state.js';
 
 export type Then =
   | { type: 'wait' }
@@ -141,6 +141,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
   const placed = map.units.map((p) => {
     const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
     if (p.hp !== undefined) u.hp = p.hp;
+    loadCargo(s, rules, u, p.cargo) || fail('cargo cannot board');
     return u.id;
   });
   for (const o of s.objectives) {
@@ -171,6 +172,26 @@ export function spawnUnit(s: GameState, rules: Ruleset, type: UnitTypeId, owner:
   };
   s.units.push(u);
   return u;
+}
+
+/** Can this transport start the game carrying these units? (Engine boarding rules, cargo cannot carry.) */
+export function cargoFits(rules: Ruleset, transport: UnitTypeId, cargo: readonly MapCargo[] | undefined): boolean {
+  if (!cargo?.length) return true;
+  const c = rules.units[transport]?.carries;
+  return !!c && cargo.length <= c.capacity && cargo.every((x) => c.types.includes(x.type) && !!rules.units[x.type]);
+}
+
+/** Spawns a placement's cargo inside its transport; false (nothing loaded) when it does not fit. */
+function loadCargo(s: GameState, rules: Ruleset, tr: Unit, cargo: readonly MapCargo[] | undefined): boolean {
+  if (!cargo?.length) return true;
+  if (!cargoFits(rules, tr.type, cargo)) return false;
+  for (const c of cargo) {
+    const u = spawnUnit(s, rules, c.type, tr.owner, tr.x, tr.y);
+    if (c.hp !== undefined) u.hp = c.hp;
+    u.carriedBy = tr.id;
+    tr.cargo.push(u.id);
+  }
+  return true;
 }
 
 function removeUnit(s: GameState, u: Unit, events: GameEvent[], countLoss: boolean): void {
@@ -274,6 +295,7 @@ function runEvents(s: GameState, rules: Ruleset, player: PlayerIndex, events: Ga
       if (!s.players[p.owner] || s.players[p.owner]!.defeated || !inBounds(s, p.x, p.y) || unitAt(s, p.x, p.y)) continue;
       const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
       if (p.hp !== undefined) u.hp = p.hp;
+      loadCargo(s, rules, u, p.cargo);
       deployed.push(u.id);
       owner = p.owner;
     }

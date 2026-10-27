@@ -41,7 +41,7 @@ export type MissionIssue =
   | { type: 'weatherUnknown' }
   /** Dual Strike battle on two maps: this is one of them, played here on its own. */
   | { type: 'twoFronts'; second: boolean }
-  /** Units placed inside transports are left out. */
+  /** Units placed inside transports that found no transport on their tile (left out). */
   | { type: 'cargo'; count: number }
   /** Dual Strike: the enemy wins when a real-time clock of `minutes` runs out (not reproduced). */
   | { type: 'timeLimit'; minutes: number }
