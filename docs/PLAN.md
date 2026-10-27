@@ -75,6 +75,8 @@ Coûts estimés à partir du 27/10/2026 (il restait alors ≈ 177 $ sur 250 $ ; 
 | 2 | 27/10/2026 | AW1 : table des cartes recalée (cartes ↔ noms/armées décalés d'un cran), contrôleurs `0x1F`, objectif de propriétés, unités par CO de The Final Battle! ; toutes les missions AW1 jouables | ≈ 15 $ | ≈ 33 $ |
 | 3 | 27/10/2026 | DS : tag battles (partenaire, jauges, échange, pouvoir de tag, bonus de paire) et Oozium (stats, absorption) dans le moteur, le client et l'IA | ≈ 12 $ | ≈ 45 $ |
 
+Note (session 3) : `create_session` refuse désormais d'enchaîner (limite de 8 sessions lancées en chaîne, non réglable) : le propriétaire doit lancer lui-même la session 4 (point 4 ci-dessous), avec le même genre de message de départ.
+
 Ordre de travail prévu (à ajuster) :
 1. ~~Scripts de Dual Strike~~ (fait en session 1 ; restent les chronos de temps réel, l'Oozium, l'arrêt du volcan, les tirs du Grand Bolt).
 2. ~~AW1 : armées, objectifs, table des cartes~~ (fait en session 2). Restent les COs d'AW1 (désassemblage) et AW2 Sinking Feeling (`eliminateType`, fonction Thumb à reconnaître) : à glisser dans une session ultérieure.
