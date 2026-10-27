@@ -155,7 +155,17 @@ export class Controller {
     return () => this.listeners.delete(fn);
   }
 
+  /** Interface sound effects (`ui:cursor`, `ui:confirm`...), played by the view. */
+  onSound: ((use: string) => void) | null = null;
+  private soundKind: Mode['kind'] = 'turnStart';
+
   private changed(): void {
+    const kind = this.mode.kind;
+    if (kind !== this.soundKind) {
+      if (kind === 'selected') this.onSound?.('ui:confirm');
+      else if (kind === 'menu') this.onSound?.('ui:open');
+      this.soundKind = kind;
+    }
     this.version++;
     for (const fn of this.listeners) fn();
   }
@@ -325,16 +335,20 @@ export class Controller {
     if (m.kind === 'menu') {
       const n = m.menu.items.length;
       if (n) m.menu.index = (m.menu.index + (dy || dx) + n) % n;
+      this.onSound?.('ui:menuCursor');
     } else if (m.kind === 'target' && m.purpose !== 'launch') {
       this.cycleTarget(m.tiles, dx + dy >= 0 ? 1 : -1);
+      this.onSound?.('ui:targetCursor');
     } else if (m.kind === 'turnStart' || m.kind === 'gameOver' || m.kind === 'ai') {
       return;
     } else {
+      const [x, y] = this.cursor;
       this.cursor = [
         Math.max(0, Math.min(this.s.width - 1, this.cursor[0] + dx)),
         Math.max(0, Math.min(this.s.height - 1, this.cursor[1] + dy)),
       ];
       this.follow = true;
+      if (!same(this.cursor, x, y)) this.onSound?.('ui:cursor');
     }
     this.changed();
   }
@@ -388,6 +402,8 @@ export class Controller {
       default:
         return false;
     }
+    this.onSound?.('ui:close');
+    this.soundKind = this.mode.kind;
     this.changed();
     return true;
   }

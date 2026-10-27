@@ -93,6 +93,7 @@ class GameScreen {
       onRequest: (r) => (r === 'quit' ? leaveGame() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
     });
+    this.ctrl.onSound = (use) => music.effect(use);
     const s = session.state;
     this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height, theme.pixelSize ?? 1);
     this.board = new BoardView(theme, this.camera, this.ctrl);

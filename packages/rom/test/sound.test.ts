@@ -18,6 +18,15 @@ describe.skipIf(!existsSync(path))('Dual Strike music', () => {
     for (const use of ['power', 'superPower', 'tagPower', 'powerEnemy', 'victory', 'defeat', 'menu', 'editor', 'map']) expect(kit!.songs[use]).toBeTypeOf('number');
   });
 
+  it('renders the interface sounds of the sequence archive', () => {
+    const sdat = new Sdat(kit!.sdat);
+    for (const use of ['ui:cursor', 'ui:menuCursor', 'ui:targetCursor', 'ui:confirm', 'ui:open', 'ui:close', 'ui:error']) {
+      const s = renderSequence(sdat, kit!.effects[use]!, 3, 22050)!;
+      expect(s.left.length).toBeGreaterThan(1000);
+      expect(s.left.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeGreaterThan(0.1);
+    }
+  });
+
   it('renders a theme with its loop, in range', () => {
     const song = renderSequence(new Sdat(kit!.sdat), kit!.themes.andy!, 240, 22050)!;
     expect(song.loop).not.toBeNull();

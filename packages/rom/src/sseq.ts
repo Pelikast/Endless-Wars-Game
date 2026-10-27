@@ -202,6 +202,7 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
   const s = seq.data;
   const bank = bankInfo.data;
   const base = u32(s, 0x18);
+  const start = seq.start;
   const archives = bankInfo.waveArcs.map((w) => (w === null ? null : sdat.waveArc(w)));
   const samples = new Map<string, Sample | null>();
   const sampleOf = (def: NoteDef): Sample | null => {
@@ -213,7 +214,7 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
     return samples.get(key)!;
   };
 
-  const tracks: Track[] = [newTrack(base)];
+  const tracks: Track[] = [newTrack(start)];
   const channels: Channel[] = [];
   let tempo = 120;
   let tempoCount = 0;

@@ -44,7 +44,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 2;
+export const SOUND_VERSION = 3;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -146,7 +146,20 @@ const EFFECTS: Record<string, string> = {
   'weather:rain': 'SE_WEATHER_RAIN',
   'weather:snow': 'SE_WEATHER_SNOW',
   'weather:sandstorm': 'SE_WEATHER_SANDSTORM',
+  // Interface (sequence archive SEQARC_SE_STATIC).
+  'ui:cursor': 'SE_CURSOR02',
+  'ui:menuCursor': 'SE_CURSOR01',
+  'ui:targetCursor': 'SE_KANSETSU_CURSOL01',
+  'ui:confirm': 'SE_KETTEI01',
+  'ui:open': 'SE_WINDOW_OPEN01',
+  'ui:close': 'SE_WINDOW_CLOSE01',
+  'ui:error': 'SE_CAUTION01',
 };
+
+/** Sequence ids at and above this are archived sequences (`arcSeqId`). */
+const ARC_SEQ = 0x100000;
+/** The id `Sdat.seq` takes for sequence `index` of archive `arc`. */
+export const arcSeqId = (arc: number, index: number) => ARC_SEQ + (arc << 10) + index;
 
 const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
 const u32 = (b: Uint8Array, o: number) => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
@@ -201,11 +214,48 @@ export class Sdat {
     return b.subarray(off, off + u32(b, e + 4));
   }
 
-  /** A sequence: its SSEQ file, bank and volume. */
-  seq(id: number): { data: Uint8Array; bank: number; volume: number } | null {
+  /**
+   * A sequence: its SSEQ file, bank, volume and where its commands start.
+   * Ids from `arcSeqId` are sequences of a sequence archive (SSAR).
+   */
+  seq(id: number): { data: Uint8Array; bank: number; volume: number; start: number } | null {
+    if (id >= ARC_SEQ) return this.arcSeq((id - ARC_SEQ) >> 10, (id - ARC_SEQ) & 0x3ff);
     const e = this.entry('seq', id);
     const data = e === null ? null : this.file(u32(this.bytes, e));
-    return e === null || !data ? null : { data, bank: u16(this.bytes, e + 4), volume: this.bytes[e + 6]! };
+    return e === null || !data ? null : { data, bank: u16(this.bytes, e + 4), volume: this.bytes[e + 6]!, start: u32(data, 0x18) };
+  }
+
+  /** Sequence `index` of archive `arc`: SSAR records of 12 bytes (offset from the data, bank, volume...) after the count at 0x1C. */
+  private arcSeq(arc: number, index: number): { data: Uint8Array; bank: number; volume: number; start: number } | null {
+    const e = this.entry('seqarc', arc);
+    const data = e === null ? null : this.file(u32(this.bytes, e));
+    if (!data || index >= u32(data, 0x1c)) return null;
+    const r = 0x20 + index * 12;
+    const base = u32(data, 0x18);
+    // The SSAR's commands, like an SSEQ's, are addressed from `base`.
+    return { data, bank: u16(data, r + 4), volume: data[r + 6]!, start: base + u32(data, r) };
+  }
+
+  /** Names of the sequences of each archive (SYMB: name and sub-record per archive). */
+  arcNames(): Map<string, number> {
+    const b = this.bytes;
+    const out = new Map<string, number>();
+    if (!this.symb) return out;
+    const at = this.symb + u32(b, this.symb + 8 + 4);
+    const str = (o: number) => {
+      let s = '';
+      for (let p = this.symb + o; b[p]; p++) s += String.fromCharCode(b[p]!);
+      return s;
+    };
+    for (let i = 0; i < u32(b, at); i++) {
+      const sub = u32(b, at + 8 + i * 8);
+      if (!sub) continue;
+      for (let j = 0; j < u32(b, this.symb + sub); j++) {
+        const o = u32(b, this.symb + sub + 4 + j * 4);
+        if (o) out.set(str(o), arcSeqId(i, j));
+      }
+    }
+    return out;
   }
 
   /** A bank: its SBNK file and its four wave archive slots (null: unused). */
@@ -248,8 +298,9 @@ export function readDsSound(nds: NdsRom): DsSoundKit | null {
     if (id !== undefined) songs[use] = id;
   }
   const effects: Record<string, number> = {};
+  const archived = sdat.arcNames();
   for (const [use, name] of Object.entries(EFFECTS)) {
-    const id = byName.get(name);
+    const id = byName.get(name) ?? archived.get(name);
     if (id !== undefined) effects[use] = id;
   }
   return { game: 'awds', version: SOUND_VERSION, sdat: raw.slice(), themes, blackHole, songs, effects };
