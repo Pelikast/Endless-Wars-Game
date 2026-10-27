@@ -17,7 +17,21 @@ import {
   type StructureType,
   type UnitTypeId,
 } from '@awm/engine';
-import { addPlayer, ARMIES, MAX_SIZE, MIN_SIZE, mapIssues, newMap, removePlayer, resizeMap, type MapIssue } from '../editor/doc.js';
+import {
+  addPlayer,
+  ARMIES,
+  MAX_SIZE,
+  MIN_SIZE,
+  mapIssues,
+  mirrorMap,
+  newMap,
+  removePlayer,
+  resizeMap,
+  transformMap,
+  type MapIssue,
+  type MapTransform,
+  type Symmetry,
+} from '../editor/doc.js';
 import { BRUSH_TERRAINS, TOOLS, type Editor, type Tool } from '../editor/editor.js';
 import {
   CO_BLOCK_FIELDS,
@@ -333,6 +347,11 @@ export class EditorUI {
       <div class="row"><label class="ed-field">${esc(t('editor.width'))} <input type="number" class="resW" min="${MIN_SIZE}" max="${MAX_SIZE}" value="${m.width}"></label>
       <label class="ed-field">${esc(t('editor.height'))} <input type="number" class="resH" min="${MIN_SIZE}" max="${MAX_SIZE}" value="${m.height}"></label>
       <button data-cmd="resize">${esc(t('editor.resize'))}</button></div>
+      <h3>${esc(t('editor.transform'))}</h3>
+      <div class="chips">${(['flipH', 'flipV', 'rotate180', 'rotateCW'] as const).map((op) => `<button class="chip" data-cmd="transform" data-id="${op}">${esc(t(`editor.${op}`))}</button>`).join('')}</div>
+      <h3>${esc(t('editor.symmetry'))}</h3>
+      <div class="chips">${(['h', 'v', 'point'] as const).map((sym) => `<button class="chip" data-cmd="mirror" data-id="${sym}">${esc(t(`editor.sym${sym === 'point' ? 'Point' : sym.toUpperCase()}`))}</button>`).join('')}</div>
+      <p class="small">${esc(t('editor.symmetryHint'))}</p>
       <h3>${esc(t('editor.conditions'))}</h3>
       <div class="chips"><button class="chip${m.fog ? ' on' : ''}" data-cmd="fog">${esc(t('home.fog'))}</button></div>
       <h3>${esc(t('editor.weather'))}</h3><div class="chips">${weather}</div>
@@ -732,6 +751,13 @@ export class EditorUI {
         if (ed.edit((m) => (w !== m.width || h !== m.height ? resizeMap(m, w, h) : false))) this.hooks.resized();
         break;
       }
+      case 'transform':
+        ed.edit((m) => transformMap(m, id as MapTransform));
+        if (id === 'rotateCW') this.hooks.resized();
+        break;
+      case 'mirror':
+        ed.edit((m) => mirrorMap(m, id as Symmetry));
+        break;
       case 'fog':
         ed.edit((m) => {
           m.fog = !m.fog;

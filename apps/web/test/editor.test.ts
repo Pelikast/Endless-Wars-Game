@@ -16,6 +16,8 @@ import {
   resizeMap,
   structureAt,
   MapFileError,
+  mirrorMap,
+  transformMap,
 } from '../src/editor/doc.js';
 import { Editor } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
@@ -237,5 +239,51 @@ describe('editor with a gamepad', () => {
     press(1);
     input.poll(80, 16);
     expect(menu).toBe(1);
+  });
+});
+
+describe('map transforms and symmetry', () => {
+  const sample = () => {
+    const m = newMap(7, 5);
+    paintTile(m, 0, 0, 'city', 0);
+    paintTile(m, 1, 4, 'wood');
+    placeUnit(m, 0, 1, 'tank', 0);
+    placeStructure(m, 'minicannon', 6, 0, 1, 'left');
+    m.objectives = [{ type: 'reach', player: 0, x: 1, y: 4 }];
+    return m;
+  };
+
+  it('flips, turns and turns back', () => {
+    const m = sample();
+    transformMap(m, 'flipH');
+    expect(m.tiles[6]).toEqual({ terrain: 'city', owner: 0 });
+    expect(m.units[0]).toMatchObject({ x: 6, y: 1 });
+    expect(m.structures?.[0]).toMatchObject({ x: 0, y: 0, facing: 'right' });
+    expect(m.objectives?.[0]).toMatchObject({ x: 5, y: 4 });
+    const q = sample();
+    transformMap(q, 'rotateCW');
+    expect([q.width, q.height]).toEqual([5, 7]);
+    expect(q.tiles[4]).toEqual({ terrain: 'city', owner: 0 }); // (0,0) -> (4,0)
+    expect(q.structures?.[0]).toMatchObject({ x: 4, y: 6, facing: 'up' });
+    for (let i = 0; i < 3; i++) transformMap(q, 'rotateCW');
+    expect(q).toEqual(sample());
+  });
+
+  it('mirrors one half onto the other with the armies swapped', () => {
+    const m = sample();
+    placeUnit(m, 6, 4, 'infantry', 1); // in the right half: replaced
+    mirrorMap(m, 'h');
+    // The cannon sat in the right half: the mirrored city replaces it.
+    expect(m.tiles[6]).toEqual({ terrain: 'city', owner: 1 });
+    expect(m.structures).toBeUndefined();
+    expect(m.tiles[4 * 7 + 5]).toEqual({ terrain: 'wood' });
+    expect(m.units.map((u) => [u.type, u.owner, u.x, u.y])).toEqual([
+      ['tank', 0, 0, 1],
+      ['tank', 1, 6, 1],
+    ]);
+    const p = sample();
+    mirrorMap(p, 'point');
+    expect(p.tiles[4 * 7 + 6]).toEqual({ terrain: 'city', owner: 1 });
+    expect(p.units.find((u) => u.owner === 1)).toMatchObject({ x: 6, y: 3 });
   });
 });
