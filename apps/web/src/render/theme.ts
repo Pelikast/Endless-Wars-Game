@@ -26,7 +26,7 @@ export interface BoardTheme {
   pixelSize?: number;
 }
 
-const ARMY_COLORS: Record<string, number> = {
+export const ARMY_COLORS: Record<string, number> = {
   orangeStar: 0xe8513c,
   blueMoon: 0x3c6fe0,
   greenEarth: 0x34a04a,
@@ -34,7 +34,7 @@ const ARMY_COLORS: Record<string, number> = {
   blackHole: 0x7a4fa3,
 };
 
-const TERRAIN_COLORS: Record<TerrainId, number> = {
+export const TERRAIN_COLORS: Record<TerrainId, number> = {
   plain: 0x9fd46e,
   river: 0x63a9ee,
   mountain: 0xb08d68,

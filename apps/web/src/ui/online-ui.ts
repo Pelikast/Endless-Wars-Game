@@ -14,6 +14,7 @@ import { t } from '../i18n/index.js';
 import { coLabel } from '../names.js';
 import { esc, focusNav } from './dom.js';
 import { coChoices } from './home.js';
+import { thumbnailHtml } from '../render/thumbnail.js';
 
 export interface OnlineHooks {
   back(): void;
@@ -210,6 +211,7 @@ export class OnlineScreen {
           .join('')}</ol>`
       : `<p class="hint">${esc(t('online.noScores'))}</p>`;
     return `<h2 class="title">${esc(m.name)}</h2>
+      ${thumbnailHtml(m.map)}
       <p>${esc(t('online.by', { name: m.owner.name }))} · ${esc(t('home.size', { w: m.width, h: m.height }))} · ${esc(t(`games.${m.base}`))} · ${esc(t('online.version', { n: m.version }))}
         ${m.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</p>
       ${m.description ? `<p>${esc(m.description)}</p>` : ''}

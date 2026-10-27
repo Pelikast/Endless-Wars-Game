@@ -11,6 +11,7 @@ import type { SavedMap } from '../editor/store.js';
 import { esc, focusNav, hex } from './dom.js';
 import { objectiveLines } from './objectives.js';
 import { rulesHtml } from './game-ui.js';
+import { thumbnailHtml } from '../render/thumbnail.js';
 
 export interface HomeHooks {
   start(setup: GameSetup): void;
@@ -176,7 +177,7 @@ export class HomeScreen {
           !m.playable ? `<span class="badge warn">${esc(t('rom.notPlayable'))}</span>` : warn ? '<span class="badge warn">⚠</span>' : '',
         ].join('');
         const chapter = m.chapter ? `${armyName(m.chapter)} · ` : '';
-        return `<button class="mapcard${m.id === this.mapId ? ' on' : ''}" data-cmd="mission" data-id="${esc(m.id)}">
+        return `<button class="mapcard${m.id === this.mapId ? ' on' : ''}" data-cmd="mission" data-id="${esc(m.id)}">${thumbnailHtml(m.map)}
           <b>${esc(m.name)}</b><span>${esc(chapter)}${esc(t('home.size', { w: m.map.width, h: m.map.height }))}</span>${badges}</button>`;
       })
       .join('');
@@ -224,7 +225,7 @@ export class HomeScreen {
           m.rules.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : '',
           m.fog ? `<span class="badge">${esc(t('home.fog'))}</span>` : '',
         ].join('');
-        return `<button class="mapcard${this.mapId === `my:${s.id}` ? ' on' : ''}" data-cmd="myMap" data-id="${esc(s.id)}">
+        return `<button class="mapcard${this.mapId === `my:${s.id}` ? ' on' : ''}" data-cmd="myMap" data-id="${esc(s.id)}">${thumbnailHtml(m)}
           <b>${esc(m.name || t('editor.untitled'))}</b><span>${esc(t('home.size', { w: m.width, h: m.height }))} · ${esc(t(`gamesShort.${m.rules.base}`))}</span>${badges}</button>`;
       })
       .join('');
@@ -265,7 +266,7 @@ export class HomeScreen {
           m.rules.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : '',
           m.fog ? `<span class="badge">${esc(t('home.fog'))}</span>` : '',
         ].join('');
-        return `<button class="mapcard${id === this.mapId ? ' on' : ''}" data-cmd="map" data-id="${id}">
+        return `<button class="mapcard${id === this.mapId ? ' on' : ''}" data-cmd="map" data-id="${id}">${thumbnailHtml(m)}
           <b>${esc(t(`maps.${id}`))}</b><span>${esc(t('home.size', { w: m.width, h: m.height }))} · ${esc(t(`gamesShort.${m.rules.base}`))}</span>${badges}</button>`;
       })
       .join('');
