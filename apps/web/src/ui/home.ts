@@ -1,9 +1,11 @@
-import { GAMES, type GameId } from '@awm/engine';
+import { GAMES, type GameId, type MapDef } from '@awm/engine';
+import { readRom, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
+import { clearMissions, loadMissions, saveMissions } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex } from './dom.js';
 import { rulesHtml } from './game-ui.js';
@@ -23,9 +25,29 @@ function coChoices(base: GameId): string[] {
   return Object.keys(rules.cos).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
 }
 
-/** Title screen: demo map, base game and COs, then Play. */
+const GROUPS: MissionGroup[] = ['campaign', 'training', 'warRoom', 'versus'];
+
+function issueText(i: MissionIssue): string {
+  switch (i.type) {
+    case 'structures':
+      return t('rom.issues.structures', { list: i.kinds.map((k) => t(`rom.structures.${k}`)).join(', ') });
+    case 'dayLimit':
+      return t('rom.issues.dayLimit', { n: i.days });
+    default:
+      return t(`rom.issues.${i.type}`);
+  }
+}
+
+/** Title screen: demo map or mission from the player's ROM, base game and COs, then Play. */
 export class HomeScreen {
   private mapId = 'island';
+  private map: MapDef = DEMO_MAPS.island!;
+  /** Missions extracted from the player's ROMs (IndexedDB). */
+  private missions: RomMission[] = [];
+  private mission: RomMission | null = null;
+  private romGame: GameId | null = null;
+  private romGroup: MissionGroup = 'campaign';
+  private romStatus = '';
   private base: GameId = 'awds';
   private cos: (string | null)[] = [];
   /** Who plays each army: the first is human, the others the computer, by default. */
@@ -41,6 +63,80 @@ export class HomeScreen {
     this.pickMap('island');
     root.addEventListener('click', this.onClick);
     root.addEventListener('change', this.onChange);
+    void loadMissions().then((list) => {
+      this.setMissions(list);
+      this.render();
+    });
+  }
+
+  private setMissions(list: RomMission[]): void {
+    this.missions = list.sort((a, b) => a.game.localeCompare(b.game) || a.index - b.index || Number(a.hard) - Number(b.hard));
+    if (!this.romGame || !list.some((m) => m.game === this.romGame)) this.romGame = list[0]?.game ?? null;
+  }
+
+  private async loadRom(file: File): Promise<void> {
+    this.romStatus = t('rom.reading');
+    this.render();
+    try {
+      const info = readRom(new Uint8Array(await file.arrayBuffer()));
+      this.romStatus = t('rom.loaded', { game: t(`games.${info.game}`), n: info.missions.length });
+      try {
+        await saveMissions(info.missions);
+      } catch {
+        this.romStatus += ' — ' + t('rom.errors.storage');
+      }
+      this.setMissions([...this.missions.filter((m) => m.game !== info.game), ...info.missions]);
+      this.romGame = info.game;
+      this.romGroup = 'campaign';
+    } catch (e) {
+      this.romStatus = e instanceof RomError ? t(`rom.errors.${e.code}`) : t('rom.errors.unknown');
+    }
+    this.render();
+  }
+
+  private pickMission(id: string): void {
+    const m = this.missions.find((x) => x.id === id);
+    if (!m) return;
+    this.mission = m;
+    this.mapId = m.id;
+    this.map = m.map;
+    this.base = m.game;
+    this.ai = m.map.players.map((_, i) => i > 0);
+    this.aiLevel = m.map.players.map((_, i) => this.aiLevel[i] ?? 'normal');
+    this.defaultCos();
+  }
+
+  private romHtml(): string {
+    const games = GAMES.filter((g) => this.missions.some((m) => m.game === g));
+    const gameChips = games
+      .map((g) => `<button class="chip${g === this.romGame ? ' on' : ''}" data-cmd="romGame" data-id="${g}">${esc(t(`games.${g}`))}</button>`)
+      .join('');
+    const inGame = this.missions.filter((m) => m.game === this.romGame);
+    const groupChips = GROUPS.filter((g) => inGame.some((m) => m.group === g))
+      .map((g) => `<button class="chip${g === this.romGroup ? ' on' : ''}" data-cmd="romGroup" data-id="${g}">${esc(t(`rom.groups.${g}`))}</button>`)
+      .join('');
+    const cards = inGame
+      .filter((m) => m.group === this.romGroup)
+      .map((m) => {
+        const warn = m.issues.some((i) => i.type === 'structures' || i.type === 'unitsApprox');
+        const badges = [
+          m.hard ? `<span class="badge">${esc(t('rom.hard'))}</span>` : '',
+          m.map.fog ? `<span class="badge">${esc(t('home.fog'))}</span>` : '',
+          !m.playable ? `<span class="badge warn">${esc(t('rom.notPlayable'))}</span>` : warn ? '<span class="badge warn">⚠</span>' : '',
+        ].join('');
+        const chapter = m.chapter ? `${armyName(m.chapter)} · ` : '';
+        return `<button class="mapcard${m.id === this.mapId ? ' on' : ''}" data-cmd="mission" data-id="${esc(m.id)}">
+          <b>${esc(m.name)}</b><span>${esc(chapter)}${esc(t('home.size', { w: m.map.width, h: m.map.height }))}</span>${badges}</button>`;
+      })
+      .join('');
+    const warnings = this.mission?.issues.length
+      ? `<div class="warnings"><b>${esc(t('rom.warnings'))}</b><ul>${this.mission.issues.map((i) => `<li>${esc(issueText(i))}</li>`).join('')}</ul></div>`
+      : '';
+    return `<h2>${esc(t('rom.title'))}</h2><p class="hint">${esc(t('rom.hint'))}</p>
+      <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button>${this.missions.length ? `<button data-cmd="clearRom">${esc(t('rom.clear'))}</button>` : ''}
+      <input type="file" class="romfile" accept=".gba,.nds,.bin" hidden></div>
+      ${this.romStatus ? `<p class="status" role="status">${esc(this.romStatus)}</p>` : ''}
+      ${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}`;
   }
 
   destroy(): void {
@@ -51,7 +147,9 @@ export class HomeScreen {
 
   private pickMap(id: string): void {
     this.mapId = id;
+    this.mission = null;
     const map = DEMO_MAPS[id]!;
+    this.map = map;
     this.base = map.rules.base;
     this.ai = map.players.map((_, i) => i > 0);
     this.aiLevel = map.players.map((_, i) => this.aiLevel[i] ?? 'normal');
@@ -61,11 +159,15 @@ export class HomeScreen {
   private defaultCos(): void {
     const defaults = ['andy', 'olaf', 'eagle', 'kanbei'];
     const choices = coChoices(this.base);
-    this.cos = DEMO_MAPS[this.mapId]!.players.map((_, i) => choices.find((k) => k.endsWith(`:${defaults[i % 4]}`)) ?? null);
+    this.cos = this.map.players.map((p, i) => {
+      // A mission's own CO ("aw2:flak"), else the same CO in the chosen base game, else a default.
+      const own = p.co && (choices.includes(p.co) ? p.co : choices.find((k) => k.endsWith(`:${p.co!.split(':')[1]}`)));
+      return own ?? choices.find((k) => k.endsWith(`:${defaults[i % 4]}`)) ?? null;
+    });
   }
 
   render(): void {
-    const map = DEMO_MAPS[this.mapId]!;
+    const map = this.map;
     const custom = !!map.rules.custom;
     const maps = Object.entries(DEMO_MAPS)
       .map(([id, m]) => {
@@ -104,10 +206,11 @@ export class HomeScreen {
       <h1>${esc(t('app.title'))}</h1><p class="sub">${esc(t('app.subtitle'))}</p>
       ${this.hooks.hasSave() ? `<button class="primary wide" data-cmd="resume">${esc(t('home.continue'))}</button>` : ''}
       <h2>${esc(t('home.map'))}</h2><div class="maps">${maps}</div>
+      ${this.romHtml()}
       <div class="row"><button data-cmd="rules">${esc(t('home.viewRules'))}</button>${custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</div>
       <h2>${esc(t('home.baseGame'))}</h2><div class="chips">${games}</div>
       <h2>${esc(t('home.players'))}</h2><div class="players">${players}</div>
-      <div class="row end"><button data-cmd="settings">${esc(t('home.settings'))}</button><button class="primary big" data-cmd="play">${esc(t('home.play'))}</button></div>
+      <div class="row end"><button data-cmd="settings">${esc(t('home.settings'))}</button><button class="primary big" data-cmd="play"${this.mission && !this.mission.playable ? ' disabled' : ''}>${esc(t('home.play'))}</button></div>
     </div></div>${modal ? `<div class="modal"><div class="screen" data-cmd="closeModal"><div class="box sheet">${modal}</div></div></div>` : ''}`;
     if (modal) this.root.querySelector<HTMLElement>('.modal button')?.focus();
   }
@@ -151,11 +254,30 @@ export class HomeScreen {
       case 'closeModal':
         this.modal = null;
         break;
+      case 'mission':
+        this.pickMission(el.dataset.id!);
+        break;
+      case 'romGame':
+        this.romGame = el.dataset.id as GameId;
+        this.romGroup = 'campaign';
+        break;
+      case 'romGroup':
+        this.romGroup = el.dataset.id as MissionGroup;
+        break;
+      case 'loadRom':
+        this.root.querySelector<HTMLInputElement>('.romfile')?.click();
+        return;
+      case 'clearRom':
+        void clearMissions();
+        this.setMissions([]);
+        this.romStatus = '';
+        if (this.mission) this.pickMap('island');
+        break;
       case 'resume':
         this.hooks.resume();
         return;
       case 'play':
-        this.hooks.start({ mapId: this.mapId, map: DEMO_MAPS[this.mapId]!, base: this.base, cos: this.cos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
+        this.hooks.start({ mapId: this.mapId, map: this.map, base: this.base, cos: this.cos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
         return;
       default:
         if (this.modal === 'settings') this.hooks.onSettingsClick(el);
@@ -168,6 +290,11 @@ export class HomeScreen {
 
   private onChange = (e: Event) => {
     const el = e.target as HTMLSelectElement;
+    if (el instanceof HTMLInputElement && el.classList.contains('romfile')) {
+      const file = el.files?.[0];
+      if (file) void this.loadRom(file);
+      return;
+    }
     if (el.dataset.level !== undefined) {
       this.aiLevel[Number(el.dataset.level)] = el.value as AiLevel;
       return;

@@ -56,6 +56,8 @@ export const TERRAINS = [
   'hq',
   'lab',
   'comTower',
+  /** Part of a special structure (Black Cannon, Laser, Deathray...): impassable, no defense. */
+  'structure',
 ] as const;
 export type TerrainId = (typeof TERRAINS)[number];
 

@@ -1,0 +1,140 @@
+import type { MapTile, MapUnitPlacement, TerrainId, UnitTypeId } from '@awm/engine';
+import type { GbaRom } from './bytes.js';
+import type { MissionStructure, StructureKind } from './types.js';
+
+/**
+ * Pieces shared by Advance Wars 1 and 2: both store a map as one 16-bit tile
+ * id per cell and turn it into a terrain byte (low 5 bits: terrain code, top
+ * 3 bits: owner slot) through a 512-byte ROM table. See docs/research/README.md.
+ */
+
+/** Army ids of the map tables (slot bytes), 1-based. */
+export const ARMIES = [null, 'orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'] as const;
+
+/** Unit type ids of the GBA games (Dual Strike numbering, 1-based). */
+export const UNITS: (UnitTypeId | null)[] = [
+  null, 'infantry', 'mech', 'mdTank', 'megatank', 'tank', 'recon', 'apc', 'neotank', 'piperunner',
+  'artillery', 'rockets', 'stealth', 'blackBomb', 'antiAir', 'missiles', 'fighter', 'bomber',
+  'blackBoat', 'bCopter', 'tCopter', 'battleship', 'cruiser', 'lander', 'sub', 'carrier', 'oozium',
+];
+
+/** CO ids of the GBA games, in the games' order. */
+export const COS = [
+  'nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm',
+  'flak', 'lash', 'adder', 'hawke', 'hachi', 'colin', 'jess', 'sensei',
+] as const;
+
+/** CO given to a slot whose CO the original lets the player pick. */
+export const DEFAULT_CO: Record<string, string> = {
+  orangeStar: 'andy',
+  blueMoon: 'olaf',
+  greenEarth: 'eagle',
+  yellowComet: 'kanbei',
+  blackHole: 'sturm',
+};
+
+/** Terrain codes (low 5 bits of the terrain byte). Code 9 is the body of a structure. */
+const TERRAIN_CODES: (TerrainId | null)[] = [
+  null, 'plain', 'river', 'mountain', 'wood', 'road', 'city', 'sea', 'hq', 'structure', 'airport',
+  'port', 'bridge', 'shoal', 'base', 'pipe', 'pipeSeam', 'silo', 'siloUsed', 'reef', 'lab',
+];
+
+/** Structure codes 21..31: kind and facing. */
+const STRUCTURE_CODES: Record<number, [StructureKind, number?]> = {
+  21: ['minicannon', 0],
+  22: ['minicannon', 1],
+  23: ['minicannon', 2],
+  24: ['minicannon', 3],
+  25: ['laser'],
+  26: ['blackCannon', 0],
+  27: ['blackCannon', 1],
+  28: ['volcano'],
+  29: ['factory'],
+  30: ['deathray'],
+  31: ['deathray'],
+};
+
+/** The neutral, then slot 1..4 properties row of the tile table (tile ids 0x1C0..0x1D8). */
+const PROPERTY_ROW = [
+  0x08, 0x0e, 0x06, 0x0a, 0x0b, 0x28, 0x2e, 0x26, 0x2a, 0x2b, 0x48, 0x4e, 0x46, 0x4a, 0x4b, 0x68, 0x6e, 0x66,
+  0x6a, 0x6b, 0x88, 0x8e, 0x86, 0x8a, 0x8b,
+];
+
+/**
+ * Finds the tile id -> terrain byte table by its property row, so a hack that
+ * moves it still works. AW2 has a short copy without structures: prefer the
+ * one that knows the missile silo tile (0x180).
+ */
+export function findTileTable(rom: GbaRom): Uint8Array | null {
+  let best: number | null = null;
+  for (let at = rom.find(PROPERTY_ROW); at !== -1; at = rom.find(PROPERTY_ROW, at + 1)) {
+    const t = at - 0x1c0;
+    if (t < 0 || rom.u8(t) !== 0 || rom.u8(t + 1) !== 1 || rom.u8(t + 0x20) !== 3) continue;
+    if (best === null || (rom.u8(best + 0x180) === 0 && rom.u8(t + 0x180) !== 0)) best = t;
+  }
+  return best === null ? null : rom.bytes.slice(best, best + 0x200);
+}
+
+export interface DecodedTerrain {
+  tiles: MapTile[];
+  structures: MissionStructure[];
+}
+
+/** Turns tile ids into engine tiles. Owners are map slots (1..4) mapped to player indexes. */
+export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array, players: number): DecodedTerrain {
+  const tiles: MapTile[] = [];
+  const structures: MissionStructure[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const byte = table[ids[i]! & 0x1ff] ?? 0;
+    const code = byte & 0x1f;
+    const slot = byte >> 5;
+    const special = STRUCTURE_CODES[code];
+    if (special) {
+      structures.push({ kind: special[0], x: i % w, y: Math.floor(i / w), ...(special[1] !== undefined ? { dir: special[1] } : {}) });
+      tiles.push({ terrain: 'structure' });
+      continue;
+    }
+    const terrain = TERRAIN_CODES[code] ?? 'plain';
+    if (['city', 'base', 'airport', 'port', 'hq', 'lab'].includes(terrain)) {
+      tiles.push({ terrain, owner: slot >= 1 && slot <= players ? slot - 1 : null });
+    } else tiles.push({ terrain });
+  }
+  return { tiles, structures };
+}
+
+/**
+ * Reads a unit list: 12-byte records, `FE slot` starts an army section,
+ * `FF` ends the list; otherwise x, y, unit type, -, HP (0-100), ammo, fuel, -, -, AI mode.
+ */
+export function readUnits(rom: GbaRom, off: number, players: number, w: number, h: number): MapUnitPlacement[] {
+  const units: MapUnitPlacement[] = [];
+  let slot = 0;
+  for (let i = 0; i < 400; i++, off += 12) {
+    const tag = rom.u8(off);
+    if (tag === 0xff) break;
+    if (tag === 0xfe) {
+      slot = rom.u8(off + 1);
+      continue;
+    }
+    const x = tag;
+    const y = rom.u8(off + 1);
+    const type = UNITS[rom.u8(off + 2)];
+    const hp = rom.u8(off + 4);
+    if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
+    units.push({ type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}) });
+  }
+  return units;
+}
+
+/** True when `off` looks like a unit list (used to validate pointers). */
+export function isUnitList(rom: GbaRom, off: number): boolean {
+  if (rom.u8(off) !== 0xfe) return false;
+  for (let i = 0; i < 400; i++, off += 12) {
+    const tag = rom.u8(off);
+    if (tag === 0xff) return true;
+    if (tag === 0xfe) {
+      if (rom.u8(off + 1) < 1 || rom.u8(off + 1) > 4) return false;
+    } else if (tag >= 64 || rom.u8(off + 1) >= 64 || !UNITS[rom.u8(off + 2)]) return false;
+  }
+  return false;
+}

@@ -54,6 +54,7 @@ const TERRAIN_COLORS: Record<TerrainId, number> = {
   hq: 0xd8d8d8,
   lab: 0xd8d8d8,
   comTower: 0xd8d8d8,
+  structure: 0x4a3f55,
 };
 
 const PROPERTY_LETTERS: Partial<Record<TerrainId, string>> = {

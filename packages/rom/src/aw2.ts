@@ -1,0 +1,173 @@
+import type { MapDef } from '@awm/engine';
+import { GbaRom, lz77, lz77Size } from './bytes.js';
+import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
+import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
+
+/**
+ * Advance Wars 2 map table (0x085C77A0 in the US ROM, 0x5C bytes per entry,
+ * entry 0 unused). Field names follow the aw2bhr decompilation
+ * (struct Unk085C77A0); details in docs/research/README.md.
+ */
+const STRIDE = 0x5c;
+const F = {
+  events: 0x04,
+  name: 0x14,
+  fog: 0x17,
+  players: 0x18,
+  category: 0x1a,
+  dayLimit: 0x24,
+  maps: 0x2c,
+  units: 0x34,
+  cos: 0x3c,
+  armies: 0x40,
+  teams: 0x44,
+  chapter: 0x58,
+} as const;
+/** Text id of "Plain", used to find the string table. */
+const TEXT_PLAIN = 0x92c;
+
+function isEntry(rom: GbaRom, off: number): boolean {
+  const map = rom.ptrAt(off + F.maps);
+  if (map === null) return false;
+  const size = lz77Size(rom, map);
+  if (size < 6 || size > 0x4000) return false;
+  const players = rom.u8(off + F.players);
+  if (players < 2 || players > 4) return false;
+  for (let i = 0; i < players; i++) {
+    const a = rom.u8(off + F.armies + i);
+    if (a < 1 || a > 5) return false;
+  }
+  return true;
+}
+
+/** Finds the longest run of valid entries; returns the file offset of entry 1 and the count. */
+function findTable(rom: GbaRom): { start: number; count: number } | null {
+  let best: { start: number; count: number } | null = null;
+  for (let off = 0; off + STRIDE <= rom.size; off += 4) {
+    if (!isEntry(rom, off) || (off >= STRIDE && isEntry(rom, off - STRIDE))) continue;
+    let n = 1;
+    while (isEntry(rom, off + n * STRIDE)) n++;
+    if (!best || n > best.count) best = { start: off, count: n };
+  }
+  return best && best.count >= 20 ? best : null;
+}
+
+function findTextTable(rom: GbaRom): number | null {
+  const enc = [0, ...'Plain'.split('').map((c) => c.charCodeAt(0)), 0];
+  for (let at = rom.find(enc); at !== -1; at = rom.find(enc, at + 1)) {
+    const addr = GbaRom.BASE + at + 1;
+    const pat = [addr & 0xff, (addr >> 8) & 0xff, (addr >> 16) & 0xff, addr >>> 24];
+    const loc = rom.find(pat);
+    if (loc !== -1 && loc % 4 === 0) return loc - TEXT_PLAIN * 4;
+  }
+  return null;
+}
+
+function group(category: number): MissionGroup | null {
+  if (category === 1) return 'campaign';
+  if (category === 7) return 'warRoom';
+  if (category >= 2 && category <= 6) return 'versus';
+  return null;
+}
+
+export function readAw2(rom: GbaRom): RomMission[] {
+  const table = findTable(rom);
+  const tileTable = findTileTable(rom);
+  if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW2 map table not found');
+  const texts = findTextTable(rom);
+  const missions: RomMission[] = [];
+  for (let i = 0; i < table.count; i++) {
+    const e = table.start + i * STRIDE;
+    const index = i + 1;
+    const g = group(rom.u16(e + F.category));
+    if (!g) continue;
+    const textPtr = texts === null ? null : rom.ptrAt(texts + rom.u16(e + F.name) * 4);
+    const name = (textPtr !== null ? rom.cString(textPtr).trim() : '') || `Map ${index}`;
+    for (const hard of g === 'campaign' ? [false, true] : [false]) {
+      const m = readEntry(rom, e, index, g, name, hard, tileTable);
+      if (!m) continue;
+      // Hard campaign: keep only entries whose map or units differ.
+      if (hard) {
+        const sameAs = (f: number) => [0, rom.u32(e + f)].includes(rom.u32(e + f + 4));
+        if (sameAs(F.maps) && sameAs(F.units)) continue;
+      }
+      missions.push(m);
+    }
+  }
+  return missions;
+}
+
+function readEntry(
+  rom: GbaRom,
+  e: number,
+  index: number,
+  g: MissionGroup,
+  name: string,
+  hard: boolean,
+  tileTable: Uint8Array,
+): RomMission | null {
+  const issues: MissionIssue[] = [];
+  const mapPtr = (hard ? rom.ptrAt(e + F.maps + 4) : null) ?? rom.ptrAt(e + F.maps)!;
+  const raw = lz77(rom, mapPtr);
+  if (!raw || raw.length < 2) return null;
+  const w = raw[0]!;
+  const h = raw[1]!;
+  if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
+  const ids = new Uint16Array(w * h);
+  for (let k = 0; k < w * h; k++) ids[k] = raw[2 + k * 2]! | (raw[3 + k * 2]! << 8);
+
+  const playerCount = rom.u8(e + F.players);
+  const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);
+
+  let unitsOff = rom.ptrAt(e + F.units + (hard ? 4 : 0));
+  if (unitsOff === null && g === 'campaign') {
+    // Deployed by the mission script in this difficulty: use the other list.
+    unitsOff = rom.ptrAt(e + F.units + (hard ? 0 : 4));
+    if (unitsOff !== null) issues.push({ type: 'unitsApprox' });
+  }
+  const units = unitsOff !== null && isUnitList(rom, unitsOff) ? readUnits(rom, unitsOff, playerCount, w, h) : [];
+
+  const coChoice: number[] = [];
+  const players: MapDef['players'] = [];
+  for (let s = 0; s < playerCount; s++) {
+    const army = ARMIES[rom.u8(e + F.armies + s)] ?? 'orangeStar';
+    const coId = rom.u8(e + F.cos + s);
+    const co = COS[coId];
+    if (!co) coChoice.push(s);
+    players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw2:${co ?? DEFAULT_CO[army]}` });
+  }
+
+  if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
+  const dayLimit = rom.u16(e + F.dayLimit);
+  if (g === 'campaign' && dayLimit) issues.push({ type: 'dayLimit', days: dayLimit });
+  if (g === 'campaign' && rom.u32(e + F.events) !== 0) issues.push({ type: 'scripted' });
+
+  const map: MapDef = {
+    formatVersion: 1,
+    name,
+    width: w,
+    height: h,
+    tiles,
+    units,
+    players,
+    rules: { base: 'aw2' },
+    fog: rom.u8(e + F.fog) !== 0,
+    // Versus maps keep their day limit as the engine's property count limit.
+    ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
+  };
+  const chapter = ARMIES[rom.u8(e + F.chapter)];
+  return {
+    id: `aw2:${index}${hard ? ':hard' : ''}`,
+    game: 'aw2',
+    group: g,
+    ...(g === 'campaign' && chapter ? { chapter } : {}),
+    index,
+    name,
+    hard,
+    map,
+    coChoice,
+    structures,
+    issues,
+    playable: true,
+  };
+}
