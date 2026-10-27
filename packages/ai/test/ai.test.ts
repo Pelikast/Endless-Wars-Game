@@ -181,3 +181,28 @@ describe('structures', () => {
     expect(cone.some(([x, y]) => x === apc.x && y === apc.y)).toBe(false);
   });
 });
+
+describe('objectives', () => {
+  it('heads for the tile it must reach, and takes it when it can', () => {
+    const m = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
+      ['infantry', 0, 0, 0],
+      ['infantry', 1, 9, 1],
+    ], { objectives: [{ type: 'reach', player: 0, x: 2, y: 0 }] });
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    applyAction(s, rules, nextAiAction(s, rules));
+    expect(s.winnerTeam).toBe(s.players[0]!.team);
+  });
+
+  it('breaks the pipe seam when that is the objective', () => {
+    const m = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
+      ['mdTank', 0, 3, 0],
+      ['infantry', 1, 9, 1],
+    ], { objectives: [{ type: 'destroySeams', player: 0 }] });
+    m.tiles[4] = { terrain: 'pipeSeam' };
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    const a = nextAiAction(s, rules);
+    expect(a).toMatchObject({ type: 'move', then: { type: 'attack', x: 4, y: 0 } });
+  });
+});

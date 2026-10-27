@@ -15,6 +15,7 @@ import {
   structureDangerTiles,
   structureTargetTile,
   structureWeapon,
+  seamWeapon,
   forecastStructureDamage,
   tileIndex,
   tileMoveCost,
@@ -147,6 +148,33 @@ interface Context {
   threats: { unit: Unit; tiles: Set<number> }[];
   /** Tile -> damage of the enemy structures' next shots. */
   mapFire: Map<number, number>;
+  aims: Aims;
+}
+
+/** What the mission's objectives ask of this army (see engine objectives.ts). */
+interface Aims {
+  /** Tiles to capture, to stand on; own tiles an enemy objective wants (to defend). */
+  capture: Set<number>;
+  reach: Set<number>;
+  defend: Set<number>;
+  seams: boolean;
+  /** Structure types to destroy ('*': any). */
+  structures: Set<string>;
+  /** Own units to keep alive. */
+  protect: Set<number>;
+}
+
+function aimsFor(s: GameState, me: number): Aims {
+  const a: Aims = { capture: new Set(), reach: new Set(), defend: new Set(), seams: false, structures: new Set(), protect: new Set() };
+  s.objectives.forEach((o, i) => {
+    const mine = sameTeam(s, o.player, me);
+    if (o.type === 'capture') for (const t of o.tiles) (mine ? a.capture : a.defend).add(tileIndex(s, t.x, t.y));
+    else if (o.type === 'reach') (mine ? a.reach : a.defend).add(tileIndex(s, o.x, o.y));
+    else if (o.type === 'destroySeams' && mine) a.seams = true;
+    else if (o.type === 'destroyStructures' && mine) a.structures.add(o.kind ?? '*');
+    else if (o.type === 'protectUnit' && o.player === me && s.objectiveUnits[i] != null) a.protect.add(s.objectiveUnits[i]!);
+  });
+  return a;
 }
 
 function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
@@ -155,7 +183,7 @@ function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
   const view: View = { team, vis: visibleTiles(s, rules, team) };
   const enemies = s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, me) && visibleUnitAt(s, view, u.x, u.y) === u);
   const threats = enemies.map((unit) => ({ unit, tiles: threatTiles(s, rules, unit, reachableTiles(s, rules, unit).keys()) }));
-  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team) };
+  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team), aims: aimsFor(s, me) };
 }
 
 const cost = (c: Context, u: Unit) => unitStats(c.rules, u.type).cost;
@@ -237,7 +265,11 @@ function goals(c: Context, u: Unit): number[] {
     }
     if (out.length) return out;
   }
+  // The mission's objective first: the tile to reach, the tiles to capture.
+  if (c.aims.reach.size) return [...c.aims.reach];
   if (st.captures) {
+    for (const i of c.aims.capture) if (capturable(c, i)) out.push(i);
+    if (out.length) return out;
     for (let i = 0; i < s.tiles.length; i++) if (capturable(c, i)) out.push(i);
     if (out.length) return out;
   }
@@ -249,6 +281,21 @@ function goals(c: Context, u: Unit): number[] {
         for (let x = e.x - maxR; x <= e.x + maxR; x++) {
           const d = dist(x, y, e.x, e.y);
           if (d >= minR && d <= maxR && inBounds(s, x, y)) out.push(tileIndex(s, x, y));
+        }
+      }
+    }
+    // Pipe seams to break when that is the objective.
+    if (c.aims.seams && seamWeapon(rules, u)) {
+      for (let i = 0; i < s.tiles.length; i++) {
+        if (s.tiles[i]!.terrain !== 'pipeSeam') continue;
+        const tx = i % s.width;
+        const ty = Math.floor(i / s.width);
+        const [minR, maxR] = attackRange(s, rules, movedTo(u, tx, ty));
+        for (let y = ty - maxR; y <= ty + maxR; y++) {
+          for (let x = tx - maxR; x <= tx + maxR; x++) {
+            const d = dist(x, y, tx, ty);
+            if (d >= minR && d <= maxR && inBounds(s, x, y)) out.push(tileIndex(s, x, y));
+          }
         }
       }
     }
@@ -278,7 +325,8 @@ function goals(c: Context, u: Unit): number[] {
 
 function captureScore(c: Context, u: Unit, idx: number): number {
   const t = c.s.tiles[idx]!;
-  const value = PROPERTY_VALUE[t.terrain] ?? 2000;
+  const value = (PROPERTY_VALUE[t.terrain] ?? 2000) * (c.aims.capture.has(idx) ? 10 : 1);
+  if (c.aims.capture.has(idx) && t.capturePoints - shownHp(u.hp) <= 0) return 1e9;
   // Same rate as the engine's captureAmount for a CO-less unit; enough to rank captures.
   const left = t.capturePoints - shownHp(u.hp);
   if (left <= 0) return t.terrain === 'hq' && t.owner !== null ? 1e9 : value * 2;
@@ -294,7 +342,8 @@ function optionsFor(c: Context, u: Unit): Choice[] {
   const here = field[tileIndex(s, u.x, u.y)]!;
   const myCost = cost(c, u);
   const fragile = st.minRange > 1 || st.maxRange === 0;
-  const dangerWeight = (fragile ? 0.9 : 0.4) * c.level.danger;
+  // A unit the mission needs alive keeps well away from danger.
+  const dangerWeight = (fragile ? 0.9 : 0.4) * c.level.danger * (c.aims.protect.has(u.id) ? 4 : 1);
   const perPoint = 60 + myCost / 60;
   const out: Choice[] = [];
   const consider = (score: number, idx: number, then: Then) => {
@@ -315,11 +364,16 @@ function optionsFor(c: Context, u: Unit): Choice[] {
       if (!target) {
         // A structure: worth its share of a big unit, far more when it is what keeps its army alive.
         const st = structureAt(s, tx, ty);
-        if (!st) continue; // pipe seams: not worth the shells
+        if (!st) {
+          // Pipe seams: not worth the shells, unless breaking them is the objective.
+          if (c.aims.seams) consider(9000 - risk * dangerWeight + cover * 0.3, idx, { type: 'attack', x: tx, y: ty });
+          continue;
+        }
         const dealt = forecastStructureDamage(s, rules, movedTo(u, x, y), st);
         if (dealt <= 0) continue;
         const keeps = st.owner !== null && !s.units.some((o) => o.owner === st.owner);
-        const worth = (keeps ? 30000 : 12000) / Math.max(1, st.owner === null ? 1 : standingStructures(s, st.owner).length);
+        const aim = c.aims.structures.has('*') || c.aims.structures.has(st.type);
+        const worth = (keeps || aim ? 30000 : 12000) / Math.max(1, st.owner === null ? 1 : standingStructures(s, st.owner).length);
         const score = (dealt / st.maxHp) * worth + (dealt >= st.hp ? worth * 0.5 : 0) - risk * dangerWeight + cover * 0.3;
         if (score > 0) consider(score + 1000, idx, { type: 'attack', x: tx, y: ty });
         continue;
@@ -337,7 +391,8 @@ function optionsFor(c: Context, u: Unit): Choice[] {
         const value = PROPERTY_VALUE[prop.terrain] ?? 2000;
         const finishing = shownHp(target.hp) >= prop.capturePoints;
         const stopped = kill || shownHp(target.hp - dealt) < prop.capturePoints;
-        score += finishing && stopped ? value * (prop.terrain === 'hq' ? 50 : 1) : value * 0.3;
+        const vital = prop.terrain === 'hq' || c.aims.defend.has(tileIndex(s, tx, ty));
+        score += finishing && stopped ? value * (vital ? 50 : 1) : value * (vital ? 3 : 0.3);
       }
       score -= risk * dangerWeight * (kill ? 0.6 : 1);
       score += cover * 0.3;
@@ -356,7 +411,9 @@ function optionsFor(c: Context, u: Unit): Choice[] {
     // Move and wait: closer to the goal, safer, on better ground.
     const d = field[idx]!;
     const progress = Number.isFinite(d) ? (Number.isFinite(here) ? here - d : 0) * perPoint - d * 2 : -10000;
-    consider(progress - risk * dangerWeight + cover, idx, { type: 'wait' });
+    // Standing on the objective tile wins; standing on the one an enemy wants blocks it.
+    const aim = c.aims.reach.has(idx) ? 1e9 : c.aims.defend.has(idx) ? 3000 : 0;
+    consider(aim + progress - risk * dangerWeight + cover, idx, { type: 'wait' });
   }
   return out;
 }
