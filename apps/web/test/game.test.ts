@@ -182,3 +182,22 @@ describe('custom rules map', () => {
     expect(s.exactRules.units.tank!.cost).toBe(7000);
   });
 });
+
+describe('rules screen', () => {
+  it('lists the custom changes in plain words', async () => {
+    const { summarizeRules } = await import('../src/ui/rules-text.js');
+    const { setLanguage } = await import('../src/i18n/index.js');
+    setLanguage('fr');
+    const s = new Session(setup('houseRules'));
+    const sum = summarizeRules(s.rules, s.exactRules);
+    expect(sum.custom).toBe(true);
+    const lines = sum.sections.flatMap((x) => x.lines);
+    expect(lines).toContain('Tank, coût : 7000 → 6000');
+    expect(lines).toContain('Points de capture : 20 → 10');
+    expect(lines).toContain('Infanterie, déplacement : 3 → 4');
+    setLanguage('en');
+    expect(summarizeRules(s.rules, s.exactRules).sections[0]!.lines).toContain('Luck (max %): CO’s own → 0');
+    const exact = new Session(setup('island'));
+    expect(summarizeRules(exact.rules, exact.exactRules)).toMatchObject({ custom: false, sections: [] });
+  });
+});

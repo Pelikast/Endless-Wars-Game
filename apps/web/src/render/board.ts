@@ -1,0 +1,261 @@
+import { Container, Graphics, Text } from 'pixi.js';
+import { canSeeUnit, shownHp, unitById, type GameEvent } from '@awm/engine';
+import type { Controller } from '../game/controller.js';
+import type { Tile } from '../game/actions.js';
+import type { Camera } from './camera.js';
+import type { BoardTheme } from './theme.js';
+
+const MOVE_MS_PER_TILE = 70;
+const FX_MS = 900;
+
+interface Fx {
+  x: number;
+  y: number;
+  text: string;
+  t: number;
+  view: Text | null;
+}
+
+/**
+ * Draws the board from the controller's state: terrain, fog, highlights,
+ * path, units, cursor and small effects. Animations run on elapsed time, so
+ * they look the same at any frame rate.
+ */
+export class BoardView {
+  readonly root = new Container();
+  private terrain = new Container();
+  private fog = new Graphics();
+  private overlay = new Graphics();
+  private pathG = new Graphics();
+  private units = new Container();
+  private cursorG = new Graphics();
+  private fxLayer = new Container();
+
+  private size = 0;
+  private terrainKey = '';
+  private unitsKey = '';
+  private overlayVersion = -1;
+  private views = new Map<number, Container>();
+  private lastPos = new Map<number, Tile>();
+  private anims = new Map<number, { points: Tile[]; t: number }>();
+  private fx: Fx[] = [];
+  private clock = 0;
+
+  constructor(
+    private theme: BoardTheme,
+    private camera: Camera,
+    private ctrl: Controller,
+  ) {
+    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.fog, this.cursorG, this.fxLayer);
+  }
+
+  /** Called with the engine's events right after an action is played. */
+  onEvents(events: GameEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'moved' && e.path.length) {
+        const from = this.lastPos.get(e.unit);
+        if (from) this.anims.set(e.unit, { points: [from, ...e.path], t: 0 });
+      } else if (e.type === 'battle') {
+        const s = this.ctrl.session.state;
+        const def = unitById(s, e.defender);
+        const atk = unitById(s, e.attacker);
+        const defPos = def ? [def.x, def.y] : this.lastPos.get(e.defender);
+        if (defPos) this.fx.push({ x: defPos[0]!, y: defPos[1]!, text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
+        const atkPos = atk ? [atk.x, atk.y] : null;
+        if (atkPos && e.countered) this.fx.push({ x: atkPos[0]!, y: atkPos[1]!, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
+      }
+    }
+  }
+
+  frame(dt: number): void {
+    this.clock += dt;
+    const size = this.camera.tile;
+    const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    const logLen = ctrl.session.log.length;
+    if (size !== this.size) {
+      this.size = size;
+      this.terrainKey = '';
+      this.unitsKey = '';
+      this.overlayVersion = -1;
+    }
+    const tKey = `${logLen}`;
+    if (tKey !== this.terrainKey) {
+      this.terrainKey = tKey;
+      for (const c of this.terrain.removeChildren()) c.destroy({ children: true });
+      this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size));
+    }
+    const ghost = ctrl.ghost();
+    const uKey = `${logLen}|${s.current}|${ctrl.mode.kind === 'turnStart'}|${ghost ? `${ghost.unit.id},${ghost.x},${ghost.y}` : ''}`;
+    if (uKey !== this.unitsKey) {
+      this.unitsKey = uKey;
+      this.buildUnits();
+    }
+    if (ctrl.version !== this.overlayVersion) {
+      this.overlayVersion = ctrl.version;
+      this.drawOverlay();
+    }
+    this.animate(dt);
+    this.drawCursor();
+    this.root.position.set(this.camera.x, this.camera.y);
+  }
+
+  private buildUnits(): void {
+    const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    const size = this.size;
+    const view = ctrl.session.view();
+    const hideAll = ctrl.mode.kind === 'turnStart' && s.fog;
+    const ghost = ctrl.ghost();
+    for (const c of this.units.removeChildren()) c.destroy({ children: true });
+    this.views.clear();
+    this.fog.clear();
+    for (let i = 0; i < s.tiles.length; i++) {
+      if (!hideAll && view.vis[i]) continue;
+      this.fog.rect((i % s.width) * size, Math.floor(i / s.width) * size, size, size).fill({ color: 0x000000, alpha: hideAll ? 0.85 : 0.38 });
+    }
+    if (hideAll) return;
+    const sorted = [...s.units].sort((a, b) => a.y - b.y);
+    for (const u of sorted) {
+      if (u.carriedBy !== null || !canSeeUnit(s, view.vis, view.team, u)) continue;
+      const tile = s.tiles[u.y * s.width + u.x]!;
+      const look = {
+        army: s.players[u.owner]!.army,
+        shownHp: shownHp(u.hp),
+        done: u.done && u.owner === s.current,
+        dived: u.dived,
+        capturing: u.capture > 0 && tile.capturePoints < ctrl.session.rules.general.capturePoints,
+        loaded: u.cargo.length > 0,
+      };
+      const c = this.theme.unit(u, look, size);
+      const at: Tile = ghost && ghost.unit.id === u.id ? [ghost.x, ghost.y] : [u.x, u.y];
+      c.position.set(at[0] * size, at[1] * size);
+      this.units.addChild(c);
+      this.views.set(u.id, c);
+    }
+    this.lastPos.clear();
+    for (const u of s.units) this.lastPos.set(u.id, [u.x, u.y]);
+  }
+
+  private drawOverlay(): void {
+    const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    const size = this.size;
+    const g = this.overlay;
+    g.clear();
+    const fillTile = (idx: number, color: number, alpha: number) =>
+      g.rect((idx % s.width) * size, Math.floor(idx / s.width) * size, size, size).fill({ color, alpha });
+    const m = ctrl.mode;
+    if (m.kind === 'selected' || m.kind === 'inspect') {
+      const own = m.kind === 'selected';
+      for (const i of m.reach.keys()) fillTile(i, own ? 0x2f6bff : 0xb050ff, 0.38);
+      for (const i of m.threat) fillTile(i, 0xff3b30, 0.3);
+    } else if (m.kind === 'target') {
+      const color = m.purpose === 'attack' || m.purpose === 'launch' ? 0xff3b30 : 0xffcc00;
+      if (m.purpose === 'launch') {
+        const [cx, cy] = ctrl.cursor;
+        for (let y = cy - 2; y <= cy + 2; y++) {
+          for (let x = cx - 2; x <= cx + 2; x++) {
+            if (Math.abs(x - cx) + Math.abs(y - cy) <= 2 && x >= 0 && y >= 0 && x < s.width && y < s.height) fillTile(y * s.width + x, color, 0.4);
+          }
+        }
+      } else {
+        for (const [x, y] of m.tiles) {
+          fillTile(y * s.width + x, color, 0.45);
+          g.rect(x * size + 1, y * size + 1, size - 2, size - 2).stroke({ width: 2, color });
+        }
+      }
+    }
+    const p = this.pathG;
+    p.clear();
+    const path = ctrl.path();
+    const sel = m.kind === 'selected' ? unitById(s, m.unit) : ctrl.ghost()?.unit;
+    if (path && path.length && sel) {
+      const pts: Tile[] = [[sel.x, sel.y], ...path];
+      const c = (v: number) => v * size + size / 2;
+      p.moveTo(c(pts[0]![0]), c(pts[0]![1]));
+      for (const [x, y] of pts.slice(1)) p.lineTo(c(x), c(y));
+      p.stroke({ width: Math.max(3, size * 0.2), color: 0xffffff, alpha: 0.9, cap: 'round', join: 'round' });
+      const [ex, ey] = pts[pts.length - 1]!;
+      p.circle(c(ex), c(ey), Math.max(4, size * 0.18)).fill(0xff7a00);
+    }
+  }
+
+  private drawCursor(): void {
+    const g = this.cursorG;
+    g.clear();
+    const m = this.ctrl.mode.kind;
+    if (m === 'turnStart' || m === 'gameOver') return;
+    const size = this.size;
+    const [x, y] = this.ctrl.cursor;
+    const pulse = (Math.sin(this.clock / 180) + 1) / 2;
+    const inset = -1 + pulse * Math.max(1, size * 0.06);
+    const len = size * 0.32;
+    const w = Math.max(2, Math.round(size * 0.07));
+    const x0 = x * size + inset;
+    const y0 = y * size + inset;
+    const x1 = (x + 1) * size - inset;
+    const y1 = (y + 1) * size - inset;
+    for (const [ax, ay, dx, dy] of [
+      [x0, y0, 1, 1],
+      [x1, y0, -1, 1],
+      [x0, y1, 1, -1],
+      [x1, y1, -1, -1],
+    ] as const) {
+      g.moveTo(ax + dx * len, ay).lineTo(ax, ay).lineTo(ax, ay + dy * len);
+    }
+    g.stroke({ width: w + 2, color: 0x000000, alpha: 0.6, join: 'miter' });
+    for (const [ax, ay, dx, dy] of [
+      [x0, y0, 1, 1],
+      [x1, y0, -1, 1],
+      [x0, y1, 1, -1],
+      [x1, y1, -1, -1],
+    ] as const) {
+      g.moveTo(ax + dx * len, ay).lineTo(ax, ay).lineTo(ax, ay + dy * len);
+    }
+    g.stroke({ width: w, color: 0xffffff, join: 'miter' });
+  }
+
+  private animate(dt: number): void {
+    const size = this.size;
+    for (const [id, a] of this.anims) {
+      const view = this.views.get(id);
+      a.t += dt;
+      const segs = a.points.length - 1;
+      const pos = Math.min(segs, a.t / MOVE_MS_PER_TILE);
+      if (view) {
+        const i = Math.min(segs - 1, Math.floor(pos));
+        const f = pos - i;
+        const [ax, ay] = a.points[i]!;
+        const [bx, by] = a.points[i + 1]!;
+        view.position.set(Math.round((ax + (bx - ax) * f) * size), Math.round((ay + (by - ay) * f) * size));
+      }
+      if (pos >= segs) this.anims.delete(id);
+    }
+    for (const f of this.fx) {
+      f.t += dt;
+      if (f.t < 0) continue;
+      if (!f.view) {
+        f.view = new Text({
+          text: f.text,
+          style: { fontFamily: 'system-ui, sans-serif', fontWeight: '800', fontSize: Math.round(size * 0.45), fill: 0xffffff, stroke: { color: 0xc01010, width: 4 } },
+        });
+        f.view.anchor.set(0.5);
+        this.fxLayer.addChild(f.view);
+      }
+      f.view.position.set(Math.round((f.x + 0.5) * size), Math.round((f.y + 0.3) * size - (f.t / FX_MS) * size * 0.5));
+      f.view.alpha = 1 - Math.max(0, f.t / FX_MS - 0.6) / 0.4;
+    }
+    this.fx = this.fx.filter((f) => {
+      if (f.t < FX_MS) return true;
+      f.view?.destroy();
+      return false;
+    });
+  }
+
+  /** True while something moves on the board (inputs can wait for it). */
+  get busy(): boolean {
+    return this.anims.size > 0;
+  }
+}
+

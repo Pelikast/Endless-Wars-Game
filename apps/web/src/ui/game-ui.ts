@@ -1,0 +1,347 @@
+import { attackRange, isProperty, powerCost, shownHp, tileIndex, unitById, unitStats, type Unit } from '@awm/engine';
+import { forecast, visibleUnitAt } from '../game/actions.js';
+import type { Controller, Menu } from '../game/controller.js';
+import { language, t } from '../i18n/index.js';
+import { armyName, coName, terrainName, unitName } from '../names.js';
+import type { BoardTheme } from '../render/theme.js';
+import { esc, focusNav, hex, setHtml } from './dom.js';
+import { summarizeRules } from './rules-text.js';
+
+export type Modal = 'rules' | 'settings' | null;
+
+export interface GameUiHooks {
+  settingsHtml(): string;
+  onSettingsClick(el: HTMLElement): void;
+  quit(): void;
+  replay(): void;
+}
+
+/**
+ * Everything drawn in HTML above the board: top bar, tile card, menus,
+ * damage forecast, info sheet, turn and victory screens, rules and settings.
+ * Rebuilt from the controller on each change (only the parts that changed).
+ */
+export class GameUI {
+  modal: Modal = null;
+  private els: Record<'hud' | 'card' | 'panel' | 'overlay' | 'modal' | 'toast', HTMLElement>;
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  private num = new Intl.NumberFormat(language());
+
+  constructor(
+    private root: HTMLElement,
+    private ctrl: Controller,
+    private theme: BoardTheme,
+    private hooks: GameUiHooks,
+  ) {
+    root.innerHTML = `<header class="hud"></header><div class="card"></div><div class="panel"></div><div class="overlay"></div><div class="modal"></div><div class="toast"></div>`;
+    const q = (c: string) => root.querySelector<HTMLElement>(`.${c}`)!;
+    this.els = { hud: q('hud'), card: q('card'), panel: q('panel'), overlay: q('overlay'), modal: q('modal'), toast: q('toast') };
+    root.addEventListener('click', this.onClick);
+  }
+
+  destroy(): void {
+    this.root.removeEventListener('click', this.onClick);
+    this.root.innerHTML = '';
+  }
+
+  /** Heights the board must keep clear. */
+  insets(): { top: number; bottom: number } {
+    return { top: this.els.hud.offsetHeight, bottom: this.els.card.offsetHeight };
+  }
+
+  private color(owner: number): string {
+    return hex(this.theme.armyColor(this.ctrl.session.state.players[owner]!.army));
+  }
+
+  render(): void {
+    this.num = new Intl.NumberFormat(language());
+    this.renderHud();
+    this.renderCard();
+    this.renderPanel();
+    this.renderOverlay();
+    this.renderModal();
+    this.renderToast();
+  }
+
+  private renderHud(): void {
+    const { session } = this.ctrl;
+    const s = session.state;
+    const p = s.players[s.current]!;
+    const busy = this.ctrl.mode.kind !== 'idle' && this.ctrl.mode.kind !== 'inspect';
+    let power = '';
+    if (p.co && session.rules.general.powers) {
+      const stars = p.co.superStars || p.co.powerStars;
+      const star = stars ? powerCost(s, session.rules, p.index, p.co.superStars ? 'superPower' : 'power') / stars : 0;
+      const cells = [];
+      for (let i = 0; i < stars; i++) {
+        const fill = star ? Math.max(0, Math.min(1, (p.charge - i * star) / star)) : 0;
+        const big = i >= p.co.powerStars;
+        cells.push(`<i class="star${big ? ' big' : ''}" style="--f:${(fill * 100).toFixed(0)}%"></i>`);
+      }
+      const active = p.powerState === 'power' ? t('hud.powerActive') : p.powerState === 'superPower' ? t('hud.superActive') : '';
+      const btn = (which: 'power' | 'superPower') =>
+        this.ctrl.canPower(which) && !busy ? `<button class="pow" data-cmd="${which}">${esc(t(`hud.${which}`))}</button>` : '';
+      power = `<span class="meter" title="${esc(t('hud.power'))}">${cells.join('')}</span>${active ? `<span class="active">${esc(active)}</span>` : ''}${btn('power')}${btn('superPower')}`;
+    }
+    const co = p.co ? coName(p.co.id) : t('home.noCo');
+    setHtml(
+      this.els.hud,
+      `<div class="who" style="--army:${this.color(p.index)}"><b>${esc(armyName(p.army))}</b><span>${esc(co)}</span></div>
+      <div class="stats"><span class="stat">${esc(t('hud.day', { n: s.day }))}</span>
+      <span class="stat funds">${esc(t('hud.funds', { n: this.num.format(p.funds) }))}</span></div>
+      <div class="power">${power}</div>
+      <div class="grow"></div>
+      <span class="fps" hidden></span>
+      <button data-cmd="menu" ${busy ? 'disabled' : ''}>${esc(t('hud.menu'))}</button>
+      <button class="primary" data-cmd="endTurn" ${busy ? 'disabled' : ''}>${esc(t('hud.endTurn'))}</button>`,
+    );
+  }
+
+  /** FPS counter (updated every half second by the frame loop). */
+  setFps(fps: number | null): void {
+    const el = this.els.hud.querySelector<HTMLElement>('.fps');
+    if (!el) return;
+    el.hidden = fps === null;
+    if (fps !== null) el.textContent = t('hud.fps', { n: Math.round(fps) });
+  }
+
+  /** Small card with the terrain and unit under the cursor. */
+  private renderCard(): void {
+    const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    if (ctrl.mode.kind === 'turnStart' || ctrl.mode.kind === 'gameOver') {
+      setHtml(this.els.card, '');
+      return;
+    }
+    const [x, y] = ctrl.cursor;
+    const tile = s.tiles[tileIndex(s, x, y)]!;
+    const stars = ctrl.session.rules.terrains[tile.terrain]?.defenseStars ?? 0;
+    const u = visibleUnitAt(s, ctrl.session.view(), x, y);
+    let html = `<div class="tile"><b>${esc(terrainName(tile.terrain))}</b><span class="stars">${'★'.repeat(stars) || '☆'}</span>`;
+    if (isProperty(tile.terrain)) html += `<span>⚑ ${tile.capturePoints}</span>`;
+    html += '</div>';
+    if (u) {
+      const st = unitStats(ctrl.session.rules, u.type);
+      html += `<div class="unit" style="--army:${this.color(u.owner)}"><b>${esc(unitName(u.type))}</b><span>♥ ${shownHp(u.hp)}</span><span>⛽ ${u.fuel}</span>${st.ammo ? `<span>✦ ${u.ammo}</span>` : ''}</div>`;
+    }
+    setHtml(this.els.card, html);
+  }
+
+  private menuLabel(menu: Menu, id: string): string {
+    const s = this.ctrl.session.state;
+    switch (menu.kind) {
+      case 'actions': {
+        const p = this.ctrl.mode.kind === 'menu' ? this.ctrl.mode.pending : undefined;
+        const u = p && unitById(s, p.unit);
+        if (u?.type === 'stealth' && id === 'dive') return t('actions.hide');
+        if (u?.type === 'stealth' && id === 'surface') return t('actions.appear');
+        return t(`actions.${id}`);
+      }
+      case 'unloadMore':
+        return t(`actions.${id}`);
+      case 'unloadPick': {
+        const c = unitById(s, Number(id))!;
+        return `${unitName(c.type)} ♥${shownHp(c.hp)}`;
+      }
+      case 'build':
+        return unitName(id);
+      case 'main':
+        return t(`menu.${id}`);
+    }
+  }
+
+  private renderPanel(): void {
+    const ctrl = this.ctrl;
+    const m = ctrl.mode;
+    if (m.kind === 'menu') {
+      const menu = m.menu;
+      const title = menu.kind === 'build' ? t('menu.buy') : menu.kind === 'unloadPick' ? t('menu.unloadWhich') : menu.kind === 'main' ? t('menu.title') : '';
+      const items = menu.items
+        .map(
+          (it, i) =>
+            `<button class="item${i === menu.index ? ' focus' : ''}" data-cmd="choose" data-id="${esc(it.id)}" ${it.enabled ? '' : 'disabled'}>
+              <span>${esc(this.menuLabel(menu, it.id))}</span>${it.cost !== undefined ? `<span class="cost">${esc(this.num.format(it.cost))}</span>` : ''}</button>`,
+        )
+        .join('');
+      setHtml(
+        this.els.panel,
+        `<div class="menu ${menu.kind}" role="menu">${title ? `<h2>${esc(title)}</h2>` : ''}<div class="items">${items}</div>
+        <button class="item cancel" data-cmd="cancel">${esc(t('menu.cancel'))}</button></div>`,
+      );
+      return;
+    }
+    if (m.kind === 'target') {
+      const hint = { attack: 'hints.pickTarget', drop: 'hints.pickDrop', repair: 'hints.pickRepair', launch: 'hints.pickLaunch' }[m.purpose];
+      let body = `<p class="hint">${esc(t(hint))}</p>`;
+      const onTarget = m.tiles.some(([x, y]) => x === ctrl.cursor[0] && y === ctrl.cursor[1]);
+      if (m.purpose === 'attack' && onTarget) body += this.forecastHtml(m.pending.unit, m.pending.x, m.pending.y);
+      const confirm = onTarget && (m.purpose === 'attack' || m.purpose === 'launch');
+      body += `<div class="row">${confirm ? `<button class="primary" data-cmd="confirm">${esc(t(m.purpose === 'attack' ? 'forecast.fire' : 'actions.launch'))}</button>` : ''}
+        <button data-cmd="cancel">${esc(t('menu.cancel'))}</button></div>`;
+      setHtml(this.els.panel, `<div class="menu target">${body}</div>`);
+      return;
+    }
+    setHtml(this.els.panel, '');
+  }
+
+  private forecastHtml(unitId: number, x: number, y: number): string {
+    const s = this.ctrl.session.state;
+    const u = unitById(s, unitId)!;
+    const target = visibleUnitAt(s, this.ctrl.session.view(), this.ctrl.cursor[0], this.ctrl.cursor[1], u.id);
+    if (!target) return '';
+    const f = forecast(s, this.ctrl.session.rules, u, x, y, target);
+    if (!f) return '';
+    const side = (unit: Unit, pct: string, label: string) =>
+      `<div class="side" style="--army:${this.color(unit.owner)}"><b>${esc(unitName(unit.type))}</b><span>♥ ${shownHp(unit.hp)}</span><small>${esc(label)}</small><strong>${esc(pct)}</strong></div>`;
+    return `<div class="forecast"><h3>${esc(t('forecast.title'))}</h3><div class="sides">
+      ${side(u, f.counter === null ? t('forecast.none') : `${f.counter} %`, t('forecast.counter'))}
+      <span class="vs">⚔</span>
+      ${side(target, `${f.damage} %`, t('forecast.damage'))}</div></div>`;
+  }
+
+  private renderOverlay(): void {
+    const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    const m = ctrl.mode;
+    let html = '';
+    if (m.kind === 'turnStart') {
+      const p = s.players[s.current]!;
+      html = `<div class="screen turn" data-cmd="dismiss" style="--army:${this.color(p.index)}"><div class="box">
+        <h1>${esc(t('turn.title', { day: s.day }))}</h1><p class="army">${esc(t('turn.player', { army: armyName(p.army) }))}</p>
+        <p class="small">${esc(t('turn.tap'))}</p></div></div>`;
+    } else if (m.kind === 'gameOver') {
+      const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
+      html = `<div class="screen victory" style="--army:${winner ? this.color(winner.index) : '#888'}"><div class="box">
+        <h1>${esc(winner ? t('victory.title') : t('victory.draw'))}</h1>
+        ${winner ? `<p class="army">${esc(t('victory.winner', { army: armyName(winner.army) }))}</p>` : ''}
+        <p>${esc(t('victory.days', { n: s.day }))}</p>
+        <div class="row"><button class="primary" data-cmd="replay">${esc(t('victory.again'))}</button><button data-cmd="quit">${esc(t('victory.home'))}</button></div>
+      </div></div>`;
+    } else if (ctrl.info) {
+      html = this.infoHtml(ctrl.info[0], ctrl.info[1]);
+    }
+    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus();
+  }
+
+  private infoHtml(x: number, y: number): string {
+    const { session } = this.ctrl;
+    const s = session.state;
+    const rules = session.rules;
+    const tile = s.tiles[tileIndex(s, x, y)]!;
+    const u = visibleUnitAt(s, session.view(), x, y);
+    const row = (k: string, v: string | number) => `<tr><th>${esc(t(`info.${k}`))}</th><td>${esc(v)}</td></tr>`;
+    let unit = '';
+    if (u) {
+      const st = unitStats(rules, u.type);
+      const [minR, maxR] = attackRange(s, rules, u);
+      const cargo = u.cargo.map((id) => unitById(s, id)).filter(Boolean).map((c) => unitName(c!.type));
+      unit = `<section style="--army:${this.color(u.owner)}"><h2>${esc(unitName(u.type))}</h2><p class="sub">${esc(armyName(s.players[u.owner]!.army))}</p><table>
+        ${row('hp', `${shownHp(u.hp)} / 10`)}${row('fuel', `${u.fuel} / ${st.fuel}`)}${st.ammo ? row('ammo', `${u.ammo} / ${st.ammo}`) : ''}
+        ${row('move', `${st.move} (${t(`moveTypes.${st.moveType}`)})`)}${row('vision', st.vision)}
+        ${st.maxRange ? row('range', minR === maxR ? `${maxR}` : `${minR}–${maxR}`) : ''}${row('cost', this.num.format(st.cost))}
+        ${row('from', t(`games.${rules.units[u.type]!.from}`))}${cargo.length ? row('cargo', cargo.join(', ')) : ''}</table></section>`;
+    }
+    const stars = rules.terrains[tile.terrain]?.defenseStars ?? 0;
+    const owner = tile.owner !== null ? armyName(s.players[tile.owner]!.army) : t('info.neutral');
+    const terrain = `<section><h2>${esc(terrainName(tile.terrain))}</h2><table>${row('defense', '★'.repeat(stars) || '0')}
+      ${isProperty(tile.terrain) ? row('owner', owner) + row('capture', `${tile.capturePoints} / ${rules.general.capturePoints}`) : ''}</table></section>`;
+    return `<div class="screen info" data-cmd="closeInfo"><div class="box sheet">${unit}${terrain}
+      <button data-cmd="closeInfo">${esc(t('info.close'))}</button></div></div>`;
+  }
+
+  private renderModal(): void {
+    let html = '';
+    if (this.modal === 'rules') html = rulesHtml(this.ctrl.session.rules, this.ctrl.session.exactRules);
+    else if (this.modal === 'settings') html = this.hooks.settingsHtml();
+    if (html) html = `<div class="screen" data-cmd="closeModal"><div class="box sheet">${html}</div></div>`;
+    if (setHtml(this.els.modal, html) && html) this.els.modal.querySelector<HTMLElement>('button')?.focus();
+  }
+
+  private renderToast(): void {
+    const key = this.ctrl.toast;
+    if (!key) return;
+    this.ctrl.toast = null;
+    this.els.toast.textContent = t(key);
+    this.els.toast.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1600);
+  }
+
+  /** Keys for the screens above the board; true when used. */
+  modalKey(key: string): boolean {
+    if (this.modal) {
+      return focusNav(this.els.modal, key, () => this.closeModal()) || true;
+    }
+    if (this.ctrl.mode.kind === 'gameOver') return focusNav(this.els.overlay, key) || true;
+    return false;
+  }
+
+  openModal(m: Modal): void {
+    this.modal = m;
+    this.render();
+  }
+
+  closeModal(): void {
+    this.modal = null;
+    this.render();
+  }
+
+  private onClick = (e: MouseEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
+    if (!el || !this.root.contains(el)) return;
+    // A click on a sheet's backdrop closes it; clicks inside the box don't.
+    if ((el.dataset.cmd === 'closeModal' || el.dataset.cmd === 'closeInfo') && el.classList.contains('screen') && e.target !== el) return;
+    const ctrl = this.ctrl;
+    switch (el.dataset.cmd) {
+      case 'menu':
+        ctrl.openMainMenu();
+        break;
+      case 'endTurn':
+        ctrl.endTurn();
+        break;
+      case 'power':
+      case 'superPower':
+        ctrl.activatePower(el.dataset.cmd);
+        break;
+      case 'choose':
+        ctrl.choose(el.dataset.id!);
+        break;
+      case 'cancel':
+        ctrl.cancel();
+        break;
+      case 'confirm':
+        ctrl.tap(ctrl.cursor[0], ctrl.cursor[1]);
+        break;
+      case 'dismiss':
+        ctrl.tap(ctrl.cursor[0], ctrl.cursor[1]);
+        break;
+      case 'closeInfo':
+        ctrl.cancel();
+        break;
+      case 'closeModal':
+        this.closeModal();
+        break;
+      case 'replay':
+        this.hooks.replay();
+        break;
+      case 'quit':
+        this.hooks.quit();
+        break;
+      default:
+        if (this.modal === 'settings') {
+          this.hooks.onSettingsClick(el);
+          this.render();
+        }
+    }
+  };
+}
+
+/** The "rules of this map" sheet (also used from the title screen). */
+export function rulesHtml(rules: Parameters<typeof summarizeRules>[0], exact: Parameters<typeof summarizeRules>[1]): string {
+  const sum = summarizeRules(rules, exact);
+  const badge = sum.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : `<span class="badge">${esc(t('home.exactRules'))}</span>`;
+  let html = `<h2>${esc(t('rules.title'))} ${badge}</h2><p>${esc(t(sum.custom ? 'rules.custom' : 'rules.exact', { game: sum.game }))}</p>`;
+  for (const sec of sum.sections) html += `<h3>${esc(sec.title)}</h3><ul>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  if (sum.origins.length) html += `<h3>${esc(t('rules.units'))}</h3><ul>${sum.origins.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  return `${html}<button data-cmd="closeModal">${esc(t('rules.close'))}</button>`;
+}

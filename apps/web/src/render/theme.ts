@@ -1,0 +1,270 @@
+import { Container, Graphics, Text } from 'pixi.js';
+import type { GameState, TerrainId, Unit, UnitTypeId } from '@awm/engine';
+
+/**
+ * Graphic theme: the only code that knows what tiles and units look like.
+ * The placeholder theme below draws flat shapes; a theme built from the
+ * player's own ROM sprites will implement the same interface.
+ */
+export interface UnitLook {
+  army: string;
+  shownHp: number;
+  done: boolean;
+  dived: boolean;
+  capturing: boolean;
+  loaded: boolean;
+}
+
+export interface BoardTheme {
+  /** The whole terrain layer, `size` pixels per tile. */
+  terrain(state: GameState, armies: string[], size: number): Container;
+  /** One unit, drawn in a size x size box at (0, 0). */
+  unit(unit: Unit, look: UnitLook, size: number): Container;
+  /** Army colour, also used by the interface. */
+  armyColor(army: string): number;
+}
+
+const ARMY_COLORS: Record<string, number> = {
+  orangeStar: 0xe8513c,
+  blueMoon: 0x3c6fe0,
+  greenEarth: 0x34a04a,
+  yellowComet: 0xe0b424,
+  blackHole: 0x7a4fa3,
+};
+
+const TERRAIN_COLORS: Record<TerrainId, number> = {
+  plain: 0x9fd46e,
+  river: 0x63a9ee,
+  mountain: 0xb08d68,
+  wood: 0x4f9a43,
+  road: 0xd2c8ad,
+  bridge: 0xc3a577,
+  sea: 0x3a78d0,
+  shoal: 0xeadb9c,
+  reef: 0x3a78d0,
+  pipe: 0x7c7c86,
+  pipeSeam: 0x8e8e98,
+  brokenSeam: 0x9fd46e,
+  silo: 0xb7b7a8,
+  siloUsed: 0xb7b7a8,
+  city: 0xd8d8d8,
+  base: 0xd8d8d8,
+  airport: 0xd8d8d8,
+  port: 0xd8d8d8,
+  hq: 0xd8d8d8,
+  lab: 0xd8d8d8,
+  comTower: 0xd8d8d8,
+};
+
+const PROPERTY_LETTERS: Partial<Record<TerrainId, string>> = {
+  city: 'C',
+  base: 'B',
+  airport: 'A',
+  port: 'P',
+  hq: 'HQ',
+  lab: 'L',
+  comTower: 'T',
+};
+
+/** Short labels; language-neutral like map symbols. */
+export const UNIT_ABBR: Record<UnitTypeId, string> = {
+  infantry: 'In',
+  mech: 'Me',
+  recon: 'Re',
+  tank: 'Tk',
+  mdTank: 'Md',
+  neotank: 'Ne',
+  megatank: 'Mg',
+  apc: 'AP',
+  artillery: 'Ar',
+  rockets: 'Rk',
+  antiAir: 'AA',
+  missiles: 'Mi',
+  piperunner: 'Pr',
+  fighter: 'Fi',
+  bomber: 'Bo',
+  stealth: 'St',
+  blackBomb: 'BB',
+  bCopter: 'BC',
+  tCopter: 'TC',
+  battleship: 'Bs',
+  cruiser: 'Cr',
+  lander: 'La',
+  sub: 'Su',
+  blackBoat: 'Bt',
+  carrier: 'Ca',
+  oozium: 'Oz',
+};
+
+const SHAPES: Partial<Record<UnitTypeId, 'circle' | 'diamond' | 'hull'>> = {
+  infantry: 'circle',
+  mech: 'circle',
+  fighter: 'diamond',
+  bomber: 'diamond',
+  stealth: 'diamond',
+  blackBomb: 'diamond',
+  bCopter: 'diamond',
+  tCopter: 'diamond',
+  battleship: 'hull',
+  cruiser: 'hull',
+  lander: 'hull',
+  sub: 'hull',
+  blackBoat: 'hull',
+  carrier: 'hull',
+};
+
+export function shade(color: number, f: number): number {
+  const r = Math.min(255, Math.round(((color >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((color >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((color & 255) * f));
+  return (r << 16) | (g << 8) | b;
+}
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+function label(text: string, size: number, color: number, stroke?: number): Text {
+  return new Text({
+    text,
+    style: {
+      fontFamily: FONT,
+      fontWeight: '700',
+      fontSize: Math.max(7, Math.round(size)),
+      fill: color,
+      ...(stroke !== undefined ? { stroke: { color: stroke, width: Math.max(2, Math.round(size / 4)) } } : {}),
+    },
+  });
+}
+
+export const placeholderTheme: BoardTheme = {
+  armyColor: (army) => ARMY_COLORS[army] ?? 0x999999,
+
+  terrain(s, armies, size) {
+    const layer = new Container();
+    const g = new Graphics();
+    layer.addChild(g);
+    const u = size / 16; // drawing unit: 1/16 of a tile
+    for (let y = 0; y < s.height; y++) {
+      for (let x = 0; x < s.width; x++) {
+        const tile = s.tiles[y * s.width + x]!;
+        const px = x * size;
+        const py = y * size;
+        const owner = tile.owner;
+        const ownerColor = owner !== null ? this.armyColor(armies[owner] ?? '') : null;
+        g.rect(px, py, size, size).fill(TERRAIN_COLORS[tile.terrain] ?? 0xff00ff);
+        switch (tile.terrain) {
+          case 'wood':
+            for (const [cx, cy] of [
+              [5, 9],
+              [11, 7],
+              [8, 13],
+            ] as const) {
+              g.poly([px + (cx - 3) * u, py + (cy + 2) * u, px + cx * u, py + (cy - 4) * u, px + (cx + 3) * u, py + (cy + 2) * u]).fill(0x2f6f2a);
+            }
+            break;
+          case 'mountain':
+            g.poly([px + 2 * u, py + 14 * u, px + 8 * u, py + 3 * u, px + 14 * u, py + 14 * u]).fill(0x8a6a4c);
+            g.poly([px + 6 * u, py + 6.6 * u, px + 8 * u, py + 3 * u, px + 10 * u, py + 6.6 * u]).fill(0xf2f2f2);
+            break;
+          case 'road': {
+            // Centre line towards each neighbouring road, bridge or property.
+            const linked = (nx: number, ny: number) => {
+              const n = nx >= 0 && ny >= 0 && nx < s.width && ny < s.height ? s.tiles[ny * s.width + nx]!.terrain : null;
+              return n === 'road' || n === 'bridge' || (n !== null && n in PROPERTY_LETTERS);
+            };
+            const h = linked(x - 1, y) || linked(x + 1, y);
+            const v = linked(x, y - 1) || linked(x, y + 1);
+            if (h || !v) g.rect(linked(x - 1, y) ? px : px + 7.5 * u, py + 7.5 * u, (linked(x - 1, y) ? 8.5 : 1) * u + (linked(x + 1, y) ? 7.5 * u : 0), u).fill(0xb3a988);
+            if (v) g.rect(px + 7.5 * u, linked(x, y - 1) ? py : py + 7.5 * u, u, (linked(x, y - 1) ? 8.5 : 1) * u + (linked(x, y + 1) ? 7.5 * u : 0)).fill(0xb3a988);
+            break;
+          }
+          case 'bridge':
+            for (let i = 1; i < 16; i += 3) g.rect(px + i * u, py + 2 * u, u, 12 * u).fill(0x9c7e52);
+            break;
+          case 'river':
+            g.rect(px, py + 6 * u, size, 4 * u).fill(0x4d93db);
+            break;
+          case 'reef':
+            for (const [cx, cy] of [
+              [4, 5],
+              [11, 4],
+              [7, 11],
+              [12, 12],
+            ] as const) g.circle(px + cx * u, py + cy * u, 1.5 * u).fill(0x7a6a52);
+            break;
+          case 'shoal':
+            g.rect(px, py + 12 * u, size, 4 * u).fill(0x9ec8ef);
+            break;
+          case 'pipe':
+          case 'pipeSeam':
+            g.rect(px + 5 * u, py, 6 * u, size).fill(0x55555e);
+            if (tile.terrain === 'pipeSeam') g.rect(px + 4 * u, py + 7 * u, 8 * u, 2 * u).fill(0xd0d0d8);
+            break;
+          case 'silo':
+          case 'siloUsed':
+            g.roundRect(px + 4 * u, py + 3 * u, 8 * u, 11 * u, 2 * u).fill(0x6b6b60);
+            if (tile.terrain === 'silo') g.poly([px + 6 * u, py + 9 * u, px + 8 * u, py + 2 * u, px + 10 * u, py + 9 * u]).fill(0xd04040);
+            break;
+          default:
+            break;
+        }
+        const letter = PROPERTY_LETTERS[tile.terrain];
+        if (letter) {
+          const fill = ownerColor ?? 0xe6e6e6;
+          g.roundRect(px + 2 * u, py + 2 * u, 12 * u, 12 * u, 2 * u).fill(shade(fill, ownerColor ? 1.15 : 1)).stroke({ width: Math.max(1, u), color: shade(fill, 0.55) });
+          const t = label(letter, 6.5 * u, shade(fill, 0.45));
+          t.anchor.set(0.5);
+          t.position.set(Math.round(px + 8 * u), Math.round(py + 8 * u));
+          layer.addChild(t);
+        }
+        // Thin grid line: tiles stay readable at every zoom.
+        g.rect(px, py, size, 1).fill({ color: 0x000000, alpha: 0.12 });
+        g.rect(px, py, 1, size).fill({ color: 0x000000, alpha: 0.12 });
+      }
+    }
+    return layer;
+  },
+
+  unit(unit, look, size) {
+    const c = new Container();
+    const g = new Graphics();
+    c.addChild(g);
+    const u = size / 16;
+    const base = this.armyColor(look.army);
+    const fill = look.done ? shade(base, 0.5) : base;
+    const edge = shade(base, 0.4);
+    const w = Math.max(1, u);
+    switch (SHAPES[unit.type]) {
+      case 'circle':
+        g.circle(8 * u, 8 * u, 6 * u).fill(fill).stroke({ width: w, color: edge });
+        break;
+      case 'diamond':
+        g.poly([8 * u, 1.5 * u, 14.5 * u, 8 * u, 8 * u, 14.5 * u, 1.5 * u, 8 * u]).fill(fill).stroke({ width: w, color: edge });
+        break;
+      case 'hull':
+        g.poly([1.5 * u, 5 * u, 14.5 * u, 5 * u, 12.5 * u, 13 * u, 3.5 * u, 13 * u]).fill(fill).stroke({ width: w, color: edge });
+        break;
+      default:
+        g.roundRect(2 * u, 3 * u, 12 * u, 10 * u, 2 * u).fill(fill).stroke({ width: w, color: edge });
+    }
+    if (look.dived) c.alpha = 0.55;
+    const name = label(UNIT_ABBR[unit.type], 5.5 * u, look.done ? 0xc8c8c8 : 0xffffff, edge);
+    name.anchor.set(0.5);
+    name.position.set(Math.round(8 * u), Math.round(8.5 * u));
+    c.addChild(name);
+    if (look.shownHp < 10) {
+      g.roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111);
+      const hp = label(String(look.shownHp), 5.5 * u, 0xffffff);
+      hp.anchor.set(0.5);
+      hp.position.set(Math.round(12.75 * u), Math.round(12.9 * u));
+      c.addChild(hp);
+    }
+    if (look.capturing || look.loaded) {
+      g.roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(look.capturing ? 0xffffff : 0x222222);
+      const mark = label(look.capturing ? '⚑' : '+', 5 * u, look.capturing ? 0x222222 : 0xffffff);
+      mark.anchor.set(0.5);
+      mark.position.set(Math.round(3.25 * u), Math.round(12.9 * u));
+      c.addChild(mark);
+    }
+    return c;
+  },
+};

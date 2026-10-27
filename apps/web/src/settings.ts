@@ -1,0 +1,57 @@
+import { detectLanguage, LANGUAGES, type Lang } from './i18n/index.js';
+import type { Action } from '@awm/engine';
+import type { GameSetup } from './game/session.js';
+
+/** Frame-rate caps offered in the settings; 0 is uncapped. */
+export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
+
+export interface Settings {
+  fps: number;
+  showFps: boolean;
+  lang: Lang;
+}
+
+const KEY = 'awm.settings';
+const SAVE_KEY = 'awm.save';
+
+// Storage can be missing or throw (private mode, blocked site data): the game must still run.
+function read<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Not saved; nothing else to do.
+  }
+}
+
+export function loadSettings(): Settings {
+  const saved = read<Partial<Settings>>(KEY) ?? {};
+  const langs = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : [];
+  return {
+    fps: FPS_CHOICES.includes(saved.fps as never) ? saved.fps! : 60,
+    showFps: saved.showFps ?? false,
+    lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
+  };
+}
+
+export function saveSettings(s: Settings): void {
+  write(KEY, s);
+}
+
+/** A saved game is its setup and its actions: replaying them rebuilds it exactly. */
+export interface SavedGame {
+  setup: GameSetup;
+  log: Action[];
+}
+
+export const loadGame = () => read<SavedGame>(SAVE_KEY);
+export const saveGame = (g: SavedGame | null) => write(SAVE_KEY, g);

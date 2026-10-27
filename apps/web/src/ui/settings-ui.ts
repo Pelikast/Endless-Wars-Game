@@ -1,0 +1,28 @@
+import { LANGUAGES, t, type Lang } from '../i18n/index.js';
+import { FPS_CHOICES, type Settings } from '../settings.js';
+import { esc } from './dom.js';
+
+/** The settings sheet; buttons carry data-set / data-value, handled by applySettingsClick. */
+export function settingsHtml(s: Settings): string {
+  const fps = FPS_CHOICES.map(
+    (f) => `<button class="chip${s.fps === f ? ' on' : ''}" data-cmd="set" data-set="fps" data-value="${f}">${f ? f : esc(t('settings.unlimited'))}</button>`,
+  ).join('');
+  const langs = (Object.keys(LANGUAGES) as Lang[])
+    .map((l) => `<button class="chip${s.lang === l ? ' on' : ''}" data-cmd="set" data-set="lang" data-value="${l}">${esc(LANGUAGES[l].name)}</button>`)
+    .join('');
+  return `<h2>${esc(t('settings.title'))}</h2>
+    <h3>${esc(t('settings.fps'))}</h3><div class="chips">${fps}</div>
+    <div class="chips"><button class="chip${s.showFps ? ' on' : ''}" data-cmd="set" data-set="showFps" data-value="${!s.showFps}">${esc(t('settings.showFps'))}</button></div>
+    <h3>${esc(t('settings.language'))}</h3><div class="chips">${langs}</div>
+    <button data-cmd="closeModal">${esc(t('settings.close'))}</button>`;
+}
+
+/** Applies a settings button; returns the new settings, or null if the element was not one. */
+export function applySettingsClick(s: Settings, el: HTMLElement): Settings | null {
+  const key = el.dataset.set;
+  const v = el.dataset.value ?? '';
+  if (key === 'fps') return { ...s, fps: Number(v) };
+  if (key === 'showFps') return { ...s, showFps: v === 'true' };
+  if (key === 'lang' && v in LANGUAGES) return { ...s, lang: v as Lang };
+  return null;
+}

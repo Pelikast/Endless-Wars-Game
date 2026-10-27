@@ -124,6 +124,9 @@ export const fr: Messages = {
     close: 'Fermer',
     yes: 'oui',
     no: 'non',
+    change: '{label} : {from} → {to}',
+    coLuck: 'selon le CO',
+    byDefault: 'par défaut',
     impassable: 'infranchissable',
     sections: {
       general: 'Général',

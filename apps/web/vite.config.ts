@@ -9,11 +9,12 @@ function serviceWorker(): Plugin {
     name: 'awm-service-worker',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = ['./', ...Object.keys(bundle).map((f) => `./${f}`)];
+      const files = ['./', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', ...Object.keys(bundle).map((f) => `./${f}`)];
       const version = Date.now().toString(36);
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
+        // ignoreVary: files are cached without the Origin header module scripts are requested with.
         source: `const CACHE = 'awm-${version}';
 const FILES = ${JSON.stringify(files)};
 self.addEventListener('install', (e) => {
@@ -27,7 +28,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).catch(() => caches.match('./'))),
+    caches.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || fetch(e.request).catch(() => caches.match('./'))),
   );
 });
 `,

@@ -123,6 +123,9 @@ export const en = {
     close: 'Close',
     yes: 'yes',
     no: 'no',
+    change: '{label}: {from} → {to}',
+    coLuck: 'CO’s own',
+    byDefault: 'default',
     impassable: 'impassable',
     sections: { general: 'General', unit: 'Units', damage: 'Damage', terrain: 'Terrain', move: 'Movement costs', co: 'COs' },
     general: {
