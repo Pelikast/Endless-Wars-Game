@@ -4,3 +4,12 @@
 - Avant de commencer, lire `docs/PLAN.md` (feuille de route et décisions) et `docs/research/README.md` (règles extraites des ROMs, points à vérifier).
 - Ne jamais commiter de ROM ni de données extraites des ROMs autres que les chiffres de règles (`packages/engine/data`).
 - Le dépôt GitHub est **privé** (confirmé par le propriétaire). La branche `rom-dumps` contient les ROMs de travail : ne jamais la fusionner ni copier ses fichiers dans une autre branche.
+
+## Mode autonome (demandé par le propriétaire le 27/10/2026)
+
+- **Continuer sans attendre** : à la fin de chaque session, ne pas s'arrêter. Mettre à jour `docs/PLAN.md` (état, « Prochaine étape suggérée », journal des sessions), commiter, pousser, puis **lancer soi-même la session suivante** avec l'outil `create_session` (serveur `claude-code-remote`, à charger avec ToolSearch), sur ce dépôt et la même branche de travail, avec un message de départ autonome (ce qu'il faut faire, où en est le journal des sessions, rappel de ces consignes). Continuer ainsi jusqu'au bout de la feuille de route.
+- **Questions** : en poser au propriétaire (AskUserQuestion) seulement quand c'est vraiment à lui de décider (choix de produit, comptes, identifiants, argent) ; sinon choisir l'option raisonnable, la noter dans `docs/PLAN.md` (« Décisions prises ») et avancer. Une question en attente ne bloque pas le reste : travailler sur autre chose en attendant.
+- **Budget** : le 27/10/2026, il restait environ 177 $ d'utilisation sur 250 $ (forfait Max x5 : un léger dépassement est accepté, pas un gros). Viser 20 à 30 $ par session. Chaque session note son coût estimé dans le journal des sessions de `docs/PLAN.md` ; quand le total estimé depuis le 27/10 approche **190 $**, terminer à un point propre, ne plus lancer de nouvelle session et faire un bilan au propriétaire.
+- **Économie** : pas de workflows ni de sous-agents en masse ; commandes ciblées ; ne pas lire de gros fichiers entiers ; suite de tests complète (≈ 6 min à cause de l'arène IA) en arrière-plan, une fois en fin de session.
+- **Fin de chaque session** : `npm test` et `npm run typecheck` verts ; reconstruire `npm run build:single -w apps/web` et republier `apps/web/dist-single/awm-embed.html` sur l'artifact https://claude.ai/artifact/B2MTqfHurESx5Cu55bNAbA (action `read` puis `publish` avec `url`) quand le client a changé ; résumé clair en français.
+- Pas de pull request sauf demande du propriétaire.

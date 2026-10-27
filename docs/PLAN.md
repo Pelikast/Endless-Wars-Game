@@ -63,3 +63,22 @@ Toutes les missions DS se chargent et se jouent contre l'IA (vérifié dans Chro
 ## Prochaine étape suggérée
 
 Missions : (1) scripts de Dual Strike (overlay 1, `Ov001_gMapScript_*` de sturmds : renforts, objectifs, fonds, tirs du Grand Bolt) traduits vers `objectives` / `events` ; (2) AW1 : armées d'Andy Times Two! et The Final Battle!, conditions `+34/+38` ; (3) tag battles DS et Oozium dans le moteur ; (4) cartes perso des sauvegardes. Pour tester : ROMs dans `roms/` (ignoré par git), `npx vitest run` dans `packages/rom`. Ensuite : vrais sprites depuis la ROM (nouveau thème derrière `BoardTheme`), puis éditeur de cartes.
+
+## Journal des sessions (mode autonome, budget : voir CLAUDE.md)
+
+Coûts estimés à partir du 27/10/2026 (il restait alors ≈ 177 $ sur 250 $ ; s'arrêter vers 190 $ cumulés).
+
+| # | Date | Travail | Coût estimé | Cumul |
+|---|---|---|---|---|
+| 0 | 27/10/2026 | Scripts AW2 (objectifs, usine), moteur objectifs/événements, IA, client | (avant le mode autonome) | 0 $ |
+
+Ordre de travail prévu (à ajuster) :
+1. Scripts de Dual Strike (overlay 1, `Ov001_gMapScript_*` de sturmds) → `objectives` / `events` (renforts, objectifs, fonds, tirs du Grand Bolt).
+2. AW1 : armées d'Andy Times Two! / The Final Battle!, conditions de victoire `+34/+38`, météo de départ ; COs d'AW1 (désassemblage).
+3. Tag battles de DS (deux COs, pouvoir de tag) et Oozium dans le moteur.
+4. Cartes perso des sauvegardes (.sav) AW1/AW2/DS.
+5. Assets depuis la ROM du joueur (sprites, palettes) dans un nouveau thème derrière `BoardTheme`.
+6. Éditeur de cartes (terrains, unités, structures, objectifs, événements, règles).
+7. Backend (comptes, publication, notes, classements) : demander au propriétaire le service et les identifiants avant de commencer.
+8. Traductions es/de/it/pt.
+
