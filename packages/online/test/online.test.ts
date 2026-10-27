@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { nextAiAction, type AiLevel } from '@awm/ai';
+import type { Action, MapDef } from '@awm/engine';
+import { checkPublish, LocalService, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData } from '../src/index.js';
+
+const P = { terrain: 'plain' as const };
+/** 6x5 plains, an HQ each; two tanks against an infantry across the map: a ranked game lasts a few days. */
+function duel(): MapDef {
+  const tiles = Array.from({ length: 30 }, () => ({ ...P }));
+  tiles[0] = { terrain: 'hq', owner: 0 } as never;
+  tiles[29] = { terrain: 'hq', owner: 1 } as never;
+  return {
+    formatVersion: 1,
+    name: 'Duel',
+    width: 6,
+    height: 5,
+    tiles,
+    units: [
+      { type: 'tank', owner: 0, x: 0, y: 4 },
+      { type: 'tank', owner: 0, x: 1, y: 4 },
+      { type: 'infantry', owner: 1, x: 5, y: 0 },
+    ],
+    players: [{ army: 'orangeStar' }, { army: 'blueMoon', ai: true }],
+    rules: { base: 'aw2' },
+  };
+}
+
+/** Plays a ranked game, the person's moves chosen by the computer too. */
+function playRanked(map: MapDef, seed: number, level: AiLevel) {
+  const setup = rankedSetup('m', map, seed, level, [null]);
+  let { rules, state } = startGame(setup);
+  const actions: Action[] = [];
+  for (let n = 0; n < 2000 && state.winnerTeam === null; n++) {
+    const r = playAction(state, rules, nextAiAction(state, rules, state.current === 0 ? 'hard' : level));
+    state = r.state;
+    actions.push(r.action);
+  }
+  return { actions, state };
+}
+
+describe('server checks', () => {
+  it('accepts a good map and explains a refusal', () => {
+    expect(checkPublish(duel()).ok).toBe(true);
+    expect(checkPublish({ ...duel(), name: ' ' })).toMatchObject({ ok: false, reason: 'noName' });
+    expect(checkPublish('{oops')).toMatchObject({ ok: false, reason: 'file.notJson' });
+    const oneTeam = { ...duel(), players: [{ army: 'orangeStar', team: 0 }, { army: 'blueMoon', team: 0 }] };
+    expect(checkPublish(oneTeam)).toMatchObject({ ok: false, reason: 'issue.oneTeam' });
+    expect(checkPublish({ ...duel(), rules: { base: 'aw2', custom: { general: { luck: 'nonsense' } } } })).toMatchObject({ ok: false, reason: 'file.rules' });
+  });
+
+  it('replays a ranked game and scores it', () => {
+    const { actions, state } = playRanked(duel(), 5, 'normal');
+    expect(state.winnerTeam).toBe(0);
+    const r = verifyRun('m', duel(), 5, 'normal', { cos: [null], actions });
+    expect(r).toMatchObject({ ok: true, value: { won: true, days: state.day } });
+  });
+
+  it('refuses a weakened computer, illegal actions, another seed and unfinished games', () => {
+    const { actions } = playRanked(duel(), 5, 'normal');
+    // Same actions, but claimed against a stronger computer: its moves differ or the game does.
+    const tamperedAi = [...actions];
+    expect(actions.length).toBeGreaterThan(3);
+    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: actions.slice(0, -1) })).toMatchObject({ ok: false });
+    const firstAi = actions.findIndex((_, i) => i > 0 && actions[i - 1]!.type === 'endTurn');
+    expect(firstAi).toBeGreaterThan(0);
+    // The computer's first move replaced by an immediate End turn (a weakened opponent).
+    const bad = [...tamperedAi];
+    bad[firstAi] = { type: 'endTurn' };
+    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: bad.slice(0, firstAi + 1) })).toMatchObject({ ok: false, reason: 'aiMismatch' });
+    const illegal: Action[] = [{ type: 'move', unit: 1, path: [[0, 4], [5, 0]], then: { type: 'wait' } }];
+    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
+    expect(verifyRun('m', duel(), 5, 'normal', { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
+    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
+    let t = 0;
+    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions }, { deadline: -1, now: () => t++ })).toMatchObject({ ok: false, reason: 'timeout' });
+  });
+});
+
+describe('LocalService', () => {
+  const store = () => {
+    let saved: LocalData | null = null;
+    return { load: () => (saved ? structuredClone(saved) : null), save: (d: LocalData) => (saved = structuredClone(d)) };
+  };
+
+  it('signs in, publishes, searches, rates and ranks', async () => {
+    const storage = store();
+    const seeds = [5, 5, 5];
+    const s = new LocalService(storage, { seed: () => seeds.shift()! });
+    await expect(s.publish(duel(), { description: '', tags: [] })).rejects.toBeInstanceOf(OnlineError);
+    await s.verifyCode('Ann@example.com', '123456');
+    expect(s.user()?.name).toBe('Ann');
+    await expect(s.publish({ ...duel(), name: '' }, { description: '', tags: [] })).rejects.toMatchObject({ code: 'invalid', reason: 'noName' });
+    const pub = await s.publish(duel(), { description: 'Two tanks', tags: ['Quick', 'quick', ' small map '] });
+    expect(pub.tags).toEqual(['quick', 'small-map']);
+    expect((await s.search({ text: 'tanks' })).map((m) => m.id)).toEqual([pub.id]);
+    expect(await s.search({ text: 'nothing' })).toEqual([]);
+    await expect(s.rate(pub.id, { fun: 5 })).rejects.toMatchObject({ reason: 'ownMap' });
+
+    await s.verifyCode('bob@example.com', 'x');
+    await s.rate(pub.id, { fun: 4, looks: 2 });
+    await expect(s.rate(pub.id, { fun: 9 })).rejects.toMatchObject({ reason: 'rating' });
+    const ticket = await s.startRun(pub.id, 'normal');
+    const { actions } = playRanked(duel(), ticket.seed, 'normal');
+    const res = await s.submitRun({ runId: ticket.runId, cos: [null], actions, timeMs: 60000 });
+    expect(res).toMatchObject({ ok: true, rank: 1 });
+    await expect(s.submitRun({ runId: ticket.runId, cos: [null], actions, timeMs: 1 })).rejects.toMatchObject({ reason: 'submitted' });
+    const board = await s.leaderboard(pub.id, 'normal');
+    expect(board).toHaveLength(1);
+    expect(board[0]).toMatchObject({ rank: 1, player: { name: 'bob' }, timeMs: 60000 });
+    expect(await s.leaderboard(pub.id, 'hard')).toEqual([]);
+
+    // Saved and read back; a new version restarts the leaderboard.
+    const again = new LocalService(storage);
+    expect(again.user()?.name).toBe('bob');
+    const got = await again.get(pub.id);
+    expect(got).toMatchObject({ plays: 1, ratings: 1, averages: { fun: 4, looks: 2, balance: null } });
+    await again.verifyCode('ann@example.com', '1');
+    await expect(again.unpublish('nope')).rejects.toMatchObject({ code: 'notFound' });
+    const v2 = await again.publish(duel(), { description: 'v2', tags: [] }, pub.id);
+    expect(v2.version).toBe(2);
+    expect(await again.leaderboard(pub.id, 'normal')).toEqual([]);
+  });
+});

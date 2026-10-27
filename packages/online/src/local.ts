@@ -1,0 +1,273 @@
+import type { MapDef } from '@awm/engine';
+import type { AiLevel } from '@awm/ai';
+import { cleanName, compareRuns, OnlineError, ratingScore, type OnlineService } from './service.js';
+import { checkPublish, cleanMeta, verifyRun } from './validate.js';
+import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunScore, type RunSubmission, type RunTicket } from './types.js';
+
+interface StoredMap {
+  id: string;
+  owner: string;
+  meta: MapMeta;
+  map: MapDef;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+interface StoredRun extends RunTicket {
+  user: string;
+  status: 'started' | 'verified' | 'rejected';
+  score?: RunScore;
+  timeMs?: number;
+  at?: string;
+}
+
+/** Everything a `LocalService` keeps (plain JSON, to save wherever suits). */
+export interface LocalData {
+  profiles: Record<string, Profile & { email: string }>;
+  current: string | null;
+  maps: Record<string, StoredMap>;
+  ratings: Record<string, Record<string, Rating>>;
+  runs: Record<string, StoredRun>;
+  reports: { map: string; user: string; reason: string }[];
+  next: number;
+}
+
+export interface LocalStorageLike {
+  load(): LocalData | null;
+  save(d: LocalData): void;
+}
+
+const empty = (): LocalData => ({ profiles: {}, current: null, maps: {}, ratings: {}, runs: {}, reports: [], next: 1 });
+
+/**
+ * The online service without a server: same checks and rankings, but maps,
+ * marks and scores stay on this device. Any code signs in (there is no e-mail).
+ */
+export class LocalService implements OnlineService {
+  readonly remote = false;
+  private d: LocalData;
+  private listeners = new Set<(p: Profile | null) => void>();
+
+  constructor(
+    private storage?: LocalStorageLike,
+    private opts: { now?: () => Date; seed?: () => number } = {},
+  ) {
+    this.d = storage?.load() ?? empty();
+  }
+
+  private now() {
+    return (this.opts.now?.() ?? new Date()).toISOString();
+  }
+  private id(prefix: string) {
+    return `${prefix}${this.d.next++}`;
+  }
+  private save() {
+    this.storage?.save(this.d);
+  }
+  private me(): Profile {
+    const p = this.user();
+    if (!p) throw new OnlineError('signedOut');
+    return p;
+  }
+  private emit() {
+    const p = this.user();
+    for (const cb of this.listeners) cb(p);
+  }
+
+  user(): Profile | null {
+    const p = this.d.current ? this.d.profiles[this.d.current] : undefined;
+    return p ? { id: p.id, name: p.name } : null;
+  }
+  onUserChange(cb: (p: Profile | null) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+  async requestCode(email: string): Promise<void> {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new OnlineError('invalid', 'email');
+  }
+  async verifyCode(email: string, code: string): Promise<Profile> {
+    const e = email.trim().toLowerCase();
+    if (!code.trim()) throw new OnlineError('badCode');
+    let p = Object.values(this.d.profiles).find((x) => x.email === e);
+    if (!p) {
+      p = { id: this.id('u'), email: e, name: cleanName(email.trim().split('@')[0]!) ?? `Player ${this.d.next}` };
+      this.d.profiles[p.id] = p;
+    }
+    this.d.current = p.id;
+    this.save();
+    this.emit();
+    return { id: p.id, name: p.name };
+  }
+  async signOut(): Promise<void> {
+    this.d.current = null;
+    this.save();
+    this.emit();
+  }
+  async rename(name: string): Promise<Profile> {
+    const me = this.me();
+    const n = cleanName(name);
+    if (!n) throw new OnlineError('invalid', 'name');
+    this.d.profiles[me.id]!.name = n;
+    this.save();
+    this.emit();
+    return { id: me.id, name: n };
+  }
+
+  private summary(m: StoredMap): MapSummary {
+    const marks = Object.values(this.d.ratings[m.id] ?? {});
+    const averages = Object.fromEntries(
+      RATING_KEYS.map((k) => {
+        const v = marks.map((r) => r[k]).filter((x): x is number => typeof x === 'number');
+        return [k, v.length ? v.reduce((a, b) => a + b, 0) / v.length : null];
+      }),
+    ) as MapSummary['averages'];
+    const players = new Set(Object.values(this.d.runs).filter((r) => r.mapId === m.id && r.status === 'verified').map((r) => r.user));
+    const owner = this.d.profiles[m.owner];
+    return {
+      id: m.id,
+      owner: { id: m.owner, name: owner?.name ?? '?' },
+      name: m.map.name,
+      description: m.meta.description,
+      tags: m.meta.tags,
+      base: m.map.rules.base,
+      custom: !!m.map.rules.custom,
+      width: m.map.width,
+      height: m.map.height,
+      players: m.map.players.length,
+      version: m.version,
+      createdAt: m.createdAt,
+      updatedAt: m.updatedAt,
+      plays: players.size,
+      ratings: marks.length,
+      averages,
+    };
+  }
+
+  async publish(map: MapDef, meta: MapMeta, id?: string): Promise<MapSummary> {
+    const me = this.me();
+    const checked = checkPublish(map);
+    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+    const now = this.now();
+    let m: StoredMap;
+    if (id) {
+      const old = this.d.maps[id];
+      if (!old) throw new OnlineError('notFound');
+      if (old.owner !== me.id) throw new OnlineError('notOwner');
+      m = { ...old, map: checked.value, meta: cleanMeta(meta), version: old.version + 1, updatedAt: now };
+    } else {
+      m = { id: this.id('m'), owner: me.id, map: checked.value, meta: cleanMeta(meta), version: 1, createdAt: now, updatedAt: now };
+    }
+    this.d.maps[m.id] = m;
+    this.save();
+    return this.summary(m);
+  }
+  async unpublish(id: string): Promise<void> {
+    const me = this.me();
+    const m = this.d.maps[id];
+    if (!m) throw new OnlineError('notFound');
+    if (m.owner !== me.id) throw new OnlineError('notOwner');
+    delete this.d.maps[id];
+    delete this.d.ratings[id];
+    this.save();
+  }
+  async search(q: MapQuery): Promise<MapSummary[]> {
+    const words = (q.text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    let list = Object.values(this.d.maps)
+      .map((m) => this.summary(m))
+      .filter((s) => {
+        if (q.base && s.base !== q.base) return false;
+        if (q.players && s.players !== q.players) return false;
+        if (q.custom !== undefined && s.custom !== q.custom) return false;
+        if (q.owner && s.owner.id !== q.owner) return false;
+        const hay = `${s.name} ${s.description} ${s.tags.join(' ')} ${s.owner.name}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      });
+    const sort = q.sort ?? 'top';
+    list = list.sort((a, b) =>
+      sort === 'new' ? b.createdAt.localeCompare(a.createdAt) : sort === 'plays' ? b.plays - a.plays : ratingScore(b) - ratingScore(a) || b.createdAt.localeCompare(a.createdAt),
+    );
+    const offset = q.offset ?? 0;
+    return list.slice(offset, offset + Math.min(q.limit ?? 20, 50));
+  }
+  async get(id: string): Promise<PublishedMap | null> {
+    const m = this.d.maps[id];
+    return m ? { ...this.summary(m), map: structuredClone(m.map) } : null;
+  }
+  async rate(id: string, rating: Rating): Promise<void> {
+    const me = this.me();
+    const m = this.d.maps[id];
+    if (!m) throw new OnlineError('notFound');
+    if (m.owner === me.id) throw new OnlineError('invalid', 'ownMap');
+    const clean: Rating = {};
+    for (const k of RATING_KEYS) {
+      const v = rating[k];
+      if (v === undefined) continue;
+      if (!Number.isInteger(v) || v < 1 || v > 5) throw new OnlineError('invalid', 'rating');
+      clean[k] = v;
+    }
+    if (!Object.keys(clean).length) throw new OnlineError('invalid', 'rating');
+    (this.d.ratings[id] ??= {})[me.id] = clean;
+    this.save();
+  }
+  async myRating(id: string): Promise<Rating | null> {
+    const me = this.user();
+    return (me && this.d.ratings[id]?.[me.id]) || null;
+  }
+  async report(id: string, reason: string): Promise<void> {
+    const me = this.me();
+    if (!this.d.maps[id]) throw new OnlineError('notFound');
+    this.d.reports.push({ map: id, user: me.id, reason: reason.slice(0, 200) });
+    this.save();
+  }
+
+  async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {
+    const me = this.me();
+    const m = this.d.maps[mapId];
+    if (!m) throw new OnlineError('notFound');
+    const seed = this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
+    const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed, level, user: me.id, status: 'started' };
+    this.d.runs[run.runId] = run;
+    this.save();
+    const { user: _u, status: _s, ...ticket } = run;
+    return ticket;
+  }
+  async submitRun(sub: RunSubmission): Promise<RunResult> {
+    const me = this.me();
+    const run = this.d.runs[sub.runId];
+    if (!run || run.user !== me.id) throw new OnlineError('notFound');
+    if (run.status !== 'started') throw new OnlineError('invalid', 'submitted');
+    const m = this.d.maps[run.mapId];
+    if (!m || m.version !== run.version) {
+      run.status = 'rejected';
+      this.save();
+      return { ok: false, reason: 'version' };
+    }
+    const r = verifyRun(run.mapId, m.map, run.seed, run.level, sub);
+    if (!r.ok) {
+      run.status = 'rejected';
+      this.save();
+      return { ok: false, reason: r.reason };
+    }
+    Object.assign(run, { status: 'verified', score: r.value, timeMs: Math.max(0, Math.round(sub.timeMs) || 0), at: this.now() });
+    this.save();
+    const board = await this.leaderboard(run.mapId, run.level, 1000);
+    const rank = r.value.won ? board.find((e) => e.player.id === me.id)?.rank ?? null : null;
+    return { ok: true, score: r.value, rank };
+  }
+  async leaderboard(mapId: string, level: AiLevel, limit = 50): Promise<LeaderboardEntry[]> {
+    const m = this.d.maps[mapId];
+    if (!m) return [];
+    const best = new Map<string, StoredRun>();
+    for (const r of Object.values(this.d.runs)) {
+      if (r.mapId !== mapId || r.level !== level || r.version !== m.version || r.status !== 'verified' || !r.score?.won) continue;
+      const cur = best.get(r.user);
+      if (!cur || compareRuns(entry(r), entry(cur)) < 0) best.set(r.user, r);
+    }
+    return [...best.values()]
+      .sort((a, b) => compareRuns(entry(a), entry(b)))
+      .slice(0, limit)
+      .map((r, i) => ({ rank: i + 1, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, ...entry(r), at: r.at! }));
+  }
+}
+
+const entry = (r: StoredRun) => ({ days: r.score!.days, unitsLost: r.score!.unitsLost, timeMs: r.timeMs ?? 0 });

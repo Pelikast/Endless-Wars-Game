@@ -1,44 +1,8 @@
-import {
-  ActionError,
-  applyAction,
-  createGame,
-  GAME_RULES,
-  resolveRuleset,
-  visibleTiles,
-  walkPath,
-  unitById,
-  type Action,
-  type GameEvent,
-  type GameId,
-  type GameState,
-  type MapDef,
-  type Ruleset,
-} from '@awm/engine';
+import { ActionError, applyAction, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset } from '@awm/engine';
+import { fogTrap, startGame, type GameSetup } from '@awm/online';
 import type { AiLevel, View } from '@awm/ai';
 
-/** Everything needed to start (and replay) a game: the map, the player's choices and the seed. */
-export interface GameSetup {
-  mapId: string;
-  map: MapDef;
-  base: GameId;
-  /** CO per player ("awds:sami"), null for none. */
-  cos: (string | null)[];
-  /** Dual Strike tag partner per player (absent or null: none; absent list: the map's). */
-  tagCos?: (string | null)[];
-  /** Players the computer plays (absent: everyone is human). */
-  ai?: boolean[];
-  /** Difficulty of each computer player (default: normal). */
-  aiLevel?: AiLevel[];
-  seed: number;
-}
-
-/** Rules a map plays with, once the player picked the base game. */
-export function rulesFor(map: MapDef, base: GameId): { rules: Ruleset; exact: Ruleset } {
-  const choice = { ...map.rules, base };
-  const rules = resolveRuleset(choice, GAME_RULES);
-  const exact = choice.custom ? resolveRuleset({ ...choice, custom: undefined }, GAME_RULES) : rules;
-  return { rules, exact };
-}
+export { rulesFor, type GameSetup } from '@awm/online';
 
 /**
  * One game in progress: engine state plus the action log (a game is its
@@ -52,19 +16,10 @@ export class Session {
   readonly log: Action[] = [];
 
   constructor(readonly setup: GameSetup) {
-    const map: MapDef = {
-      ...setup.map,
-      players: setup.map.players.map((p, i) => ({
-        ...p,
-        co: setup.cos[i] ?? undefined,
-        tagCo: setup.tagCos ? setup.tagCos[i] ?? undefined : p.tagCo,
-        ai: setup.ai?.[i] ?? false,
-      })),
-    };
-    const { rules, exact } = rulesFor(map, setup.base);
+    const { rules, exact, state } = startGame(setup);
     this.rules = rules;
     this.exactRules = exact;
-    this.state = createGame(map, rules, setup.seed);
+    this.state = state;
   }
 
   /** Rebuilds a game from its setup and action log. */
@@ -113,17 +68,10 @@ export class Session {
    * the engine refuses the action.
    */
   apply(a: Action): { events: GameEvent[]; action: Action; trapped: boolean } {
-    let action = a;
-    let trapped = false;
-    if (a.type === 'move' && a.then.type !== 'wait') {
-      const u = unitById(this.state, a.unit);
-      if (u && walkPath(this.state, this.rules, u, a.path).trapped) {
-        action = { ...a, then: { type: 'wait' } };
-        trapped = true;
-      }
-    }
+    const { action, trapped } = fogTrap(this.state, this.rules, a);
     const before = structuredClone(this.state);
     try {
+      // In place: the screen and the tests keep a reference to the state.
       const events = applyAction(this.state, this.rules, action);
       this.log.push(action);
       return { events, action, trapped };

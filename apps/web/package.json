@@ -14,6 +14,7 @@
   "dependencies": {
     "@awm/ai": "*",
     "@awm/engine": "*",
+    "@awm/online": "*",
     "@awm/rom": "*",
     "pixi.js": "^8.6.0"
   },

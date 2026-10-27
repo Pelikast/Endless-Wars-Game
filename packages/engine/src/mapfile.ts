@@ -1,0 +1,182 @@
+import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, type TerrainId, type UnitTypeId } from './ids.js';
+import { isProperty, type MapDef, type MapUnitPlacement } from './state.js';
+import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
+import { validateCustomRules } from './custom.js';
+import { createGame } from './game.js';
+import type { Ruleset } from './rules.js';
+
+/**
+ * Map files (JSON `MapDef`, ".awm.json"): reading an untrusted file and the
+ * checks a map must pass before it is played or published. Shared by the
+ * editor and the server, which runs the same checks on every published map.
+ */
+
+export const MIN_SIZE = 5;
+export const MAX_SIZE = 50;
+export const MAX_PLAYERS = 4;
+export const ARMIES = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'] as const;
+
+export class MapFileError extends Error {}
+
+/** Something to fix before the map can be played, or worth knowing. */
+export interface MapIssue {
+  code:
+    | 'onePlayer'
+    | 'oneTeam'
+    | 'playerEmpty'
+    | 'unitTerrain'
+    | 'unitUnknown'
+    | 'objective'
+    | 'customRules'
+    | 'engine'
+    | 'noName';
+  /** Blocking issues stop the map from being tested. */
+  blocking: boolean;
+  player?: number;
+  x?: number;
+  y?: number;
+  unit?: UnitTypeId;
+  detail?: string;
+}
+
+/** Can a unit of this type stand on this terrain (clear weather)? */
+function canStand(rules: Ruleset, type: UnitTypeId, terrain: TerrainId): boolean {
+  const u = rules.units[type];
+  if (!u) return false;
+  const cost = rules.moveCharts.default?.[u.moveType]?.[terrain];
+  return cost !== undefined && cost >= 0;
+}
+
+export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
+  const out: MapIssue[] = [];
+  if (!m.name.trim()) out.push({ code: 'noName', blocking: false });
+  if (m.players.length < 2) out.push({ code: 'onePlayer', blocking: true });
+  const teams = new Set(m.players.map((p, i) => p.team ?? i));
+  if (m.players.length >= 2 && teams.size < 2) out.push({ code: 'oneTeam', blocking: true });
+  m.players.forEach((_, i) => {
+    const hasUnit = m.units.some((u) => u.owner === i) || (m.events ?? []).some((e) => e.units?.some((u) => u.owner === i));
+    const hasProperty = m.tiles.some((t) => t.owner === i && (t.terrain === 'hq' || t.terrain === 'base' || t.terrain === 'airport' || t.terrain === 'port'));
+    if (!hasUnit && !hasProperty) out.push({ code: 'playerEmpty', blocking: true, player: i });
+  });
+  for (const u of m.units) {
+    if (!rules.units[u.type]) out.push({ code: 'unitUnknown', blocking: true, x: u.x, y: u.y, unit: u.type });
+    else if (!canStand(rules, u.type, m.tiles[u.y * m.width + u.x]!.terrain)) out.push({ code: 'unitTerrain', blocking: false, x: u.x, y: u.y, unit: u.type });
+  }
+  for (const o of m.objectives ?? []) {
+    if (!m.players[o.player] || (o.type === 'capture' && !o.tiles.length) || (o.type === 'protectUnit' && !m.units[o.unit]))
+      out.push({ code: 'objective', blocking: true, player: o.player });
+  }
+  if (m.rules.custom) {
+    const errors = validateCustomRules(m.rules.custom, rules.cos);
+    if (errors.length) out.push({ code: 'customRules', blocking: true, detail: errors.join('; ') });
+  }
+  if (!out.some((i) => i.blocking)) {
+    try {
+      createGame(m, rules, 1);
+    } catch (e) {
+      out.push({ code: 'engine', blocking: true, detail: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return out;
+}
+
+const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+
+/** Reads a map file (JSON `MapDef`), keeping only known fields; throws MapFileError when it is not a usable map. */
+export function parseMapFile(text: string): MapDef {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new MapFileError('notJson');
+  }
+  const r = raw as Partial<MapDef>;
+  const bad = (why: string): never => {
+    throw new MapFileError(why);
+  };
+  if (!r || typeof r !== 'object' || r.formatVersion !== 1) bad('version');
+  if (!isInt(r.width, MIN_SIZE, MAX_SIZE) || !isInt(r.height, MIN_SIZE, MAX_SIZE)) bad('size');
+  const w = r.width!;
+  const h = r.height!;
+  if (!Array.isArray(r.players) || r.players.length < 2 || r.players.length > MAX_PLAYERS) bad('players');
+  const nPlayers = r.players!.length;
+  const owner = (o: unknown) => (o === null || o === undefined ? null : isInt(o, 0, nPlayers - 1) ? o : bad('owner'));
+  if (!Array.isArray(r.tiles) || r.tiles.length !== w * h) bad('tiles');
+  const tiles = r.tiles!.map((t) => {
+    if (!t || !TERRAINS.includes(t.terrain)) bad('tiles');
+    return isProperty(t.terrain) ? { terrain: t.terrain, owner: owner(t.owner) } : { terrain: t.terrain };
+  });
+  const unit = (u: MapUnitPlacement): MapUnitPlacement => {
+    if (!u || !UNIT_TYPES.includes(u.type) || !isInt(u.x, 0, w - 1) || !isInt(u.y, 0, h - 1) || !isInt(u.owner, 0, nPlayers - 1)) bad('units');
+    if (u.hp !== undefined && !isInt(u.hp, 1, 100)) bad('units');
+    return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}) };
+  };
+  if (!Array.isArray(r.units)) bad('units');
+  const rules = r.rules;
+  if (!rules || !GAMES.includes(rules.base)) bad('rules');
+  if (rules!.custom && validateCustomRules(rules!.custom).length) bad('rules');
+  const map: MapDef = {
+    formatVersion: 1,
+    name: typeof r.name === 'string' ? r.name.slice(0, 60) : '',
+    width: w,
+    height: h,
+    tiles,
+    units: r.units!.map(unit),
+    players: r.players!.map((p) => {
+      if (!p || typeof p.army !== 'string') bad('players');
+      return {
+        army: ARMIES.includes(p.army as (typeof ARMIES)[number]) ? p.army : ARMIES[0],
+        ...(isInt(p.team, 0, 9) ? { team: p.team } : {}),
+        ...(isInt(p.funds, 0, 999990) ? { funds: p.funds } : {}),
+        ...(typeof p.co === 'string' ? { co: p.co } : {}),
+        ...(typeof p.tagCo === 'string' ? { tagCo: p.tagCo } : {}),
+        ...(typeof p.ai === 'boolean' ? { ai: p.ai } : {}),
+      };
+    }),
+    rules: {
+      base: rules!.base,
+      ...(rules!.units ? { units: Object.fromEntries(Object.entries(rules!.units).filter(([k, g]) => UNIT_TYPES.includes(k as UnitTypeId) && GAMES.includes(g))) } : {}),
+      ...(Array.isArray(rules!.bannedUnits) ? { bannedUnits: rules!.bannedUnits.filter((u) => UNIT_TYPES.includes(u)) } : {}),
+      ...(rules!.custom ? { custom: rules!.custom } : {}),
+    },
+  };
+  if (Array.isArray(r.structures)) {
+    map.structures = r.structures.map((st) => {
+      if (!st || !STRUCTURE_TYPES.includes(st.type) || !isInt(st.x, 0, w - 1) || !isInt(st.y, 0, h - 1)) bad('structures');
+      const [sw, sh] = STRUCTURE_SIZE[st.type];
+      if (st.x + sw > w || st.y + sh > h) bad('structures');
+      const o = owner(st.owner);
+      return {
+        type: st.type,
+        x: st.x,
+        y: st.y,
+        ...(st.facing && FACINGS.includes(st.facing) ? { facing: st.facing } : {}),
+        ...(o !== null ? { owner: o } : {}),
+        ...(isInt(st.countdown, 0, 99) ? { countdown: st.countdown } : {}),
+        ...(isInt(st.interval, 1, 99) ? { interval: st.interval } : {}),
+        ...(Array.isArray(st.targets) ? { targets: st.targets } : {}),
+      };
+    });
+  }
+  if (typeof r.fog === 'boolean') map.fog = r.fog;
+  if (r.weather && WEATHERS.includes(r.weather)) map.weather = r.weather;
+  for (const k of ['startingFunds', 'fundsPerProperty', 'dayLimit', 'captureLimit'] as const) {
+    const v = r[k];
+    if (isInt(v, 0, 999990)) map[k] = v;
+  }
+  if (Array.isArray(r.objectives)) map.objectives = r.objectives.filter((o) => o && typeof o.type === 'string' && isInt(o.player, 0, nPlayers - 1));
+  if (Array.isArray(r.events)) {
+    map.events = r.events
+      .filter((e) => e && isInt(e.day, 1, 999))
+      .map((e) => ({
+        day: e.day,
+        ...(isInt(e.player, 0, nPlayers - 1) ? { player: e.player } : {}),
+        ...(isInt(e.every, 1, 99) ? { every: e.every } : {}),
+        ...(Array.isArray(e.units) ? { units: e.units.map(unit) } : {}),
+        ...(Array.isArray(e.funds) ? { funds: e.funds.filter((f) => isInt(f?.player, 0, nPlayers - 1) && isInt(f?.amount, 0, 999990)) } : {}),
+        ...(e.kind === 'reinforcements' || e.kind === 'factory' ? { kind: e.kind } : {}),
+        ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
+      }));
+  }
+  return map;
+}

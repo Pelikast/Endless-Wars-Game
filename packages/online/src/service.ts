@@ -1,0 +1,71 @@
+import type { MapDef } from '@awm/engine';
+import type { AiLevel } from '@awm/ai';
+import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
+
+/**
+ * Everything the client does online, whatever the backend: `SupabaseService`
+ * talks to the real server, `LocalService` keeps everything on the device
+ * (tests, and the app while no server is configured). Both run the same
+ * checks (`validate.ts`) and rank the same way.
+ */
+export interface OnlineService {
+  /** true when maps really reach other players. */
+  readonly remote: boolean;
+  user(): Profile | null;
+  /** Called after sign-in, sign-out or rename; returns the unsubscribe function. */
+  onUserChange(cb: (p: Profile | null) => void): () => void;
+  /** Sends a sign-in code (and link) by e-mail; accounts are created on first sign-in. */
+  requestCode(email: string): Promise<void>;
+  verifyCode(email: string, code: string): Promise<Profile>;
+  signOut(): Promise<void>;
+  rename(name: string): Promise<Profile>;
+
+  /** Publishes a map, or a new version of one of the player's maps (`id`): leaderboards restart with each version. */
+  publish(map: MapDef, meta: MapMeta, id?: string): Promise<MapSummary>;
+  unpublish(id: string): Promise<void>;
+  search(q: MapQuery): Promise<MapSummary[]>;
+  get(id: string): Promise<PublishedMap | null>;
+  rate(id: string, rating: Rating): Promise<void>;
+  myRating(id: string): Promise<Rating | null>;
+  report(id: string, reason: string): Promise<void>;
+
+  /** Starts a ranked game against the computer: the server picks the seed. */
+  startRun(mapId: string, level: AiLevel): Promise<RunTicket>;
+  /** Sends the finished game; the server replays it before ranking it. */
+  submitRun(sub: RunSubmission): Promise<RunResult>;
+  leaderboard(mapId: string, level: AiLevel, limit?: number): Promise<LeaderboardEntry[]>;
+}
+
+export type OnlineErrorCode = 'signedOut' | 'notFound' | 'notOwner' | 'invalid' | 'badCode' | 'network' | 'server';
+
+export class OnlineError extends Error {
+  constructor(
+    readonly code: OnlineErrorCode,
+    /** For "invalid": the check that failed (`validate.ts` reason, e.g. "issue.oneTeam"). */
+    readonly reason?: string,
+  ) {
+    super(reason ? `${code}: ${reason}` : code);
+  }
+}
+
+export const MAX_NAME = 24;
+
+/** A display name: trimmed, single spaces, 2 to 24 characters. */
+export function cleanName(name: string): string | null {
+  const n = name.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
+  return n.length >= 2 ? n : null;
+}
+
+/** Leaderboard order: fewest days, then fewest units lost, then quickest. */
+export function compareRuns(a: { days: number; unitsLost: number; timeMs: number }, b: { days: number; unitsLost: number; timeMs: number }): number {
+  return a.days - b.days || a.unitsLost - b.unitsLost || a.timeMs - b.timeMs;
+}
+
+/** Score used for "best rated": the average of fun, balance and looks, pulled towards 3 while few people rated (Bayesian average). */
+export function ratingScore(s: Pick<MapSummary, 'ratings' | 'averages'>): number {
+  const marks = [s.averages.fun, s.averages.balance, s.averages.looks].filter((v): v is number => v !== null);
+  if (!marks.length) return 3;
+  const mean = marks.reduce((x, y) => x + y, 0) / marks.length;
+  const prior = 5;
+  return (mean * s.ratings + 3 * prior) / (s.ratings + prior);
+}
