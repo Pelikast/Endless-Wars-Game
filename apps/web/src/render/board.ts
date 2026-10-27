@@ -63,6 +63,15 @@ export class BoardView {
         if (defPos) this.fx.push({ x: defPos[0]!, y: defPos[1]!, text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
         const atkPos = atk ? [atk.x, atk.y] : null;
         if (atkPos && e.countered) this.fx.push({ x: atkPos[0]!, y: atkPos[1]!, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
+      } else if (e.type === 'structureHit') {
+        const st = this.ctrl.session.state.structures.find((o) => o.id === e.structure);
+        if (st) this.fx.push({ x: st.x + Math.floor(st.width / 2), y: st.y + st.height - 1, text: `${shownHp(e.hp)}`, t: 0, view: null });
+      } else if (e.type === 'structureFired') {
+        const s = this.ctrl.session.state;
+        for (const h of e.hits) {
+          const u = unitById(s, h.unit);
+          if (u) this.fx.push({ x: u.x, y: u.y, text: `${shownHp(h.hp)}`, t: 0, view: null });
+        }
       }
     }
   }
@@ -150,6 +159,9 @@ export class BoardView {
       const own = m.kind === 'selected';
       for (const i of m.ends) fillTile(i, own ? 0x2f6bff : 0xb050ff, 0.38);
       for (const i of m.threat) fillTile(i, 0xff3b30, 0.3);
+    } else if (m.kind === 'structure') {
+      for (const i of m.fire) fillTile(i, 0xff3b30, 0.38);
+      for (const i of m.heal) fillTile(i, 0x34c759, 0.35);
     } else if (m.kind === 'target') {
       const color = m.purpose === 'attack' || m.purpose === 'launch' ? 0xff3b30 : 0xffcc00;
       if (m.purpose === 'launch') {

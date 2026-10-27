@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import type { GameState, TerrainId, Unit, UnitTypeId } from '@awm/engine';
+import { shownHp, type GameState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 
 /**
  * Graphic theme: the only code that knows what tiles and units look like.
@@ -68,6 +68,20 @@ const PROPERTY_LETTERS: Partial<Record<TerrainId, string>> = {
 };
 
 /** Short labels; language-neutral like map symbols. */
+const STRUCTURE_ABBR: Record<StructureType, string> = {
+  minicannon: 'mc',
+  blackCannon: 'BC',
+  laser: 'Lz',
+  volcano: 'Vo',
+  deathray: 'DR',
+  factory: 'Fa',
+  blackCrystal: 'Cr',
+  blackObelisk: 'Ob',
+  gboltWeakPoint: 'GB',
+};
+/** Arrow on a cannon, pointing where it fires. */
+const FACING_ARROW: Record<string, string> = { down: '▼', up: '▲', left: '◀', right: '▶' };
+
 export const UNIT_ABBR: Record<UnitTypeId, string> = {
   infantry: 'In',
   mech: 'Me',
@@ -221,6 +235,29 @@ export const placeholderTheme: BoardTheme = {
         g.rect(px, py, size, 1).fill({ color: 0x000000, alpha: 0.12 });
         g.rect(px, py, 1, size).fill({ color: 0x000000, alpha: 0.12 });
       }
+    }
+    // Black Hole's structures: one block over their footprint, HP on the tile units attack.
+    for (const st of s.structures) {
+      const px = st.x * size;
+      const py = st.y * size;
+      const color = st.owner !== null ? this.armyColor(armies[st.owner] ?? '') : 0x8a5a3a;
+      const fill = st.destroyed ? 0x3a3a3a : shade(color, 0.55);
+      g.roundRect(px + u, py + u, st.width * size - 2 * u, st.height * size - 2 * u, 3 * u)
+        .fill(fill)
+        .stroke({ width: Math.max(1, u), color: st.destroyed ? 0x222222 : shade(color, 0.3) });
+      const big = Math.min(st.width, st.height);
+      const name = label(st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : ''), (big > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
+      name.anchor.set(0.5);
+      name.position.set(Math.round(px + (st.width * size) / 2), Math.round(py + (st.height * size) / 2));
+      layer.addChild(name);
+      if (st.destroyed || st.maxHp === 0) continue;
+      const tx = (st.x + Math.floor(st.width / 2)) * size;
+      const ty = (st.y + st.height - 1) * size;
+      g.roundRect(tx + 8.5 * u, ty + 9.5 * u, 7.5 * u, 6.5 * u, u).fill(0x111111);
+      const hp = label(String(shownHp(st.hp)), 5 * u, 0xffd24a);
+      hp.anchor.set(0.5);
+      hp.position.set(Math.round(tx + 12.25 * u), Math.round(ty + 12.9 * u));
+      layer.addChild(hp);
     }
     return layer;
   },

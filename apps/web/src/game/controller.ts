@@ -1,4 +1,12 @@
-import { ActionError, canUsePower, pathTo, type Action, tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
+import {
+  ActionError,
+  canUsePower,
+  pathTo,
+  structureCovers,
+  structureFireTiles,
+  structureHealTiles,
+  type Action,
+  tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
 import {
   adjacentAllies,
   attackTargets,
@@ -55,6 +63,8 @@ export type Mode =
   | { kind: 'idle' }
   | { kind: 'selected'; unit: number; reach: Map<number, Reach>; ends: Set<number>; threat: Set<number> }
   | { kind: 'inspect'; unit: number; reach: Map<number, Reach>; ends: Set<number>; threat: Set<number> }
+  /** A structure's next shot (red) or heal (green) zone, like a unit's range. */
+  | { kind: 'structure'; id: number; fire: Set<number>; heal: Set<number> }
   | { kind: 'menu'; menu: Menu; pending?: Pending }
   | { kind: 'target'; purpose: TargetPurpose; tiles: Tile[]; pending: Pending; cargo?: number }
   | { kind: 'gameOver' };
@@ -199,6 +209,7 @@ export class Controller {
         this.tapIdle(x, y);
         break;
       case 'inspect':
+      case 'structure':
         this.mode = { kind: 'idle' };
         this.tapIdle(x, y);
         break;
@@ -226,6 +237,12 @@ export class Controller {
       for (const i of ends) threat.delete(i);
       const mine = u.owner === this.s.current && !u.done;
       this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, reach, ends, threat };
+      return;
+    }
+    const st = this.s.structures.find((o) => !o.destroyed && structureCovers(o, x, y));
+    if (st && !again) {
+      const idx = (t: [number, number][]) => new Set(t.map(([tx, ty]) => tileIndex(this.s, tx, ty)));
+      this.mode = { kind: 'structure', id: st.id, fire: idx(structureFireTiles(this.s, this.rules, st)), heal: idx(structureHealTiles(this.s, this.rules, st)) };
       return;
     }
     const build = buildOptions(this.s, this.rules, x, y);
@@ -352,6 +369,9 @@ export class Controller {
         this.mode = { kind: 'idle' };
         break;
       }
+      case 'structure':
+        this.mode = { kind: 'idle' };
+        break;
       case 'menu':
         if (m.pending && m.menu.kind === 'actions') this.select(m.pending.unit, [m.pending.x, m.pending.y]);
         else if (m.pending) this.openActions({ ...m.pending, drops: [] });
@@ -385,7 +405,7 @@ export class Controller {
       this.changed();
       return;
     }
-    if (m.kind !== 'idle' && m.kind !== 'inspect') return;
+    if (m.kind !== 'idle' && m.kind !== 'inspect' && m.kind !== 'structure') return;
     const ready = readyUnits(this.s);
     if (!ready.length) return;
     const i = ready.findIndex((u) => same(this.cursor, u.x, u.y));
@@ -403,7 +423,7 @@ export class Controller {
   }
 
   openMainMenu(): void {
-    if (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'selected') return;
+    if (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure' && this.mode.kind !== 'selected') return;
     const p = this.s.players[this.s.current]!;
     const items: MenuItem[] = [{ id: 'endTurn', enabled: true }];
     if (p.co && this.rules.general.powers) {
@@ -526,7 +546,7 @@ export class Controller {
   }
 
   activatePower(which: Exclude<PowerState, 'none'>): void {
-    if (!this.canPower(which) || (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect')) return;
+    if (!this.canPower(which) || (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure')) return;
     this.run({ type: 'power', which });
     this.changed();
   }

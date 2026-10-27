@@ -1,4 +1,19 @@
-import { attackRange, isProperty, powerCost, shownHp, tileIndex, unitById, unitStats, type Unit } from '@awm/engine';
+import {
+  attackRange,
+  forecastStructureDamage,
+  isProperty,
+  powerCost,
+  shownHp,
+  structureAt,
+  structureCovers,
+  structureStats,
+  tileIndex,
+  unitById,
+  unitStats,
+  type GameState,
+  type StructureState,
+  type Unit,
+} from '@awm/engine';
 import { forecast, visibleUnitAt } from '@awm/ai';
 import type { Controller, Menu } from '../game/controller.js';
 import { language, t } from '../i18n/index.js';
@@ -67,7 +82,7 @@ export class GameUI {
     const { session } = this.ctrl;
     const s = session.state;
     const p = s.players[s.current]!;
-    const busy = this.ctrl.mode.kind !== 'idle' && this.ctrl.mode.kind !== 'inspect';
+    const busy = this.ctrl.mode.kind !== 'idle' && this.ctrl.mode.kind !== 'inspect' && this.ctrl.mode.kind !== 'structure';
     let power = '';
     if (p.co && session.rules.general.powers) {
       const stars = p.co.superStars || p.co.powerStars;
@@ -192,6 +207,14 @@ export class GameUI {
     const s = this.ctrl.session.state;
     const u = unitById(s, unitId)!;
     const target = visibleUnitAt(s, this.ctrl.session.view(), this.ctrl.cursor[0], this.ctrl.cursor[1], u.id);
+    const st = target ? undefined : structureAt(s, this.ctrl.cursor[0], this.ctrl.cursor[1]);
+    if (st) {
+      const dmg = forecastStructureDamage(s, this.ctrl.session.rules, { ...u, x, y }, st);
+      return `<div class="forecast"><h3>${esc(t('forecast.title'))}</h3><div class="sides">
+        <div class="side" style="--army:${this.color(u.owner)}"><b>${esc(unitName(u.type))}</b><span>♥ ${shownHp(u.hp)}</span><small>${esc(t('forecast.counter'))}</small><strong>${esc(t('forecast.none'))}</strong></div>
+        <span class="vs">⚔</span>
+        <div class="side" style="--army:${st.owner !== null ? this.color(st.owner) : '#8a5a3a'}"><b>${esc(t(`structures.${st.type}`))}</b><span>♥ ${shownHp(st.hp)}</span><small>${esc(t('forecast.damage'))}</small><strong>${esc(`${shownHp(dmg)} ${t('structures.hpUnit')}`)}</strong></div></div></div>`;
+    }
     if (!target) return '';
     const f = forecast(s, this.ctrl.session.rules, u, x, y, target);
     if (!f) return '';
@@ -201,6 +224,27 @@ export class GameUI {
       ${side(u, f.counter === null ? t('forecast.none') : `${f.counter} %`, t('forecast.counter'))}
       <span class="vs">⚔</span>
       ${side(target, `${f.damage} %`, t('forecast.damage'))}</div></div>`;
+  }
+
+  private structureHtml(s: GameState, st: StructureState): string {
+    const stats = structureStats(this.ctrl.session.rules, st.type);
+    const row = (k: string, v: string | number) => `<tr><th>${esc(t(`structures.${k}`))}</th><td>${esc(v)}</td></tr>`;
+    const owner = st.owner !== null ? armyName(s.players[st.owner]!.army) : t('info.neutral');
+    let body = row('owner', owner);
+    if (st.destroyed) body += row('state', t('structures.destroyed'));
+    else {
+      if (st.maxHp) body += row('hp', `${shownHp(st.hp)} / ${shownHp(st.maxHp)}`);
+      else body += row('hp', t('structures.indestructible'));
+      if (stats.damage) {
+        // Owner turns left before it fires (it counts down at the start of each).
+        const left = st.countdown <= 0 ? st.interval : st.countdown;
+        body += row('damage', `${shownHp(stats.damage)} ${t('structures.hpUnit')}`);
+        body += row('nextShot', left <= 1 ? t('structures.nextTurn') : t('structures.inTurns', { n: left }));
+        body += row('firesOn', st.type === 'volcano' ? armyName(s.players[0]!.army) : owner);
+      }
+      if (stats.heal) body += row('heal', `+${stats.heal} ${t('structures.hpUnit')} (${t('structures.radius', { n: stats.healRange ?? 0 })})`);
+    }
+    return `<section><h2>${esc(t(`structures.${st.type}`))}</h2><p class="sub">${esc(t(`structures.about.${st.type}`))}</p><table>${body}</table></section>`;
   }
 
   private renderOverlay(): void {
@@ -248,6 +292,8 @@ export class GameUI {
         ${st.maxRange ? row('range', minR === maxR ? `${maxR}` : `${minR}–${maxR}`) : ''}${row('cost', this.num.format(st.cost))}
         ${row('from', t(`games.${rules.units[u.type]!.from}`))}${cargo.length ? row('cargo', cargo.join(', ')) : ''}</table></section>`;
     }
+    const st = s.structures.find((o) => structureCovers(o, x, y));
+    if (st) unit += this.structureHtml(s, st);
     const stars = rules.terrains[tile.terrain]?.defenseStars ?? 0;
     const owner = tile.owner !== null ? armyName(s.players[tile.owner]!.army) : t('info.neutral');
     const terrain = `<section><h2>${esc(terrainName(tile.terrain))}</h2><table>${row('defense', '★'.repeat(stars) || '0')}
