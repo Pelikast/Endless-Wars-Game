@@ -163,9 +163,35 @@ describe('objectives', () => {
     expect(g.s.players[0]!.defeated).toBe(true);
     expect(g.s.winnerTeam).toBe(g.s.players[1]!.team);
   });
+
+  it('eliminateType: the target losing its last unit of the type wins', () => {
+    const g = setup({
+      units: [
+        { type: 'infantry', owner: 0, x: 1, y: 1 },
+        { type: 'lander', owner: 0, x: 4, y: 4, hp: 1 },
+        { type: 'mdTank', owner: 1, x: 4, y: 5 },
+      ],
+      tiles: { '4,4': { terrain: 'shoal' } },
+      objectives: [{ type: 'eliminateType', player: 1, target: 0, unit: 'lander' }],
+    });
+    applyAction(g.s, g.rules, { type: 'endTurn' });
+    expect(g.s.winnerTeam).toBe(null);
+    const tank = g.s.units.find((u) => u.type === 'mdTank')!;
+    applyAction(g.s, g.rules, { type: 'move', unit: tank.id, path: [], then: { type: 'attack', x: 4, y: 4 } });
+    expect(g.s.winnerTeam).toBe(g.s.players[1]!.team);
+  });
 });
 
 describe('scripted events', () => {
+  it('changes the weather from the named turn on', () => {
+    const g = setup({ events: [{ day: 2, player: 0, weather: 'snow' }] });
+    expect(g.s.weather).toBe('clear');
+    endTurns(g, 2);
+    expect(g.s.weather).toBe('snow');
+    endTurns(g, 4);
+    expect(g.s.weather).toBe('snow');
+  });
+
   it('deploys reinforcements at the start of the named turn, ready to act', () => {
     const g = setup({
       events: [{ day: 2, player: 1, units: [{ type: 'tank', owner: 1, x: 6, y: 6 }] }],

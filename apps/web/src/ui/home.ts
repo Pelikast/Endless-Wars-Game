@@ -34,6 +34,8 @@ function issueText(i: MissionIssue): string {
       return t('rom.issues.structures', { list: i.kinds.map((k) => t(`rom.structures.${k}`)).join(', ') });
     case 'dayLimit':
       return t('rom.issues.dayLimit', { n: i.days });
+    case 'timeLimit':
+      return t('rom.issues.timeLimit', { n: i.minutes });
     case 'twoFronts':
       return t(i.second ? 'rom.issues.twoFrontsSecond' : 'rom.issues.twoFronts');
     case 'cargo':

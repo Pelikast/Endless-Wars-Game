@@ -3,6 +3,7 @@ import type { MapDef, MapTile, MapUnitPlacement, TerrainId, Weather } from '@awm
 import type { GbaRom } from './bytes.js';
 import { lz77, lz77Size } from './bytes.js';
 import { ARMIES, UNITS } from './gba.js';
+import { readDsScript, type DsCode } from './dsscript.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { RomError, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
 
@@ -157,7 +158,11 @@ export function readDs(nds: NdsRom): RomMission[] {
   const boltTable = (boltCodes && lz77File(boltCodes)) ?? tileTable;
   const banks = findTextBanks(ov);
   // The volcano's tile lists by variant (data_02167e98 in the main ARM9; variant 0 hits nothing).
-  const volcano = findTileLists(nds.arm9(), 3, true);
+  const arm9 = nds.arm9();
+  const volcano = findTileLists(arm9, 3, true);
+  // Map scripts live in overlay 1 and call functions there and in the main ARM9.
+  const ov1 = nds.overlay(1);
+  const code: DsCode = { at: (a) => (ov1?.isPtr(a) ? ov1 : arm9.isPtr(a) ? arm9 : ov.isPtr(a) ? ov : null) };
 
   const missions: RomMission[] = [];
   for (let id = 0; id < table.count; id++) {
@@ -172,7 +177,7 @@ export function readDs(nds: NdsRom): RomMission[] {
       mapCase === 1 || (mapCase === 0 && second > 0 && second < table.count && ov.u16(table.start + second * STRIDE + F.mapCase) === 1);
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
       if (hard && ov.u32(e + F.maps + 4) === 0 && ov.u32(e + F.units + 4) === 0) continue;
-      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano });
+      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: mapCase === 1 });
       if (!m) continue;
       if (twoFronts) m.issues.push({ type: 'twoFronts', second: mapCase === 1 });
       missions.push(m);
@@ -189,6 +194,9 @@ interface EntryInfo {
   tileTable: Uint8Array;
   boltTable: Uint8Array;
   volcano: [number, number][][] | null;
+  code: DsCode;
+  /** Second map of a two-front battle (its script groups are the "second map" ones). */
+  second: boolean;
 }
 
 function decodeTiles(ids: Uint16Array, w: number, table: Uint8Array, players: number) {
@@ -299,8 +307,15 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   if (left.length) issues.push({ type: 'structures', kinds: left });
   const dayLimit = ov.u16(e + F.dayLimit + (hard ? 2 : 0));
   const propertyGoal = ov.u16(e + F.propertyGoal + (hard ? 2 : 0));
-  if (g === 'campaign' && dayLimit) issues.push({ type: 'dayLimit', days: dayLimit });
-  if (g === 'campaign' && ov.u32(e + F.script) !== 0) issues.push({ type: 'scripted' });
+  const scriptAt = ov.u32(e + F.script);
+  const script = g === 'campaign' && scriptAt ? readDsScript(info.code, scriptAt, { second: info.second, hard, players }) : null;
+  if (script?.unread) issues.push({ type: 'objectiveUnread', count: script.unread });
+  if (script?.timeLimit) issues.push({ type: 'timeLimit', minutes: script.timeLimit });
+  if (script?.effects) issues.push({ type: 'scriptEffects' });
+  // The day counter means what the script does on that day; without a script for it, say so.
+  if (g === 'campaign' && dayLimit && !script?.objectives.some((o) => o.type === 'day' && o.day === dayLimit)) {
+    issues.push({ type: 'dayLimit', days: dayLimit });
+  }
 
   const map: MapDef = {
     formatVersion: 1,
@@ -317,6 +332,8 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
     // The game's property goal: the first team holding that many properties wins.
     ...(propertyGoal ? { captureLimit: propertyGoal } : {}),
+    ...(script?.objectives.length ? { objectives: script.objectives } : {}),
+    ...(script?.events.length ? { events: script.events } : {}),
   };
   return {
     id: `awds:${id}${hard ? ':hard' : ''}`,

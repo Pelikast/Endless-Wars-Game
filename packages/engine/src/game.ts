@@ -257,6 +257,10 @@ function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
 function runEvents(s: GameState, rules: Ruleset, player: PlayerIndex, events: GameEvent[]): void {
   for (const e of s.events) {
     if (!eventDue(e, s.day, player)) continue;
+    if (e.weather) {
+      s.weather = s.defaultWeather = e.weather;
+      s.weatherDaysLeft = 0;
+    }
     for (const f of e.funds ?? []) if (s.players[f.player]) s.players[f.player]!.funds += f.amount;
     const deployed: number[] = [];
     let owner: PlayerIndex = player;

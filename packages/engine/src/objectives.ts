@@ -1,4 +1,4 @@
-import type { PlayerIndex } from './ids.js';
+import type { PlayerIndex, UnitTypeId, Weather } from './ids.js';
 import { sameTeam } from './query.js';
 import { tileIndex, type GameState, type MapUnitPlacement } from './state.js';
 import type { StructureType } from './structures.js';
@@ -23,7 +23,9 @@ export type Objective =
   /** Hold out: met when the turn of `turn` (default: `player`) starts on day `day`. */
   | { type: 'day'; player: PlayerIndex; day: number; turn?: PlayerIndex }
   /** Keep this unit (index in `MapDef.units`) alive, or lose. */
-  | { type: 'protectUnit'; player: PlayerIndex; unit: number };
+  | { type: 'protectUnit'; player: PlayerIndex; unit: number }
+  /** Met when `target` has no unit of this type left (DS The New Black: no Infantry, Black Boats Ahoy!: no Lander). */
+  | { type: 'eliminateType'; player: PlayerIndex; target: PlayerIndex; unit: UnitTypeId };
 
 /**
  * Scripted event: at the start of `player`'s turn on day `day` (and every
@@ -39,6 +41,8 @@ export interface MapEvent {
   funds?: { player: PlayerIndex; amount: number }[];
   /** For the client: reinforcements, or a factory's daily production. */
   kind?: 'reinforcements' | 'factory';
+  /** New weather from this turn on (DS Frozen Fortress: snow on day 3). */
+  weather?: Weather;
 }
 
 export function eventDue(e: MapEvent, day: number, player: PlayerIndex): boolean {
@@ -66,6 +70,8 @@ export function objectiveMet(s: GameState, o: Objective): boolean {
       });
     case 'reach':
       return s.units.some((u) => u.x === o.x && u.y === o.y && u.carriedBy === null && sameTeam(s, u.owner, o.player));
+    case 'eliminateType':
+      return !s.units.some((u) => u.owner === o.target && u.type === o.unit);
     case 'day':
     case 'protectUnit':
       return false;

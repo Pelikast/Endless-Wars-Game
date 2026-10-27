@@ -124,6 +124,17 @@ describe('readRom', () => {
     for (const k of ['minicannon', 'blackCannon', 'blackCrystal', 'blackObelisk', 'volcano', 'grandBolt']) expect(kinds).toContain(k);
     for (const m of info.missions)
       for (const p of m.map.players) expect(Object.keys(GAME_RULES.awds.cos)).toContain(p.co!.slice(5));
+    // Map scripts (overlay 1): win conditions and weather changes are read; nothing stays "scripted".
+    const all = info.missions.filter((m) => m.group === 'campaign');
+    expect(all.some((m) => m.issues.some((i) => i.type === 'scripted'))).toBe(false);
+    const types = new Set(all.flatMap((m) => (m.map.objectives ?? []).map((o) => o.type)));
+    for (const t of ['destroyStructures', 'day', 'capture', 'eliminateType']) expect(types).toContain(t);
+    expect(all.filter((m) => m.map.objectives?.length).length).toBeGreaterThan(20);
+    expect(all.some((m) => m.map.events?.some((e) => e.weather))).toBe(true);
+    expect(all.some((m) => m.issues.some((i) => i.type === 'timeLimit'))).toBe(true);
+    // Every day counter of the campaign is a script's day objective.
+    expect(all.some((m) => m.issues.some((i) => i.type === 'dayLimit'))).toBe(false);
+    expect(info.missions.every((m) => m.playable)).toBe(true);
     checkMissions(info);
   });
 

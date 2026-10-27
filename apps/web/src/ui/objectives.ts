@@ -23,6 +23,7 @@ export function objectiveLines(
   const factory = new Set((map.events ?? []).filter((e) => e.kind === 'factory').map((e) => e.player ?? 0));
   for (const p of factory) lines.push(t('objectives.factory', { army: army(p) }));
   if ((map.events ?? []).some((e) => e.kind !== 'factory' && e.units?.length)) lines.push(t('objectives.reinforcements'));
+  if ((map.events ?? []).some((e) => e.weather)) lines.push(t('objectives.weather'));
   return lines;
 
   function line(o: Objective, mine: boolean): string {
@@ -49,6 +50,11 @@ export function objectiveLines(
         const u = map.units[o.unit];
         const what = u ? `${unitName(u.type)} (${u.x + 1}, ${u.y + 1})` : '';
         return t(mine ? 'objectives.protectUnit' : 'objectives.killUnit', { what, army: who });
+      }
+      case 'eliminateType': {
+        const what = unitName(o.unit);
+        if (mine) return t('objectives.eliminateType', { what, army: army(o.target) });
+        return teamOf(o.target) === team ? t('objectives.keepType', { what }) : t('objectives.eliminateType', { what, army: army(o.target) });
       }
     }
   }

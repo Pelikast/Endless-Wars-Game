@@ -173,6 +173,11 @@ function aimsFor(s: GameState, me: number): Aims {
     else if (o.type === 'destroySeams' && mine) a.seams = true;
     else if (o.type === 'destroyStructures' && mine) a.structures.add(o.kind ?? '*');
     else if (o.type === 'protectUnit' && o.player === me && s.objectiveUnits[i] != null) a.protect.add(s.objectiveUnits[i]!);
+    else if (o.type === 'eliminateType' && o.target === me) {
+      // Losing the last ones of the type loses the game: keep them safe.
+      const left = s.units.filter((u) => u.owner === me && u.type === o.unit);
+      if (left.length <= 2) for (const u of left) a.protect.add(u.id);
+    }
   });
   return a;
 }

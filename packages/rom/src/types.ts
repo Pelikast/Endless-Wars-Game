@@ -47,6 +47,10 @@ export type MissionIssue =
   | { type: 'cargo'; count: number }
   /** Oozium units are left out (no stats in the engine yet). */
   | { type: 'oozium'; count: number }
+  /** Dual Strike: the enemy wins when a real-time clock of `minutes` runs out (not reproduced). */
+  | { type: 'timeLimit'; minutes: number }
+  /** The script does other things that change the game (units spawned, a volcano stopped, weather on a condition...). */
+  | { type: 'scriptEffects' }
   /** An enemy army has neither units nor HQ/lab: only the mission's own objective could end the game. */
   | { type: 'objectiveMissing' };
 

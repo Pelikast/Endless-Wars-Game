@@ -16,7 +16,11 @@ function ascii(b: Uint8Array, from: number, len: number): string {
   return s;
 }
 
-/** Flags missions the engine cannot finish: an enemy team with no unit, HQ, lab or structure to destroy. */
+/**
+ * Flags missions the engine cannot finish: an enemy team with no unit, HQ, lab or structure to destroy,
+ * and nothing to build from (DS Risky Vale: the enemies start with bases only, build, and are routed
+ * when their last unit falls).
+ */
 export function checkPlayable(m: RomMission): RomMission {
   const { map } = m;
   const myTeam = map.players[0]?.team ?? 1;
@@ -25,7 +29,7 @@ export function checkPlayable(m: RomMission): RomMission {
       (p.team ?? i + 1) !== myTeam &&
       !map.units.some((u) => u.owner === i) &&
       !map.events?.some((e) => e.units?.some((u) => u.owner === i)) &&
-      !map.tiles.some((t) => t.owner === i && (t.terrain === 'hq' || t.terrain === 'lab')) &&
+      !map.tiles.some((t) => t.owner === i && ['hq', 'lab', 'base', 'airport', 'port'].includes(t.terrain)) &&
       !map.structures?.some((st) => st.owner === i && (GAME_RULES[map.rules.base].structures?.[st.type]?.hp ?? 0) > 0),
   );
   if (stuck) {
