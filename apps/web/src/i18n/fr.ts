@@ -22,9 +22,11 @@ export const fr: Messages = {
     player: 'Joueur {n}',
     human: 'Humain',
     computer: 'Ordinateur',
+    level: 'Difficulté',
   },
   games: { aw1: 'Advance Wars', aw2: 'Advance Wars 2', awds: 'Dual Strike' },
   gamesShort: { aw1: 'AW1', aw2: 'AW2', awds: 'DS' },
+  aiLevels: { easy: 'Facile', normal: 'Moyen', hard: 'Difficile', extreme: 'Extrême', impossible: 'Impossible' },
   armies: {
     orangeStar: 'Orange Star',
     blueMoon: 'Blue Moon',

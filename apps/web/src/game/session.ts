@@ -14,7 +14,7 @@ import {
   type MapDef,
   type Ruleset,
 } from '@awm/engine';
-import type { View } from '@awm/ai';
+import type { AiLevel, View } from '@awm/ai';
 
 /** Everything needed to start (and replay) a game: the map, the player's choices and the seed. */
 export interface GameSetup {
@@ -25,6 +25,8 @@ export interface GameSetup {
   cos: (string | null)[];
   /** Players the computer plays (absent: everyone is human). */
   ai?: boolean[];
+  /** Difficulty of each computer player (default: normal). */
+  aiLevel?: AiLevel[];
   seed: number;
 }
 
@@ -67,6 +69,10 @@ export class Session {
 
   isAi(player = this.state.current): boolean {
     return this.state.players[player]!.ai;
+  }
+
+  aiLevel(player = this.state.current): AiLevel {
+    return this.setup.aiLevel?.[player] ?? 'normal';
   }
 
   /** Human players still in the game. */

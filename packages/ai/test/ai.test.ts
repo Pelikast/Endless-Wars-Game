@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, resolveRuleset, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
-import { nextAiAction } from '../src/index.js';
+import { AI_LEVELS, nextAiAction, type AiLevel } from '../src/index.js';
 
 const T: Record<string, TerrainId> = { '.': 'plain', F: 'wood', M: 'mountain', '=': 'road', '~': 'sea', C: 'city', b: 'base', H: 'hq', A: 'airport', P: 'port' };
 
@@ -40,13 +40,13 @@ const ISLAND = map(
   ],
 );
 
-function play(m: MapDef, seed: number, maxActions = 3000) {
+function play(m: MapDef, seed: number, maxActions = 3000, levels: AiLevel[] = ['hard', 'hard']) {
   const rules = resolveRuleset(m.rules, GAME_RULES);
   const s = createGame(m, rules, seed);
   const kinds = new Map<string, number>();
   let n = 0;
   while (s.winnerTeam === null && s.day <= 40 && n++ < maxActions) {
-    const a = nextAiAction(s, rules);
+    const a = nextAiAction(s, rules, levels[s.current]);
     const key = a.type === 'move' ? a.then.type : a.type;
     kinds.set(key, (kinds.get(key) ?? 0) + 1);
     applyAction(s, rules, a); // throws if the AI ever proposes an illegal action
@@ -98,5 +98,29 @@ describe('AI', () => {
     s.tiles[3]!.capturePoints = 10;
     const a = nextAiAction(s, rules);
     expect(a).toMatchObject({ type: 'move', then: { type: 'attack', x: 3, y: 0 } });
+  });
+});
+
+describe('AI levels', () => {
+  it('every level plays legal actions only', () => {
+    for (const level of AI_LEVELS) {
+      const { s } = play(ISLAND, 3, level === 'extreme' || level === 'impossible' ? 60 : 3000, [level, level]);
+      expect(s.day).toBeGreaterThan(1);
+    }
+  });
+
+  it('the searching levels stay deterministic', () => {
+    const a = play(ISLAND, 5, 40, ['impossible', 'extreme']).s;
+    const b = play(ISLAND, 5, 40, ['impossible', 'extreme']).s;
+    expect(a).toEqual(b);
+  });
+
+  it('easy loses to hard', () => {
+    let hardWins = 0;
+    for (const seed of [1, 2]) {
+      if (play(ISLAND, seed, 3000, ['easy', 'hard']).s.winnerTeam === 1) hardWins++;
+      if (play(ISLAND, seed, 3000, ['hard', 'easy']).s.winnerTeam === 0) hardWins++;
+    }
+    expect(hardWins).toBeGreaterThanOrEqual(3);
   });
 });

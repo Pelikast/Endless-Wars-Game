@@ -1,6 +1,9 @@
 import {
+  applyAction,
   attackRange,
   canUsePower,
+  cloneData,
+  seedRng,
   inBounds,
   isProperty,
   pickWeapon,
@@ -69,10 +72,68 @@ interface Choice {
   action: Action;
 }
 
+export const AI_LEVELS = ['easy', 'normal', 'hard', 'extreme', 'impossible'] as const;
+export type AiLevel = (typeof AI_LEVELS)[number];
+
+/**
+ * What changes from one level to the next. The lower levels make mistakes
+ * on purpose; the upper ones search: they try their best few moves to the
+ * end of the turn and keep the one that leaves the best position.
+ */
+interface Level {
+  /** Random spread added to every score (funds-like points). */
+  noise: number;
+  /** Chance that a unit plays any of its options at random. */
+  blunder: number;
+  /** How much the unit cares about the fire it walks into (1: fully). */
+  danger: number;
+  /** Whether it subtracts the counterattack from an attack's value. */
+  counter: boolean;
+  powers: 'never' | 'super' | 'search';
+  builds: 'random' | 'basic' | 'counter';
+  /** Chance to deploy on each free factory. */
+  spend: number;
+  /** Candidate moves played out through the opponent's next turn (0: no search). */
+  search: number;
+  /** Simulations per candidate, averaged (each draws its own luck). */
+  samples: number;
+  /** Chance to play the second-best candidate instead of the best. */
+  slip: number;
+}
+
+/** Exported for the tuning arena (scripts/arena.test.ts). */
+export const LEVELS: Record<AiLevel, Level> = {
+  easy: { noise: 4000, blunder: 0.35, danger: 0, counter: false, powers: 'never', builds: 'random', spend: 0.5, search: 0, samples: 1, slip: 0 },
+  normal: { noise: 1500, blunder: 0.12, danger: 0.4, counter: true, powers: 'super', builds: 'basic', spend: 0.8, search: 0, samples: 1, slip: 0 },
+  hard: { noise: 300, blunder: 0.02, danger: 1, counter: true, powers: 'super', builds: 'counter', spend: 1, search: 0, samples: 1, slip: 0 },
+  extreme: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 3, samples: 1, slip: 0 },
+  impossible: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 6, samples: 3, slip: 0.03 },
+};
+
+/** The plain greedy player used inside searches. */
+const GREEDY: Level = { ...LEVELS.hard, noise: 0, blunder: 0, search: 0 };
+
+/**
+ * Deterministic random numbers for the AI's own mistakes, seeded from the
+ * board (never drawn from the game's luck generator, so it changes no roll).
+ */
+function aiRandom(s: GameState, salt = 0): () => number {
+  let h = (s.rng[0] ^ Math.imul(s.day, 0x9e3779b1) ^ Math.imul(s.current + 1, 0x85ebca6b) ^ Math.imul(s.units.filter((u) => u.done).length + 7, 0xc2b2ae35) ^ salt) >>> 0;
+  return () => {
+    h = (h + 0x6d2b79f5) >>> 0;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /** What the AI's team knows, shared by every evaluation during one decision. */
 interface Context {
   s: GameState;
   rules: Ruleset;
+  level: Level;
+  rand: () => number;
   me: number;
   view: View;
   enemies: Unit[];
@@ -80,28 +141,31 @@ interface Context {
   threats: { unit: Unit; tiles: Set<number> }[];
 }
 
-function context(s: GameState, rules: Ruleset): Context {
+function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
   const me = s.current;
   const team = s.players[me]!.team;
   const view: View = { team, vis: visibleTiles(s, rules, team) };
   const enemies = s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, me) && visibleUnitAt(s, view, u.x, u.y) === u);
   const threats = enemies.map((unit) => ({ unit, tiles: threatTiles(s, rules, unit, reachableTiles(s, rules, unit).keys()) }));
-  return { s, rules, me, view, enemies, threats };
+  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats };
 }
 
 const cost = (c: Context, u: Unit) => unitStats(c.rules, u.type).cost;
 
-/** Funds the unit could lose standing on tile `idx` (every enemy that can reach it fires once), at most its own value. */
+/** Funds the unit could expect to lose standing on tile `idx` this enemy turn, at most its own value. */
 function danger(c: Context, u: Unit, idx: number, ignore?: number): number {
   const x = idx % c.s.width;
   const y = Math.floor(idx / c.s.width);
   const at = movedTo(u, x, y);
-  let lost = 0;
+  // Every enemy cannot fire at the same unit: the worst hit counts in full, the others in part.
+  const hits: number[] = [];
   for (const t of c.threats) {
     if (t.unit.id === ignore || !t.tiles.has(idx)) continue;
     const f = forecast(c.s, c.rules, t.unit, t.unit.x, t.unit.y, at);
-    if (f) lost += Math.min(f.damage, u.hp);
+    if (f && f.damage > 0) hits.push(Math.min(f.damage, u.hp));
   }
+  hits.sort((a, b) => b - a);
+  const lost = hits.reduce((sum, h, i) => sum + (i === 0 ? h : h * 0.35), 0);
   return (Math.min(lost, u.hp) / 100) * cost(c, u);
 }
 
@@ -199,8 +263,8 @@ function captureScore(c: Context, u: Unit, idx: number): number {
   return (value * (c.rules.general.capturePoints - left)) / c.rules.general.capturePoints + 800;
 }
 
-/** Best thing one unit can do now. */
-function bestFor(c: Context, u: Unit): Choice | null {
+/** Everything one unit can do now, scored. */
+function optionsFor(c: Context, u: Unit): Choice[] {
   const { s, rules } = c;
   const st = unitStats(rules, u.type);
   const { reach, ends } = destinations(s, rules, u, c.view);
@@ -208,13 +272,11 @@ function bestFor(c: Context, u: Unit): Choice | null {
   const here = field[tileIndex(s, u.x, u.y)]!;
   const myCost = cost(c, u);
   const fragile = st.minRange > 1 || st.maxRange === 0;
-  const dangerWeight = fragile ? 0.9 : 0.4;
+  const dangerWeight = (fragile ? 0.9 : 0.4) * c.level.danger;
   const perPoint = 60 + myCost / 60;
-  let best: Choice | null = null;
+  const out: Choice[] = [];
   const consider = (score: number, idx: number, then: Then) => {
-    if (best && score <= best.score) return;
-    const path = pathFrom(s, reach, idx);
-    best = { score, action: { type: 'move', unit: u.id, path, then } };
+    out.push({ score, action: { type: 'move', unit: u.id, path: pathFrom(s, reach, idx), then } });
   };
   for (const idx of ends) {
     const x = idx % s.width;
@@ -235,7 +297,7 @@ function bestFor(c: Context, u: Unit): Choice | null {
       const kill = dealt >= target.hp;
       const tCost = cost(c, target);
       let score = (dealt / 100) * tCost * 1.2 + (kill ? tCost * 0.4 : 0);
-      if (f.counter !== null) score -= (Math.min(f.counter, u.hp) / 100) * myCost;
+      if (f.counter !== null && c.level.counter) score -= (Math.min(f.counter, u.hp) / 100) * myCost;
       // Stopping a capture matters more than the unit itself, above all one that would finish next turn.
       const prop = s.tiles[tileIndex(s, tx, ty)]!;
       if (target.capture && prop.owner !== null && sameTeam(s, prop.owner, c.me)) {
@@ -262,6 +324,19 @@ function bestFor(c: Context, u: Unit): Choice | null {
     const d = field[idx]!;
     const progress = Number.isFinite(d) ? (Number.isFinite(here) ? here - d : 0) * perPoint - d * 2 : -10000;
     consider(progress - risk * dangerWeight + cover, idx, { type: 'wait' });
+  }
+  return out;
+}
+
+/** The option a unit settles on at this level: the best, give or take noise and blunders. */
+function pick(c: Context, options: Choice[]): Choice | null {
+  if (!options.length) return null;
+  const { noise, blunder } = c.level;
+  if (blunder && c.rand() < blunder) return options[Math.floor(c.rand() * options.length)]!;
+  let best: Choice | null = null;
+  for (const o of options) {
+    const score = noise ? o.score + (c.rand() - 0.5) * noise : o.score;
+    if (!best || score > best.score) best = { score, action: o.action };
   }
   return best;
 }
@@ -294,6 +369,12 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
   const capturers = mine.filter((u) => unitStats(rules, u.type).captures).length;
   let toCapture = 0;
   for (let i = 0; i < s.tiles.length; i++) if (capturable(c, i)) toCapture++;
+  if (c.rand() >= c.level.spend) return null;
+  if (c.level.builds === 'random') {
+    const cheap = options.filter((o) => unitStats(rules, o.type).maxRange > 0 && o.cost <= 8000);
+    const o = cheap[Math.floor(c.rand() * cheap.length)];
+    return o ? { type: 'build', x, y, unitType: o.type } : null;
+  }
   const foot = options.find((o) => o.type === 'infantry') ?? options.find((o) => unitStats(rules, o.type).captures);
   if (foot && capturers < Math.min(5, Math.ceil(toCapture / 2) + 1)) return { type: 'build', x, y, unitType: foot.type };
 
@@ -301,7 +382,7 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
   const targets = c.enemies.length
     ? c.enemies.map((e) => tileIndex(s, e.x, e.y))
     : s.tiles.flatMap((t, i) => (t.owner !== null && !sameTeam(s, t.owner, c.me) ? [i] : []));
-  let best: { type: UnitTypeId; score: number } | null = null;
+  const scored: { type: UnitTypeId; score: number }[] = [];
   for (const o of options) {
     const st = unitStats(rules, o.type);
     if (st.maxRange === 0 || o.type === 'blackBomb') continue;
@@ -322,28 +403,123 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
       exposure += (Math.min(100, chart(rules, e, o.type)) / 100) * o.cost;
     }
     const score = (offense - 0.5 * exposure) / Math.sqrt(o.cost) + o.cost / 4000;
-    if (!best || score > best.score) best = { type: o.type, score };
+    if (score > 0) scored.push({ type: o.type, score });
   }
-  return best && best.score > 0 ? { type: 'build', x, y, unitType: best.type } : null;
+  scored.sort((a, b) => b.score - a.score);
+  // The basic level picks among the three best, not always the best.
+  const choice = c.level.builds === 'basic' ? scored[Math.floor(c.rand() * Math.min(3, scored.length))] : scored[0];
+  return choice ? { type: 'build', x, y, unitType: choice.type } : null;
+}
+
+/** Funds-like value of a position for player `me`, as far as its team can see. */
+function evaluate(s: GameState, rules: Ruleset, me: number): number {
+  const team = s.players[me]!.team;
+  if (s.winnerTeam !== null) return s.winnerTeam === team ? 1e12 : -1e12;
+  const c = context(s, rules);
+  let v = 0;
+  for (const u of s.units) {
+    const value = (cost(c, u) * u.hp) / 100;
+    if (u.owner === me) v += value;
+    else if (!sameTeam(s, u.owner, me) && (u.carriedBy !== null || c.enemies.includes(u))) v -= value * 1.1;
+  }
+  const maxCp = rules.general.capturePoints;
+  for (let i = 0; i < s.tiles.length; i++) {
+    const t = s.tiles[i]!;
+    if (!isProperty(t.terrain)) continue;
+    const value = (PROPERTY_VALUE[t.terrain] ?? 2000) * 0.6;
+    const mine = t.owner !== null && sameTeam(s, t.owner, me);
+    if (t.owner !== null) v += mine ? value : -value;
+    // Captures under way, ours or theirs.
+    if (t.capturePoints < maxCp) v += ((mine ? -1 : 1) * value * (maxCp - t.capturePoints)) / maxCp;
+  }
+  for (const u of s.units) {
+    if (u.owner !== me || u.carriedBy !== null) continue;
+    const idx = tileIndex(s, u.x, u.y);
+    v -= danger(c, u, idx) * 0.5;
+    const g = goals(c, u);
+    if (g.length) {
+      const d = distanceField(c, u, g)[idx]!;
+      if (Number.isFinite(d)) v -= d * (20 + cost(c, u) / 200);
+    }
+  }
+  return v;
+}
+
+/**
+ * Plays `first`, the rest of the turn and the opponents' next turn with the
+ * greedy player, and scores the result. The simulation only holds the enemy
+ * units the AI can see, and draws its own luck: it knows nothing a player
+ * at its seat would not.
+ */
+function rollout(s: GameState, rules: Ruleset, first: Action, salt: number): number {
+  const me = s.current;
+  const sim = cloneData(s);
+  const known = new Set(context(s, rules).enemies.map((u) => u.id));
+  const hidden = new Set(sim.units.filter((u) => !sameTeam(sim, u.owner, me) && !known.has(u.carriedBy ?? u.id)).map((u) => u.id));
+  sim.units = sim.units.filter((u) => !hidden.has(u.id));
+  sim.rng = seedRng((s.rng[1] ^ salt) >>> 0);
+  try {
+    applyAction(sim, rules, first);
+    let opponents = false;
+    for (let n = 0; n < 400 && sim.winnerTeam === null; n++) {
+      if (sim.current === me && opponents) break;
+      if (sim.current !== me) opponents = true;
+      applyAction(sim, rules, decide(sim, rules, GREEDY));
+    }
+  } catch {
+    return -Infinity;
+  }
+  return evaluate(sim, rules, me);
 }
 
 /**
  * The next action for the player whose turn it is: a power, a unit's move,
  * a deployment, and finally End turn. Call it again after applying each one.
  */
-export function nextAiAction(s: GameState, rules: Ruleset): Action {
+export function nextAiAction(s: GameState, rules: Ruleset, level: AiLevel = 'hard'): Action {
+  return decide(s, rules, LEVELS[level]);
+}
+
+function decide(s: GameState, rules: Ruleset, level: Level): Action {
   const me = s.current;
   const p = s.players[me]!;
   const ready = readyUnits(s);
-  // Powers first, so every unit fights with them.
-  if (p.co && ready.length === s.units.filter((u) => u.owner === me && u.carriedBy === null).length) {
-    if (canUsePower(s, rules, me, 'superPower')) return { type: 'power', which: 'superPower' };
-    if (!p.co.superStars && canUsePower(s, rules, me, 'power')) return { type: 'power', which: 'power' };
+  const turnStart = ready.length === s.units.filter((u) => u.owner === me && u.carriedBy === null).length;
+  const powers: Action[] = [];
+  if (p.co && turnStart && level.powers !== 'never') {
+    if (canUsePower(s, rules, me, 'superPower')) powers.push({ type: 'power', which: 'superPower' });
+    if (canUsePower(s, rules, me, 'power')) powers.push({ type: 'power', which: 'power' });
+    // Without a search: the Super Power when ready, the CO Power only for COs that have no Super.
+    if (level.powers === 'super') {
+      if (powers[0]?.type === 'power' && powers[0].which === 'superPower') return powers[0];
+      if (!p.co.superStars && powers[0]) return powers[0];
+    }
   }
-  const c = context(s, rules);
+  const c = context(s, rules, level);
+  const perUnit = ready.map((u) => ({ u, options: optionsFor(c, u).sort((a, b) => b.score - a.score) }));
+  if (level.search && ready.length) {
+    // Each unit's two best options, and the powers, played out to the end of the turn.
+    const candidates = perUnit
+      .flatMap((x) => x.options.slice(0, 2))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, level.search)
+      .map((x) => x.action);
+    if (level.powers === 'search') candidates.push(...powers);
+    const results = candidates
+      .map((action, i) => {
+        let value = 0;
+        for (let k = 0; k < level.samples; k++) value += rollout(s, rules, fogSafe(s, rules, action), i * 7919 + k * 104729 + 1);
+        return { action, value: value / level.samples };
+      })
+      .sort((a, b) => b.value - a.value);
+    if (results.length) {
+      const slip = results.length > 1 && c.rand() < level.slip;
+      return fogSafe(s, rules, results[slip ? 1 : 0]!.action);
+    }
+  }
   let best: Choice | null = null;
-  for (const u of ready) {
-    const choice = bestFor(c, u);
+  for (const x of perUnit) {
+    const choice = pick(c, x.options);
     if (choice && (!best || choice.score > best.score)) best = choice;
   }
   if (!best && ready[0]) best = { score: 0, action: { type: 'move', unit: ready[0].id, path: [], then: { type: 'wait' } } };

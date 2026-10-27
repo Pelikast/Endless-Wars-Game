@@ -131,6 +131,8 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .players { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .player { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: #20242e; border-radius: var(--radius); border-left: 6px solid var(--army); }
 .player select { width: 100%; }
+.player .level { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.player .level select { flex: 1; }
 
 /* ---- Small screens: menus become bottom sheets ---- */
 @media (max-width: 640px) {

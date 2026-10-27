@@ -1,4 +1,4 @@
-import { ActionError, canUsePower, pathTo, tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
+import { ActionError, canUsePower, pathTo, type Action, tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
 import {
   adjacentAllies,
   attackTargets,
@@ -111,10 +111,13 @@ export class Controller {
     }
   }
 
-  /** Plays the computer's next action (the screen calls this at the chosen pace). */
-  aiStep(): void {
+  /**
+   * Plays the computer's next action (the screen calls this at the chosen
+   * pace, with the action its worker computed; tests let it compute here).
+   */
+  aiStep(action?: Action): void {
     if (this.mode.kind !== 'ai') return;
-    const a = nextAiAction(this.s, this.rules);
+    const a = action ?? nextAiAction(this.s, this.rules, this.session.aiLevel());
     if (a.type === 'endTurn') {
       this.endTurn();
       return;

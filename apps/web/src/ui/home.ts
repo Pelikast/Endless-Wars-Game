@@ -1,4 +1,5 @@
 import { GAMES, type GameId } from '@awm/engine';
+import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
@@ -29,6 +30,7 @@ export class HomeScreen {
   private cos: (string | null)[] = [];
   /** Who plays each army: the first is human, the others the computer, by default. */
   private ai: boolean[] = [];
+  private aiLevel: AiLevel[] = [];
   private modal: 'rules' | 'settings' | null = null;
 
   constructor(
@@ -52,6 +54,7 @@ export class HomeScreen {
     const map = DEMO_MAPS[id]!;
     this.base = map.rules.base;
     this.ai = map.players.map((_, i) => i > 0);
+    this.aiLevel = map.players.map((_, i) => this.aiLevel[i] ?? 'normal');
     this.defaultCos();
   }
 
@@ -87,7 +90,7 @@ export class HomeScreen {
           .map((k) => `<button class="chip${this.ai[i] === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
           .join('');
         return `<div class="player" style="--army:${hex(this.theme.armyColor(p.army))}"><b>${esc(armyName(p.army))}</b>
-          <div class="chips">${who}</div><select data-player="${i}" aria-label="${esc(t('home.players'))}">${opts}</select></div>`;
+          <div class="chips">${who}</div>${this.ai[i] ? this.levelHtml(i) : ''}<select data-player="${i}" aria-label="${esc(t('home.players'))}">${opts}</select></div>`;
       })
       .join('');
     let modal = '';
@@ -107,6 +110,11 @@ export class HomeScreen {
       <div class="row end"><button data-cmd="settings">${esc(t('home.settings'))}</button><button class="primary big" data-cmd="play">${esc(t('home.play'))}</button></div>
     </div></div>${modal ? `<div class="modal"><div class="screen" data-cmd="closeModal"><div class="box sheet">${modal}</div></div></div>` : ''}`;
     if (modal) this.root.querySelector<HTMLElement>('.modal button')?.focus();
+  }
+
+  private levelHtml(i: number): string {
+    const opts = AI_LEVELS.map((l) => `<option value="${l}" ${this.aiLevel[i] === l ? 'selected' : ''}>${esc(t(`aiLevels.${l}`))}</option>`).join('');
+    return `<label class="level">${esc(t('home.level'))}<select data-level="${i}">${opts}</select></label>`;
   }
 
   /** Keyboard / gamepad on the title screen. */
@@ -147,7 +155,7 @@ export class HomeScreen {
         this.hooks.resume();
         return;
       case 'play':
-        this.hooks.start({ mapId: this.mapId, map: DEMO_MAPS[this.mapId]!, base: this.base, cos: this.cos, ai: this.ai, seed: (Math.random() * 2 ** 31) | 0 });
+        this.hooks.start({ mapId: this.mapId, map: DEMO_MAPS[this.mapId]!, base: this.base, cos: this.cos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
         return;
       default:
         if (this.modal === 'settings') this.hooks.onSettingsClick(el);
@@ -160,6 +168,10 @@ export class HomeScreen {
 
   private onChange = (e: Event) => {
     const el = e.target as HTMLSelectElement;
+    if (el.dataset.level !== undefined) {
+      this.aiLevel[Number(el.dataset.level)] = el.value as AiLevel;
+      return;
+    }
     if (el.dataset.player === undefined) return;
     this.cos[Number(el.dataset.player)] = el.value || null;
   };

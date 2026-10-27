@@ -21,9 +21,11 @@ export const en = {
     player: 'Player {n}',
     human: 'Human',
     computer: 'Computer',
+    level: 'Difficulty',
   },
   games: { aw1: 'Advance Wars', aw2: 'Advance Wars 2', awds: 'Dual Strike' },
   gamesShort: { aw1: 'AW1', aw2: 'AW2', awds: 'DS' },
+  aiLevels: { easy: 'Easy', normal: 'Medium', hard: 'Hard', extreme: 'Extreme', impossible: 'Impossible' },
   armies: {
     orangeStar: 'Orange Star',
     blueMoon: 'Blue Moon',

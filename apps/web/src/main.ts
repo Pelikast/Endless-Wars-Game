@@ -10,6 +10,9 @@ import { Camera } from './render/camera.js';
 import { placeholderTheme } from './render/theme.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
+import AiWorker from './game/ai-worker.ts?worker&inline';
+import type { AiRequest } from './game/ai-worker.js';
+import type { Action } from '@awm/engine';
 import { HomeScreen } from './ui/home.js';
 import { applySettingsClick, settingsHtml } from './ui/settings-ui.js';
 import './style.css';
@@ -33,6 +36,10 @@ class GameScreen {
   private fitted = false;
   /** Time since the computer's last action. */
   private aiWait = 0;
+  /** Request sent to the worker and not answered yet. */
+  private aiPending: number | null = null;
+  private aiAnswer: { id: number; action: Action } | null = null;
+  private worker: Worker | null = null;
 
   constructor(
     private app: Application,
@@ -83,16 +90,41 @@ class GameScreen {
     this.board.frame(dt);
     if (this.ctrl.mode.kind === 'ai') {
       this.aiWait += dt;
+      this.think();
       const pause = AI_SPEEDS[settings.aiSpeed];
-      // Play once the last move has been shown, and the chosen pause has passed.
-      if ((pause === 0 || !this.board.busy) && this.aiWait >= pause) {
+      // Play once the answer is in, the last move has been shown, and the chosen pause has passed.
+      const answer = this.aiAnswer;
+      if (answer && answer.id === this.ctrl.session.log.length && (pause === 0 || !this.board.busy) && this.aiWait >= pause) {
         this.aiWait = 0;
-        this.ctrl.aiStep();
+        this.aiAnswer = null;
+        this.ctrl.aiStep(answer.action);
       }
     }
   }
 
+  /** Asks the worker for the computer's next action (one request per position). */
+  private think(): void {
+    const id = this.ctrl.session.log.length;
+    if (this.aiPending === id || this.aiAnswer?.id === id) return;
+    const session = this.ctrl.session;
+    const req: AiRequest = { id, choice: session.rules.choice, state: session.state, level: session.aiLevel() };
+    try {
+      this.worker ??= new AiWorker();
+      this.worker.onmessage = (e: MessageEvent<{ id: number; action: Action }>) => {
+        if (e.data.id === this.aiPending) this.aiPending = null;
+        this.aiAnswer = e.data;
+      };
+      this.aiPending = id;
+      this.worker.postMessage(req);
+    } catch {
+      // No worker (very old browser): think on the main thread.
+      this.aiPending = null;
+      this.ctrl.aiStep();
+    }
+  }
+
   destroy(): void {
+    this.worker?.terminate();
     this.detachPointer();
     this.unsubscribe();
     this.ui.destroy();
