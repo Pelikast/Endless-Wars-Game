@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, terrainBlocks, armyPalette } from '../src/index.js';
+import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette } from '../src/index.js';
+import { decodeDsTiles, readDs } from '../src/ds.js';
+import { lz77File, NdsRom } from '../src/nds.js';
 import { readAw1 } from '../src/aw1.js';
 import { readAw2 } from '../src/aw2.js';
 import { decodeTiles, findTileTable } from '../src/gba.js';
@@ -86,5 +88,47 @@ describe.skipIf(!has1)('AW1 map graphics', () => {
       }
     });
     expect(same / total).toBeGreaterThan(0.9);
+  });
+});
+
+const path3 = fileURLToPath(new URL('../../../roms/AdvanceWars3.nds', import.meta.url));
+const has3 = existsSync(path3);
+
+describe.skipIf(!has3)('Dual Strike map graphics', () => {
+  const bytes = has3 ? new Uint8Array(readFileSync(path3)) : new Uint8Array();
+  const art = has3 ? readRom(bytes).art : undefined;
+  const alpha = (px: Uint8ClampedArray) => px.filter((_, i) => i % 4 === 3 && px[i]! > 0).length;
+
+  it('finds the textures, palettes and every unit (32x32)', () => {
+    expect(art?.game).toBe('awds');
+    const a = art!;
+    expect(a.unitSize).toBe(32);
+    expect(a.blocks.length).toBe(0x400 * 4);
+    expect(Object.keys(a.units).length).toBe(26);
+    for (const row of Object.values(a.units)) for (const n of row!) expect(n).toBeLessThan(a.frames[1]!);
+    expect(alpha(spritePixels(a, a.units.megatank![0]!, armyPalette(a, 0)))).toBeGreaterThan(200);
+    // Mountains stand on their tile; every army has its HQ, cities their drawing.
+    expect(Object.keys(a.tall!).length).toBeGreaterThan(5);
+    expect(alpha(tallPixels(a, a.tallBuildings!['hq:blueMoon']![0], a.tallBuildings!['hq:blueMoon']![1] + 2))).toBeGreaterThan(150);
+    expect(a.tallBuildings!.city).toBeDefined();
+  });
+
+  it('draws each map terrain with blocks of the same terrain', () => {
+    const nds = new NdsRom(bytes);
+    const table = lz77File(nds.file('bmap/003')!)!;
+    let same = 0;
+    let total = 0;
+    readDs(nds, (raw, w, h) => {
+      const ids = raw.map((c) => c & 0x3ff);
+      const { tiles } = decodeDsTiles(ids, w, table, 4);
+      const drawn = terrainBlocks(art!, w, h, (i) => tiles[i]!.terrain);
+      for (let i = 0; i < ids.length; i++) {
+        const code = table[ids[i]!]! & 0x1f;
+        if (code >= 21 || code === 9 || [6, 8, 10, 11, 14, 20].includes(code)) continue;
+        total++;
+        if (drawn[i] === ids[i]) same++;
+      }
+    });
+    expect(same / total).toBeGreaterThan(0.85);
   });
 });

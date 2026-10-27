@@ -1,6 +1,7 @@
 import { isProperty, type GameId, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { GbaRom, lz77 } from './bytes.js';
 import { ARMIES, TERRAIN_CODE_OF, UNITS } from './gba.js';
+import { lz77File, type NdsRom } from './nds.js';
 
 /**
  * Map graphics read from the player's ROM (terrain tiles, buildings, unit
@@ -21,6 +22,11 @@ import { ARMIES, TERRAIN_CODE_OF, UNITS } from './gba.js';
  * AW1 (`readAw1Art`): same tileset and block formats with the block quarters in
  * another order; units are background tiles copied frame by frame; buildings
  * are not found yet (the built-in theme draws them, `buildings` is empty).
+ *
+ * Dual Strike (`readDsArt`): the map is drawn in 3D from 16x16 textures, cut
+ * here into the same tiles and blocks; mountains, woods and buildings are
+ * 16x32 drawings standing on their tile (`tall`), units 32x32 sprites drawn at
+ * tile size (`unitSize`).
  */
 export interface ArtKit {
   game: GameId;
@@ -44,6 +50,18 @@ export interface ArtKit {
   frames: number[];
   /** Map tile id for a terrain and its neighbourhood, learned from the game's own maps (`blockKey`). */
   autotile: Record<string, number>;
+  /**
+   * Dual Strike: 16x32 drawings standing on map tile ids (reaching into the
+   * tile above): [first `bgTiles` tile of 2x4 tiles in rows, palette].
+   */
+  tall?: Record<number, [number, number]>;
+  /**
+   * Dual Strike: 16x32 building drawings, keys kind or `hq:army`:
+   * [first tile, palette of the neutral one]; an army's is that palette + its index + 1.
+   */
+  tallBuildings?: Record<string, [number, number]>;
+  /** Unit sprite size in pixels (16; Dual Strike 32, drawn at tile size). */
+  unitSize?: number;
 }
 
 export const ART_VERSION = 1;
@@ -84,10 +102,11 @@ export class AutotileLearner {
   private counts = new Map<string, Map<number, number>>();
   /** Next, less precise key of each key. */
   private parent = new Map<string, string>();
-  constructor(private table: Uint8Array) {}
+  /** `mask`: bits of a map tile id that index the table (GBA 0x1ff, Dual Strike 0x3ff). */
+  constructor(private table: Uint8Array, private mask = 0x1ff) {}
 
   add(ids: ArrayLike<number>, w: number, h: number): void {
-    const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : this.table[ids[y * w + x]! & 0x1ff]! & 0x1f);
+    const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : this.table[ids[y * w + x]! & this.mask]! & 0x1f);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const id = ids[y * w + x]!;
@@ -124,7 +143,11 @@ export class AutotileLearner {
 /** Map tile ids to draw a grid of engine terrains (`structure` cells get their own blocks too). */
 export function terrainBlocks(kit: ArtKit, w: number, h: number, terrainAt: (i: number) => TerrainId): Uint16Array {
   const codes = new Int8Array(w * h);
-  for (let i = 0; i < w * h; i++) codes[i] = TERRAIN_CODE_OF[terrainAt(i)] ?? 1;
+  for (let i = 0; i < w * h; i++) {
+    const t = terrainAt(i);
+    // Dual Strike has a com tower of its own (code 22).
+    codes[i] = t === 'comTower' && kit.game === 'awds' ? 22 : (TERRAIN_CODE_OF[t] ?? 1);
+  }
   const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : codes[y * w + x]!);
   const out = new Uint16Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -146,14 +169,14 @@ export function rgb555(c: number): [number, number, number] {
 }
 
 /** Puts one 4bpp tile into a 16x16 RGBA buffer at (ox, oy). Colour 0 stays transparent when `clear`. */
-function putTile(out: Uint8ClampedArray, tiles: Uint8Array, tile: number, pal: ArrayLike<number>, palBase: number, ox: number, oy: number, hf: boolean, vf: boolean, clear: boolean): void {
+function putTile(out: Uint8ClampedArray, tiles: Uint8Array, tile: number, pal: ArrayLike<number>, palBase: number, ox: number, oy: number, hf: boolean, vf: boolean, clear: boolean, width = 16): void {
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
       const sx = hf ? 7 - x : x;
       const sy = vf ? 7 - y : y;
       const b = tiles[tile * 32 + sy * 4 + (sx >> 1)] ?? 0;
       const v = sx & 1 ? b >> 4 : b & 15;
-      const o = ((oy + y) * 16 + ox + x) * 4;
+      const o = ((oy + y) * width + ox + x) * 4;
       if (v === 0 && clear) {
         out[o + 3] = 0;
         continue;
@@ -198,10 +221,19 @@ export function buildingPixels(kit: ArtKit, first: number, pal: ArrayLike<number
   return out;
 }
 
-/** RGBA pixels (16x16) of unit sprite `n` (colour 0 transparent). */
+/** RGBA pixels (`kit.unitSize` square, 16 by default) of unit sprite `n` (colour 0 transparent). */
 export function spritePixels(kit: ArtKit, n: number, pal: ArrayLike<number>): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(16 * 16 * 4);
-  for (let q = 0; q < 4; q++) putTile(out, kit.unitTiles, n * 4 + q, pal, 0, (q & 1) * 8, (q >> 1) * 8, false, false, true);
+  const size = kit.unitSize ?? 16;
+  const side = size / 8;
+  const out = new Uint8ClampedArray(size * size * 4);
+  for (let q = 0; q < side * side; q++) putTile(out, kit.unitTiles, n * side * side + q, pal, 0, (q % side) * 8, Math.floor(q / side) * 8, false, false, true, size);
+  return out;
+}
+
+/** RGBA pixels (16x32) of a Dual Strike drawing standing on a tile, in BG palette `palette` (colour 0 transparent). */
+export function tallPixels(kit: ArtKit, first: number, palette: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(16 * 32 * 4);
+  for (let q = 0; q < 8; q++) putTile(out, kit.bgTiles, first + q, kit.bgPalettes[0]!, palette * 16, (q & 1) * 8, (q >> 1) * 8, false, false, true, 16);
   return out;
 }
 
@@ -418,3 +450,145 @@ function poolNext(rom: GbaRom, value: number, ok: (p: number) => boolean = () =>
   }
   return null;
 }
+
+/** Terrain palettes (data_02157ae4) start: 32 u16, then the tall kinds and the 480 tile models. */
+const DS_TERRAIN_PALETTES = [0, 4, 2, 0, 4, 3, 6, 2, 6, 4, 6, 6, 3, 2, 6, 1].flatMap(u16le);
+/** Army style row of the unit textures (gUnit3dTextureBlocks, ITCM), from unit type 4 on. */
+const DS_UNIT_ROW = [17, 1, 2, 3, 16, 18, 4, 5, 19, 20, 6, 7, 8, 9, 21, 10, 11, 12, 13, 14, 15, 22, 23].flatMap((v) => [...u16le(v), 0, 0]);
+/** First colours of Orange Star's unit palette (gArmyPalettes, 10 rows: the five armies, then dimmed). */
+const DS_ARMY_PALETTE = [0xd1, 0x3e, 0xff, 0x7f, 0x3f, 0x43, 0x7f, 0x3a];
+/** Images below this number are 16x32 (Map3d_DrawMapTile); the others 16x16, 79 being plain ground. */
+const DS_FLAT_FIRST = 79;
+
+/** Cuts a linear 4bpp texture (`width` pixels wide) into 8x8 tiles, row by row. */
+function textureTiles(px: Uint8Array, width: number, height: number): Uint8Array {
+  const out = new Uint8Array((width * height) / 2);
+  const cols = width / 8;
+  let o = 0;
+  for (let ty = 0; ty < height / 8; ty++) {
+    for (let tx = 0; tx < cols; tx++) {
+      for (let r = 0; r < 8; r++) {
+        const at = ((ty * 8 + r) * width + tx * 8) / 2;
+        out.set(px.subarray(at, at + 4), o);
+        o += 4;
+      }
+    }
+  }
+  return out;
+}
+
+/** Cuts every `w`x`h` image of a texture file into tiles. */
+function textureImages(px: Uint8Array, w: number, h: number): Uint8Array {
+  const size = (w * h) / 2;
+  const n = Math.floor(px.length / size);
+  const out = new Uint8Array(n * size);
+  for (let i = 0; i < n; i++) out.set(textureTiles(px.subarray(i * size, (i + 1) * size), w, h), i * size);
+  return out;
+}
+
+/**
+ * Dual Strike map graphics (sturmds decompilation: MapGfx_LoadTextures,
+ * Map3d_LoadTextures, Map3d_DrawMapTile, Unit3d_GetTextureOffset). The map is
+ * drawn in 3D from /bmap textures: 79 drawings of 16x32 (/bmap/015: mountains,
+ * woods, buildings, standing on plain ground) then 16x16 ones (/bmap/00c, and
+ * /bmap/020 for the animated sea and shores), each map tile code picking one
+ * (data_02157bc4) in its terrain's palette (data_02157ae4, plus the owner's
+ * army for buildings) of /bmap/00e. HQs come from one file per army
+ * (/bmap/017-01b). Units are 32x32 (/bmap/01d-01f, three frames) drawn at tile size.
+ */
+export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, number, number][]): ArtKit | null {
+  const arm9 = nds.arm9();
+  const file = (name: string) => {
+    const raw = nds.file(`bmap/${name}`);
+    return raw && (raw[0] === 0x10 ? lz77File(raw) : raw);
+  };
+  const tallPx = file('015');
+  const flatPx = file('00c');
+  const animPx = file('020');
+  const palPx = file('00e');
+  const frames = ['01d', '01e', '01f'].map(file);
+  const hqs = ['017', '018', '019', '01a', '01b'].map(file);
+  const tp = arm9.find(DS_TERRAIN_PALETTES);
+  const unitRow = arm9.find(DS_UNIT_ROW);
+  const armies = arm9.find(DS_ARMY_PALETTE);
+  if (!tallPx || !flatPx || !animPx || !palPx || frames.some((f) => !f) || hqs.some((f) => !f) || tp < 0 || unitRow < 16 || armies < 0) return null;
+  const terrainPal = (code: number) => arm9.u16(tp + code * 2);
+  const tallKind = (g: number) => arm9.u8(tp + 0x40 + g * 2);
+  const model = (cell: number) => (cell < 480 ? arm9.u16(tp + 0xe0 + cell * 2) & 0x3fff : DS_FLAT_FIRST);
+
+  // Tiles: the flat drawings (4 tiles each), then the tall ones (8), then the HQs (8).
+  const flat = textureImages(Uint8Array.from([...flatPx, ...animPx]), 16, 16);
+  const flatCount = flat.length / 128;
+  const tallFirst = flatCount * 4;
+  const tall = textureImages(tallPx.subarray(0, DS_FLAT_FIRST * 256), 16, 32);
+  const hqFirst = tallFirst + DS_FLAT_FIRST * 8;
+  const bgTiles = new Uint8Array((hqFirst + 5 * 8) * 32);
+  bgTiles.set(flat);
+  bgTiles.set(tall, tallFirst * 32);
+  hqs.forEach((h, a) => bgTiles.set(textureTiles(h!.subarray(0, 256), 16, 32), (hqFirst + a * 8) * 32));
+  const flatTile = (g: number) => (g - DS_FLAT_FIRST < flatCount ? (g - DS_FLAT_FIRST) * 4 : 0);
+
+  // Blocks per tile code: the flat drawing, or plain ground under a tall one.
+  const blocks = new Uint16Array(0x400 * 4);
+  const tallOn: Record<number, [number, number]> = {};
+  const tallBuildings: Record<string, [number, number]> = {};
+  for (let cell = 0; cell < 0x400; cell++) {
+    const code = (table[cell] ?? 0) & 0x1f;
+    const g = model(cell);
+    const ground = g < DS_FLAT_FIRST ? DS_FLAT_FIRST : g;
+    const pal = g < DS_FLAT_FIRST ? terrainPal(1) : terrainPal(code);
+    const first = flatTile(ground);
+    for (let q = 0; q < 4; q++) blocks[cell * 4 + q] = (first + q) | (pal << 12);
+    if (g >= DS_FLAT_FIRST) continue;
+    const owned = tallKind(g) === 0 && PROPERTY_CODES.has(code);
+    if (owned) {
+      // Buildings take their owner's colours: the theme draws them by kind (HQs by army).
+      const kind = DS_TERRAINS[code];
+      if (kind && kind !== 'hq' && !tallBuildings[kind]) tallBuildings[kind] = [tallFirst + g * 8, terrainPal(code)];
+    } else if (tallKind(g) !== 2) tallOn[cell] = [tallFirst + g * 8, terrainPal(code)];
+  }
+  ARMY_ORDER.forEach((army, a) => (tallBuildings[`hq:${army}`] = [hqFirst + a * 8, terrainPal(8)]));
+
+  const palette = new Uint16Array(256);
+  for (let i = 0; i < Math.min(256, palPx.length / 2); i++) palette[i] = (palPx[i * 2]! | (palPx[i * 2 + 1]! << 8)) & 0x7fff;
+  const armyPalettes = new Uint16Array(160);
+  for (let i = 0; i < 160; i++) armyPalettes[i] = arm9.u16(armies + i * 2) & 0x7fff;
+
+  // Units: 34 32x32 drawings per frame; the texture block of each type, by army style (rows 1-5).
+  const rows = unitRow - 16;
+  const units: Partial<Record<UnitTypeId, number[]>> = {};
+  for (let type = 1; type < UNITS.length; type++) {
+    const id = UNITS[type];
+    if (id) units[id] = ARMY_ORDER.map((_, a) => arm9.u32(rows + (a + 1) * 108 + type * 4));
+  }
+  const perFrame = frames[0]!.length / 512;
+  const unitTiles = new Uint8Array(perFrame * 3 * 512);
+  frames.forEach((f, i) => unitTiles.set(textureImages(f!.subarray(0, perFrame * 512), 32, 32), i * perFrame * 512));
+
+  const learner = new AutotileLearner(table, 0x3ff);
+  for (const [ids, w, h] of maps) learner.add(ids.map((c) => c & 0x3ff), w, h);
+  const autotile = learner.result();
+  // Buildings are drawn by kind and owner over plain ground: their codes all draw the ground.
+  for (const k of Object.keys(autotile)) if (PROPERTY_CODES.has(Number(k.split(/[:|]/)[0]))) delete autotile[k];
+  for (const c of PROPERTY_CODES) autotile[String(c)] = autotile['1']!;
+  return {
+    game: 'awds',
+    version: ART_VERSION,
+    bgTiles,
+    blocks,
+    bgPalettes: [palette, palette, palette],
+    armyPalettes,
+    buildings: {},
+    unitTiles,
+    units,
+    frames: [0, perFrame, perFrame * 2],
+    autotile,
+    tall: tallOn,
+    tallBuildings,
+    unitSize: 32,
+  };
+}
+
+/** Dual Strike terrain codes of the buildings (owner colours), and their kinds. */
+const DS_TERRAINS: Partial<Record<number, TerrainId>> = { 6: 'city', 8: 'hq', 10: 'airport', 11: 'port', 14: 'base', 17: 'silo', 18: 'siloUsed', 20: 'lab', 22: 'comTower' };
+const PROPERTY_CODES = new Set([6, 8, 10, 11, 14, 20, 22]);

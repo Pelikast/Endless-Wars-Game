@@ -147,7 +147,7 @@ function text(ov: GbaRom, banks: [number, number][], id: number): string {
   return at === null ? '' : ov.cString(at).trim();
 }
 
-export function readDs(nds: NdsRom): RomMission[] {
+export function readDs(nds: NdsRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
   const ov = nds.overlay(0);
   const table = ov && findTable(ov);
   const codes = nds.file('bmap/003');
@@ -177,7 +177,7 @@ export function readDs(nds: NdsRom): RomMission[] {
       mapCase === 1 || (mapCase === 0 && second > 0 && second < table.count && ov.u16(table.start + second * STRIDE + F.mapCase) === 1);
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
       if (hard && ov.u32(e + F.maps + 4) === 0 && ov.u32(e + F.units + 4) === 0) continue;
-      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: mapCase === 1 });
+      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: mapCase === 1, onMap });
       if (!m) continue;
       if (twoFronts) m.issues.push({ type: 'twoFronts', second: mapCase === 1 });
       missions.push(m);
@@ -197,6 +197,8 @@ interface EntryInfo {
   code: DsCode;
   /** Second map of a two-front battle (its script groups are the "second map" ones). */
   second: boolean;
+  /** Gets each map's tile codes (to learn how the game draws them). */
+  onMap?: (ids: Uint16Array, w: number, h: number) => void;
 }
 
 export function decodeDsTiles(ids: Uint16Array, w: number, table: Uint8Array, players: number) {
@@ -266,6 +268,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   const ids = new Uint16Array(w * h);
   for (let k = 0; k < w * h; k++) ids[k] = raw[2 + k * 2]! | (raw[3 + k * 2]! << 8);
 
+  info.onMap?.(ids, w, h);
   const playerCount = ov.u8(e + F.players);
   let decoded = decodeDsTiles(ids, w, info.tileTable, playerCount);
   // The game picks /bmap/002 by map id (Means to an End); find that map by its weak points

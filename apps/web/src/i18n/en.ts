@@ -258,7 +258,7 @@ export const en = {
     aiInstant: 'Instant',
     language: 'Language',
     art: 'Map graphics',
-    arts: { auto: 'Automatic', aw2: 'AW2', aw1: 'AW1', builtin: 'Built-in' },
+    arts: { auto: 'Automatic', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Built-in' },
     close: 'Close',
   },
   units: {

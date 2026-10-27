@@ -1,7 +1,7 @@
 import { GAME_RULES } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
-import { readAw1Art, readAw2Art, type ArtKit } from './art.js';
+import { readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
@@ -79,10 +79,17 @@ export function readRom(bytes: Uint8Array): RomInfo {
     const code = ascii(bytes, 0x0c, 4);
     if (code.startsWith('AWR') || code.startsWith('YW2')) {
       const nds = new NdsRom(bytes);
-      const missions = readDs(nds).map(checkPlayable);
+      const maps: [Uint16Array, number, number][] = [];
+      const missions = readDs(nds, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
       const codes = nds.file('bmap/003');
       const tiles = codes && lz77File(codes);
-      return { game: 'awds', title, code, missions, ...(tiles ? { kit: { game: 'awds', tiles } } : {}) };
+      let art: ArtKit | null = null;
+      try {
+        art = tiles ? readDsArt(nds, tiles, maps) : null;
+      } catch {
+        // Graphics are optional: the game falls back to the built-in theme.
+      }
+      return { game: 'awds', title, code, missions, ...(tiles ? { kit: { game: 'awds', tiles } } : {}), ...(art ? { art } : {}) };
     }
   }
   throw new RomError('unknown', 'Not an Advance Wars ROM');

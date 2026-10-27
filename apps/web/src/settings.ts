@@ -11,7 +11,7 @@ export const AI_SPEEDS = { aiSlow: 450, aiFast: 150, aiInstant: 0 } as const;
 export type AiSpeed = keyof typeof AI_SPEEDS;
 
 /** Map graphics: from the AW2 ROM when loaded (else AW1), from one game only, or always the built-in drawings. */
-export const ART_CHOICES = ['auto', 'aw2', 'aw1', 'builtin'] as const;
+export const ART_CHOICES = ['auto', 'awds', 'aw2', 'aw1', 'builtin'] as const;
 export type ArtChoice = (typeof ART_CHOICES)[number];
 
 export interface Settings {

@@ -260,7 +260,7 @@ export const pt: Messages = {
     aiInstant: 'Instantânea',
     language: 'Idioma',
     art: 'Gráficos do mapa',
-    arts: { auto: 'Automático', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
+    arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
     close: 'Fechar',
   },
   units: {

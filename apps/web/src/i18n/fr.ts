@@ -266,7 +266,7 @@ export const fr: Messages = {
     aiInstant: 'Instantanée',
     language: 'Langue',
     art: 'Graphismes de la carte',
-    arts: { auto: 'Automatique', aw2: 'AW2', aw1: 'AW1', builtin: 'Intégrés' },
+    arts: { auto: 'Automatique', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Intégrés' },
     close: 'Fermer',
   },
   units: {

@@ -1,5 +1,5 @@
 import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, terrainBlocks, type ArtKit } from '@awm/rom';
+import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, type ArtKit } from '@awm/rom';
 import type { TerrainId, Weather } from '@awm/engine';
 import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, type BoardTheme } from './theme.js';
 
@@ -11,10 +11,11 @@ const FRAME_ORDER = [0, 1, 2, 1];
 
 const PROPERTIES = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed']);
 
-function texture(pixels: Uint8ClampedArray): Texture {
+function texture(pixels: Uint8ClampedArray, w = 16, h = 16): Texture {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 16;
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 16, 16), 0, 0);
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0);
   const t = Texture.from(canvas);
   t.source.scaleMode = 'nearest';
   return t;
@@ -28,15 +29,22 @@ function texture(pixels: Uint8ClampedArray): Texture {
  */
 export function romTheme(kit: ArtKit): BoardTheme {
   const cache = new Map<string, Texture>();
-  const tex = (key: string, make: () => Uint8ClampedArray) => {
+  const tex = (key: string, make: () => Uint8ClampedArray, w = 16, h = 16) => {
     let t = cache.get(key);
-    if (!t) cache.set(key, (t = texture(make())));
+    if (!t) cache.set(key, (t = texture(make(), w, h)));
     return t;
   };
+  const unitSize = kit.unitSize ?? 16;
+  /** Dual Strike drawings standing on a tile and reaching into the one above. */
+  const tall = ([first, palette]: [number, number]) => tex(`h:${first}:${palette}`, () => tallPixels(kit, first, palette), 16, 32);
   const armyIndex = (army: string | undefined) => (army ? ARMY_ORDER.indexOf(army) : -1);
 
   const building = (terrain: TerrainId, army: string | undefined): Texture | null => {
     const a = armyIndex(army);
+    if (kit.tallBuildings) {
+      const b = terrain === 'hq' ? kit.tallBuildings[`hq:${army ?? 'orangeStar'}`] : kit.tallBuildings[terrain];
+      return b ? tall([b[0], b[1] + (terrain === 'silo' || terrain === 'siloUsed' ? 0 : a + 1)]) : null;
+    }
     const first = terrain === 'hq' ? (kit.buildings[`hq:${army}`] ?? kit.buildings['hq:orangeStar']) : kit.buildings[terrain];
     if (first === undefined) return null;
     return tex(`b:${terrain}:${a}`, () => buildingPixels(kit, first, armyPalette(kit, terrain === 'silo' || terrain === 'siloUsed' ? -1 : a)));
@@ -44,7 +52,8 @@ export function romTheme(kit: ArtKit): BoardTheme {
 
   const theme: BoardTheme = {
     armyColor: placeholderTheme.armyColor,
-    pixelSize: 16,
+    // Dual Strike units have twice the tiles' resolution: tiles at a multiple of 32 keep both sharp.
+    pixelSize: unitSize,
 
     terrain(s, armies, size) {
       const layer = new Container();
@@ -56,7 +65,20 @@ export function romTheme(kit: ArtKit): BoardTheme {
         const sp = new Sprite(tex(`t:${id}:${weather}`, () => blockPixels(kit, id, weather)));
         sp.scale.set(scale);
         sp.position.set((i % s.width) * size, Math.floor(i / s.width) * size);
+        sp.zIndex = -1;
         layer.addChild(sp);
+      }
+      // Mountains, woods... (Dual Strike), row by row so the lower ones cover the tops above.
+      if (kit.tall) {
+        for (let i = 0; i < ids.length; i++) {
+          const t = kit.tall[ids[i]!];
+          if (!t) continue;
+          const sp = new Sprite(tall(t));
+          sp.scale.set(scale);
+          sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - 1) * size);
+          sp.zIndex = Math.floor(i / s.width);
+          layer.addChild(sp);
+        }
       }
       let badges: Graphics | null = null;
       for (let i = 0; i < s.tiles.length; i++) {
@@ -64,7 +86,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
         const comTower = tile.terrain === 'comTower';
         if (!PROPERTIES.has(tile.terrain) && !comTower) continue;
         const army = tile.owner !== null ? armies[tile.owner] : undefined;
-        const t = building(comTower ? 'city' : tile.terrain, army);
+        const t = building(comTower && !kit.tallBuildings ? 'city' : tile.terrain, army);
         if (!t) {
           // No drawing in this ROM's kit (AW1 buildings): the built-in badge.
           if (!badges) layer.addChild((badges = new Graphics()));
@@ -73,8 +95,11 @@ export function romTheme(kit: ArtKit): BoardTheme {
         }
         const sp = new Sprite(t);
         sp.scale.set(scale);
-        sp.position.set((i % s.width) * size, Math.floor(i / s.width) * size);
+        sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - (t.height > 16 ? 1 : 0)) * size);
+        // Standing drawings mix with the mountains row by row.
+        if (t.height > 16) sp.zIndex = Math.floor(i / s.width);
         layer.addChild(sp);
+        if (comTower && kit.tallBuildings) continue;
         // Dual Strike's com tower has no GBA drawing: a city with a mark.
         if (comTower) {
           const mark = new Text({ text: 'T', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: Math.max(7, Math.round(7 * scale)), fill: 0xffffff, stroke: { color: 0x000000, width: Math.max(2, Math.round(scale * 1.5)) } } });
@@ -83,7 +108,13 @@ export function romTheme(kit: ArtKit): BoardTheme {
           layer.addChild(mark);
         }
       }
-      layer.addChild(drawStructures(s, armies, size, theme.armyColor));
+      const structures = layer.addChild(drawStructures(s, armies, size, theme.armyColor));
+      if (kit.tall) {
+        // Ground below everything, the badges and structures on top.
+        layer.sortableChildren = true;
+        structures.zIndex = s.height + 1;
+        if (badges) badges.zIndex = s.height + 1;
+      }
       return layer;
     },
 
@@ -94,7 +125,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
       const c = new Container();
       const n = row[a]!;
       const frame = (f: number, dim: boolean) =>
-        tex(`u:${n}:${a}:${f}:${dim}`, () => spritePixels(kit, n + kit.frames[f]!, armyPalette(kit, a, dim)));
+        tex(`u:${n}:${a}:${f}:${dim}`, () => spritePixels(kit, n + kit.frames[f]!, armyPalette(kit, a, dim)), unitSize, unitSize);
       let sp: Sprite;
       if (look.done) sp = new Sprite(frame(0, true));
       else {
@@ -104,7 +135,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
         anim.gotoAndPlay(Math.floor(performance.now() / FRAME_MS) % FRAME_ORDER.length);
         sp = anim;
       }
-      sp.scale.set(size / 16);
+      sp.scale.set(size / unitSize);
       c.addChild(sp);
       if (look.dived) c.alpha = 0.55;
       drawBadges(c, look, size);

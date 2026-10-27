@@ -34,7 +34,9 @@ let theme: BoardTheme = placeholderTheme;
 
 async function pickTheme(): Promise<void> {
   const kits = settings.art === 'builtin' ? [] : await loadArt();
-  const kit = settings.art === 'auto' ? (kits.find((k) => k.game === 'aw2') ?? kits[0]) : kits.find((k) => k.game === settings.art);
+  // Automatic: Dual Strike draws every unit, then AW2, then AW1.
+  const pick = (g: string) => kits.find((k) => k.game === g);
+  const kit = settings.art === 'auto' ? (pick('awds') ?? pick('aw2') ?? kits[0]) : pick(settings.art);
   theme = kit ? romTheme(kit) : placeholderTheme;
 }
 let settings: Settings = loadSettings();
