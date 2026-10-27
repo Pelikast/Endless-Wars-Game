@@ -73,7 +73,7 @@ export function visibleUnitAt(s: GameState, view: View, x: number, y: number, ex
   return u && canSeeUnit(s, view.vis, view.team, u) ? u : undefined;
 }
 
-function canJoin(u: Unit, o: Unit): boolean {
+export function canJoin(u: Unit, o: Unit): boolean {
   return o.owner === u.owner && o.type === u.type && shownHp(o.hp) < 10 && !o.cargo.length && !u.cargo.length;
 }
 
@@ -82,7 +82,7 @@ function canEngulf(s: GameState, u: Unit, o: Unit): boolean {
   return u.type === 'oozium' && !sameTeam(s, o.owner, u.owner);
 }
 
-function canBoard(rules: Ruleset, u: Unit, tr: Unit): boolean {
+export function canBoard(rules: Ruleset, u: Unit, tr: Unit): boolean {
   const c = unitStats(rules, tr.type).carries;
   return tr.owner === u.owner && !!c && c.types.includes(u.type) && tr.cargo.length < c.capacity;
 }

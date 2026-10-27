@@ -207,6 +207,42 @@ describe('objectives', () => {
   });
 });
 
+describe('joins and transports', () => {
+  it('merges two badly hurt units', () => {
+    const m = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
+      ['tank', 0, 0, 0],
+      ['tank', 0, 1, 0],
+      ['infantry', 1, 9, 1],
+    ]);
+    m.units[0]!.hp = 30;
+    m.units[1]!.hp = 40;
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    for (let n = 0; n < 5 && s.current === 0; n++) applyAction(s, rules, nextAiAction(s, rules));
+    expect(s.units.filter((u) => u.owner === 0 && u.type === 'tank').map((u) => u.hp)).toEqual([70]);
+  });
+
+  it('ferries infantry across the sea to capture', () => {
+    const m = map(['. . ~ ~ ~ ~ . C-', 'H0 . ~ ~ ~ ~ . .', '. . ~ ~ ~ ~ . H1'], [
+      ['infantry', 0, 1, 0],
+      ['tCopter', 0, 0, 2],
+      ['infantry', 1, 7, 2],
+    ]);
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    const kinds = new Set<string>();
+    for (let n = 0; n < 60 && s.day <= 4 && s.winnerTeam === null; n++) {
+      const a = nextAiAction(s, rules, s.current === 0 ? 'hard' : 'easy');
+      if (s.current === 0 && a.type === 'move') kinds.add(a.then.type);
+      if (s.current === 1) applyAction(s, rules, { type: 'endTurn' });
+      else applyAction(s, rules, a);
+    }
+    expect(kinds.has('load')).toBe(true);
+    expect(kinds.has('unload')).toBe(true);
+    expect(s.units.some((u) => u.owner === 0 && u.type === 'infantry' && u.carriedBy === null && u.x >= 6)).toBe(true);
+  });
+});
+
 describe('Dual Strike tag pairs and Oozium', () => {
   it('fires the tag power, then hands over to the partner before ending the turn', () => {
     const m = map(['. . . . . . . . . . . . . . . .'], [['tank', 0, 0, 0], ['tank', 1, 15, 0]], {

@@ -37,7 +37,10 @@ import {
   adjacentAllies,
   attackTargets,
   buildOptions,
+  canBoard,
+  canJoin,
   destinations,
+  dropTiles,
   dist,
   forecast,
   movedTo,
@@ -151,6 +154,8 @@ interface Context {
   /** Tile -> damage of the enemy structures' next shots. */
   mapFire: Map<number, number>;
   aims: Aims;
+  strandedKey?: number;
+  strandedCache?: Unit[];
 }
 
 /** What the mission's objectives ask of this army (see engine objectives.ts). */
@@ -264,6 +269,19 @@ function goals(c: Context, u: Unit): number[] {
   const { s, rules } = c;
   const st = unitStats(rules, u.type);
   const out: number[] = [];
+  // A loaded transport heads for where its cargo can be dropped close to the cargo's own goals.
+  if (u.cargo.length) {
+    const cargo = s.units.find((o) => o.id === u.cargo[0]);
+    if (cargo) {
+      const drops = dropGoals(c, movedTo(cargo, u.x, u.y));
+      if (drops.length) return drops;
+    }
+  }
+  // An empty transport goes to fetch the foot soldiers that are far from (or cut off from) their goals.
+  if (st.carries && st.maxRange === 0) {
+    for (const o of stranded(c)) if (canBoard(rules, o, u)) out.push(tileIndex(s, o.x, o.y));
+    if (out.length) return out;
+  }
   // Badly hurt: back to an own property that repairs it.
   if (shownHp(u.hp) <= 3 && !(st.captures && u.capture)) {
     for (let i = 0; i < s.tiles.length; i++) {
@@ -330,6 +348,38 @@ function goals(c: Context, u: Unit): number[] {
   return out;
 }
 
+/** Tiles a transport should reach to drop `cargo` (at the transport's place) near its goals. */
+function dropGoals(c: Context, cargo: Unit): number[] {
+  const { s } = c;
+  const cf = distanceField(c, cargo, goals(c, cargo));
+  const near = 2 * unitStats(c.rules, cargo.type).move;
+  const out = new Set<number>();
+  for (let i = 0; i < cf.length; i++) {
+    if (!(cf[i]! <= near)) continue;
+    const x = i % s.width;
+    const y = Math.floor(i / s.width);
+    for (const [dx, dy] of DIRS) if (inBounds(s, x + dx, y + dy)) out.add(tileIndex(s, x + dx, y + dy));
+  }
+  return [...out];
+}
+
+/** Own capturing units (not carried) that are far from what they want to capture, or cut off from it. */
+function stranded(c: Context): Unit[] {
+  const { s, rules } = c;
+  const key = s.units.length * 131 + s.day;
+  if (c.strandedKey === key && c.strandedCache) return c.strandedCache;
+  const out: Unit[] = [];
+  for (const o of s.units) {
+    const st = unitStats(rules, o.type);
+    if (o.owner !== c.me || o.carriedBy !== null || !st.captures || o.capture) continue;
+    const d = distanceField(c, o, goals(c, o))[tileIndex(s, o.x, o.y)]!;
+    if (!(d <= 3 * st.move)) out.push(o);
+  }
+  c.strandedKey = key;
+  c.strandedCache = out;
+  return out;
+}
+
 function captureScore(c: Context, u: Unit, idx: number): number {
   const t = c.s.tiles[idx]!;
   const value = (PROPERTY_VALUE[t.terrain] ?? 2000) * (c.aims.capture.has(idx) ? 10 : 1);
@@ -353,6 +403,7 @@ function optionsFor(c: Context, u: Unit): Choice[] {
   const dangerWeight = (fragile ? 0.9 : 0.4) * c.level.danger * (c.aims.protect.has(u.id) ? 4 : 1);
   const perPoint = 60 + myCost / 60;
   const out: Choice[] = [];
+  const cargoFields: Record<number, Float64Array> = {};
   const consider = (score: number, idx: number, then: Then) => {
     out.push({ score, action: { type: 'move', unit: u.id, path: pathFrom(s, reach, idx), then } });
   };
@@ -365,7 +416,20 @@ function optionsFor(c: Context, u: Unit): Choice[] {
       consider(cost(c, there) * 1.6 + 1000, idx, { type: 'engulf' });
       continue;
     }
-    if (there) continue; // joining and boarding are left to players
+    if (there) {
+      if (there.owner !== c.me) continue;
+      const risk = danger(c, there, idx);
+      if (canJoin(u, there)) {
+        const score = joinScore(c, u, there);
+        if (score > 0) consider(score - risk * dangerWeight * 0.5, idx, { type: 'join' });
+      } else if (canBoard(rules, u, there) && st.captures && !u.capture) {
+        // Ride when walking would take long, above all when the goal cannot be reached on foot.
+        const d = field[idx]!;
+        const score = Number.isFinite(d) ? (d > 3 * st.move ? 200 + d * perPoint * 0.3 : 0) : 3000;
+        if (score > 0) consider(score - risk * dangerWeight * 0.5, idx, { type: 'load' });
+      }
+      continue;
+    }
     const moved = x !== u.x || y !== u.y;
     const stars = rules.terrains[s.tiles[idx]!.terrain]?.defenseStars ?? 0;
     const air = st.unitClass === 'plane' || st.unitClass === 'copter';
@@ -413,6 +477,29 @@ function optionsFor(c: Context, u: Unit): Choice[] {
     }
     // Capture.
     if (st.captures && capturable(c, idx)) consider(captureScore(c, u, idx) - risk * 0.3, idx, { type: 'capture' });
+    // Unload near the cargo's goals.
+    if (u.cargo.length) {
+      const drops: { unit: number; x: number; y: number }[] = [];
+      let score = 0;
+      for (const id of u.cargo) {
+        const cargo = s.units.find((o) => o.id === id);
+        if (!cargo) continue;
+        const cs = unitStats(rules, cargo.type);
+        const cf = (cargoFields[id] ??= distanceField(c, cargo, goals(c, cargo)));
+        let best: { x: number; y: number; v: number } | null = null;
+        for (const [dx, dy] of dropTiles(s, rules, u, cargo, x, y, c.view, drops.map((d) => [d.x, d.y] as [number, number]))) {
+          const di = tileIndex(s, dx, dy);
+          if (!(cf[di]! <= 2 * cs.move)) continue;
+          const v = 600 + (2 * cs.move - cf[di]!) * 150 + (cs.captures && capturable(c, di) ? 1500 : 0) - danger(c, cargo, di) * 0.5;
+          if (!best || v > best.v) best = { x: dx, y: dy, v };
+        }
+        if (best) {
+          drops.push({ unit: id, x: best.x, y: best.y });
+          score += best.v;
+        }
+      }
+      if (drops.length) consider(score - risk * dangerWeight + cover, idx, { type: 'unload', drops });
+    }
     // Supply (APC, Black Boat).
     if (u.type === 'apc' || u.type === 'blackBoat') {
       const needy = adjacentAllies(s, u, x, y).filter((o) => {
@@ -429,6 +516,17 @@ function optionsFor(c: Context, u: Unit): Choice[] {
     consider(aim + progress - risk * dangerWeight + cover, idx, { type: 'wait' });
   }
   return out;
+}
+
+/** Worth of merging `u` into `o`: two weak units make one that can fight (extra HP comes back as funds). */
+function joinScore(c: Context, u: Unit, o: Unit): number {
+  if (u.capture || c.aims.protect.has(u.id) || c.aims.protect.has(o.id)) return 0;
+  const hu = shownHp(u.hp);
+  const ho = shownHp(o.hp);
+  if (hu > 5 && ho > 5) return 0;
+  const gained = Math.min(10, hu + ho) - Math.max(hu, ho);
+  // Topping up a capture under way finishes it sooner.
+  return 200 + (cost(c, u) * gained) / 25 + (o.capture ? 800 : 0);
 }
 
 /** The option a unit settles on at this level: the best, give or take noise and blunders. */
@@ -480,6 +578,12 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
   }
   const foot = options.find((o) => o.type === 'infantry') ?? options.find((o) => unitStats(rules, o.type).captures);
   if (foot && capturers < Math.min(5, Math.ceil(toCapture / 2) + 1)) return { type: 'build', x, y, unitType: foot.type };
+  // Foot soldiers stuck far from their goals: a transport to carry them.
+  const carriers = mine.filter((u) => unitStats(rules, u.type).carries?.types.includes('infantry')).length;
+  if (c.level.builds === 'counter' && carriers < Math.min(2, Math.ceil(stranded(c).length / 2))) {
+    const ride = options.find((o) => unitStats(rules, o.type).carries?.types.includes('infantry'));
+    if (ride) return { type: 'build', x, y, unitType: ride.type };
+  }
 
   const known = c.enemies.length ? c.enemies.map((e) => e.type) : (['infantry', 'tank', 'artillery'] as UnitTypeId[]);
   const targets = c.enemies.length
