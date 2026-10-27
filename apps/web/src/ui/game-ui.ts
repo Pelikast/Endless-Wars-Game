@@ -1,5 +1,5 @@
 import { attackRange, isProperty, powerCost, shownHp, tileIndex, unitById, unitStats, type Unit } from '@awm/engine';
-import { forecast, visibleUnitAt } from '../game/actions.js';
+import { forecast, visibleUnitAt } from '@awm/ai';
 import type { Controller, Menu } from '../game/controller.js';
 import { language, t } from '../i18n/index.js';
 import { armyName, coName, terrainName, unitName } from '../names.js';
@@ -181,6 +181,10 @@ export class GameUI {
       setHtml(this.els.panel, `<div class="menu target">${body}</div>`);
       return;
     }
+    if (m.kind === 'ai') {
+      setHtml(this.els.panel, `<div class="menu ai"><p class="hint">${esc(t('hud.aiTurn'))}</p></div>`);
+      return;
+    }
     setHtml(this.els.panel, '');
   }
 
@@ -211,8 +215,11 @@ export class GameUI {
         <p class="small">${esc(t('turn.tap'))}</p></div></div>`;
     } else if (m.kind === 'gameOver') {
       const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
+      // Against the computer, the lone human sees Victory or Defeat.
+      const humans = s.players.filter((p) => !p.ai);
+      const lost = winner && humans.length === 1 && humans[0]!.team !== winner.team;
       html = `<div class="screen victory" style="--army:${winner ? this.color(winner.index) : '#888'}"><div class="box">
-        <h1>${esc(winner ? t('victory.title') : t('victory.draw'))}</h1>
+        <h1>${esc(!winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'))}</h1>
         ${winner ? `<p class="army">${esc(t('victory.winner', { army: armyName(winner.army) }))}</p>` : ''}
         <p>${esc(t('victory.days', { n: s.day }))}</p>
         <div class="row"><button class="primary" data-cmd="replay">${esc(t('victory.again'))}</button><button data-cmd="quit">${esc(t('victory.home'))}</button></div>
@@ -261,7 +268,9 @@ export class GameUI {
     const key = this.ctrl.toast;
     if (!key) return;
     this.ctrl.toast = null;
-    this.els.toast.textContent = t(key);
+    const s = this.ctrl.session.state;
+    this.els.toast.textContent = t(key, { day: s.day, army: armyName(s.players[s.current]!.army) });
+    this.els.toast.classList.toggle('info', key === 'turn.banner');
     this.els.toast.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1600);

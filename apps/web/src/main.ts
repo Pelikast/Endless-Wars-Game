@@ -8,7 +8,7 @@ import { attachPointer } from './input/pointer.js';
 import { BoardView } from './render/board.js';
 import { Camera } from './render/camera.js';
 import { placeholderTheme } from './render/theme.js';
-import { loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
+import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
 import { HomeScreen } from './ui/home.js';
 import { applySettingsClick, settingsHtml } from './ui/settings-ui.js';
@@ -31,6 +31,8 @@ class GameScreen {
   private detachPointer: () => void;
   private unsubscribe: () => void;
   private fitted = false;
+  /** Time since the computer's last action. */
+  private aiWait = 0;
 
   constructor(
     private app: Application,
@@ -79,6 +81,15 @@ class GameScreen {
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
+    if (this.ctrl.mode.kind === 'ai') {
+      this.aiWait += dt;
+      const pause = AI_SPEEDS[settings.aiSpeed];
+      // Play once the last move has been shown, and the chosen pause has passed.
+      if ((pause === 0 || !this.board.busy) && this.aiWait >= pause) {
+        this.aiWait = 0;
+        this.ctrl.aiStep();
+      }
+    }
   }
 
   destroy(): void {

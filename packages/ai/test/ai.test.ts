@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
+import { nextAiAction } from '../src/index.js';
+
+const T: Record<string, TerrainId> = { '.': 'plain', F: 'wood', M: 'mountain', '=': 'road', '~': 'sea', C: 'city', b: 'base', H: 'hq', A: 'airport', P: 'port' };
+
+/** Map from ASCII: one terrain letter per tile, followed by an owner digit or '-' for properties. */
+function map(rows: string[], units: [UnitTypeId, number, number, number][], extra: Partial<MapDef> = {}): MapDef {
+  const tiles = rows.flatMap((r) => r.split(' ').map((c) => ({ terrain: T[c[0]!]!, ...(c.length > 1 ? { owner: c[1] === '-' ? null : Number(c[1]) } : {}) })));
+  return {
+    formatVersion: 1,
+    name: 'test',
+    width: rows[0]!.split(' ').length,
+    height: rows.length,
+    tiles,
+    units: units.map(([type, owner, x, y]) => ({ type, owner, x, y })),
+    players: [{ army: 'orangeStar', ai: true }, { army: 'blueMoon', ai: true }],
+    rules: { base: 'awds' },
+    startingFunds: 5000,
+    ...extra,
+  };
+}
+
+const ISLAND = map(
+  [
+    '. . . F C- . . . . .',
+    '. H0 b0 . = . M . C- .',
+    '. C0 . . = . . F . .',
+    'F . . M = = = = . F',
+    '. . F . . . . = . .',
+    '. . C- . F . . = C1 .',
+    '. C- . . M . . b1 H1 .',
+    '. . . . . C- . F . .',
+  ],
+  [
+    ['infantry', 0, 3, 2],
+    ['tank', 0, 2, 4],
+    ['infantry', 1, 6, 5],
+    ['tank', 1, 8, 4],
+  ],
+);
+
+function play(m: MapDef, seed: number, maxActions = 3000) {
+  const rules = resolveRuleset(m.rules, GAME_RULES);
+  const s = createGame(m, rules, seed);
+  const kinds = new Map<string, number>();
+  let n = 0;
+  while (s.winnerTeam === null && s.day <= 40 && n++ < maxActions) {
+    const a = nextAiAction(s, rules);
+    const key = a.type === 'move' ? a.then.type : a.type;
+    kinds.set(key, (kinds.get(key) ?? 0) + 1);
+    applyAction(s, rules, a); // throws if the AI ever proposes an illegal action
+  }
+  return { s, kinds, n };
+}
+
+describe('AI', () => {
+  it('plays legal actions only and captures, attacks and deploys', () => {
+    const { s, kinds, n } = play(ISLAND, 1);
+    expect(n).toBeLessThan(3000);
+    expect(kinds.get('capture')).toBeGreaterThan(3);
+    expect(kinds.get('attack')).toBeGreaterThan(3);
+    expect(kinds.get('build')).toBeGreaterThan(3);
+    expect(s.day > 5 || s.winnerTeam !== null).toBe(true);
+  });
+
+  it('finishes a game against itself', () => {
+    const results = [1, 2, 3].map((seed) => play(ISLAND, seed).s);
+    expect(results.some((s) => s.winnerTeam !== null)).toBe(true);
+  });
+
+  it('is deterministic', () => {
+    const a = play(ISLAND, 7, 200).s;
+    const b = play(ISLAND, 7, 200).s;
+    expect(a).toEqual(b);
+  });
+
+  it('respects fog: it does not attack what it cannot see', () => {
+    const fogged = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
+      ['artillery', 0, 0, 0],
+      ['infantry', 1, 9, 1],
+    ], { fog: true });
+    const rules = resolveRuleset(fogged.rules, GAME_RULES);
+    const s = createGame(fogged, rules, 1);
+    const a = nextAiAction(s, rules);
+    expect(a.type === 'move' && a.then.type).not.toBe('attack');
+  });
+
+  it('stops an enemy capturing its city before anything else', () => {
+    const m = map(['. . . C0 .', '. . . . .'], [
+      ['tank', 0, 0, 0],
+      ['infantry', 1, 3, 0],
+      ['tank', 1, 4, 1],
+    ]);
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    s.units[1]!.capture = 1;
+    s.tiles[3]!.capturePoints = 10;
+    const a = nextAiAction(s, rules);
+    expect(a).toMatchObject({ type: 'move', then: { type: 'attack', x: 3, y: 0 } });
+  });
+});

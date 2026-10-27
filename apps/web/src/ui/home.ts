@@ -27,6 +27,8 @@ export class HomeScreen {
   private mapId = 'island';
   private base: GameId = 'awds';
   private cos: (string | null)[] = [];
+  /** Who plays each army: the first is human, the others the computer, by default. */
+  private ai: boolean[] = [];
   private modal: 'rules' | 'settings' | null = null;
 
   constructor(
@@ -49,6 +51,7 @@ export class HomeScreen {
     this.mapId = id;
     const map = DEMO_MAPS[id]!;
     this.base = map.rules.base;
+    this.ai = map.players.map((_, i) => i > 0);
     this.defaultCos();
   }
 
@@ -80,8 +83,11 @@ export class HomeScreen {
         const opts = [`<option value="">${esc(t('home.noCo'))}</option>`]
           .concat(choices.map((k) => `<option value="${k}" ${this.cos[i] === k ? 'selected' : ''}>${esc(coLabel(k))}</option>`))
           .join('');
-        return `<label class="player" style="--army:${hex(this.theme.armyColor(p.army))}"><b>${esc(armyName(p.army))}</b>
-          <select data-player="${i}">${opts}</select></label>`;
+        const who = (['human', 'computer'] as const)
+          .map((k) => `<button class="chip${this.ai[i] === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
+          .join('');
+        return `<div class="player" style="--army:${hex(this.theme.armyColor(p.army))}"><b>${esc(armyName(p.army))}</b>
+          <div class="chips">${who}</div><select data-player="${i}" aria-label="${esc(t('home.players'))}">${opts}</select></div>`;
       })
       .join('');
     let modal = '';
@@ -127,6 +133,9 @@ export class HomeScreen {
         this.base = el.dataset.id as GameId;
         this.defaultCos();
         break;
+      case 'who':
+        this.ai[Number(el.dataset.player)] = el.dataset.id!.startsWith('computer');
+        break;
       case 'rules':
       case 'settings':
         this.modal = el.dataset.cmd;
@@ -138,7 +147,7 @@ export class HomeScreen {
         this.hooks.resume();
         return;
       case 'play':
-        this.hooks.start({ mapId: this.mapId, map: DEMO_MAPS[this.mapId]!, base: this.base, cos: this.cos, seed: (Math.random() * 2 ** 31) | 0 });
+        this.hooks.start({ mapId: this.mapId, map: DEMO_MAPS[this.mapId]!, base: this.base, cos: this.cos, ai: this.ai, seed: (Math.random() * 2 ** 31) | 0 });
         return;
       default:
         if (this.modal === 'settings') this.hooks.onSettingsClick(el);

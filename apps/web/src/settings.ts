@@ -5,8 +5,13 @@ import type { GameSetup } from './game/session.js';
 /** Frame-rate caps offered in the settings; 0 is uncapped. */
 export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
 
+/** Pause between two of the computer's actions, in ms. */
+export const AI_SPEEDS = { aiSlow: 450, aiFast: 150, aiInstant: 0 } as const;
+export type AiSpeed = keyof typeof AI_SPEEDS;
+
 export interface Settings {
   fps: number;
+  aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
 }
@@ -39,6 +44,7 @@ export function loadSettings(): Settings {
   return {
     fps: FPS_CHOICES.includes(saved.fps as never) ? saved.fps! : 60,
     showFps: saved.showFps ?? false,
+    aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
   };
 }

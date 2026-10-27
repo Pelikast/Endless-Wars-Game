@@ -1,5 +1,5 @@
 import { LANGUAGES, t, type Lang } from '../i18n/index.js';
-import { FPS_CHOICES, type Settings } from '../settings.js';
+import { AI_SPEEDS, FPS_CHOICES, type AiSpeed, type Settings } from '../settings.js';
 import { esc } from './dom.js';
 
 /** The settings sheet; buttons carry data-set / data-value, handled by applySettingsClick. */
@@ -13,6 +13,9 @@ export function settingsHtml(s: Settings): string {
   return `<h2>${esc(t('settings.title'))}</h2>
     <h3>${esc(t('settings.fps'))}</h3><div class="chips">${fps}</div>
     <div class="chips"><button class="chip${s.showFps ? ' on' : ''}" data-cmd="set" data-set="showFps" data-value="${!s.showFps}">${esc(t('settings.showFps'))}</button></div>
+    <h3>${esc(t('settings.aiSpeed'))}</h3><div class="chips">${(Object.keys(AI_SPEEDS) as AiSpeed[])
+      .map((k) => `<button class="chip${s.aiSpeed === k ? ' on' : ''}" data-cmd="set" data-set="aiSpeed" data-value="${k}">${esc(t(`settings.${k}`))}</button>`)
+      .join('')}</div>
     <h3>${esc(t('settings.language'))}</h3><div class="chips">${langs}</div>
     <button data-cmd="closeModal">${esc(t('settings.close'))}</button>`;
 }
@@ -23,6 +26,7 @@ export function applySettingsClick(s: Settings, el: HTMLElement): Settings | nul
   const v = el.dataset.value ?? '';
   if (key === 'fps') return { ...s, fps: Number(v) };
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
+  if (key === 'aiSpeed' && v in AI_SPEEDS) return { ...s, aiSpeed: v as AiSpeed };
   if (key === 'lang' && v in LANGUAGES) return { ...s, lang: v as Lang };
   return null;
 }

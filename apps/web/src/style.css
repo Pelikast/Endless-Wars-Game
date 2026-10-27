@@ -112,6 +112,7 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip.on { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 700; }
 .toast { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.9); background: var(--danger); color: #fff; font-weight: 800; font-size: 22px; padding: 10px 22px; border-radius: 12px; opacity: 0; transition: 0.2s; pointer-events: none; }
+.toast.info { background: var(--panel-solid); border: 1px solid var(--line); }
 .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
 /* ---- Title screen ---- */

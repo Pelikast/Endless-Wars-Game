@@ -11,7 +11,8 @@ import {
   visibleUnitAt,
   type ActionId,
   type Tile,
-} from './actions.js';
+} from '@awm/ai';
+import { nextAiAction } from '@awm/ai';
 import type { Session } from './session.js';
 
 /**
@@ -49,9 +50,11 @@ export type TargetPurpose = 'attack' | 'drop' | 'repair' | 'launch';
 
 export type Mode =
   | { kind: 'turnStart' }
+  /** The computer plays this turn: inputs only move the camera. */
+  | { kind: 'ai' }
   | { kind: 'idle' }
-  | { kind: 'selected'; unit: number; reach: Map<number, Reach>; threat: Set<number> }
-  | { kind: 'inspect'; unit: number; reach: Map<number, Reach>; threat: Set<number> }
+  | { kind: 'selected'; unit: number; reach: Map<number, Reach>; ends: Set<number>; threat: Set<number> }
+  | { kind: 'inspect'; unit: number; reach: Map<number, Reach>; ends: Set<number>; threat: Set<number> }
   | { kind: 'menu'; menu: Menu; pending?: Pending }
   | { kind: 'target'; purpose: TargetPurpose; tiles: Tile[]; pending: Pending; cargo?: number }
   | { kind: 'gameOver' };
@@ -88,6 +91,46 @@ export class Controller {
   ) {
     this.cursor = this.homeTile();
     if (session.state.winnerTeam !== null) this.mode = { kind: 'gameOver' };
+    else this.beginTurn();
+  }
+
+  /**
+   * Start of a turn: the computer plays at once; a human gets the "day N"
+   * screen, which also hides the board between two humans sharing the device.
+   */
+  private beginTurn(): void {
+    if (this.session.isAi()) {
+      this.mode = { kind: 'ai' };
+    } else if (this.session.humans() > 1) {
+      this.mode = { kind: 'turnStart' };
+    } else {
+      this.mode = { kind: 'idle' };
+      this.cursor = this.homeTile();
+      this.follow = true;
+      this.toast = 'turn.banner';
+    }
+  }
+
+  /** Plays the computer's next action (the screen calls this at the chosen pace). */
+  aiStep(): void {
+    if (this.mode.kind !== 'ai') return;
+    const a = nextAiAction(this.s, this.rules);
+    if (a.type === 'endTurn') {
+      this.endTurn();
+      return;
+    }
+    this.run(a);
+    if ((this.mode as Mode).kind === 'idle') this.mode = { kind: 'ai' };
+    if (a.type === 'move' || a.type === 'build') {
+      const dest = a.type === 'move' ? (a.path.at(-1) ?? null) : ([a.x, a.y] as Tile);
+      const u = a.type === 'move' ? unitById(this.s, a.unit) : null;
+      const at = dest ?? (u ? ([u.x, u.y] as Tile) : null);
+      if (at) {
+        this.cursor = [at[0], at[1]];
+        this.follow = true;
+      }
+    }
+    this.changed();
   }
 
   subscribe(fn: () => void): () => void {
@@ -129,7 +172,7 @@ export class Controller {
   path(): Tile[] | null {
     if (this.mode.kind === 'selected') {
       const idx = tileIndex(this.s, this.cursor[0], this.cursor[1]);
-      return this.mode.reach.has(idx) ? pathTo(this.s, this.mode.reach, idx) : null;
+      return this.mode.ends.has(idx) ? pathTo(this.s, this.mode.reach, idx) : null;
     }
     const g = this.mode.kind === 'menu' || this.mode.kind === 'target' ? this.mode.pending : undefined;
     return g ? g.path : null;
@@ -147,6 +190,7 @@ export class Controller {
         this.follow = true;
         break;
       case 'gameOver':
+      case 'ai':
         return;
       case 'idle':
         this.tapIdle(x, y);
@@ -174,11 +218,11 @@ export class Controller {
     const again = same(this.cursor, x, y);
     this.cursor = [x, y];
     if (u) {
-      const reach = destinations(this.s, this.rules, u, view);
-      const threat = threatTiles(this.s, this.rules, u, reach);
-      for (const i of reach.keys()) threat.delete(i);
+      const { reach, ends } = destinations(this.s, this.rules, u, view);
+      const threat = threatTiles(this.s, this.rules, u, ends);
+      for (const i of ends) threat.delete(i);
       const mine = u.owner === this.s.current && !u.done;
-      this.mode = mine ? { kind: 'selected', unit: u.id, reach, threat } : { kind: 'inspect', unit: u.id, reach, threat };
+      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, reach, ends, threat };
       return;
     }
     const build = buildOptions(this.s, this.rules, x, y);
@@ -195,7 +239,7 @@ export class Controller {
   private tapSelected(m: Extract<Mode, { kind: 'selected' }>, x: number, y: number): void {
     const u = unitById(this.s, m.unit)!;
     const idx = tileIndex(this.s, x, y);
-    if (!m.reach.has(idx)) {
+    if (!m.ends.has(idx)) {
       this.mode = { kind: 'idle' };
       this.tapIdle(x, y);
       return;
@@ -245,7 +289,7 @@ export class Controller {
 
   /** Pointer moved over a tile (mouse). */
   hover(x: number, y: number): void {
-    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || same(this.cursor, x, y)) return;
+    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || this.mode.kind === 'ai' || same(this.cursor, x, y)) return;
     this.cursor = [x, y];
     this.follow = false;
     this.changed();
@@ -259,7 +303,7 @@ export class Controller {
       if (n) m.menu.index = (m.menu.index + (dy || dx) + n) % n;
     } else if (m.kind === 'target' && m.purpose !== 'launch') {
       this.cycleTarget(m.tiles, dx + dy >= 0 ? 1 : -1);
-    } else if (m.kind === 'turnStart' || m.kind === 'gameOver') {
+    } else if (m.kind === 'turnStart' || m.kind === 'gameOver' || m.kind === 'ai') {
       return;
     } else {
       this.cursor = [
@@ -323,10 +367,10 @@ export class Controller {
 
   private select(id: number, cursor: Tile): void {
     const u = unitById(this.s, id)!;
-    const reach = destinations(this.s, this.rules, u, this.session.view());
-    const threat = threatTiles(this.s, this.rules, u, reach);
-    for (const i of reach.keys()) threat.delete(i);
-    this.mode = { kind: 'selected', unit: id, reach, threat };
+    const { reach, ends } = destinations(this.s, this.rules, u, this.session.view());
+    const threat = threatTiles(this.s, this.rules, u, ends);
+    for (const i of ends) threat.delete(i);
+    this.mode = { kind: 'selected', unit: id, reach, ends, threat };
     this.cursor = cursor;
   }
 
@@ -356,7 +400,7 @@ export class Controller {
   }
 
   openMainMenu(): void {
-    if (this.mode.kind === 'turnStart' || this.mode.kind === 'gameOver') return;
+    if (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'selected') return;
     const p = this.s.players[this.s.current]!;
     const items: MenuItem[] = [{ id: 'endTurn', enabled: true }];
     if (p.co && this.rules.general.powers) {
@@ -474,7 +518,7 @@ export class Controller {
 
   endTurn(): void {
     this.run({ type: 'endTurn' });
-    if (this.mode.kind !== 'gameOver') this.mode = { kind: 'turnStart' };
+    if (this.mode.kind !== 'gameOver') this.beginTurn();
     this.changed();
   }
 

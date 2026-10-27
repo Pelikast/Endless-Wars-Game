@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { canSeeUnit, shownHp, unitById, type GameEvent } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
-import type { Tile } from '../game/actions.js';
+import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
 import type { BoardTheme } from './theme.js';
 
@@ -148,7 +148,7 @@ export class BoardView {
     const m = ctrl.mode;
     if (m.kind === 'selected' || m.kind === 'inspect') {
       const own = m.kind === 'selected';
-      for (const i of m.reach.keys()) fillTile(i, own ? 0x2f6bff : 0xb050ff, 0.38);
+      for (const i of m.ends) fillTile(i, own ? 0x2f6bff : 0xb050ff, 0.38);
       for (const i of m.threat) fillTile(i, 0xff3b30, 0.3);
     } else if (m.kind === 'target') {
       const color = m.purpose === 'attack' || m.purpose === 'launch' ? 0xff3b30 : 0xffcc00;

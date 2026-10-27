@@ -24,7 +24,7 @@ import {
 
 /**
  * What a unit may do, computed from the board without changing it. Pure
- * functions: the controller and the tests use them, the renderer never does.
+ * functions shared by the client's controller and the AI.
  */
 
 export type ActionId =
@@ -78,19 +78,24 @@ function canBoard(rules: Ruleset, u: Unit, tr: Unit): boolean {
   return tr.owner === u.owner && !!c && c.types.includes(u.type) && tr.cargo.length < c.capacity;
 }
 
-/**
- * Tiles a unit can end its move on: reachable, and empty as far as the team
- * knows, or holding a unit it can join or board.
- */
-export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View): Map<number, Reach> {
+/** Where a unit can go: every reachable tile with its cheapest path, and the tiles it may stop on. */
+export interface Moves {
+  reach: Map<number, Reach>;
+  /**
+   * Reachable and empty as far as the team knows, or holding a unit it can
+   * join or board. Paths may cross allied units, so `reach` keeps every tile.
+   */
+  ends: Set<number>;
+}
+
+export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View): Moves {
   const reach = reachableTiles(s, rules, u, (x, y) => view.vis[tileIndex(s, x, y)] === 1);
-  for (const idx of [...reach.keys()]) {
-    const x = idx % s.width;
-    const y = Math.floor(idx / s.width);
-    const o = visibleUnitAt(s, view, x, y, u.id);
-    if (o && !(canJoin(u, o) || canBoard(rules, u, o))) reach.delete(idx);
+  const ends = new Set<number>();
+  for (const idx of reach.keys()) {
+    const o = visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), u.id);
+    if (!o || canJoin(u, o) || canBoard(rules, u, o)) ends.add(idx);
   }
-  return reach;
+  return { reach, ends };
 }
 
 /** Enemy units (and pipe seams) the unit could fire at from (x, y). */
@@ -173,12 +178,12 @@ export function availableActions(s: GameState, rules: Ruleset, u: Unit, x: numbe
   return out;
 }
 
-/** Tiles the unit threatens this turn: every tile it could fire at after any move. */
-export function threatTiles(s: GameState, rules: Ruleset, u: Unit, reach: Map<number, Reach>): Set<number> {
+/** Tiles the unit threatens this turn: every tile it could fire at after moving to one of `from`. */
+export function threatTiles(s: GameState, rules: Ruleset, u: Unit, from: Iterable<number>): Set<number> {
   const st = unitStats(rules, u.type);
   const out = new Set<number>();
   if (st.maxRange === 0) return out;
-  const origins = st.minRange > 1 ? [tileIndex(s, u.x, u.y)] : [...reach.keys()];
+  const origins = st.minRange > 1 ? [tileIndex(s, u.x, u.y)] : [...from];
   for (const idx of origins) {
     const x = idx % s.width;
     const y = Math.floor(idx / s.width);

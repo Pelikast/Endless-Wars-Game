@@ -3,7 +3,7 @@ import { tileIndex, unitAt } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session, type GameSetup } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
-import { availableActions, buildOptions, forecast } from '../src/game/actions.js';
+import { availableActions, buildOptions, forecast } from '@awm/ai';
 
 const setup = (mapId = 'island', base: GameSetup['base'] = 'awds'): GameSetup => ({
   mapId,
@@ -34,9 +34,9 @@ describe('selection', () => {
     ctrl.tap(4, 3); // OS tank
     expect(ctrl.mode.kind).toBe('selected');
     if (ctrl.mode.kind !== 'selected') return;
-    expect(ctrl.mode.reach.size).toBeGreaterThan(10);
+    expect(ctrl.mode.ends.size).toBeGreaterThan(10);
     // The enemy tank's tile is not a destination.
-    expect(ctrl.mode.reach.has(tileIndex(ctrl.session.state, 7, 4))).toBe(false);
+    expect(ctrl.mode.ends.has(tileIndex(ctrl.session.state, 7, 4))).toBe(false);
   });
 
   it('only inspects enemy units', () => {
@@ -69,6 +69,20 @@ describe('selection', () => {
     expect(ctrl.cursor).toEqual([2, 4]);
     ctrl.cycleUnit(-1);
     expect(ctrl.cursor).toEqual([4, 3]);
+  });
+});
+
+describe('paths', () => {
+  it('moves through an allied unit to the tile behind it', () => {
+    const { ctrl, session } = start();
+    // Infantry (2,4) walks through the mech placed at (2,5) down to (2,6).
+    session.state.units.find((u) => u.type === 'mech')!.x = 2;
+    session.state.units.find((u) => u.type === 'mech')!.y = 5;
+    ctrl.tap(2, 4);
+    ctrl.tap(2, 6);
+    expect(ctrl.path()).toEqual([[2, 5], [2, 6]]);
+    ctrl.choose('wait');
+    expect(unitAt(session.state, 2, 6)?.type).toBe('infantry');
   });
 });
 
@@ -199,5 +213,37 @@ describe('rules screen', () => {
     expect(summarizeRules(s.rules, s.exactRules).sections[0]!.lines).toContain('Luck (max %): CO’s own → 0');
     const exact = new Session(setup('island'));
     expect(summarizeRules(exact.rules, exact.exactRules)).toMatchObject({ custom: false, sections: [] });
+  });
+});
+
+describe('playing the computer', () => {
+  it('lets the computer play its turns, then hands back to the human without the turn screen', () => {
+    const session = new Session({ ...setup(), ai: [false, true] });
+    const ctrl = new Controller(session);
+    expect(ctrl.mode.kind).toBe('idle'); // one human: no "day 1" screen to dismiss
+    ctrl.endTurn();
+    expect(ctrl.mode.kind).toBe('ai');
+    ctrl.tap(4, 3); // ignored while the computer plays
+    expect(ctrl.mode.kind).toBe('ai');
+    let steps = 0;
+    while (ctrl.mode.kind === 'ai' && steps++ < 200) ctrl.aiStep();
+    expect(session.state.current).toBe(0);
+    expect(session.state.day).toBe(2);
+    expect(ctrl.mode.kind).toBe('idle');
+    expect(session.log.length).toBeGreaterThan(3);
+  });
+
+  it('shows the board through the human’s eyes during the computer’s turn', () => {
+    const session = new Session({ ...setup('river'), ai: [false, true] });
+    session.state.current = 1;
+    expect(session.viewerTeam()).toBe(0);
+  });
+
+  it('plays a whole game computer against computer', () => {
+    const session = new Session({ ...setup(), ai: [true, true] });
+    const ctrl = new Controller(session);
+    let steps = 0;
+    while (ctrl.mode.kind === 'ai' && steps++ < 5000) ctrl.aiStep();
+    expect(ctrl.mode.kind).toBe('gameOver');
   });
 });

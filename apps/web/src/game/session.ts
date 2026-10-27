@@ -14,7 +14,7 @@ import {
   type MapDef,
   type Ruleset,
 } from '@awm/engine';
-import type { View } from './actions.js';
+import type { View } from '@awm/ai';
 
 /** Everything needed to start (and replay) a game: the map, the player's choices and the seed. */
 export interface GameSetup {
@@ -23,6 +23,8 @@ export interface GameSetup {
   base: GameId;
   /** CO per player ("awds:sami"), null for none. */
   cos: (string | null)[];
+  /** Players the computer plays (absent: everyone is human). */
+  ai?: boolean[];
   seed: number;
 }
 
@@ -48,7 +50,7 @@ export class Session {
   constructor(readonly setup: GameSetup) {
     const map: MapDef = {
       ...setup.map,
-      players: setup.map.players.map((p, i) => ({ ...p, co: setup.cos[i] ?? undefined })),
+      players: setup.map.players.map((p, i) => ({ ...p, co: setup.cos[i] ?? undefined, ai: setup.ai?.[i] ?? false })),
     };
     const { rules, exact } = rulesFor(map, setup.base);
     this.rules = rules;
@@ -63,9 +65,32 @@ export class Session {
     return s;
   }
 
-  /** What the player whose turn it is knows of the board. */
+  isAi(player = this.state.current): boolean {
+    return this.state.players[player]!.ai;
+  }
+
+  /** Human players still in the game. */
+  humans(): number {
+    return this.state.players.filter((p) => !p.ai && !p.defeated).length;
+  }
+
+  /**
+   * Whose eyes the screen shows: the player whose turn it is, or during the
+   * computer's turn the human who plays next (so fog hides what they can't see).
+   */
+  viewerTeam(): number {
+    const s = this.state;
+    const n = s.players.length;
+    for (let k = 0; k < n; k++) {
+      const p = s.players[(s.current + k) % n]!;
+      if (!p.ai && !p.defeated) return p.team;
+    }
+    return s.players[s.current]!.team;
+  }
+
+  /** What the screen shows of the board (see viewerTeam). */
   view(): View {
-    const team = this.state.players[this.state.current]!.team;
+    const team = this.viewerTeam();
     return { team, vis: visibleTiles(this.state, this.rules, team) };
   }
 
