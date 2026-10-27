@@ -77,7 +77,7 @@ Coûts estimés à partir du 27/10/2026 (il restait alors ≈ 177 $ sur 250 $ ; 
 | 3 | 27/10/2026 | DS : tag battles (partenaire, jauges, échange, pouvoir de tag, bonus de paire) et Oozium (stats, absorption) dans le moteur, le client et l'IA | ≈ 12 $ | ≈ 45 $ |
 | 4 | 27/10/2026 | Cartes perso des sauvegardes AW1/AW2/DS (format commun des trois jeux, `SaveKit`, bouton « Charger une sauvegarde ») ; AW2 Sinking Feeling (`eliminateType`) | ≈ 15 $ | ≈ 60 $ |
 
-Note (session 3) : `create_session` refuse désormais d'enchaîner (limite de 8 sessions lancées en chaîne, non réglable) : le propriétaire doit lancer lui-même la session 4 (point 4 ci-dessous), avec le même genre de message de départ.
+Note : en session 3, `create_session` avait refusé d'enchaîner (limite de sessions lancées en chaîne) ; le propriétaire a lancé la session 4 à la main, et la session 4 a pu relancer la session 5 elle-même. Si le refus revient, finir proprement et donner au propriétaire le message de départ à coller.
 
 Ordre de travail prévu (à ajuster) :
 1. ~~Scripts de Dual Strike~~ (fait en session 1 ; restent les chronos de temps réel, l'Oozium, l'arrêt du volcan, les tirs du Grand Bolt).
