@@ -85,6 +85,12 @@ export class EditorBoard {
     const g = this.overlay;
     g.clear();
     const size = this.size;
+    const a = this.ed.tool === 'select' && !this.ed.pasting ? this.ed.area() : null;
+    if (a) {
+      const [x, y, w, h] = [a.x0 * size, a.y0 * size, (a.x1 - a.x0 + 1) * size, (a.y1 - a.y0 + 1) * size];
+      g.rect(x, y, w, h).fill({ color: 0x4aa3ff, alpha: 0.18 });
+      g.rect(x + 1, y + 1, w - 2, h - 2).stroke({ width: 2, color: 0x4aa3ff });
+    }
     for (const [x, y] of this.ed.pickedTiles()) {
       g.rect(x * size, y * size, size, size).fill({ color: 0xffcc00, alpha: 0.35 });
       g.rect(x * size + 1, y * size + 1, size - 2, size - 2).stroke({ width: 2, color: 0xffcc00 });

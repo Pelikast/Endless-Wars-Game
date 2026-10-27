@@ -330,6 +330,9 @@ class EditorScreen {
     if (k === 'z' && !e.shiftKey) this.ctrl.undo();
     else if (k === 'y' || (k === 'z' && e.shiftKey)) this.ctrl.redo();
     else if (k === 's') void this.save();
+    else if (k === 'c' && this.ctrl.tool === 'select') this.ctrl.copy();
+    else if (k === 'x' && this.ctrl.tool === 'select') this.ctrl.cut();
+    else if (k === 'v' && this.ctrl.clipboard) this.ctrl.startPaste();
     else return;
     e.preventDefault();
   };

@@ -179,6 +179,58 @@ describe('editor', () => {
     expect(mapIssues(bad, ed.rules()).map((i) => i.code)).toContain('cargo');
   });
 
+  it('selects, copies, cuts, pastes and clears areas', () => {
+    const m = playable();
+    placeStructure(m, 'minicannon', 3, 0, 1);
+    m.objectives = [{ type: 'protectUnit', player: 1, unit: 1 }];
+    const ed = new Editor(m);
+    ed.setTool('select');
+    // Tap one corner, then the other (any order).
+    ed.tap(3, 3);
+    expect(ed.selecting).toBe(true);
+    ed.tap(0, 0);
+    expect(ed.area()).toEqual({ x0: 0, y0: 0, x1: 3, y1: 3 });
+    expect(ed.copy()).toBe(true);
+    const clip = ed.clipboard!;
+    expect([clip.width, clip.height, clip.units.length, clip.structures.length]).toEqual([4, 4, 1, 1]);
+    ed.startPaste();
+    expect(ed.brushSize()).toEqual([4, 4]);
+    ed.tap(4, 2);
+    const at = (x: number, y: number) => ed.map.tiles[y * ed.map.width + x]!;
+    expect(at(4, 2)).toEqual({ terrain: 'hq', owner: 0 });
+    expect(ed.map.units.some((u) => u.type === 'infantry' && u.x === 6 && u.y === 4)).toBe(true);
+    // The tank under the paste is gone, and the objective protecting it with it; the cannon is pasted too.
+    expect(ed.map.units.some((u) => u.type === 'tank')).toBe(false);
+    expect(ed.map.objectives).toEqual([]);
+    expect(ed.map.structures).toHaveLength(2);
+    // Pasting near the edge drops what falls outside (the cannon would land at x = 9).
+    ed.tap(6, 4);
+    expect(ed.map.structures).toHaveLength(2);
+    expect(at(7, 4)).toEqual({ terrain: 'base', owner: 0 });
+    ed.undo();
+    ed.undo();
+    expect(ed.map.units.some((u) => u.type === 'tank')).toBe(true);
+    ed.cancel();
+    expect(ed.pasting).toBe(false);
+    // Drag selection, cut: the area becomes plains without units, and can be pasted back.
+    ed.strokeStart();
+    ed.tap(1, 0);
+    ed.tap(2, 1);
+    ed.tap(2, 2);
+    ed.strokeEnd();
+    expect(ed.area()).toEqual({ x0: 1, y0: 0, x1: 2, y1: 2 });
+    ed.cut();
+    expect(at(1, 0)).toEqual({ terrain: 'plain' });
+    expect(ed.map.units.some((u) => u.x === 2 && u.y === 2)).toBe(false);
+    ed.startPaste();
+    ed.tap(1, 0);
+    expect(at(1, 0)).toEqual({ terrain: 'base', owner: 0 });
+    expect(ed.map.units.some((u) => u.type === 'infantry' && u.x === 2 && u.y === 2)).toBe(true);
+    ed.cancel();
+    ed.cancel();
+    expect(ed.selection).toBeNull();
+  });
+
   it('eyedropper, cycling brushes, cursor and objective picking', () => {
     const ed = new Editor(playable());
     ed.showInfo(5, 3);

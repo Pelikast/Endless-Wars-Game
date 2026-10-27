@@ -249,6 +249,14 @@ export class EditorUI {
         ).join('');
       }
     }
+    if (ed.tool === 'select') {
+      const a = ed.area();
+      const has = a ? '' : 'disabled';
+      brush = `<button class="chip" data-cmd="copy" ${has}>${esc(t('editor.copy'))}</button><button class="chip" data-cmd="cut" ${has}>${esc(t('editor.cut'))}</button>
+        <button class="chip${ed.pasting ? ' on' : ''}" data-cmd="paste" ${ed.clipboard ? '' : 'disabled'}>${esc(t('editor.paste'))}</button><button class="chip" data-cmd="clearArea" ${has}>${esc(t('editor.clearArea'))}</button>`;
+      const hint = ed.pasting ? t('editor.pasteHint') : a ? t('editor.selected', { w: a.x1 - a.x0 + 1, h: a.y1 - a.y0 + 1 }) : t('editor.selectHint');
+      options = `<span class="ed-field">${esc(hint)}</span>`;
+    }
     const touch = `<button class="chip${ed.touchPaint ? ' on' : ''}" data-cmd="touchPaint" title="${esc(t('editor.touchPaintHint'))}">${esc(t('editor.touchPaint'))}</button>`;
     return `<div class="chips ed-tools">${tools}${touch}</div>${brush ? `<div class="chips ed-brush">${brush}</div>` : ''}${options ? `<div class="chips ed-brush">${options}</div>` : ''}`;
   }
@@ -636,6 +644,10 @@ export class EditorUI {
       this.ed.setTool(tool);
       return true;
     }
+    if (key === 'Delete' && this.ed.tool === 'select') {
+      this.ed.clearSelection();
+      return true;
+    }
     if (key === 'f') {
       this.ed.fill = !this.ed.fill;
       this.ed.touch();
@@ -691,6 +703,19 @@ export class EditorUI {
       case 'touchPaint':
         ed.touchPaint = !ed.touchPaint;
         break;
+      case 'copy':
+        ed.copy();
+        return;
+      case 'cut':
+        ed.cut();
+        return;
+      case 'paste':
+        if (ed.pasting) ed.cancel();
+        else ed.startPaste();
+        return;
+      case 'clearArea':
+        ed.clearSelection();
+        return;
       case 'unitType':
         ed.unitType = id as UnitTypeId;
         break;

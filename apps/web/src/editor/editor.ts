@@ -14,10 +14,10 @@ import {
   type TerrainId,
   type UnitTypeId,
 } from '@awm/engine';
-import { boardUnit, eraseAt, fillArea, paintTile, placeStructure, placeUnit, structureAt, unitAt, unloadCargo } from './doc.js';
+import { boardUnit, clearArea, copyArea, eraseAt, normArea, pasteArea, type Area, type Clip, fillArea, paintTile, placeStructure, placeUnit, structureAt, unitAt, unloadCargo } from './doc.js';
 
-export type Tool = 'terrain' | 'unit' | 'structure' | 'erase';
-export const TOOLS: Tool[] = ['terrain', 'unit', 'structure', 'erase'];
+export type Tool = 'terrain' | 'unit' | 'structure' | 'erase' | 'select';
+export const TOOLS: Tool[] = ['terrain', 'unit', 'structure', 'erase', 'select'];
 
 /** Terrains the brush offers (structure tiles come with structures). */
 export const BRUSH_TERRAINS: TerrainId[] = TERRAINS.filter((t) => t !== 'structure' && t !== 'siloUsed' && t !== 'brokenSeam');
@@ -54,6 +54,12 @@ export class Editor {
   /** Units are placed on the map (null) or in this event (reinforcements). */
   layer: number | null = null;
   pick: Pick = null;
+  /** Selection tool: the selected area, whether its second corner is still to come (tap, tap), the copied area, paste mode. */
+  selection: Area | null = null;
+  selecting = false;
+  clipboard: Clip | null = null;
+  pasting = false;
+  private strokeTaps = 0;
   /** Bumped on any change; `mapVersion` only when the map itself changes. */
   version = 0;
   mapVersion = 0;
@@ -116,6 +122,7 @@ export class Editor {
 
   /** A drag that paints several tiles is one undo step. */
   strokeStart(): void {
+    this.strokeTaps = 0;
     this.stroke = JSON.stringify(this.map);
     this.strokeChanged = false;
   }
@@ -180,6 +187,10 @@ export class Editor {
     this.cursor = [x, y];
     if (this.pick) {
       this.pickTile(x, y);
+      return;
+    }
+    if (this.tool === 'select') {
+      this.selectTap(x, y);
       return;
     }
     const m = this.map;
@@ -276,6 +287,11 @@ export class Editor {
   cancel(): boolean {
     if (this.pick) {
       this.pick = null;
+    } else if (this.pasting) {
+      this.pasting = false;
+    } else if (this.tool === 'select' && this.selection) {
+      this.selection = null;
+      this.selecting = false;
     } else if (this.layer !== null) {
       this.layer = null;
     } else {
@@ -292,6 +308,62 @@ export class Editor {
     else if (this.tool === 'unit') this.unitType = step(this.unitTypes(), this.unitType);
     else if (this.tool === 'structure') this.structure = step(STRUCTURE_TYPES, this.structure);
     else this.tool = step(TOOLS, this.tool);
+    this.touch();
+  }
+
+  /**
+   * Selection tool. Paste mode: a tap pastes the copy there (once per drag).
+   * Otherwise a drag selects from where it started; tapping sets one corner, then the other.
+   */
+  private selectTap(x: number, y: number): void {
+    const dragging = this.stroke !== null;
+    const first = !dragging || this.strokeTaps++ === 0;
+    if (this.pasting && this.clipboard) {
+      if (first) this.edit((m) => pasteArea(m, this.clipboard!, x, y, this.layer));
+      this.selection = { x0: x, y0: y, x1: x + this.clipboard.width - 1, y1: y + this.clipboard.height - 1 };
+      this.touch();
+      return;
+    }
+    if (dragging ? first : !this.selecting) {
+      this.selection = { x0: x, y0: y, x1: x, y1: y };
+      this.selecting = !dragging;
+    } else if (this.selection) {
+      this.selection = { ...this.selection, x1: x, y1: y };
+      this.selecting = false;
+    }
+    this.touch();
+  }
+
+  /** The selection clamped to the map (null when nothing is selected). */
+  area(): Area | null {
+    return this.selection && normArea(this.map, this.selection);
+  }
+
+  copy(): boolean {
+    const a = this.area();
+    if (!a) return false;
+    this.clipboard = copyArea(this.map, a, this.layer);
+    this.touch();
+    return true;
+  }
+
+  cut(): boolean {
+    if (!this.copy()) return false;
+    this.clearSelection();
+    return true;
+  }
+
+  clearSelection(): void {
+    const a = this.area();
+    if (a) this.edit((m) => clearArea(m, a, this.layer));
+  }
+
+  /** Paste mode: the copy follows the cursor, each tap pastes it. */
+  startPaste(): void {
+    if (!this.clipboard) return;
+    this.tool = 'select';
+    this.pasting = true;
+    this.selecting = false;
     this.touch();
   }
 
@@ -341,12 +413,15 @@ export class Editor {
 
   /** Footprint of the structure brush, for the cursor. */
   brushSize(): [number, number] {
+    if (this.tool === 'select' && this.pasting && this.clipboard) return [this.clipboard.width, this.clipboard.height];
     return this.tool === 'structure' ? STRUCTURE_SIZE[this.structure] : [1, 1];
   }
 
   setTool(tool: Tool): void {
     this.tool = tool;
     this.pick = null;
+    this.pasting = false;
+    this.selecting = false;
     this.touch();
   }
 }
