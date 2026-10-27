@@ -155,9 +155,78 @@ def main(rom_path, decomp_dir, out_path):
                        "nation": nation, "tagPartners": tag_partners, "tagFirepower": tag_fp, "blocks": blocks}
 
     out = {"game": "awds", "source": "AWRE rev 0", "terrains": terrains, "units": units,
-           "moveCharts": charts, "cos": cos}
+           "moveCharts": charts, "cos": cos, "structures": structures(rom, cfg)}
     with open(out_path, "w") as f:
         json.dump(out, f, indent=1)
+
+
+def arm_movs(rom, addr, size):
+    """(register, value) of each ARM `mov rd, #imm` in a function, in order."""
+    out = []
+    for off in range(0, size, 4):
+        w = struct.unpack("<I", rom.read("main", addr + off, 4))[0]
+        if w & 0x0FEF0000 == 0x03A00000:
+            rot, imm = (w >> 8 & 0xF) * 2, w & 0xFF
+            out.append((w >> 12 & 0xF, (imm >> rot | imm << (32 - rot)) & 0xFFFFFFFF))
+    return out
+
+
+def object_numbers(rom, fn, kind):
+    """HP and shot damage a Map_Add*Object function passes to Map_AddObject.
+
+    The function loads its kind for MapObject_GetKindOffset, then again for
+    Map_AddObject; the next other immediate is the HP and the largest later
+    r0 immediate is the damage (unk_07; 0 when there is none)."""
+    movs = arm_movs(rom, *fn)
+    first = next(i for i, (_, v) in enumerate(movs) if v == kind)
+    rest = [m for m in movs[first + 1:] if m[1] != kind]
+    hp = rest[0][1]
+    damage = max([v for r, v in rest[1:] if r == 0 and v > 1], default=0)
+    return hp, damage
+
+
+def structures(rom, cfg):
+    """Numbers of the map objects (include/game/map_object.h): HP, shot damage,
+    cone length and shot origin per facing, heal radius and HP."""
+    fns = {}
+    with open(f"{cfg}/symbols.txt") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) >= 3 and parts[1].startswith("kind:function"):
+                size = int(parts[1].split("size=")[1].rstrip(")"), 16)
+                fns[parts[0]] = (int(parts[2].split(":")[1], 16) & ~1, size)
+    data = {}
+    with open(f"{cfg}/symbols.txt") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) >= 3 and parts[1].startswith("kind:data"):
+                data[parts[0]] = int(parts[2].split(":")[1], 16)
+
+    def ints(name, n):
+        return list(struct.unpack(f"<{n}i", rom.read("main", data[name], n * 4)))
+
+    cones = ints("gMapObjectConeLengths", 7)
+    origins = {3: ints("gBlackCannonShotOrigins", 4), 4: ints("gMinicannonShotOrigins", 8)}
+    out = {}
+    for name, fn, kind in (("minicannon", "Map_AddMinicannonObject", 4), ("blackCannon", "Map_AddBlackCannonObject", 3),
+                           ("volcano", "Map_AddVolcanoObject", 2), ("deathray", "Map_AddDeathrayObject", 5),
+                           ("blackCrystal", "Map_AddBlackCrystalObject", 9),
+                           ("blackObelisk", "Map_AddBlackObeliskObject", 10),
+                           ("gboltWeakPoint", "Map_AddGrandBoltWeakPointObject", 11)):
+        hp, damage = object_numbers(rom, fns[fn], kind)
+        s = {"hp": hp}
+        if damage:
+            s["damage"] = damage
+        if kind < len(cones) and cones[kind]:
+            s["range"] = cones[kind]
+            o = origins[kind]
+            s["shotOrigin"] = [o[i:i + 2] for i in range(0, len(o), 2)]
+        out[name] = s
+    # ObjectHealScan_StartNext: crystal offsets list, heal steps; then the obelisk's list.
+    heal = [v for _, v in arm_movs(rom, *fns["ObjectHealScan_StartNext"]) if v not in (10,)]
+    out["blackCrystal"].update({"heal": heal[2], "healRange": heal[0]})
+    out["blackObelisk"].update({"heal": heal[2], "healRange": heal[1]})
+    return out
 
 
 if __name__ == "__main__":
@@ -184,6 +253,13 @@ def to_engine(raw):
 
         def chart(row):
             out = {k: v for k, v in row.items() if k in UNITS[1:] and k != "oozium" or k in ("subDived", "stealthHidden", "tile")}
+            # TargetKind_GetChartColumn: map objects take OBJECT_A (OBJECT_B
+            # only on the second screen of a two-front battle), the Grand Bolt
+            # weak points the Oozium column.
+            if row.get("objectA"):
+                out["structure"] = row["objectA"]
+            if row.get("oozium"):
+                out["weakPoint"] = row["oozium"]
             return out or None
 
         primary, secondary = chart(u["primary"]), chart(u["secondary"])
@@ -256,8 +332,11 @@ def to_engine(raw):
         cos[co_id] = {"id": co_id, "game": "awds", "powerStars": co["powerStars"],
                       "superStars": co["superStars"], "blocks": blocks}
 
+    structures = {k: dict(v, chart="weakPoint" if k == "gboltWeakPoint" else "structure")
+                  for k, v in raw["structures"].items() if k != "deathray"}  # no Deathray on any DS map, never fires
+
     return {"game": "awds", "units": units, "terrains": terrains, "moveCharts": charts,
-            "fuelRate": {"snow": 2}, "cos": cos}
+            "fuelRate": {"snow": 2}, "cos": cos, "structures": structures}
 
 
 if __name__ == "__main__" and len(sys.argv) > 4:

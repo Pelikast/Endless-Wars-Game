@@ -191,7 +191,55 @@ def aw2(rom):
         cos[co_id] = {"id": co_id, "game": "aw2", "powerStars": power, "superStars": super_, "blocks": blocks}
 
     return {"game": "aw2", "units": units, "terrains": terrains, "moveCharts": move_charts,
-            "weatherChart": {"snow": "snow", "rain": "rain"}, "cos": cos}
+            "weatherChart": {"snow": "snow", "rain": "rain"}, "cos": cos, "structures": aw2_structures(rom)}
+
+
+def thumb_movs(rom, addr, size):
+    """(register, value) of each THUMB `movs rd, #imm8` in a function, in order."""
+    out = []
+    for off in range(0, size, 2):
+        h = rom.u16(addr + off)
+        if h & 0xF800 == 0x2000:
+            out.append((h >> 8 & 7, h & 0xFF))
+    return out
+
+
+# Map object creation functions called by sub_0803E3D8 (aw2bhr): name, address, size, kind.
+AW2_OBJECTS = [("laser", 0x0803E158, 0x58, 1), ("volcano", 0x0803E1B0, 0x58, 2),
+               ("blackCannon", 0x0803E208, 0x58, 3), ("minicannon", 0x0803E260, 0x58, 4),
+               ("deathray", 0x0803E2B8, 0x58, 5), ("factory", 0x0803E310, 0x44, 7)]
+
+
+def aw2_structures(rom):
+    """Numbers of AW2's map objects, the same model as Dual Strike's.
+
+    Each creation function loads its kind (sub_0803DF98, then sub_0803E088);
+    the next other immediate is the HP and the largest later r0 immediate the
+    shot damage. Cone lengths: gUnknown_0849F6B8 (u16, stride 4, by kind);
+    shot origins: gUnknown_0849F688 (Black Cannon) and gUnknown_0849F698
+    (minicannon), {s32 x, s32 y} per facing. Units attack the objects with
+    the column sub_080251D8 passes to sub_080433F8 (`movs r1, #col; movs r2, #1`)."""
+    out = {}
+    for name, addr, size, kind in AW2_OBJECTS:
+        movs = thumb_movs(rom, addr, size)
+        first = next(i for i, (_, v) in enumerate(movs) if v == kind)
+        rest = [m for m in movs[first + 1:] if m[1] != kind]
+        s = {"hp": rest[0][1]}
+        damage = max([v for r, v in rest[1:] if r == 0 and v > 1], default=0)
+        if damage:
+            s["damage"] = damage
+        cone = rom.u16(0x0849F6B8 + kind * 4) if kind in (3, 4) else 0  # the cannons
+        if cone:
+            s["range"] = cone
+            table, count = (0x0849F688, 2) if kind == 3 else (0x0849F698, 4)
+            s["shotOrigin"] = [list(struct.unpack("<ii", rom.at(table + i * 8, 8))) for i in range(count)]
+        out[name] = s
+    movs = thumb_movs(rom, 0x080251D8, 0xF0)
+    col = next(v for (r, v), (r2, v2) in zip(movs, movs[1:]) if r == 1 and r2 == 2 and v2 == 1)
+    for s in out.values():
+        if s["hp"]:
+            s["chart"] = UNITS[col]
+    return out
 
 
 def aw1(rom, aw2_rules):

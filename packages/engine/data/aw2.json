@@ -1570,6 +1570,65 @@
    }
   }
  },
+ "structures": {
+  "blackCannon": {
+   "chart": "mdTank",
+   "damage": 50,
+   "hp": 99,
+   "range": 10,
+   "shotOrigin": [
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     -1
+    ]
+   ]
+  },
+  "deathray": {
+   "chart": "mdTank",
+   "damage": 80,
+   "hp": 99
+  },
+  "factory": {
+   "hp": 0
+  },
+  "laser": {
+   "chart": "mdTank",
+   "damage": 50,
+   "hp": 99
+  },
+  "minicannon": {
+   "chart": "mdTank",
+   "damage": 30,
+   "hp": 99,
+   "range": 4,
+   "shotOrigin": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     -1,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  "volcano": {
+   "damage": 50,
+   "hp": 0
+  }
+ },
  "terrains": {
   "airport": {
    "defenseStars": 3

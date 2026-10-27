@@ -2144,6 +2144,69 @@
    }
   }
  },
+ "structures": {
+  "blackCannon": {
+   "chart": "structure",
+   "damage": 50,
+   "hp": 99,
+   "range": 10,
+   "shotOrigin": [
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     -1
+    ]
+   ]
+  },
+  "blackCrystal": {
+   "chart": "structure",
+   "heal": 2,
+   "healRange": 2,
+   "hp": 99
+  },
+  "blackObelisk": {
+   "chart": "structure",
+   "heal": 2,
+   "healRange": 4,
+   "hp": 99
+  },
+  "gboltWeakPoint": {
+   "chart": "weakPoint",
+   "hp": 99
+  },
+  "minicannon": {
+   "chart": "structure",
+   "damage": 30,
+   "hp": 99,
+   "range": 4,
+   "shotOrigin": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     -1,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  "volcano": {
+   "chart": "structure",
+   "damage": 50,
+   "hp": 0
+  }
+ },
  "terrains": {
   "airport": {
    "defenseStars": 3
@@ -2238,9 +2301,11 @@
     "recon": 60,
     "rockets": 55,
     "stealth": 75,
+    "structure": 10,
     "tCopter": 105,
     "tank": 25,
-    "tile": 10
+    "tile": 10,
+    "weakPoint": 30
    },
    "repairOn": [
     "city",
@@ -2303,9 +2368,11 @@
     "piperunner": 70,
     "recon": 80,
     "rockets": 80,
+    "structure": 45,
     "sub": 60,
     "tank": 70,
-    "tile": 45
+    "tile": 45,
+    "weakPoint": 5
    },
    "repairOn": [
     "city",
@@ -2343,9 +2410,11 @@
     "piperunner": 55,
     "recon": 55,
     "rockets": 65,
+    "structure": 25,
     "sub": 25,
     "tank": 55,
-    "tile": 25
+    "tile": 25,
+    "weakPoint": 25
    },
    "repairOn": [
     "airport"
@@ -2364,9 +2433,11 @@
     "piperunner": 6,
     "recon": 30,
     "rockets": 35,
+    "structure": 1,
     "tCopter": 95,
     "tank": 6,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "copter",
    "vision": 3
@@ -2399,9 +2470,11 @@
     "piperunner": 80,
     "recon": 90,
     "rockets": 85,
+    "structure": 55,
     "sub": 95,
     "tank": 80,
-    "tile": 55
+    "tile": 55,
+    "weakPoint": 20
    },
    "repairOn": [
     "port"
@@ -2476,9 +2549,11 @@
     "piperunner": 105,
     "recon": 105,
     "rockets": 105,
+    "structure": 95,
     "sub": 95,
     "tank": 105,
-    "tile": 95
+    "tile": 95,
+    "weakPoint": 35
    },
    "repairOn": [
     "airport"
@@ -2615,9 +2690,11 @@
     "piperunner": 5,
     "recon": 12,
     "rockets": 25,
+    "structure": 1,
     "tCopter": 30,
     "tank": 5,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "foot",
    "vision": 2
@@ -2683,9 +2760,11 @@
     "piperunner": 85,
     "recon": 105,
     "rockets": 105,
+    "structure": 55,
     "sub": 10,
     "tank": 85,
-    "tile": 55
+    "tile": 55,
+    "weakPoint": 30
    },
    "repairOn": [
     "city",
@@ -2706,9 +2785,11 @@
     "piperunner": 8,
     "recon": 45,
     "rockets": 55,
+    "structure": 1,
     "tCopter": 45,
     "tank": 8,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "directVehicle",
    "vision": 1
@@ -2734,8 +2815,10 @@
     "piperunner": 55,
     "recon": 85,
     "rockets": 85,
+    "structure": 15,
     "tank": 55,
-    "tile": 15
+    "tile": 15,
+    "weakPoint": 30
    },
    "repairOn": [
     "city",
@@ -2756,9 +2839,11 @@
     "piperunner": 6,
     "recon": 18,
     "rockets": 35,
+    "structure": 1,
     "tCopter": 35,
     "tank": 6,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "foot",
    "vision": 2
@@ -2791,9 +2876,11 @@
     "piperunner": 180,
     "recon": 195,
     "rockets": 195,
+    "structure": 125,
     "sub": 45,
     "tank": 180,
-    "tile": 125
+    "tile": 125,
+    "weakPoint": 45
    },
    "repairOn": [
     "city",
@@ -2814,9 +2901,11 @@
     "piperunner": 10,
     "recon": 65,
     "rockets": 75,
+    "structure": 1,
     "tCopter": 55,
     "tank": 10,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 30
    },
    "unitClass": "directVehicle",
    "vision": 1
@@ -2875,9 +2964,11 @@
     "piperunner": 105,
     "recon": 125,
     "rockets": 125,
+    "structure": 75,
     "sub": 15,
     "tank": 105,
-    "tile": 75
+    "tile": 75,
+    "weakPoint": 35
    },
    "repairOn": [
     "city",
@@ -2898,9 +2989,11 @@
     "piperunner": 10,
     "recon": 65,
     "rockets": 75,
+    "structure": 1,
     "tCopter": 55,
     "tank": 10,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "directVehicle",
    "vision": 1
@@ -2938,10 +3031,12 @@
     "recon": 90,
     "rockets": 85,
     "stealth": 75,
+    "structure": 55,
     "sub": 85,
     "tCopter": 105,
     "tank": 80,
-    "tile": 55
+    "tile": 55,
+    "weakPoint": 15
    },
    "repairOn": [
     "city",
@@ -2980,9 +3075,11 @@
     "piperunner": 6,
     "recon": 35,
     "rockets": 55,
+    "structure": 1,
     "tCopter": 35,
     "tank": 6,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "directVehicle",
    "vision": 5
@@ -3015,9 +3112,11 @@
     "piperunner": 80,
     "recon": 90,
     "rockets": 85,
+    "structure": 55,
     "sub": 85,
     "tank": 80,
-    "tile": 55
+    "tile": 55,
+    "weakPoint": 15
    },
    "repairOn": [
     "city",
@@ -3061,10 +3160,12 @@
     "rockets": 85,
     "stealth": 55,
     "stealthHidden": 55,
+    "structure": 70,
     "sub": 55,
     "tCopter": 95,
     "tank": 75,
-    "tile": 70
+    "tile": 70,
+    "weakPoint": 30
    },
    "repairOn": [
     "airport"
@@ -3148,9 +3249,11 @@
     "piperunner": 55,
     "recon": 85,
     "rockets": 85,
+    "structure": 15,
     "sub": 1,
     "tank": 55,
-    "tile": 15
+    "tile": 15,
+    "weakPoint": 20
    },
    "repairOn": [
     "city",
@@ -3171,9 +3274,11 @@
     "piperunner": 6,
     "recon": 40,
     "rockets": 55,
+    "structure": 1,
     "tCopter": 40,
     "tank": 6,
-    "tile": 1
+    "tile": 1,
+    "weakPoint": 20
    },
    "unitClass": "directVehicle",
    "vision": 3
