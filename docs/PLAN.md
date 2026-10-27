@@ -70,7 +70,7 @@ Coûts estimés à partir du 27/10/2026 (il restait alors ≈ 177 $ sur 250 $ ; 
 | # | Date | Travail | Coût estimé | Cumul |
 |---|---|---|---|---|
 | 0 | 27/10/2026 | Scripts AW2 (objectifs, usine), moteur objectifs/événements, IA, client | (avant le mode autonome) | 0 $ |
-| 1 | 27/10/2026 | Scripts DS (overlay 1) → objectifs et météo ; objectif `eliminateType`, événements de météo ; Risky Vale jouable | ≈ 12 $ | ≈ 12 $ |
+| 1 | 27/10/2026 | Scripts DS (overlay 1) → objectifs et météo ; objectif `eliminateType`, événements de météo ; Risky Vale jouable | ≈ 18 $ | ≈ 18 $ |
 
 Ordre de travail prévu (à ajuster) :
 1. ~~Scripts de Dual Strike~~ (fait en session 1 ; restent les chronos de temps réel, l'Oozium, l'arrêt du volcan, les tirs du Grand Bolt).
