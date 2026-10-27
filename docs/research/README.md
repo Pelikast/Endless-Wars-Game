@@ -113,13 +113,22 @@ Chiffres extraits par `tools/extract` dans `structures` de `aw2.json` / `awds.js
 - **Code 31 d'AW2** : objet de type 8 (`sub_0803E108`, 4×4, 0 PV), décor comme les plates-formes de DS, et non une Deathray.
 - **Victoire** : une armée sans QG ni labo qui possède des structures attaquables continue tant qu'il lui en reste (AW2 Andy's Time : détruire le Black Cannon).
 
+## Sauvegardes : cartes perso (AW1, AW2, DS, session 4)
+
+Lues par `packages/rom/src/save.ts` ; rien n'est commité (pas de `.sav` dans le dépôt : tests sur des sauvegardes synthétiques construites par `buildSave`).
+
+- **Moteur de sauvegarde commun aux trois jeux** (AW1 0x0801ABF0, AW2 `sub_0801AC58`, DS `Save_LoadRecord`, sturmds `docs/save.md`, `include/game/save_data.h`) : la puce est découpée en emplacements (GBA : flash 64 Ko, 16 secteurs de 0x1000 ; DS : 21 emplacements de 0x3000). En-tête : `+00` magie (AW1 `wars`, AW2 `2ars`, DS `dswj`) · `+04` 0x55/0xAA (le dernier octet porte l'autre) · `+05` version (AW1 9, AW2 15, DS 29 ; non vérifiée par le lecteur pour accepter les mods) · `+06` somme des octets de l'emplacement (les deux octets de contrôle comptent pour 0 et 0xFF) · `+07` son inverse · `+08 u32` compteur · `+0C` partie (bits 4–7 : numéro, 0–3 : nombre − 1) · `+0D` numéro d'enregistrement · `+0E u16` position de la partie dans l'enregistrement · `+10 u32[n]` écritures par emplacement · puis `u16` longueur (GBA `+0x50`, DS `+0x64`) et les données ; à la fin, un numéro d'enregistrement par emplacement. Les écritures vont dans un emplacement libre : la première partie du plus récent enregistrement 0 dit quel emplacement tient quoi.
+- **Cartes perso** : enregistrements 5 + n (AW1, AW2 : 3 cartes) et 7 + n (DS : 4 cartes, `DesignMap_SaveRecordToSlot`). Contenu (AW2 `sub_0803D2F8`/`sub_0803D238`, AW1 0x0803F6A4/0x0803F5F4, DS `DesignMapRecord`) : largeur, hauteur (`u8` ; AW1 `u16`), 600 `u16` de numéros de tuiles (les mêmes que les cartes de la ROM, convertis par la table de la ROM), nom (0x11 octets ; DS 0x10, Latin-1), nombre de joueurs, armée par emplacement 0–4, puis un octet par case pour l'unité (type en bits 0–5, emplacement propriétaire − 1 en bits 6–7). Décalages : AW2/DS nom 0x4B2, joueurs 0x4C3, armées 0x4C4, unités 0x4CB ; AW1 tuiles 4, nom 0x4B4, joueurs 0x4C5, armées 0x4C6, unités 0x4CD.
+- Les emplacements sans rien sont écartés et les autres renumérotés dans l'ordre ; COs au choix du joueur ; pas de brouillard.
+- À confirmer sur une vraie sauvegarde : encodage des noms d'AW1/AW2 (lus comme ASCII/Latin-1).
+
 ## Reste à vérifier
 
 - **COs d'AW1** : codés en dur dans le code machine, pas en table ; non extraits pour l'instant. Les cartes basées sur AW1 utilisent les COs d'AW2/DS en attendant.
 - AW1 : étoiles de terrain et coûts en neige repris d'AW2 ; formule de combat et jauge de pouvoir d'AW1 supposées identiques à AW2.
 - AW2 : jauge de pouvoir (9000 fonds/étoile, +20 %/utilisation) et bonus +10 % des pouvoirs supposés comme DS ; effets lancés par l'identité du CO (soins d'Andy, Eagle, Jess, Colin) ajoutés à la main.
 - Structures : épave des grandes structures détruites dans AW2 ; Deathray de DS (jamais placée ni tirée) laissée de côté.
-- Missions : scripts de DS : chronos de temps réel, apparitions d'Oozium, arrêt du volcan ; AW2 Sinking Feeling (« détruire toutes les unités d'un type ») ; fonds de départ (AW2 : non trouvés, 0) ; modes Survie et Combat de DS ; codes de structure 30/31 d'AW2.
+- Missions : scripts de DS : chronos de temps réel, apparitions d'Oozium, arrêt du volcan ; fonds de départ (AW2 : non trouvés, 0) ; modes Survie et Combat de DS ; codes de structure 30/31 d'AW2.
 - Ordre exact des étapes de début de tour, transfert des propriétés à la défaite, dégâts de la Black Bomb (5 PV, rayon 3).
 
 ## Tag battles et Oozium (Dual Strike, session 3)
