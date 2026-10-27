@@ -198,34 +198,7 @@ export class BoardView {
     g.clear();
     const m = this.ctrl.mode.kind;
     if (m === 'turnStart' || m === 'gameOver') return;
-    const size = this.size;
-    const [x, y] = this.ctrl.cursor;
-    const pulse = (Math.sin(this.clock / 180) + 1) / 2;
-    const inset = -1 + pulse * Math.max(1, size * 0.06);
-    const len = size * 0.32;
-    const w = Math.max(2, Math.round(size * 0.07));
-    const x0 = x * size + inset;
-    const y0 = y * size + inset;
-    const x1 = (x + 1) * size - inset;
-    const y1 = (y + 1) * size - inset;
-    for (const [ax, ay, dx, dy] of [
-      [x0, y0, 1, 1],
-      [x1, y0, -1, 1],
-      [x0, y1, 1, -1],
-      [x1, y1, -1, -1],
-    ] as const) {
-      g.moveTo(ax + dx * len, ay).lineTo(ax, ay).lineTo(ax, ay + dy * len);
-    }
-    g.stroke({ width: w + 2, color: 0x000000, alpha: 0.6, join: 'miter' });
-    for (const [ax, ay, dx, dy] of [
-      [x0, y0, 1, 1],
-      [x1, y0, -1, 1],
-      [x0, y1, 1, -1],
-      [x1, y1, -1, -1],
-    ] as const) {
-      g.moveTo(ax + dx * len, ay).lineTo(ax, ay).lineTo(ax, ay + dy * len);
-    }
-    g.stroke({ width: w, color: 0xffffff, join: 'miter' });
+    drawCursor(g, this.ctrl.cursor[0], this.ctrl.cursor[1], 1, 1, this.size, this.clock);
   }
 
   private animate(dt: number): void {
@@ -271,3 +244,28 @@ export class BoardView {
   }
 }
 
+
+/** The pulsing corner marks of the cursor, over w x h tiles from (x, y). */
+export function drawCursor(g: Graphics, x: number, y: number, w: number, h: number, size: number, clock: number): void {
+  const pulse = (Math.sin(clock / 180) + 1) / 2;
+  const inset = -1 + pulse * Math.max(1, size * 0.06);
+  const len = size * 0.32;
+  const width = Math.max(2, Math.round(size * 0.07));
+  const x0 = x * size + inset;
+  const y0 = y * size + inset;
+  const x1 = (x + w) * size - inset;
+  const y1 = (y + h) * size - inset;
+  const corners = [
+    [x0, y0, 1, 1],
+    [x1, y0, -1, 1],
+    [x0, y1, 1, -1],
+    [x1, y1, -1, -1],
+  ] as const;
+  for (const [stroke, color, alpha] of [
+    [width + 2, 0x000000, 0.6],
+    [width, 0xffffff, 1],
+  ] as const) {
+    for (const [ax, ay, dx, dy] of corners) g.moveTo(ax + dx * len, ay).lineTo(ax, ay).lineTo(ax, ay + dy * len);
+    g.stroke({ width: stroke, color, alpha, join: 'miter' });
+  }
+}

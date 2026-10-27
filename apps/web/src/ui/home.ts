@@ -7,6 +7,7 @@ import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
 import { clearMissions, loadKits, loadMissions, saveArt, saveMissions } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
+import type { SavedMap } from '../editor/store.js';
 import { esc, focusNav, hex } from './dom.js';
 import { objectiveLines } from './objectives.js';
 import { rulesHtml } from './game-ui.js';
@@ -19,6 +20,10 @@ export interface HomeHooks {
   onSettingsClick(el: HTMLElement): void;
   /** The map graphics of the device's ROMs changed (a ROM was loaded or forgotten). */
   artChanged(): void;
+  /** Opens the editor on a copy of a map (null: a new map); `id` keeps saving to that stored map. */
+  edit(map: MapDef | null, id?: string): void;
+  myMaps(): Promise<SavedMap[]>;
+  removeMap(id: string): Promise<void>;
 }
 
 /** CO keys a player can pick: every CO of every game ("aw2:andy", "awds:andy"...), base game first. */
@@ -65,6 +70,8 @@ export class HomeScreen {
   private ai: boolean[] = [];
   private aiLevel: AiLevel[] = [];
   private modal: 'rules' | 'settings' | null = null;
+  /** Maps made in the editor on this device. */
+  private myMaps: SavedMap[] = [];
 
   constructor(
     private root: HTMLElement,
@@ -74,6 +81,10 @@ export class HomeScreen {
     this.pickMap('island');
     root.addEventListener('click', this.onClick);
     root.addEventListener('change', this.onChange);
+    void hooks.myMaps().then((list) => {
+      this.myMaps = list;
+      this.render();
+    });
     void loadMissions().then((list) => {
       this.setMissions(list);
       this.render();
@@ -190,6 +201,36 @@ export class HomeScreen {
     this.root.innerHTML = '';
   }
 
+  private pickMyMap(id: string): void {
+    const saved = this.myMaps.find((s) => s.id === id);
+    if (!saved) return;
+    this.mapId = `my:${id}`;
+    this.mission = null;
+    const map = saved.map;
+    this.map = map;
+    this.base = map.rules.base;
+    this.ai = map.players.map((p, i) => p.ai ?? i > 0);
+    this.aiLevel = map.players.map((_, i) => this.aiLevel[i] ?? 'normal');
+    this.defaultCos();
+  }
+
+  private myMapsHtml(): string {
+    const cards = this.myMaps
+      .map((s) => {
+        const m = s.map;
+        const badges = [
+          m.rules.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : '',
+          m.fog ? `<span class="badge">${esc(t('home.fog'))}</span>` : '',
+        ].join('');
+        return `<button class="mapcard${this.mapId === `my:${s.id}` ? ' on' : ''}" data-cmd="myMap" data-id="${esc(s.id)}">
+          <b>${esc(m.name || t('editor.untitled'))}</b><span>${esc(t('home.size', { w: m.width, h: m.height }))} · ${esc(t(`gamesShort.${m.rules.base}`))}</span>${badges}</button>`;
+      })
+      .join('');
+    return `<h2>${esc(t('home.myMaps'))}</h2>
+      <div class="row"><button data-cmd="newMap">${esc(t('home.newMap'))}</button>${this.mapId.startsWith('my:') ? `<button data-cmd="deleteMyMap">${esc(t('editor.delete'))}</button>` : ''}</div>
+      ${cards ? `<div class="maps">${cards}</div>` : `<p class="hint">${esc(t('home.noMyMaps'))}</p>`}`;
+  }
+
   private pickMap(id: string): void {
     this.mapId = id;
     this.mission = null;
@@ -259,8 +300,9 @@ export class HomeScreen {
       <h1>${esc(t('app.title'))}</h1><p class="sub">${esc(t('app.subtitle'))}</p>
       ${this.hooks.hasSave() ? `<button class="primary wide" data-cmd="resume">${esc(t('home.continue'))}</button>` : ''}
       <h2>${esc(t('home.map'))}</h2><div class="maps">${maps}</div>
+      ${this.myMapsHtml()}
       ${this.romHtml()}
-      <div class="row"><button data-cmd="rules">${esc(t('home.viewRules'))}</button>${custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</div>
+      <div class="row"><button data-cmd="rules">${esc(t('home.viewRules'))}</button><button data-cmd="editMap">${esc(t('home.editMap'))}</button>${custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</div>
       <h2>${esc(t('home.baseGame'))}</h2><div class="chips">${games}</div>
       <h2>${esc(t('home.players'))}</h2><div class="players">${players}</div>
       <div class="row end"><button data-cmd="settings">${esc(t('home.settings'))}</button><button class="primary big" data-cmd="play"${this.mission && !this.mission.playable ? ' disabled' : ''}>${esc(t('home.play'))}</button></div>
@@ -310,6 +352,25 @@ export class HomeScreen {
       case 'mission':
         this.pickMission(el.dataset.id!);
         break;
+      case 'myMap':
+        this.pickMyMap(el.dataset.id!);
+        break;
+      case 'newMap':
+        this.hooks.edit(null);
+        return;
+      case 'editMap':
+        this.hooks.edit(this.map, this.mapId.startsWith('my:') ? this.mapId.slice(3) : undefined);
+        return;
+      case 'deleteMyMap': {
+        const id = this.mapId.slice(3);
+        if (!confirm(t('editor.confirmDelete'))) return;
+        void this.hooks.removeMap(id).then(() => {
+          this.myMaps = this.myMaps.filter((s) => s.id !== id);
+          this.pickMap('island');
+          this.render();
+        });
+        return;
+      }
       case 'romGame':
         this.romGame = el.dataset.id as GameId;
         this.romGroup = 'campaign';

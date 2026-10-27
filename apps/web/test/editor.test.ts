@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GamepadInput } from '../src/input/gamepad.js';
 import { describeCustomRules, GAME_RULES, resolveRuleset, type CustomRules } from '@awm/engine';
 import {
   addPlayer,
@@ -208,5 +209,33 @@ describe('custom rules editing', () => {
     expect(describeCustomRules(exact, c).map((x) => x.field)).toEqual(['luck', 'powers']);
     togglePreset(c, exact, 'noLuck');
     expect(c).toEqual({ general: { powers: false } });
+  });
+});
+
+describe('editor with a gamepad', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('moves, paints with A, picks up with Y, cycles brushes with shoulders and opens the menu with B', () => {
+    const ed = new Editor(playable());
+    let state = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    const press = (...b: number[]) => (state = { ...state, buttons: state.buttons.map((_, i) => ({ pressed: b.includes(i) })) });
+    vi.stubGlobal('navigator', { getGamepads: () => [state] });
+    let menu = 0;
+    const input = new GamepadInput({ ctrl: ed, modalKey: () => false, zoom: () => {}, menu: () => menu++ }, () => {});
+    ed.terrain = 'wood';
+    press(15);
+    input.poll(0, 16);
+    press(0);
+    input.poll(20, 16);
+    expect(ed.map.tiles[1]!.terrain).toBe('wood');
+    press(5);
+    input.poll(40, 16);
+    expect(ed.terrain).not.toBe('wood');
+    press(3);
+    input.poll(60, 16);
+    expect(ed.terrain).toBe('wood');
+    press(1);
+    input.poll(80, 16);
+    expect(menu).toBe(1);
   });
 });

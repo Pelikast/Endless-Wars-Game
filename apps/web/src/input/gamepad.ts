@@ -48,7 +48,7 @@ export class GamepadInput {
     const ctrl = this.target.ctrl;
     if (edge(A)) this.press('Enter', () => ctrl.confirm());
     if (edge(B)) this.press('Escape', () => {
-      if (!ctrl.cancel() && ctrl.mode.kind === 'idle') this.target.menu();
+      if (!ctrl.cancel() && ctrl.idle) this.target.menu();
     });
     if (edge(Y)) this.press('i', () => (ctrl.info ? ctrl.cancel() : ctrl.showInfo(ctrl.cursor[0], ctrl.cursor[1])));
     if (edge(START)) this.press('Start', () => this.target.menu());

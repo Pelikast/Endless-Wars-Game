@@ -1,0 +1,975 @@
+import {
+  FACINGS,
+  GAME_RULES,
+  GAMES,
+  isProperty,
+  MOVE_TYPES,
+  resolveRuleset,
+  STRUCTURE_TYPES,
+  TERRAINS,
+  UNIT_TYPES,
+  WEATHERS,
+  type CustomRules,
+  type GameId,
+  type MapDef,
+  type Objective,
+  type Ruleset,
+  type StructureType,
+  type UnitTypeId,
+} from '@awm/engine';
+import { addPlayer, ARMIES, MAX_SIZE, MIN_SIZE, mapIssues, newMap, removePlayer, resizeMap, type MapIssue } from '../editor/doc.js';
+import { BRUSH_TERRAINS, TOOLS, type Editor, type Tool } from '../editor/editor.js';
+import {
+  CO_BLOCK_FIELDS,
+  CO_FIELDS,
+  changesUnder,
+  exactValue,
+  fieldValue,
+  GENERAL_FIELDS,
+  isChanged,
+  presetActive,
+  PRESETS,
+  resetCard,
+  resetField,
+  setField,
+  TERRAIN_FIELDS,
+  togglePreset,
+  UNIT_FIELDS,
+  type FieldDef,
+  type Preset,
+  type RuleValue,
+} from '../editor/rules-edit.js';
+import type { SavedMap } from '../editor/store.js';
+import { t } from '../i18n/index.js';
+import { armyName, coLabel, terrainName, unitName } from '../names.js';
+import type { BoardTheme } from '../render/theme.js';
+import { esc, focusNav, hex, setHtml } from './dom.js';
+import { objectiveLines } from './objectives.js';
+
+export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'rules' | 'issues' | null;
+type RulesTab = 'general' | 'units' | 'damage' | 'terrains' | 'moves' | 'cos';
+const RULES_TABS: RulesTab[] = ['general', 'units', 'damage', 'terrains', 'moves', 'cos'];
+
+export interface EditorUiHooks {
+  /** Plays the map against the computer. */
+  test(): void;
+  quit(): void;
+  save(): Promise<void>;
+  maps(): Promise<SavedMap[]>;
+  open(saved: SavedMap): void;
+  remove(id: string): Promise<void>;
+  /** A new map replaced the edited one (new, imported). */
+  replace(map: MapDef): void;
+  exportFile(): void;
+  importFile(file: File): Promise<string | null>;
+  /** Map size changed: the camera refits. */
+  resized(): void;
+}
+
+const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType'];
+
+/**
+ * Interface of the map editor, in HTML above the board: top bar (file,
+ * undo, panels, test), bottom bar (tools and the current brush), and the
+ * panels (map, players, objectives and events, rules, problems).
+ */
+export class EditorUI {
+  panel: EditorPanel = null;
+  private els: Record<'top' | 'bar' | 'banner' | 'modal' | 'toast', HTMLElement>;
+  private rulesTab: RulesTab = 'general';
+  private unitCard: UnitTypeId = 'infantry';
+  private damageUnit: UnitTypeId = 'tank';
+  private damageWeapon: 'primary' | 'secondary' = 'primary';
+  private terrainCard = 'city';
+  private moveCard: (typeof MOVE_TYPES)[number] = 'foot';
+  private coCard = '';
+  private coBlock = 0;
+  private saved: SavedMap[] = [];
+  private status = '';
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  private exactCache: { key: string; rules: Ruleset } | null = null;
+
+  constructor(
+    private root: HTMLElement,
+    private ed: Editor,
+    private theme: BoardTheme,
+    private hooks: EditorUiHooks,
+  ) {
+    root.innerHTML = `<header class="hud ed-top"></header><div class="ed-banner"></div><div class="ed-bar"></div><div class="modal"></div><div class="toast info"></div>`;
+    const q = (c: string) => root.querySelector<HTMLElement>(`.${c}`)!;
+    this.els = { top: q('ed-top'), bar: q('ed-bar'), banner: q('ed-banner'), modal: q('modal'), toast: q('toast') };
+    root.addEventListener('click', this.onClick);
+    root.addEventListener('change', this.onChange);
+  }
+
+  destroy(): void {
+    this.root.removeEventListener('click', this.onClick);
+    this.root.removeEventListener('change', this.onChange);
+    this.root.innerHTML = '';
+  }
+
+  insets(): { top: number; bottom: number } {
+    return { top: this.els.top.offsetHeight + this.els.banner.offsetHeight, bottom: this.els.bar.offsetHeight };
+  }
+
+  toast(text: string): void {
+    const el = this.els.toast;
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  /** The exact rules (no custom changes) of the map's base and unit choices: the "original value" column. */
+  private exact(): Ruleset {
+    const choice = { ...this.ed.map.rules, custom: undefined };
+    const key = JSON.stringify(choice);
+    if (this.exactCache?.key !== key) this.exactCache = { key, rules: resolveRuleset(choice, GAME_RULES) };
+    return this.exactCache.rules;
+  }
+
+  private color(player: number | null): string {
+    return player === null ? '#8a8f9c' : hex(this.theme.armyColor(this.ed.map.players[player]?.army ?? ''));
+  }
+
+  issues(): MapIssue[] {
+    return mapIssues(this.ed.map, this.ed.rules());
+  }
+
+  render(): void {
+    this.renderTop();
+    this.renderBanner();
+    setHtml(this.els.bar, this.toolsHtml());
+    this.renderModal();
+  }
+
+  private renderTop(): void {
+    const ed = this.ed;
+    const m = ed.map;
+    const issues = this.issues();
+    const blocking = issues.filter((i) => i.blocking).length;
+    const panels = (['map', 'players', 'goals', 'rules'] as const)
+      .map((p) => `<button data-cmd="panel" data-id="${p}">${esc(t(`editor.panels.${p}`))}</button>`)
+      .join('');
+    setHtml(
+      this.els.top,
+      `<button data-cmd="panel" data-id="menu" aria-label="${esc(t('hud.menu'))}">☰</button>
+      <div class="who ed-name"><b>${esc(m.name || t('editor.untitled'))}</b><span>${esc(t('home.size', { w: m.width, h: m.height }))}${ed.dirty ? ' · •' : ''}</span></div>
+      <button data-cmd="undo" ${ed.canUndo ? '' : 'disabled'} aria-label="${esc(t('editor.undo'))}" title="${esc(t('editor.undo'))}">↶</button>
+      <button data-cmd="redo" ${ed.canRedo ? '' : 'disabled'} aria-label="${esc(t('editor.redo'))}" title="${esc(t('editor.redo'))}">↷</button>
+      <div class="ed-panels">${panels}</div>
+      <div class="grow"></div>
+      ${issues.length ? `<button class="${blocking ? 'warn' : ''}" data-cmd="panel" data-id="issues">⚠ ${issues.length}</button>` : ''}
+      ${m.rules.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}
+      <button class="primary" data-cmd="test">${esc(t('editor.test'))}</button>`,
+    );
+  }
+
+  private renderBanner(): void {
+    const ed = this.ed;
+    let html = '';
+    if (ed.pick) {
+      const o = ed.map.objectives?.[ed.pick.index];
+      const key = o?.type === 'protectUnit' ? 'editor.pickUnit' : o?.type === 'capture' ? 'editor.pickTiles' : 'editor.pickTile';
+      html = `<div><span>${esc(t(key))}</span><button class="primary" data-cmd="endPick">${esc(t('editor.done'))}</button></div>`;
+    } else if (ed.layer !== null) {
+      const e = ed.map.events?.[ed.layer];
+      html = `<div><span>${esc(t('editor.layer', { day: e?.day ?? 0, army: armyName(ed.map.players[e?.player ?? 0]?.army ?? '') }))}</span><button class="primary" data-cmd="endLayer">${esc(t('editor.done'))}</button></div>`;
+    }
+    setHtml(this.els.banner, html);
+    this.els.banner.style.top = `${this.els.top.offsetHeight}px`;
+  }
+
+  /** Owner chips: the map's armies, plus neutral when allowed. */
+  private ownerChips(cmd: string, current: number | null, neutral: boolean): string {
+    const chips = this.ed.map.players.map(
+      (p, i) =>
+        `<button class="chip army${current === i ? ' on' : ''}" style="--army:${this.color(i)}" data-cmd="${cmd}" data-id="${i}">${esc(armyName(p.army))}</button>`,
+    );
+    if (neutral) chips.unshift(`<button class="chip${current === null ? ' on' : ''}" data-cmd="${cmd}" data-id="">${esc(t('info.neutral'))}</button>`);
+    return chips.join('');
+  }
+
+  /** Tools and the brush of the current tool (bottom bar, also in the gamepad menu). */
+  private toolsHtml(): string {
+    const ed = this.ed;
+    const tools = TOOLS.map(
+      (tool) => `<button class="chip${ed.tool === tool ? ' on' : ''}" data-cmd="tool" data-id="${tool}">${esc(t(`editor.tools.${tool}`))}</button>`,
+    ).join('');
+    let brush = '';
+    let options = '';
+    if (ed.tool === 'terrain') {
+      brush = BRUSH_TERRAINS.map(
+        (tr) => `<button class="chip${ed.terrain === tr ? ' on' : ''}" data-cmd="terrain" data-id="${tr}">${esc(terrainName(tr))}</button>`,
+      ).join('');
+      if (isProperty(ed.terrain)) options = this.ownerChips('owner', ed.owner, ed.terrain !== 'hq');
+      options += `<button class="chip${ed.fill ? ' on' : ''}" data-cmd="fill">${esc(t('editor.fill'))}</button>`;
+    } else if (ed.tool === 'unit') {
+      brush = ed
+        .unitTypes()
+        .map((u) => `<button class="chip${ed.unitType === u ? ' on' : ''}" data-cmd="unitType" data-id="${u}">${esc(unitName(u))}</button>`)
+        .join('');
+      const hp = Array.from({ length: 10 }, (_, i) => 10 - i)
+        .map((n) => `<option value="${n * 10}" ${ed.unitHp === n * 10 ? 'selected' : ''}>${n}</option>`)
+        .join('');
+      options = `${this.ownerChips('unitOwner', ed.unitOwner, false)}<label class="ed-field">${esc(t('info.hp'))} <select data-set="unitHp">${hp}</select></label>`;
+    } else if (ed.tool === 'structure') {
+      brush = STRUCTURE_TYPES.map(
+        (s) => `<button class="chip${ed.structure === s ? ' on' : ''}" data-cmd="structure" data-id="${s}">${esc(t(`structures.${s}`))}</button>`,
+      ).join('');
+      options = this.ownerChips('structureOwner', ed.structureOwner, true);
+      if (ed.structure === 'minicannon' || ed.structure === 'blackCannon') {
+        options += FACINGS.map(
+          (f) => `<button class="chip${ed.facing === f ? ' on' : ''}" data-cmd="facing" data-id="${f}">${esc(t(`editor.facings.${f}`))}</button>`,
+        ).join('');
+      }
+    }
+    const touch = `<button class="chip${ed.touchPaint ? ' on' : ''}" data-cmd="touchPaint" title="${esc(t('editor.touchPaintHint'))}">${esc(t('editor.touchPaint'))}</button>`;
+    return `<div class="chips ed-tools">${tools}${touch}</div>${brush ? `<div class="chips ed-brush">${brush}</div>` : ''}${options ? `<div class="chips ed-brush">${options}</div>` : ''}`;
+  }
+
+  // ---- Panels ----
+
+  open(panel: EditorPanel): void {
+    this.panel = panel;
+    this.status = '';
+    if (panel === 'file') {
+      void this.hooks.maps().then((list) => {
+        this.saved = list;
+        if (this.panel === 'file') this.renderModal(true);
+      });
+    }
+    this.render();
+    this.els.modal.querySelector<HTMLElement>('button, input, select')?.focus();
+  }
+
+  close(): void {
+    this.panel = null;
+    this.render();
+  }
+
+  private renderModal(force = false): void {
+    if (!this.panel) {
+      setHtml(this.els.modal, '');
+      return;
+    }
+    const body = {
+      menu: () => this.menuHtml(),
+      file: () => this.fileHtml(),
+      map: () => this.mapHtml(),
+      players: () => this.playersHtml(),
+      goals: () => this.goalsHtml(),
+      rules: () => this.rulesHtml(),
+      issues: () => this.issuesHtml(),
+    }[this.panel]();
+    const html = `<div class="screen" data-cmd="closeModal"><div class="box sheet ed-sheet">${body}<button data-cmd="closeModal">${esc(t('rules.close'))}</button></div></div>`;
+    const sheet = this.els.modal.querySelector('.ed-sheet');
+    const scroll = sheet?.scrollTop ?? 0;
+    const active = document.activeElement as HTMLElement | null;
+    const focusKey = active?.dataset.cmd ? `[data-cmd="${active.dataset.cmd}"]${active.dataset.id !== undefined ? `[data-id="${active.dataset.id}"]` : ''}` : null;
+    if (force) (this.els.modal as HTMLElement & { _html?: string })._html = undefined;
+    if (setHtml(this.els.modal, html)) {
+      const s = this.els.modal.querySelector('.ed-sheet');
+      if (s) s.scrollTop = scroll;
+      if (focusKey) {
+        try {
+          this.els.modal.querySelector<HTMLElement>(focusKey)?.focus();
+        } catch {
+          // Unusual characters in the id: keep the default focus.
+        }
+      }
+    }
+  }
+
+  private menuHtml(): string {
+    const items = (['file', 'map', 'players', 'goals', 'rules'] as const)
+      .map((p) => `<button data-cmd="panel" data-id="${p}">${esc(t(`editor.panels.${p}`))}</button>`)
+      .join('');
+    return `<h2>${esc(t('editor.title'))}</h2>${this.toolsHtml()}
+      <div class="ed-grid">${items}<button data-cmd="undo" ${this.ed.canUndo ? '' : 'disabled'}>${esc(t('editor.undo'))}</button><button data-cmd="redo" ${this.ed.canRedo ? '' : 'disabled'}>${esc(t('editor.redo'))}</button>
+      <button class="primary" data-cmd="test">${esc(t('editor.test'))}</button></div>
+      <p class="small">${esc(t('editor.controlsHint'))}</p>`;
+  }
+
+  private fileHtml(): string {
+    const m = this.ed.map;
+    const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    const list = this.saved.length
+      ? this.saved
+          .map(
+            (s) => `<div class="ed-row"><button class="grow-btn" data-cmd="openMap" data-id="${esc(s.id)}"><b>${esc(s.map.name || t('editor.untitled'))}</b>
+              <span class="small">${esc(t('home.size', { w: s.map.width, h: s.map.height }))} · ${esc(fmt.format(s.updated))}</span></button>
+              <button data-cmd="deleteMap" data-id="${esc(s.id)}" aria-label="${esc(t('editor.delete'))}">✕</button></div>`,
+          )
+          .join('')
+      : `<p class="small">${esc(t('editor.noMaps'))}</p>`;
+    return `<h2>${esc(t('editor.panels.file'))}</h2>
+      ${this.status ? `<p class="status" role="status">${esc(this.status)}</p>` : ''}
+      <div class="ed-grid"><button data-cmd="save">${esc(t('editor.save'))}</button><button data-cmd="export">${esc(t('editor.export'))}</button>
+      <button data-cmd="import">${esc(t('editor.import'))}</button><button data-cmd="quit">${esc(t('editor.quit'))}</button></div>
+      <input type="file" class="mapfile" accept=".json,application/json" hidden>
+      <p class="small">${esc(t('editor.autosave'))}</p>
+      <h3>${esc(t('editor.newMap'))}</h3>
+      <div class="row"><label class="ed-field">${esc(t('editor.width'))} <input type="number" class="newW" min="${MIN_SIZE}" max="${MAX_SIZE}" value="${m.width}"></label>
+      <label class="ed-field">${esc(t('editor.height'))} <input type="number" class="newH" min="${MIN_SIZE}" max="${MAX_SIZE}" value="${m.height}"></label>
+      <button data-cmd="newMap">${esc(t('editor.create'))}</button></div>
+      <h3>${esc(t('editor.myMaps'))}</h3>${list}`;
+  }
+
+  private num(path: string, value: number | undefined, label: string, lo: number, hi: number, placeholder = ''): string {
+    return `<label class="ed-field">${esc(label)} <input type="number" data-map="${path}" min="${lo}" max="${hi}" value="${value ?? ''}" placeholder="${esc(placeholder)}"></label>`;
+  }
+
+  private mapHtml(): string {
+    const m = this.ed.map;
+    const weather = WEATHERS.map(
+      (w) => `<button class="chip${(m.weather ?? 'clear') === w ? ' on' : ''}" data-cmd="weather" data-id="${w}">${esc(t(`editor.weathers.${w}`))}</button>`,
+    ).join('');
+    return `<h2>${esc(t('editor.panels.map'))}</h2>
+      <label class="ed-field wide">${esc(t('editor.name'))} <input type="text" data-map="name" maxlength="60" value="${esc(m.name)}"></label>
+      <h3>${esc(t('editor.size'))}</h3>
+      <div class="row"><label class="ed-field">${esc(t('editor.width'))} <input type="number" class="resW" min="${MIN_SIZE}" max="${MAX_SIZE}" value="${m.width}"></label>
+      <label class="ed-field">${esc(t('editor.height'))} <input type="number" class="resH" min="${MIN_SIZE}" max="${MAX_SIZE}" value="${m.height}"></label>
+      <button data-cmd="resize">${esc(t('editor.resize'))}</button></div>
+      <h3>${esc(t('editor.conditions'))}</h3>
+      <div class="chips"><button class="chip${m.fog ? ' on' : ''}" data-cmd="fog">${esc(t('home.fog'))}</button></div>
+      <h3>${esc(t('editor.weather'))}</h3><div class="chips">${weather}</div>
+      <h3>${esc(t('editor.funds'))}</h3>
+      <div class="row">${this.num('startingFunds', m.startingFunds, t('editor.startingFunds'), 0, 999990, '0')}
+      ${this.num('fundsPerProperty', m.fundsPerProperty, t('editor.fundsPerProperty'), 0, 99990, '1000')}</div>
+      <h3>${esc(t('editor.victory'))}</h3>
+      <div class="row">${this.num('dayLimit', m.dayLimit, t('editor.dayLimit'), 0, 99, '—')}
+      ${this.num('captureLimit', m.captureLimit, t('editor.captureLimit'), 0, 99, '—')}</div>
+      <p class="small">${esc(t('editor.victoryHint'))}</p>`;
+  }
+
+  private coOptions(current: string | undefined, dsOnly: boolean, none: string): string {
+    const base = this.ed.map.rules.base;
+    const keys = Object.keys(this.ed.rules().cos)
+      .filter((k) => !dsOnly || k.startsWith('awds:'))
+      .sort((a, b) => Number(!a.startsWith(`${base}:`)) - Number(!b.startsWith(`${base}:`)) || a.localeCompare(b));
+    return [`<option value="">${esc(none)}</option>`]
+      .concat(keys.map((k) => `<option value="${k}" ${current === k ? 'selected' : ''}>${esc(coLabel(k))}</option>`))
+      .join('');
+  }
+
+  private playersHtml(): string {
+    const m = this.ed.map;
+    const cards = m.players
+      .map((p, i) => {
+        const armies = ARMIES.map((a) => `<option value="${a}" ${p.army === a ? 'selected' : ''}>${esc(armyName(a))}</option>`).join('');
+        const teams = Array.from({ length: 4 }, (_, k) => `<option value="${k}" ${(p.team ?? i) === k ? 'selected' : ''}>${esc(t('editor.team', { n: k + 1 }))}</option>`).join('');
+        const who = (['human', 'computer'] as const)
+          .map((k) => `<button class="chip${!!p.ai === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
+          .join('');
+        return `<section class="player" style="--army:${this.color(i)}"><b>${esc(t('home.player', { n: i + 1 }))}</b>
+          <label class="ed-field">${esc(t('editor.army'))} <select data-player="${i}" data-pf="army">${armies}</select></label>
+          <label class="ed-field">${esc(t('editor.teamLabel'))} <select data-player="${i}" data-pf="team">${teams}</select></label>
+          <label class="ed-field">CO <select data-player="${i}" data-pf="co">${this.coOptions(p.co, false, t('home.noCo'))}</select></label>
+          <label class="ed-field">${esc(t('home.tagCo'))} <select data-player="${i}" data-pf="tagCo">${this.coOptions(p.tagCo, true, t('home.noTag'))}</select></label>
+          <label class="ed-field">${esc(t('editor.playerFunds'))} <input type="number" data-player="${i}" data-pf="funds" min="0" max="999990" value="${p.funds ?? ''}" placeholder="${m.startingFunds ?? 0}"></label>
+          <div class="chips">${who}</div>
+          ${m.players.length > 2 ? `<button data-cmd="removePlayer" data-id="${i}">${esc(t('editor.removePlayer'))}</button>` : ''}</section>`;
+      })
+      .join('');
+    return `<h2>${esc(t('editor.panels.players'))}</h2><p class="small">${esc(t('editor.playersHint'))}</p>${cards}
+      ${m.players.length < 4 ? `<button data-cmd="addPlayer">${esc(t('editor.addPlayer'))}</button>` : ''}`;
+  }
+
+  private playerSelect(attr: string, current: number, extra = ''): string {
+    return `<select ${attr}>${extra}${this.ed.map.players
+      .map((p, i) => `<option value="${i}" ${current === i ? 'selected' : ''}>${esc(armyName(p.army))}</option>`)
+      .join('')}</select>`;
+  }
+
+  private goalsHtml(): string {
+    const m = this.ed.map;
+    const teamOf = (p: number) => m.players[p]?.team ?? p;
+    const objectives = (m.objectives ?? [])
+      .map((o, i) => {
+        const text = objectiveLines({ ...m, objectives: [o], events: [], captureLimit: undefined }, teamOf(o.player))[1] ?? '';
+        let params = '';
+        if (o.type === 'day') params = `<label class="ed-field">${esc(t('editor.day'))} <input type="number" data-obj="${i}" data-of="day" min="2" max="99" value="${o.day}"></label>`;
+        else if (o.type === 'destroyStructures') {
+          const kinds = [`<option value="">${esc(t('editor.anyStructure'))}</option>`]
+            .concat(STRUCTURE_TYPES.map((k) => `<option value="${k}" ${o.kind === k ? 'selected' : ''}>${esc(t(`structures.${k}`))}</option>`))
+            .join('');
+          params = `<label class="ed-field">${esc(t('editor.kind'))} <select data-obj="${i}" data-of="kind">${kinds}</select></label>
+            <label class="ed-field">${esc(t('editor.count'))} <input type="number" data-obj="${i}" data-of="count" min="1" max="99" value="${o.count ?? ''}" placeholder="${esc(t('editor.all'))}"></label>`;
+        } else if (o.type === 'eliminateType') {
+          const units = UNIT_TYPES.map((u) => `<option value="${u}" ${o.unit === u ? 'selected' : ''}>${esc(unitName(u))}</option>`).join('');
+          params = `<label class="ed-field">${esc(t('editor.target'))} ${this.playerSelect(`data-obj="${i}" data-of="target"`, o.target)}</label>
+            <label class="ed-field">${esc(t('info.unit'))} <select data-obj="${i}" data-of="unit">${units}</select></label>`;
+        } else if (o.type === 'reach' || o.type === 'capture' || o.type === 'protectUnit') {
+          params = `<button data-cmd="pick" data-id="${i}">${esc(t(o.type === 'protectUnit' ? 'editor.pickUnitBtn' : 'editor.pickTilesBtn'))}</button>`;
+        }
+        return `<section class="ed-item" style="--army:${this.color(o.player)}"><b>${esc(t(`editor.objectiveTypes.${o.type}`))}</b>
+          <p class="small">${esc(text)}</p>
+          <div class="row"><label class="ed-field">${esc(t('editor.forPlayer'))} ${this.playerSelect(`data-obj="${i}" data-of="player"`, o.player)}</label>${params}
+          <button data-cmd="removeObjective" data-id="${i}">✕</button></div></section>`;
+      })
+      .join('');
+    const addObj = OBJECTIVE_TYPES.map((k) => `<button class="chip" data-cmd="addObjective" data-id="${k}">${esc(t(`editor.objectiveTypes.${k}`))}</button>`).join('');
+    const events = (m.events ?? [])
+      .map((e, i) => {
+        const w = [`<option value="">${esc(t('editor.noChange'))}</option>`]
+          .concat(WEATHERS.map((x) => `<option value="${x}" ${e.weather === x ? 'selected' : ''}>${esc(t(`editor.weathers.${x}`))}</option>`))
+          .join('');
+        const funds = e.funds?.[0]?.amount;
+        return `<section class="ed-item" style="--army:${this.color(e.player ?? 0)}"><b>${esc(t('editor.eventTitle', { day: e.day }))}</b>
+          <div class="row"><label class="ed-field">${esc(t('editor.day'))} <input type="number" data-ev="${i}" data-ef="day" min="1" max="99" value="${e.day}"></label>
+          <label class="ed-field">${esc(t('editor.turnOf'))} ${this.playerSelect(`data-ev="${i}" data-ef="player"`, e.player ?? 0)}</label>
+          <label class="ed-field">${esc(t('editor.every'))} <input type="number" data-ev="${i}" data-ef="every" min="0" max="30" value="${e.every ?? ''}" placeholder="—"></label>
+          <label class="ed-field">${esc(t('editor.weather'))} <select data-ev="${i}" data-ef="weather">${w}</select></label>
+          <label class="ed-field">${esc(t('editor.giveFunds'))} <input type="number" data-ev="${i}" data-ef="funds" min="0" max="999990" value="${funds ?? ''}" placeholder="0"></label></div>
+          <div class="row"><button data-cmd="layer" data-id="${i}">${esc(t('editor.placeUnits', { n: e.units?.length ?? 0 }))}</button>
+          <button data-cmd="removeEvent" data-id="${i}">✕</button></div></section>`;
+      })
+      .join('');
+    return `<h2>${esc(t('editor.panels.goals'))}</h2><p class="small">${esc(t('objectives.default'))}</p>
+      ${objectives}<h3>${esc(t('editor.addObjective'))}</h3><div class="chips">${addObj}</div>
+      <h3>${esc(t('editor.events'))}</h3><p class="small">${esc(t('editor.eventsHint'))}</p>${events}
+      <button data-cmd="addEvent">${esc(t('editor.addEvent'))}</button>`;
+  }
+
+  // ---- Rules ----
+
+  /** One editable rule: value, the exact game's value next to it, reset button, highlighted when changed. */
+  private field(path: string, f: FieldDef, label: string): string {
+    const c = this.ed.map.rules.custom;
+    const exact = this.exact();
+    const orig = exactValue(exact, path);
+    const v = fieldValue(c, exact, path);
+    const changed = isChanged(c, path);
+    const show = (x: RuleValue) =>
+      x === null ? t(path === 'general.luck' ? 'rules.coLuck' : 'rules.byDefault') : typeof x === 'boolean' ? t(x ? 'rules.yes' : 'rules.no') : f.kind === 'moveType' ? t(`moveTypes.${x}`) : String(x);
+    let input: string;
+    if (f.kind === 'bool') {
+      input = `<select data-rule="${esc(path)}" data-kind="bool"><option value="1" ${v === true ? 'selected' : ''}>${esc(t('rules.yes'))}</option><option value="0" ${v === false ? 'selected' : ''}>${esc(t('rules.no'))}</option></select>`;
+    } else if (f.kind === 'moveType') {
+      input = `<select data-rule="${esc(path)}" data-kind="moveType">${MOVE_TYPES.map((mt) => `<option value="${mt}" ${v === mt ? 'selected' : ''}>${esc(t(`moveTypes.${mt}`))}</option>`).join('')}</select>`;
+    } else {
+      const [lo, hi] = f.limits ?? [0, 99];
+      input = `<input type="number" data-rule="${esc(path)}" data-lo="${lo}" data-hi="${hi}" min="${lo}" max="${hi}" value="${v ?? ''}" placeholder="${esc(show(orig))}">`;
+    }
+    return `<div class="rule${changed ? ' changed' : ''}"><span class="rl">${esc(label)}</span>${input}
+      <span class="orig" title="${esc(t('editor.original'))}">${esc(show(orig))}</span>
+      <button class="reset" data-cmd="resetRule" data-id="${esc(path)}" ${changed ? '' : 'disabled'} aria-label="${esc(t('editor.reset'))}" title="${esc(t('editor.reset'))}">↺</button></div>`;
+  }
+
+  private card(prefix: string, title: string, body: string): string {
+    const n = changesUnder(this.ed.map.rules.custom, prefix);
+    return `<div class="rulecard${n ? ' changed' : ''}"><div class="row"><b>${esc(title)}</b>${n ? `<span class="badge custom">${n}</span>` : ''}
+      <button data-cmd="resetCard" data-id="${esc(prefix)}" ${n ? '' : 'disabled'}>${esc(t('editor.resetCard'))}</button></div>${body}</div>`;
+  }
+
+  private pickChips(cmd: string, list: readonly string[], current: string, label: (k: string) => string, prefix: (k: string) => string): string {
+    const c = this.ed.map.rules.custom;
+    return `<div class="chips">${list
+      .map((k) => `<button class="chip${k === current ? ' on' : ''}${changesUnder(c, prefix(k)) ? ' mod' : ''}" data-cmd="${cmd}" data-id="${esc(k)}">${esc(label(k))}</button>`)
+      .join('')}</div>`;
+  }
+
+  /** Compact picker for long lists (units, terrains); • marks the ones with changes. */
+  private pickSelect(set: string, list: readonly string[], current: string, label: (k: string) => string, prefix: (k: string) => string): string {
+    const c = this.ed.map.rules.custom;
+    return `<select class="ed-pick" data-set="${set}">${list
+      .map((k) => `<option value="${esc(k)}" ${k === current ? 'selected' : ''}>${esc(label(k))}${changesUnder(c, prefix(k)) ? ' •' : ''}</option>`)
+      .join('')}</select>`;
+  }
+
+  private rulesHtml(): string {
+    const m = this.ed.map;
+    const exact = this.exact();
+    const custom = !!m.rules.custom;
+    const games = GAMES.map((g) => `<button class="chip${m.rules.base === g ? ' on' : ''}" data-cmd="base" data-id="${g}">${esc(t(`games.${g}`))}</button>`).join('');
+    const origin = UNIT_TYPES.filter((u) => GAMES.some((g) => GAME_RULES[g]?.units[u]))
+      .map((u) => {
+        const own = m.rules.units?.[u];
+        const opts = [`<option value="">${esc(t('editor.fromBase'))}</option>`]
+          .concat(GAMES.filter((g) => GAME_RULES[g]?.units[u]).map((g) => `<option value="${g}" ${own === g ? 'selected' : ''}>${esc(t(`gamesShort.${g}`))}</option>`))
+          .join('');
+        const banned = m.rules.bannedUnits?.includes(u);
+        return `<div class="rule${own || banned ? ' changed' : ''}"><span class="rl">${esc(unitName(u))}</span><select data-origin="${u}">${opts}</select>
+          <button class="chip${banned ? ' on' : ''}" data-cmd="ban" data-id="${u}">${esc(t('editor.banned'))}</button></div>`;
+      })
+      .join('');
+    let body = '';
+    if (custom) {
+      const c = m.rules.custom!;
+      const presets = (Object.keys(PRESETS) as Preset[])
+        .map((p) => `<button class="chip${presetActive(c, p) ? ' on' : ''}" data-cmd="preset" data-id="${p}">${esc(t(`editor.presets.${p}`))}</button>`)
+        .join('');
+      const tabs = RULES_TABS.map((tab) => `<button class="chip${this.rulesTab === tab ? ' on' : ''}" data-cmd="rulesTab" data-id="${tab}">${esc(t(`editor.rulesTabs.${tab}`))}</button>`).join('');
+      const units = UNIT_TYPES.filter((u) => exact.units[u]);
+      let tab = '';
+      switch (this.rulesTab) {
+        case 'general':
+          tab = this.card('general', t('rules.sections.general'), GENERAL_FIELDS.map((f) => this.field(`general.${f.key}`, f, t(`rules.general.${f.key}`))).join(''));
+          break;
+        case 'units': {
+          if (!exact.units[this.unitCard]) this.unitCard = units[0]!;
+          const u = this.unitCard;
+          const fields = UNIT_FIELDS.filter((f) => f.key !== 'capacity' || exact.units[u]?.carries).map((f) => this.field(`units.${u}.${f.key}`, f, t(`rules.unitField.${f.key}`)));
+          tab = this.pickSelect('unitCard', units, u, unitName, (k) => `units.${k}`) + this.card(`units.${u}`, unitName(u), fields.join(''));
+          break;
+        }
+        case 'damage': {
+          if (!exact.units[this.damageUnit]) this.damageUnit = units[0]!;
+          const u = this.damageUnit;
+          const w = this.damageWeapon;
+          const weapons = (['primary', 'secondary'] as const)
+            .map((x) => `<button class="chip${w === x ? ' on' : ''}" data-cmd="weapon" data-id="${x}">${esc(t(`rules.${x}`))}</button>`)
+            .join('');
+          const grid = units.map((target) => this.field(`units.${u}.${w}.${target}`, { key: target, kind: 'number', limits: [0, 255] }, unitName(target))).join('');
+          tab =
+            this.pickSelect('damageUnit', units, u, unitName, (k) => `units.${k}.primary`) +
+            `<div class="chips">${weapons}</div><p class="small">${esc(t('editor.damageHint'))}</p>` +
+            this.card(`units.${u}.${w}`, `${unitName(u)} — ${t(`rules.${w}`)}`, `<div class="rulegrid">${grid}</div>`);
+          break;
+        }
+        case 'terrains': {
+          const list = TERRAINS.filter((x) => x !== 'structure');
+          const tr = this.terrainCard;
+          const fields = TERRAIN_FIELDS.filter((f) => f.key !== 'income' || isProperty(tr as never)).map((f) => this.field(`terrains.${tr}.${f.key}`, f, t(`rules.terrainField.${f.key}`)));
+          tab = this.pickSelect('terrainCard', list, tr, terrainName, (k) => `terrains.${k}`) + this.card(`terrains.${tr}`, terrainName(tr), fields.join(''));
+          break;
+        }
+        case 'moves': {
+          const mt = this.moveCard;
+          const grid = TERRAINS.filter((x) => x !== 'structure')
+            .map((tr) => this.field(`moveCosts.${mt}.${tr}`, { key: tr, kind: 'number', limits: [-1, 15] }, terrainName(tr)))
+            .join('');
+          tab =
+            this.pickChips('moveCard', MOVE_TYPES, mt, (k) => t(`moveTypes.${k}`), (k) => `moveCosts.${k}`) +
+            `<p class="small">${esc(t('editor.moveHint'))}</p>` +
+            this.card(`moveCosts.${mt}`, t(`moveTypes.${mt}`), `<div class="rulegrid">${grid}</div>`);
+          break;
+        }
+        case 'cos': {
+          const cos = Object.keys(exact.cos).sort();
+          if (!exact.cos[this.coCard]) this.coCard = cos.find((k) => k.startsWith(`${m.rules.base}:`)) ?? cos[0]!;
+          const id = this.coCard;
+          const blocks = [0, 1, 2]
+            .map((b) => `<button class="chip${this.coBlock === b ? ' on' : ''}" data-cmd="coBlock" data-id="${b}">${esc(t(`rules.blocks.${b}`))}</button>`)
+            .join('');
+          const fields = CO_FIELDS.map((f) => this.field(`cos.${id}.${f.key}`, f, t(`rules.coField.${f.key}`))).join('');
+          const block = CO_BLOCK_FIELDS.map((f) => {
+            const key = f.key.startsWith('stats.') ? f.key.split('.')[2]! : f.key;
+            return this.field(`cos.${id}.blocks.${this.coBlock}.${f.key}`, f, t(`rules.coField.${key}`) + (f.key.startsWith('stats.') ? ` (${t('unitClasses.all')})` : ''));
+          }).join('');
+          const opts = cos.map((k) => `<option value="${k}" ${k === id ? 'selected' : ''}>${esc(coLabel(k))}${changesUnder(m.rules.custom, `cos.${k}`) ? ' •' : ''}</option>`).join('');
+          tab = `<label class="ed-field">CO <select data-set="coCard">${opts}</select></label>` + this.card(`cos.${id}`, coLabel(id), fields + `<div class="chips">${blocks}</div>` + block);
+          break;
+        }
+      }
+      body = `<h3>${esc(t('editor.presetsTitle'))}</h3><div class="chips">${presets}</div>
+        <h3>${esc(t('editor.cards'))}</h3><div class="chips">${tabs}</div>${tab}`;
+    }
+    return `<h2>${esc(t('editor.panels.rules'))}</h2>
+      <h3>${esc(t('home.baseGame'))}</h3><div class="chips">${games}</div>
+      <div class="chips switch"><button class="chip${custom ? '' : ' on'}" data-cmd="custom" data-id="off">${esc(t('home.exactRules'))}</button>
+      <button class="chip${custom ? ' on' : ''}" data-cmd="custom" data-id="on">${esc(t('home.customBadge'))}</button></div>
+      <p class="small">${esc(t(custom ? 'editor.customHint' : 'editor.exactHint', { game: t(`games.${m.rules.base}`) }))}</p>
+      ${body}
+      <details><summary>${esc(t('editor.unitOrigin'))}</summary><p class="small">${esc(t('editor.unitOriginHint'))}</p>${origin}</details>`;
+  }
+
+  private issuesHtml(): string {
+    const list = this.issues();
+    const m = this.ed.map;
+    const lines = list
+      .map((i) => {
+        const text = t(`editor.issues.${i.code}`, {
+          army: i.player !== undefined ? armyName(m.players[i.player]?.army ?? '') : '',
+          unit: i.unit ? unitName(i.unit) : '',
+          x: (i.x ?? 0) + 1,
+          y: (i.y ?? 0) + 1,
+        });
+        return `<li class="${i.blocking ? 'block' : ''}">${esc(text)}${i.detail ? `<br><span class="small">${esc(i.detail)}</span>` : ''}</li>`;
+      })
+      .join('');
+    return `<h2>${esc(t('editor.panels.issues'))}</h2>${list.length ? `<ul class="ed-issues">${lines}</ul>` : `<p>${esc(t('editor.noIssues'))}</p>`}`;
+  }
+
+  /** Keys while a panel is open (arrows move between controls, Escape closes); digits pick tools on the board. */
+  key(key: string): boolean {
+    if (this.panel) {
+      const modal = this.els.modal;
+      const el = document.activeElement as HTMLElement | null;
+      // Typing in a field: only Escape leaves it.
+      if (el && el.tagName === 'INPUT' && key !== 'Escape') return true;
+      return focusNav(modal, key, () => this.close()) || true;
+    }
+    const tool = TOOLS[Number(key) - 1];
+    if (tool) {
+      this.ed.setTool(tool);
+      return true;
+    }
+    if (key === 'f') {
+      this.ed.fill = !this.ed.fill;
+      this.ed.touch();
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Events ----
+
+  private customRules(): CustomRules {
+    return (this.ed.map.rules.custom ??= {});
+  }
+
+  private onClick = (e: MouseEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
+    if (!el || (el as HTMLButtonElement).disabled) return;
+    if (el.dataset.cmd === 'closeModal' && el.classList.contains('screen') && e.target !== el) return;
+    const ed = this.ed;
+    const id = el.dataset.id ?? '';
+    const num = Number(id);
+    const owner = id === '' ? null : num;
+    switch (el.dataset.cmd) {
+      case 'panel':
+        this.open(id as EditorPanel);
+        return;
+      case 'closeModal':
+        this.close();
+        return;
+      case 'undo':
+        ed.undo();
+        break;
+      case 'redo':
+        ed.redo();
+        break;
+      case 'test':
+        this.close();
+        this.hooks.test();
+        return;
+      case 'tool':
+        ed.setTool(id as Tool);
+        break;
+      case 'terrain':
+        ed.terrain = id as typeof ed.terrain;
+        if (ed.terrain === 'hq' && ed.owner === null) ed.owner = 0;
+        break;
+      case 'owner':
+        ed.owner = owner;
+        break;
+      case 'fill':
+        ed.fill = !ed.fill;
+        break;
+      case 'touchPaint':
+        ed.touchPaint = !ed.touchPaint;
+        break;
+      case 'unitType':
+        ed.unitType = id as UnitTypeId;
+        break;
+      case 'unitOwner':
+        ed.unitOwner = num;
+        break;
+      case 'structure':
+        ed.structure = id as StructureType;
+        break;
+      case 'structureOwner':
+        ed.structureOwner = owner;
+        break;
+      case 'facing':
+        ed.facing = id as typeof ed.facing;
+        break;
+      case 'endPick':
+        ed.pick = null;
+        this.open('goals');
+        return;
+      case 'endLayer':
+        ed.layer = null;
+        this.open('goals');
+        return;
+      // File
+      case 'save':
+        void this.hooks.save().then(() => {
+          this.status = t('editor.saved');
+          this.open('file');
+          this.status = t('editor.saved');
+          this.renderModal(true);
+        });
+        return;
+      case 'export':
+        this.hooks.exportFile();
+        return;
+      case 'import':
+        this.root.querySelector<HTMLInputElement>('.mapfile')?.click();
+        return;
+      case 'quit':
+        this.hooks.quit();
+        return;
+      case 'newMap': {
+        const w = Number(this.root.querySelector<HTMLInputElement>('.newW')?.value);
+        const h = Number(this.root.querySelector<HTMLInputElement>('.newH')?.value);
+        this.hooks.replace(newMap(w, h));
+        this.close();
+        return;
+      }
+      case 'openMap': {
+        const s = this.saved.find((x) => x.id === id);
+        if (s) this.hooks.open(s);
+        this.close();
+        return;
+      }
+      case 'deleteMap':
+        if (!confirm(t('editor.confirmDelete'))) return;
+        void this.hooks.remove(id).then(() => this.open('file'));
+        return;
+      // Map
+      case 'resize': {
+        const w = Number(this.root.querySelector<HTMLInputElement>('.resW')?.value);
+        const h = Number(this.root.querySelector<HTMLInputElement>('.resH')?.value);
+        if (ed.edit((m) => (w !== m.width || h !== m.height ? resizeMap(m, w, h) : false))) this.hooks.resized();
+        break;
+      }
+      case 'fog':
+        ed.edit((m) => {
+          m.fog = !m.fog;
+        });
+        break;
+      case 'weather':
+        ed.edit((m) => {
+          if (id === 'clear') delete m.weather;
+          else m.weather = id as typeof m.weather;
+        });
+        break;
+      // Players
+      case 'who': {
+        const p = Number(el.dataset.player);
+        ed.edit((m) => {
+          m.players[p]!.ai = id.startsWith('computer');
+        });
+        break;
+      }
+      case 'addPlayer':
+        ed.edit(addPlayer);
+        break;
+      case 'removePlayer':
+        if (!confirm(t('editor.confirmRemovePlayer'))) return;
+        ed.edit((m) => removePlayer(m, num));
+        if (ed.unitOwner >= ed.map.players.length) ed.unitOwner = 0;
+        break;
+      // Objectives and events
+      case 'addObjective':
+        ed.edit((m) => {
+          const o = this.newObjective(id as Objective['type']);
+          (m.objectives ??= []).push(o);
+        });
+        if (id === 'reach' || id === 'capture' || id === 'protectUnit') {
+          ed.pick = { kind: 'objective', index: ed.map.objectives!.length - 1 };
+          this.close();
+          return;
+        }
+        break;
+      case 'removeObjective':
+        ed.edit((m) => {
+          m.objectives!.splice(num, 1);
+          if (!m.objectives!.length) delete m.objectives;
+        });
+        break;
+      case 'pick':
+        ed.pick = { kind: 'objective', index: num };
+        this.close();
+        return;
+      case 'addEvent':
+        ed.edit((m) => {
+          (m.events ??= []).push({ day: 2, player: 0, kind: 'reinforcements' });
+        });
+        break;
+      case 'removeEvent':
+        ed.edit((m) => {
+          m.events!.splice(num, 1);
+          if (!m.events!.length) delete m.events;
+        });
+        ed.layer = null;
+        break;
+      case 'layer':
+        ed.layer = num;
+        ed.setTool('unit');
+        this.close();
+        ed.touch();
+        return;
+      // Rules
+      case 'base':
+        ed.edit((m) => {
+          if (m.rules.base === id) return false;
+          m.rules.base = id as GameId;
+          // COs keep their game ("aw2:andy"); custom fields stay as written.
+        });
+        break;
+      case 'custom':
+        ed.edit((m) => {
+          if ((id === 'on') === !!m.rules.custom) return false;
+          if (id === 'on') m.rules.custom = {};
+          else if (!Object.keys(m.rules.custom ?? {}).length || confirm(t('editor.confirmExact'))) delete m.rules.custom;
+          else return false;
+        });
+        break;
+      case 'preset':
+        ed.edit(() => togglePreset(this.customRules(), this.exact(), id as Preset));
+        break;
+      case 'resetRule':
+        ed.edit(() => resetField(this.customRules(), id));
+        break;
+      case 'resetCard':
+        ed.edit(() => resetCard(this.customRules(), id));
+        break;
+      case 'ban':
+        ed.edit((m) => {
+          const list = new Set(m.rules.bannedUnits ?? []);
+          if (list.has(id as UnitTypeId)) list.delete(id as UnitTypeId);
+          else list.add(id as UnitTypeId);
+          if (list.size) m.rules.bannedUnits = [...list];
+          else delete m.rules.bannedUnits;
+        });
+        break;
+      case 'rulesTab':
+        this.rulesTab = id as RulesTab;
+        break;
+      case 'weapon':
+        this.damageWeapon = id as 'primary' | 'secondary';
+        break;
+      case 'moveCard':
+        this.moveCard = id as typeof this.moveCard;
+        break;
+      case 'coBlock':
+        this.coBlock = num;
+        break;
+      default:
+        return;
+    }
+    ed.touch();
+  };
+
+  private newObjective(type: Objective['type']): Objective {
+    const [x, y] = this.ed.cursor;
+    const enemy = this.ed.map.players.length > 1 ? 1 : 0;
+    switch (type) {
+      case 'reach':
+        return { type, player: 0, x, y };
+      case 'capture':
+        return { type, player: 0, tiles: [] };
+      case 'day':
+        return { type, player: enemy, day: 10 };
+      case 'destroyStructures':
+        return { type, player: 0 };
+      case 'destroySeams':
+        return { type, player: 0 };
+      case 'protectUnit':
+        return { type, player: 0, unit: Math.max(0, this.ed.map.units.findIndex((u) => u.owner === 0)) };
+      case 'eliminateType':
+        return { type, player: 0, target: enemy, unit: 'infantry' };
+    }
+  }
+
+  private onChange = (e: Event) => {
+    const el = e.target as HTMLInputElement | HTMLSelectElement;
+    const ed = this.ed;
+    const d = el.dataset;
+    if (el instanceof HTMLInputElement && el.classList.contains('mapfile')) {
+      const file = el.files?.[0];
+      if (file) {
+        void this.hooks.importFile(file).then((err) => {
+          if (err) {
+            this.status = err;
+            this.open('file');
+            this.status = err;
+            this.renderModal(true);
+          } else {
+            this.close();
+          }
+        });
+      }
+      return;
+    }
+    const intOrNull = (v: string) => (v.trim() === '' ? null : Math.round(Number(v)));
+    if (d.set === 'unitHp') ed.unitHp = Number(el.value);
+    else if (d.set === 'coCard') this.coCard = el.value;
+    else if (d.set === 'unitCard') this.unitCard = el.value as UnitTypeId;
+    else if (d.set === 'damageUnit') this.damageUnit = el.value as UnitTypeId;
+    else if (d.set === 'terrainCard') this.terrainCard = el.value;
+    else if (d.map) {
+      const key = d.map as 'name' | 'startingFunds' | 'fundsPerProperty' | 'dayLimit' | 'captureLimit';
+      ed.edit((m) => {
+        if (key === 'name') {
+          m.name = el.value.slice(0, 60);
+          return;
+        }
+        const v = intOrNull(el.value);
+        if (v === null || Number.isNaN(v) || (v <= 0 && (key === 'dayLimit' || key === 'captureLimit'))) delete m[key];
+        else m[key] = Math.max(0, Math.min(999990, v));
+      });
+    } else if (d.player !== undefined && d.pf) {
+      const i = Number(d.player);
+      ed.edit((m) => {
+        const p = m.players[i]!;
+        if (d.pf === 'army') p.army = el.value;
+        else if (d.pf === 'team') p.team = Number(el.value);
+        else if (d.pf === 'co' || d.pf === 'tagCo') {
+          if (el.value) p[d.pf] = el.value;
+          else delete p[d.pf];
+        } else if (d.pf === 'funds') {
+          const v = intOrNull(el.value);
+          if (v === null || Number.isNaN(v)) delete p.funds;
+          else p.funds = Math.max(0, Math.min(999990, v));
+        }
+      });
+    } else if (d.obj !== undefined && d.of) {
+      const i = Number(d.obj);
+      ed.edit((m) => {
+        const o = m.objectives![i]! as Record<string, unknown>;
+        const v = intOrNull(el.value);
+        if (d.of === 'kind' || d.of === 'unit') {
+          if (el.value) o[d.of] = el.value;
+          else delete o[d.of];
+        } else if (d.of === 'count' && (v === null || v <= 0)) delete o.count;
+        else if (v !== null && !Number.isNaN(v)) o[d.of!] = Math.max(d.of === 'day' ? 2 : 0, v);
+      });
+    } else if (d.ev !== undefined && d.ef) {
+      const i = Number(d.ev);
+      ed.edit((m) => {
+        const ev = m.events![i]!;
+        const v = intOrNull(el.value);
+        if (d.ef === 'day') ev.day = Math.max(1, v ?? 1);
+        else if (d.ef === 'player') {
+          ev.player = Number(el.value);
+          for (const f of ev.funds ?? []) f.player = ev.player;
+        } else if (d.ef === 'every') {
+          if (!v || v <= 0) delete ev.every;
+          else ev.every = v;
+        } else if (d.ef === 'weather') {
+          if (el.value) ev.weather = el.value as typeof ev.weather;
+          else delete ev.weather;
+        } else if (d.ef === 'funds') {
+          if (!v || v <= 0) delete ev.funds;
+          else ev.funds = [{ player: ev.player ?? 0, amount: Math.min(999990, v) }];
+        }
+      });
+    } else if (d.rule) {
+      const path = d.rule;
+      let value: RuleValue;
+      if (d.kind === 'bool') value = el.value === '1';
+      else if (d.kind === 'moveType') value = el.value;
+      else value = intOrNull(el.value);
+      const limits = d.lo !== undefined ? ([Number(d.lo), Number(d.hi)] as const) : undefined;
+      // Movement costs: 0 is not allowed (impassable is -1).
+      if (path.startsWith('moveCosts.') && value === 0) value = 1;
+      ed.edit(() => setField(this.customRules(), this.exact(), path, value, limits));
+    } else if (d.origin) {
+      ed.edit((m) => {
+        const units = { ...m.rules.units };
+        if (el.value) units[d.origin as UnitTypeId] = el.value as GameId;
+        else delete units[d.origin as UnitTypeId];
+        if (Object.keys(units).length) m.rules.units = units;
+        else delete m.rules.units;
+      });
+    } else {
+      return;
+    }
+    ed.touch();
+  };
+}

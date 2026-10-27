@@ -77,7 +77,7 @@ export function resizeMap(m: MapDef, width: number, height: number): void {
     if (!fits(st.x + sw - 1, st.y + sh - 1)) removeStructure(m, st);
   }
   for (const e of m.events ?? []) if (e.units) e.units = e.units.filter((u) => fits(u.x, u.y));
-  m.objectives = (m.objectives ?? []).flatMap((o) => {
+  m.objectives = (m.objectives ?? []).flatMap((o): Objective[] => {
     if (o.type === 'reach') return fits(o.x, o.y) ? [o] : [];
     if (o.type === 'capture') {
       const tiles = o.tiles.filter((t) => fits(t.x, t.y));
@@ -90,7 +90,7 @@ export function resizeMap(m: MapDef, width: number, height: number): void {
 /** Keeps `protectUnit` objectives pointing at the same unit after `m.units` changed. */
 function remapProtected(m: MapDef, before: MapUnitPlacement[]): void {
   if (!m.objectives?.length) return;
-  m.objectives = m.objectives.flatMap((o) => {
+  m.objectives = m.objectives.flatMap((o): Objective[] => {
     if (o.type !== 'protectUnit') return [o];
     const i = m.units.indexOf(before[o.unit]!);
     return i >= 0 ? [{ ...o, unit: i }] : [];

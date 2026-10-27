@@ -402,6 +402,11 @@ export class Controller {
   }
 
   /** Shoulder buttons / Tab: jump to the next (or previous) unit that can still act. */
+  /** Nothing selected nor open (the inputs open the menu on cancel). */
+  get idle(): boolean {
+    return this.mode.kind === 'idle';
+  }
+
   cycleUnit(dir: 1 | -1): void {
     const m = this.mode;
     if (m.kind === 'target' && m.purpose !== 'launch') {

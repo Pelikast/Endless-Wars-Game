@@ -1,4 +1,4 @@
-import type { Controller } from '../game/controller.js';
+import type { BoardControls } from './keyboard.js';
 import type { Camera } from '../render/camera.js';
 
 const LONG_PRESS_MS = 500;
@@ -18,9 +18,10 @@ interface Pt {
  * info sheet; drag = pan; pinch or wheel = zoom; right click = cancel, or
  * info when there is nothing to cancel.
  */
-export function attachPointer(el: HTMLElement, camera: Camera, ctrl: Controller): () => void {
+export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardControls): () => void {
   const pts = new Map<number, Pt>();
-  let gesture: 'none' | 'pending' | 'drag' | 'pinch' | 'done' = 'none';
+  let gesture: 'none' | 'pending' | 'drag' | 'paint' | 'pinch' | 'done' = 'none';
+  let painted = '';
   let longTimer: ReturnType<typeof setTimeout> | undefined;
   let pinch = { dist: 0, mx: 0, my: 0, dev: 0 };
 
@@ -57,6 +58,7 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: Controller)
       }
     } else if (pts.size === 2) {
       stopLong();
+      if (gesture === 'paint') ctrl.strokeEnd?.();
       gesture = 'pinch';
       pinch = { ...pinchInfo(), dev: camera.tileDev };
     }
@@ -76,7 +78,24 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: Controller)
     const dy = y - p.y;
     p.x = x;
     p.y = y;
-    if (gesture === 'pending' && Math.hypot(x - p.sx, y - p.sy) > (DRAG_PX[p.type] ?? 8)) {
+    if (gesture === 'pending' && p.button === 0 && ctrl.paintDrag?.(p.type)) {
+      // Editor brush: paint every tile the pointer goes over, starting where it went down.
+      const start = camera.screenToTile(p.sx, p.sy);
+      gesture = 'paint';
+      stopLong();
+      ctrl.strokeStart?.();
+      if (start) {
+        painted = `${start[0]},${start[1]}`;
+        ctrl.tap(start[0], start[1]);
+      }
+    }
+    if (gesture === 'paint') {
+      const tile = camera.screenToTile(x, y);
+      if (tile && `${tile[0]},${tile[1]}` !== painted) {
+        painted = `${tile[0]},${tile[1]}`;
+        ctrl.tap(tile[0], tile[1]);
+      }
+    } else if (gesture === 'pending' && Math.hypot(x - p.sx, y - p.sy) > (DRAG_PX[p.type] ?? 8)) {
       gesture = 'drag';
       stopLong();
       camera.pan(x - p.sx, y - p.sy);
@@ -97,6 +116,7 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: Controller)
     if (!p) return;
     pts.delete(e.pointerId);
     stopLong();
+    if (gesture === 'paint') ctrl.strokeEnd?.();
     if (gesture === 'pending' && e.type === 'pointerup') {
       const tile = camera.screenToTile(p.x, p.y);
       if (p.button === 2) {

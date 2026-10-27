@@ -1,7 +1,25 @@
-import type { Controller } from '../game/controller.js';
+/** What the board inputs drive: a game's controller or the map editor. */
+export interface BoardControls {
+  cursor: [number, number];
+  /** An info sheet is open. */
+  info: unknown;
+  /** Nothing in progress: cancel opens the menu. */
+  readonly idle: boolean;
+  tap(x: number, y: number): void;
+  hover(x: number, y: number): void;
+  moveCursor(dx: number, dy: number): void;
+  confirm(): void;
+  cancel(): boolean;
+  cycleUnit(dir: 1 | -1): void;
+  showInfo(x: number, y: number): void;
+  /** Editor: dragging with this pointer paints tiles (one undo step) instead of moving the map. */
+  paintDrag?(pointerType: string): boolean;
+  strokeStart?(): void;
+  strokeEnd?(): void;
+}
 
 export interface KeyTarget {
-  ctrl: Controller;
+  ctrl: BoardControls;
   /** A screen above the board (settings, rules...) gets the keys first; true when it used the key. */
   modalKey(key: string): boolean;
   zoom(factor: number): void;
@@ -37,7 +55,7 @@ export function attachKeyboard(target: KeyTarget): () => void {
     if (dir && !e.ctrlKey && !e.metaKey) ctrl.moveCursor(dir[0], dir[1]);
     else if (key === 'Enter' || key === ' ') ctrl.confirm();
     else if (key === 'Escape' || key === 'Backspace' || key === 'x') {
-      if (!ctrl.cancel() && ctrl.mode.kind === 'idle') target.menu();
+      if (!ctrl.cancel() && ctrl.idle) target.menu();
     } else if (key === 'Tab') ctrl.cycleUnit(e.shiftKey ? -1 : 1);
     else if (key === 'PageDown' || key === 'e') ctrl.cycleUnit(1);
     else if (key === 'PageUp') ctrl.cycleUnit(-1);

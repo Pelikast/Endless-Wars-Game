@@ -14,7 +14,13 @@ import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Setting
 import { GameUI } from './ui/game-ui.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
 import type { AiRequest } from './game/ai-worker.js';
-import type { Action } from '@awm/engine';
+import type { Action, MapDef } from '@awm/engine';
+import { Editor } from './editor/editor.js';
+import { MapFileError, mapFileName, mapFileText, mapIssues, newMap, parseMapFile } from './editor/doc.js';
+import { deleteMap, listMaps, newMapId, putMap } from './editor/store.js';
+import { EditorBoard } from './render/editor-board.js';
+import { EditorUI } from './ui/editor-ui.js';
+import { t } from './i18n/index.js';
 import { HomeScreen } from './ui/home.js';
 import { applySettingsClick, settingsHtml } from './ui/settings-ui.js';
 import './style.css';
@@ -60,7 +66,7 @@ class GameScreen {
         const over = events.some((e) => e.type === 'gameOver');
         saveGame(over ? null : { setup: session.setup, log: session.log });
       },
-      onRequest: (r) => (r === 'quit' ? showHome() : this.ui.openModal(r)),
+      onRequest: (r) => (r === 'quit' ? leaveGame() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
     });
     const s = session.state;
@@ -70,7 +76,7 @@ class GameScreen {
     this.ui = new GameUI(uiRoot, this.ctrl, theme, {
       settingsHtml: () => settingsHtml(settings),
       onSettingsClick: (el) => changeSettings(el),
-      quit: () => showHome(),
+      quit: () => leaveGame(),
       replay: () => startGame({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 }),
     });
     this.unsubscribe = this.ctrl.subscribe(() => this.ui.render());
@@ -142,9 +148,208 @@ class GameScreen {
   }
 }
 
+const AUTOSAVE_MS = 700;
+
+/** The map editor on screen: editor state, camera, board, interface, inputs and autosave. */
+class EditorScreen {
+  readonly ctrl: Editor;
+  readonly camera: Camera;
+  readonly board: EditorBoard;
+  readonly ui: EditorUI;
+  private detachPointer: () => void;
+  private unsubscribe: () => void;
+  private savedVersion: number;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private size: string;
+
+  constructor(
+    private app: Application,
+    map: MapDef,
+    public mapId: string,
+  ) {
+    this.ctrl = new Editor(map);
+    this.savedVersion = this.ctrl.mapVersion;
+    this.size = `${map.width}x${map.height}`;
+    this.camera = new Camera(window.devicePixelRatio || 1, map.width, map.height, theme.pixelSize ?? 1);
+    this.board = new EditorBoard(theme, this.camera, this.ctrl);
+    app.stage.addChild(this.board.root);
+    this.ui = new EditorUI(uiRoot, this.ctrl, theme, {
+      test: () => this.test(),
+      quit: () => {
+        void this.save().then(showHome);
+      },
+      save: () => this.save(),
+      maps: listMaps,
+      open: (saved) => {
+        void this.save();
+        this.mapId = saved.id;
+        this.ctrl.load(structuredClone(saved.map));
+        this.savedVersion = this.ctrl.mapVersion;
+      },
+      remove: async (id) => {
+        await deleteMap(id);
+        if (id === this.mapId) this.mapId = newMapId();
+      },
+      replace: (m) => {
+        void this.save();
+        this.mapId = newMapId();
+        this.ctrl.load(m);
+        this.savedVersion = -1;
+      },
+      exportFile: () => {
+        const blob = new Blob([mapFileText(this.ctrl.map)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = mapFileName(this.ctrl.map);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      },
+      importFile: async (file) => {
+        try {
+          const m = parseMapFile(await file.text());
+          void this.save();
+          this.mapId = newMapId();
+          this.ctrl.load(m);
+          this.savedVersion = -1;
+          return null;
+        } catch (e) {
+          return t('editor.importError', { why: e instanceof MapFileError ? e.message : String(e) });
+        }
+      },
+      resized: () => this.refit(),
+    });
+    this.unsubscribe = this.ctrl.subscribe(() => this.changed());
+    this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
+    window.addEventListener('keydown', this.onKey);
+    this.ui.render();
+    this.layout();
+    this.camera.fit();
+  }
+
+  private changed(): void {
+    this.ui.render();
+    const m = this.ctrl.map;
+    if (`${m.width}x${m.height}` !== this.size) this.refit();
+    if (this.ctrl.mapVersion !== this.savedVersion) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(() => void this.save(), AUTOSAVE_MS);
+    }
+  }
+
+  private refit(): void {
+    const m = this.ctrl.map;
+    this.size = `${m.width}x${m.height}`;
+    this.camera.mapW = m.width;
+    this.camera.mapH = m.height;
+    this.layout();
+    this.camera.fit();
+  }
+
+  /** Keeps the map on this device (IndexedDB). */
+  async save(): Promise<void> {
+    clearTimeout(this.saveTimer);
+    if (this.ctrl.mapVersion === this.savedVersion) return;
+    const version = this.ctrl.mapVersion;
+    try {
+      await putMap(this.mapId, this.ctrl.map);
+      this.savedVersion = version;
+      if (this.ctrl.mapVersion === version) {
+        this.ctrl.dirty = false;
+        this.ui.render();
+      }
+    } catch {
+      this.ui.toast(t('rom.errors.storage'));
+    }
+  }
+
+  /** Plays the map against the computer (the armies marked Computer), then comes back here. */
+  private test(): void {
+    const m = this.ctrl.map;
+    if (mapIssues(m, this.ctrl.rules()).some((i) => i.blocking)) {
+      this.ui.toast(t('editor.testBlocked'));
+      this.ui.open('issues');
+      return;
+    }
+    void this.save();
+    editorReturn = { id: this.mapId, map: structuredClone(m) };
+    startGame({
+      mapId: `my:${this.mapId}`,
+      map: structuredClone(m),
+      base: m.rules.base,
+      cos: m.players.map((p) => p.co ?? null),
+      tagCos: m.players.map((p) => p.tagCo ?? null),
+      ai: m.players.map((p) => !!p.ai),
+      seed: (Math.random() * 2 ** 31) | 0,
+    });
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) this.ctrl.undo();
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) this.ctrl.redo();
+    else if (k === 's') void this.save();
+    else return;
+    e.preventDefault();
+  };
+
+  layout(): void {
+    const { top, bottom } = this.ui.insets();
+    this.camera.insetTop = top;
+    this.camera.insetBottom = bottom;
+    this.camera.resize(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1);
+  }
+
+  frame(dt: number): void {
+    if (this.ctrl.follow) {
+      this.camera.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
+      this.ctrl.follow = false;
+    }
+    this.board.frame(dt);
+  }
+
+  destroy(): void {
+    void this.save();
+    window.removeEventListener('keydown', this.onKey);
+    this.detachPointer();
+    this.unsubscribe();
+    this.ui.destroy();
+    this.app.stage.removeChild(this.board.root);
+    this.board.root.destroy({ children: true });
+  }
+}
+
 let app: Application;
 let game: GameScreen | null = null;
 let home: HomeScreen | null = null;
+let editor: EditorScreen | null = null;
+/** The map being tested from the editor: leaving the game goes back to it. */
+let editorReturn: { id: string; map: MapDef } | null = null;
+
+function leaveGame(): void {
+  const back = editorReturn;
+  editorReturn = null;
+  if (back) openEditor(back.map, back.id);
+  else showHome();
+}
+
+function closeScreens(): void {
+  home?.destroy();
+  home = null;
+  game?.destroy();
+  game = null;
+  editor?.destroy();
+  editor = null;
+}
+
+/** Opens the editor on a map (a copy is edited; `id` keeps saving to the same stored map). */
+function openEditor(map: MapDef, id = newMapId()): void {
+  closeScreens();
+  homeRoot.hidden = true;
+  stage.hidden = false;
+  editor = new EditorScreen(app, structuredClone(map), id);
+  (window as unknown as { awmEditor: unknown }).awmEditor = editor;
+}
 
 function changeSettings(el: HTMLElement): void {
   const next = applySettingsClick(settings, el);
@@ -157,11 +362,10 @@ function changeSettings(el: HTMLElement): void {
 }
 
 function showHome(): void {
-  game?.destroy();
-  game = null;
+  closeScreens();
+  editorReturn = null;
   stage.hidden = true;
   homeRoot.hidden = false;
-  home?.destroy();
   home = new HomeScreen(homeRoot, theme, {
     start: startGame,
     resume: () => {
@@ -172,6 +376,9 @@ function showHome(): void {
     settingsHtml: () => settingsHtml(settings),
     onSettingsClick: changeSettings,
     artChanged: () => void pickTheme(),
+    edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
+    myMaps: listMaps,
+    removeMap: deleteMap,
   });
   home.render();
 }
@@ -183,9 +390,7 @@ function startGame(setup: GameSetup): void {
 }
 
 function openSession(session: Session): void {
-  home?.destroy();
-  home = null;
-  game?.destroy();
+  closeScreens();
   homeRoot.hidden = true;
   stage.hidden = false;
   game = new GameScreen(app, session);
@@ -195,11 +400,14 @@ function openSession(session: Session): void {
 
 const keyTarget: KeyTarget = {
   get ctrl() {
-    return game!.ctrl;
+    return editor ? editor.ctrl : game!.ctrl;
   },
-  modalKey: (key) => (home ? home.key(key) : !game || game.ui.modalKey(key)),
-  zoom: (f) => game && game.camera.zoomAt(f, game.camera.viewW / 2, game.camera.viewH / 2),
-  menu: () => game?.ctrl.openMainMenu(),
+  modalKey: (key) => (home ? home.key(key) : editor ? editor.ui.key(key) : !game || game.ui.modalKey(key)),
+  zoom: (f) => {
+    const cam = editor?.camera ?? game?.camera;
+    cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);
+  },
+  menu: () => (editor ? editor.ui.open('menu') : game?.ctrl.openMainMenu()),
 };
 
 async function boot(): Promise<void> {
@@ -215,7 +423,7 @@ async function boot(): Promise<void> {
   stage.appendChild(app.canvas);
   app.ticker.maxFPS = settings.fps;
   attachKeyboard(keyTarget);
-  const pad = new GamepadInput(keyTarget, (dx, dy) => game?.camera.pan(dx, dy));
+  const pad = new GamepadInput(keyTarget, (dx, dy) => (editor?.camera ?? game?.camera)?.pan(dx, dy));
   let fpsFrames = 0;
   let fpsTime = 0;
   // Rendering runs at the chosen frame rate; game logic only moves on input,
@@ -224,6 +432,7 @@ async function boot(): Promise<void> {
     const dt = ticker.deltaMS;
     pad.poll(performance.now(), dt);
     game?.frame(dt);
+    editor?.frame(dt);
     fpsFrames++;
     fpsTime += dt;
     if (fpsTime >= 500) {
@@ -237,6 +446,7 @@ async function boot(): Promise<void> {
     if (app.renderer.resolution !== dpr) app.renderer.resolution = dpr;
     app.resize();
     game?.layout();
+    editor?.layout();
   };
   new ResizeObserver(relayout).observe(stage);
   new ResizeObserver(relayout).observe(uiRoot);
