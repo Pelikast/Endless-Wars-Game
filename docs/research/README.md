@@ -71,10 +71,36 @@ Script : commandes de 16 octets `u32 op, u32 pointeur, u32, u32` ; `0x0D` = dép
 - Noms : banques de textes `gTextBanks` de l'overlay 0 (`{u32 premier id, pointeurs}` triées par id décroissant ; `Text_Get` prend la première banque ≤ id et indexe avec les 24 bits bas). Latin-1.
 - Campagne : mission n = carte 0xE0 + n (28 missions, dont 5 sur deux fronts : la seconde carte est l'entrée de catégorie 1 liée par `+10`). Toutes ont une liste d'unités difficile ; 4 ont une carte difficile. Fonds de départ et objectifs propres : dans les scripts (overlay 1, non lus).
 
+## Structures spéciales (AW2, DS)
+
+Chiffres extraits par `tools/extract` dans `structures` de `aw2.json` / `awds.json` ; comportement codé dans `packages/engine/src/structures.ts`. Les deux jeux ont le même modèle d'objets (AW2 `sub_0803E088`, DS `Map_AddObject` : position, taille, type, PV, compte à rebours `state`, intervalle `startState`, variante, dégâts `unk_07`).
+
+| Structure | Taille | PV | Dégâts (PV internes) | Tir | Lu dans |
+|---|---|---|---|---|---|
+| Minicanon | 1×1 | 99 | 30 | cône de 4 lignes, 4 orientations | AW2 `sub_0803E260`, DS `Map_AddMinicannonObject` ; cônes `gUnknown_0849F6B8` / `gMapObjectConeLengths`, origines `gUnknown_0849F698` / `gMinicannonShotOrigins` |
+| Black Cannon | 3×3 | 99 | 50 | cône de 10 lignes, bas ou haut | `sub_0803E208`, `Map_AddBlackCannonObject` ; origines `gUnknown_0849F688` / `gBlackCannonShotOrigins` |
+| Laser (AW2) | 1×1 | 99 | 50 | toute sa ligne et sa colonne, **toutes armées** | `sub_0803E158`, tir `sub_0803E594` |
+| Deathray (AW2) | 3×3 | 99 | 80 | les 3 colonnes sous elle jusqu'au bas de la carte, sauf Black Hole ; compte à rebours 7/7 | `sub_0803E2B8`, tir `sub_0803E6C4` (asm) |
+| Volcan | 4×4 | — | 50 | cases fixes ; tour du **premier joueur** ; 2/1 | `sub_0803E1B0` / `Map_AddVolcanoObject`, `Map_DrawSpecialTerrain` |
+| Usine (AW2) | 3×4 | — | — | déploie des unités par script (non reproduit) | `sub_0803E310` |
+| Black Crystal (DS) | 1×1 | 99 | soin 2 PV, rayon 2 | soigne et ravitaille gratuitement les unités Black Hole | `Map_AddBlackCrystalObject`, `ObjectHealScan_StartNext` |
+| Black Obelisk (DS) | 3×3 | 99 | soin 2 PV, rayon 4 | idem, autour de sa case centrale | `Map_AddBlackObeliskObject` |
+| Point faible du Grand Bolt (DS) | 1×1 | 99 | — | ses tirs viennent du script (non reproduits) | `Map_AddGrandBoltWeakPointObject` |
+
+- **Quand** : au début du tour de chaque armée Black Hole (`MapObjects_TickCountdowns`, AW2 `sub_0803EAD0`) : si le compte est à 0 il repart de l'intervalle, puis il baisse de 1 ; à 0 la structure tire. Le volcan compte au tour du joueur 1. Les canons et le laser prennent compte et intervalle dans l'entrée de carte (AW2 `+0x1C/+0x1E`, DS `+0x28/+0x2A`) ; AW2 donne l'intervalle 2 aux Black Cannons tournés vers le haut (`sub_0803E3D8`). Crystal et Obelisk soignent au début du tour Black Hole (`GameState12_BlackHoleCheck`).
+- **Cible des canons** (`Cannon_AddBestTarget`, `sub_0803E808`) : l'ennemi visible (brouillard compris, pas de sous-marin plongé) au plus grand PV × coût/100 dans le cône (`RangeMap_FillCone` : 1 case à la pointe, 2 de plus par ligne), égalité à la dernière case dans l'ordre ligne par ligne. DS : −20 avec la compétence Cannon Guard (absente du moteur).
+- **Dégâts** (`Unit_DamageAtTile`, ARM désassemblé) : une arme de carte **ne détruit jamais** (il reste 1 PV interne) ; les unités transportées et l'Oozium sont épargnés.
+- **Volcan** : AW2 alterne deux listes de cases selon la parité du jour (`gUnknown_0849F728[jour & 1]`, Rain of Fire) ; DS a une liste par variante (bits de propriétaire de la case ; `data_02167e98` dans l'ARM9 principal ; variante 0 : aucune case). Ces listes sont des données de carte : `packages/rom` les retrouve par leur contenu, rien n'est commité.
+- **Attaque** : sur sa case (1×1) ou la case du bas au centre (3×3, `MapObject_GetTargetTile`) ; sans terrain, sans CO, sans riposte, comme une jointure. Colonne du tableau de dégâts : AW2 celle du **Md Tank** (`sub_080251D8` → `sub_080433F8(type, 3, 1)`) ; DS `DAMAGE_COLUMN_OBJECT_A` (mêmes valeurs ; `OBJECT_B` sert sur l'écran du haut des batailles sur deux fronts), les points faibles celle de l'Oozium.
+- **Destruction** : les structures 1×1 laissent une plaine (`MapObject_DestroyMinicannon`, `…DestroyBlackCrystal`), le point faible devient corps du Grand Bolt ; DS n'a pas de fonction de destruction pour les grandes : elles restent en épave infranchissable (supposé identique dans AW2).
+- **Code 31 d'AW2** : objet de type 8 (`sub_0803E108`, 4×4, 0 PV), décor comme les plates-formes de DS, et non une Deathray.
+- **Victoire** : une armée sans QG ni labo qui possède des structures attaquables continue tant qu'il lui en reste (AW2 Andy's Time : détruire le Black Cannon).
+
 ## Reste à vérifier
 
 - **COs d'AW1** : codés en dur dans le code machine, pas en table ; non extraits pour l'instant. Les cartes basées sur AW1 utilisent les COs d'AW2/DS en attendant.
 - AW1 : étoiles de terrain et coûts en neige repris d'AW2 ; formule de combat et jauge de pouvoir d'AW1 supposées identiques à AW2.
 - AW2 : jauge de pouvoir (9000 fonds/étoile, +20 %/utilisation) et bonus +10 % des pouvoirs supposés comme DS ; effets lancés par l'identité du CO (soins d'Andy, Eagle, Jess, Colin) ajoutés à la main.
+- Structures : épave des grandes structures détruites dans AW2 ; Deathray de DS (jamais placée ni tirée) laissée de côté.
 - Missions : sens exact des limites de jours (DS `+30` : la campagne laisse probablement le script décider), modes Survie et Combat de DS (non listés) (victoire avant / tenir jusqu'à), scripts de renforts et d'objectifs (AW2 `+04`, AW1 `+30`), météo de départ d'AW1, codes de structure 30/31 d'AW2.
 - Ordre exact des étapes de début de tour, transfert des propriétés à la défaite, dégâts de la Black Bomb (5 PV, rayon 3).
