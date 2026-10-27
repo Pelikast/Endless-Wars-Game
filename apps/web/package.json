@@ -1,0 +1,21 @@
+{
+  "name": "@awm/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:single": "vite build --mode single && node scripts/inline.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@awm/engine": "*",
+    "pixi.js": "^8.6.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

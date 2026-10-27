@@ -1,0 +1,57 @@
+import { en, type Messages } from './en.js';
+import { fr } from './fr.js';
+
+/**
+ * Interface languages. To add one (es, de, it, pt...): copy en.ts to
+ * <code>.ts, translate it, and register it here; the type checker lists any
+ * missing key.
+ */
+export const LANGUAGES = {
+  fr: { name: 'Français', messages: fr },
+  en: { name: 'English', messages: en },
+} satisfies Record<string, { name: string; messages: Messages }>;
+export type Lang = keyof typeof LANGUAGES;
+
+let current: Messages = en;
+let currentLang: Lang = 'en';
+
+export function setLanguage(lang: Lang): void {
+  currentLang = lang;
+  current = LANGUAGES[lang].messages;
+  if (typeof document !== 'undefined') document.documentElement.lang = lang;
+}
+
+export function language(): Lang {
+  return currentLang;
+}
+
+/** Best language for the browser, among the ones we have. */
+export function detectLanguage(langs: readonly string[]): Lang {
+  for (const l of langs) {
+    const code = l.slice(0, 2).toLowerCase();
+    if (code in LANGUAGES) return code as Lang;
+  }
+  return 'en';
+}
+
+function lookup(m: unknown, key: string): unknown {
+  let v = m;
+  for (const part of key.split('.')) {
+    if (v === null || typeof v !== 'object') return undefined;
+    v = (v as Record<string, unknown>)[part];
+  }
+  return v;
+}
+
+/** Translates a dotted key ("actions.wait") and fills {params}; falls back to English, then to the key. */
+export function t(key: string, params: Record<string, string | number> = {}): string {
+  let s = lookup(current, key) ?? lookup(en, key);
+  if (typeof s !== 'string') return key;
+  return s.replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? `{${k}}`));
+}
+
+/** Translation if the key exists, otherwise `fallback` (CO ids, unknown armies...). */
+export function tOr(key: string, fallback: string): string {
+  const s = t(key);
+  return s === key ? fallback : s;
+}

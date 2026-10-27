@@ -1,0 +1,504 @@
+import { ActionError, canUsePower, pathTo, tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
+import {
+  adjacentAllies,
+  attackTargets,
+  availableActions,
+  buildOptions,
+  destinations,
+  dropTiles,
+  readyUnits,
+  threatTiles,
+  visibleUnitAt,
+  type ActionId,
+  type Tile,
+} from './actions.js';
+import type { Session } from './session.js';
+
+/**
+ * The player's side of a turn, as a state machine with no graphics: what is
+ * selected, which menu is open, where the cursor is. Every input method
+ * (touch, mouse, keyboard, gamepad) drives it through the same few calls:
+ * tap, hover, moveCursor, confirm, cancel, cycleUnit, showInfo, choose.
+ */
+
+export type MenuKind = 'actions' | 'unloadPick' | 'unloadMore' | 'build' | 'main';
+export interface MenuItem {
+  id: string;
+  enabled: boolean;
+  /** Price, for the build menu. */
+  cost?: number;
+}
+export interface Menu {
+  kind: MenuKind;
+  items: MenuItem[];
+  index: number;
+  /** Factory tile, for the build menu. */
+  at?: Tile;
+}
+
+/** A move chosen but not played yet: the engine gets it with its follow-up action. */
+export interface Pending {
+  unit: number;
+  x: number;
+  y: number;
+  path: Tile[];
+  drops: { unit: number; x: number; y: number }[];
+}
+
+export type TargetPurpose = 'attack' | 'drop' | 'repair' | 'launch';
+
+export type Mode =
+  | { kind: 'turnStart' }
+  | { kind: 'idle' }
+  | { kind: 'selected'; unit: number; reach: Map<number, Reach>; threat: Set<number> }
+  | { kind: 'inspect'; unit: number; reach: Map<number, Reach>; threat: Set<number> }
+  | { kind: 'menu'; menu: Menu; pending?: Pending }
+  | { kind: 'target'; purpose: TargetPurpose; tiles: Tile[]; pending: Pending; cargo?: number }
+  | { kind: 'gameOver' };
+
+/** Requests the controller cannot serve itself: screens owned by the UI. */
+export type UiRequest = 'rules' | 'settings' | 'quit';
+
+export interface ControllerHooks {
+  onAction?: (events: GameEvent[], trapped: boolean) => void;
+  onRequest?: (r: UiRequest) => void;
+  onError?: (message: string) => void;
+}
+
+const same = (a: Tile, x: number, y: number) => a[0] === x && a[1] === y;
+
+export class Controller {
+  mode: Mode = { kind: 'turnStart' };
+  cursor: Tile = [0, 0];
+  /** Tile whose info sheet is open. */
+  info: Tile | null = null;
+  /** Message key shown briefly (hints.trapped...). */
+  toast: string | null = null;
+  /** Set when the cursor moved by keys or gamepad: the camera should follow it. */
+  follow = false;
+  /** The game ended (a draw leaves the engine's winnerTeam at null). */
+  over = false;
+  /** Bumped on every change, so views can skip redundant work. */
+  version = 0;
+  private listeners = new Set<() => void>();
+
+  constructor(
+    readonly session: Session,
+    private hooks: ControllerHooks = {},
+  ) {
+    this.cursor = this.homeTile();
+    if (session.state.winnerTeam !== null) this.mode = { kind: 'gameOver' };
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private changed(): void {
+    this.version++;
+    for (const fn of this.listeners) fn();
+  }
+
+  private get s() {
+    return this.session.state;
+  }
+
+  private get rules() {
+    return this.session.rules;
+  }
+
+  /** Where the cursor starts a turn: the first unit that can act, else the HQ. */
+  private homeTile(): Tile {
+    const u = readyUnits(this.s)[0];
+    if (u) return [u.x, u.y];
+    const i = this.s.tiles.findIndex((t) => t.terrain === 'hq' && t.owner === this.s.current);
+    return i >= 0 ? [i % this.s.width, Math.floor(i / this.s.width)] : [0, 0];
+  }
+
+  // ---- What views read ----
+
+  /** The unit being moved and where it stands for now (shown there before the move is played). */
+  ghost(): { unit: Unit; x: number; y: number } | null {
+    const p = this.mode.kind === 'menu' || this.mode.kind === 'target' ? this.mode.pending : undefined;
+    const unit = p && unitById(this.s, p.unit);
+    return p && unit ? { unit, x: p.x, y: p.y } : null;
+  }
+
+  /** Path preview from the selected unit to the cursor. */
+  path(): Tile[] | null {
+    if (this.mode.kind === 'selected') {
+      const idx = tileIndex(this.s, this.cursor[0], this.cursor[1]);
+      return this.mode.reach.has(idx) ? pathTo(this.s, this.mode.reach, idx) : null;
+    }
+    const g = this.mode.kind === 'menu' || this.mode.kind === 'target' ? this.mode.pending : undefined;
+    return g ? g.path : null;
+  }
+
+  // ---- Inputs ----
+
+  /** Primary action on a tile (touch, left click, or confirm on the cursor). */
+  tap(x: number, y: number): void {
+    const m = this.mode;
+    switch (m.kind) {
+      case 'turnStart':
+        this.mode = { kind: 'idle' };
+        this.cursor = this.homeTile();
+        this.follow = true;
+        break;
+      case 'gameOver':
+        return;
+      case 'idle':
+        this.tapIdle(x, y);
+        break;
+      case 'inspect':
+        this.mode = { kind: 'idle' };
+        this.tapIdle(x, y);
+        break;
+      case 'selected':
+        this.tapSelected(m, x, y);
+        break;
+      case 'menu':
+        this.cancel();
+        return;
+      case 'target':
+        this.tapTarget(m, x, y);
+        break;
+    }
+    this.changed();
+  }
+
+  private tapIdle(x: number, y: number): void {
+    const view = this.session.view();
+    const u = visibleUnitAt(this.s, view, x, y);
+    const again = same(this.cursor, x, y);
+    this.cursor = [x, y];
+    if (u) {
+      const reach = destinations(this.s, this.rules, u, view);
+      const threat = threatTiles(this.s, this.rules, u, reach);
+      for (const i of reach.keys()) threat.delete(i);
+      const mine = u.owner === this.s.current && !u.done;
+      this.mode = mine ? { kind: 'selected', unit: u.id, reach, threat } : { kind: 'inspect', unit: u.id, reach, threat };
+      return;
+    }
+    const build = buildOptions(this.s, this.rules, x, y);
+    if (build) {
+      this.openMenu(
+        { kind: 'build', at: [x, y], index: 0, items: build.map((b) => ({ id: b.type, enabled: b.affordable, cost: b.cost })) },
+        undefined,
+      );
+      return;
+    }
+    if (again) this.openMainMenu();
+  }
+
+  private tapSelected(m: Extract<Mode, { kind: 'selected' }>, x: number, y: number): void {
+    const u = unitById(this.s, m.unit)!;
+    const idx = tileIndex(this.s, x, y);
+    if (!m.reach.has(idx)) {
+      this.mode = { kind: 'idle' };
+      this.tapIdle(x, y);
+      return;
+    }
+    const pending: Pending = { unit: u.id, x, y, path: pathTo(this.s, m.reach, idx), drops: [] };
+    this.cursor = [x, y];
+    this.openActions(pending);
+  }
+
+  private tapTarget(m: Extract<Mode, { kind: 'target' }>, x: number, y: number): void {
+    const valid = m.tiles.some((t) => same(t, x, y));
+    if (!valid) {
+      this.openActions({ ...m.pending, drops: [] });
+      return;
+    }
+    // Attacks and missiles take two taps on touch: the first shows the forecast.
+    const twoStep = m.purpose === 'attack' || m.purpose === 'launch';
+    if (twoStep && !same(this.cursor, x, y)) {
+      this.cursor = [x, y];
+      return;
+    }
+    this.cursor = [x, y];
+    switch (m.purpose) {
+      case 'attack':
+        this.play(m.pending, { type: 'attack', x, y });
+        break;
+      case 'repair':
+        this.play(m.pending, { type: 'repair', x, y });
+        break;
+      case 'launch':
+        this.play(m.pending, { type: 'launch', x, y });
+        break;
+      case 'drop': {
+        const pending = { ...m.pending, drops: [...m.pending.drops, { unit: m.cargo!, x, y }] };
+        if (this.droppable(pending).length) {
+          this.openMenu(
+            { kind: 'unloadMore', index: 0, items: [{ id: 'unload', enabled: true }, { id: 'wait', enabled: true }] },
+            pending,
+          );
+        } else {
+          this.play(pending, { type: 'unload', drops: pending.drops });
+        }
+        break;
+      }
+    }
+  }
+
+  /** Pointer moved over a tile (mouse). */
+  hover(x: number, y: number): void {
+    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || same(this.cursor, x, y)) return;
+    this.cursor = [x, y];
+    this.follow = false;
+    this.changed();
+  }
+
+  /** Arrow keys, D-pad, stick: moves the cursor, or the highlight in a menu. */
+  moveCursor(dx: number, dy: number): void {
+    const m = this.mode;
+    if (m.kind === 'menu') {
+      const n = m.menu.items.length;
+      if (n) m.menu.index = (m.menu.index + (dy || dx) + n) % n;
+    } else if (m.kind === 'target' && m.purpose !== 'launch') {
+      this.cycleTarget(m.tiles, dx + dy >= 0 ? 1 : -1);
+    } else if (m.kind === 'turnStart' || m.kind === 'gameOver') {
+      return;
+    } else {
+      this.cursor = [
+        Math.max(0, Math.min(this.s.width - 1, this.cursor[0] + dx)),
+        Math.max(0, Math.min(this.s.height - 1, this.cursor[1] + dy)),
+      ];
+      this.follow = true;
+    }
+    this.changed();
+  }
+
+  private cycleTarget(tiles: Tile[], dir: number): void {
+    if (!tiles.length) return;
+    const i = tiles.findIndex((t) => same(t, this.cursor[0], this.cursor[1]));
+    this.cursor = [...tiles[(i + dir + tiles.length) % tiles.length]!] as Tile;
+    this.follow = true;
+  }
+
+  /** A / Enter / Space. */
+  confirm(): void {
+    const m = this.mode;
+    if (m.kind === 'menu') {
+      const item = m.menu.items[m.menu.index];
+      if (item) this.choose(item.id);
+      return;
+    }
+    this.tap(this.cursor[0], this.cursor[1]);
+  }
+
+  /** B / Escape / right click. Returns false when there was nothing to cancel. */
+  cancel(): boolean {
+    if (this.info) {
+      this.info = null;
+      this.changed();
+      return true;
+    }
+    const m = this.mode;
+    switch (m.kind) {
+      case 'selected':
+      case 'inspect': {
+        const u = unitById(this.s, m.unit);
+        if (u) this.cursor = [u.x, u.y];
+        this.mode = { kind: 'idle' };
+        break;
+      }
+      case 'menu':
+        if (m.pending && m.menu.kind === 'actions') this.select(m.pending.unit, [m.pending.x, m.pending.y]);
+        else if (m.pending) this.openActions({ ...m.pending, drops: [] });
+        else this.mode = { kind: 'idle' };
+        break;
+      case 'target':
+        this.cursor = [m.pending.x, m.pending.y];
+        this.openActions({ ...m.pending, drops: [] });
+        break;
+      default:
+        return false;
+    }
+    this.changed();
+    return true;
+  }
+
+  private select(id: number, cursor: Tile): void {
+    const u = unitById(this.s, id)!;
+    const reach = destinations(this.s, this.rules, u, this.session.view());
+    const threat = threatTiles(this.s, this.rules, u, reach);
+    for (const i of reach.keys()) threat.delete(i);
+    this.mode = { kind: 'selected', unit: id, reach, threat };
+    this.cursor = cursor;
+  }
+
+  /** Shoulder buttons / Tab: jump to the next (or previous) unit that can still act. */
+  cycleUnit(dir: 1 | -1): void {
+    const m = this.mode;
+    if (m.kind === 'target' && m.purpose !== 'launch') {
+      this.cycleTarget(m.tiles, dir);
+      this.changed();
+      return;
+    }
+    if (m.kind !== 'idle' && m.kind !== 'inspect') return;
+    const ready = readyUnits(this.s);
+    if (!ready.length) return;
+    const i = ready.findIndex((u) => same(this.cursor, u.x, u.y));
+    const next = ready[i < 0 ? (dir > 0 ? 0 : ready.length - 1) : (i + dir + ready.length) % ready.length]!;
+    this.mode = { kind: 'idle' };
+    this.cursor = [next.x, next.y];
+    this.follow = true;
+    this.changed();
+  }
+
+  /** Long press / right click on nothing to cancel / Y: info sheet of a tile. */
+  showInfo(x: number, y: number): void {
+    this.info = [x, y];
+    this.changed();
+  }
+
+  openMainMenu(): void {
+    if (this.mode.kind === 'turnStart' || this.mode.kind === 'gameOver') return;
+    const p = this.s.players[this.s.current]!;
+    const items: MenuItem[] = [{ id: 'endTurn', enabled: true }];
+    if (p.co && this.rules.general.powers) {
+      if (p.co.powerStars) items.push({ id: 'power', enabled: this.canPower('power') });
+      if (p.co.superStars) items.push({ id: 'superPower', enabled: this.canPower('superPower') });
+    }
+    items.push({ id: 'rules', enabled: true }, { id: 'settings', enabled: true }, { id: 'quit', enabled: true });
+    this.openMenu({ kind: 'main', index: 0, items }, undefined);
+    this.changed();
+  }
+
+  canPower(which: Exclude<PowerState, 'none'>): boolean {
+    return canUsePower(this.s, this.rules, this.s.current, which);
+  }
+
+  /** Picks a menu entry (click or confirm). */
+  choose(id: string): void {
+    const m = this.mode;
+    if (m.kind !== 'menu') return;
+    const item = m.menu.items.find((i) => i.id === id);
+    if (!item?.enabled) return;
+    const p = m.pending;
+    switch (m.menu.kind) {
+      case 'actions':
+        this.chooseAction(id as ActionId, p!);
+        break;
+      case 'unloadPick':
+        this.pickDrop(p!, Number(id));
+        break;
+      case 'unloadMore':
+        if (id === 'wait') this.play(p!, { type: 'unload', drops: p!.drops });
+        else this.startUnload(p!);
+        break;
+      case 'build':
+        this.run({ type: 'build', x: m.menu.at![0], y: m.menu.at![1], unitType: id as never });
+        break;
+      case 'main':
+        this.mode = { kind: 'idle' };
+        if (id === 'endTurn') this.endTurn();
+        else if (id === 'power' || id === 'superPower') this.run({ type: 'power', which: id });
+        else this.hooks.onRequest?.(id as 'rules' | 'settings' | 'quit');
+        break;
+    }
+    this.changed();
+  }
+
+  private chooseAction(id: ActionId, p: Pending): void {
+    const u = unitById(this.s, p.unit)!;
+    const view = this.session.view();
+    const moved = u.x !== p.x || u.y !== p.y;
+    switch (id) {
+      case 'attack': {
+        const tiles = attackTargets(this.s, this.rules, u, p.x, p.y, moved, view);
+        this.mode = { kind: 'target', purpose: 'attack', tiles, pending: p };
+        this.cursor = [...tiles[0]!] as Tile;
+        this.follow = true;
+        break;
+      }
+      case 'repair': {
+        const tiles = adjacentAllies(this.s, u, p.x, p.y).map((o) => [o.x, o.y] as Tile);
+        this.mode = { kind: 'target', purpose: 'repair', tiles, pending: p };
+        this.cursor = [...tiles[0]!] as Tile;
+        break;
+      }
+      case 'launch': {
+        const tiles: Tile[] = [];
+        for (let y = 0; y < this.s.height; y++) for (let x = 0; x < this.s.width; x++) tiles.push([x, y]);
+        this.mode = { kind: 'target', purpose: 'launch', tiles, pending: p };
+        break;
+      }
+      case 'unload':
+        this.startUnload(p);
+        break;
+      default:
+        this.play(p, { type: id } as Then);
+    }
+  }
+
+  /** Cargo still aboard that has somewhere to go. */
+  private droppable(p: Pending): Unit[] {
+    const u = unitById(this.s, p.unit)!;
+    const view = this.session.view();
+    const taken = p.drops.map((d) => [d.x, d.y] as Tile);
+    return u.cargo
+      .filter((id) => !p.drops.some((d) => d.unit === id))
+      .map((id) => unitById(this.s, id)!)
+      .filter((c) => dropTiles(this.s, this.rules, u, c, p.x, p.y, view, taken).length > 0);
+  }
+
+  private startUnload(p: Pending): void {
+    const cargo = this.droppable(p);
+    if (cargo.length === 1) this.pickDrop(p, cargo[0]!.id);
+    else this.openMenu({ kind: 'unloadPick', index: 0, items: cargo.map((c) => ({ id: String(c.id), enabled: true })) }, p);
+  }
+
+  private pickDrop(p: Pending, cargoId: number): void {
+    const u = unitById(this.s, p.unit)!;
+    const c = unitById(this.s, cargoId)!;
+    const taken = p.drops.map((d) => [d.x, d.y] as Tile);
+    const tiles = dropTiles(this.s, this.rules, u, c, p.x, p.y, this.session.view(), taken);
+    this.mode = { kind: 'target', purpose: 'drop', tiles, pending: p, cargo: cargoId };
+    this.cursor = [...tiles[0]!] as Tile;
+  }
+
+  private openActions(p: Pending): void {
+    const u = unitById(this.s, p.unit)!;
+    const items = availableActions(this.s, this.rules, u, p.x, p.y, this.session.view()).map((id) => ({ id, enabled: true }));
+    if (!items.length) return;
+    this.openMenu({ kind: 'actions', index: 0, items }, p);
+  }
+
+  private openMenu(menu: Menu, pending: Pending | undefined): void {
+    this.mode = pending ? { kind: 'menu', menu, pending } : { kind: 'menu', menu };
+  }
+
+  endTurn(): void {
+    this.run({ type: 'endTurn' });
+    if (this.mode.kind !== 'gameOver') this.mode = { kind: 'turnStart' };
+    this.changed();
+  }
+
+  activatePower(which: Exclude<PowerState, 'none'>): void {
+    if (!this.canPower(which) || (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect')) return;
+    this.run({ type: 'power', which });
+    this.changed();
+  }
+
+  private play(p: Pending, then: Then): void {
+    this.run({ type: 'move', unit: p.unit, path: p.path, then });
+    this.cursor = [p.x, p.y];
+  }
+
+  private run(a: Parameters<Session['apply']>[0]): void {
+    try {
+      const r = this.session.apply(a);
+      if (r.trapped) this.toast = 'hints.trapped';
+      if (r.events.some((e) => e.type === 'gameOver')) this.over = true;
+      this.hooks.onAction?.(r.events, r.trapped);
+    } catch (e) {
+      this.hooks.onError?.(e instanceof ActionError ? e.message : String(e));
+    }
+    this.mode = this.over || this.s.winnerTeam !== null ? { kind: 'gameOver' } : { kind: 'idle' };
+  }
+}
+

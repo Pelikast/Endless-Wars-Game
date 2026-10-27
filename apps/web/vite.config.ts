@@ -1,0 +1,50 @@
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Writes the service worker with the list of every built file, so the game
+ * works offline from the first visit.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: 'awm-service-worker',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const files = ['./', ...Object.keys(bundle).map((f) => `./${f}`)];
+      const version = Date.now().toString(36);
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: `const CACHE = 'awm-${version}';
+const FILES = ${JSON.stringify(files)};
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+  );
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(
+    caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).catch(() => caches.match('./'))),
+  );
+});
+`,
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  // Relative paths: the build runs from any folder (GitHub Pages, a sub-path, a single file).
+  base: './',
+  plugins: mode === 'single' ? [] : [serviceWorker()],
+  build: {
+    outDir: mode === 'single' ? 'dist-single' : 'dist',
+    target: 'es2022',
+    assetsInlineLimit: mode === 'single' ? 100_000_000 : 4096,
+    rollupOptions: mode === 'single' ? { output: { inlineDynamicImports: true } } : {},
+  },
+  test: { environment: 'node' },
+}));
