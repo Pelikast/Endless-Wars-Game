@@ -26,6 +26,20 @@ export function activeBlock(s: GameState, owner: PlayerIndex): CoBlock {
   return p.co ? p.co.blocks[powerIndex(p.powerState)] : NO_CO_BLOCK;
 }
 
+/** Player_GetTagFirepower: the pair's firepower bonus while a tag power runs. */
+export function tagFirepower(s: GameState, owner: PlayerIndex): number {
+  const p = s.players[owner]!;
+  if (!p.tagHalf || !p.co || !p.tag || p.tag.co.game !== p.co.game) return 0;
+  return p.co.tag?.firepower?.[p.tag.co.id] ?? 0;
+}
+
+/** Player_GetTagStars: 0-3 for the front CO with its partner; each adds 5 good luck. */
+export function tagStars(s: GameState, owner: PlayerIndex): number {
+  const p = s.players[owner]!;
+  if (!p.co || !p.tag || p.tag.co.game !== p.co.game) return 0;
+  return p.co.tag?.stars?.[p.tag.co.id] ?? 0;
+}
+
 export function hasSkill(s: GameState, owner: PlayerIndex, skill: CoSkill): boolean {
   return activeBlock(s, owner).skills?.includes(skill) ?? false;
 }
@@ -136,6 +150,7 @@ export function firepowerBonus(s: GameState, rules: Ruleset, unit: Unit): number
   let fp = statBonus(s, rules, unit.owner, unit.type, 'firepower');
   fp += block.towerFirepower * comTowers(s, unit.owner);
   fp += p.powerFirepower;
+  fp += tagFirepower(s, unit.owner);
   fp += block.terrainFirepower?.[terrain] ?? 0;
   if (hasSkill(s, unit.owner, 'terrainFirepower')) {
     // Lash: Dual Strike halves the doubled-star value (TerrainFirepower), AW2 uses it whole.
@@ -173,7 +188,7 @@ export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: nu
     defenseBonus: defenseBonus(s, rules, unit, opponentType),
     terrainDefense10: terrainDefense10(s, rules, unit, terrain),
     // Custom luck replaces every CO's luck (luck% bonus at most: roll % (luck + 1)).
-    goodLuck: rules.general.luck !== undefined ? rules.general.luck + 1 : block.goodLuck,
+    goodLuck: rules.general.luck !== undefined ? rules.general.luck + 1 : block.goodLuck + tagStars(s, unit.owner) * 5,
     badLuck: rules.general.luck !== undefined ? 0 : block.badLuck ?? 0,
   };
 }

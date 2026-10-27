@@ -84,6 +84,13 @@ export interface CoDef {
   superStars: number;
   /** [day-to-day, CO Power, Super CO Power] */
   blocks: [CoBlock, CoBlock, CoBlock];
+  /**
+   * Dual Strike tag battles, keyed by partner CO id (same game): `stars` (1-3)
+   * adds 5 good luck each while that partner is the back CO
+   * (Player_GetGoodLuck), `firepower` is the bonus in percent during a tag
+   * power (CoRecord.tagFirepower - 100).
+   */
+  tag?: { stars?: Record<string, number>; firepower?: Record<string, number> };
 }
 
 export type PowerState = 'none' | 'power' | 'superPower';

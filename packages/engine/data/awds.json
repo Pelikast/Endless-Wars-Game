@@ -60,7 +60,18 @@
    "game": "awds",
    "id": "adder",
    "powerStars": 2,
-   "superStars": 5
+   "superStars": 5,
+   "tag": {
+    "firepower": {
+     "flak": 5,
+     "hawke": 5,
+     "koal": 10,
+     "lash": 5
+    },
+    "stars": {
+     "koal": 1
+    }
+   }
   },
   "andy": {
    "blocks": [
@@ -112,7 +123,22 @@
    "game": "awds",
    "id": "andy",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "eagle": 15,
+     "hawke": 5,
+     "max": 10,
+     "nell": 5,
+     "sami": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "eagle": 2,
+     "hawke": 1,
+     "max": 1
+    }
+   }
   },
   "colin": {
    "blocks": [
@@ -198,7 +224,19 @@
    "game": "awds",
    "id": "colin",
    "powerStars": 2,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "grit": 5,
+     "lash": -10,
+     "olaf": 5,
+     "sasha": 30,
+     "vonBolt": -10
+    },
+    "stars": {
+     "sasha": 3
+    }
+   }
   },
   "drake": {
    "blocks": [
@@ -255,7 +293,18 @@
    "game": "awds",
    "id": "drake",
    "powerStars": 4,
-   "superStars": 7
+   "superStars": 7,
+   "tag": {
+    "firepower": {
+     "eagle": 15,
+     "hawke": -10,
+     "jess": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "eagle": 2
+    }
+   }
   },
   "eagle": {
    "blocks": [
@@ -329,7 +378,23 @@
    "game": "awds",
    "id": "eagle",
    "powerStars": 3,
-   "superStars": 9
+   "superStars": 9,
+   "tag": {
+    "firepower": {
+     "andy": 15,
+     "drake": 15,
+     "hawke": -30,
+     "jess": 5,
+     "lash": -10,
+     "sami": 20,
+     "vonBolt": -10
+    },
+    "stars": {
+     "andy": 2,
+     "drake": 2,
+     "sami": 3
+    }
+   }
   },
   "flak": {
    "blocks": [
@@ -354,7 +419,16 @@
    "game": "awds",
    "id": "flak",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "adder": 5,
+     "lash": 10
+    },
+    "stars": {
+     "lash": 1
+    }
+   }
   },
   "grimm": {
    "blocks": [
@@ -454,7 +528,18 @@
    "game": "awds",
    "id": "grimm",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "javier": 5,
+     "sasha": 5,
+     "sensei": 10,
+     "vonBolt": -10
+    },
+    "stars": {
+     "sensei": 1
+    }
+   }
   },
   "grit": {
    "blocks": [
@@ -503,7 +588,19 @@
    "game": "awds",
    "id": "grit",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "colin": 5,
+     "max": 10,
+     "olaf": 15,
+     "vonBolt": -10
+    },
+    "stars": {
+     "max": 2,
+     "olaf": 1
+    }
+   }
   },
   "hachi": {
    "blocks": [
@@ -533,7 +630,15 @@
    "game": "awds",
    "id": "hachi",
    "powerStars": 3,
-   "superStars": 5
+   "superStars": 5,
+   "tag": {
+    "firepower": {
+     "vonBolt": -10
+    },
+    "stars": {
+     "sensei": 2
+    }
+   }
   },
   "hawke": {
    "blocks": [
@@ -617,7 +722,21 @@
    "game": "awds",
    "id": "hawke",
    "powerStars": 5,
-   "superStars": 9
+   "superStars": 9,
+   "tag": {
+    "firepower": {
+     "andy": 5,
+     "drake": -10,
+     "eagle": -30,
+     "jess": -10,
+     "kindle": -20,
+     "lash": 10
+    },
+    "stars": {
+     "andy": 1,
+     "lash": 1
+    }
+   }
   },
   "jake": {
    "blocks": [
@@ -662,7 +781,20 @@
    "game": "awds",
    "id": "jake",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "jess": 10,
+     "kindle": -10,
+     "rachel": 20,
+     "sasha": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "jess": 1,
+     "rachel": 2
+    }
+   }
   },
   "javier": {
    "blocks": [
@@ -696,7 +828,20 @@
    "game": "awds",
    "id": "javier",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "grimm": 5,
+     "jess": 10,
+     "kanbei": 10,
+     "sensei": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "jess": 1,
+     "kanbei": 1
+    }
+   }
   },
   "jess": {
    "blocks": [
@@ -777,7 +922,21 @@
    "game": "awds",
    "id": "jess",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "drake": 5,
+     "eagle": 5,
+     "hawke": -10,
+     "jake": 10,
+     "javier": 10,
+     "vonBolt": -10
+    },
+    "stars": {
+     "jake": 1,
+     "javier": 1
+    }
+   }
   },
   "jugger": {
    "blocks": [
@@ -802,7 +961,17 @@
    "game": "awds",
    "id": "jugger",
    "powerStars": 3,
-   "superStars": 7
+   "superStars": 7,
+   "tag": {
+    "firepower": {
+     "kindle": 5,
+     "koal": 10
+    },
+    "stars": {
+     "kindle": 1,
+     "koal": 2
+    }
+   }
   },
   "kanbei": {
    "blocks": [
@@ -906,7 +1075,19 @@
    "game": "awds",
    "id": "kanbei",
    "powerStars": 4,
-   "superStars": 7
+   "superStars": 7,
+   "tag": {
+    "firepower": {
+     "javier": 10,
+     "sensei": 5,
+     "sonja": 30,
+     "vonBolt": -10
+    },
+    "stars": {
+     "javier": 1,
+     "sonja": 3
+    }
+   }
   },
   "kindle": {
    "blocks": [
@@ -956,7 +1137,19 @@
    "game": "awds",
    "id": "kindle",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "hawke": -20,
+     "jake": -10,
+     "jugger": 5,
+     "koal": 5
+    },
+    "stars": {
+     "jugger": 1,
+     "koal": 1
+    }
+   }
   },
   "koal": {
    "blocks": [
@@ -1027,7 +1220,20 @@
    "game": "awds",
    "id": "koal",
    "powerStars": 3,
-   "superStars": 5
+   "superStars": 5,
+   "tag": {
+    "firepower": {
+     "adder": 10,
+     "jugger": 10,
+     "kindle": 5,
+     "rachel": -35
+    },
+    "stars": {
+     "adder": 1,
+     "jugger": 2,
+     "kindle": 1
+    }
+   }
   },
   "lash": {
    "blocks": [
@@ -1061,7 +1267,22 @@
    "game": "awds",
    "id": "lash",
    "powerStars": 4,
-   "superStars": 7
+   "superStars": 7,
+   "tag": {
+    "firepower": {
+     "colin": -10,
+     "eagle": -10,
+     "flak": 10,
+     "hawke": 10,
+     "olaf": -20,
+     "sonja": 5
+    },
+    "stars": {
+     "flak": 1,
+     "hawke": 1,
+     "sonja": 1
+    }
+   }
   },
   "max": {
    "blocks": [
@@ -1107,7 +1328,20 @@
    "game": "awds",
    "id": "max",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "andy": 10,
+     "grit": 10,
+     "nell": 5,
+     "sami": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "andy": 1,
+     "grit": 2
+    }
+   }
   },
   "nell": {
    "blocks": [
@@ -1129,7 +1363,19 @@
    "game": "awds",
    "id": "nell",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "andy": 5,
+     "max": 5,
+     "rachel": 30,
+     "sami": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "rachel": 3
+    }
+   }
   },
   "olaf": {
    "blocks": [
@@ -1162,7 +1408,18 @@
    "game": "awds",
    "id": "olaf",
    "powerStars": 3,
-   "superStars": 7
+   "superStars": 7,
+   "tag": {
+    "firepower": {
+     "colin": 5,
+     "grit": 15,
+     "lash": -20,
+     "vonBolt": -10
+    },
+    "stars": {
+     "grit": 1
+    }
+   }
   },
   "rachel": {
    "blocks": [
@@ -1188,7 +1445,20 @@
    "game": "awds",
    "id": "rachel",
    "powerStars": 3,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "jake": 20,
+     "koal": -35,
+     "nell": 30,
+     "sasha": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "jake": 2,
+     "nell": 3
+    }
+   }
   },
   "sami": {
    "blocks": [
@@ -1239,7 +1509,21 @@
    "game": "awds",
    "id": "sami",
    "powerStars": 3,
-   "superStars": 8
+   "superStars": 8,
+   "tag": {
+    "firepower": {
+     "andy": 5,
+     "eagle": 20,
+     "max": 5,
+     "nell": 5,
+     "sonja": 10,
+     "vonBolt": -10
+    },
+    "stars": {
+     "eagle": 3,
+     "sonja": 1
+    }
+   }
   },
   "sasha": {
    "blocks": [
@@ -1273,7 +1557,19 @@
    "game": "awds",
    "id": "sasha",
    "powerStars": 2,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "colin": 30,
+     "grimm": 5,
+     "jake": 5,
+     "rachel": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "colin": 3
+    }
+   }
   },
   "sensei": {
    "blocks": [
@@ -1339,7 +1635,20 @@
    "game": "awds",
    "id": "sensei",
    "powerStars": 2,
-   "superStars": 6
+   "superStars": 6,
+   "tag": {
+    "firepower": {
+     "grimm": 10,
+     "javier": 5,
+     "kanbei": 5,
+     "sonja": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "grimm": 1,
+     "hachi": 2
+    }
+   }
   },
   "sonja": {
    "blocks": [
@@ -1384,7 +1693,21 @@
    "game": "awds",
    "id": "sonja",
    "powerStars": 3,
-   "superStars": 5
+   "superStars": 5,
+   "tag": {
+    "firepower": {
+     "kanbei": 30,
+     "lash": 5,
+     "sami": 10,
+     "sensei": 5,
+     "vonBolt": -10
+    },
+    "stars": {
+     "kanbei": 3,
+     "lash": 1,
+     "sami": 1
+    }
+   }
   },
   "vonBolt": {
    "blocks": [
@@ -1485,7 +1808,30 @@
    "game": "awds",
    "id": "vonBolt",
    "powerStars": 0,
-   "superStars": 10
+   "superStars": 10,
+   "tag": {
+    "firepower": {
+     "andy": -10,
+     "colin": -10,
+     "drake": -10,
+     "eagle": -10,
+     "grimm": -10,
+     "grit": -10,
+     "hachi": -10,
+     "jake": -10,
+     "javier": -10,
+     "jess": -10,
+     "kanbei": -10,
+     "max": -10,
+     "nell": -10,
+     "olaf": -10,
+     "rachel": -10,
+     "sami": -10,
+     "sasha": -10,
+     "sensei": -10,
+     "sonja": -10
+    }
+   }
   }
  },
  "fuelRate": {
@@ -2298,6 +2644,7 @@
     "megatank": 1,
     "missiles": 55,
     "neotank": 5,
+    "oozium": 30,
     "piperunner": 25,
     "recon": 60,
     "rockets": 55,
@@ -2366,6 +2713,7 @@
     "megatank": 15,
     "missiles": 80,
     "neotank": 40,
+    "oozium": 5,
     "piperunner": 70,
     "recon": 80,
     "rockets": 80,
@@ -2408,6 +2756,7 @@
     "megatank": 10,
     "missiles": 65,
     "neotank": 20,
+    "oozium": 25,
     "piperunner": 55,
     "recon": 55,
     "rockets": 65,
@@ -2431,6 +2780,7 @@
     "megatank": 1,
     "missiles": 35,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 6,
     "recon": 30,
     "rockets": 35,
@@ -2468,6 +2818,7 @@
     "megatank": 25,
     "missiles": 90,
     "neotank": 50,
+    "oozium": 20,
     "piperunner": 80,
     "recon": 90,
     "rockets": 85,
@@ -2547,6 +2898,7 @@
     "megatank": 35,
     "missiles": 105,
     "neotank": 90,
+    "oozium": 35,
     "piperunner": 105,
     "recon": 105,
     "rockets": 105,
@@ -2688,6 +3040,7 @@
     "megatank": 1,
     "missiles": 25,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 5,
     "recon": 12,
     "rockets": 25,
@@ -2758,6 +3111,7 @@
     "megatank": 25,
     "missiles": 105,
     "neotank": 45,
+    "oozium": 30,
     "piperunner": 85,
     "recon": 105,
     "rockets": 105,
@@ -2783,6 +3137,7 @@
     "megatank": 1,
     "missiles": 35,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 8,
     "recon": 45,
     "rockets": 55,
@@ -2813,6 +3168,7 @@
     "megatank": 5,
     "missiles": 85,
     "neotank": 15,
+    "oozium": 30,
     "piperunner": 55,
     "recon": 85,
     "rockets": 85,
@@ -2837,6 +3193,7 @@
     "megatank": 1,
     "missiles": 35,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 6,
     "recon": 18,
     "rockets": 35,
@@ -2874,6 +3231,7 @@
     "megatank": 65,
     "missiles": 195,
     "neotank": 115,
+    "oozium": 45,
     "piperunner": 180,
     "recon": 195,
     "rockets": 195,
@@ -2899,6 +3257,7 @@
     "megatank": 1,
     "missiles": 55,
     "neotank": 1,
+    "oozium": 30,
     "piperunner": 10,
     "recon": 65,
     "rockets": 75,
@@ -2962,6 +3321,7 @@
     "megatank": 35,
     "missiles": 125,
     "neotank": 55,
+    "oozium": 35,
     "piperunner": 105,
     "recon": 125,
     "rockets": 125,
@@ -2987,6 +3347,7 @@
     "megatank": 1,
     "missiles": 55,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 10,
     "recon": 65,
     "rockets": 75,
@@ -2997,6 +3358,20 @@
     "weakPoint": 20
    },
    "unitClass": "directVehicle",
+   "vision": 1
+  },
+  "oozium": {
+   "ammo": 0,
+   "chargePerHp": 15,
+   "cost": 0,
+   "fuel": 99,
+   "fuelPerDay": 0,
+   "maxRange": 0,
+   "minRange": 0,
+   "move": 1,
+   "moveType": "oozium",
+   "repairOn": [],
+   "unitClass": "all",
    "vision": 1
   },
   "piperunner": {
@@ -3028,6 +3403,7 @@
     "megatank": 25,
     "missiles": 90,
     "neotank": 50,
+    "oozium": 15,
     "piperunner": 80,
     "recon": 90,
     "rockets": 85,
@@ -3073,6 +3449,7 @@
     "megatank": 1,
     "missiles": 28,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 6,
     "recon": 35,
     "rockets": 55,
@@ -3110,6 +3487,7 @@
     "megatank": 25,
     "missiles": 90,
     "neotank": 50,
+    "oozium": 15,
     "piperunner": 80,
     "recon": 90,
     "rockets": 85,
@@ -3156,6 +3534,7 @@
     "megatank": 15,
     "missiles": 85,
     "neotank": 60,
+    "oozium": 30,
     "piperunner": 80,
     "recon": 85,
     "rockets": 85,
@@ -3247,6 +3626,7 @@
     "megatank": 10,
     "missiles": 85,
     "neotank": 15,
+    "oozium": 20,
     "piperunner": 55,
     "recon": 85,
     "rockets": 85,
@@ -3272,6 +3652,7 @@
     "megatank": 1,
     "missiles": 30,
     "neotank": 1,
+    "oozium": 20,
     "piperunner": 6,
     "recon": 40,
     "rockets": 55,

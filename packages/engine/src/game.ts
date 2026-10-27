@@ -3,7 +3,7 @@ import { resolveBattle, shownHp } from './combat.js';
 import { canSeeUnit, visibleTiles } from './fog.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath } from './movement.js';
-import { activateEffects, addBattleCharge, canUsePower, powerCost } from './powers.js';
+import { activateEffects, addBattleCharge, canUsePower, canUseTagPower, powerCost } from './powers.js';
 import {
   attackRange,
   captureAmount,
@@ -42,12 +42,18 @@ export type Then =
   | { type: 'dive' }
   | { type: 'surface' }
   | { type: 'explode' }
-  | { type: 'launch'; x: number; y: number };
+  | { type: 'launch'; x: number; y: number }
+  /** Oozium: destroys the enemy unit on the destination tile and takes its place. */
+  | { type: 'engulf' };
 
 export type Action =
   | { type: 'move'; unit: number; path: [number, number][]; then: Then }
   | { type: 'build'; x: number; y: number; unitType: UnitTypeId }
   | { type: 'power'; which: Exclude<PowerState, 'none'> }
+  /** Dual Strike Tag Break: the front CO's Super, then a swap gives the partner's Super and a second turn. */
+  | { type: 'tagPower' }
+  /** Dual Strike: swap front and back CO. Ends the turn, except in the front half of a tag power. */
+  | { type: 'swap' }
   | { type: 'endTurn' }
   | { type: 'resign' };
 
@@ -59,7 +65,8 @@ export type GameEvent =
   | { type: 'captured'; x: number; y: number; by: PlayerIndex }
   | { type: 'capturing'; x: number; y: number; left: number }
   | { type: 'built'; unit: number }
-  | { type: 'power'; player: PlayerIndex; which: PowerState }
+  | { type: 'power'; player: PlayerIndex; which: PowerState; tag?: boolean }
+  | { type: 'swapped'; player: PlayerIndex; co: string; tagHalf: 'front' | 'back' | null }
   | { type: 'turn'; player: PlayerIndex; day: number }
   | { type: 'defeated'; player: PlayerIndex }
   | { type: 'gameOver'; winnerTeam: number | null }
@@ -104,6 +111,8 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
       powerDefense: 0,
       ai: p.ai ?? false,
       defeated: false,
+      tag: p.tagCo ? { co: rules.cos[p.tagCo] ?? fail(`unknown CO ${p.tagCo}`), charge: 0, powerUses: 0 } : null,
+      tagHalf: null,
     })),
     current: 0,
     day: 1,
@@ -187,11 +196,8 @@ function isAdjacent(a: { x: number; y: number }, x: number, y: number): boolean 
 /** Start of the current player's turn: powers end, fuel burns, income, repairs, resupply. */
 function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   const p = s.players[s.current]!;
-  if (p.powerState !== 'none') {
-    p.powerState = 'none';
-    p.powerFirepower = 0;
-    p.powerDefense = 0;
-  }
+  endPower(p);
+  p.tagHalf = null;
   if (s.weatherDaysLeft > 0 && --s.weatherDaysLeft === 0) s.weather = s.defaultWeather;
   events.push({ type: 'turn', player: p.index, day: s.day });
 
@@ -308,7 +314,16 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       doBuild(s, rules, a.x, a.y, a.unitType, events);
       break;
     case 'power':
-      doPower(s, rules, a.which, events);
+      if (!canUsePower(s, rules, s.current, a.which)) fail('power not available');
+      startPower(s, rules, a.which, events);
+      break;
+    case 'tagPower':
+      if (!canUseTagPower(s, rules, s.current)) fail('tag power not available');
+      s.players[s.current]!.tagHalf = 'front';
+      startPower(s, rules, 'superPower', events);
+      break;
+    case 'swap':
+      doSwap(s, rules, events);
       break;
     case 'endTurn':
       endTurn(s, rules, events);
@@ -346,14 +361,51 @@ function doBuild(s: GameState, rules: Ruleset, x: number, y: number, type: UnitT
   events.push({ type: 'built', unit: u.id });
 }
 
-function doPower(s: GameState, rules: Ruleset, which: Exclude<PowerState, 'none'>, events: GameEvent[]): void {
+/** ActivatePower: the front CO's power (charge checked by the caller). */
+function startPower(s: GameState, rules: Ruleset, which: Exclude<PowerState, 'none'>, events: GameEvent[]): void {
   const p = s.players[s.current]!;
-  if (!canUsePower(s, rules, p.index, which)) fail('power not available');
   p.charge = Math.max(0, p.charge - powerCost(s, rules, p.index, which));
   p.powerState = which;
   p.powerUses++;
-  events.push({ type: 'power', player: p.index, which });
+  events.push({ type: 'power', player: p.index, which, ...(p.tagHalf ? { tag: true } : {}) });
   activateEffects(s, rules, p.index, p.co!.blocks[powerIndex(which)], (t, x, y) => spawnUnit(s, rules, t, p.index, x, y));
+}
+
+/** Player_EndPower: the front CO back to day-to-day. */
+function endPower(p: GameState['players'][number]): void {
+  p.powerState = 'none';
+  p.powerFirepower = 0;
+  p.powerDefense = 0;
+}
+
+/**
+ * Menu_SwapCo / UnitAction_SwapCo. Outside a tag power the swap uses up the
+ * turn. In the front half of a tag power the partner comes in with its own
+ * Super CO Power and every unit can act again (Player_RefreshUnits).
+ */
+function doSwap(s: GameState, rules: Ruleset, events: GameEvent[]): void {
+  const p = s.players[s.current]!;
+  if (!p.tag || !p.co) fail('no tag partner');
+  if (p.tagHalf === 'back') fail('the tag power is already in its second half');
+  endPower(p);
+  const front = { co: p.co, charge: p.charge, powerUses: p.powerUses };
+  p.co = p.tag.co;
+  p.charge = p.tag.charge;
+  p.powerUses = p.tag.powerUses;
+  p.tag = front;
+  if (p.tagHalf === null) {
+    events.push({ type: 'swapped', player: p.index, co: `${p.co.game}:${p.co.id}`, tagHalf: null });
+    endTurn(s, rules, events);
+    return;
+  }
+  p.tagHalf = 'back';
+  events.push({ type: 'swapped', player: p.index, co: `${p.co.game}:${p.co.id}`, tagHalf: 'back' });
+  for (const u of s.units) {
+    if (u.owner !== p.index || u.carriedBy !== null) continue;
+    u.done = false;
+    u.paralysed = false;
+  }
+  startPower(s, rules, 'superPower', events);
 }
 
 function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number][], then: Then, events: GameEvent[]): void {
@@ -367,7 +419,7 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
   const dest = walk.walked.length ? walk.walked[walk.walked.length - 1]! : ([u.x, u.y] as [number, number]);
   const occupant = s.units.find((o) => o.id !== u.id && o.carriedBy === null && o.x === dest[0] && o.y === dest[1]);
   const moved = walk.walked.length > 0;
-  if (occupant && !walk.trapped && then.type !== 'join' && then.type !== 'load') fail('destination occupied');
+  if (occupant && !walk.trapped && then.type !== 'join' && then.type !== 'load' && then.type !== 'engulf') fail('destination occupied');
   if (walk.trapped && then.type !== 'wait') fail('trapped: the unit can only wait');
 
   // Leaving a property resets its capture.
@@ -375,7 +427,7 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
     s.tiles[tileIndex(s, u.x, u.y)]!.capturePoints = rules.general.capturePoints;
     u.capture = 0;
   }
-  u.fuel = Math.max(0, u.fuel - walk.cost * fuelRateFor(s, rules, u));
+  if (u.type !== 'oozium') u.fuel = Math.max(0, u.fuel - walk.cost * fuelRateFor(s, rules, u));
   u.x = dest[0];
   u.y = dest[1];
   u.done = true;
@@ -467,8 +519,17 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
       if (u.type !== 'blackBomb') fail('cannot explode');
       removeUnit(s, u, events, false);
       for (const o of s.units) {
-        if (o.carriedBy === null && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) <= 3) o.hp = Math.max(1, o.hp - 50);
+        if (o.carriedBy === null && o.type !== 'oozium' && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) <= 3) o.hp = Math.max(1, o.hp - 50);
       }
+      break;
+    }
+    case 'engulf': {
+      // UnitMenu_OoziumHidden / func_020dd89c: the unit there (and its cargo) is destroyed.
+      if (u.type !== 'oozium') fail('cannot engulf');
+      const o = occupant && !sameTeam(s, occupant.owner, u.owner) ? occupant : fail('no enemy there');
+      const owner = o.owner;
+      removeUnit(s, o, events, true);
+      if (routed(s, owner)) defeat(s, owner, u.owner, events);
       break;
     }
     case 'launch': {
@@ -477,7 +538,7 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
       if (!inBounds(s, then.x, then.y)) fail('out of the map');
       t.terrain = 'siloUsed';
       for (const o of s.units) {
-        if (o.carriedBy === null && Math.abs(o.x - then.x) + Math.abs(o.y - then.y) <= 2) o.hp = Math.max(1, o.hp - 30);
+        if (o.carriedBy === null && o.type !== 'oozium' && Math.abs(o.x - then.x) + Math.abs(o.y - then.y) <= 2) o.hp = Math.max(1, o.hp - 30);
       }
       break;
     }

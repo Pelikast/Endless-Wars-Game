@@ -264,11 +264,8 @@ SKILLS2 = {0x04: "damageToFunds", 0x08: "indirectDefense20", 0x10: "indirectDefe
 def to_engine(raw):
     units = {}
     for name, u in raw["units"].items():
-        if name == "oozium":  # campaign-only
-            continue
-
         def chart(row):
-            out = {k: v for k, v in row.items() if k in UNITS[1:] and k != "oozium" or k in ("subDived", "stealthHidden", "tile")}
+            out = {k: v for k, v in row.items() if k in UNITS[1:] or k in ("subDived", "stealthHidden", "tile")}
             # TargetKind_GetChartColumn: map objects take OBJECT_A (OBJECT_B
             # only on the second screen of a two-front battle), the Grand Bolt
             # weak points the Oozium column.
@@ -345,8 +342,18 @@ def to_engine(raw):
                 if b["calcBonus"]:
                     block["calcBonus"] = b["calcBonus"]
             blocks.append(block)
-        cos[co_id] = {"id": co_id, "game": "awds", "powerStars": co["powerStars"],
-                      "superStars": co["superStars"], "blocks": blocks}
+        entry = {"id": co_id, "game": "awds", "powerStars": co["powerStars"],
+                 "superStars": co["superStars"], "blocks": blocks}
+        # Tag battles: luck stars of the listed partners (Player_GetGoodLuck: +5 good luck
+        # each) and the firepower bonus during a tag power (CoRecord.tagFirepower - 100).
+        tag = {}
+        if co["tagPartners"]:
+            tag["stars"] = {p["co"]: p["stars"] for p in co["tagPartners"]}
+        if co["tagFirepower"]:
+            tag["firepower"] = {k: v - 100 for k, v in co["tagFirepower"].items()}
+        if tag:
+            entry["tag"] = tag
+        cos[co_id] = entry
 
     structures = {k: dict(v, **({"chart": "weakPoint" if k == "gboltWeakPoint" else "structure"} if v["hp"] else {}))
                   for k, v in raw["structures"].items() if k != "deathray"}  # no Deathray on any DS map, never fires

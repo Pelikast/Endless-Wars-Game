@@ -1,4 +1,4 @@
-import type { CoBlock, PowerState } from './co.js';
+import type { CoBlock, CoDef, PowerState } from './co.js';
 import { shownHp } from './combat.js';
 import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
 import { sameTeam, unitStats } from './query.js';
@@ -17,16 +17,26 @@ import { tileIndex, type GameState, type Unit } from './state.js';
  * same growth): to verify against their code.
  */
 
-function starCharge(s: GameState, rules: Ruleset, owner: PlayerIndex): number {
-  const uses = s.players[owner]!.powerUses;
+/** PowerStarCharge: one star costs more with each power the CO used. */
+function starCharge(rules: Ruleset, uses: number): number {
   const percent = uses >= 10 ? 200 : 100 + uses * 20;
   return Math.floor((percent * (rules.base === 'awds' ? 50 : 9000)) / 100);
 }
 
-export function powerCost(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): number {
-  const co = s.players[owner]!.co;
+function slotCost(rules: Ruleset, co: CoDef | null, uses: number, which: Exclude<PowerState, 'none'>): number {
   if (!co) return 0;
-  return starCharge(s, rules, owner) * (which === 'power' ? co.powerStars : co.superStars);
+  return starCharge(rules, uses) * (which === 'power' ? co.powerStars : co.superStars);
+}
+
+export function powerCost(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): number {
+  const p = s.players[owner]!;
+  return slotCost(rules, p.co, p.powerUses, which);
+}
+
+/** Super CO Power cost of the tag partner (back CO), with its own power uses. */
+export function tagPartnerCost(s: GameState, rules: Ruleset, owner: PlayerIndex): number {
+  const t = s.players[owner]!.tag;
+  return t ? slotCost(rules, t.co, t.powerUses, 'superPower') : 0;
 }
 
 export function canUsePower(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): boolean {
@@ -37,16 +47,31 @@ export function canUsePower(s: GameState, rules: Ruleset, owner: PlayerIndex, wh
   return p.charge >= cost;
 }
 
+/** CanUseTagPower: a back CO, no power on, and both COs' Super CO Power meters full. */
+export function canUseTagPower(s: GameState, rules: Ruleset, owner: PlayerIndex): boolean {
+  const t = s.players[owner]!.tag;
+  if (!t || !canUsePower(s, rules, owner, 'superPower')) return false;
+  const cost = tagPartnerCost(s, rules, owner);
+  return cost > 0 && t.charge >= cost;
+}
+
 function chargePerHp(rules: Ruleset, type: UnitTypeId): number {
   const st = unitStats(rules, type);
   return rules.base === 'awds' && st.chargePerHp ? st.chargePerHp : Math.floor(st.cost / 10);
 }
 
+/** Player_AddPowerCharge: the front CO gets `amount`, a tag partner half of it, each capped at its Super cost. */
 function addCharge(s: GameState, rules: Ruleset, owner: PlayerIndex, amount: number): void {
   const p = s.players[owner]!;
   if (!p.co || p.powerState !== 'none') return;
+  const scale = (n: number) => Math.floor((n * rules.general.powerChargePercent) / 100);
   const cap = powerCost(s, rules, owner, p.co.superStars ? 'superPower' : 'power');
-  p.charge = Math.min(cap, p.charge + Math.floor((amount * rules.general.powerChargePercent) / 100));
+  p.charge = Math.min(cap, p.charge + scale(amount));
+  if (p.tag) {
+    const t = p.tag;
+    const tagCap = slotCost(rules, t.co, t.powerUses, t.co.superStars ? 'superPower' : 'power');
+    t.charge = Math.min(tagCap, t.charge + scale(amount >> 1));
+  }
 }
 
 /** ActingUnit_StartAttack: charge for both sides after a battle. */
@@ -57,8 +82,13 @@ export function addBattleCharge(s: GameState, rules: Ruleset, attacker: Unit, at
   addCharge(s, rules, defender.owner, dLoss + (aLoss >> 1));
 }
 
+/** Power waves, strikes and heals skip carried units and Oozium (PowerDamage_HitNextEnemy, PowerDamage_HealNextUnit). */
+function affected(u: Unit): boolean {
+  return u.carriedBy === null && u.type !== 'oozium';
+}
+
 function enemiesOf(s: GameState, owner: PlayerIndex): Unit[] {
-  return s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, owner));
+  return s.units.filter((u) => affected(u) && !sameTeam(s, u.owner, owner));
 }
 
 /** Unit_DamageAtTile: power damage never destroys a unit (it stops at 1 internal HP). */
@@ -77,7 +107,7 @@ function wave(s: GameState, owner: PlayerIndex, damage: number, ownHeal: number,
     powerDamage(u, damage);
     if (halveFuel) u.fuel = u.fuel >> 1;
   }
-  if (ownHeal) for (const u of s.units) if (u.owner === owner && u.carriedBy === null) heal(u, ownHeal);
+  if (ownHeal) for (const u of s.units) if (u.owner === owner && affected(u)) heal(u, ownHeal);
 }
 
 function setWeather(s: GameState, w: GameState['weather']): void {
@@ -102,7 +132,7 @@ function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage
     for (let x = 0; x < s.width; x++) {
       let score = 0;
       for (const u of s.units) {
-        if (u.carriedBy !== null || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
+        if (!affected(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
         const lost = Math.min(shownHp(u.hp) - 1, Math.floor(damage / 10));
         let value = mode === 'funds' ? lost * Math.floor(unitStats(rules, u.type).cost / 10) : lost;
         if (mode === 'infantry' && unitStats(rules, u.type).unitClass !== 'foot') value = 0;
@@ -119,7 +149,7 @@ function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage
 
 function strike(s: GameState, x: number, y: number, damage: number, paralyse: boolean, owner: PlayerIndex): void {
   for (const u of s.units) {
-    if (u.carriedBy !== null || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
+    if (!affected(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
     powerDamage(u, damage);
     if (paralyse && !sameTeam(s, u.owner, owner)) u.paralysed = true;
   }

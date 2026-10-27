@@ -251,8 +251,9 @@ function unitOn(s: GameState, x: number, y: number): Unit | undefined {
   return s.units.find((u) => u.x === x && u.y === y && u.carriedBy === null);
 }
 
-/** Takes damage off a unit; map weapons never destroy (Unit_DamageAtTile keeps 1 HP). */
+/** Takes damage off a unit; map weapons never destroy (Unit_DamageAtTile keeps 1 HP) and spare Oozium. */
 function hit(u: Unit, damage: number): number {
+  if (u.type === 'oozium') return u.hp;
   u.hp = u.hp < damage + 1 ? 1 : u.hp - damage;
   return u.hp;
 }
@@ -274,7 +275,7 @@ export function runStructures(
       const healed: number[] = [];
       for (const [x, y] of structureHealTiles(s, rules, st)) {
         const u = unitOn(s, x, y);
-        if (!u || u.owner !== st.owner) continue;
+        if (!u || u.owner !== st.owner || u.type === 'oozium') continue;
         const us = unitStats(rules, u.type);
         u.hp = Math.min(100, (shownHp(u.hp) + stats.heal) * 10);
         u.fuel = us.fuel;

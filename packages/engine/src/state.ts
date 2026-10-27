@@ -32,7 +32,8 @@ export interface MapDef {
   units: MapUnitPlacement[];
   /** Black Hole's map objects (cannons, laser, volcano...). Their tiles are `structure` terrain. */
   structures?: MapStructure[];
-  players: { army: string; team?: number; funds?: number; co?: string; ai?: boolean }[];
+  /** `tagCo`: Dual Strike tag partner (back CO), e.g. "awds:eagle". */
+  players: { army: string; team?: number; funds?: number; co?: string; tagCo?: string; ai?: boolean }[];
   rules: RulesetChoice;
   fog?: boolean;
   weather?: Weather;
@@ -83,6 +84,16 @@ export interface Player {
   powerDefense: number;
   ai: boolean;
   defeated: boolean;
+  /** Dual Strike tag partner: the back CO, with its own meter and power uses. */
+  tag: TagPartner | null;
+  /** Which half of a tag power runs (Player.tagPowerHalf); null: none. */
+  tagHalf: 'front' | 'back' | null;
+}
+
+export interface TagPartner {
+  co: CoDef;
+  charge: number;
+  powerUses: number;
 }
 
 export interface TileState {

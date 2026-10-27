@@ -26,6 +26,8 @@ export function tileMoveCost(s: GameState, rules: Ruleset, unit: Unit, x: number
 
 /** Movement points a unit may spend: its move, capped by the fuel it has at the current fuel rate. */
 export function moveBudget(s: GameState, rules: Ruleset, unit: Unit): number {
+  // Unit_GetFuelUsed: Oozium burns no fuel.
+  if (unit.type === 'oozium') return movePoints(s, rules, unit);
   return Math.min(movePoints(s, rules, unit), Math.floor(unit.fuel / fuelRate(s, rules, unit.owner)));
 }
 
@@ -42,6 +44,7 @@ export function reachableTiles(
   visible?: (x: number, y: number) => boolean,
 ): Map<number, Reach> {
   const budget = moveBudget(s, rules, unit);
+  const engulfs = unit.type === 'oozium';
   const out = new Map<number, Reach>();
   const start = tileIndex(s, unit.x, unit.y);
   out.set(start, { cost: 0, prev: -1 });
@@ -63,7 +66,7 @@ export function reachableTiles(
         const nc = c + step;
         if (nc > budget) continue;
         const occupant = s.units.find((u) => u.x === nx && u.y === ny && u.carriedBy === null);
-        if (occupant && !sameTeam(s, occupant.owner, unit.owner) && (!visible || visible(nx, ny))) continue;
+        if (occupant && !engulfs && !sameTeam(s, occupant.owner, unit.owner) && (!visible || visible(nx, ny))) continue;
         const nIdx = tileIndex(s, nx, ny);
         const prev = out.get(nIdx);
         if (prev && prev.cost <= nc) continue;
@@ -112,7 +115,8 @@ export function walkPath(s: GameState, rules: Ruleset, unit: Unit, path: [number
     const step = tileMoveCost(s, rules, unit, nx, ny);
     if (step <= 0) return { ok: false, walked, cost, trapped: false };
     const occupant = s.units.find((u) => u.x === nx && u.y === ny && u.carriedBy === null);
-    if (occupant && !sameTeam(s, occupant.owner, unit.owner)) {
+    // UnitPath_StopAtEnemy: Oozium moves onto enemy units.
+    if (occupant && unit.type !== 'oozium' && !sameTeam(s, occupant.owner, unit.owner)) {
       // The client only sends paths through tiles it believed empty, so an
       // enemy here was hidden in fog: the move stops on the previous tile.
       return { ok: true, walked, cost, trapped: true };
