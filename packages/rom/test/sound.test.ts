@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NdsRom } from '../src/nds.js';
-import { readDsSound, Sdat } from '../src/sound.js';
+import { readDsSound, readGbaSound, Sdat } from '../src/sound.js';
+import { M4a, renderM4a, SparseMemory } from '../src/m4a.js';
 import { renderSequence } from '../src/sseq.js';
 
 // Needs the working ROM in roms/ (ignored by git); only shapes are checked.
@@ -32,3 +33,28 @@ describe.skipIf(!existsSync(path))('Dual Strike music', () => {
     expect(Math.sqrt(energy / song.left.length)).toBeGreaterThan(0.02);
   });
 });
+
+for (const [game, file] of [['aw1', 'AdvanceWars1.gba'], ['aw2', 'AdvanceWars2.gba']] as const) {
+  const gba = fileURLToPath(new URL(`../../../roms/${file}`, import.meta.url));
+  describe.skipIf(!existsSync(gba))(`${game} music`, () => {
+    const rom = existsSync(gba) ? new Uint8Array(readFileSync(gba)) : new Uint8Array();
+    const kit = existsSync(gba) ? readGbaSound(rom, game)! : null;
+
+    it('finds every CO theme and keeps only the bytes the songs read', () => {
+      expect(Object.keys(kit!.themes)).toHaveLength(game === 'aw1' ? 12 : 19);
+      expect(kit!.themes.andy).toBe(209);
+      expect(kit!.driver.mixRate).toBe(13379);
+      const kept = kit!.segments.reduce((n, s) => n + s.data.length, 0);
+      expect(kept).toBeLessThan(rom.length / 2);
+    });
+
+    it('renders the same song from the kept bytes as from the ROM', () => {
+      const id = kit!.themes.andy!;
+      const full = renderM4a(new M4a(rom), kit!.driver, new M4a(rom).song(id)!, 240, 11025);
+      const kept = renderM4a(new SparseMemory(kit!.segments), kit!.driver, kit!.m4aSongs[id]!, 240, 11025);
+      expect(kept.left).toEqual(full.left);
+      expect(kept.loop!.end - kept.loop!.start).toBeGreaterThan(30);
+      expect(kept.left.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeLessThanOrEqual(1);
+    });
+  });
+}

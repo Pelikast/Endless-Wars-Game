@@ -3,7 +3,7 @@ import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
-import { readDsSound, type SoundKit } from './sound.js';
+import { readDsSound, readGbaSound, type SoundKit } from './sound.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
 import { findTileTable } from './gba.js';
@@ -14,6 +14,7 @@ export * from './types.js';
 export * from './art.js';
 export * from './sound.js';
 export { renderSequence, type RenderedSong } from './sseq.js';
+export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
 export { GbaRom, lz77 } from './bytes.js';
 export { NdsRom } from './nds.js';
 export { buildDesignRecord, buildSave, saveGame, type SaveInfo } from './save.js';
@@ -72,7 +73,13 @@ export function readRom(bytes: Uint8Array): RomInfo {
       } catch {
         // Graphics are optional: the game falls back to the built-in theme.
       }
-      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}) };
+      let sound: SoundKit | null = null;
+      try {
+        sound = readGbaSound(bytes, game);
+      } catch {
+        // Music is optional too.
+      }
+      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}) };
     }
     throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
   }

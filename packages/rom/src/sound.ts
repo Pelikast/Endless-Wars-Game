@@ -1,4 +1,5 @@
 import type { NdsRom } from './nds.js';
+import { extractM4a, M4a, type M4aDriver, type M4aSegment, type M4aSong } from './m4a.js';
 
 /**
  * Dual Strike's music, read from the player's ROM and kept on the device like
@@ -7,7 +8,9 @@ import type { NdsRom } from './nds.js';
  * sequences (SSEQ) play instruments of a bank (SBNK) whose samples are in up to
  * four wave archives (SWAR). Each CO's theme is `gCoTable[co].theme`.
  */
-export interface SoundKit {
+export type SoundKit = DsSoundKit | GbaSoundKit;
+
+export interface DsSoundKit {
   game: 'awds';
   /** `SOUND_VERSION` of the reader. */
   version: number;
@@ -23,7 +26,71 @@ export interface SoundKit {
   effects: Record<string, number>;
 }
 
+/**
+ * AW1 and AW2's music (MusicPlayer2000, `m4a.ts`): only the bytes the listed
+ * songs read are kept, not the ROM. Same uses as `DsSoundKit`; no effects, and
+ * AW1 has no power music (the CO's theme goes on).
+ */
+export interface GbaSoundKit {
+  game: 'aw1' | 'aw2';
+  version: number;
+  driver: M4aDriver;
+  /** Song headers by song number. */
+  m4aSongs: Record<number, M4aSong>;
+  segments: M4aSegment[];
+  themes: Record<string, number>;
+  blackHole: string[];
+  songs: Record<string, number>;
+  effects: Record<string, number>;
+}
+
 export const SOUND_VERSION = 2;
+
+/** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
+const GBA_COS = {
+  aw1: { table: 0x08284980, size: 0x124, theme: 0x0c, cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'sturm2'], blackHole: ['sturm', 'sturm2'] },
+  aw2: {
+    table: 0x085d3dd0, size: 0x104, theme: 0x04,
+    cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'flak', 'lash', 'adder', 'hawke', 'hachi', 'colin', 'jess', 'sensei'],
+    // 0x08044BA0: CO ids 10 to 14 play the Black Hole power music.
+    blackHole: ['sturm', 'flak', 'lash', 'adder', 'hawke'],
+  },
+} as const;
+
+/**
+ * Other music by use. AW2 powers: 0x08043DAC picks 420 / 419 (CO Power, ally /
+ * Black Hole) and 410 / 409 (Super CO Power). Results (205, 30 s, the
+ * "Count Up" screen) and defeat (218, 6 s, no loop) match Dual Strike's
+ * BGM_RESULT1 and BGM_DEFEAT1 in length; the menu songs are the ones played
+ * from the most places (to be checked by ear).
+ */
+const GBA_SONGS = {
+  aw1: { victory: 205, defeat: 218, menu: 206 },
+  aw2: { power: 420, powerEnemy: 419, superPower: 410, superPowerEnemy: 409, victory: 205, defeat: 218, menu: 400 },
+} as const;
+
+/** Reads AW1 or AW2's music (CO themes, powers, results), or null. */
+export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2'): GbaSoundKit | null {
+  const m4a = new M4a(rom);
+  const t = GBA_COS[game];
+  const themes: Record<string, number> = {};
+  t.cos.forEach((co, i) => {
+    const id = m4a.u32(t.table + i * t.size + t.theme);
+    if (m4a.song(id)) themes[co] = id;
+  });
+  if (Object.keys(themes).length < t.cos.length - 1) return null;
+  const songs: Record<string, number> = { ...GBA_SONGS[game] };
+  songs.editor = songs.menu!;
+  songs.map = songs.menu!;
+  if (songs.superPower) {
+    songs.tagPower = songs.superPower;
+    songs.tagPowerEnemy = songs.superPowerEnemy!;
+  }
+  const ids = [...new Set([...Object.values(themes), ...Object.values(songs)])].filter((id) => m4a.song(id));
+  const { songs: m4aSongs, segments } = extractM4a(m4a, ids);
+  const driver = { mixRate: m4a.mixRate, channels: m4a.channels, masterVolume: m4a.masterVolume, reverb: m4a.reverb };
+  return { game, version: SOUND_VERSION, driver, m4aSongs, segments, themes, blackHole: [...t.blackHole], songs, effects: {} };
+}
 
 /** Dual Strike CO ids in `gCoTable` order (tools/extract/awds.py). */
 const DS_COS = [null, 'nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'vonBolt', 'jugger', 'lash', 'koal', 'hawke', 'hachi', 'colin', 'jess', 'sensei', 'jake', 'rachel', 'sasha', 'javier', 'grimm', 'kindle', 'flak', 'adder'];
@@ -157,7 +224,7 @@ export class Sdat {
 }
 
 /** Reads the sound archive and the CO themes of a Dual Strike ROM, or null. */
-export function readDsSound(nds: NdsRom): SoundKit | null {
+export function readDsSound(nds: NdsRom): DsSoundKit | null {
   const raw = nds.file('data/sound_data.sdat');
   if (!raw) return null;
   const sdat = new Sdat(raw);
