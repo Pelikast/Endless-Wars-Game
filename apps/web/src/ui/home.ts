@@ -8,6 +8,7 @@ import { armyName, coLabel } from '../names.js';
 import { clearMissions, loadMissions, saveMissions } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex } from './dom.js';
+import { objectiveLines } from './objectives.js';
 import { rulesHtml } from './game-ui.js';
 
 export interface HomeHooks {
@@ -124,7 +125,7 @@ export class HomeScreen {
     const cards = inGame
       .filter((m) => m.group === this.romGroup)
       .map((m) => {
-        const warn = m.issues.some((i) => i.type === 'structures' || i.type === 'unitsApprox');
+        const warn = m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
         const badges = [
           m.hard ? `<span class="badge">${esc(t('rom.hard'))}</span>` : '',
           m.map.fog ? `<span class="badge">${esc(t('home.fog'))}</span>` : '',
@@ -135,6 +136,13 @@ export class HomeScreen {
           <b>${esc(m.name)}</b><span>${esc(chapter)}${esc(t('home.size', { w: m.map.width, h: m.map.height }))}</span>${badges}</button>`;
       })
       .join('');
+    const m = this.mission;
+    const goals =
+      m && (m.map.objectives?.length || m.map.events?.length)
+        ? `<div class="objectives"><b>${esc(t('objectives.title'))}</b><ul>${objectiveLines(m.map, m.map.players[0]?.team ?? 1)
+            .map((l) => `<li>${esc(l)}</li>`)
+            .join('')}</ul></div>`
+        : '';
     const warnings = this.mission?.issues.length
       ? `<div class="warnings"><b>${esc(t('rom.warnings'))}</b><ul>${this.mission.issues.map((i) => `<li>${esc(issueText(i))}</li>`).join('')}</ul></div>`
       : '';
@@ -142,7 +150,7 @@ export class HomeScreen {
       <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button>${this.missions.length ? `<button data-cmd="clearRom">${esc(t('rom.clear'))}</button>` : ''}
       <input type="file" class="romfile" accept=".gba,.nds,.bin" hidden></div>
       ${this.romStatus ? `<p class="status" role="status">${esc(this.romStatus)}</p>` : ''}
-      ${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}`;
+      ${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${goals}${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}`;
   }
 
   destroy(): void {

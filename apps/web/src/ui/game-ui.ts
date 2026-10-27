@@ -20,6 +20,7 @@ import { language, t } from '../i18n/index.js';
 import { armyName, coName, terrainName, unitName } from '../names.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex, setHtml } from './dom.js';
+import { objectiveLines } from './objectives.js';
 import { summarizeRules } from './rules-text.js';
 
 export type Modal = 'rules' | 'settings' | null;
@@ -256,6 +257,7 @@ export class GameUI {
       const p = s.players[s.current]!;
       html = `<div class="screen turn" data-cmd="dismiss" style="--army:${this.color(p.index)}"><div class="box">
         <h1>${esc(t('turn.title', { day: s.day }))}</h1><p class="army">${esc(t('turn.player', { army: armyName(p.army) }))}</p>
+        ${this.objectivesHtml(p.team)}
         <p class="small">${esc(t('turn.tap'))}</p></div></div>`;
     } else if (m.kind === 'gameOver') {
       const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
@@ -304,10 +306,22 @@ export class GameUI {
 
   private renderModal(): void {
     let html = '';
-    if (this.modal === 'rules') html = rulesHtml(this.ctrl.session.rules, this.ctrl.session.exactRules);
+    if (this.modal === 'rules') {
+      const s = this.ctrl.session.state;
+      const viewer = s.players.find((p) => !p.ai) ?? s.players[0]!;
+      html = this.objectivesHtml(viewer.team, true) + rulesHtml(this.ctrl.session.rules, this.ctrl.session.exactRules);
+    }
     else if (this.modal === 'settings') html = this.hooks.settingsHtml();
     if (html) html = `<div class="screen" data-cmd="closeModal"><div class="box sheet">${html}</div></div>`;
     if (setHtml(this.els.modal, html) && html) this.els.modal.querySelector<HTMLElement>('button')?.focus();
+  }
+
+  /** The mission's objectives for `team` (nothing on a map without any, unless `always`). */
+  private objectivesHtml(team: number, always = false): string {
+    const map = this.ctrl.session.setup.map;
+    if (!always && !map.objectives?.length && !map.events?.length) return '';
+    const items = objectiveLines(map, team).map((l) => `<li>${esc(l)}</li>`).join('');
+    return `<section class="objectives"><h2>${esc(t('objectives.title'))}</h2><ul>${items}</ul></section>`;
   }
 
   private renderToast(): void {
@@ -315,7 +329,9 @@ export class GameUI {
     if (!key) return;
     this.ctrl.toast = null;
     const s = this.ctrl.session.state;
-    this.els.toast.textContent = t(key, { day: s.day, army: armyName(s.players[s.current]!.army) });
+    const who = s.players[this.ctrl.toastPlayer ?? s.current]!;
+    this.ctrl.toastPlayer = null;
+    this.els.toast.textContent = t(key, { day: s.day, army: armyName(who.army) });
     this.els.toast.classList.toggle('info', key === 'turn.banner');
     this.els.toast.classList.add('show');
     clearTimeout(this.toastTimer);

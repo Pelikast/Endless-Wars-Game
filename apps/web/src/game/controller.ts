@@ -87,6 +87,8 @@ export class Controller {
   info: Tile | null = null;
   /** Message key shown briefly (hints.trapped...). */
   toast: string | null = null;
+  /** Player the toast names, when not the current one (reinforcements). */
+  toastPlayer: number | null = null;
   /** Set when the cursor moved by keys or gamepad: the camera should follow it. */
   follow = false;
   /** The game ended (a draw leaves the engine's winnerTeam at null). */
@@ -117,7 +119,8 @@ export class Controller {
       this.mode = { kind: 'idle' };
       this.cursor = this.homeTile();
       this.follow = true;
-      this.toast = 'turn.banner';
+      // A scripted arrival at the start of this turn says so instead of the day banner.
+      if (!this.toast) this.toast = 'turn.banner';
     }
   }
 
@@ -560,6 +563,11 @@ export class Controller {
     try {
       const r = this.session.apply(a);
       if (r.trapped) this.toast = 'hints.trapped';
+      const deployed = r.events.find((e) => e.type === 'deployed');
+      if (deployed?.type === 'deployed') {
+        this.toast = `events.${deployed.kind}`;
+        this.toastPlayer = deployed.player;
+      }
       if (r.events.some((e) => e.type === 'gameOver')) this.over = true;
       this.hooks.onAction?.(r.events, r.trapped);
     } catch (e) {
