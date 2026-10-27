@@ -3,6 +3,7 @@ export * from './rng.js';
 export * from './combat.js';
 export * from './co.js';
 export * from './rules.js';
+export * from './custom.js';
 export * from './state.js';
 export * from './query.js';
 export * from './movement.js';

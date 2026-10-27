@@ -86,8 +86,8 @@ export function captureAmount(s: GameState, owner: PlayerIndex, shown: number): 
 }
 
 /** Shown HP repaired on an owned property each day (2, Rachel 3). */
-export function repairShownHp(s: GameState, owner: PlayerIndex): number {
-  return 2 + (activeBlock(s, owner).repair ?? 0);
+export function repairShownHp(s: GameState, rules: Ruleset, owner: PlayerIndex): number {
+  return Math.max(0, rules.general.repairHp + (activeBlock(s, owner).repair ?? 0));
 }
 
 export function comTowers(s: GameState, owner: PlayerIndex): number {
@@ -172,7 +172,8 @@ export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: nu
     counterBonus: block.counter ?? 0,
     defenseBonus: defenseBonus(s, rules, unit, opponentType),
     terrainDefense10: terrainDefense10(s, rules, unit, terrain),
-    goodLuck: block.goodLuck,
-    badLuck: block.badLuck ?? 0,
+    // Custom luck replaces every CO's luck (luck% bonus at most: roll % (luck + 1)).
+    goodLuck: rules.general.luck !== undefined ? rules.general.luck + 1 : block.goodLuck,
+    badLuck: rules.general.luck !== undefined ? 0 : block.badLuck ?? 0,
   };
 }

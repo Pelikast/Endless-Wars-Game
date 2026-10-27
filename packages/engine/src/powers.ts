@@ -31,7 +31,7 @@ export function powerCost(s: GameState, rules: Ruleset, owner: PlayerIndex, whic
 
 export function canUsePower(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): boolean {
   const p = s.players[owner]!;
-  if (!p.co || p.powerState !== 'none') return false;
+  if (!rules.general.powers || !p.co || p.powerState !== 'none') return false;
   const cost = powerCost(s, rules, owner, which);
   if (cost === 0) return false;
   return p.charge >= cost;
@@ -46,7 +46,7 @@ function addCharge(s: GameState, rules: Ruleset, owner: PlayerIndex, amount: num
   const p = s.players[owner]!;
   if (!p.co || p.powerState !== 'none') return;
   const cap = powerCost(s, rules, owner, p.co.superStars ? 'superPower' : 'power');
-  p.charge = Math.min(cap, p.charge + amount);
+  p.charge = Math.min(cap, p.charge + Math.floor((amount * rules.general.powerChargePercent) / 100));
 }
 
 /** ActingUnit_StartAttack: charge for both sides after a battle. */

@@ -70,7 +70,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     tiles: map.tiles.map((t) => ({
       terrain: t.terrain,
       owner: t.owner ?? null,
-      capturePoints: 20,
+      capturePoints: rules.general.capturePoints,
       hp: t.terrain === 'pipeSeam' ? PIPE_SEAM_HP : 0,
     })),
     units: [],
@@ -183,16 +183,16 @@ function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   // Income.
   let income = 0;
   for (const t of s.tiles) {
-    if (t.owner === p.index && INCOME_TERRAINS.has(t.terrain)) {
-      income += s.fundsPerProperty + (hasSkill(s, p.index, 'fundsPerProperty') ? 100 : 0);
-    }
+    if (t.owner !== p.index) continue;
+    const base = rules.terrains[t.terrain]?.income ?? (INCOME_TERRAINS.has(t.terrain) ? s.fundsPerProperty : 0);
+    if (base > 0) income += base + (hasSkill(s, p.index, 'fundsPerProperty') ? 100 : 0);
   }
   p.funds += income;
   // Repairs and resupply on owned properties, then APC / Black Boat / Carrier supply.
   for (const u of s.units.filter((x) => x.owner === p.index && x.carriedBy === null)) {
     if (!onRepairTile(s, rules, u)) continue;
     resupply(rules, u);
-    const step = repairShownHp(s, p.index);
+    const step = repairShownHp(s, rules, p.index);
     const missing = 10 - shownHp(u.hp);
     const hpGain = Math.min(step, missing);
     const costPerHp = Math.floor(unitCost(s, rules, p.index, u.type) / 10);
@@ -303,7 +303,7 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
 
   // Leaving a property resets its capture.
   if (moved && u.capture) {
-    s.tiles[tileIndex(s, u.x, u.y)]!.capturePoints = 20;
+    s.tiles[tileIndex(s, u.x, u.y)]!.capturePoints = rules.general.capturePoints;
     u.capture = 0;
   }
   u.fuel = Math.max(0, u.fuel - walk.cost * fuelRateFor(s, rules, u));
@@ -323,12 +323,12 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
       break;
     }
     case 'capture': {
-      if (u.type !== 'infantry' && u.type !== 'mech') fail('only foot soldiers capture');
+      if (!st.captures) fail('this unit cannot capture');
       const t = s.tiles[tileIndex(s, u.x, u.y)]!;
       if (!isProperty(t.terrain) || (t.owner !== null && sameTeam(s, t.owner, u.owner))) fail('nothing to capture');
       t.capturePoints -= captureAmount(s, u.owner, shownHp(u.hp));
       u.capture = 1;
-      if (t.capturePoints <= 0) completeCapture(s, u, t, events);
+      if (t.capturePoints <= 0) completeCapture(s, rules, u, t, events);
       else events.push({ type: 'capturing', x: u.x, y: u.y, left: t.capturePoints });
       break;
     }
@@ -420,10 +420,10 @@ function fuelRateFor(s: GameState, rules: Ruleset, u: Unit): number {
   return rate > 1 && hasSkill(s, u.owner, 'snowFirepower') ? 1 : rate;
 }
 
-function completeCapture(s: GameState, u: Unit, t: GameState['tiles'][number], events: GameEvent[]): void {
+function completeCapture(s: GameState, rules: Ruleset, u: Unit, t: GameState['tiles'][number], events: GameEvent[]): void {
   const previous = t.owner;
   t.owner = u.owner;
-  t.capturePoints = 20;
+  t.capturePoints = rules.general.capturePoints;
   u.capture = 0;
   events.push({ type: 'captured', x: u.x, y: u.y, by: u.owner });
   if (previous === null) return;

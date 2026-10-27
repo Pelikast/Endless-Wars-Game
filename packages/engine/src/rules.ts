@@ -1,4 +1,5 @@
 import type { CoDef, MoveChartId } from './co.js';
+import { applyCustomRules, DEFAULT_GENERAL, type CustomRules, type ResolvedGeneral } from './custom.js';
 import type { GameId, MoveType, TerrainId, UnitTypeId, Weather } from './ids.js';
 
 /** Unit classes as Dual Strike's tables have them; CO stat rows key on these. */
@@ -35,10 +36,14 @@ export interface UnitStats {
   repairOn: TerrainId[];
   /** Power meter charge per shown HP lost (Dual Strike). */
   chargePerHp: number;
+  /** Can capture properties (Infantry and Mech in the exact games). */
+  captures?: boolean;
 }
 
 export interface TerrainStats {
   defenseStars: number;
+  /** Funds per turn for the owner; absent: the map's funds per property on income properties. */
+  income?: number;
 }
 
 /** Movement cost per terrain for one move type. -1 or missing: impassable. */
@@ -68,6 +73,8 @@ export interface RulesetChoice {
   units?: Partial<Record<UnitTypeId, GameId>>;
   /** Unit types that cannot be built on this map. */
   bannedUnits?: UnitTypeId[];
+  /** Custom rules on top of the exact ones; absent: the exact games' rules. */
+  custom?: CustomRules;
 }
 
 /** A ruleset resolved against the game data, ready for the engine. */
@@ -81,6 +88,14 @@ export interface Ruleset {
   fuelRate: NonNullable<GameRules['fuelRate']>;
   /** Every CO from every loaded game, keyed "game:id" (e.g. "awds:sami"). */
   cos: Record<string, CoDef>;
+  general: ResolvedGeneral;
+  /** True when the map changes any rule of the exact games. */
+  custom: boolean;
+}
+
+/** Deep copy of plain JSON data (rules are JSON, so no structuredClone needed). */
+export function cloneData<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
 }
 
 const FALLBACK_ORDER: Record<GameId, GameId[]> = {
@@ -103,7 +118,7 @@ export function resolveRuleset(choice: RulesetChoice, data: Partial<Record<GameI
     // Without an explicit choice, a unit exists only if the base game has it.
     const from = choice.units?.[type] ?? choice.base;
     const stats = data[from]?.units[type];
-    if (stats) units[type] = { ...stats, from };
+    if (stats) units[type] = { captures: type === 'infantry' || type === 'mech', ...cloneData(stats), from };
   }
   // Fill chart columns for targets the attacker's game never had (an AW1
   // Tank shooting a DS Megatank): take the value from the nearest game that
@@ -130,18 +145,21 @@ export function resolveRuleset(choice: RulesetChoice, data: Partial<Record<GameI
   }
   const cos: Record<string, CoDef> = {};
   for (const g of Object.values(data)) {
-    if (g) for (const co of Object.values(g.cos)) cos[`${g.game}:${co.id}`] = co;
+    if (g) for (const co of Object.values(g.cos)) cos[`${g.game}:${co.id}`] = cloneData(co);
   }
-  return {
+  const exact: Ruleset = {
     choice,
     base: choice.base,
     units,
-    terrains: baseRules.terrains,
-    moveCharts: baseRules.moveCharts,
+    terrains: cloneData(baseRules.terrains),
+    moveCharts: cloneData(baseRules.moveCharts),
     weatherChart: baseRules.weatherChart ?? {},
     fuelRate: baseRules.fuelRate ?? {},
     cos,
+    general: { ...DEFAULT_GENERAL },
+    custom: false,
   };
+  return choice.custom ? applyCustomRules(exact, choice.custom) : exact;
 }
 
 export function moveCost(
