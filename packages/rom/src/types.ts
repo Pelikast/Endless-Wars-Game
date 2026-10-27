@@ -96,6 +96,8 @@ export interface RomInfo {
   kit?: SaveKit;
   /** Map graphics (terrain, buildings, units) for the client's ROM theme, when this game's are understood. */
   art?: import('./art.js').ArtKit;
+  /** Music (Dual Strike: the sound archive and each CO's theme). */
+  sound?: import('./sound.js').SoundKit;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { LANGUAGES, t, type Lang } from '../i18n/index.js';
-import { AI_SPEEDS, ART_CHOICES, FPS_CHOICES, type AiSpeed, type ArtChoice, type Settings } from '../settings.js';
+import { AI_SPEEDS, ART_CHOICES, FPS_CHOICES, MUSIC_CHOICES, type AiSpeed, type ArtChoice, type Settings } from '../settings.js';
 import { esc } from './dom.js';
 
 /** The settings sheet; buttons carry data-set / data-value, handled by applySettingsClick. */
@@ -19,6 +19,9 @@ export function settingsHtml(s: Settings): string {
     <h3>${esc(t('settings.art'))}</h3><div class="chips">${ART_CHOICES.map(
       (k) => `<button class="chip${s.art === k ? ' on' : ''}" data-cmd="set" data-set="art" data-value="${k}">${esc(t(`settings.arts.${k}`))}</button>`,
     ).join('')}</div>
+    <h3>${esc(t('settings.music'))}</h3><div class="chips">${MUSIC_CHOICES.map(
+      (k) => `<button class="chip${s.music === k ? ' on' : ''}" data-cmd="set" data-set="music" data-value="${k}">${k ? `${k} %` : esc(t('settings.musicOff'))}</button>`,
+    ).join('')}</div><p class="hint">${esc(t('settings.musicHint'))}</p>
     <h3>${esc(t('settings.language'))}</h3><div class="chips">${langs}</div>
     <button data-cmd="closeModal">${esc(t('settings.close'))}</button>`;
 }
@@ -31,6 +34,7 @@ export function applySettingsClick(s: Settings, el: HTMLElement): Settings | nul
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
   if (key === 'aiSpeed' && v in AI_SPEEDS) return { ...s, aiSpeed: v as AiSpeed };
   if (key === 'art' && ART_CHOICES.includes(v as ArtChoice)) return { ...s, art: v as ArtChoice };
+  if (key === 'music' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, music: Number(v) };
   if (key === 'lang' && v in LANGUAGES) return { ...s, lang: v as Lang };
   return null;
 }

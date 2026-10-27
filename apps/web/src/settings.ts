@@ -10,13 +10,16 @@ export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
 export const AI_SPEEDS = { aiSlow: 450, aiFast: 150, aiInstant: 0 } as const;
 export type AiSpeed = keyof typeof AI_SPEEDS;
 
-/** Map graphics: from the AW2 ROM when loaded (else AW1), from one game only, or always the built-in drawings. */
+/** Map graphics: from the DS ROM when loaded (else AW2, else AW1), from one game only, or always the built-in drawings. */
 export const ART_CHOICES = ['auto', 'awds', 'aw2', 'aw1', 'builtin'] as const;
+/** Music volume in percent (the Dual Strike ROM's music); 0 is off. */
+export const MUSIC_CHOICES = [0, 25, 50, 100] as const;
 export type ArtChoice = (typeof ART_CHOICES)[number];
 
 export interface Settings {
   fps: number;
   art: ArtChoice;
+  music: number;
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
@@ -51,6 +54,7 @@ export function loadSettings(): Settings {
     fps: FPS_CHOICES.includes(saved.fps as never) ? saved.fps! : 60,
     showFps: saved.showFps ?? false,
     art: ART_CHOICES.includes(saved.art as never) ? saved.art! : 'auto',
+    music: MUSIC_CHOICES.includes(saved.music as never) ? saved.music! : 50,
     aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
   };

@@ -1,25 +1,27 @@
-import { ART_VERSION, ROM_READER_VERSION, type ArtKit, type RomMission, type SaveKit } from '@awm/rom';
+import { ART_VERSION, ROM_READER_VERSION, SOUND_VERSION, type ArtKit, type RomMission, type SaveKit, type SoundKit } from '@awm/rom';
 
 /**
  * Missions extracted from the player's ROMs, kept on this device only
  * (IndexedDB), with the maps read from their save files and, per game, the
  * ROM's tile table that reading a save needs (`SaveKit`). The ROM itself is
  * never stored nor sent anywhere. The map graphics read from a ROM (`ArtKit`)
- * are kept here too.
+ * and its music (`SoundKit`) are kept here too.
  */
 const DB = 'awm-rom';
 const STORE = 'missions';
 const KITS = 'kits';
 const ART = 'art';
+const SOUND = 'sound';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 3);
+    const req = indexedDB.open(DB, 4);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(KITS)) db.createObjectStore(KITS, { keyPath: 'game' });
       if (!db.objectStoreNames.contains(ART)) db.createObjectStore(ART, { keyPath: 'game' });
+      if (!db.objectStoreNames.contains(SOUND)) db.createObjectStore(SOUND, { keyPath: 'game' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -93,6 +95,30 @@ export async function loadArt(): Promise<ArtKit[]> {
   }
 }
 
+export async function saveSound(kit: SoundKit): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(SOUND, 'readwrite');
+  tx.objectStore(SOUND).put(kit);
+  await done(tx);
+  db.close();
+}
+
+/** The music kit of a ROM loaded on this device, if any. */
+export async function loadSound(): Promise<SoundKit | null> {
+  try {
+    const db = await open();
+    const req = db.transaction(SOUND, 'readonly').objectStore(SOUND).getAll();
+    const list = await new Promise<SoundKit[]>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result as SoundKit[]);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return list.find((k) => k.version === SOUND_VERSION) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadMissions(): Promise<RomMission[]> {
   try {
     const db = await open();
@@ -112,10 +138,11 @@ export async function loadMissions(): Promise<RomMission[]> {
 
 export async function clearMissions(): Promise<void> {
   const db = await open();
-  const tx = db.transaction([STORE, KITS, ART], 'readwrite');
+  const tx = db.transaction([STORE, KITS, ART, SOUND], 'readwrite');
   tx.objectStore(STORE).clear();
   tx.objectStore(KITS).clear();
   tx.objectStore(ART).clear();
+  tx.objectStore(SOUND).clear();
   await done(tx);
   db.close();
 }

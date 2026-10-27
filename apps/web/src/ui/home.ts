@@ -5,7 +5,7 @@ import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
-import { clearMissions, loadKits, loadMissions, saveArt, saveMissions } from '../rom/store.js';
+import { clearMissions, loadKits, loadMissions, saveArt, saveMissions, saveSound } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
 import type { SavedMap } from '../editor/store.js';
 import { esc, focusNav, hex } from './dom.js';
@@ -21,6 +21,8 @@ export interface HomeHooks {
   onSettingsClick(el: HTMLElement): void;
   /** The map graphics of the device's ROMs changed (a ROM was loaded or forgotten). */
   artChanged(): void;
+  /** The music kit was replaced or cleared. */
+  soundChanged(): void;
   /** Opens the editor on a copy of a map (null: a new map); `id` keeps saving to that stored map. */
   edit(map: MapDef | null, id?: string): void;
   myMaps(): Promise<SavedMap[]>;
@@ -110,6 +112,10 @@ export class HomeScreen {
         if (info.art) {
           await saveArt(info.art);
           this.hooks.artChanged();
+        }
+        if (info.sound) {
+          await saveSound(info.sound);
+          this.hooks.soundChanged();
         }
       } catch {
         this.romStatus += ' — ' + t('rom.errors.storage');
@@ -389,7 +395,10 @@ export class HomeScreen {
         this.root.querySelector<HTMLInputElement>('.savefile')?.click();
         return;
       case 'clearRom':
-        void clearMissions().then(() => this.hooks.artChanged());
+        void clearMissions().then(() => {
+          this.hooks.artChanged();
+          this.hooks.soundChanged();
+        });
         this.setMissions([]);
         this.romStatus = '';
         if (this.mission) this.pickMap('island');

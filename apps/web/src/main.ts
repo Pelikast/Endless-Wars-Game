@@ -10,6 +10,7 @@ import { Camera } from './render/camera.js';
 import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
 import { loadArt } from './rom/store.js';
+import { Music } from './audio/music.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
@@ -40,6 +41,11 @@ async function pickTheme(): Promise<void> {
   theme = kit ? romTheme(kit) : placeholderTheme;
 }
 let settings: Settings = loadSettings();
+/** The ROM's music (silent until a Dual Strike ROM has been loaded). */
+const music = new Music();
+music.setVolume(settings.music / 100);
+// Exposed for automated browser tests.
+(window as unknown as { awmMusic: unknown }).awmMusic = music;
 setLanguage(settings.lang);
 
 const stage = document.getElementById('stage')!;
@@ -93,7 +99,14 @@ class GameScreen {
           .catch((e) => this.ui.setResult(onlineErrorText(e)));
       },
     });
-    this.unsubscribe = this.ctrl.subscribe(() => this.ui.render());
+    // The CO's theme on its turns, power themes, the result at the end.
+    const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
+    const tune = () => music.play(music.forGame(session.state, humans));
+    this.unsubscribe = this.ctrl.subscribe(() => {
+      this.ui.render();
+      tune();
+    });
+    tune();
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
     this.ui.render();
     this.layout();
@@ -402,6 +415,7 @@ function showOnline(list = true): OnlineScreen {
   editorReturn = null;
   stage.hidden = true;
   homeRoot.hidden = false;
+  music.playSong('menu');
   const screen = new OnlineScreen(homeRoot, online(), {
     back: showHome,
     playRanked,
@@ -443,6 +457,7 @@ function openEditor(map: MapDef, id = newMapId()): void {
   homeRoot.hidden = true;
   stage.hidden = false;
   editor = new EditorScreen(app, structuredClone(map), id);
+  music.playSong('editor');
   (window as unknown as { awmEditor: unknown }).awmEditor = editor;
 }
 
@@ -453,6 +468,7 @@ function changeSettings(el: HTMLElement): void {
   saveSettings(settings);
   setLanguage(settings.lang);
   app.ticker.maxFPS = settings.fps;
+  music.setVolume(settings.music / 100);
   if (!settings.showFps) game?.ui.setFps(null);
   // Takes effect on the next board drawn (game or editor).
   void pickTheme();
@@ -473,12 +489,14 @@ function showHome(): void {
     settingsHtml: () => settingsHtml(settings),
     onSettingsClick: changeSettings,
     artChanged: () => void pickTheme(),
+    soundChanged: () => void music.load(),
     edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
     myMaps: listMaps,
     removeMap: deleteMap,
     online: () => void showOnline(),
   });
   home.render();
+  music.playSong('menu');
 }
 
 function startGame(setup: GameSetup): void {
@@ -550,6 +568,7 @@ async function boot(): Promise<void> {
   new ResizeObserver(relayout).observe(uiRoot);
   window.addEventListener('resize', relayout);
   await pickTheme();
+  void music.load();
   showHome();
 }
 
