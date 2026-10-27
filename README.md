@@ -1,4 +1,6 @@
-# AWM — Advance Wars Maker
+# Endless Wars
+
+*(anciennement « Advance Wars Maker », nom provisoire)*
 
 Un « Mario Maker » pour Advance Wars : éditeur de cartes, partage communautaire, notes et classements, avec les règles fidèles d'Advance Wars 1, 2 et Dual Strike, mélangeables carte par carte. PWA jouable au tactile, à la souris, au clavier et à la manette.
 

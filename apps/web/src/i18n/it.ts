@@ -3,7 +3,7 @@ import type { Messages } from './en.js';
 /** Italiano. */
 export const it: Messages = {
   app: {
-    title: 'Advance Wars Maker',
+    title: 'Endless Wars',
     subtitle: 'Progetto amatoriale non ufficiale — prototipo',
     loading: 'Caricamento…',
   },

@@ -1,6 +1,6 @@
 {
-  "name": "Advance Wars Maker",
-  "short_name": "AWM",
+  "name": "Endless Wars",
+  "short_name": "Endless Wars",
   "description": "Unofficial fan-made tactics game prototype",
   "start_url": "./",
   "scope": "./",

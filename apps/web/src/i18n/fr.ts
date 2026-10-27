@@ -2,7 +2,7 @@ import type { Messages } from './en.js';
 
 export const fr: Messages = {
   app: {
-    title: 'Advance Wars Maker',
+    title: 'Endless Wars',
     subtitle: 'Projet amateur non officiel — prototype',
     loading: 'Chargement…',
   },

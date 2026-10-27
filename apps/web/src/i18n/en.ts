@@ -1,7 +1,7 @@
 /** English: the reference language. Every other language file must have the same keys. */
 export const en = {
   app: {
-    title: 'Advance Wars Maker',
+    title: 'Endless Wars',
     subtitle: 'Unofficial fan project — prototype',
     loading: 'Loading…',
   },
