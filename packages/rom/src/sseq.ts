@@ -62,7 +62,7 @@ function instrumentDef(bank: Uint8Array, program: number, key: number): NoteDef 
   if (program >= count) return null;
   const rec = 0x3c + program * 4;
   const type = bank[rec]!;
-  const off = u16(bank, rec + 1);
+  const off = u32(bank, rec) >>> 8;
   if (type >= 1 && type <= 5) return readDef(bank, off, type);
   if (type === 16) {
     const lo = bank[off]!;
