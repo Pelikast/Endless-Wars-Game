@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import { describeCustomRules, GAME_RULES, resolveRuleset, type CustomRules } from '@awm/engine';
+import {
+  addPlayer,
+  fillArea,
+  mapFileText,
+  mapIssues,
+  newMap,
+  paintTile,
+  parseMapFile,
+  placeStructure,
+  placeUnit,
+  previewState,
+  removePlayer,
+  resizeMap,
+  structureAt,
+  MapFileError,
+} from '../src/editor/doc.js';
+import { Editor } from '../src/editor/editor.js';
+import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
+import { DEMO_MAPS } from '../src/maps/index.js';
+import { Session } from '../src/game/session.js';
+
+const exact = resolveRuleset({ base: 'awds' }, GAME_RULES);
+
+/** A small playable map: two HQs, a factory each and an infantry each. */
+function playable() {
+  const m = newMap(8, 6);
+  m.name = 'Test';
+  paintTile(m, 0, 0, 'hq', 0);
+  paintTile(m, 7, 5, 'hq', 1);
+  paintTile(m, 1, 0, 'base', 0);
+  paintTile(m, 6, 5, 'base', 1);
+  placeUnit(m, 2, 2, 'infantry', 0);
+  placeUnit(m, 5, 3, 'tank', 1, 70);
+  return m;
+}
+
+describe('map document', () => {
+  it('creates, paints, fills and keeps owners only on properties', () => {
+    const m = newMap(3, 99);
+    expect([m.width, m.height, m.tiles.length]).toEqual([5, 50, 250]);
+    paintTile(m, 0, 0, 'mountain', 1);
+    expect(m.tiles[0]).toEqual({ terrain: 'mountain' });
+    paintTile(m, 1, 0, 'city', 1);
+    expect(m.tiles[1]).toEqual({ terrain: 'city', owner: 1 });
+    expect(fillArea(m, 4, 4, 'sea')).toBe(248);
+    expect(m.tiles.filter((t) => t.terrain === 'sea').length).toBe(248);
+  });
+
+  it('places structures on structure tiles, removes them when painted over', () => {
+    const m = newMap(10, 10);
+    placeUnit(m, 4, 4, 'infantry', 0);
+    expect(placeStructure(m, 'blackCannon', 3, 3, 1, 'up')).toBe(true);
+    expect(m.units).toHaveLength(0);
+    expect(m.tiles[4 * 10 + 4]!.terrain).toBe('structure');
+    expect(m.structures).toEqual([{ type: 'blackCannon', x: 3, y: 3, facing: 'up', owner: 1 }]);
+    expect(placeStructure(m, 'volcano', 8, 8, null)).toBe(false);
+    expect(placeUnit(m, 4, 4, 'tank', 0)).toBe(false);
+    paintTile(m, 5, 5, 'wood');
+    expect(m.structures).toBeUndefined();
+    expect(m.tiles[3 * 10 + 3]!.terrain).toBe('plain');
+    expect(m.tiles[5 * 10 + 5]!.terrain).toBe('wood');
+  });
+
+  it('resizes and removes players with what they own', () => {
+    const m = playable();
+    m.objectives = [{ type: 'protectUnit', player: 1, unit: 1 }, { type: 'reach', player: 0, x: 7, y: 5 }];
+    addPlayer(m);
+    expect(m.players.map((p) => p.army)).toEqual(['orangeStar', 'blueMoon', 'greenEarth']);
+    placeUnit(m, 0, 5, 'mech', 2);
+    resizeMap(m, 6, 6);
+    expect(m.width).toBe(6);
+    expect(m.objectives).toEqual([{ type: 'protectUnit', player: 1, unit: 1 }]);
+    expect(m.units.map((u) => u.type)).toEqual(['infantry', 'tank', 'mech']);
+    removePlayer(m, 0);
+    expect(m.units).toEqual([{ type: 'tank', owner: 0, x: 5, y: 3, hp: 70 }, { type: 'mech', owner: 1, x: 0, y: 5 }]);
+    expect(m.objectives).toEqual([{ type: 'protectUnit', player: 0, unit: 0 }]);
+    expect(m.tiles[0]).toEqual({ terrain: 'hq', owner: null });
+    expect(removePlayer(m, 0)).toBe(false);
+  });
+
+  it('lists what stops a map from being played', () => {
+    const m = newMap(6, 6);
+    const codes = mapIssues(m, exact).map((i) => i.code);
+    expect(codes).toEqual(['noName', 'playerEmpty', 'playerEmpty']);
+    const ok = playable();
+    expect(mapIssues(ok, exact)).toEqual([]);
+    ok.players[1]!.team = 0;
+    placeUnit(ok, 3, 3, 'lander', 0);
+    expect(mapIssues(ok, exact).map((i) => i.code)).toEqual(['oneTeam', 'unitTerrain']);
+  });
+
+  it('draws a preview state and plays the map', () => {
+    const m = playable();
+    placeStructure(m, 'minicannon', 4, 0, 1);
+    const s = previewState(m, exact);
+    expect(s.units.map((u) => u.hp)).toEqual([100, 70]);
+    expect(s.structures).toHaveLength(1);
+    const game = new Session({ mapId: 'edit', map: m, base: 'awds', cos: [null, null], seed: 3 });
+    expect(game.state.units).toHaveLength(2);
+  });
+
+  it('exports and imports map files, refusing broken ones', () => {
+    const m = playable();
+    m.rules = { base: 'aw2', custom: { general: { luck: 0 } } };
+    const back = parseMapFile(mapFileText(m));
+    expect(back).toEqual(m);
+    expect(parseMapFile(JSON.stringify(DEMO_MAPS.houseRules)).rules.custom).toBeTruthy();
+    expect(() => parseMapFile('{')).toThrow(MapFileError);
+    expect(() => parseMapFile(JSON.stringify({ ...m, tiles: m.tiles.slice(1) }))).toThrow('tiles');
+    expect(() => parseMapFile(JSON.stringify({ ...m, rules: { base: 'aw2', custom: { general: { luck: 900 } } } }))).toThrow('rules');
+    expect(() => parseMapFile(JSON.stringify({ ...m, units: [{ type: 'dragon', owner: 0, x: 0, y: 0 }] }))).toThrow('units');
+  });
+});
+
+describe('editor', () => {
+  it('paints with tools, undoes and redoes, one step per stroke', () => {
+    const ed = new Editor(newMap(6, 6));
+    ed.terrain = 'road';
+    ed.tap(1, 1);
+    ed.strokeStart();
+    ed.tap(2, 1);
+    ed.tap(3, 1);
+    ed.strokeEnd();
+    expect(ed.map.tiles.filter((t) => t.terrain === 'road')).toHaveLength(3);
+    ed.undo();
+    expect(ed.map.tiles.filter((t) => t.terrain === 'road')).toHaveLength(1);
+    ed.redo();
+    expect(ed.map.tiles.filter((t) => t.terrain === 'road')).toHaveLength(3);
+    ed.setTool('unit');
+    ed.unitType = 'recon';
+    ed.unitOwner = 1;
+    ed.tap(4, 4);
+    ed.setTool('erase');
+    ed.tap(1, 1);
+    expect(ed.map.tiles[7]!.terrain).toBe('plain');
+    ed.tap(4, 4);
+    expect(ed.map.units).toHaveLength(0);
+    ed.undo();
+    expect(ed.map.units).toEqual([{ type: 'recon', owner: 1, x: 4, y: 4 }]);
+  });
+
+  it('eyedropper, cycling brushes, cursor and objective picking', () => {
+    const ed = new Editor(playable());
+    ed.showInfo(5, 3);
+    expect([ed.tool, ed.unitType, ed.unitOwner, ed.unitHp]).toEqual(['unit', 'tank', 1, 70]);
+    ed.showInfo(7, 5);
+    expect([ed.tool, ed.terrain, ed.owner]).toEqual(['terrain', 'hq', 1]);
+    ed.terrain = 'plain';
+    ed.cycleUnit(1);
+    expect(ed.terrain).toBe('river');
+    ed.moveCursor(-9, 9);
+    expect(ed.cursor).toEqual([0, 5]);
+    ed.map.objectives = [{ type: 'capture', player: 0, tiles: [] }];
+    ed.pick = { kind: 'objective', index: 0 };
+    ed.tap(3, 3);
+    ed.tap(4, 3);
+    ed.tap(3, 3);
+    expect(ed.map.objectives[0]).toEqual({ type: 'capture', player: 0, tiles: [{ x: 4, y: 3 }] });
+    expect(ed.pickedTiles()).toEqual([[4, 3]]);
+    expect(ed.cancel()).toBe(true);
+    expect(ed.cancel()).toBe(false);
+  });
+
+  it('places reinforcements in an event layer', () => {
+    const ed = new Editor(playable());
+    ed.map.events = [{ day: 3, player: 1, kind: 'reinforcements' }];
+    ed.layer = 0;
+    ed.setTool('unit');
+    ed.unitOwner = 1;
+    ed.tap(6, 4);
+    expect(ed.map.units).toHaveLength(2);
+    expect(ed.map.events[0]!.units).toEqual([{ type: 'infantry', owner: 1, x: 6, y: 4 }]);
+    expect(structureAt(ed.map, 6, 4)).toBeUndefined();
+  });
+});
+
+describe('custom rules editing', () => {
+  it('reads exact values and stores only real changes', () => {
+    expect(exactValue(exact, 'units.tank.cost')).toBe(7000);
+    expect(exactValue(exact, 'general.luck')).toBe(null);
+    expect(exactValue(exact, 'units.apc.capacity')).toBe(1);
+    expect(exactValue(exact, 'units.infantry.captures')).toBe(true);
+    expect(exactValue(exact, 'moveCosts.foot.mountain')).toBe(2);
+    expect(exactValue(exact, 'moveCosts.tires.sea')).toBe(-1);
+    expect(exactValue(exact, 'cos.awds:max.blocks.0.stats.directCombat.firepower')).toBe(20);
+    const c: CustomRules = {};
+    setField(c, exact, 'units.tank.cost', 6000);
+    setField(c, exact, 'units.tank.move', 5);
+    setField(c, exact, 'units.tank.primary.infantry', 300, [0, 255]);
+    setField(c, exact, 'cos.awds:max.blocks.1.goodLuck', 30);
+    expect(c).toEqual({ units: { tank: { cost: 6000, move: 5, primary: { infantry: 255 } } }, cos: { 'awds:max': { blocks: [undefined, { goodLuck: 30 }] } } });
+    expect(fieldValue(c, exact, 'units.tank.cost')).toBe(6000);
+    expect(isChanged(c, 'units.tank.cost')).toBe(true);
+    setField(c, exact, 'units.tank.cost', 7000);
+    expect(isChanged(c, 'units.tank.cost')).toBe(false);
+    resetCard(c, 'units.tank');
+    setField(c, exact, 'cos.awds:max.blocks.1.goodLuck', 10);
+    expect(c).toEqual({});
+  });
+
+  it('turns presets on and off, and describeCustomRules lists them', () => {
+    const c: CustomRules = {};
+    togglePreset(c, exact, 'noLuck');
+    togglePreset(c, exact, 'noPowers');
+    expect(presetActive(c, 'noLuck')).toBe(true);
+    expect(describeCustomRules(exact, c).map((x) => x.field)).toEqual(['luck', 'powers']);
+    togglePreset(c, exact, 'noLuck');
+    expect(c).toEqual({ general: { powers: false } });
+  });
+});
