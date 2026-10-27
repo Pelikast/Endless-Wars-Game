@@ -1,14 +1,22 @@
 import { en, type Messages } from './en.js';
 import { fr } from './fr.js';
+import { es } from './es.js';
+import { de } from './de.js';
+import { it } from './it.js';
+import { pt } from './pt.js';
 
 /**
- * Interface languages. To add one (es, de, it, pt...): copy en.ts to
+ * Interface languages. To add one: copy en.ts to
  * <code>.ts, translate it, and register it here; the type checker lists any
  * missing key.
  */
 export const LANGUAGES = {
   fr: { name: 'Français', messages: fr },
   en: { name: 'English', messages: en },
+  es: { name: 'Español', messages: es },
+  de: { name: 'Deutsch', messages: de },
+  it: { name: 'Italiano', messages: it },
+  pt: { name: 'Português', messages: pt },
 } satisfies Record<string, { name: string; messages: Messages }>;
 export type Lang = keyof typeof LANGUAGES;
 
