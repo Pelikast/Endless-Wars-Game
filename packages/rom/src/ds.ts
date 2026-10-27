@@ -45,7 +45,7 @@ export const DS_COS = [
   'javier', 'grimm', 'kindle', 'flak', 'adder',
 ] as const;
 
-const DEFAULT_CO: Record<string, string> = {
+export const DS_DEFAULT_CO: Record<string, string> = {
   orangeStar: 'andy',
   blueMoon: 'olaf',
   greenEarth: 'eagle',
@@ -199,7 +199,7 @@ interface EntryInfo {
   second: boolean;
 }
 
-function decodeTiles(ids: Uint16Array, w: number, table: Uint8Array, players: number) {
+export function decodeDsTiles(ids: Uint16Array, w: number, table: Uint8Array, players: number) {
   const tiles: MapTile[] = [];
   const structures: MissionStructure[] = [];
   for (let i = 0; i < ids.length; i++) {
@@ -263,11 +263,11 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   for (let k = 0; k < w * h; k++) ids[k] = raw[2 + k * 2]! | (raw[3 + k * 2]! << 8);
 
   const playerCount = ov.u8(e + F.players);
-  let decoded = decodeTiles(ids, w, info.tileTable, playerCount);
+  let decoded = decodeDsTiles(ids, w, info.tileTable, playerCount);
   // The game picks /bmap/002 by map id (Means to an End); find that map by its weak points
   // (a single such code also stands for river or sea on a few other maps).
   if (ids.filter((c) => (info.boltTable[c & 0x3ff]! & 0x1f) === GRAND_BOLT_WEAK_POINT).length >= 2) {
-    decoded = decodeTiles(ids, w, info.boltTable, playerCount);
+    decoded = decodeDsTiles(ids, w, info.boltTable, playerCount);
   }
   const { tiles, structures } = decoded;
 
@@ -287,7 +287,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     players.push({
       army,
       team: ov.u8(e + F.teams + s + 1) || s + 1,
-      co: `awds:${front ?? DEFAULT_CO[army]}`,
+      co: `awds:${front ?? DS_DEFAULT_CO[army]}`,
       ...(tag ? { tagCo: `awds:${tag}` } : {}),
     });
   }

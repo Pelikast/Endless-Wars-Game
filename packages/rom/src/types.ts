@@ -50,7 +50,8 @@ export type MissionIssue =
   /** An enemy army has neither units nor HQ/lab: only the mission's own objective could end the game. */
   | { type: 'objectiveMissing' };
 
-export type MissionGroup = 'campaign' | 'training' | 'warRoom' | 'versus';
+/** `design`: a map the player made in the game's Design Room, read from a save file. */
+export type MissionGroup = 'campaign' | 'training' | 'warRoom' | 'versus' | 'design';
 
 export interface RomMission {
   /** Stable id: `<game>:<table index>[:hard]`. */
@@ -91,9 +92,20 @@ export interface RomInfo {
   title: string;
   code: string;
   missions: RomMission[];
+  /** What reading this game's save files needs from the ROM (kept on the device with the missions). */
+  kit?: SaveKit;
 }
 
-export type RomErrorCode = 'unknown' | 'unsupported' | 'tablesNotFound';
+/**
+ * The ROM's tile id -> terrain byte table (512 bytes on GBA, `/bmap/003` on DS):
+ * save files store maps as tile ids, like the ROM's maps.
+ */
+export interface SaveKit {
+  game: GameId;
+  tiles: Uint8Array;
+}
+
+export type RomErrorCode = 'unknown' | 'unsupported' | 'tablesNotFound' | 'notSave' | 'needRom';
 
 export class RomError extends Error {
   constructor(

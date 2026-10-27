@@ -2,13 +2,16 @@ import { GAME_RULES } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readDs } from './ds.js';
-import { NdsRom } from './nds.js';
+import { readSave as readSaveMaps, type SaveInfo } from './save.js';
+import { lz77File, NdsRom } from './nds.js';
+import { findTileTable } from './gba.js';
 import { GbaRom } from './bytes.js';
-import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission } from './types.js';
+import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission, type SaveKit } from './types.js';
 
 export * from './types.js';
 export { GbaRom, lz77 } from './bytes.js';
 export { NdsRom } from './nds.js';
+export { buildDesignRecord, buildSave, saveGame, type SaveInfo } from './save.js';
 
 function ascii(b: Uint8Array, from: number, len: number): string {
   let s = '';
@@ -52,8 +55,12 @@ export function readRom(bytes: Uint8Array): RomInfo {
     const title = ascii(bytes, 0xa0, 12);
     const code = ascii(bytes, 0xac, 4);
     const rom = new GbaRom(bytes);
-    if (code.startsWith('AW2')) return { game: 'aw2', title, code, missions: readAw2(rom).map(checkPlayable) };
-    if (code.startsWith('AWR')) return { game: 'aw1', title, code, missions: readAw1(rom).map(checkPlayable) };
+    const tiles = findTileTable(rom);
+    const game = code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null;
+    if (game) {
+      const missions = (game === 'aw2' ? readAw2(rom) : readAw1(rom)).map(checkPlayable);
+      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}) };
+    }
     throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
   }
   // Nintendo DS header: title at 0x00 (12 bytes), game code at 0x0C.
@@ -61,9 +68,23 @@ export function readRom(bytes: Uint8Array): RomInfo {
     const title = ascii(bytes, 0, 12);
     const code = ascii(bytes, 0x0c, 4);
     if (code.startsWith('AWR') || code.startsWith('YW2')) {
-      const missions = readDs(new NdsRom(bytes)).map(checkPlayable);
-      return { game: 'awds', title, code, missions };
+      const nds = new NdsRom(bytes);
+      const missions = readDs(nds).map(checkPlayable);
+      const codes = nds.file('bmap/003');
+      const tiles = codes && lz77File(codes);
+      return { game: 'awds', title, code, missions, ...(tiles ? { kit: { game: 'awds', tiles } } : {}) };
     }
   }
   throw new RomError('unknown', 'Not an Advance Wars ROM');
+}
+
+/**
+ * Reads the player-made maps (Design Room) of an AW1, AW2 or Dual Strike save
+ * file, on the given bytes only. `kits` come from earlier `readRom` calls
+ * (`RomInfo.kit`): the save stores tile ids that the ROM's table turns into
+ * terrain. Throws RomError 'notSave' or 'needRom'.
+ */
+export function readSave(bytes: Uint8Array, kits: SaveKit[]): SaveInfo {
+  const info = readSaveMaps(bytes, kits);
+  return { ...info, missions: info.missions.map(checkPlayable) };
 }

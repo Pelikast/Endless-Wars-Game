@@ -1,11 +1,11 @@
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
-import { readRom, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
+import { readRom, readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
-import { clearMissions, loadMissions, saveMissions } from '../rom/store.js';
+import { clearMissions, loadKits, loadMissions, saveMissions } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex } from './dom.js';
 import { objectiveLines } from './objectives.js';
@@ -26,7 +26,7 @@ function coChoices(base: GameId): string[] {
   return Object.keys(rules.cos).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
 }
 
-const GROUPS: MissionGroup[] = ['campaign', 'training', 'warRoom', 'versus'];
+const GROUPS: MissionGroup[] = ['campaign', 'training', 'warRoom', 'versus', 'design'];
 
 function issueText(i: MissionIssue): string {
   switch (i.type) {
@@ -90,7 +90,7 @@ export class HomeScreen {
       const info = readRom(new Uint8Array(await file.arrayBuffer()));
       this.romStatus = t('rom.loaded', { game: t(`games.${info.game}`), n: info.missions.length });
       try {
-        await saveMissions(info.missions);
+        await saveMissions(info.missions, info.kit);
       } catch {
         this.romStatus += ' — ' + t('rom.errors.storage');
       }
@@ -99,6 +99,29 @@ export class HomeScreen {
       this.romGroup = 'campaign';
     } catch (e) {
       this.romStatus = e instanceof RomError ? t(`rom.errors.${e.code}`) : t('rom.errors.unknown');
+    }
+    this.render();
+  }
+
+  /** Design Room maps of a save file; the ROM of that game must have been loaded once (its tile table). */
+  private async loadSave(file: File): Promise<void> {
+    this.romStatus = t('rom.readingSave');
+    this.render();
+    try {
+      const info = readSave(new Uint8Array(await file.arrayBuffer()), await loadKits());
+      this.romStatus = t(info.missions.length ? 'rom.saveLoaded' : 'rom.saveEmpty', { game: t(`games.${info.game}`), n: info.missions.length });
+      try {
+        await saveMissions(info.missions, undefined, [`${info.game}:save`]);
+      } catch {
+        this.romStatus += ' — ' + t('rom.errors.storage');
+      }
+      this.setMissions([...this.missions.filter((m) => m.game !== info.game || m.group !== 'design'), ...info.missions]);
+      if (info.missions.length) {
+        this.romGame = info.game;
+        this.romGroup = 'design';
+      }
+    } catch (e) {
+      this.romStatus = e instanceof RomError ? t(`rom.errors.${e.code}`) : t('rom.errors.notSave');
     }
     this.render();
   }
@@ -149,8 +172,8 @@ export class HomeScreen {
       ? `<div class="warnings"><b>${esc(t('rom.warnings'))}</b><ul>${this.mission.issues.map((i) => `<li>${esc(issueText(i))}</li>`).join('')}</ul></div>`
       : '';
     return `<h2>${esc(t('rom.title'))}</h2><p class="hint">${esc(t('rom.hint'))}</p>
-      <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button>${this.missions.length ? `<button data-cmd="clearRom">${esc(t('rom.clear'))}</button>` : ''}
-      <input type="file" class="romfile" accept=".gba,.nds,.bin" hidden></div>
+      <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button><button data-cmd="loadSave">${esc(t('rom.loadSave'))}</button>${this.missions.length ? `<button data-cmd="clearRom">${esc(t('rom.clear'))}</button>` : ''}
+      <input type="file" class="romfile" accept=".gba,.nds,.bin" hidden><input type="file" class="savefile" accept=".sav,.dsv,.srm,.fla,.bin" hidden></div>
       ${this.romStatus ? `<p class="status" role="status">${esc(this.romStatus)}</p>` : ''}
       ${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${goals}${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}`;
   }
@@ -291,6 +314,9 @@ export class HomeScreen {
       case 'loadRom':
         this.root.querySelector<HTMLInputElement>('.romfile')?.click();
         return;
+      case 'loadSave':
+        this.root.querySelector<HTMLInputElement>('.savefile')?.click();
+        return;
       case 'clearRom':
         void clearMissions();
         this.setMissions([]);
@@ -317,6 +343,11 @@ export class HomeScreen {
     if (el instanceof HTMLInputElement && el.classList.contains('romfile')) {
       const file = el.files?.[0];
       if (file) void this.loadRom(file);
+      return;
+    }
+    if (el instanceof HTMLInputElement && el.classList.contains('savefile')) {
+      const file = el.files?.[0];
+      if (file) void this.loadSave(file);
       return;
     }
     if (el.dataset.level !== undefined) {

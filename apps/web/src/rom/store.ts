@@ -1,16 +1,23 @@
-import { ROM_READER_VERSION, type RomMission } from '@awm/rom';
+import { ROM_READER_VERSION, type RomMission, type SaveKit } from '@awm/rom';
 
 /**
  * Missions extracted from the player's ROMs, kept on this device only
- * (IndexedDB). The ROM itself is never stored nor sent anywhere.
+ * (IndexedDB), with the maps read from their save files and, per game, the
+ * ROM's tile table that reading a save needs (`SaveKit`). The ROM itself is
+ * never stored nor sent anywhere.
  */
 const DB = 'awm-rom';
 const STORE = 'missions';
+const KITS = 'kits';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(KITS)) db.createObjectStore(KITS, { keyPath: 'game' });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -23,17 +30,40 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
-/** Replaces the stored missions of the games in `missions`. */
-export async function saveMissions(missions: RomMission[]): Promise<void> {
+/** Where a mission comes from: a ROM's tables, or a save file's design maps. */
+export const missionSource = (m: RomMission) => `${m.game}:${m.group === 'design' ? 'save' : 'rom'}`;
+
+/**
+ * Replaces the stored missions of the same games and source as `missions`
+ * (loading a ROM keeps the design maps of that game, and the reverse).
+ * `sources` also clears sources that `missions` has nothing for (a save without maps).
+ */
+export async function saveMissions(missions: RomMission[], kit?: SaveKit, sources: string[] = []): Promise<void> {
   const db = await open();
-  const games = new Set(missions.map((m) => m.game));
+  const replace = new Set([...missions.map(missionSource), ...sources]);
   const old = await loadMissions();
-  const tx = db.transaction(STORE, 'readwrite');
+  const tx = db.transaction([STORE, KITS], 'readwrite');
   const store = tx.objectStore(STORE);
-  for (const m of old) if (games.has(m.game)) store.delete(m.id);
+  for (const m of old) if (replace.has(missionSource(m))) store.delete(m.id);
   for (const m of missions) store.put(m);
+  if (kit) tx.objectStore(KITS).put(kit);
   await done(tx);
   db.close();
+}
+
+export async function loadKits(): Promise<SaveKit[]> {
+  try {
+    const db = await open();
+    const req = db.transaction(KITS, 'readonly').objectStore(KITS).getAll();
+    const list = await new Promise<SaveKit[]>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result as SaveKit[]);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return list;
+  } catch {
+    return [];
+  }
 }
 
 export async function loadMissions(): Promise<RomMission[]> {
@@ -55,8 +85,9 @@ export async function loadMissions(): Promise<RomMission[]> {
 
 export async function clearMissions(): Promise<void> {
   const db = await open();
-  const tx = db.transaction(STORE, 'readwrite');
+  const tx = db.transaction([STORE, KITS], 'readwrite');
   tx.objectStore(STORE).clear();
+  tx.objectStore(KITS).clear();
   await done(tx);
   db.close();
 }
