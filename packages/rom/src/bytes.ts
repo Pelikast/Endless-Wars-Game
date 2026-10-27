@@ -1,11 +1,16 @@
-/** Little-endian reader over a GBA cartridge image (ROM addresses start at 0x08000000). */
+/**
+ * Little-endian reader over a memory image: a GBA cartridge (addresses start
+ * at 0x08000000) or, with another base, a Nintendo DS module loaded at its RAM address.
+ */
 export class GbaRom {
   static readonly BASE = 0x08000000;
   readonly bytes: Uint8Array;
+  readonly base: number;
   private readonly view: DataView;
 
-  constructor(bytes: Uint8Array) {
+  constructor(bytes: Uint8Array, base = GbaRom.BASE) {
     this.bytes = bytes;
+    this.base = base;
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
@@ -25,14 +30,14 @@ export class GbaRom {
     return off + 4 <= this.size ? this.view.getUint32(off, true) : 0;
   }
 
-  /** True when `addr` is a ROM address inside this image. */
+  /** True when `addr` is an address inside this image. */
   isPtr(addr: number): boolean {
-    return addr >= GbaRom.BASE && addr < GbaRom.BASE + this.size;
+    return addr >= this.base && addr < this.base + this.size;
   }
 
-  /** File offset of a ROM address (no check). */
+  /** File offset of an address (no check). */
   off(addr: number): number {
-    return addr - GbaRom.BASE;
+    return addr - this.base;
   }
 
   /** Reads the pointer stored at `off`, as a file offset; null if it is not a ROM pointer. */

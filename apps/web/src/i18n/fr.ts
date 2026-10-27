@@ -280,7 +280,7 @@ export const fr: Messages = {
   },
   rom: {
     title: 'Missions des jeux originaux',
-    hint: 'Charge ta ROM d’Advance Wars ou d’Advance Wars 2 (GBA). Elle est lue sur cet appareil et n’est envoyée nulle part ; les missions extraites restent sur cet appareil.',
+    hint: 'Charge ta ROM d’Advance Wars, d’Advance Wars 2 (GBA) ou d’Advance Wars: Dual Strike (DS, .nds). Elle est lue sur cet appareil et n’est envoyée nulle part ; les missions extraites restent sur cet appareil.',
     load: 'Charger une ROM…',
     clear: 'Oublier les missions',
     reading: 'Lecture de la ROM…',
@@ -291,7 +291,7 @@ export const fr: Messages = {
     warnings: 'À savoir avant de jouer',
     errors: {
       unknown: 'Ce fichier n’est pas une ROM d’Advance Wars reconnue.',
-      unsupported: 'Dual Strike n’est pas encore pris en charge.',
+      unsupported: 'Cette version du jeu n’est pas encore prise en charge.',
       tablesNotFound: 'ROM reconnue, mais ses tables de cartes sont introuvables (romhack très modifié ?).',
       storage: 'Impossible d’enregistrer les missions sur cet appareil (navigation privée ?).',
     },
@@ -302,6 +302,11 @@ export const fr: Messages = {
       scripted: 'Les événements scriptés (renforts, objectifs particuliers, dialogues) ne sont pas reproduits : victoire par déroute ou capture du QG.',
       unitsApprox: 'Cette difficulté déploie ses unités par script : celles de l’autre difficulté les remplacent.',
       weatherUnknown: 'La météo de départ n’est pas encore lue (temps clair).',
+      twoFronts: 'Dans l’original, cette bataille se joue sur deux cartes à la fois (front principal et second front) ; ici, cette carte se joue seule.',
+      twoFrontsSecond: 'Second front d’une bataille sur deux cartes : dans l’original il se joue en même temps que le front principal ; ici, il se joue seul.',
+      tagCo: 'L’original donne à certaines armées un CO partenaire (tag) ; le duo n’est pas encore reproduit : seul le CO de front joue.',
+      cargo: '{n} unités commencent dans un transport dans l’original ; elles sont omises.',
+      oozium: '{n} Oozium de l’original sont omis (cette unité n’est pas encore dans le moteur).',
       objectiveMissing: 'Une armée ennemie n’a ni unité ni QG : seul l’objectif propre à la mission (détruire une structure…) pourrait la terminer. Pas encore jouable.',
     },
     structures: {
@@ -311,6 +316,9 @@ export const fr: Messages = {
       volcano: 'Volcan',
       factory: 'Usine',
       deathray: 'Deathray',
+      blackCrystal: 'Black Crystal',
+      blackObelisk: 'Black Obelisk',
+      grandBolt: 'Grand Bolt',
     },
   },
   maps: {

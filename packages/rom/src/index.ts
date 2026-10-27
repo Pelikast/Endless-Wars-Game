@@ -1,10 +1,13 @@
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
+import { readDs } from './ds.js';
+import { NdsRom } from './nds.js';
 import { GbaRom } from './bytes.js';
 import { RomError, type RomInfo, type RomMission } from './types.js';
 
 export * from './types.js';
 export { GbaRom, lz77 } from './bytes.js';
+export { NdsRom } from './nds.js';
 
 function ascii(b: Uint8Array, from: number, len: number): string {
   let s = '';
@@ -49,8 +52,10 @@ export function readRom(bytes: Uint8Array): RomInfo {
   if (bytes.length >= 0x200) {
     const title = ascii(bytes, 0, 12);
     const code = ascii(bytes, 0x0c, 4);
-    if (code.startsWith('AWR') || code.startsWith('YW2'))
-      throw new RomError('unsupported', `Dual Strike (${code}) is not supported yet`);
+    if (code.startsWith('AWR') || code.startsWith('YW2')) {
+      const missions = readDs(new NdsRom(bytes)).map(checkPlayable);
+      return { game: 'awds', title, code, missions };
+    }
   }
   throw new RomError('unknown', 'Not an Advance Wars ROM');
 }

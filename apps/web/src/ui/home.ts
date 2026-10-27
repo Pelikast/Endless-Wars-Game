@@ -33,6 +33,11 @@ function issueText(i: MissionIssue): string {
       return t('rom.issues.structures', { list: i.kinds.map((k) => t(`rom.structures.${k}`)).join(', ') });
     case 'dayLimit':
       return t('rom.issues.dayLimit', { n: i.days });
+    case 'twoFronts':
+      return t(i.second ? 'rom.issues.twoFrontsSecond' : 'rom.issues.twoFronts');
+    case 'cargo':
+    case 'oozium':
+      return t(`rom.issues.${i.type}`, { n: i.count });
     default:
       return t(`rom.issues.${i.type}`);
   }

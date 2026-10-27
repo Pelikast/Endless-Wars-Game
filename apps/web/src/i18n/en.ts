@@ -272,7 +272,7 @@ export const en = {
   },
   rom: {
     title: 'Missions from the original games',
-    hint: 'Load your Advance Wars or Advance Wars 2 ROM (GBA). It is read on this device and never sent anywhere; the extracted missions stay on this device.',
+    hint: 'Load your Advance Wars, Advance Wars 2 (GBA) or Advance Wars: Dual Strike (DS, .nds) ROM. It is read on this device and never sent anywhere; the extracted missions stay on this device.',
     load: 'Load a ROM…',
     clear: 'Forget the missions',
     reading: 'Reading the ROM…',
@@ -283,7 +283,7 @@ export const en = {
     warnings: 'Good to know before playing',
     errors: {
       unknown: 'This file is not a recognised Advance Wars ROM.',
-      unsupported: 'Dual Strike is not supported yet.',
+      unsupported: 'This version of the game is not supported yet.',
       tablesNotFound: 'ROM recognised, but its map tables were not found (heavily modified hack?).',
       storage: 'The missions could not be saved on this device (private browsing?).',
     },
@@ -294,6 +294,11 @@ export const en = {
       scripted: 'Scripted events (reinforcements, special objectives, dialogue) are not reproduced: win by routing the enemy or capturing their HQ.',
       unitsApprox: 'This difficulty deploys its units by script: the other difficulty’s units stand in.',
       weatherUnknown: 'Starting weather is not read yet (clear).',
+      twoFronts: 'In the original this battle is fought on two maps at once (main front and second front); this map is played on its own here.',
+      twoFrontsSecond: 'Second front of a battle on two maps: in the original it is fought at the same time as the main front; it is played on its own here.',
+      tagCo: 'The original gives some armies a tag partner CO; tag battles are not reproduced yet: only the front CO plays.',
+      cargo: '{n} units start inside a transport in the original; they are left out.',
+      oozium: '{n} Oozium of the original are left out (this unit is not in the engine yet).',
       objectiveMissing: 'An enemy army has no unit and no HQ: only the mission’s own objective (destroy a structure...) could end it. Not playable yet.',
     },
     structures: {
@@ -303,6 +308,9 @@ export const en = {
       volcano: 'Volcano',
       factory: 'Factory',
       deathray: 'Deathray',
+      blackCrystal: 'Black Crystal',
+      blackObelisk: 'Black Obelisk',
+      grandBolt: 'Grand Bolt',
     },
   },
   maps: {

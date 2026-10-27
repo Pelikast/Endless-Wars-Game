@@ -8,6 +8,9 @@ export const STRUCTURE_KINDS = [
   'volcano',
   'factory',
   'deathray',
+  'blackCrystal',
+  'blackObelisk',
+  'grandBolt',
 ] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 
@@ -34,6 +37,14 @@ export type MissionIssue =
   | { type: 'unitsApprox' }
   /** Starting weather is set by the script and not read yet. */
   | { type: 'weatherUnknown' }
+  /** Dual Strike battle on two maps: this is one of them, played here on its own. */
+  | { type: 'twoFronts'; second: boolean }
+  /** The mission gives a CO a tag partner; the engine plays the front CO alone. */
+  | { type: 'tagCo' }
+  /** Units placed inside transports are left out. */
+  | { type: 'cargo'; count: number }
+  /** Oozium units are left out (no stats in the engine yet). */
+  | { type: 'oozium'; count: number }
   /** An enemy army has neither units nor HQ/lab: only the mission's own objective could end the game. */
   | { type: 'objectiveMissing' };
 
@@ -54,6 +65,8 @@ export interface RomMission {
   map: MapDef;
   /** Player slots (0-based) whose CO is picked by the player in the original game. */
   coChoice: number[];
+  /** Tag partner CO per player slot (Dual Strike), engine format; null: none. */
+  tagCos?: (string | null)[];
   structures: MissionStructure[];
   issues: MissionIssue[];
   /** False when the engine cannot finish this mission yet (see `objectiveMissing`). */

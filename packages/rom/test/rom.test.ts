@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createGame, GAME_RULES, resolveRuleset } from '@awm/engine';
-import { readRom, RomError, type RomInfo } from '../src/index.js';
+import { NdsRom, readRom, RomError, type RomInfo } from '../src/index.js';
 
 // Working ROMs live in roms/ (ignored by git, see CLAUDE.md). Tests skip without them
 // and only check the shape of what is extracted, never its contents.
@@ -97,8 +97,49 @@ describe('readRom', () => {
     checkMissions(info);
   });
 
-  const ds = existsSync(romPath('AdvanceWars3.nds')) ? readFileSync(romPath('AdvanceWars3.nds')) : null;
-  it.skipIf(!ds)('says Dual Strike is not supported yet', () => {
-    expect(() => readRom(new Uint8Array(ds!))).toThrowError(/not supported/);
+  const dsPath = romPath('AdvanceWars3.nds');
+  const dsBytes = existsSync(dsPath) ? new Uint8Array(readFileSync(dsPath)) : null;
+  const ds = dsBytes && readRom(dsBytes);
+  it.skipIf(!ds)('extracts the Dual Strike campaign, War Room and versus maps', () => {
+    const info = ds!;
+    expect(info.game).toBe('awds');
+    const campaign = info.missions.filter((m) => m.group === 'campaign' && !m.hard);
+    // 28 missions, 5 of them on two maps.
+    expect(campaign.length).toBe(33);
+    expect(campaign.filter((m) => m.issues.some((i) => i.type === 'twoFronts')).length).toBe(10);
+    expect(info.missions.filter((m) => m.group === 'campaign' && m.hard).length).toBe(33);
+    expect(info.missions.filter((m) => m.group === 'warRoom').length).toBeGreaterThan(40);
+    expect(info.missions.filter((m) => m.group === 'versus').length).toBeGreaterThan(100);
+    expect(campaign.every((m) => m.map.units.length > 0)).toBe(true);
+    expect(campaign.some((m) => m.map.fog)).toBe(true);
+    expect(campaign.some((m) => m.map.weather)).toBe(true);
+    expect(campaign.some((m) => m.tagCos?.some(Boolean))).toBe(true);
+    const kinds = new Set(campaign.flatMap((m) => m.structures.map((s) => s.kind)));
+    for (const k of ['minicannon', 'blackCannon', 'blackCrystal', 'blackObelisk', 'volcano', 'grandBolt']) expect(kinds).toContain(k);
+    for (const m of info.missions)
+      for (const p of m.map.players) expect(Object.keys(GAME_RULES.awds.cos)).toContain(p.co!.slice(5));
+    checkMissions(info);
+  });
+
+  it.skipIf(!ds)('finds the overlay and files through the header when a hack moves them', () => {
+    const src = dsBytes!;
+    const v = new DataView(src.buffer, src.byteOffset, src.byteLength);
+    const rom = new Uint8Array(src.length + 0x200000);
+    rom.set(src);
+    const out = new DataView(rom.buffer);
+    const fat = v.getUint32(0x48, true);
+    // Store overlay 0 uncompressed at the end of the ROM, wipe the original.
+    const ovt = v.getUint32(0x50, true);
+    const fileId = v.getUint32(ovt + 0x18, true);
+    const ov = new NdsRom(src).overlay(0)!.bytes;
+    const at = src.length + 0x100;
+    rom.set(ov, at);
+    rom.fill(0, v.getUint32(fat + fileId * 8, true), v.getUint32(fat + fileId * 8 + 4, true));
+    out.setUint32(fat + fileId * 8, at, true);
+    out.setUint32(fat + fileId * 8 + 4, at + ov.length, true);
+    out.setUint32(ovt + 0x1c, v.getUint32(ovt + 0x1c, true) & ~0x01000000, true);
+    const moved = readRom(rom).missions;
+    expect(moved.length).toBe(ds!.missions.length);
+    expect(moved.map((m) => m.map)).toEqual(ds!.missions.map((m) => m.map));
   });
 });
