@@ -206,3 +206,33 @@ describe('objectives', () => {
     expect(a).toMatchObject({ type: 'move', then: { type: 'attack', x: 4, y: 0 } });
   });
 });
+
+describe('Dual Strike tag pairs and Oozium', () => {
+  it('fires the tag power, then hands over to the partner before ending the turn', () => {
+    const m = map(['. . . . . . . . . . . . . . . .'], [['tank', 0, 0, 0], ['tank', 1, 15, 0]], {
+      players: [{ army: 'orangeStar', co: 'awds:andy', tagCo: 'awds:eagle', ai: true }, { army: 'blueMoon', ai: true }],
+    });
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    s.players[0]!.charge = 300;
+    s.players[0]!.tag!.charge = 450;
+    expect(nextAiAction(s, rules, 'normal')).toEqual({ type: 'tagPower' });
+    applyAction(s, rules, { type: 'tagPower' });
+    const seen: string[] = [];
+    for (let i = 0; i < 20 && s.current === 0; i++) {
+      const a = nextAiAction(s, rules, 'normal');
+      seen.push(a.type);
+      applyAction(s, rules, a);
+    }
+    expect(seen).toContain('swap');
+    expect(seen.indexOf('swap')).toBeLessThan(seen.indexOf('endTurn'));
+  });
+
+  it('engulfs an adjacent enemy with an Oozium', () => {
+    const m = map(['. . . .'], [['oozium', 0, 0, 0], ['mdTank', 1, 1, 0]]);
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    const a = nextAiAction(s, rules, 'hard');
+    expect(a.type === 'move' && a.then.type).toBe('engulf');
+  });
+});

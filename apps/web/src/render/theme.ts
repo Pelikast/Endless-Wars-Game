@@ -111,7 +111,7 @@ export const UNIT_ABBR: Record<UnitTypeId, string> = {
   oozium: 'Oz',
 };
 
-const SHAPES: Partial<Record<UnitTypeId, 'circle' | 'diamond' | 'hull'>> = {
+const SHAPES: Partial<Record<UnitTypeId, 'circle' | 'diamond' | 'hull' | 'blob'>> = {
   infantry: 'circle',
   mech: 'circle',
   fighter: 'diamond',
@@ -126,6 +126,7 @@ const SHAPES: Partial<Record<UnitTypeId, 'circle' | 'diamond' | 'hull'>> = {
   sub: 'hull',
   blackBoat: 'hull',
   carrier: 'hull',
+  oozium: 'blob',
 };
 
 export function shade(color: number, f: number): number {
@@ -280,6 +281,11 @@ export const placeholderTheme: BoardTheme = {
         break;
       case 'hull':
         g.poly([1.5 * u, 5 * u, 14.5 * u, 5 * u, 12.5 * u, 13 * u, 3.5 * u, 13 * u]).fill(fill).stroke({ width: w, color: edge });
+        break;
+      case 'blob':
+        // Oozium: a low, wide jelly.
+        g.ellipse(8 * u, 10 * u, 6.5 * u, 4.5 * u).fill(fill).stroke({ width: w, color: edge });
+        g.circle(8 * u, 6 * u, 3.5 * u).fill(fill).stroke({ width: w, color: edge });
         break;
       default:
         g.roundRect(2 * u, 3 * u, 12 * u, 10 * u, 2 * u).fill(fill).stroke({ width: w, color: edge });

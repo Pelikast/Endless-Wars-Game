@@ -41,12 +41,8 @@ export type MissionIssue =
   | { type: 'weatherUnknown' }
   /** Dual Strike battle on two maps: this is one of them, played here on its own. */
   | { type: 'twoFronts'; second: boolean }
-  /** The mission gives a CO a tag partner; the engine plays the front CO alone. */
-  | { type: 'tagCo' }
   /** Units placed inside transports are left out. */
   | { type: 'cargo'; count: number }
-  /** Oozium units are left out (no stats in the engine yet). */
-  | { type: 'oozium'; count: number }
   /** Dual Strike: the enemy wins when a real-time clock of `minutes` runs out (not reproduced). */
   | { type: 'timeLimit'; minutes: number }
   /** The script does other things that change the game (units spawned, a volcano stopped, weather on a condition...). */
@@ -87,7 +83,7 @@ export interface RomMission {
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 2;
+export const ROM_READER_VERSION = 3;
 
 export interface RomInfo {
   game: GameId;

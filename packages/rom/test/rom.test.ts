@@ -129,6 +129,8 @@ describe('readRom', () => {
     expect(campaign.some((m) => m.map.fog)).toBe(true);
     expect(campaign.some((m) => m.map.weather)).toBe(true);
     expect(campaign.some((m) => m.tagCos?.some(Boolean))).toBe(true);
+    expect(campaign.some((m) => m.map.players.some((p) => p.tagCo?.startsWith('awds:')))).toBe(true);
+    expect(campaign.some((m) => m.map.units.some((u) => u.type === 'oozium'))).toBe(true);
     const kinds = new Set(campaign.flatMap((m) => m.structures.map((s) => s.kind)));
     for (const k of ['minicannon', 'blackCannon', 'blackCrystal', 'blackObelisk', 'volcano', 'grandBolt']) expect(kinds).toContain(k);
     for (const m of info.missions)

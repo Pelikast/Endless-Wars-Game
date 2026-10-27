@@ -1,6 +1,7 @@
 import {
   ActionError,
   canUsePower,
+  canUseTagPower,
   pathTo,
   structureCovers,
   structureFireTiles,
@@ -432,7 +433,10 @@ export class Controller {
     if (p.co && this.rules.general.powers) {
       if (p.co.powerStars) items.push({ id: 'power', enabled: this.canPower('power') });
       if (p.co.superStars) items.push({ id: 'superPower', enabled: this.canPower('superPower') });
+      if (p.tag) items.push({ id: 'tagPower', enabled: this.canTagPower() });
     }
+    // Dual Strike: swap the COs (ends the turn), or hand over to the partner in a tag power.
+    if (p.tag && p.tagHalf !== 'back') items.splice(1, 0, { id: p.tagHalf === 'front' ? 'tagSwap' : 'swap', enabled: true });
     items.push({ id: 'rules', enabled: true }, { id: 'settings', enabled: true }, { id: 'quit', enabled: true });
     this.openMenu({ kind: 'main', index: 0, items }, undefined);
     this.changed();
@@ -440,6 +444,10 @@ export class Controller {
 
   canPower(which: Exclude<PowerState, 'none'>): boolean {
     return canUsePower(this.s, this.rules, this.s.current, which);
+  }
+
+  canTagPower(): boolean {
+    return canUseTagPower(this.s, this.rules, this.s.current);
   }
 
   /** Picks a menu entry (click or confirm). */
@@ -467,6 +475,8 @@ export class Controller {
         this.mode = { kind: 'idle' };
         if (id === 'endTurn') this.endTurn();
         else if (id === 'power' || id === 'superPower') this.run({ type: 'power', which: id });
+        else if (id === 'tagPower') this.run({ type: 'tagPower' });
+        else if (id === 'swap' || id === 'tagSwap') this.swapCo();
         else this.hooks.onRequest?.(id as 'rules' | 'settings' | 'quit');
         break;
     }
@@ -545,6 +555,20 @@ export class Controller {
   endTurn(): void {
     this.run({ type: 'endTurn' });
     if (this.mode.kind !== 'gameOver') this.beginTurn();
+    this.changed();
+  }
+
+  /** Swap of the tag pair: ends the turn, except in the front half of a tag power. */
+  swapCo(): void {
+    const player = this.s.current;
+    this.run({ type: 'swap' });
+    if (this.mode.kind !== 'gameOver' && this.s.current !== player) this.beginTurn();
+    this.changed();
+  }
+
+  activateTagPower(): void {
+    if (!this.canTagPower() || (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure')) return;
+    this.run({ type: 'tagPower' });
     this.changed();
   }
 

@@ -3,6 +3,7 @@ import {
   forecastStructureDamage,
   isProperty,
   powerCost,
+  tagPartnerCost,
   shownHp,
   structureAt,
   structureCovers,
@@ -94,12 +95,25 @@ export class GameUI {
         const big = i >= p.co.powerStars;
         cells.push(`<i class="star${big ? ' big' : ''}" style="--f:${(fill * 100).toFixed(0)}%"></i>`);
       }
-      const active = p.powerState === 'power' ? t('hud.powerActive') : p.powerState === 'superPower' ? t('hud.superActive') : '';
+      const active = p.tagHalf
+        ? t('hud.tagActive')
+        : p.powerState === 'power'
+          ? t('hud.powerActive')
+          : p.powerState === 'superPower'
+            ? t('hud.superActive')
+            : '';
       const btn = (which: 'power' | 'superPower') =>
         this.ctrl.canPower(which) && !busy ? `<button class="pow" data-cmd="${which}">${esc(t(`hud.${which}`))}</button>` : '';
       power = `<span class="meter" title="${esc(t('hud.power'))}">${cells.join('')}</span>${active ? `<span class="active">${esc(active)}</span>` : ''}${btn('power')}${btn('superPower')}`;
+      if (p.tag) {
+        // The partner's own meter (filled to its Super CO Power cost).
+        const cost = tagPartnerCost(s, session.rules, p.index);
+        const fill = cost ? Math.min(1, p.tag.charge / cost) : 0;
+        power += `<span class="meter tagmeter" title="${esc(t('hud.partner', { co: coName(p.tag.co.id) }))}"><i class="star big" style="--f:${(fill * 100).toFixed(0)}%"></i></span>`;
+        if (this.ctrl.canTagPower() && !busy) power += `<button class="pow" data-cmd="tagPower">${esc(t('hud.tagPower'))}</button>`;
+      }
     }
-    const co = p.co ? coName(p.co.id) : t('home.noCo');
+    const co = (p.co ? coName(p.co.id) : t('home.noCo')) + (p.tag ? ` / ${coName(p.tag.co.id)}` : '');
     setHtml(
       this.els.hud,
       `<div class="who" style="--army:${this.color(p.index)}"><b>${esc(armyName(p.army))}</b><span>${esc(co)}</span></div>
@@ -373,6 +387,9 @@ export class GameUI {
       case 'power':
       case 'superPower':
         ctrl.activatePower(el.dataset.cmd);
+        break;
+      case 'tagPower':
+        ctrl.activateTagPower();
         break;
       case 'choose':
         ctrl.choose(el.dataset.id!);

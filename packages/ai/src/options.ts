@@ -40,6 +40,7 @@ export type ActionId =
   | 'dive'
   | 'surface'
   | 'explode'
+  | 'engulf'
   | 'join'
   | 'load'
   | 'wait';
@@ -76,6 +77,11 @@ function canJoin(u: Unit, o: Unit): boolean {
   return o.owner === u.owner && o.type === u.type && shownHp(o.hp) < 10 && !o.cargo.length && !u.cargo.length;
 }
 
+/** ActingUnit_CanMoveTo: an Oozium may stop on a unit of another team. */
+function canEngulf(s: GameState, u: Unit, o: Unit): boolean {
+  return u.type === 'oozium' && !sameTeam(s, o.owner, u.owner);
+}
+
 function canBoard(rules: Ruleset, u: Unit, tr: Unit): boolean {
   const c = unitStats(rules, tr.type).carries;
   return tr.owner === u.owner && !!c && c.types.includes(u.type) && tr.cargo.length < c.capacity;
@@ -96,7 +102,7 @@ export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View):
   const ends = new Set<number>();
   for (const idx of reach.keys()) {
     const o = visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), u.id);
-    if (!o || canJoin(u, o) || canBoard(rules, u, o)) ends.add(idx);
+    if (!o || canJoin(u, o) || canBoard(rules, u, o) || canEngulf(s, u, o)) ends.add(idx);
   }
   return { reach, ends };
 }
@@ -163,6 +169,7 @@ export function availableActions(s: GameState, rules: Ruleset, u: Unit, x: numbe
   if (occupant) {
     if (canJoin(u, occupant)) return ['join'];
     if (canBoard(rules, u, occupant)) return ['load'];
+    if (canEngulf(s, u, occupant)) return ['engulf'];
     return [];
   }
   const out: ActionId[] = [];

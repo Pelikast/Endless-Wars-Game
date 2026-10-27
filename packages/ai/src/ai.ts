@@ -2,6 +2,8 @@ import {
   applyAction,
   attackRange,
   canUsePower,
+  canUseTagPower,
+  tagPartnerCost,
   cloneData,
   seedRng,
   inBounds,
@@ -357,7 +359,13 @@ function optionsFor(c: Context, u: Unit): Choice[] {
   for (const idx of ends) {
     const x = idx % s.width;
     const y = Math.floor(idx / s.width);
-    if (visibleUnitAt(s, c.view, x, y, u.id)) continue; // joining and boarding are left to players
+    const there = visibleUnitAt(s, c.view, x, y, u.id);
+    // Oozium: engulfing destroys the unit outright.
+    if (there && u.type === 'oozium' && !sameTeam(s, there.owner, c.me)) {
+      consider(cost(c, there) * 1.6 + 1000, idx, { type: 'engulf' });
+      continue;
+    }
+    if (there) continue; // joining and boarding are left to players
     const moved = x !== u.x || y !== u.y;
     const stars = rules.terrains[s.tiles[idx]!.terrain]?.defenseStars ?? 0;
     const air = st.unitClass === 'plane' || st.unitClass === 'copter';
@@ -582,7 +590,10 @@ function decide(s: GameState, rules: Ruleset, level: Level): Action {
   const turnStart = ready.length === s.units.filter((u) => u.owner === me && u.carriedBy === null).length;
   const powers: Action[] = [];
   if (p.co && turnStart && level.powers !== 'never') {
-    if (canUsePower(s, rules, me, 'superPower')) powers.push({ type: 'power', which: 'superPower' });
+    // Dual Strike tag pair: both Supers and a second turn beat any single power.
+    if (canUseTagPower(s, rules, me)) return { type: 'tagPower' };
+    const savingForTag = !!p.tag && p.tag.charge * 2 >= tagPartnerCost(s, rules, me);
+    if (canUsePower(s, rules, me, 'superPower') && !savingForTag) powers.push({ type: 'power', which: 'superPower' });
     if (canUsePower(s, rules, me, 'power')) powers.push({ type: 'power', which: 'power' });
     // Without a search: the Super Power when ready, the CO Power only for COs that have no Super.
     if (level.powers === 'super') {
@@ -625,6 +636,8 @@ function decide(s: GameState, rules: Ruleset, level: Level): Action {
     const build = bestBuild(c, i % s.width, Math.floor(i / s.width));
     if (build) return build;
   }
+  // Front half of a tag power done: the partner takes over with every unit ready.
+  if (p.tagHalf === 'front') return { type: 'swap' };
   return { type: 'endTurn' };
 }
 

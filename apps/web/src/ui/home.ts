@@ -39,7 +39,6 @@ function issueText(i: MissionIssue): string {
     case 'twoFronts':
       return t(i.second ? 'rom.issues.twoFrontsSecond' : 'rom.issues.twoFronts');
     case 'cargo':
-    case 'oozium':
     case 'objectiveUnread':
       return t(`rom.issues.${i.type}`, { n: i.count });
     default:
@@ -59,6 +58,7 @@ export class HomeScreen {
   private romStatus = '';
   private base: GameId = 'awds';
   private cos: (string | null)[] = [];
+  private tagCos: (string | null)[] = [];
   /** Who plays each army: the first is human, the others the computer, by default. */
   private ai: boolean[] = [];
   private aiLevel: AiLevel[] = [];
@@ -180,6 +180,8 @@ export class HomeScreen {
       const own = p.co && (choices.includes(p.co) ? p.co : choices.find((k) => k.endsWith(`:${p.co!.split(':')[1]}`)));
       return own ?? choices.find((k) => k.endsWith(`:${defaults[i % 4]}`)) ?? null;
     });
+    // Tag partners are Dual Strike COs: kept whatever the base game, as the map gives them.
+    this.tagCos = this.map.players.map((p) => (p.tagCo && coChoices('awds').includes(p.tagCo) ? p.tagCo : null));
   }
 
   render(): void {
@@ -199,6 +201,11 @@ export class HomeScreen {
       (g) => `<button class="chip${g === this.base ? ' on' : ''}" data-cmd="base" data-id="${g}">${esc(t(`games.${g}`))}</button>`,
     ).join('');
     const choices = coChoices(this.base);
+    const dsCos = coChoices('awds').filter((k) => k.startsWith('awds:'));
+    const tagOpts = (i: number) =>
+      [`<option value="">${esc(t('home.noTag'))}</option>`]
+        .concat(dsCos.map((k) => `<option value="${k}" ${this.tagCos[i] === k ? 'selected' : ''}>${esc(coLabel(k))}</option>`))
+        .join('');
     const players = map.players
       .map((p, i) => {
         const opts = [`<option value="">${esc(t('home.noCo'))}</option>`]
@@ -208,7 +215,8 @@ export class HomeScreen {
           .map((k) => `<button class="chip${this.ai[i] === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
           .join('');
         return `<div class="player" style="--army:${hex(this.theme.armyColor(p.army))}"><b>${esc(armyName(p.army))}</b>
-          <div class="chips">${who}</div>${this.ai[i] ? this.levelHtml(i) : ''}<select data-player="${i}" aria-label="${esc(t('home.players'))}">${opts}</select></div>`;
+          <div class="chips">${who}</div>${this.ai[i] ? this.levelHtml(i) : ''}<select data-player="${i}" aria-label="${esc(t('home.players'))}">${opts}</select>
+          <label class="tag">${esc(t('home.tagCo'))} <select data-tag="${i}">${tagOpts(i)}</select></label></div>`;
       })
       .join('');
     let modal = '';
@@ -293,7 +301,7 @@ export class HomeScreen {
         this.hooks.resume();
         return;
       case 'play':
-        this.hooks.start({ mapId: this.mapId, map: this.map, base: this.base, cos: this.cos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
+        this.hooks.start({ mapId: this.mapId, map: this.map, base: this.base, cos: this.cos, tagCos: this.tagCos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
         return;
       default:
         if (this.modal === 'settings') this.hooks.onSettingsClick(el);
@@ -313,6 +321,10 @@ export class HomeScreen {
     }
     if (el.dataset.level !== undefined) {
       this.aiLevel[Number(el.dataset.level)] = el.value as AiLevel;
+      return;
+    }
+    if (el.dataset.tag !== undefined) {
+      this.tagCos[Number(el.dataset.tag)] = el.value || null;
       return;
     }
     if (el.dataset.player === undefined) return;

@@ -223,12 +223,11 @@ function decodeTiles(ids: Uint16Array, w: number, table: Uint8Array, players: nu
 /**
  * Pre-deployed units, 13-byte rows: `FE slot` starts an army, `FF` ends the
  * list; otherwise x, y, type, flags, HP, ammo, fuel, cargo[2], AI order...
- * Returns the units and how many carried units and Oozium were left out.
+ * Returns the units and how many carried units were left out.
  */
 function readUnits(ov: GbaRom, off: number, players: number, w: number, h: number) {
   const units: MapUnitPlacement[] = [];
   let carried = 0;
-  let oozium = 0;
   let slot = 0;
   for (let i = 0; i < 600 && off + 13 <= ov.size; i++, off += 13) {
     const x = ov.u8(off);
@@ -246,14 +245,9 @@ function readUnits(ov: GbaRom, off: number, players: number, w: number, h: numbe
       carried++;
       continue;
     }
-    // Oozium (campaign-only enemy) has no stats in the engine yet.
-    if (type === 'oozium') {
-      oozium++;
-      continue;
-    }
     units.push({ type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}) });
   }
-  return { units, carried, oozium };
+  return { units, carried };
 }
 
 function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
@@ -278,10 +272,8 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   const { tiles, structures } = decoded;
 
   const unitsOff = (hard ? ov.ptrAt(e + F.units + 4) : null) ?? ov.ptrAt(e + F.units);
-  const { units, carried, oozium } =
-    unitsOff !== null ? readUnits(ov, unitsOff, playerCount, w, h) : { units: [], carried: 0, oozium: 0 };
+  const { units, carried } = unitsOff !== null ? readUnits(ov, unitsOff, playerCount, w, h) : { units: [], carried: 0 };
   if (carried) issues.push({ type: 'cargo', count: carried });
-  if (oozium) issues.push({ type: 'oozium', count: oozium });
 
   const coChoice: number[] = [];
   const tagCos: (string | null)[] = [];
@@ -292,9 +284,13 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     const tag = DS_COS[ov.u8(e + F.cos + (s + 1) * 2 + 1) & 0x7f];
     if (!front) coChoice.push(s);
     tagCos.push(tag ? `awds:${tag}` : null);
-    players.push({ army, team: ov.u8(e + F.teams + s + 1) || s + 1, co: `awds:${front ?? DEFAULT_CO[army]}` });
+    players.push({
+      army,
+      team: ov.u8(e + F.teams + s + 1) || s + 1,
+      co: `awds:${front ?? DEFAULT_CO[army]}`,
+      ...(tag ? { tagCo: `awds:${tag}` } : {}),
+    });
   }
-  if (tagCos.some(Boolean)) issues.push({ type: 'tagCo' });
 
   const placed = toMapStructures(structures, players, {
     countdown: ov.u16(e + F.structureCountdown),

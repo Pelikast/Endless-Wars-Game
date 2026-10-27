@@ -23,6 +23,8 @@ export interface GameSetup {
   base: GameId;
   /** CO per player ("awds:sami"), null for none. */
   cos: (string | null)[];
+  /** Dual Strike tag partner per player (absent or null: none; absent list: the map's). */
+  tagCos?: (string | null)[];
   /** Players the computer plays (absent: everyone is human). */
   ai?: boolean[];
   /** Difficulty of each computer player (default: normal). */
@@ -52,7 +54,12 @@ export class Session {
   constructor(readonly setup: GameSetup) {
     const map: MapDef = {
       ...setup.map,
-      players: setup.map.players.map((p, i) => ({ ...p, co: setup.cos[i] ?? undefined, ai: setup.ai?.[i] ?? false })),
+      players: setup.map.players.map((p, i) => ({
+        ...p,
+        co: setup.cos[i] ?? undefined,
+        tagCo: setup.tagCos ? setup.tagCos[i] ?? undefined : p.tagCo,
+        ai: setup.ai?.[i] ?? false,
+      })),
     };
     const { rules, exact } = rulesFor(map, setup.base);
     this.rules = rules;
