@@ -133,6 +133,25 @@ describe('AW1 COs (table 0x08284980)', () => {
     // Sea has no stars; Drake's ships get 2.
     expect(terrainDefense10(s, rules, s.units[0]!, 'sea')).toBe(20);
   });
+
+  it('drops Sturm’s meteor on an enemy unit, sparing his own', () => {
+    const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
+    const map = makeMap(['plain', 'plain', 'plain', 'plain', 'plain', 'plain', ['hq', 0], ['hq', 1]], {
+      rules: { base: 'aw1' },
+      players: [{ army: 'os', co: 'aw1:sturm' }, { army: 'bm', co: 'aw1:andy' }],
+      units: [
+        { type: 'tank', owner: 1, x: 0, y: 0 },
+        { type: 'infantry', owner: 1, x: 1, y: 0 },
+        { type: 'tank', owner: 0, x: 3, y: 0 },
+      ],
+    });
+    for (const seed of [1, 2, 3, 4]) {
+      const s = createGame(map, rules, seed);
+      s.players[0]!.charge = 1e9;
+      applyAction(s, rules, { type: 'power', which: 'power' });
+      expect(s.units.map((u) => u.hp)).toEqual([20, 20, 100]);
+    }
+  });
 });
 
 describe('rules data', () => {

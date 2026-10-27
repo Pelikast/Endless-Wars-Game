@@ -4,6 +4,7 @@ import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
 import { activeBlock, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { tileIndex, type GameState, type Unit } from './state.js';
+import { rollMod } from './rng.js';
 
 /**
  * CO power meter and power effects.
@@ -160,6 +161,33 @@ function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage
   return best;
 }
 
+/**
+ * AW1's meteor (0x08063308): one of three aims drawn at random, the strike
+ * centred on an enemy unit, units at 1 HP or less left out, own units
+ * subtracted once. 0: funds (cost / 10 x HP), 1: HP, 2: funds with
+ * indirect-fire units counted twice.
+ */
+function aw1MeteorSite(s: GameState, rules: Ruleset, owner: PlayerIndex): [number, number] | null {
+  const mode = rollMod(s.rng, 3);
+  let best: [number, number] | null = null;
+  let bestScore = 0;
+  for (const c of s.units) {
+    if (c.carriedBy !== null || sameTeam(s, c.owner, owner)) continue;
+    let score = 0;
+    for (const u of s.units) {
+      if (u.carriedBy !== null || u.hp <= 10 || Math.abs(u.x - c.x) + Math.abs(u.y - c.y) > 2) continue;
+      const st = unitStats(rules, u.type);
+      const value = mode === 1 ? u.hp : Math.floor(st.cost / 10) * u.hp * (mode === 2 && st.minRange > 1 ? 2 : 1);
+      score += sameTeam(s, u.owner, owner) ? -value : value;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = [c.x, c.y];
+    }
+  }
+  return best;
+}
+
 function strike(s: GameState, x: number, y: number, damage: number, paralyse: boolean, owner: PlayerIndex): void {
   for (const u of s.units) {
     if (!affected(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
@@ -271,7 +299,7 @@ export function activateEffects(
     case 'MeteorStrike':
     case 'MeteorStrike4': {
       const damage = block.activate === 'MeteorStrike' ? 80 : 40;
-      const site = bestStrikeSite(s, rules, owner, damage, 'funds');
+      const site = p.co?.id.startsWith('aw1:') ? aw1MeteorSite(s, rules, owner) : bestStrikeSite(s, rules, owner, damage, 'funds');
       if (site) strike(s, site[0], site[1], damage, false, owner);
       break;
     }
