@@ -1,0 +1,125 @@
+import type { CoDef, PowerState } from './co.js';
+import type { PlayerIndex, TerrainId, UnitTypeId, Weather } from './ids.js';
+import { PROPERTY_TERRAINS } from './ids.js';
+import type { RulesetChoice } from './rules.js';
+import type { RngState } from './rng.js';
+
+/** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
+export interface MapTile {
+  terrain: TerrainId;
+  owner?: PlayerIndex | null;
+}
+
+export interface MapUnitPlacement {
+  type: UnitTypeId;
+  owner: PlayerIndex;
+  x: number;
+  y: number;
+  /** Internal HP, default 100. */
+  hp?: number;
+}
+
+/** What the editor saves and the server shares. Contains no game assets. */
+export interface MapDef {
+  formatVersion: 1;
+  name: string;
+  width: number;
+  height: number;
+  /** Row-major, width * height tiles. */
+  tiles: MapTile[];
+  units: MapUnitPlacement[];
+  players: { army: string; team?: number; funds?: number; co?: string; ai?: boolean }[];
+  rules: RulesetChoice;
+  fog?: boolean;
+  weather?: Weather;
+  startingFunds?: number;
+  fundsPerProperty?: number;
+  /** Victory by day limit, property count... (HQ capture and rout always count). */
+  dayLimit?: number;
+  captureLimit?: number;
+}
+
+export interface Unit {
+  id: number;
+  type: UnitTypeId;
+  owner: PlayerIndex;
+  x: number;
+  y: number;
+  hp: number;
+  fuel: number;
+  ammo: number;
+  /** Already acted this turn. */
+  done: boolean;
+  dived: boolean;
+  /** Capture points already taken off the tile it stands on. */
+  capture: number;
+  /** Ids of carried units (they have x/y of the transport). */
+  cargo: number[];
+  carriedBy: number | null;
+}
+
+export interface Player {
+  index: PlayerIndex;
+  army: string;
+  team: number;
+  funds: number;
+  co: CoDef | null;
+  /** Power meter in charge units (see powers.ts). */
+  charge: number;
+  powerState: PowerState;
+  powerUses: number;
+  ai: boolean;
+  defeated: boolean;
+}
+
+export interface TileState {
+  terrain: TerrainId;
+  owner: PlayerIndex | null;
+  /** Remaining capture points on a property (20 when untouched). */
+  capturePoints: number;
+  /** Destructible tile HP (pipe seam). */
+  hp: number;
+}
+
+export interface GameState {
+  width: number;
+  height: number;
+  tiles: TileState[];
+  units: Unit[];
+  nextUnitId: number;
+  players: Player[];
+  current: PlayerIndex;
+  day: number;
+  weather: Weather;
+  /** Weather forced by a power: back to `defaultWeather` when it runs out. */
+  weatherDaysLeft: number;
+  defaultWeather: Weather;
+  fog: boolean;
+  rng: RngState;
+  fundsPerProperty: number;
+  dayLimit: number | null;
+  captureLimit: number | null;
+  winnerTeam: number | null;
+  /** Running stats used by leaderboards. */
+  stats: { unitsLost: number[]; unitsBuilt: number[]; damageDealt: number[] };
+}
+
+export function tileIndex(s: { width: number }, x: number, y: number): number {
+  return y * s.width + x;
+}
+
+export function inBounds(s: { width: number; height: number }, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < s.width && y < s.height;
+}
+
+export function unitAt(s: GameState, x: number, y: number): Unit | undefined {
+  return s.units.find((u) => u.x === x && u.y === y && u.carriedBy === null);
+}
+
+export function unitById(s: GameState, id: number): Unit | undefined {
+  return s.units.find((u) => u.id === id);
+}
+
+export function isProperty(t: TerrainId): boolean {
+  return PROPERTY_TERRAINS.has(t);
+}

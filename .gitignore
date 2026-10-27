@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+# Never commit game dumps or anything extracted from them.
+*.gba
+*.nds
+*.zip
+roms/
+extracted/
