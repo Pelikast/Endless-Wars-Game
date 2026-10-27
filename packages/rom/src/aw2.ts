@@ -1,6 +1,7 @@
-import type { MapDef } from '@awm/engine';
+import { GAME_RULES, type MapDef } from '@awm/engine';
 import { GbaRom, lz77, lz77Size } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
+import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
@@ -21,6 +22,9 @@ const F = {
   cos: 0x3c,
   armies: 0x40,
   teams: 0x44,
+  /** Countdown (state) and interval (startState) of the cannons and lasers (sub_0803E3D8). */
+  structureCountdown: 0x1c,
+  structureInterval: 0x1e,
   chapter: 0x58,
 } as const;
 /** Text id of "Plain", used to find the string table. */
@@ -75,6 +79,8 @@ export function readAw2(rom: GbaRom): RomMission[] {
   const tileTable = findTileTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW2 map table not found');
   const texts = findTextTable(rom);
+  // The volcano's two tile lists, picked by the day's low bit (sub_0803ED60).
+  const volcano = findTileLists(rom, 2, false);
   const missions: RomMission[] = [];
   for (let i = 0; i < table.count; i++) {
     const e = table.start + i * STRIDE;
@@ -84,7 +90,7 @@ export function readAw2(rom: GbaRom): RomMission[] {
     const textPtr = texts === null ? null : rom.ptrAt(texts + rom.u16(e + F.name) * 4);
     const name = (textPtr !== null ? rom.cString(textPtr).trim() : '') || `Map ${index}`;
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
-      const m = readEntry(rom, e, index, g, name, hard, tileTable);
+      const m = readEntry(rom, e, index, g, name, hard, tileTable, volcano);
       if (!m) continue;
       // Hard campaign: keep only entries whose map or units differ.
       if (hard) {
@@ -105,6 +111,7 @@ function readEntry(
   name: string,
   hard: boolean,
   tileTable: Uint8Array,
+  volcano: [number, number][][] | null,
 ): RomMission | null {
   const issues: MissionIssue[] = [];
   const mapPtr = (hard ? rom.ptrAt(e + F.maps + 4) : null) ?? rom.ptrAt(e + F.maps)!;
@@ -137,7 +144,16 @@ function readEntry(
     players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw2:${co ?? DEFAULT_CO[army]}` });
   }
 
-  if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
+  const placed = toMapStructures(structures, players, {
+    countdown: rom.u16(e + F.structureCountdown),
+    interval: rom.u16(e + F.structureInterval),
+    upInterval: GAME_RULES.aw2.structures?.blackCannon?.upInterval,
+    volcano: () => volcano,
+  });
+  const left = [...new Set(structures.map((s) => s.kind))].filter(
+    (k) => !HANDLED_STRUCTURES.has(k) || (k === 'volcano' && !placed.some((p) => p.targets)),
+  );
+  if (left.length) issues.push({ type: 'structures', kinds: left });
   const dayLimit = rom.u16(e + F.dayLimit);
   if (g === 'campaign' && dayLimit) issues.push({ type: 'dayLimit', days: dayLimit });
   if (g === 'campaign' && rom.u32(e + F.events) !== 0) issues.push({ type: 'scripted' });
@@ -149,6 +165,7 @@ function readEntry(
     height: h,
     tiles,
     units,
+    ...(placed.length ? { structures: placed } : {}),
     players,
     rules: { base: 'aw2' },
     fog: rom.u8(e + F.fog) !== 0,

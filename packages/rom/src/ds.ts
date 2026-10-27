@@ -1,3 +1,4 @@
+import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import type { MapDef, MapTile, MapUnitPlacement, TerrainId, Weather } from '@awm/engine';
 import type { GbaRom } from './bytes.js';
 import { lz77, lz77Size } from './bytes.js';
@@ -23,6 +24,9 @@ const F = {
   mapCase: 0x26,
   dayLimit: 0x30,
   propertyGoal: 0x34,
+  /** Countdown (state) and interval (startState) of the cannons (Map_DrawSpecialTerrain). */
+  structureCountdown: 0x28,
+  structureInterval: 0x2a,
   maps: 0x44,
   units: 0x4c,
   cos: 0x54,
@@ -66,7 +70,8 @@ const STRUCTURE_CODES: Record<number, [StructureKind | null, boolean?]> = {
   26: ['blackCannon', true],
   /** Body of the Grand Bolt (and a destroyed weak point). */
   27: [null],
-  28: ['volcano'],
+  /** The owner bits pick its tile list (variant). */
+  28: ['volcano', true],
   29: ['blackObelisk'],
   30: ['deathray'],
   /** Missile platform / fortress: scenery with no HP in the game too. */
@@ -151,6 +156,8 @@ export function readDs(nds: NdsRom): RomMission[] {
   const boltCodes = nds.file('bmap/002');
   const boltTable = (boltCodes && lz77File(boltCodes)) ?? tileTable;
   const banks = findTextBanks(ov);
+  // The volcano's tile lists by variant (data_02167e98 in the main ARM9; variant 0 hits nothing).
+  const volcano = findTileLists(nds.arm9(), 3, true);
 
   const missions: RomMission[] = [];
   for (let id = 0; id < table.count; id++) {
@@ -165,7 +172,7 @@ export function readDs(nds: NdsRom): RomMission[] {
       mapCase === 1 || (mapCase === 0 && second > 0 && second < table.count && ov.u16(table.start + second * STRIDE + F.mapCase) === 1);
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
       if (hard && ov.u32(e + F.maps + 4) === 0 && ov.u32(e + F.units + 4) === 0) continue;
-      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable });
+      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano });
       if (!m) continue;
       if (twoFronts) m.issues.push({ type: 'twoFronts', second: mapCase === 1 });
       missions.push(m);
@@ -181,6 +188,7 @@ interface EntryInfo {
   hard: boolean;
   tileTable: Uint8Array;
   boltTable: Uint8Array;
+  volcano: [number, number][][] | null;
 }
 
 function decodeTiles(ids: Uint16Array, w: number, table: Uint8Array, players: number) {
@@ -280,7 +288,15 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   }
   if (tagCos.some(Boolean)) issues.push({ type: 'tagCo' });
 
-  if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
+  const placed = toMapStructures(structures, players, {
+    countdown: ov.u16(e + F.structureCountdown),
+    interval: ov.u16(e + F.structureInterval),
+    volcano: (v) => (info.volcano && v !== undefined && info.volcano[v]?.length ? [info.volcano[v]!] : null),
+  });
+  const left = [...new Set(structures.map((s) => s.kind))].filter(
+    (k) => !HANDLED_STRUCTURES.has(k) || (k === 'volcano' && !placed.some((p) => p.targets)),
+  );
+  if (left.length) issues.push({ type: 'structures', kinds: left });
   const dayLimit = ov.u16(e + F.dayLimit + (hard ? 2 : 0));
   const propertyGoal = ov.u16(e + F.propertyGoal + (hard ? 2 : 0));
   if (g === 'campaign' && dayLimit) issues.push({ type: 'dayLimit', days: dayLimit });
@@ -293,6 +309,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     height: h,
     tiles,
     units,
+    ...(placed.length ? { structures: placed } : {}),
     players,
     rules: { base: 'awds' },
     fog: ov.u8(e + F.fog) !== 0,

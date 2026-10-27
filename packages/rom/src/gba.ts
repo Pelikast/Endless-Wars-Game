@@ -40,7 +40,7 @@ const TERRAIN_CODES: (TerrainId | null)[] = [
 ];
 
 /** Structure codes 21..31: kind and facing. */
-const STRUCTURE_CODES: Record<number, [StructureKind, number?]> = {
+const STRUCTURE_CODES: Record<number, [StructureKind | null, number?]> = {
   21: ['minicannon', 0],
   22: ['minicannon', 1],
   23: ['minicannon', 2],
@@ -51,7 +51,8 @@ const STRUCTURE_CODES: Record<number, [StructureKind, number?]> = {
   28: ['volcano'],
   29: ['factory'],
   30: ['deathray'],
-  31: ['deathray'],
+  /** Kind 8 (sub_0803E108): 4x4 scenery with no HP, like Dual Strike's missile platforms. */
+  31: [null],
 };
 
 /** The neutral, then slot 1..4 properties row of the tile table (tile ids 0x1C0..0x1D8). */
@@ -90,7 +91,7 @@ export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array
     const slot = byte >> 5;
     const special = STRUCTURE_CODES[code];
     if (special) {
-      structures.push({ kind: special[0], x: i % w, y: Math.floor(i / w), ...(special[1] !== undefined ? { dir: special[1] } : {}) });
+      if (special[0]) structures.push({ kind: special[0], x: i % w, y: Math.floor(i / w), ...(special[1] !== undefined ? { dir: special[1] } : {}) });
       tiles.push({ terrain: 'structure' });
       continue;
     }

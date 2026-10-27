@@ -1,7 +1,7 @@
-import { shownHp } from './combat.js';
+import { forecastDamage, shownHp } from './combat.js';
 import { canSeeUnit, visibleTiles } from './fog.js';
 import type { PlayerIndex } from './ids.js';
-import { sameTeam, unitStats } from './query.js';
+import { combatantFor, sameTeam, unitStats } from './query.js';
 import type { ChartColumn, Ruleset } from './rules.js';
 import { inBounds, tileIndex, type GameState, type Unit } from './state.js';
 
@@ -56,6 +56,11 @@ export interface StructureStats {
   healRange?: number;
   /** Damage chart column units attack it with. */
   chart?: ChartColumn;
+  /** Fixed countdown and interval set by the game's map loader (volcano, Deathray); the others take the map's. */
+  countdown?: number;
+  interval?: number;
+  /** AW2's map loader: interval of up-facing Black Cannons (the down-facing ones take the map's). */
+  upInterval?: number;
 }
 
 /** A structure as a map places it. */
@@ -109,7 +114,8 @@ export function structureStats(rules: Ruleset, type: StructureType): StructureSt
 export function createStructures(defs: MapStructure[] | undefined, rules: Ruleset): StructureState[] {
   return (defs ?? []).map((d, i) => {
     const [width, height] = STRUCTURE_SIZE[d.type];
-    const hp = structureStats(rules, d.type).hp;
+    const stats = structureStats(rules, d.type);
+    const hp = stats.hp;
     return {
       id: i + 1,
       type: d.type,
@@ -122,8 +128,8 @@ export function createStructures(defs: MapStructure[] | undefined, rules: Rulese
       hp,
       maxHp: hp,
       destroyed: false,
-      countdown: d.countdown ?? 1,
-      interval: d.interval ?? 1,
+      countdown: d.countdown ?? stats.countdown ?? 1,
+      interval: d.interval ?? stats.interval ?? 1,
       targets: d.targets ?? [],
     };
   });
@@ -302,13 +308,25 @@ export function runStructures(
   }
 }
 
-/** Tiles enemies of `team` would be hit on at their next shot (for the AI and the range display). */
-export function structureDangerTiles(s: GameState, rules: Ruleset, team: number): Set<number> {
-  const out = new Set<number>();
+/** Tile index -> damage `team`'s units risk there from the structures' next shots (for the AI). */
+export function structureDangerTiles(s: GameState, rules: Ruleset, team: number): Map<number, number> {
+  const out = new Map<number, number>();
   for (const st of s.structures) {
-    if (st.destroyed || !structureStats(rules, st.type).damage) continue;
+    const damage = structureStats(rules, st.type).damage ?? 0;
+    if (st.destroyed || !damage) continue;
     if (st.type !== 'volcano' && st.owner !== null && s.players[st.owner]!.team === team) continue;
-    for (const [x, y] of structureFireTiles(s, rules, st, st.type === 'volcano' ? s.day + 1 : s.day)) out.add(tileIndex(s, x, y));
+    for (const [x, y] of structureFireTiles(s, rules, st, st.type === 'volcano' ? s.day + 1 : s.day)) {
+      const i = tileIndex(s, x, y);
+      out.set(i, Math.max(out.get(i) ?? 0, damage));
+    }
   }
   return out;
+}
+
+/** Expected HP a unit standing on its current tile takes off the structure (no luck). */
+export function forecastStructureDamage(s: GameState, rules: Ruleset, u: Unit, st: StructureState): number {
+  const w = structureWeapon(rules, u, st);
+  if (!w) return 0;
+  const atk = combatantFor(s, rules, u, w.chart, u.type);
+  return Math.min(st.hp, forecastDamage(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, terrainDefense10: 0 }));
 }

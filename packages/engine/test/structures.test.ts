@@ -119,6 +119,11 @@ describe('structures: firing', () => {
       { type: 'tank', owner: 1, x: 5, y: 3 },
       { type: 'tank', owner: 0, x: 6, y: 3 },
     ]);
+    // The ROM's map loader gives it a countdown of 7 owner turns.
+    expect(s.structures[0]!.countdown).toBe(7);
+    for (let i = 0; i < 5 * 2 + 1; i++) applyAction(s, rules, { type: 'endTurn' });
+    expect(hpOf(s, 4, 8)).toBe(100);
+    applyAction(s, rules, { type: 'endTurn' });
     applyAction(s, rules, { type: 'endTurn' });
     expect(hpOf(s, 4, 8)).toBe(20);
     expect(hpOf(s, 5, 3)).toBe(100);

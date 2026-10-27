@@ -234,6 +234,28 @@ def aw2_structures(rom):
             table, count = (0x0849F688, 2) if kind == 3 else (0x0849F698, 4)
             s["shotOrigin"] = [list(struct.unpack("<ii", rom.at(table + i * 8, 8))) for i in range(count)]
         out[name] = s
+    # sub_0803E3D8 places the objects; between two calls, the r0 immediates are
+    # the stack arguments and r2/r3 the size. The volcano (4x4) and the
+    # Deathray (3x3, one r0) get a fixed countdown and interval there; the
+    # others take theirs from the map entry (+0x1C / +0x1E).
+    groups, cur = [], []
+    for off in range(0, 0x17C, 2):
+        h = rom.u16(0x0803E3D8 + off)
+        if h & 0xF800 == 0x2000:
+            cur.append((h >> 8 & 7, h & 0xFF))
+        elif h & 0xF800 == 0xF000:
+            groups.append(cur)
+            cur = []
+    for g in groups:
+        args = [v for r, v in g if r == 0]
+        size = tuple(v for r, v in g if r in (2, 3))
+        if size == (4, 4) and len(args) == 2:
+            out["volcano"].update({"countdown": args[0], "interval": args[1]})
+        elif size == (3, 3) and len(args) == 1:
+            out["deathray"].update({"countdown": args[0], "interval": args[0]})
+        elif size == (3, 3) and len(args) == 3:
+            # 0x1B (facing up): startState, variant; 0x1A (down) shares the call with variant 0.
+            out["blackCannon"]["upInterval"] = args[0]
     movs = thumb_movs(rom, 0x080251D8, 0xF0)
     col = next(v for (r, v), (r2, v2) in zip(movs, movs[1:]) if r == 1 and r2 == 2 and v2 == 1)
     for s in out.values():

@@ -1,3 +1,4 @@
+import { GAME_RULES } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readDs } from './ds.js';
@@ -15,7 +16,7 @@ function ascii(b: Uint8Array, from: number, len: number): string {
   return s;
 }
 
-/** Flags missions the engine cannot finish: an enemy team with no unit, HQ or lab. */
+/** Flags missions the engine cannot finish: an enemy team with no unit, HQ, lab or structure to destroy. */
 export function checkPlayable(m: RomMission): RomMission {
   const { map } = m;
   const myTeam = map.players[0]?.team ?? 1;
@@ -23,7 +24,8 @@ export function checkPlayable(m: RomMission): RomMission {
     (p, i) =>
       (p.team ?? i + 1) !== myTeam &&
       !map.units.some((u) => u.owner === i) &&
-      !map.tiles.some((t) => t.owner === i && (t.terrain === 'hq' || t.terrain === 'lab')),
+      !map.tiles.some((t) => t.owner === i && (t.terrain === 'hq' || t.terrain === 'lab')) &&
+      !map.structures?.some((st) => st.owner === i && (GAME_RULES[map.rules.base].structures?.[st.type]?.hp ?? 0) > 0),
   );
   if (stuck) {
     m.playable = false;

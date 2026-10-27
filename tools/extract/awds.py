@@ -222,6 +222,22 @@ def structures(rom, cfg):
             o = origins[kind]
             s["shotOrigin"] = [o[i:i + 2] for i in range(0, len(o), 2)]
         out[name] = s
+    # Map_DrawSpecialTerrain: the volcano with tiles to hit (variant 1) gets
+    # its state / startState as stack arguments, from registers set by movs.
+    addr, size = fns["Map_DrawSpecialTerrain"]
+    regs, stack, calls = {}, {}, []
+    for off in range(0, size, 4):
+        w = struct.unpack("<I", rom.read("main", addr + off, 4))[0]
+        if w & 0x0FEF0000 == 0x03A00000 and not w & 0xF00:
+            regs[w >> 12 & 0xF] = w & 0xFF
+        elif w & 0x0FFF0000 == 0x058D0000:
+            stack[w & 0xFFF] = regs.get(w >> 12 & 0xF)
+        elif w & 0x0F000000 == 0x0B000000:
+            target = (addr + off + 8 + (((w & 0xFFFFFF) ^ 0x800000) - 0x800000) * 4) & 0xFFFFFFFF
+            if target == fns["Map_AddVolcanoObject"][0]:
+                calls.append(dict(stack))
+            stack = {}
+    out["volcano"].update({"countdown": calls[1][0], "interval": calls[1][4]})
     # ObjectHealScan_StartNext: crystal offsets list, heal steps; then the obelisk's list.
     heal = [v for _, v in arm_movs(rom, *fns["ObjectHealScan_StartNext"]) if v not in (10,)]
     out["blackCrystal"].update({"heal": heal[2], "healRange": heal[0]})
@@ -332,7 +348,7 @@ def to_engine(raw):
         cos[co_id] = {"id": co_id, "game": "awds", "powerStars": co["powerStars"],
                       "superStars": co["superStars"], "blocks": blocks}
 
-    structures = {k: dict(v, chart="weakPoint" if k == "gboltWeakPoint" else "structure")
+    structures = {k: dict(v, **({"chart": "weakPoint" if k == "gboltWeakPoint" else "structure"} if v["hp"] else {}))
                   for k, v in raw["structures"].items() if k != "deathray"}  # no Deathray on any DS map, never fires
 
     return {"game": "awds", "units": units, "terrains": terrains, "moveCharts": charts,

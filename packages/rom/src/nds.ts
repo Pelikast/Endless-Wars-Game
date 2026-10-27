@@ -58,6 +58,31 @@ export class NdsRom {
     return id === undefined ? null : this.fat(id);
   }
 
+  /**
+   * The static ARM9 module at its RAM address. Its compressed part (BLZ, ended
+   * at the address the module params give before the 0x2106C0DE magic) is
+   * unpacked; the rest is kept as is.
+   */
+  arm9(): GbaRom {
+    const r = this.rom;
+    const off = r.u32(0x20);
+    const ram = r.u32(0x28);
+    const data = r.bytes.subarray(off, off + r.u32(0x2c));
+    for (let i = 0x1c; i + 8 <= data.length; i += 4) {
+      const v = new DataView(data.buffer, data.byteOffset + i, 8);
+      if (v.getUint32(0, true) !== 0x2106c0de || v.getUint32(4, true) !== 0xdec00621) continue;
+      const end = new DataView(data.buffer, data.byteOffset + i - 0x1c + 0x14, 4).getUint32(0, true);
+      if (!end) break;
+      const cut = end - ram;
+      const head = blz(data.subarray(0, cut));
+      const out = new Uint8Array(head.length + data.length - cut);
+      out.set(head);
+      out.set(data.subarray(cut), head.length);
+      return new GbaRom(out, ram);
+    }
+    return new GbaRom(data.slice(), ram);
+  }
+
   /** ARM9 overlay `id`, decompressed, as an image at its RAM address. */
   overlay(id: number): GbaRom | null {
     const r = this.rom;

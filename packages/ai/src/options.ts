@@ -10,6 +10,8 @@ import {
   reachableTiles,
   sameTeam,
   shownHp,
+  structureAt,
+  structureWeapon,
   tileIndex,
   tileMoveCost,
   unitCost,
@@ -98,7 +100,7 @@ export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View):
   return { reach, ends };
 }
 
-/** Enemy units (and pipe seams) the unit could fire at from (x, y). */
+/** Enemy units (and structures, pipe seams) the unit could fire at from (x, y). */
 export function attackTargets(s: GameState, rules: Ruleset, u: Unit, x: number, y: number, moved: boolean, view: View): Tile[] {
   const st = unitStats(rules, u.type);
   if (st.maxRange === 0 || (moved && st.minRange > 1)) return [];
@@ -112,6 +114,9 @@ export function attackTargets(s: GameState, rules: Ruleset, u: Unit, x: number, 
       const target = visibleUnitAt(s, view, tx, ty, u.id);
       if (target) {
         if (!sameTeam(s, target.owner, u.owner) && pickWeapon(rules, at, target)) out.push([tx, ty]);
+      } else if (structureAt(s, tx, ty)) {
+        const st = structureAt(s, tx, ty)!;
+        if ((st.owner === null || !sameTeam(s, st.owner, u.owner)) && structureWeapon(rules, at, st)) out.push([tx, ty]);
       } else if (s.tiles[tileIndex(s, tx, ty)]!.terrain === 'pipeSeam') {
         const tileChart = (u.ammo > 0 ? st.primary?.tile : undefined) ?? st.secondary?.tile;
         if (tileChart) out.push([tx, ty]);

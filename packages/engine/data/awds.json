@@ -2202,9 +2202,10 @@
    ]
   },
   "volcano": {
-   "chart": "structure",
+   "countdown": 2,
    "damage": 50,
-   "hp": 0
+   "hp": 0,
+   "interval": 1
   }
  },
  "terrains": {

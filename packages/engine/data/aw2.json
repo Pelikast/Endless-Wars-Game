@@ -1585,12 +1585,15 @@
      1,
      -1
     ]
-   ]
+   ],
+   "upInterval": 2
   },
   "deathray": {
    "chart": "mdTank",
+   "countdown": 7,
    "damage": 80,
-   "hp": 99
+   "hp": 99,
+   "interval": 7
   },
   "factory": {
    "hp": 0
@@ -1625,8 +1628,10 @@
    ]
   },
   "volcano": {
+   "countdown": 2,
    "damage": 50,
-   "hp": 0
+   "hp": 0,
+   "interval": 1
   }
  },
  "terrains": {

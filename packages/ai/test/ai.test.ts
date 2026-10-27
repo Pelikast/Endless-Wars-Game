@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { AI_LEVELS, nextAiAction, type AiLevel } from '../src/index.js';
 
 const T: Record<string, TerrainId> = { '.': 'plain', F: 'wood', M: 'mountain', '=': 'road', '~': 'sea', C: 'city', b: 'base', H: 'hq', A: 'airport', P: 'port' };
@@ -123,5 +123,61 @@ describe('AI levels', () => {
       if (play(ISLAND, seed, 3000, ['hard', 'easy']).s.winnerTeam === 0) hardWins++;
     }
     expect(hardWins).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('structures', () => {
+  const S = 'structure' as TerrainId;
+  it('attacks the structures an army without units or HQ fights through', () => {
+    const rows = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => 'plain' as TerrainId));
+    for (let y = 0; y < 3; y++) for (let x = 3; x < 6; x++) rows[y]![x] = S;
+    rows[8]![8] = S;
+    rows[0]![0] = 'hq';
+    const m: MapDef = {
+      formatVersion: 1,
+      name: 'cannon',
+      width: 9,
+      height: 9,
+      tiles: rows.flat().map((terrain, i) => (i === 0 ? { terrain, owner: 0 } : { terrain })),
+      units: [{ type: 'bomber', owner: 0, x: 4, y: 7 }],
+      structures: [
+        { type: 'blackCannon', x: 3, y: 0, facing: 'down', owner: 1 },
+        { type: 'minicannon', x: 8, y: 8, facing: 'left', owner: 1 },
+      ],
+      players: [{ army: 'orangeStar', ai: true }, { army: 'blackHole', ai: true }],
+      rules: { base: 'aw2' },
+    };
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 3);
+    const a = nextAiAction(s, rules, 'hard');
+    expect(a).toMatchObject({ type: 'move', then: { type: 'attack' } });
+    applyAction(s, rules, a);
+    expect(s.structures.some((st) => st.hp < 99)).toBe(true);
+  });
+
+  it('keeps out of a cannon cone when waiting', () => {
+    const rows = Array.from({ length: 7 }, () => Array.from({ length: 7 }, () => 'plain' as TerrainId));
+    rows[0]![3] = 'structure' as TerrainId;
+    rows[6]![0] = 'hq';
+    rows[6]![6] = 'hq';
+    const m: MapDef = {
+      formatVersion: 1,
+      name: 'cone',
+      width: 7,
+      height: 7,
+      tiles: rows.flat().map((terrain, i) => (i === 42 ? { terrain, owner: 0 } : i === 48 ? { terrain, owner: 1 } : { terrain })),
+      // An APC has nothing to do but move: it should not end in the cone.
+      units: [{ type: 'apc', owner: 0, x: 3, y: 4 }, { type: 'infantry', owner: 1, x: 6, y: 0 }],
+      structures: [{ type: 'minicannon', x: 3, y: 0, facing: 'down', owner: 1 }],
+      players: [{ army: 'orangeStar', ai: true }, { army: 'blackHole', ai: true }],
+      rules: { base: 'aw2' },
+    };
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 3);
+    const a = nextAiAction(s, rules, 'hard');
+    applyAction(s, rules, a);
+    const apc = s.units.find((u) => u.type === 'apc')!;
+    const cone = structureFireTiles(s, rules, s.structures[0]!);
+    expect(cone.some(([x, y]) => x === apc.x && y === apc.y)).toBe(false);
   });
 });

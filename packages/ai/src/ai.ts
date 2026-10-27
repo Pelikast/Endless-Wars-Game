@@ -10,6 +10,12 @@ import {
   reachableTiles,
   sameTeam,
   shownHp,
+  standingStructures,
+  structureAt,
+  structureDangerTiles,
+  structureTargetTile,
+  structureWeapon,
+  forecastStructureDamage,
   tileIndex,
   tileMoveCost,
   unitStats,
@@ -139,6 +145,8 @@ interface Context {
   enemies: Unit[];
   /** Per visible enemy: tiles it can fire at this turn. */
   threats: { unit: Unit; tiles: Set<number> }[];
+  /** Tile -> damage of the enemy structures' next shots. */
+  mapFire: Map<number, number>;
 }
 
 function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
@@ -147,7 +155,7 @@ function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
   const view: View = { team, vis: visibleTiles(s, rules, team) };
   const enemies = s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, me) && visibleUnitAt(s, view, u.x, u.y) === u);
   const threats = enemies.map((unit) => ({ unit, tiles: threatTiles(s, rules, unit, reachableTiles(s, rules, unit).keys()) }));
-  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats };
+  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team) };
 }
 
 const cost = (c: Context, u: Unit) => unitStats(c.rules, u.type).cost;
@@ -165,7 +173,9 @@ function danger(c: Context, u: Unit, idx: number, ignore?: number): number {
     if (f && f.damage > 0) hits.push(Math.min(f.damage, u.hp));
   }
   hits.sort((a, b) => b - a);
-  const lost = hits.reduce((sum, h, i) => sum + (i === 0 ? h : h * 0.35), 0);
+  // Map weapons (cannons, laser...) never destroy: they leave 1 HP.
+  const fire = Math.min(c.mapFire.get(idx) ?? 0, u.hp - 1);
+  const lost = hits.reduce((sum, h, i) => sum + (i === 0 ? h : h * 0.35), 0) + fire;
   return (Math.min(lost, u.hp) / 100) * cost(c, u);
 }
 
@@ -242,6 +252,18 @@ function goals(c: Context, u: Unit): number[] {
         }
       }
     }
+    // Enemy structures it can damage (the only target when an army fights through them).
+    for (const st of c.s.structures) {
+      if (st.destroyed || (st.owner !== null && sameTeam(s, st.owner, c.me)) || !structureWeapon(rules, u, st)) continue;
+      const [tx, ty] = structureTargetTile(st);
+      const [minR, maxR] = attackRange(s, rules, movedTo(u, tx, ty));
+      for (let y = ty - maxR; y <= ty + maxR; y++) {
+        for (let x = tx - maxR; x <= tx + maxR; x++) {
+          const d = dist(x, y, tx, ty);
+          if (d >= minR && d <= maxR && inBounds(s, x, y)) out.push(tileIndex(s, x, y));
+        }
+      }
+    }
     if (out.length) return out;
   }
   // Nothing in sight: head for the enemy's properties, else stay with the army.
@@ -290,7 +312,18 @@ function optionsFor(c: Context, u: Unit): Choice[] {
     // Fire.
     for (const [tx, ty] of attackTargets(s, rules, u, x, y, moved, c.view)) {
       const target = visibleUnitAt(s, c.view, tx, ty, u.id);
-      if (!target) continue; // pipe seams: not worth the shells
+      if (!target) {
+        // A structure: worth its share of a big unit, far more when it is what keeps its army alive.
+        const st = structureAt(s, tx, ty);
+        if (!st) continue; // pipe seams: not worth the shells
+        const dealt = forecastStructureDamage(s, rules, movedTo(u, x, y), st);
+        if (dealt <= 0) continue;
+        const keeps = st.owner !== null && !s.units.some((o) => o.owner === st.owner);
+        const worth = (keeps ? 30000 : 12000) / Math.max(1, st.owner === null ? 1 : standingStructures(s, st.owner).length);
+        const score = (dealt / st.maxHp) * worth + (dealt >= st.hp ? worth * 0.5 : 0) - risk * dangerWeight + cover * 0.3;
+        if (score > 0) consider(score + 1000, idx, { type: 'attack', x: tx, y: ty });
+        continue;
+      }
       const f = forecast(s, rules, u, x, y, target);
       if (!f) continue;
       const dealt = Math.min(f.damage, target.hp);
