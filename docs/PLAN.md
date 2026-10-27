@@ -25,12 +25,19 @@ Priorités du propriétaire : fidélité des règles > éditeur + partage > clas
 - [ ] COs d'AW1 (codés en dur dans le code machine : à extraire du désassemblage)
 - [ ] Vérifications listées dans `docs/research/README.md` (« Reste à vérifier »)
 - [ ] IA adverse (indispensable pour jouer les cartes en solo et pour les classements)
-- [ ] Client PWA : rendu de la carte, contrôles tactile/souris/clavier/manette, menus, réglage du framerate
+- [x] Client PWA jouable (`apps/web`, deux joueurs sur le même appareil) : rendu PixiJS net, caméra glisser/pincer/molette, contrôles tactile, souris, clavier (flèches/ZQSD/WASD) et manette, menus d'actions complets, prévision de dégâts, zones de déplacement et d'attaque, achat d'unités, pouvoirs, brouillard, fin de tour, victoire, fiche d'infos (appui long / clic droit / I / Y), écran « Règles de cette carte », réglages (framerate 30/60/120/144/illimité, langue, compteur d'images), sauvegarde automatique de la partie (setup + actions rejoués), hors ligne (service worker généré au build), 3 cartes de démo dont une en règles personnalisées
 - [ ] Extraction des assets côté navigateur depuis la ROM du joueur (sprites, palettes, sons), stockage local (IndexedDB), upscale HD par shader (pixel-art net + filtre optionnel type xBRZ)
 - [ ] Éditeur de cartes (terrains, unités, choix des jeux par unité, COs, brouillard, météo, conditions de victoire, règles exactes ou personnalisées)
 - [ ] Backend Supabase : comptes, publication/recherche de cartes, notes multicritères, validation des parties, classements par carte
-- [ ] Traductions de l'interface
+- [~] Traductions de l'interface : fr et en complets (`apps/web/src/i18n`) ; es/de/it/pt à ajouter (copier `en.ts`, le typage signale les clés manquantes)
+
+## Client web (`apps/web`)
+
+- Lancer : `npm install` puis `npm run dev` (http://localhost:5173). Build : `npm run build` (dossier `apps/web/dist`, chemins relatifs, se sert depuis n'importe quel hébergement statique). `npm run build:single -w apps/web` produit une page unique (`dist-single/awm.html`).
+- Architecture : `game/` = logique sans graphisme (sélection, menus, actions possibles, testée) ; `render/theme.ts` = **seul endroit qui dessine tuiles et unités** (thème provisoire à remplacer par les sprites de la ROM) ; `render/board.ts` = couches, surbrillances, animations à temps réel (indépendantes du framerate) ; `input/` = tactile/souris, clavier, manette, tous branchés sur les mêmes appels du contrôleur ; `ui/` = interface HTML par-dessus le canevas.
+- Cartes de démo générées depuis de l'ASCII : `python3 apps/web/scripts/genmaps.py apps/web/src/maps`.
+- À reprendre plus tard : le jeu de base choisi sur l'accueil remplace celui de la carte ; pas d'animation de combat ni de son ; menu « Lancer » (silo) sans limite de portée (comme le moteur) ; pas encore d'abandon dans le menu.
 
 ## Prochaine étape suggérée
 
-Client PWA jouable (rendu, contrôles, menus) sur des sprites provisoires simples, puis extraction des vrais sprites depuis la ROM du joueur.
+IA adverse simple (pour jouer seul), puis extraction des vrais sprites depuis la ROM du joueur (nouveau thème graphique derrière `BoardTheme`), puis éditeur de cartes.
