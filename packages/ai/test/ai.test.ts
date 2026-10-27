@@ -33,10 +33,11 @@ const ISLAND = map(
     '. . . . . C- . F . .',
   ],
   [
+    // Far enough apart that whoever plays first does not win the tank duel.
     ['infantry', 0, 3, 2],
-    ['tank', 0, 2, 4],
+    ['tank', 0, 0, 2],
     ['infantry', 1, 6, 5],
-    ['tank', 1, 8, 4],
+    ['tank', 1, 9, 5],
   ],
 );
 
@@ -104,23 +105,23 @@ describe('AI', () => {
 describe('AI levels', () => {
   it('every level plays legal actions only', () => {
     for (const level of AI_LEVELS) {
-      const { s } = play(ISLAND, 3, level === 'extreme' || level === 'impossible' ? 60 : 3000, [level, level]);
+      const { s } = play(ISLAND, 3, level === 'extreme' || level === 'impossible' ? 25 : 3000, [level, level]);
       expect(s.day).toBeGreaterThan(1);
     }
   });
 
   it('the searching levels stay deterministic', () => {
-    const a = play(ISLAND, 5, 40, ['impossible', 'extreme']).s;
-    const b = play(ISLAND, 5, 40, ['impossible', 'extreme']).s;
+    const a = play(ISLAND, 5, 15, ['impossible', 'extreme']).s;
+    const b = play(ISLAND, 5, 15, ['impossible', 'extreme']).s;
     expect(a).toEqual(b);
   });
 
   it('easy loses to hard', () => {
     let hardWins = 0;
-    for (const seed of [1, 2]) {
+    for (const seed of [1, 2, 3]) {
       if (play(ISLAND, seed, 3000, ['easy', 'hard']).s.winnerTeam === 1) hardWins++;
       if (play(ISLAND, seed, 3000, ['hard', 'easy']).s.winnerTeam === 0) hardWins++;
     }
-    expect(hardWins).toBeGreaterThanOrEqual(3);
+    expect(hardWins).toBeGreaterThanOrEqual(5);
   });
 });

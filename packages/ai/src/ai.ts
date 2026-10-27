@@ -498,12 +498,12 @@ function decide(s: GameState, rules: Ruleset, level: Level): Action {
   const c = context(s, rules, level);
   const perUnit = ready.map((u) => ({ u, options: optionsFor(c, u).sort((a, b) => b.score - a.score) }));
   if (level.search && ready.length) {
-    // Each unit's two best options, and the powers, played out to the end of the turn.
-    const candidates = perUnit
-      .flatMap((x) => x.options.slice(0, 2))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, level.search)
-      .map((x) => x.action);
+    // Candidates: the best option of each of the most promising units (which
+    // unit acts first matters as much as what it does), plus the runner-up of
+    // the best one, and the powers; each is played out to the opponent's turn.
+    const ranked = perUnit.filter((x) => x.options.length).sort((a, b) => b.options[0]!.score - a.options[0]!.score);
+    const candidates = ranked.slice(0, level.search).map((x) => x.options[0]!.action);
+    if (ranked[0]?.options[1]) candidates.push(ranked[0].options[1].action);
     if (level.powers === 'search') candidates.push(...powers);
     const results = candidates
       .map((action, i) => {
