@@ -41,14 +41,20 @@ describe('readRom', () => {
     const info = aw2!;
     expect(info.game).toBe('aw2');
     const campaign = info.missions.filter((m) => m.group === 'campaign' && !m.hard);
-    expect(campaign.length).toBe(42);
+    // 34 missions, and 8 that replace Orange Star's in the hard campaign only.
+    expect(campaign.length).toBe(34);
+    expect(new Set(info.missions.filter((m) => m.group === 'campaign').map((m) => m.index)).size).toBe(42);
     expect(info.missions.filter((m) => m.group === 'warRoom').length).toBeGreaterThan(20);
     expect(info.missions.some((m) => m.hard)).toBe(true);
     expect(campaign.some((m) => m.map.fog)).toBe(true);
     expect(campaign.filter((m) => m.structures.length > 0).length).toBeGreaterThan(10);
     expect(campaign.every((m) => m.chapter)).toBe(true);
-    // Most missions deploy units from the table; the others do it by script.
-    expect(campaign.filter((m) => m.map.units.length > 0).length).toBeGreaterThan(35);
+    // Most missions deploy units from the table; the others start empty in normal mode.
+    expect(campaign.filter((m) => m.map.units.length > 0).length).toBeGreaterThan(20);
+    // Objectives and factory production read from the scripts and the AI records.
+    expect(campaign.filter((m) => m.map.objectives?.length).length).toBeGreaterThan(15);
+    expect(campaign.filter((m) => m.map.events?.some((e) => e.kind === 'factory')).length).toBeGreaterThanOrEqual(3);
+    expect(campaign.every((m) => m.playable)).toBe(true);
     checkMissions(info);
   });
 

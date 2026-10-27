@@ -31,8 +31,10 @@ export type MissionIssue =
   | { type: 'structures'; kinds: StructureKind[] }
   /** The mission has a day counter (win before / hold until); only the number is known. */
   | { type: 'dayLimit'; days: number }
-  /** Events run by the mission script (reinforcements, objectives, dialogue) are not reproduced. */
+  /** Events run by the mission script (reinforcements, objectives) are not reproduced. */
   | { type: 'scripted' }
+  /** `count` win or loss conditions of the mission script are not reproduced. */
+  | { type: 'objectiveUnread'; count: number }
   /** The unit list of this difficulty is deployed by the script; another list stands in. */
   | { type: 'unitsApprox' }
   /** Starting weather is set by the script and not read yet. */

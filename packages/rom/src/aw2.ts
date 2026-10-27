@@ -1,6 +1,7 @@
-import { GAME_RULES, type MapDef } from '@awm/engine';
+import { GAME_RULES, type MapDef, type MapEvent } from '@awm/engine';
 import { GbaRom, lz77, lz77Size } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
+import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
@@ -81,7 +82,17 @@ export function readAw2(rom: GbaRom): RomMission[] {
   const texts = findTextTable(rom);
   // The volcano's two tile lists, picked by the day's low bit (sub_0803ED60).
   const volcano = findTileLists(rom, 2, false);
+  // Campaign entries are contiguous; the AI's mission records (factory production) follow their order.
+  const campaign = [...Array(table.count).keys()].filter((i) => group(rom.u16(table.start + i * STRIDE + F.category)) === 'campaign');
+  const firstCampaign = campaign.length ? campaign[0]! + 1 : 0;
+  const records = campaign.length ? findFactoryRecords(rom, firstCampaign, campaign.length) : null;
+  const ctx: Ctx = { tileTable, volcano, records, firstCampaign };
   const missions: RomMission[] = [];
+  // After the last chapter, the campaign goes back to Orange Star: those entries
+  // replace its missions in the hard campaign (Advance Campaign) and only exist there.
+  const seenChapters = new Set<number>();
+  let lastChapter = -1;
+  let revisit = false;
   for (let i = 0; i < table.count; i++) {
     const e = table.start + i * STRIDE;
     const index = i + 1;
@@ -89,11 +100,18 @@ export function readAw2(rom: GbaRom): RomMission[] {
     if (!g) continue;
     const textPtr = texts === null ? null : rom.ptrAt(texts + rom.u16(e + F.name) * 4);
     const name = (textPtr !== null ? rom.cString(textPtr).trim() : '') || `Map ${index}`;
-    for (const hard of g === 'campaign' ? [false, true] : [false]) {
-      const m = readEntry(rom, e, index, g, name, hard, tileTable, volcano);
+    if (g === 'campaign') {
+      const chapter = rom.u8(e + F.chapter);
+      if (chapter !== lastChapter && seenChapters.has(chapter)) revisit = true;
+      seenChapters.add(chapter);
+      lastChapter = chapter;
+    }
+    const replacement = g === 'campaign' && revisit;
+    for (const hard of g === 'campaign' ? (replacement ? [true] : [false, true]) : [false]) {
+      const m = readEntry(rom, e, index, g, name, hard, ctx);
       if (!m) continue;
       // Hard campaign: keep only entries whose map or units differ.
-      if (hard) {
+      if (hard && !replacement) {
         const sameAs = (f: number) => [0, rom.u32(e + f)].includes(rom.u32(e + f + 4));
         if (sameAs(F.maps) && sameAs(F.units)) continue;
       }
@@ -103,16 +121,16 @@ export function readAw2(rom: GbaRom): RomMission[] {
   return missions;
 }
 
-function readEntry(
-  rom: GbaRom,
-  e: number,
-  index: number,
-  g: MissionGroup,
-  name: string,
-  hard: boolean,
-  tileTable: Uint8Array,
-  volcano: [number, number][][] | null,
-): RomMission | null {
+interface Ctx {
+  tileTable: Uint8Array;
+  volcano: [number, number][][] | null;
+  /** AI mission records (factory production tables), and the map index of the first one. */
+  records: number | null;
+  firstCampaign: number;
+}
+
+function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name: string, hard: boolean, ctx: Ctx): RomMission | null {
+  const { tileTable, volcano } = ctx;
   const issues: MissionIssue[] = [];
   const mapPtr = (hard ? rom.ptrAt(e + F.maps + 4) : null) ?? rom.ptrAt(e + F.maps)!;
   const raw = lz77(rom, mapPtr);
@@ -126,12 +144,9 @@ function readEntry(
   const playerCount = rom.u8(e + F.players);
   const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);
 
-  let unitsOff = rom.ptrAt(e + F.units + (hard ? 4 : 0));
-  if (unitsOff === null && g === 'campaign') {
-    // Deployed by the mission script in this difficulty: use the other list.
-    unitsOff = rom.ptrAt(e + F.units + (hard ? 0 : 4));
-    if (unitsOff !== null) issues.push({ type: 'unitsApprox' });
-  }
+  // No list in this difficulty: the mission starts without units (sub_080196C0 deploys
+  // nothing and no campaign script deploys any); each side builds.
+  const unitsOff = rom.ptrAt(e + F.units + (hard ? 4 : 0));
   const units = unitsOff !== null && isUnitList(rom, unitsOff) ? readUnits(rom, unitsOff, playerCount, w, h) : [];
 
   const coChoice: number[] = [];
@@ -150,13 +165,22 @@ function readEntry(
     upInterval: GAME_RULES.aw2.structures?.blackCannon?.upInterval,
     volcano: () => volcano,
   });
+  const dayLimit = rom.u16(e + F.dayLimit);
+  const script = g === 'campaign' ? readAw2Script(rom, rom.ptrAt(e + F.events)) : null;
+  const objectives = script?.objectives ?? [];
+  if (g === 'campaign' && dayLimit && !objectives.some((o) => o.type === 'day')) issues.push({ type: 'dayLimit', days: dayLimit });
+  if (script?.unread) issues.push({ type: 'objectiveUnread', count: script.unread });
+  if (script?.deploys) issues.push({ type: 'scripted' });
+  // Factory production (sub_080607E8), from the AI's mission record.
+  const events: MapEvent[] = [];
+  const factory = placed.find((p) => p.type === 'factory');
+  const rec = ctx.records !== null && g === 'campaign' ? ctx.records + (index - ctx.firstCampaign) * 0x30 : null;
+  const prodTable = rec !== null && rom.u8(rec) === (index & 0xff) ? rom.ptrAt(rec + (hard ? 0x28 : 0x24)) : null;
+  if (factory && factory.owner !== undefined && prodTable !== null) events.push(...factoryEvents(rom, prodTable, factory, factory.owner, w, h));
   const left = [...new Set(structures.map((s) => s.kind))].filter(
-    (k) => !HANDLED_STRUCTURES.has(k) || (k === 'volcano' && !placed.some((p) => p.targets)),
+    (k) => (!HANDLED_STRUCTURES.has(k) && !(k === 'factory' && events.length)) || (k === 'volcano' && !placed.some((p) => p.targets)),
   );
   if (left.length) issues.push({ type: 'structures', kinds: left });
-  const dayLimit = rom.u16(e + F.dayLimit);
-  if (g === 'campaign' && dayLimit) issues.push({ type: 'dayLimit', days: dayLimit });
-  if (g === 'campaign' && rom.u32(e + F.events) !== 0) issues.push({ type: 'scripted' });
 
   const map: MapDef = {
     formatVersion: 1,
@@ -171,6 +195,8 @@ function readEntry(
     fog: rom.u8(e + F.fog) !== 0,
     // Versus maps keep their day limit as the engine's property count limit.
     ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
+    ...(objectives.length ? { objectives } : {}),
+    ...(events.length ? { events } : {}),
   };
   const chapter = ARMIES[rom.u8(e + F.chapter)];
   return {

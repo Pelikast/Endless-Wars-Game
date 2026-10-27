@@ -24,6 +24,7 @@ export function checkPlayable(m: RomMission): RomMission {
     (p, i) =>
       (p.team ?? i + 1) !== myTeam &&
       !map.units.some((u) => u.owner === i) &&
+      !map.events?.some((e) => e.units?.some((u) => u.owner === i)) &&
       !map.tiles.some((t) => t.owner === i && (t.terrain === 'hq' || t.terrain === 'lab')) &&
       !map.structures?.some((st) => st.owner === i && (GAME_RULES[map.rules.base].structures?.[st.type]?.hp ?? 0) > 0),
   );

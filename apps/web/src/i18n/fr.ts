@@ -301,6 +301,7 @@ export const fr: Messages = {
       dayLimit: 'L’original a une limite de {n} jours ; son objectif exact n’est pas reproduit.',
       scripted: 'Les événements scriptés (renforts, objectifs particuliers, dialogues) ne sont pas reproduits : victoire par déroute ou capture du QG.',
       unitsApprox: 'Cette difficulté déploie ses unités par script : celles de l’autre difficulté les remplacent.',
+      objectiveUnread: '{n} condition(s) de victoire ou de défaite du script de l’original ne sont pas encore reproduites.',
       weatherUnknown: 'La météo de départ n’est pas encore lue (temps clair).',
       twoFronts: 'Dans l’original, cette bataille se joue sur deux cartes à la fois (front principal et second front) ; ici, cette carte se joue seule.',
       twoFrontsSecond: 'Second front d’une bataille sur deux cartes : dans l’original il se joue en même temps que le front principal ; ici, il se joue seul.',

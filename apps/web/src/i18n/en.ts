@@ -293,6 +293,7 @@ export const en = {
       dayLimit: 'The original has a {n}-day limit; its exact objective is not reproduced.',
       scripted: 'Scripted events (reinforcements, special objectives, dialogue) are not reproduced: win by routing the enemy or capturing their HQ.',
       unitsApprox: 'This difficulty deploys its units by script: the other difficulty’s units stand in.',
+      objectiveUnread: '{n} win or loss condition(s) of the original script are not reproduced yet.',
       weatherUnknown: 'Starting weather is not read yet (clear).',
       twoFronts: 'In the original this battle is fought on two maps at once (main front and second front); this map is played on its own here.',
       twoFrontsSecond: 'Second front of a battle on two maps: in the original it is fought at the same time as the main front; it is played on its own here.',
