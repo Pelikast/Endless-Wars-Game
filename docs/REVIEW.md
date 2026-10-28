@@ -97,15 +97,55 @@ l'orchestrateur (régressions, hors périmètre, choix discutables) ; un commit 
 
 ## Bugs trouvés et corrigés
 
-(rempli au fil des lots : gravité, fichier, description, correction)
+### Lot C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
+
+- **Majeur, SQL** : un joueur pouvait noter sa propre carte (la règle d'insertion l'interdisait, mais la
+  règle de mise à jour ne vérifiait que `user_id` : noter une autre carte puis déplacer la note sur la
+  sienne). Migration `20261028200000_review_fixes.sql` : la règle de mise à jour refuse aussi sa carte.
+- **Mineur, SQL** : moyennes périmées quand une note changeait de carte (`refresh_map_ratings` ne
+  rafraîchissait qu'une carte) ; `search_maps` : `%` et `_` tapés par l'utilisateur agissaient comme
+  jokers, texte non borné (coupé à 200 caractères maintenant).
+- **Majeur, `validate.ts`** : une action mal formée (`move` sans `then`, chemin qui n'est pas un tableau)
+  faisait planter `verifyRun` (500 côté serveur, partie laissée `started`, lot `verify:pending`
+  interrompu) ; renvoie `illegal` désormais.
+- **Mineur, `validate.ts`** : clés héritées (`constructor`, `toString`) acceptées comme CO.
+- **Majeur, `submit-run`** : courses entre appels parallèles (actions écrasées après un point de reprise),
+  erreurs d'écriture ignorées (réponse `ok:true` sans rien d'enregistré si la limite de 4 Mio était
+  dépassée). La première requête prend la partie en une écriture conditionnelle (`started → pending`),
+  les suivantes n'écrivent que tant qu'elle est `pending`, chaque erreur est remontée.
+- **Mineur, fonctions edge** : `runId`/`id` doivent être des UUID (avant : un `id` non texte créait une
+  nouvelle carte en silence), listes de COs bornées (16), corps JSON obligatoirement un objet, corps > 16 Mio
+  refusé (413), carte trop grosse → `invalid/size` au lieu d'un 500, compteur journalier avant les
+  vérifications coûteuses.
+- **Mineur, `verify-pending.ts`** : écriture conditionnée à `status=pending` (plus de course avec la
+  fonction), `finished_at` renseigné (le classement affichait `at` nul), une partie cassée n'arrête plus
+  le lot, lignes typées, ids encodés, script inclus dans le typecheck.
+- **Mineur, `SupabaseService`** : rafraîchissement du jeton partagé entre appels concurrents (un jeton de
+  rafraîchissement ne se dépense qu'une fois), panne réseau/serveur pendant le rafraîchissement ne
+  déconnecte plus, session stockée validée à la lecture, `verifyCode` ne laisse plus d'état à moitié
+  connecté, ids encodés dans toutes les requêtes, second signalement d'une carte ignoré (409) au lieu d'un
+  message brut « duplicate key ». Décision de l'orchestrateur : le client n'utilise pas `on_conflict`
+  (qui aurait exigé la nouvelle politique avant toute publication) ; il ignore le 409.
 
 ## Refactorisations
 
-(rempli au fil des lots)
+- **Lot C** : `isEmail` et `MAX_REPORT` partagés par `local.ts` et `supabase.ts` (`service.ts`) ;
+  `export` retiré de `setupMap`, `MAX_DESCRIPTION`, `MAX_TAGS`, `MAX_TAG_LENGTH`, `MAX_DAYS`, `MAX_NAME`
+  (utilisés dans leur seul fichier) ; `RATING_KEYS` réutilisé ; 409 PostgREST → `invalid/duplicate`.
 
 ## Sécurité
 
-(rempli au fil des lots)
+- **Vérifié (lot C)** : RLS sur les cinq tables, fonctions `security definer` avec `search_path`,
+  `start_run` réservé aux connectés et limité (60/h), clé service_role seulement côté fonctions edge,
+  aucun secret dans le dépôt, CORS `*` justifié (jeton porteur, jamais de cookie).
+- **Corrigé** : voir lot C ci-dessus (note sur sa propre carte, validation des entrées, courses).
+- **Vu, non corrigé (décisions produit)** : les mises à jour d'une même carte ne sont pas limitées (chaque
+  version remet son classement à zéro) ; course possible sur le numéro de version d'une carte ; taille d'une
+  carte bornée seulement par le corps (16 Mio) et la colonne (1 Mio compressé) ; la graine d'une partie
+  classée est connue du client avant de jouer (chance reconnaissable hors ligne, inhérent au modèle) ;
+  5 comptes jetables cachent n'importe quelle carte, notes gonflables de même ; `count_play` peut compter
+  deux fois sous course ; classement public des cartes cachées ; `LocalService` ne cache pas une carte à
+  5 signalements.
 
 ## Mesures
 
