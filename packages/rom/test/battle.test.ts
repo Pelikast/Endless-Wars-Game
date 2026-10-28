@@ -1,0 +1,60 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { NdsRom } from '../src/nds.js';
+import { battleFrameBounds, paintBattleFrame, readDsBattle } from '../src/battle.js';
+import { readDsSound, Sdat } from '../src/sound.js';
+import { renderSequence } from '../src/sseq.js';
+import { UNITS } from '../src/gba.js';
+
+// Needs the working ROM in roms/ (ignored by git); only shapes are checked.
+const path = fileURLToPath(new URL('../../../roms/AdvanceWars3.nds', import.meta.url));
+
+describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
+  const nds = existsSync(path) ? new NdsRom(new Uint8Array(readFileSync(path))) : null;
+  const kit = nds ? readDsBattle(nds) : null;
+
+  it('reads every unit type with its palettes, figures and scripts', () => {
+    expect(Object.keys(kit!.units)).toHaveLength(UNITS.filter(Boolean).length);
+    expect(kit!.fxPalette.length).toBeGreaterThanOrEqual(16);
+    for (const [type, u] of Object.entries(kit!.units)) {
+      expect(u!.palettes, type).toHaveLength(5);
+      expect(u!.cells.length, type).toBe(u!.single ? 1 : 5);
+      for (const l of u!.weapons[0]!) {
+        const sprite = kit!.sprites[l.sprites[0]!]!;
+        // The idle script exists and shows frames of the table.
+        expect(sprite.scripts[l.idle], type).toBeDefined();
+        for (const e of sprite.scripts[l.idle]!) if (e < 0xfc00) expect(e >> 8).toBeLessThan(sprite.frames.length);
+      }
+    }
+    // Five infantry figures that fire, fall and make their gun's sounds.
+    const inf = kit!.units.infantry!;
+    expect(inf.single).toBe(false);
+    expect(inf.gun[0]).toBe(2);
+    expect(kit!.units.battleship!.single).toBe(true);
+    expect(kit!.units.tank!.fx.blast).not.toBeNull();
+  });
+
+  it('paints an idle frame with the army palette', () => {
+    const u = kit!.units.tank!;
+    const l = u.weapons[0]![0]!;
+    const id = l.sprites[0]!;
+    const frame = kit!.sprites[id]!.scripts[l.idle]![0]! >> 8;
+    const [x0, y0, x1, y1] = battleFrameBounds(kit!.sprites[id]!.frames[frame]!);
+    const w = x1 - x0;
+    const out = new Uint8Array(w * (y1 - y0) * 4);
+    paintBattleFrame(kit!, id, frame, kit!.palettes[u.palettes[0]!]!, out, w, -x0, -y0);
+    let opaque = 0;
+    for (let i = 3; i < out.length; i += 4) opaque += out[i] ? 1 : 0;
+    expect(opaque).toBeGreaterThan(w * (y1 - y0) * 0.2);
+  });
+
+  it('names sounds of the battle sequence archives', () => {
+    const sdat = new Sdat(readDsSound(nds!)!.sdat);
+    const s = kit!.units.tank!.sounds;
+    for (const id of [s.move, s.fire[0], s.hit, s.destroyed]) {
+      const r = renderSequence(sdat, id!, 3, 22050)!;
+      expect(r.left.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeGreaterThan(0.05);
+    }
+  });
+});

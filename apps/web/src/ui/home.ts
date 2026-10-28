@@ -5,7 +5,7 @@ import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
-import { clearMissions, loadKits, loadMissions, saveArt, saveMissions, saveSound } from '../rom/store.js';
+import { clearMissions, loadKits, loadMissions, saveArt, saveBattle, saveMissions, saveSound } from '../rom/store.js';
 import type { BoardTheme } from '../render/theme.js';
 import type { SavedMap } from '../editor/store.js';
 import { esc, focusNav, hex } from './dom.js';
@@ -23,6 +23,7 @@ export interface HomeHooks {
   artChanged(): void;
   /** The music kit was replaced or cleared. */
   soundChanged(): void;
+  battleChanged(): void;
   /** Opens the editor on a copy of a map (null: a new map); `id` keeps saving to that stored map. */
   edit(map: MapDef | null, id?: string): void;
   myMaps(): Promise<SavedMap[]>;
@@ -116,6 +117,10 @@ export class HomeScreen {
         if (info.sound) {
           await saveSound(info.sound);
           this.hooks.soundChanged();
+        }
+        if (info.battle) {
+          await saveBattle(info.battle);
+          this.hooks.battleChanged();
         }
       } catch {
         this.romStatus += ' — ' + t('rom.errors.storage');
@@ -398,6 +403,7 @@ export class HomeScreen {
         void clearMissions().then(() => {
           this.hooks.artChanged();
           this.hooks.soundChanged();
+          this.hooks.battleChanged();
         });
         this.setMissions([]);
         this.romStatus = '';

@@ -26,6 +26,8 @@ export interface Settings {
   musicSource: MusicSource;
   /** Sound effects volume in percent (same choices). */
   sfx: number;
+  /** Battle screen (Dual Strike's, when its ROM has been loaded) after each attack. */
+  battle: boolean;
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
@@ -63,6 +65,7 @@ export function loadSettings(): Settings {
     music: MUSIC_CHOICES.includes(saved.music as never) ? saved.music! : 50,
     musicSource: MUSIC_SOURCES.includes(saved.musicSource as never) ? saved.musicSource! : 'auto',
     sfx: MUSIC_CHOICES.includes(saved.sfx as never) ? saved.sfx! : 50,
+    battle: saved.battle ?? true,
     aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
   };

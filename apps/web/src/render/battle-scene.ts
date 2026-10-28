@@ -1,0 +1,584 @@
+import { battleAir, battleFrameBounds, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
+import { shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
+
+/**
+ * The battle screen of Dual Strike, drawn from the player's ROM (`BattleKit`): each side's
+ * figures (one per 2 HP, or one large figure) play the game's own animation scripts (idle,
+ * advance, fire, destroyed) and their cues give the sounds. The choreography around them
+ * (who fires when, impacts, flashes) is ours: the game's effect sprites (shells, missiles,
+ * explosions) are not read yet. Drawn on a 256x192 canvas, the DS top screen, scaled up.
+ */
+
+export interface BattleSideSpec {
+  type: UnitTypeId;
+  /** Index in `ARMY_ORDER` (palette and army style). */
+  army: number;
+  hpBefore: number;
+  hpAfter: number;
+  terrain: TerrainId;
+  /** Fires its secondary weapon. */
+  secondary: boolean;
+}
+
+export interface BattleSpec {
+  /** Left and right sides. */
+  sides: [BattleSideSpec, BattleSideSpec];
+  attacker: 0 | 1;
+  countered: boolean;
+}
+
+const W = 256;
+const H = 192;
+/** Ground line (z = 0) and how far depth moves a figure down the screen. */
+const GROUND = 116;
+const DEPTH_Y = 0.42;
+/** Perspective: figures shrink with depth (z from -80, far, to 80, near). */
+const depthScale = (z: number) => 1 + z / 260;
+/** Gap kept between the figures and the middle of the screen. */
+const MARGIN = 6;
+const FPS = 60;
+
+/** One running animation script (`BattleSpriteTask_Update`). */
+class Script {
+  pos = 0;
+  count = 0;
+  frame = 0;
+  /** 'ff' ended, 'fe' holds its last frame. */
+  end: 'ff' | 'fe' | null = null;
+
+  constructor(readonly entries: number[]) {}
+
+  /** Advances one frame; returns the cues met. */
+  step(): number[] {
+    const cues: number[] = [];
+    if (this.end) return cues;
+    for (let guard = 0; guard < 300; guard++) {
+      const e = this.entries[this.pos];
+      if (e === undefined) {
+        this.end = 'ff';
+        return cues;
+      }
+      const op = e & 0xff00;
+      if (op === 0xff00) this.end = 'ff';
+      else if (op === 0xfe00) this.end = 'fe';
+      else if (op === 0xfd00) {
+        this.pos = 0;
+        this.count = 0;
+        continue;
+      } else if (op === 0xfc00) {
+        cues.push(e & 0xff);
+        this.pos++;
+        continue;
+      } else {
+        this.frame = e >> 8;
+        if (this.count === (e & 0xff)) {
+          this.pos++;
+          this.count = 0;
+        }
+        this.count++;
+      }
+      return cues;
+    }
+    return cues;
+  }
+}
+
+type Pose = 'idle' | 'move' | 'stop' | 'fire' | 'destroyed';
+
+interface Figure {
+  x: number;
+  y: number;
+  z: number;
+  /** Moved towards the middle. */
+  dx: number;
+  pose: Pose;
+  scripts: Script[];
+  gone: boolean;
+  /** Fades out (large figures without a destroyed animation). */
+  fade: number;
+  delay: number;
+  /** Its fall has started (explosion played). */
+  fell: boolean;
+  /** Explosion effect when it falls. */
+  blast: number | null;
+}
+
+/** An effect sprite (sparks, explosion, dust) playing one script where it was started. */
+interface Effect {
+  sprite: number;
+  script: Script;
+  x: number;
+  y: number;
+  z: number;
+  delay: number;
+  side: 0 | 1;
+  age: number;
+}
+
+interface Side {
+  spec: BattleSideSpec;
+  unit: BattleUnit;
+  layers: BattleLayer[];
+  figures: Figure[];
+  /** Figures still standing, by HP: ceil(shown HP / 2), or 1 for large ones. */
+  shown: number;
+  flash: number;
+  shake: number;
+  impact: number;
+}
+
+const figuresFor = (u: BattleUnit, hp: number) => (hp <= 0 ? 0 : u.single ? 1 : Math.ceil(shownHp(hp) / 2));
+
+/** A colour halfway to white, as the game makes its flash palettes. */
+function brighten(p: Uint16Array): Uint16Array {
+  return p.map((c) => (((((c >> 10) & 31) + 31) >> 1) << 10) | (((((c >> 5) & 31) + 31) >> 1) << 5) | (((c & 31) + 31) >> 1));
+}
+
+/** Sky and ground colours by terrain (our drawing: the game's battle backgrounds are not read yet). */
+function ground(t: TerrainId, air: boolean): { sky: [string, string]; floor: string; far: string; kind: string } {
+  const sky: [string, string] = ['#5d9ce8', '#bfe2f8'];
+  const land = (floor: string, far: string, kind = 'plain') => ({ sky, floor, far, kind });
+  if (t === 'sea' || t === 'reef') return land('#2f6fd0', '#4f8fe0', 'sea');
+  if (t === 'river') return land('#3f7fd8', '#78b850', 'river');
+  if (t === 'shoal') return land('#e8d898', '#4f8fe0', 'shoal');
+  if (t === 'wood') return land('#5aa040', '#2f7a38', 'forest');
+  if (t === 'mountain') return land('#a8905c', '#8a6e48', 'mountain');
+  if (t === 'road' || t === 'bridge' || t === 'pipeSeam' || t === 'brokenSeam') return land('#b8b0a0', '#78b850', 'road');
+  if (['city', 'base', 'airport', 'port', 'hq', 'lab', 'comTower', 'silo', 'siloUsed'].includes(t)) return land('#a8a8a0', '#787878', 'city');
+  if (air) return land('#78b850', '#5a9840');
+  return land('#78b850', '#5a9840');
+}
+
+export class BattleScene {
+  readonly el: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly sides: [Side, Side];
+  private readonly frames = new Map<string, { c: HTMLCanvasElement; ox: number; oy: number }>();
+  private readonly palettes: [Uint16Array, Uint16Array][];
+  private t = 0;
+  private acc = 0;
+  private phase: 'intro' | 'move' | 'stop' | 'fire' | 'counter' | 'outro' | 'done' = 'intro';
+  private phaseT = 0;
+  private shooter: 0 | 1;
+  private played = new Set<number>();
+  private effects: Effect[] = [];
+  done = false;
+
+  constructor(
+    private readonly kit: BattleKit,
+    private readonly spec: BattleSpec,
+    private readonly sound: (seq: number) => void,
+  ) {
+    this.el = document.createElement('canvas');
+    this.el.width = W;
+    this.el.height = H;
+    this.el.className = 'battle-scene';
+    this.ctx = this.el.getContext('2d')!;
+    this.ctx.imageSmoothingEnabled = false;
+    this.palettes = spec.sides.map((s) => {
+      const u = kit.units[s.type];
+      const p = (u && kit.palettes[u.palettes[s.army] ?? 0]) || new Uint16Array(32);
+      return [p, brighten(p)] as [Uint16Array, Uint16Array];
+    });
+    this.sides = spec.sides.map((s) => this.makeSide(s)) as [Side, Side];
+    this.shooter = spec.attacker;
+  }
+
+  /** True when the kit can draw both units. */
+  static canShow(kit: BattleKit, spec: BattleSpec): boolean {
+    return spec.sides.every((s) => !!kit.units[s.type]);
+  }
+
+  private makeSide(spec: BattleSideSpec): Side {
+    const unit = this.kit.units[spec.type]!;
+    const layers = unit.weapons[spec.secondary ? 1 : 0] ?? unit.weapons[0]!;
+    const n = figuresFor(unit, spec.hpBefore);
+    // The game shuffles which cells hold which HP step (Battle_ShuffleCellOrders).
+    const order = unit.cells.map((c, i) => ({ c, k: Math.random(), i })).sort((a, b) => a.k - b.k);
+    const figures: Figure[] = order.slice(0, n).map(({ c }) => ({
+      x: c[0],
+      y: c[1],
+      z: c[2],
+      dx: 0,
+      pose: 'idle',
+      scripts: [],
+      gone: false,
+      fade: 1,
+      delay: 0,
+      fell: false,
+      blast: null,
+    }));
+    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1 };
+    for (const f of figures) this.pose(side, f, 'idle');
+    return side;
+  }
+
+  private pose(side: Side, f: Figure, pose: Pose): void {
+    f.pose = pose;
+    const pick = (l: BattleLayer) => {
+      if (pose === 'idle') return l.idle;
+      if (pose === 'move') return l.move;
+      if (pose === 'stop') return l.stop;
+      if (pose === 'destroyed') return l.destroyed;
+      const other = this.sides?.[(this.sides.indexOf(side) + 1) & 1];
+      const meAir = battleAir(side.spec.type);
+      const themAir = other ? battleAir(other.spec.type) : false;
+      return l.fire[meAir === themAir ? 0 : meAir ? 2 : 1];
+    };
+    f.scripts = side.layers.map((l) => {
+      const sp = l.sprites[side.spec.army] ?? l.sprites[0];
+      const sprite = sp === null || sp === undefined ? null : this.kit.sprites[sp];
+      return new Script(sprite?.scripts[pick(l)] ?? sprite?.scripts[l.idle] ?? [0x0010, 0xfd00]);
+    });
+  }
+
+  /** Frames run at the game's 60 per second whatever the display rate. */
+  update(dtMs: number): void {
+    if (this.done) return;
+    this.acc += Math.min(dtMs, 250);
+    while (this.acc >= 1000 / FPS && !this.done) {
+      this.acc -= 1000 / FPS;
+      this.tick();
+    }
+    this.draw();
+  }
+
+  skip(): void {
+    this.done = true;
+  }
+
+  private play(seq: number | undefined): void {
+    if (seq === undefined || this.played.has(seq)) return;
+    this.played.add(seq);
+    this.sound(seq);
+  }
+
+  private setPhase(p: BattleScene['phase']): void {
+    this.phase = p;
+    this.phaseT = 0;
+  }
+
+  private tick(): void {
+    this.t++;
+    this.phaseT++;
+    this.played.clear();
+    const [a, b] = [this.sides[this.shooter], this.sides[(this.shooter + 1) & 1]!];
+    const att = this.sides[this.spec.attacker];
+    switch (this.phase) {
+      case 'intro':
+        if (this.phaseT >= 24) {
+          const mover = att.layers.some((l) => l.move !== l.idle) && !att.unit.single;
+          if (mover) {
+            for (const f of att.figures) this.pose(att, f, 'move');
+            this.play(att.unit.sounds.move);
+            this.setPhase('move');
+          } else this.startFire();
+        }
+        break;
+      case 'move':
+        for (const f of att.figures) f.dx = Math.min(16, f.dx + 0.5);
+        if (this.phaseT % 10 === 1) this.dust(att);
+        if (this.phaseT >= 32) {
+          for (const f of att.figures) this.pose(att, f, 'stop');
+          this.setPhase('stop');
+        }
+        break;
+      case 'stop':
+        if (this.phaseT >= 12) this.startFire();
+        break;
+      case 'fire':
+      case 'counter': {
+        if (b.impact < 0 && this.phaseT >= this.impactAt) this.hit(a, b);
+        const firing = a.figures.filter((f) => !f.gone && f.pose === 'fire');
+        const settled = firing.every((f) => f.scripts.every((s) => s.end));
+        if ((settled && this.phaseT >= this.impactAt + 40) || this.phaseT >= this.impactAt + 90) {
+          for (const f of firing) this.pose(a, f, 'idle');
+          if (this.phase === 'fire' && this.spec.countered && b.shown > 0) {
+            this.shooter = ((this.shooter + 1) & 1) as 0 | 1;
+            this.startFire('counter');
+          } else this.setPhase('outro');
+        }
+        break;
+      }
+      case 'outro':
+        if (this.phaseT >= 50) this.done = true;
+        break;
+    }
+    for (const side of this.sides) this.stepSide(side);
+    for (const e of this.effects) {
+      if (e.delay > 0) {
+        e.delay--;
+        continue;
+      }
+      for (const c of e.script.step()) this.effectCue(e, c);
+    }
+    this.effects = this.effects.filter((e) => e.script.end !== 'ff' && e.script.end !== 'fe' && ++e.age < 120);
+  }
+
+  /** When the shot lands, from the start of the fire phase. */
+  private impactAt = 40;
+
+  private startFire(phase: 'fire' | 'counter' = 'fire'): void {
+    const side = this.sides[this.shooter];
+    const scripts = side.layers.map((l) => l.fire);
+    side.figures.forEach((f, i) => {
+      f.delay = side.unit.single ? 0 : (i * 5 + Math.floor(Math.random() * 4)) % 14;
+      this.pose(side, f, 'fire');
+    });
+    // The shot lands at the first fire marker (cue 0x1C) or sound cue of the scripts, plus its flight.
+    const probe = side.figures[0]?.scripts[0];
+    let at = 40;
+    if (probe) {
+      let n = 0;
+      for (const e of probe.entries) {
+        if ((e & 0xff00) === 0xfc00) {
+          const c = e & 0xff;
+          if (c === 0x1c || c === 0x20 || (c >= 0x25 && c <= 0x29)) {
+            at = n + 14;
+            break;
+          }
+        } else if (e < 0xfc00) n += (e & 0xff) + 1;
+        else break;
+      }
+    }
+    this.impactAt = Math.min(at, 160);
+    const looping = scripts.length && side.figures[0]?.scripts.every((s) => s.entries.at(-1) === 0xfd00);
+    // Large figures fire through effect sprites we do not draw: a flash and the sound mark the shot.
+    if (looping) {
+      side.flash = 6;
+      this.play(side.unit.sounds.fire[side.spec.secondary ? 1 : 0] ?? side.unit.sounds.fire[0]);
+    }
+    this.setPhase(phase);
+  }
+
+  /** The shot lands: the target flashes and shakes, figures fall, the HP drops. */
+  private hit(from: Side, to: Side): void {
+    to.impact = this.t;
+    const gun = from.unit.gun[from.spec.secondary ? 1 : 0] ?? 1;
+    to.flash = gun === 2 ? 24 : 4;
+    to.shake = 14;
+    const w = from.spec.secondary ? 1 : 0;
+    const spark = (from.unit.fx.hit[w] ?? null) ?? from.unit.fx.shell[w] ?? null;
+    const toIndex = this.sides.indexOf(to) as 0 | 1;
+    const standing = to.figures.filter((f) => !f.gone && f.pose !== 'destroyed');
+    // Sparks on the target's figures; their scripts' cues give the hit sounds.
+    if (spark !== null) standing.forEach((f, i) => this.effect(spark, 0, toIndex, f, i * 3 + (i % 2) * 2));
+    else this.play(gun === 2 ? (to.unit.sounds.hitLight ?? to.unit.sounds.hit) : to.unit.sounds.hit);
+    const left = figuresFor(to.unit, to.spec.hpAfter);
+    const blast = to.unit.fx.blast ?? from.unit.fx.shell[w] ?? null;
+    standing.slice(left).forEach((f, i) => {
+      f.delay = 8 + i * 7;
+      f.blast = blast;
+      this.pose(to, f, 'destroyed');
+    });
+    to.shown = left;
+  }
+
+  private stepSide(side: Side): void {
+    if (side.flash > 0) side.flash--;
+    if (side.shake > 0) side.shake--;
+    for (const f of side.figures) {
+      if (f.gone) continue;
+      if (f.delay > 0) {
+        f.delay--;
+        continue;
+      }
+      if (f.pose === 'destroyed' && !f.fell) {
+        f.fell = true;
+        // First frame of the fall: its explosion, whose script plays the sound (cue 0x24).
+        if (f.blast !== null) this.effect(f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, 0);
+        else if (!side.layers.some((l) => l.destroyed !== l.idle)) this.play(side.unit.sounds.destroyed);
+        side.shake = Math.max(side.shake, 8);
+      }
+      for (const s of f.scripts) {
+        for (const cue of s.step()) this.cue(side, cue);
+      }
+      if (f.pose === 'destroyed') {
+        const still = f.scripts.every((s) => s.entries.at(-1) === 0xfd00);
+        if (still) f.fade -= 1 / 30;
+        if (f.scripts.every((s) => s.end === 'ff') || f.fade <= 0) f.gone = true;
+      } else if ((f.pose === 'stop' || f.pose === 'move') && f.scripts.every((s) => s.end)) this.pose(side, f, 'idle');
+    }
+  }
+
+  private effect(sprite: number, script: number, side: 0 | 1, f: Figure, delay: number): void {
+    const sc = this.kit.sprites[sprite]?.scripts[script] ?? this.kit.sprites[sprite]?.scripts[0];
+    if (!sc) return;
+    const jitter = () => Math.round((Math.random() - 0.5) * 10);
+    const tall = this.sides[side].unit.single ? 24 : 10;
+    this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + jitter(), y: f.y - tall + jitter(), z: f.z + 1, delay, side, age: 0 });
+  }
+
+  private dust(side: Side): void {
+    const d = side.unit.fx.dust;
+    if (d === null) return;
+    const i = this.sides.indexOf(side) as 0 | 1;
+    for (const f of side.figures) if (!f.gone) this.effects.push({ sprite: d, script: new Script(this.kit.sprites[d]!.scripts[1] ?? this.kit.sprites[d]!.scripts[0] ?? []), x: f.x - f.dx + 14, y: f.y, z: f.z - 1, delay: 0, side: i, age: 0 });
+  }
+
+  /** Cues of an effect: the hit sounds (0x21, 0x2A-0x2E by the attacker's figures) and explosions (0x23, 0x24). */
+  private effectCue(e: Effect, cue: number): void {
+    const side = this.sides[e.side];
+    const other = this.sides[(e.side + 1) & 1]!;
+    const gun = other.unit.gun[other.spec.secondary ? 1 : 0] ?? 1;
+    const hit = gun === 2 ? (side.unit.sounds.hitLight ?? side.unit.sounds.hit) : side.unit.sounds.hit;
+    if (cue === 0x21) this.play(hit);
+    else if (cue >= 0x2a && cue <= 0x2e && other.shown === 5 - (cue - 0x2a)) this.play(hit);
+    else if (cue === 0x24) this.play(side.unit.sounds.destroyed);
+    else if (cue === 0x23) this.play(side.unit.sounds.destroyed);
+    else if (cue === 0x02) side.shake = 10;
+  }
+
+  private cue(side: Side, cue: number): void {
+    const own = side.shown;
+    const fire = side.unit.sounds.fire[side.spec.secondary ? 1 : 0] ?? side.unit.sounds.fire[0];
+    if (cue === 0x20 || cue === 0x23) this.play(fire);
+    else if (cue >= 0x25 && cue <= 0x29 && own === 5 - (cue - 0x25)) this.play(fire);
+    else if (cue === 0x02) side.shake = 10;
+  }
+
+  private sprite(spriteId: number, frame: number, pal: Uint16Array, palKey: string) {
+    const key = `${spriteId}:${frame}:${palKey}`;
+    let hit = this.frames.get(key);
+    if (!hit) {
+      const cells = this.kit.sprites[spriteId]?.frames[frame] ?? [];
+      const [l, t, r, b] = battleFrameBounds(cells);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, r - l);
+      c.height = Math.max(1, b - t);
+      const img = new ImageData(c.width, c.height);
+      paintBattleFrame(this.kit, spriteId, frame, pal, img.data, c.width, -l, -t);
+      c.getContext('2d')!.putImageData(img, 0, 0);
+      hit = { c, ox: -l, oy: -t };
+      this.frames.set(key, hit);
+    }
+    return hit;
+  }
+
+  private draw(): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = '#101018';
+    ctx.fillRect(0, 0, W, H);
+    // Panels slide in from the sides, and out at the end.
+    const slideIn = Math.min(1, this.phase === 'intro' ? this.phaseT / 14 : 1);
+    const slideOut = this.phase === 'outro' ? Math.max(0, (this.phaseT - 36) / 14) : 0;
+    const open = slideIn * (1 - slideOut);
+    this.sides.forEach((side, i) => {
+      const off = (1 - open) * 128 * (i === 0 ? -1 : 1);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(i * 128 + 1, 0, 126, 160);
+      ctx.clip();
+      ctx.translate(Math.round(off + (side.shake ? ((side.shake % 4) - 1.5) * 1.5 : 0)), 0);
+      this.drawSide(side, i as 0 | 1);
+      ctx.restore();
+    });
+    this.drawHud(open);
+    ctx.restore();
+  }
+
+  private drawSide(side: Side, i: 0 | 1): void {
+    const ctx = this.ctx;
+    const air = battleAir(side.spec.type);
+    const g = ground(side.spec.terrain, air);
+    const x0 = i * 128;
+    const sky = ctx.createLinearGradient(0, 0, 0, GROUND - 40);
+    sky.addColorStop(0, g.sky[0]);
+    sky.addColorStop(1, g.sky[1]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(x0, 0, 128, 160);
+    const horizon = GROUND - 44;
+    ctx.fillStyle = g.far;
+    if (g.kind === 'mountain') {
+      ctx.beginPath();
+      ctx.moveTo(x0, horizon);
+      for (let k = 0; k <= 4; k++) ctx.lineTo(x0 + k * 32 + 16, horizon - 22 - (k % 2) * 10), ctx.lineTo(x0 + k * 32 + 32, horizon);
+      ctx.fill();
+    } else if (g.kind === 'forest') {
+      for (let k = 0; k < 9; k++) {
+        const tx = x0 + k * 15 + 4;
+        ctx.beginPath();
+        ctx.moveTo(tx, horizon);
+        ctx.lineTo(tx + 7, horizon - 18 - (k % 3) * 4);
+        ctx.lineTo(tx + 14, horizon);
+        ctx.fill();
+      }
+    } else if (g.kind === 'city') {
+      for (let k = 0; k < 6; k++) ctx.fillRect(x0 + k * 22 + 3, horizon - 14 - ((k * 7) % 12), 16, 14 + ((k * 7) % 12));
+    }
+    ctx.fillRect(x0, horizon - 2, 128, 4);
+    ctx.fillStyle = g.floor;
+    ctx.fillRect(x0, horizon, 128, 160 - horizon);
+    if (g.kind === 'road') {
+      ctx.fillStyle = '#d8d0c0';
+      for (let k = 0; k < 8; k++) ctx.fillRect(x0 + k * 18 + ((this.t >> 3) % 2), GROUND + 4, 10, 2);
+    } else if (g.kind === 'sea' || g.kind === 'river') {
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      for (let k = 0; k < 10; k++) ctx.fillRect(x0 + ((k * 37 + (this.t >> 2)) % 128), horizon + 8 + ((k * 13) % 44), 8, 1);
+    }
+    // Figures, back to front; side 0 faces right (drawn mirrored), side 1 faces left.
+    const figs = side.figures.filter((f) => !f.gone).sort((p, q) => p.z - q.z);
+    const pal = this.palettes[i]!;
+    const flashing = side.flash > 0 && (side.flash >> 1) % 2 === 1;
+    for (const f of figs) {
+      const scale = side.unit.single ? side.unit.scale : depthScale(f.z);
+      const [sx, sy] = this.place(i, f.x - f.dx, f.y + (air ? Math.sin((this.t + f.x) / 18) * 2 : 0), f.z, side.unit.single);
+      this.ctx.globalAlpha = Math.max(0, Math.min(1, f.fade));
+      f.scripts.forEach((s, li) => {
+        const layer = side.layers[li]!;
+        const sp = layer.sprites[side.spec.army] ?? layer.sprites[0];
+        if (sp === null || sp === undefined) return;
+        const fr = this.sprite(sp, s.frame, flashing ? pal[1] : pal[0], `${i}${flashing ? 'b' : ''}`);
+        ctx.save();
+        ctx.translate(Math.round(sx), Math.round(sy));
+        ctx.scale(i === 0 ? -scale : scale, scale);
+        ctx.drawImage(fr.c, -fr.ox, -fr.oy);
+        ctx.restore();
+      });
+      this.ctx.globalAlpha = 1;
+    }
+    for (const e of this.effects) {
+      if (e.side !== i || e.delay > 0) continue;
+      const [sx, sy] = this.place(i, e.x, e.y, e.z, side.unit.single);
+      const fr = this.sprite(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
+      const scale = depthScale(e.z);
+      ctx.save();
+      ctx.translate(Math.round(sx), Math.round(sy));
+      ctx.scale(i === 0 ? -scale : scale, scale);
+      ctx.drawImage(fr.c, -fr.ox, -fr.oy);
+      ctx.restore();
+    }
+  }
+
+  /** Screen point of a figure's foot: x away from the middle, y up (negative), z towards the viewer. */
+  private place(i: 0 | 1, x: number, y: number, z: number, single: boolean): [number, number] {
+    const air = battleAir(this.sides[i].spec.type);
+    const d = MARGIN + x * (single ? 1 : 0.85);
+    return [128 + (i === 0 ? -d : d), GROUND + z * DEPTH_Y + y - (air ? 40 : 0)];
+  }
+
+  private drawHud(open: number): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#1c1f2a';
+    ctx.fillRect(0, 160, W, 32);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(127, 0, 2, 160);
+    this.sides.forEach((side, i) => {
+      const hp = side.impact >= 0 ? Math.max(shownHp(side.spec.hpAfter), Math.ceil(shownHp(side.spec.hpBefore) - (this.t - side.impact) / 4)) : shownHp(side.spec.hpBefore);
+      const x = i === 0 ? 8 : 136;
+      ctx.globalAlpha = open;
+      ctx.fillStyle = ['#e8603c', '#3c78e8', '#48b048', '#e8c830', '#8a5aa8'][side.spec.army] ?? '#999';
+      ctx.fillRect(x - 4, 166, 4, 20);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 16px monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${hp}`, x + 4, 177);
+      ctx.fillStyle = '#3a3f52';
+      ctx.fillRect(x + 28, 172, 80, 10);
+      ctx.fillStyle = hp > 6 ? '#5ad25a' : hp > 3 ? '#e8c830' : '#e85a3c';
+      ctx.fillRect(x + 28, 172, hp * 8, 10);
+      ctx.globalAlpha = 1;
+    });
+  }
+}

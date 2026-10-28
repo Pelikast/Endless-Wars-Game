@@ -1,0 +1,359 @@
+import type { UnitTypeId } from '@awm/engine';
+import { GbaRom } from './bytes.js';
+import { UNITS } from './gba.js';
+import { lz77File, type NdsRom } from './nds.js';
+import { arcSeqId } from './sound.js';
+
+/**
+ * The battle screen of Dual Strike (overlay with the `/battle` directory; sturmds
+ * `battle_load_side_graphics.c`, `battle_draw_sprite_cells.c`, `battle_sprite_task_update.c`).
+ * Each unit type has a 0x50-byte record (`BattleSideData`): sprite tables by weapon and army
+ * style, palettes by army, where its five figures stand, and its sound effects. Kept on the
+ * player's device only, like the other kits.
+ */
+export interface BattleKit {
+  version: number;
+  /** 4-bit linear textures (32-byte blocks), one per `/battle` file used. */
+  textures: Uint8Array[];
+  /** Sprite tables: a texture, cell lists (frames) and animation scripts. */
+  sprites: BattleSprite[];
+  /** Palette files: 32 BGR555 colours (two palettes) per army, `ARMY_ORDER`. */
+  palettes: Uint16Array[];
+  units: Partial<Record<UnitTypeId, BattleUnit>>;
+  /** Palettes of the effect sprites (`/battle` file loaded at texture palette 8), 16 colours each. */
+  fxPalette: Uint16Array;
+}
+
+/** One quad of a frame: position from the figure's foot point, size, texture block, palette 0/1. */
+export interface BattleCell {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  flipX: boolean;
+  flipY: boolean;
+  z: number;
+  tex: number;
+  pal: number;
+}
+
+export interface BattleSprite {
+  texture: number;
+  frames: BattleCell[][];
+  /**
+   * Scripts: u16 entries, frame in the high byte and frames to show it in the low byte;
+   * 0xFF00 ends, 0xFE00 holds the last frame, 0xFD00 loops, 0xFCxx is a cue (sounds, shake).
+   */
+  scripts: number[][];
+}
+
+/** One layer of a unit (body, turret...): a sprite per army style (null: none) and its script numbers. */
+export interface BattleLayer {
+  sprites: (number | null)[];
+  idle: number;
+  move: number;
+  stop: number;
+  /** Firing, by matchup: same altitude, ground at air, air at ground. */
+  fire: [number, number, number];
+  destroyed: number;
+}
+
+export interface BattleUnit {
+  /** True: one large figure (APC, ships, bombers); false: up to five figures, one per 2 HP. */
+  single: boolean;
+  /** Palette file per army (`ARMY_ORDER`). */
+  palettes: number[];
+  /** Figure positions (x away from the middle, y up, z towards the viewer). */
+  cells: [number, number, number][];
+  /** Single figure: scale (1 = drawn at texture size). */
+  scale: number;
+  /** Layers by weapon (primary, secondary); a weapon the unit lacks repeats the primary. */
+  weapons: BattleLayer[][];
+  /** By weapon: 2 for rapid fire (the target flashes 12 times and makes its light hit sound). */
+  gun: number[];
+  /**
+   * Sound effects (sequence ids, `arcSeqId`): move, fire by weapon, hit (`hitLight` when the
+   * attacker's gun is 2), destroyed (the game's default by air, sea or ground when it has none).
+   */
+  sounds: { move?: number; fire: (number | undefined)[]; hit?: number; hitLight?: number; destroyed?: number };
+  /**
+   * Effect sprites (`BattleSideData.effects`, script 0 unless said): by weapon, the sparks on
+   * the target (`hit`) and the shell burst (`shell`); its own explosion when destroyed (`blast`,
+   * script 1 plays its sound), the dust it raises when it advances (`dust`).
+   */
+  fx: { hit: (number | null)[]; shell: (number | null)[]; blast: number | null; dust: number | null };
+}
+
+export const BATTLE_VERSION = 1;
+
+const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
+const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
+
+/** True for the units the battle screen draws in the air (higher, over a sky). */
+export const battleAir = (type: UnitTypeId) => AIR.includes(type);
+export const battleSea = (type: UnitTypeId) => SEA.includes(type);
+
+/** `Battle_PlayDefaultFighterSe`: SE_BTL_BULLET_EXPLOSION, _SKY or _SEA of SEQARC_SE_STATIC (archive 2). */
+const defaultBlast = (type: UnitTypeId) => arcSeqId(2, battleAir(type) ? 13 : battleSea(type) ? 14 : 12);
+
+const REC = 0x50;
+const isName = (s: string) => /^[0-9a-f]{3}$/.test(s);
+/** Bits of a cell that a real one never sets: sizes past 64, unused palette rows. */
+const w0Bad = (c: BattleCell) => c.w > 64 || c.h > 64;
+
+/** Finds the BattleSideData table: 33 records, record 0 empty, records 1-26 naming five palette files. */
+function findTable(ov: GbaRom): number {
+  const names = (p: number) => {
+    if (!ov.isPtr(p)) return false;
+    for (let i = 0; i < 5; i++) {
+      const q = ov.u32(ov.off(p) + i * 4);
+      if (!ov.isPtr(q) || !isName(ov.cString(ov.off(q), 4))) return false;
+    }
+    return true;
+  };
+  for (let at = 0; at + REC * 27 <= ov.size; at += 4) {
+    if (ov.u32(at + 0x14) !== 0 || ov.u32(at) !== 0) continue;
+    let ok = true;
+    for (let t = 1; t <= 26 && ok; t++) ok = names(ov.u32(at + t * REC + 0x14));
+    if (ok) return at;
+  }
+  return -1;
+}
+
+export function readDsBattle(nds: NdsRom): BattleKit | null {
+  let ov: GbaRom | null = null;
+  let table = -1;
+  for (let id = 0; id < 32 && table < 0; id++) {
+    const o = nds.overlay(id);
+    if (!o || o.find([0x2f, 0x62, 0x61, 0x74, 0x74, 0x6c, 0x65, 0]) < 0) continue;
+    table = findTable(o);
+    if (table >= 0) ov = o;
+  }
+  if (!ov) return null;
+  const rom = ov;
+  const ptr = (off: number) => {
+    const p = rom.u32(off);
+    return rom.isPtr(p) ? rom.off(p) : null;
+  };
+  const textures: Uint8Array[] = [];
+  const textureIds = new Map<string, number>();
+  const texture = (name: string): number | null => {
+    if (!isName(name)) return null;
+    let id = textureIds.get(name);
+    if (id === undefined) {
+      const raw = nds.file(`battle/${name}`);
+      const data = raw && lz77File(raw);
+      if (!data) return null;
+      id = textures.push(data) - 1;
+      textureIds.set(name, id);
+    }
+    return id;
+  };
+  const palettes: Uint16Array[] = [];
+  const paletteIds = new Map<string, number>();
+  const palette = (name: string): number => {
+    let id = paletteIds.get(name);
+    if (id === undefined) {
+      const raw = nds.file(`battle/${name}`);
+      const p = new Uint16Array(32);
+      for (let i = 0; raw && i < 32 && i * 2 + 1 < raw.length; i++) p[i] = raw[i * 2]! | (raw[i * 2 + 1]! << 8);
+      id = palettes.push(p) - 1;
+      paletteIds.set(name, id);
+    }
+    return id;
+  };
+  const sprites: BattleSprite[] = [];
+  const spriteIds = new Map<string, number>();
+  const readScript = (off: number): number[] | null => {
+    const out: number[] = [];
+    for (let i = 0; i < 256; i++) {
+      const e = rom.u16(off + i * 2);
+      out.push(e);
+      const op = e & 0xff00;
+      if (op === 0xff00 || op === 0xfe00 || op === 0xfd00) return out;
+    }
+    return null;
+  };
+  const sprite = (name: string, tableOff: number): number | null => {
+    const key = `${name}:${tableOff}`;
+    const known = spriteIds.get(key);
+    if (known !== undefined) return known;
+    const tex = texture(name);
+    const framesAt = ptr(tableOff);
+    if (tex === null || framesAt === null) return null;
+    // Frames: cell lists while they read as such (their textures inside the file).
+    const blocks = textures[tex]!.length >> 5;
+    const frames: BattleCell[][] = [];
+    for (let f = 0; f < 256; f++) {
+      // A null entry is a blank frame; frames past the end of the overlay are made at run time.
+      if (rom.u32(framesAt + f * 4) === 0 && f) {
+        frames.push([]);
+        continue;
+      }
+      const at = ptr(framesAt + f * 4);
+      const n = at === null ? -1 : rom.u16(at);
+      if (at === null || n > 128) break;
+      const cells: BattleCell[] = [];
+      for (let c = 0; c < n; c++) {
+        const o = at + 2 + c * 6;
+        const w0 = rom.u16(o);
+        const w1 = rom.u16(o + 2);
+        const w2 = rom.u16(o + 4);
+        cells.push({
+          x: w0 & 0x100 ? (w0 & 0xff) - 0x100 : w0 & 0xff,
+          y: w1 & 0x80 ? (w1 & 0x7f) - 0x80 : w1 & 0x7f,
+          w: 8 << ((w0 >> 12) & 3),
+          h: 8 << ((w1 >> 12) & 3),
+          flipX: !!(w0 & 0x400),
+          flipY: !!(w0 & 0x800),
+          z: (w2 >> 10) & 3,
+          tex: w2 & 0x3ff,
+          pal: w2 >> 12,
+        });
+      }
+      if (cells.some((c) => w0Bad(c) || c.tex + ((c.w * c.h) >> 6) > blocks)) break;
+      frames.push(cells);
+    }
+    // Scripts: while they end and only show frames of the table.
+    const scripts: number[][] = [];
+    for (let i = 1; i < 32; i++) {
+      const at = ptr(tableOff + i * 4);
+      const sc = at === null ? null : readScript(at);
+      if (!sc || sc.some((e) => e < 0xfc00 && e >> 8 >= frames.length)) break;
+      scripts.push(sc);
+    }
+    const id = sprites.push({ texture: tex, frames, scripts }) - 1;
+    spriteIds.set(key, id);
+    return id;
+  };
+  /** BattleSideWeapon: file names and tables by army style, then the script numbers. */
+  const layer = (off: number | null): BattleLayer | null => {
+    if (off === null) return null;
+    const list = [0, 1, 2, 3, 4].map((st) => {
+      const t = ptr(off + 20 + st * 4);
+      return t === null ? null : sprite(rom.cString(off + st * 4, 4), t);
+    });
+    if (list.every((s) => s === null)) return null;
+    const b = (i: number) => rom.u8(off + 0x28 + i);
+    return {
+      sprites: list,
+      idle: b(0) & 15,
+      move: b(0) >> 4,
+      stop: b(1) & 15,
+      fire: [b(1) >> 4, b(2) & 15, b(2) >> 4],
+      destroyed: b(3),
+    };
+  };
+  /** A BattleGfxFile: file name and sprite table. */
+  const gfx = (off: number | null): number | null => {
+    if (off === null) return null;
+    const t = ptr(off + 4);
+    return t === null ? null : sprite(rom.cString(off, 4), t);
+  };
+  const s16 = (o: number) => (rom.u16(o) << 16) >> 16;
+  const sound = (v: number) => (v === 0xffff || v === 0 ? undefined : arcSeqId(v >>> 16, v & 0xffff));
+  const units: Partial<Record<UnitTypeId, BattleUnit>> = {};
+  for (let t = 1; t < UNITS.length; t++) {
+    const type = UNITS[t];
+    const rec = table + t * REC;
+    if (!type) continue;
+    const single = rom.u8(rec + 0x48) !== 0;
+    const pals = ptr(rec + 0x14);
+    const lay = ptr(rec + 0x18);
+    if (pals === null || lay === null) continue;
+    const weapons: BattleLayer[][] = [];
+    for (let w = 0; w < 2; w++) {
+      const layers = [layer(ptr(rec + w * 4)), layer(ptr(rec + 8 + w * 4)), w === 0 ? layer(ptr(rec + 0x10)) : null];
+      if (w === 1 && !layers[0]) {
+        weapons.push(weapons[0]!);
+        continue;
+      }
+      // The third layer (unk_10) has no weapon of its own.
+      if (w === 1) layers[2] = weapons[0]![2] ?? null;
+      weapons.push(layers.filter((l): l is BattleLayer => !!l));
+    }
+    if (!weapons[0]!.length) continue;
+    const cells: [number, number, number][] = single
+      ? [[s16(lay), s16(lay + 2), s16(lay + 4)]]
+      : [0, 1, 2, 3, 4].map((i) => [s16(lay + i * 6), s16(lay + i * 6 + 2), s16(lay + i * 6 + 4)]);
+    const snd = ptr(rec + 0x4c);
+    const sw = (i: number) => (snd === null ? undefined : sound(rom.u32(snd + i * 4)));
+    units[type] = {
+      single,
+      palettes: [0, 1, 2, 3, 4].map((a) => palette(rom.cString(ptr(pals + a * 4) ?? 0, 4))),
+      cells,
+      scale: single ? rom.u16(lay + 12) / 256 : 1,
+      weapons,
+      gun: [rom.u8(rec + 0x49), rom.u8(rec + 0x4a)],
+      sounds: { move: sw(0), fire: [sw(1), sw(2)], hit: sw(3), hitLight: sw(4), destroyed: sw(5) ?? defaultBlast(type) },
+      fx: {
+        hit: [gfx(ptr(rec + 0x2c)), gfx(ptr(rec + 0x30))],
+        shell: [gfx(ptr(rec + 0x34)), gfx(ptr(rec + 0x38))],
+        blast: gfx(ptr(rec + 0x3c)),
+        dust: gfx(ptr(rec + 0x40)),
+      },
+    };
+  }
+  // The effects' palettes: the file Battle_LoadSideGraphics reads to 0x06890100 (texture palette 8),
+  // named in the overlay after the common texture "0c8" and the Piperunner's "1e6".
+  const names = rom.find([0x30, 0x63, 0x38, 0, 0x31, 0x65, 0x36, 0]);
+  const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
+  const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
+  for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
+  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette };
+}
+
+/** Bounds of a frame from its foot point: [left, top, right, bottom]. */
+export function battleFrameBounds(cells: BattleCell[]): [number, number, number, number] {
+  if (!cells.length) return [0, 0, 0, 0];
+  return [
+    Math.min(...cells.map((c) => c.x)),
+    Math.min(...cells.map((c) => c.y)),
+    Math.max(...cells.map((c) => c.x + c.w)),
+    Math.max(...cells.map((c) => c.y + c.h)),
+  ];
+}
+
+/**
+ * Paints a frame into RGBA pixels (`out`, `width` wide) with its foot point at (ox, oy).
+ * `palette` holds the side's two palettes (32 colours); colour 0 is transparent. The
+ * first cell is drawn on top, as the hardware draws earlier polygons over later ones.
+ */
+export function paintBattleFrame(
+  kit: BattleKit,
+  spriteId: number,
+  frame: number,
+  palette: Uint16Array,
+  out: Uint8ClampedArray | Uint8Array,
+  width: number,
+  ox: number,
+  oy: number,
+): void {
+  const sprite = kit.sprites[spriteId];
+  const cells = sprite?.frames[frame];
+  const tex = sprite && kit.textures[sprite.texture];
+  if (!cells || !tex) return;
+  const height = out.length / 4 / width;
+  for (let i = cells.length - 1; i >= 0; i--) {
+    const c = cells[i]!;
+    for (let yy = 0; yy < c.h; yy++) {
+      const Y = oy + c.y + yy;
+      if (Y < 0 || Y >= height) continue;
+      const sy = c.flipY ? c.h - 1 - yy : yy;
+      for (let xx = 0; xx < c.w; xx++) {
+        const X = ox + c.x + xx;
+        if (X < 0 || X >= width) continue;
+        const sx = c.flipX ? c.w - 1 - xx : xx;
+        const b = tex[c.tex * 32 + ((sy * c.w + sx) >> 1)] ?? 0;
+        const v = sx & 1 ? b >> 4 : b & 15;
+        if (!v) continue;
+        const col = palette[(c.pal << 4) | v] ?? 0;
+        const k = (Y * width + X) * 4;
+        out[k] = (col & 31) * 8.226;
+        out[k + 1] = ((col >> 5) & 31) * 8.226;
+        out[k + 2] = ((col >> 10) & 31) * 8.226;
+        out[k + 3] = 255;
+      }
+    }
+  }
+}

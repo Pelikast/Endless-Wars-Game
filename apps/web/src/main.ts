@@ -9,13 +9,15 @@ import { BoardView } from './render/board.js';
 import { Camera } from './render/camera.js';
 import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
-import { loadArt } from './rom/store.js';
+import { loadArt, loadBattle } from './rom/store.js';
+import { BattleScene, type BattleSpec } from './render/battle-scene.js';
+import { ARMY_ORDER, type BattleKit } from '@awm/rom';
 import { Music } from './audio/music.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
 import type { AiRequest } from './game/ai-worker.js';
-import type { Action, MapDef, UnitTypeId } from '@awm/engine';
+import { pickWeapon, type Action, type GameEvent, type MapDef, type Unit, type UnitTypeId } from '@awm/engine';
 import { Editor } from './editor/editor.js';
 import { MapFileError, mapFileName, mapFileText, mapIssues, newMap, parseMapFile } from './editor/doc.js';
 import { deleteMap, listMaps, newMapId, putMap } from './editor/store.js';
@@ -41,6 +43,10 @@ async function pickTheme(): Promise<void> {
   theme = kit ? romTheme(kit) : placeholderTheme;
 }
 let settings: Settings = loadSettings();
+/** Dual Strike's battle screen, once its ROM has been loaded on this device. */
+let battleKit: BattleKit | null = null;
+const pickBattle = () => loadBattle().then((k) => void (battleKit = k));
+void pickBattle();
 /** The ROM's music (silent until a Dual Strike ROM has been loaded). */
 const music = new Music();
 music.setVolume(settings.music / 100);
@@ -69,23 +75,34 @@ class GameScreen {
   private aiPending: number | null = null;
   private aiAnswer: { id: number; action: Action } | null = null;
   private worker: Worker | null = null;
+  /** Battles waiting for the board to finish moving, and the one on screen. */
+  private battles: BattleSpec[] = [];
+  private scene: BattleScene | null = null;
 
   constructor(
     private app: Application,
     session: Session,
     readonly ranked: RankedGame | null = null,
   ) {
-    // Unit types before each action: a destroyed unit's sound needs its type.
+    // Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon.
     const unitTypes = new Map<number, UnitTypeId>();
+    const before = new Map<number, Unit>();
     const noteTypes = () => {
       unitTypes.clear();
-      for (const u of session.state.units) unitTypes.set(u.id, u.type);
+      before.clear();
+      for (const u of session.state.units) {
+        unitTypes.set(u.id, u.type);
+        before.set(u.id, { ...u });
+      }
     };
     noteTypes();
     this.ctrl = new Controller(session, {
       onAction: (events) => {
         this.board.onEvents(events);
-        music.effectsFor(events, session.state, session.rules, unitTypes);
+        const shown = this.queueBattles(events, before);
+        // The battle screen plays the shots and explosions of the battles it shows.
+        const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
+        music.effectsFor(quiet, session.state, session.rules, unitTypes);
         const over = events.some((e) => e.type === 'gameOver');
         saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
         if (over && ranked) void this.submit(ranked);
@@ -122,6 +139,71 @@ class GameScreen {
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
     this.ui.render();
     this.layout();
+  }
+
+  /** Battles of an action to show on the battle screen; returns the units they involve. */
+  private queueBattles(events: GameEvent[], before: Map<number, Unit>): Set<number> {
+    const shown = new Set<number>();
+    const kit = battleKit;
+    if (!kit || !settings.battle) return shown;
+    const { state: s, rules } = this.ctrl.session;
+    for (const e of events) {
+      if (e.type !== 'battle') continue;
+      const atk = before.get(e.attacker);
+      const def = before.get(e.defender);
+      if (!atk || !def) continue;
+      // The attacker fires from where it moved to.
+      const moved = events.find((m): m is Extract<GameEvent, { type: 'moved' }> => m.type === 'moved' && m.unit === e.attacker);
+      const [ax, ay] = moved?.path.at(-1) ?? [atk.x, atk.y];
+      const side = (u: Unit, x: number, y: number, hpAfter: number, target: Unit) => ({
+        type: u.type,
+        army: Math.max(0, ARMY_ORDER.indexOf(s.players[u.owner]?.army ?? '')),
+        hpBefore: u.hp,
+        hpAfter,
+        terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
+        secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
+      });
+      const a = side(atk, ax, ay, e.attackerHp, def);
+      const d = side(def, def.x, def.y, e.defenderHp, atk);
+      // The attacker stands on the side it comes from on the map.
+      const left = ax < def.x || (ax === def.x && ay < def.y) ? 0 : 1;
+      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered };
+      if (!BattleScene.canShow(kit, spec)) continue;
+      this.battles.push(spec);
+      // Rendered while the board finishes the move, so the first shots are on time.
+      for (const sd of spec.sides) {
+        const snd = kit.units[sd.type]!.sounds;
+        for (const id of [snd.move, ...snd.fire, snd.hit, snd.hitLight, snd.destroyed]) if (id !== undefined) void music.prepare(id);
+      }
+      shown.add(e.attacker);
+      shown.add(e.defender);
+    }
+    return shown;
+  }
+
+  /** Starts the next battle screen once the board has stopped moving; plays the one on screen. */
+  private runBattles(dt: number): void {
+    if (!this.scene && this.battles.length && !this.board.busy && battleKit) {
+      this.scene = new BattleScene(battleKit, this.battles.shift()!, (seq) => music.effectSeq(seq, true));
+      this.scene.el.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.scene?.skip();
+      });
+      stage.appendChild(this.scene.el);
+    }
+    if (!this.scene) return;
+    this.scene.update(dt);
+    if (this.scene.done) {
+      this.scene.el.remove();
+      this.scene = null;
+    }
+  }
+
+  /** A key while the battle screen shows skips it. */
+  battleKey(): boolean {
+    if (!this.scene) return false;
+    this.scene.skip();
+    return true;
   }
 
   /** Sends the finished ranked game; the server replays it before ranking it. */
@@ -161,7 +243,8 @@ class GameScreen {
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
-    if (this.ctrl.mode.kind === 'ai') {
+    this.runBattles(dt);
+    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length) {
       this.aiWait += dt;
       this.think();
       const pause = AI_SPEEDS[settings.aiSpeed];
@@ -197,6 +280,7 @@ class GameScreen {
   }
 
   destroy(): void {
+    this.scene?.el.remove();
     this.worker?.terminate();
     this.detachPointer();
     this.unsubscribe();
@@ -504,6 +588,7 @@ function showHome(): void {
     onSettingsClick: changeSettings,
     artChanged: () => void pickTheme(),
     soundChanged: () => void music.load(),
+    battleChanged: () => void pickBattle(),
     edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
     myMaps: listMaps,
     removeMap: deleteMap,
@@ -532,7 +617,7 @@ const keyTarget: KeyTarget = {
   get ctrl() {
     return editor ? editor.ctrl : game!.ctrl;
   },
-  modalKey: (key) => (home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.ui.modalKey(key)),
+  modalKey: (key) => (home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey() || game.ui.modalKey(key)),
   zoom: (f) => {
     const cam = editor?.camera ?? game?.camera;
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);

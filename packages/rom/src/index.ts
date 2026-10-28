@@ -3,6 +3,7 @@ import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
+import { readDsBattle, type BattleKit } from './battle.js';
 import { readDsSound, readGbaSound, type SoundKit } from './sound.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
@@ -13,6 +14,7 @@ import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission, type SaveK
 export * from './types.js';
 export * from './art.js';
 export * from './sound.js';
+export * from './battle.js';
 export { renderSequence, type RenderedSong } from './sseq.js';
 export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
 export { GbaRom, lz77 } from './bytes.js';
@@ -105,7 +107,22 @@ export function readRom(bytes: Uint8Array): RomInfo {
       } catch {
         // Music is optional too.
       }
-      return { game: 'awds', title, code, missions, ...(tiles ? { kit: { game: 'awds', tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}) };
+      let battle: BattleKit | null = null;
+      try {
+        battle = readDsBattle(nds);
+      } catch {
+        // The battle screen is optional: without it the map shows the damage only.
+      }
+      return {
+        game: 'awds',
+        title,
+        code,
+        missions,
+        ...(tiles ? { kit: { game: 'awds', tiles } } : {}),
+        ...(art ? { art } : {}),
+        ...(sound ? { sound } : {}),
+        ...(battle ? { battle } : {}),
+      };
     }
   }
   throw new RomError('unknown', 'Not an Advance Wars ROM');

@@ -37,6 +37,8 @@ export class Music {
   private sfxGain: GainNode | null = null;
   private sfxVolume = 0.5;
   private effects = new Map<SongRef, AudioBuffer>();
+  /** Battle sounds still playing, by sequence: a new start cuts the old one. */
+  private sounding = new Map<number, AudioBufferSourceNode>();
 
   constructor() {
     // Browsers start audio only after a gesture: resume on the first one.
@@ -114,21 +116,44 @@ export class Music {
   /** Plays a sound effect once (`turn`, `move:foot`...); see `SoundKit.effects`. */
   effect(use: string): void {
     const id = this.kits.get('awds')?.effects[use];
-    if (id === undefined || !this.sfxVolume || !this.worker) return;
+    if (id !== undefined) this.effectSeq(id);
+  }
+
+  /**
+   * Plays a Dual Strike sequence once as a sound effect (an `arcSeqId` for archived ones).
+   * `restart`: a new start cuts the one still playing, as the game's sound effect player does.
+   */
+  effectSeq(id: number, restart = false): void {
+    if (!this.kits.has('awds') || !this.sfxVolume || !this.worker) return;
     const ref = `awds:${id}`;
     const play = (b: AudioBuffer) => {
       const ctx = this.audio();
       const node = ctx.createBufferSource();
       node.buffer = b;
       node.connect(this.sfxGain!);
+      if (restart) {
+        try {
+          this.sounding.get(id)?.stop();
+        } catch {
+          // Already over.
+        }
+        this.sounding.set(id, node);
+      }
       node.start();
     };
     const hit = this.effects.get(ref);
     if (hit) return play(hit);
-    void this.buffer(ref, 3).then((b) => {
-      if (!b) return;
-      this.effects.set(ref, b);
-      play(b);
+    void this.prepare(id).then((b) => b && play(b));
+  }
+
+  /** Renders a sound effect ahead of its first use. */
+  prepare(id: number): Promise<AudioBuffer | null> {
+    const ref = `awds:${id}`;
+    const hit = this.effects.get(ref);
+    if (hit || !this.worker || !this.kits.has('awds')) return Promise.resolve(hit ?? null);
+    return this.buffer(ref, 3).then((b) => {
+      if (b) this.effects.set(ref, b);
+      return b;
     });
   }
 

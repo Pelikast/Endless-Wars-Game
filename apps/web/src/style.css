@@ -22,6 +22,7 @@ body {
 #app { position: fixed; inset: 0; }
 #stage { position: absolute; inset: 0; touch-action: none; }
 #stage canvas { display: block; touch-action: none; }
+#stage canvas.battle-scene { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); cursor: pointer; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #home { position: absolute; inset: 0; overflow: auto; }
 [hidden] { display: none !important; }

@@ -1,4 +1,4 @@
-import { ART_VERSION, ROM_READER_VERSION, SOUND_VERSION, type ArtKit, type RomMission, type SaveKit, type SoundKit } from '@awm/rom';
+import { ART_VERSION, BATTLE_VERSION, ROM_READER_VERSION, SOUND_VERSION, type ArtKit, type BattleKit, type RomMission, type SaveKit, type SoundKit } from '@awm/rom';
 
 /**
  * Missions extracted from the player's ROMs, kept on this device only
@@ -12,16 +12,19 @@ const STORE = 'missions';
 const KITS = 'kits';
 const ART = 'art';
 const SOUND = 'sound';
+/** The Dual Strike battle screen (`BattleKit`), under the key 'awds'. */
+const BATTLE = 'battle';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 4);
+    const req = indexedDB.open(DB, 5);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(KITS)) db.createObjectStore(KITS, { keyPath: 'game' });
       if (!db.objectStoreNames.contains(ART)) db.createObjectStore(ART, { keyPath: 'game' });
       if (!db.objectStoreNames.contains(SOUND)) db.createObjectStore(SOUND, { keyPath: 'game' });
+      if (!db.objectStoreNames.contains(BATTLE)) db.createObjectStore(BATTLE);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -119,6 +122,30 @@ export async function loadSounds(): Promise<SoundKit[]> {
   }
 }
 
+export async function saveBattle(kit: BattleKit): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(BATTLE, 'readwrite');
+  tx.objectStore(BATTLE).put(kit, 'awds');
+  await done(tx);
+  db.close();
+}
+
+/** The battle screen kit of the Dual Strike ROM, if one was loaded on this device. */
+export async function loadBattle(): Promise<BattleKit | null> {
+  try {
+    const db = await open();
+    const req = db.transaction(BATTLE, 'readonly').objectStore(BATTLE).get('awds');
+    const kit = await new Promise<BattleKit | undefined>((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result as BattleKit | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return kit?.version === BATTLE_VERSION ? kit : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadMissions(): Promise<RomMission[]> {
   try {
     const db = await open();
@@ -138,11 +165,12 @@ export async function loadMissions(): Promise<RomMission[]> {
 
 export async function clearMissions(): Promise<void> {
   const db = await open();
-  const tx = db.transaction([STORE, KITS, ART, SOUND], 'readwrite');
+  const tx = db.transaction([STORE, KITS, ART, SOUND, BATTLE], 'readwrite');
   tx.objectStore(STORE).clear();
   tx.objectStore(KITS).clear();
   tx.objectStore(ART).clear();
   tx.objectStore(SOUND).clear();
+  tx.objectStore(BATTLE).clear();
   await done(tx);
   db.close();
 }

@@ -98,6 +98,8 @@ export interface RomInfo {
   art?: import('./art.js').ArtKit;
   /** Music (Dual Strike: the sound archive; AW1/AW2: the bytes of the songs used) and each CO's theme. */
   sound?: import('./sound.js').SoundKit;
+  /** Dual Strike: the battle screen's unit sprites, palettes and sounds. */
+  battle?: import('./battle.js').BattleKit;
 }
 
 /**
