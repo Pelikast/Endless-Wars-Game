@@ -18,6 +18,10 @@ import {
   MapFileError,
   mirrorMap,
   transformMap,
+  lineToText,
+  moveItem,
+  newScene,
+  textToLine,
 } from '../src/editor/doc.js';
 import { Editor } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
@@ -372,5 +376,46 @@ describe('map transforms and symmetry', () => {
     mirrorMap(p, 'point');
     expect(p.tiles[4 * 7 + 6]).toEqual({ terrain: 'city', owner: 1 });
     expect(p.units.find((u) => u.owner === 1)).toMatchObject({ x: 6, y: 3 });
+  });
+});
+
+describe('mission dialogue in the editor', () => {
+  it('turns typed text into pages and back', () => {
+    expect(textToLine('  Hello!\nSecond line \n\n\nNew page \r\n')).toBe('Hello!\nSecond line\fNew page');
+    expect(lineToText('A\fB')).toBe('A\n\nB');
+    expect(textToLine(lineToText('A\nB\fC'))).toBe('A\nB\fC');
+    expect(textToLine('x'.repeat(5000)).length).toBe(1200);
+  });
+
+  it('moves items within bounds', () => {
+    const l = [1, 2, 3];
+    expect(moveItem(l, 0, -1)).toBe(false);
+    expect(moveItem(l, 0, 1)).toBe(true);
+    expect(l).toEqual([2, 1, 3]);
+  });
+
+  it('keeps scenes and lines when the map is saved and read again', () => {
+    const m = playable();
+    const sc = newScene('aw2:andy');
+    sc.lines[0]!.text = 'Go!\fNow.';
+    m.dialogues = [sc, { when: { type: 'turn', day: 3, player: 1 }, lines: [{ face: 'soldier:blackHole', right: true, mood: 2, text: 'Hm.' }], repeat: true }];
+    expect(parseMapFile(mapFileText(m)).dialogues).toEqual(m.dialogues);
+  });
+
+  it('follows removed players and moved tiles', () => {
+    const m = playable();
+    addPlayer(m);
+    m.dialogues = [
+      { when: { type: 'turn', day: 2, player: 1 }, lines: [{ face: 'aw2:andy', text: 'a' }] },
+      { when: { type: 'end', winner: 2 }, lines: [{ face: 'aw2:andy', text: 'b', focus: { x: 1, y: 2 }, marks: [{ x: 7, y: 5 }] }] },
+    ];
+    removePlayer(m, 1);
+    expect(m.dialogues).toEqual([{ when: { type: 'end', winner: 1 }, lines: [{ face: 'aw2:andy', text: 'b', focus: { x: 1, y: 2 }, marks: [{ x: 7, y: 5 }] }] }]);
+    transformMap(m, 'flipH');
+    expect(m.dialogues![0]!.lines[0]!.focus).toEqual({ x: 6, y: 2 });
+    expect(m.dialogues![0]!.lines[0]!.marks).toEqual([{ x: 0, y: 5 }]);
+    resizeMap(m, 5, 5);
+    expect(m.dialogues![0]!.lines[0]!.marks).toBeUndefined();
+    expect(m.dialogues![0]!.lines[0]!.focus).toBeUndefined();
   });
 });

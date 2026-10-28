@@ -4,6 +4,7 @@ import {
   MAX_SIZE,
   MIN_SIZE,
   cargoFits,
+  DIALOGUE_LIMITS,
   createGame,
   createStructures,
   GAMES,
@@ -18,6 +19,7 @@ import {
   type Facing,
   type GameState,
   type MapDef,
+  type MapDialogue,
   type MapStructure,
   type MapTile,
   type MapUnitPlacement,
@@ -87,6 +89,56 @@ export function resizeMap(m: MapDef, width: number, height: number): void {
     }
     return [o];
   });
+  moveDialogueTiles(m, (x, y) => (fits(x, y) ? [x, y] : null));
+}
+
+/** Moves (or drops, on null) the tiles mission dialogue points at. */
+function moveDialogueTiles(m: MapDef, at: (x: number, y: number) => [number, number] | null): void {
+  for (const d of m.dialogues ?? []) {
+    for (const l of d.lines) {
+      if (l.focus) {
+        const p = at(l.focus.x, l.focus.y);
+        if (p) l.focus = { x: p[0], y: p[1] };
+        else delete l.focus;
+      }
+      if (l.marks) {
+        const marks = l.marks.flatMap((t) => {
+          const p = at(t.x, t.y);
+          return p ? [{ x: p[0], y: p[1] }] : [];
+        });
+        if (marks.length) l.marks = marks;
+        else delete l.marks;
+      }
+    }
+  }
+}
+
+// ---- Mission dialogue ----
+
+/** A new scene: the briefing, with one empty line. */
+export function newScene(face: string): MapDialogue {
+  return { when: { type: 'start' }, lines: [{ face, text: '' }] };
+}
+
+/** A line's text as the editor shows it: a new page of the box ("\f") is a blank line. */
+export const lineToText = (text: string): string => text.replace(/\f/g, '\n\n');
+
+/** What was typed, as a line's text: blank lines start a new page. */
+export function textToLine(text: string): string {
+  return text
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim()
+    .replace(/\n{2,}/g, '\f')
+    .slice(0, DIALOGUE_LIMITS.text);
+}
+
+/** Moves a scene or a line up (-1) or down (+1) in its list. */
+export function moveItem<T>(list: T[], i: number, by: -1 | 1): boolean {
+  const j = i + by;
+  if (!list[i] || !list[j]) return false;
+  [list[i], list[j]] = [list[j]!, list[i]!];
+  return true;
 }
 
 /** Keeps `protectUnit` objectives pointing at the same unit after `m.units` changed. */
@@ -295,6 +347,23 @@ export function removePlayer(m: MapDef, index: number): boolean {
       },
     ];
   });
+  m.dialogues = (m.dialogues ?? []).flatMap((d): MapDialogue[] => {
+    const w = { ...d.when };
+    if (w.type === 'turn' || w.type === 'select') {
+      if (w.player === index) return [];
+      if (w.player !== undefined) w.player = shift(w.player);
+    } else if (w.type === 'end' && w.winner !== undefined) {
+      if (w.winner === index) return [];
+      w.winner = shift(w.winner);
+    }
+    const lines = d.lines.flatMap((l) => {
+      if (!l.if) return [l];
+      if (l.if.some((c) => c.player === index)) return [];
+      return [{ ...l, if: l.if.map((c) => (c.player !== undefined ? { ...c, player: shift(c.player) } : c)) }];
+    });
+    return lines.length ? [{ ...d, when: w, lines }] : [];
+  });
+  if (!m.dialogues.length) delete m.dialogues;
   m.players.splice(index, 1);
   return true;
 }
@@ -450,6 +519,7 @@ export function transformMap(m: MapDef, op: MapTransform): void {
     if (o.type === 'capture') return { ...o, tiles: o.tiles.map(move) };
     return o;
   });
+  moveDialogueTiles(m, at);
   m.width = nw;
   m.height = nh;
 }

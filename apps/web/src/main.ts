@@ -442,6 +442,7 @@ class EditorScreen {
         }
       },
       resized: () => this.refit(),
+      portraits: () => portraitSource(artKits, battleKit?.portraits ?? null),
       publish: () => {
         const m = this.ctrl.map;
         if (mapIssues(m, this.ctrl.rules()).some((i) => i.blocking)) {
@@ -519,7 +520,8 @@ class EditorScreen {
   }
 
   private onKey = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (!(e.ctrlKey || e.metaKey) || tag === 'INPUT' || tag === 'TEXTAREA') return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) this.ctrl.undo();
     else if (k === 'y' || (k === 'z' && e.shiftKey)) this.ctrl.redo();

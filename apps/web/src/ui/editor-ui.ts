@@ -1,4 +1,5 @@
 import {
+  DIALOGUE_LIMITS,
   FACINGS,
   GAME_RULES,
   GAMES,
@@ -10,6 +11,8 @@ import {
   UNIT_TYPES,
   WEATHERS,
   type CustomRules,
+  type DialogueLine,
+  type DialogueWhen,
   type GameId,
   type MapDef,
   type Objective,
@@ -20,6 +23,10 @@ import {
 import {
   addPlayer,
   ARMIES,
+  lineToText,
+  moveItem,
+  newScene,
+  textToLine,
   MAX_SIZE,
   MIN_SIZE,
   mapIssues,
@@ -58,10 +65,14 @@ import type { SavedMap } from '../editor/store.js';
 import { t } from '../i18n/index.js';
 import { armyName, coLabel, terrainName, unitName } from '../names.js';
 import type { BoardTheme } from '../render/theme.js';
+import { ARMY_ORDER } from '@awm/rom';
+import { tilePicture } from '../render/battle-scene.js';
+import { DialogueBox, speakerName, type PortraitSource } from './dialogue-box.js';
 import { esc, focusNav, hex, setHtml } from './dom.js';
 import { objectiveLines } from './objectives.js';
 
-export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'rules' | 'issues' | null;
+export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'talk' | 'rules' | 'issues' | null;
+const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'end'];
 type RulesTab = 'general' | 'units' | 'damage' | 'terrains' | 'moves' | 'cos';
 const RULES_TABS: RulesTab[] = ['general', 'units', 'damage', 'terrains', 'moves', 'cos'];
 
@@ -81,6 +92,8 @@ export interface EditorUiHooks {
   importFile(file: File): Promise<string | null>;
   /** Map size changed: the camera refits. */
   resized(): void;
+  /** Dialogue portraits from the kits read on this device. */
+  portraits(): PortraitSource;
 }
 
 const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType'];
@@ -105,6 +118,12 @@ export class EditorUI {
   private status = '';
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   private exactCache: { key: string; rules: Ruleset } | null = null;
+  /** Dialogue panel: the scene opened, the line whose portrait is being chosen ("scene:line"). */
+  private talkOpen = 0;
+  private facePick: string | null = null;
+  private faceSource: PortraitSource | null = null;
+  private faceCache = new Map<string, string>();
+  private previewing: { box: DialogueBox; raf: number } | null = null;
 
   constructor(
     private root: HTMLElement,
@@ -117,11 +136,18 @@ export class EditorUI {
     this.els = { top: q('ed-top'), bar: q('ed-bar'), banner: q('ed-banner'), modal: q('modal'), toast: q('toast') };
     root.addEventListener('click', this.onClick);
     root.addEventListener('change', this.onChange);
+    root.addEventListener('input', this.onInput);
+    root.addEventListener('focusin', this.onFocus);
+    root.addEventListener('focusout', this.onFocus);
   }
 
   destroy(): void {
+    this.stopPreview();
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('change', this.onChange);
+    this.root.removeEventListener('input', this.onInput);
+    this.root.removeEventListener('focusin', this.onFocus);
+    this.root.removeEventListener('focusout', this.onFocus);
     this.root.innerHTML = '';
   }
 
@@ -165,7 +191,7 @@ export class EditorUI {
     const m = ed.map;
     const issues = this.issues();
     const blocking = issues.filter((i) => i.blocking).length;
-    const panels = (['map', 'players', 'goals', 'rules'] as const)
+    const panels = (['map', 'players', 'goals', 'talk', 'rules'] as const)
       .map((p) => `<button data-cmd="panel" data-id="${p}">${esc(t(`editor.panels.${p}`))}</button>`)
       .join('');
     setHtml(
@@ -292,6 +318,7 @@ export class EditorUI {
       map: () => this.mapHtml(),
       players: () => this.playersHtml(),
       goals: () => this.goalsHtml(),
+      talk: () => this.talkHtml(),
       rules: () => this.rulesHtml(),
       issues: () => this.issuesHtml(),
     }[this.panel]();
@@ -301,8 +328,10 @@ export class EditorUI {
     const active = document.activeElement as HTMLElement | null;
     const focusKey = active?.dataset.cmd ? `[data-cmd="${active.dataset.cmd}"]${active.dataset.id !== undefined ? `[data-id="${active.dataset.id}"]` : ''}` : null;
     if (force) (this.els.modal as HTMLElement & { _html?: string })._html = undefined;
-    if (setHtml(this.els.modal, html)) {
+    if (!setHtml(this.els.modal, html)) this.fillTexts(false);
+    else {
       const s = this.els.modal.querySelector('.ed-sheet');
+      this.fillTexts(true);
       if (s) s.scrollTop = scroll;
       if (focusKey) {
         try {
@@ -315,7 +344,7 @@ export class EditorUI {
   }
 
   private menuHtml(): string {
-    const items = (['file', 'map', 'players', 'goals', 'rules'] as const)
+    const items = (['file', 'map', 'players', 'goals', 'talk', 'rules'] as const)
       .map((p) => `<button data-cmd="panel" data-id="${p}">${esc(t(`editor.panels.${p}`))}</button>`)
       .join('');
     return `<h2>${esc(t('editor.title'))}</h2>${this.toolsHtml()}
@@ -469,6 +498,283 @@ export class EditorUI {
       <h3>${esc(t('editor.events'))}</h3><p class="small">${esc(t('editor.eventsHint'))}</p>${events}
       <button data-cmd="addEvent">${esc(t('editor.addEvent'))}</button>`;
   }
+
+  // ---- Dialogue ----
+
+  private portraits(): PortraitSource {
+    return (this.faceSource ??= this.hooks.portraits());
+  }
+
+  /** A face as a small picture (the portrait read from the player's ROM, else its initial). */
+  private faceImg(face: string, mood = 0, right = false): string {
+    const key = `${face}|${mood}|${right}`;
+    let url = this.faceCache.get(key);
+    if (url === undefined) {
+      url = '';
+      const p = this.portraits()(face);
+      const pic = p ? (p.moods[mood] ?? p.moods[0]) : undefined;
+      if (p && pic) url = tilePicture(pic, 6, 6, p.palette, right).toDataURL();
+      this.faceCache.set(key, url);
+    }
+    return url ? `<img class="talk-face" src="${url}" alt="">` : `<span class="talk-face">${esc(speakerName(face).slice(0, 1))}</span>`;
+  }
+
+  /** Faces to choose from: the COs of the map's game first, then the other games, then soldiers. */
+  private faceGroups(): { title: string; faces: string[] }[] {
+    const base = this.ed.map.rules.base;
+    const cos = Object.keys(this.ed.rules().cos);
+    const games = [base, ...GAMES.filter((g) => g !== base)];
+    return games
+      .map((g) => ({ title: t(`games.${g}`), faces: cos.filter((k) => k.startsWith(`${g}:`)).sort() }))
+      .concat({ title: t('editor.talk.soldiers'), faces: ARMY_ORDER.map((a) => `soldier:${a}`) })
+      .filter((g) => g.faces.length);
+  }
+
+  /** Face of a new scene's first line: the first player's CO. */
+  private defaultFace(player = 0): string {
+    const m = this.ed.map;
+    return m.players[player]?.co ?? Object.keys(this.ed.rules().cos).find((k) => k.startsWith(`${m.rules.base}:`)) ?? 'aw2:andy';
+  }
+
+  private momentLabel(w: DialogueWhen): string {
+    const parts = [t(`editor.talk.moments.${w.type}`)];
+    if (w.type === 'select') parts.push(unitName(w.unit));
+    if ((w.type === 'turn' || w.type === 'select') && w.day !== undefined) parts.push(`${t('editor.day')} ${w.day}`);
+    if ((w.type === 'turn' || w.type === 'select') && w.player !== undefined) parts.push(armyName(this.ed.map.players[w.player]?.army ?? ''));
+    if (w.type === 'end' && w.winner !== undefined) parts.push(t('editor.talk.winnerIs', { army: armyName(this.ed.map.players[w.winner]?.army ?? '') }));
+    return parts.join(' · ');
+  }
+
+  private talkHtml(): string {
+    const scenes = this.ed.map.dialogues ?? [];
+    const lineCount = scenes.reduce((n, d) => n + d.lines.length, 0);
+    const list = scenes
+      .map((d, i) => {
+        if (i !== this.talkOpen) {
+          const first = d.lines[0];
+          const snippet = first ? `${speakerName(first.face)} : ${first.text.replace(/\s+/g, ' ').slice(0, 60)}` : '';
+          return `<div class="ed-row"><button class="grow-btn" data-cmd="talkOpen" data-id="${i}"><b>${esc(this.momentLabel(d.when))}${d.rom ? ' · ROM' : ''}</b>
+            <span class="small">${esc(t('editor.talk.lines', { n: d.lines.length }))} — ${esc(snippet)}</span></button></div>`;
+        }
+        return this.sceneHtml(i);
+      })
+      .join('');
+    const full = scenes.length >= DIALOGUE_LIMITS.scenes;
+    return `<h2>${esc(t('editor.panels.talk'))}</h2><p class="small">${esc(t('editor.talk.hint'))}</p>
+      ${list || `<p class="small">${esc(t('editor.talk.none'))}</p>`}
+      <button data-cmd="talkAdd" ${full || lineCount >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.add'))}</button>`;
+  }
+
+  private sceneHtml(i: number): string {
+    const m = this.ed.map;
+    const d = m.dialogues![i]!;
+    const w = d.when;
+    const tools = `<div class="row"><button data-cmd="talkScene" data-id="${i}">▶ ${esc(t('editor.talk.preview'))}</button>
+      <button data-cmd="talkUp" data-id="${i}" ${i > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
+      <button data-cmd="talkDown" data-id="${i}" ${i + 1 < m.dialogues!.length ? '' : 'disabled'} aria-label="▼">▼</button>
+      <button data-cmd="talkDel" data-id="${i}">${esc(t('editor.talk.remove'))}</button></div>`;
+    const head = `<button class="ed-fold" data-cmd="talkOpen" data-id="${i}"><b>▾ ${esc(this.momentLabel(w))}</b></button>`;
+    if (d.rom) {
+      const lines = d.lines
+        .map((l) => `<div class="talk-line${l.right ? ' right' : ''}">${this.faceImg(l.face, l.mood ?? 0, !!l.right)}<div class="talk-main"><b>${esc(speakerName(l.face))}</b>
+          <p class="small">${esc(l.text.replace(/\f/g, '\n'))}</p></div></div>`)
+        .join('');
+      return `<section class="ed-item talk-scene">${head}<p class="small">${esc(t('editor.talk.rom'))}</p>${lines}${tools}</section>`;
+    }
+    const opt = (v: string | number, label: string, on: boolean) => `<option value="${v}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
+    const playerOpts = (cur: number | undefined, none: string) =>
+      opt('', none, cur === undefined) + m.players.map((p, k) => opt(k, armyName(p.army), cur === k)).join('');
+    let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select data-talk="${i}" data-tf="type">${MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
+    if (w.type === 'select') {
+      const units = Object.keys(this.ed.rules().units) as UnitTypeId[];
+      params += `<label class="ed-field">${esc(t('info.unit'))} <select data-talk="${i}" data-tf="unit">${units.map((u) => opt(u, unitName(u), w.unit === u)).join('')}</select></label>`;
+    }
+    if (w.type === 'turn' || w.type === 'select') {
+      params += `<label class="ed-field">${esc(t('editor.day'))} <input type="number" data-talk="${i}" data-tf="day" min="1" max="99" value="${w.day ?? ''}" placeholder="${esc(t('editor.talk.anyDay'))}"></label>
+        <label class="ed-field">${esc(t(w.type === 'turn' ? 'editor.turnOf' : 'editor.forPlayer'))} <select data-talk="${i}" data-tf="player">${playerOpts(w.player, t('editor.talk.anyPlayer'))}</select></label>
+        <label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="repeat" ${d.repeat ? 'checked' : ''}> ${esc(t('editor.talk.repeat'))}</label>`;
+    }
+    if (w.type === 'end') params += `<label class="ed-field">${esc(t('editor.talk.winner'))} <select data-talk="${i}" data-tf="winner">${playerOpts(w.winner, t('editor.talk.anyWinner'))}</select></label>`;
+    const total = m.dialogues!.reduce((n, x) => n + x.lines.length, 0);
+    const lines = d.lines.map((l, j) => this.lineHtml(i, j, l, d.lines.length)).join('');
+    return `<section class="ed-item talk-scene">${head}<div class="row">${params}</div>${lines}
+      <button data-cmd="talkLineAdd" data-id="${i}" ${total >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.addLine'))}</button>${tools}</section>`;
+  }
+
+  private lineHtml(i: number, j: number, l: DialogueLine, n: number): string {
+    const id = `${i}:${j}`;
+    const moods = Math.max(3, this.portraits()(l.face)?.moods.length ?? 0, (l.mood ?? 0) + 1);
+    const moodOpts = Array.from({ length: Math.min(5, moods) }, (_, k) => `<option value="${k}" ${(l.mood ?? 0) === k ? 'selected' : ''}>${esc(t(`editor.talk.moods.m${k}`))}</option>`).join('');
+    let picker = '';
+    if (this.facePick === id) {
+      picker = this.faceGroups()
+        .map((g) => `<h4>${esc(g.title)}</h4><div class="talk-faces">${g.faces
+          .map((f) => `<button class="talk-pick${f === l.face ? ' on' : ''}" data-cmd="talkFaceSet" data-id="${id}" data-face="${esc(f)}" title="${esc(speakerName(f))}">${this.faceImg(f)}<span>${esc(speakerName(f))}</span></button>`)
+          .join('')}</div>`)
+        .join('');
+      picker = `<div class="talk-picker">${picker}</div>`;
+    }
+    return `<div class="talk-line${l.right ? ' right' : ''}">
+      <button class="talk-pick" data-cmd="talkFace" data-id="${id}" title="${esc(t('editor.talk.face'))}">${this.faceImg(l.face, l.mood ?? 0, !!l.right)}</button>
+      <div class="talk-main"><div class="row"><b>${esc(speakerName(l.face))}</b>
+        <select data-tl="${id}" data-lf="mood" aria-label="${esc(t('editor.talk.mood'))}">${moodOpts}</select>
+        <button class="chip" data-cmd="talkSide" data-id="${id}">${esc(t(l.right ? 'editor.talk.right' : 'editor.talk.left'))}</button>
+        <button data-cmd="talkPlay" data-id="${id}" aria-label="${esc(t('editor.talk.preview'))}">▶</button>
+        <button data-cmd="talkLineUp" data-id="${id}" ${j > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
+        <button data-cmd="talkLineDown" data-id="${id}" ${j + 1 < n ? '' : 'disabled'} aria-label="▼">▼</button>
+        <button data-cmd="talkLineDel" data-id="${id}" aria-label="✕">✕</button></div>
+        <textarea data-tl="${id}" data-lf="text" data-focus rows="3" maxlength="${DIALOGUE_LIMITS.text}" placeholder="${esc(t('editor.talk.text'))}"></textarea></div></div>${picker}`;
+  }
+
+  /**
+   * Line texts are written into their boxes after drawing (not in the HTML), so typing never
+   * redraws the panel; boxes not being typed in follow the map (undo).
+   */
+  private fillTexts(all: boolean): void {
+    for (const ta of this.els.modal.querySelectorAll<HTMLTextAreaElement>('textarea[data-tl]')) {
+      if (!all && ta === document.activeElement) continue;
+      const [i, j] = ta.dataset.tl!.split(':').map(Number);
+      const v = lineToText(this.ed.map.dialogues?.[i!]?.lines[j!]?.text ?? '');
+      if (ta.value !== v && (all || textToLine(ta.value) !== textToLine(v))) ta.value = v;
+    }
+  }
+
+  /** Shows a scene (from one of its lines) in the game's dialogue window. */
+  private preview(scene: number, from = 0): void {
+    const lines = (this.ed.map.dialogues?.[scene]?.lines ?? []).slice(from).filter((l) => l.text.trim());
+    if (!lines.length) return;
+    this.stopPreview();
+    let k = 0;
+    const box = new DialogueBox(this.portraits(), {
+      next: () => (++k < lines.length ? box.show(lines[k]!) : this.stopPreview()),
+      skip: () => this.stopPreview(),
+    });
+    box.el.classList.add('ed-preview');
+    this.root.appendChild(box.el);
+    box.show(lines[0]!);
+    let last = performance.now();
+    const tick = (now: number) => {
+      if (this.previewing?.box !== box) return;
+      box.update(now - last);
+      last = now;
+      this.previewing.raf = requestAnimationFrame(tick);
+    };
+    this.previewing = { box, raf: requestAnimationFrame(tick) };
+  }
+
+  private stopPreview(): void {
+    if (!this.previewing) return;
+    cancelAnimationFrame(this.previewing.raf);
+    this.previewing.box.el.remove();
+    this.previewing = null;
+  }
+
+  private talkClick(cmd: string, id: string, el: HTMLElement): boolean {
+    const ed = this.ed;
+    const [i = 0, j = 0] = id.split(':').map(Number);
+    const scene = () => ed.map.dialogues![i]!;
+    switch (cmd) {
+      case 'talkOpen':
+        this.talkOpen = this.talkOpen === i ? -1 : i;
+        this.facePick = null;
+        return true;
+      case 'talkAdd':
+        ed.edit((m) => {
+          (m.dialogues ??= []).push(newScene(this.defaultFace()));
+        });
+        this.talkOpen = ed.map.dialogues!.length - 1;
+        return true;
+      case 'talkDel':
+        ed.edit((m) => {
+          m.dialogues!.splice(i, 1);
+          if (!m.dialogues!.length) delete m.dialogues;
+        });
+        this.talkOpen = -1;
+        return true;
+      case 'talkUp':
+      case 'talkDown':
+        if (ed.edit((m) => moveItem(m.dialogues!, i, cmd === 'talkUp' ? -1 : 1))) this.talkOpen = i + (cmd === 'talkUp' ? -1 : 1);
+        return true;
+      case 'talkScene':
+        this.preview(i);
+        return true;
+      case 'talkPlay':
+        this.preview(i, j);
+        return true;
+      case 'talkLineAdd':
+        ed.edit(() => {
+          const lines = scene().lines;
+          const n = lines.length;
+          // Speakers take turns: the line before last's speaker, or the other army's CO facing them.
+          const like = n >= 2 ? lines[n - 2]! : null;
+          const last = lines[n - 1];
+          lines.push({
+            face: like?.face ?? (last ? this.defaultFace(1) : this.defaultFace()),
+            ...((like ? like.right : last ? !last.right : false) ? { right: true } : {}),
+            text: '',
+          });
+        });
+        this.facePick = null;
+        return true;
+      case 'talkLineDel':
+        ed.edit((m) => {
+          scene().lines.splice(j, 1);
+          if (!scene().lines.length) {
+            m.dialogues!.splice(i, 1);
+            if (!m.dialogues!.length) delete m.dialogues;
+          }
+        });
+        this.facePick = null;
+        return true;
+      case 'talkLineUp':
+      case 'talkLineDown':
+        ed.edit(() => moveItem(scene().lines, j, cmd === 'talkLineUp' ? -1 : 1));
+        this.facePick = null;
+        return true;
+      case 'talkSide':
+        ed.edit(() => {
+          const l = scene().lines[j]!;
+          if (l.right) delete l.right;
+          else l.right = true;
+        });
+        return true;
+      case 'talkFace':
+        this.facePick = this.facePick === id ? null : id;
+        return true;
+      case 'talkFaceSet': {
+        const face = el.dataset.face ?? '';
+        ed.edit(() => {
+          const l = scene().lines[j]!;
+          l.face = face;
+          const moods = this.portraits()(face)?.moods.length ?? 3;
+          if ((l.mood ?? 0) >= Math.max(3, moods)) delete l.mood;
+        });
+        this.facePick = null;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Typing a line: the map follows each key, one undo step per box (see `onFocus`). */
+  private onInput = (e: Event) => {
+    const el = e.target as HTMLTextAreaElement;
+    if (el.tagName !== 'TEXTAREA' || !el.dataset.tl) return;
+    const [i, j] = el.dataset.tl.split(':').map(Number);
+    const text = textToLine(el.value);
+    this.ed.edit((m) => {
+      const l = m.dialogues?.[i!]?.lines[j!];
+      if (!l || l.text === text) return false;
+      l.text = text;
+    });
+  };
+
+  private onFocus = (e: FocusEvent) => {
+    const el = e.target as HTMLElement;
+    if (el.tagName !== 'TEXTAREA' || !el.dataset.tl) return;
+    if (e.type === 'focusin') this.ed.strokeStart();
+    else this.ed.strokeEnd();
+  };
 
   // ---- Rules ----
 
@@ -632,11 +938,12 @@ export class EditorUI {
 
   /** Keys while a panel is open (arrows move between controls, Escape closes); digits pick tools on the board. */
   key(key: string): boolean {
+    if (this.previewing) return this.previewing.box.key(key);
     if (this.panel) {
       const modal = this.els.modal;
       const el = document.activeElement as HTMLElement | null;
       // Typing in a field: only Escape leaves it.
-      if (el && el.tagName === 'INPUT' && key !== 'Escape') return true;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && key !== 'Escape') return true;
       return focusNav(modal, key, () => this.close()) || true;
     }
     const tool = TOOLS[Number(key) - 1];
@@ -670,6 +977,10 @@ export class EditorUI {
     const id = el.dataset.id ?? '';
     const num = Number(id);
     const owner = id === '' ? null : num;
+    if (el.dataset.cmd!.startsWith('talk') && this.talkClick(el.dataset.cmd!, id, el)) {
+      ed.touch();
+      return;
+    }
     switch (el.dataset.cmd) {
       case 'panel':
         this.open(id as EditorPanel);
@@ -1018,6 +1329,39 @@ export class EditorUI {
           else ev.funds = [{ player: ev.player ?? 0, amount: Math.min(999990, v) }];
         }
       });
+    } else if (d.talk !== undefined && d.tf) {
+      const i = Number(d.talk);
+      ed.edit((m) => {
+        const sc = m.dialogues![i]!;
+        const w = sc.when;
+        const v = intOrNull(el.value);
+        if (d.tf === 'type') {
+          const type = el.value as DialogueWhen['type'];
+          if (type === w.type) return false;
+          sc.when = type === 'turn' ? { type, day: 1, player: 0 } : type === 'select' ? { type, unit: 'infantry', player: 0 } : type === 'end' ? { type, winner: 0 } : { type: 'start' };
+          if (type !== 'turn' && type !== 'select') delete sc.repeat;
+        } else if (d.tf === 'repeat') {
+          if ((el as HTMLInputElement).checked) sc.repeat = true;
+          else delete sc.repeat;
+        } else if (d.tf === 'unit' && w.type === 'select') w.unit = el.value as UnitTypeId;
+        else if ((d.tf === 'day' || d.tf === 'player') && (w.type === 'turn' || w.type === 'select')) {
+          if (v === null || Number.isNaN(v) || v < (d.tf === 'day' ? 1 : 0)) delete w[d.tf];
+          else w[d.tf] = Math.min(d.tf === 'day' ? 99 : m.players.length - 1, v);
+        } else if (d.tf === 'winner' && w.type === 'end') {
+          if (v === null || Number.isNaN(v)) delete w.winner;
+          else w.winner = v;
+        } else return false;
+      });
+    } else if (d.tl !== undefined && d.lf === 'mood') {
+      const [i, j] = d.tl.split(':').map(Number);
+      ed.edit((m) => {
+        const l = m.dialogues![i!]!.lines[j!]!;
+        const v = Number(el.value);
+        if (v > 0) l.mood = v;
+        else delete l.mood;
+      });
+    } else if (d.tl !== undefined) {
+      return;
     } else if (d.rule) {
       const path = d.rule;
       let value: RuleValue;
