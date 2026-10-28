@@ -48,7 +48,14 @@ export class OnlineError extends Error {
   }
 }
 
-export const MAX_NAME = 24;
+const MAX_NAME = 24;
+/** Longest report reason kept (the `reports` table checks the same). */
+export const MAX_REPORT = 200;
+
+/** A plausible e-mail address (the auth server has the last word). */
+export function isEmail(email: string): boolean {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+}
 
 /** A display name: trimmed, single spaces, 2 to 24 characters. */
 export function cleanName(name: string): string | null {

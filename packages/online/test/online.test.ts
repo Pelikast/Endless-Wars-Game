@@ -78,6 +78,14 @@ describe('server checks', () => {
     expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
     expect(verifyRun('m', duel(), 5, 'normal', { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
     expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
+    // Malformed actions and CO names are refused with a reason, never thrown (the server must always answer).
+    for (const a of [{ type: 'move' }, { type: 'move', unit: 1, path: 5, then: { type: 'attack' } }]) {
+      expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: [a as never] })).toMatchObject({ ok: false, reason: 'illegal' });
+    }
+    for (const co of ['constructor', '__proto__', 'toString']) {
+      expect(verifyRun('m', duel(), 5, 'normal', { cos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
+      expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], tagCos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
+    }
   });
 
   it('carries a long replay on from its checkpoint, through JSON as the server keeps it', () => {
@@ -122,6 +130,9 @@ describe('LocalService', () => {
     await s.verifyCode('bob@example.com', 'x');
     await s.rate(pub.id, { fun: 4, looks: 2 });
     await expect(s.rate(pub.id, { fun: 9 })).rejects.toMatchObject({ reason: 'rating' });
+    await s.report(pub.id, 'spam');
+    await s.report(pub.id, 'spam again');
+    expect(storage.load()!.reports).toEqual([{ map: pub.id, user: s.user()!.id, reason: 'spam' }]);
     const ticket = await s.startRun(pub.id, 'normal');
     const { actions } = playRanked(duel(), ticket.seed, 'normal');
     const res = await s.submitRun({ runId: ticket.runId, cos: [null], actions, timeMs: 60000 });

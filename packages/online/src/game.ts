@@ -46,7 +46,7 @@ export function rulesFor(map: MapDef, base: GameId): { rules: Ruleset; exact: Ru
 }
 
 /** The map with the setup's COs, partners and computer players applied. */
-export function setupMap(setup: GameSetup): MapDef {
+function setupMap(setup: GameSetup): MapDef {
   return {
     ...setup.map,
     players: setup.map.players.map((p, i) => ({

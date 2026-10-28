@@ -1,8 +1,8 @@
 import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
-import { cleanName, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
+import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
 import { checkPublish, cleanMeta } from './validate.js';
-import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
+import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
 /** Project settings: the public URL and the anonymous key (public by design; never the service role key). */
 export interface SupabaseConfig {
@@ -31,6 +31,23 @@ const SUMMARY =
   'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles!maps_owner_fkey(id,name)';
 
 type Row = Record<string, any>;
+
+/** A session read back from the store, or null when it is missing or not in the expected shape. */
+function readSession(saved: string | null | undefined): AuthSession | null {
+  if (!saved) return null;
+  try {
+    const s = JSON.parse(saved) as Partial<AuthSession> | null;
+    const ok =
+      typeof s?.access === 'string' &&
+      typeof s.refresh === 'string' &&
+      typeof s.expires === 'number' &&
+      typeof s.profile?.id === 'string' &&
+      typeof s.profile.name === 'string';
+    return ok ? (s as AuthSession) : null;
+  } catch {
+    return null;
+  }
+}
 
 function summary(r: Row): MapSummary {
   return {
@@ -62,6 +79,8 @@ export class SupabaseService implements OnlineService {
   readonly remote = true;
   private session: AuthSession | null = null;
   private listeners = new Set<(p: Profile | null) => void>();
+  /** The token refresh under way: concurrent calls share it (a refresh token is spent once). */
+  private refreshing: Promise<string> | null = null;
 
   constructor(
     private cfg: SupabaseConfig,
@@ -69,12 +88,13 @@ export class SupabaseService implements OnlineService {
     private http: typeof fetch = (...a) => fetch(...a),
     private clock: () => number = Date.now,
   ) {
+    let saved: string | null | undefined;
     try {
-      const saved = store?.get();
-      if (saved) this.session = JSON.parse(saved) as AuthSession;
+      saved = store?.get();
     } catch {
-      this.session = null;
+      saved = null;
     }
+    this.session = readSession(saved);
   }
 
   private keep(s: AuthSession | null) {
@@ -88,12 +108,23 @@ export class SupabaseService implements OnlineService {
     const s = this.session;
     if (!s) return null;
     if (this.clock() < s.expires - 60_000) return s.access;
+    this.refreshing ??= this.refresh(s).finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  private async refresh(s: AuthSession): Promise<string> {
     try {
       const r = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }, false);
+      // Signed out (or in again) while the refresh was under way: that choice stands.
+      if (this.session !== s) {
+        if (!this.session) throw new OnlineError('signedOut');
+        return this.session.access;
+      }
       this.keep({ ...s, access: r.access_token, refresh: r.refresh_token, expires: this.clock() + r.expires_in * 1000 });
-      return this.session!.access;
+      return r.access_token;
     } catch (e) {
-      if (e instanceof OnlineError && e.code !== 'network') this.keep(null);
+      // The auth server refused the refresh token: signed out. A network or server failure keeps the session for a later try.
+      if (e instanceof OnlineError && e.code !== 'network' && e.code !== 'server' && this.session === s) this.keep(null);
       throw e;
     }
   }
@@ -145,16 +176,24 @@ export class SupabaseService implements OnlineService {
     return () => this.listeners.delete(cb);
   }
   async requestCode(email: string): Promise<void> {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new OnlineError('invalid', 'email');
+    if (!isEmail(email)) throw new OnlineError('invalid', 'email');
     await this.call('POST', '/auth/v1/otp', { email: email.trim(), create_user: true }, false);
   }
   async verifyCode(email: string, code: string): Promise<Profile> {
     const r = await this.call('POST', '/auth/v1/verify', { type: 'email', email: email.trim(), token: code.trim() }, false);
-    const id: string = r.user.id;
-    this.session = { access: r.access_token, refresh: r.refresh_token, expires: this.clock() + r.expires_in * 1000, profile: { id, name: '' } };
-    const rows: Row[] = await this.call('GET', `/rest/v1/profiles?id=eq.${id}&select=id,name`);
-    const profile = { id, name: rows[0]?.name ?? email.split('@')[0]! };
-    this.keep({ ...this.session, profile });
+    const id = r?.user?.id;
+    if (typeof id !== 'string' || typeof r.access_token !== 'string') throw new OnlineError('server', 'verify');
+    const fallback = email.trim().split('@')[0]!;
+    let name = fallback;
+    try {
+      // Read with the new token directly: the session is kept only once complete.
+      const rows: Row[] = await this.call('GET', `/rest/v1/profiles?id=eq.${encodeURIComponent(id)}&select=id,name`, undefined, false, { Authorization: `Bearer ${r.access_token}` });
+      name = rows[0]?.name ?? fallback;
+    } catch {
+      // The code is spent: stay signed in; the e-mail name stands in for the profile's until the next sign-in.
+    }
+    const profile = { id, name };
+    this.keep({ access: r.access_token, refresh: r.refresh_token, expires: this.clock() + r.expires_in * 1000, profile });
     return profile;
   }
   async signOut(): Promise<void> {
@@ -170,7 +209,7 @@ export class SupabaseService implements OnlineService {
     if (!me) throw new OnlineError('signedOut');
     const n = cleanName(name);
     if (!n) throw new OnlineError('invalid', 'name');
-    await this.call('PATCH', `/rest/v1/profiles?id=eq.${me.id}`, { name: n }, 'required', { Prefer: 'return=minimal' });
+    await this.call('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(me.id)}`, { name: n }, 'required', { Prefer: 'return=minimal' });
     const profile = { id: me.id, name: n };
     this.keep({ ...this.session!, profile });
     return profile;
@@ -216,14 +255,17 @@ export class SupabaseService implements OnlineService {
   async myRating(id: string): Promise<Rating | null> {
     const me = this.user();
     if (!me) return null;
-    const rows: Row[] = await this.call('GET', `/rest/v1/ratings?map_id=eq.${encodeURIComponent(id)}&user_id=eq.${me.id}&select=fun,balance,looks,difficulty`);
+    const rows: Row[] = await this.call('GET', `/rest/v1/ratings?map_id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(me.id)}&select=fun,balance,looks,difficulty`);
     if (!rows[0]) return null;
     const r: Rating = {};
-    for (const k of ['fun', 'balance', 'looks', 'difficulty'] as const) if (rows[0][k] !== null) r[k] = rows[0][k];
+    for (const k of RATING_KEYS) if (rows[0][k] !== null) r[k] = rows[0][k];
     return r;
   }
   async report(id: string, reason: string): Promise<void> {
-    await this.call('POST', '/rest/v1/reports', { map_id: id, reason: reason.slice(0, 200) }, 'required', { Prefer: 'return=minimal' });
+    // Reporting a map again is a no-op, as on the device (one report per person and map).
+    await this.call('POST', '/rest/v1/reports?on_conflict=map_id,user_id', { map_id: id, reason: reason.slice(0, MAX_REPORT) }, 'required', {
+      Prefer: 'resolution=ignore-duplicates,return=minimal',
+    });
   }
 
   async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {

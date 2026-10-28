@@ -9,12 +9,13 @@ import type { MapMeta, RunScore, RunSubmission } from './types.js';
  * reason code instead of throwing, so it can run in an edge function.
  */
 
-export const MAX_DESCRIPTION = 500;
-export const MAX_TAGS = 5;
-export const MAX_TAG_LENGTH = 20;
+/** Bounds on what a creator writes (the `maps` table checks the same). */
+const MAX_DESCRIPTION = 500;
+const MAX_TAGS = 5;
+const MAX_TAG_LENGTH = 20;
 /** Bounds on a submitted game, so replaying it stays cheap. */
 export const MAX_ACTIONS = 20000;
-export const MAX_DAYS = 99;
+const MAX_DAYS = 99;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string; detail?: string };
 
@@ -105,7 +106,9 @@ export function verifyRun(
   const humanCo = setup.cos[0];
   const humanTag = setup.tagCos?.[0];
   const cos = rulesFor(map, map.rules.base).rules.cos;
-  if ((humanCo !== null && !cos[humanCo!]) || (humanTag && !cos[humanTag])) return { ok: false, reason: 'co' };
+  // Own keys only: "constructor" or "__proto__" must not pass for a CO.
+  const known = (co: unknown) => typeof co === 'string' && Object.hasOwn(cos, co);
+  if ((humanCo !== null && !known(humanCo)) || (humanTag && !known(humanTag))) return { ok: false, reason: 'co' };
   let game: ReturnType<typeof startGame>;
   try {
     game = startGame(setup);
@@ -130,9 +133,16 @@ export function verifyRun(
         return { ok: false, reason: 'ai', detail: String(i) };
       }
       if (!same(expected, a)) return { ok: false, reason: 'aiMismatch', detail: String(i) };
-    } else if (fogTrap(state, rules, a).trapped) {
+    } else {
+      let trapped: boolean;
+      try {
+        trapped = fogTrap(state, rules, a).trapped;
+      } catch (e) {
+        // A malformed action (a move without a path or a follow-up) is refused, never thrown.
+        return { ok: false, reason: 'illegal', detail: `${i}: ${e instanceof Error ? e.message : String(e)}` };
+      }
       // The device records the Wait a trapped move turns into: anything else saw through the fog.
-      return { ok: false, reason: 'fog', detail: String(i) };
+      if (trapped) return { ok: false, reason: 'fog', detail: String(i) };
     }
     try {
       applyAction(state, rules, a); // in place: a refused game is dropped anyway

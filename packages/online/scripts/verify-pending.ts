@@ -4,7 +4,21 @@
  * schedule: SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run verify:pending
  * (the service role key stays in that machine's environment, never in the repo).
  */
+import type { MapDef } from '@awm/engine';
+import type { AiLevel } from '@awm/ai';
 import { verifyRun } from '../src/validate.js';
+import type { RunSubmission } from '../src/types.js';
+
+interface PendingRun {
+  id: string;
+  map_id: string;
+  map_version: number;
+  level: AiLevel;
+  seed: number;
+  cos: RunSubmission['cos'] | null;
+  tag_cos: RunSubmission['tagCos'] | null;
+  actions: RunSubmission['actions'] | null;
+}
 
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -13,25 +27,35 @@ if (!url || !key) {
   process.exit(1);
 }
 const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-const rest = async (path: string, init: RequestInit = {}) => {
-  const res = await fetch(`${url}/rest/v1/${path}`, { ...init, headers: { ...headers, ...(init.headers ?? {}) } });
+const rest = async (path: string, init: RequestInit = {}): Promise<unknown> => {
+  const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${path}`, { ...init, headers: { ...headers, ...(init.headers ?? {}) } });
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   return res.status === 204 ? null : res.json();
 };
 
-const runs = (await rest('runs?status=eq.pending&order=created_at&limit=100&select=*')) as Record<string, any>[];
+const runs = (await rest('runs?status=eq.pending&order=created_at&limit=100&select=id,map_id,map_version,level,seed,cos,tag_cos,actions')) as PendingRun[];
+let failed = 0;
 for (const run of runs) {
-  const [map] = (await rest(`maps?id=eq.${run.map_id}&select=data,version`)) as { data: any; version: number }[];
-  let fields: Record<string, unknown>;
-  if (!map || map.version !== run.map_version) fields = { status: 'rejected', reason: 'version' };
-  else {
-    const r = verifyRun(run.map_id, map.data, run.seed, run.level, { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] });
-    fields = r.ok
-      ? { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt }
-      : { status: 'rejected', reason: r.reason };
+  try {
+    const id = encodeURIComponent(run.id);
+    const [map] = (await rest(`maps?id=eq.${encodeURIComponent(run.map_id)}&select=data,version`)) as { data: MapDef; version: number }[];
+    let fields: Record<string, unknown>;
+    if (!map || map.version !== run.map_version) fields = { status: 'rejected', reason: 'version' };
+    else {
+      const r = verifyRun(run.map_id, map.data, run.seed, run.level, { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] });
+      fields = r.ok
+        ? { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt }
+        : { status: 'rejected', reason: r.reason };
+    }
+    // Same columns the submit-run function sets; only a game still pending is written (the device may have finished it meanwhile).
+    Object.assign(fields, { checkpoint: null, finished_at: new Date().toISOString() });
+    await rest(`runs?id=eq.${id}&status=eq.pending`, { method: 'PATCH', body: JSON.stringify(fields) });
+    console.log(run.id, fields.status, fields.reason ?? '');
+  } catch (e) {
+    // One broken game must not stop the others.
+    failed++;
+    console.error(run.id, e);
   }
-  fields.checkpoint = null;
-  await rest(`runs?id=eq.${run.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
-  console.log(run.id, fields.status, fields.reason ?? '');
 }
-console.log(`${runs.length} pending game(s) checked.`);
+console.log(`${runs.length} pending game(s) checked${failed ? `, ${failed} failed` : ''}.`);
+if (failed) process.exitCode = 1;
