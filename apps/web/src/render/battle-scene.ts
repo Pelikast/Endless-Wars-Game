@@ -22,6 +22,8 @@ export interface BattleSideSpec {
   tileArmy: number;
   /** Dual Strike CO id (`DS_COS`) of the unit's player, for the face and its line; 0 or absent: none. */
   co?: number;
+  /** Terrain defence x10 of the unit's tile (`terrainDefense10`), for the stars of the panel. */
+  defense?: number;
 }
 
 export interface BattleSpec {
@@ -772,13 +774,14 @@ export class BattleScene {
       const off = (1 - open) * 128 * (i === 0 ? -1 : 1);
       ctx.save();
       ctx.beginPath();
-      ctx.rect(i * 128 + 1, 0, 126, 160);
+      ctx.rect(i * 128 + 1, 0, 126, this.kit.hud ? H : 160);
       ctx.clip();
       ctx.translate(Math.round(off + (side.shake ? ((side.shake % 4) - 1.5) * 1.5 : 0)), 0);
       this.drawSide(side, i as 0 | 1);
       ctx.restore();
     });
-    this.drawHud(open);
+    if (this.kit.hud) this.drawPanels(open);
+    else this.drawHud(open);
     ctx.restore();
   }
 
@@ -857,12 +860,12 @@ export class BattleScene {
     if (cached && this.groundAt[i] === shift) return cached;
     const c = cached ?? document.createElement('canvas');
     c.width = 128;
-    c.height = 160;
+    c.height = H;
     // The landscape's backgrounds (snow, desert, wasteland), else the default tileset's.
     const set = this.kit.tilesets?.[LANDSCAPES.indexOf(this.spec.landscape ?? 'normal') - 1];
     const grounds = set?.grounds.plain ? set.grounds : this.kit.grounds;
     const g = grounds[groundKey(side.spec)] ?? grounds.plain;
-    const img = new ImageData(128, 160);
+    const img = new ImageData(128, H);
     const d = img.data;
     // In the air the land is only a strip far below, at the bottom of the panel.
     const horizon = air ? 160 : HORIZON;
@@ -892,7 +895,7 @@ export class BattleScene {
       const width = (far - near) * RAIL_WIDTH;
       if (width > 0) rail = { from: (side.offset + (near + far - width) / 2) * depth, width: width * depth };
     }
-    for (let y = 0; y < 160; y++) {
+    for (let y = 0; y < H; y++) {
       for (let x = 0; x < 128; x++) {
         let col: [number, number, number] = sky(x, y);
         // Flying, the game shows only its sky (a sea of clouds below), no land.
@@ -934,6 +937,104 @@ export class BattleScene {
     const air = battleAir(side.spec.type);
     const d = side.offset + x * (single ? 1 : side.spread);
     return [128 + (i === 0 ? -d : d), (air ? AIR_GROUND + side.lift + z * DEPTH_Y * 0.7 : GROUND + z * DEPTH_Y) + y];
+  }
+
+  /** Per side: the panel drawn for its HP figure and globe, the key it was drawn for. */
+  private panels: { key: string; c: HTMLCanvasElement }[] = [];
+
+  /**
+   * The game's side panels (`Battle_BuildSideTilemaps`): the face in the corner, the HP globe
+   * that empties (`Battle_PutSideHpBar`: (HP + 2) / 3 + 1 of 34 steps), the HP figure and the
+   * terrain stars (one per 10 of defence, `Battle_PutSideCells`); at the top for a ground unit,
+   * at the bottom for an air unit. HP drains over 20 frames plus one per 5 HP lost
+   * (`Battle_ShowQuote`). The panels come in from the screen's edges a column at a time
+   * (`Battle_UpdateHud`).
+   */
+  private drawPanels(open: number): void {
+    const ctx = this.ctx;
+    const n = Math.round(open * 15);
+    if (n <= 0) return;
+    this.sides.forEach((side, i) => {
+      const { hpBefore, hpAfter } = side.spec;
+      const lost = hpBefore - hpAfter;
+      const frames = Math.floor(lost / 5) + 20;
+      const hp = side.impact >= 0 && lost > 0 ? Math.max(hpAfter, Math.round(hpBefore - (lost * Math.min(frames, this.t - side.impact)) / frames)) : hpBefore;
+      const air = battleAir(side.spec.type);
+      const panel = this.panel(i as 0 | 1, hp, air, side.spec);
+      const dx = (15 - n) * 8 * (i === 0 ? -1 : 1);
+      const face = this.faces[i];
+      if (face) {
+        const pic = this.phase === 'outro' ? face.end : face.start;
+        const fx = (i === 0 ? 0 : 27 * 8) + dx;
+        const fy = air ? 18 * 8 : 0;
+        ctx.drawImage(face.back, fx, fy);
+        ctx.drawImage(pic, fx, fy);
+      }
+      ctx.drawImage(panel, i * 128 + dx, 0);
+    });
+  }
+
+  /** One side's half of the panel layer (128x192), redrawn when its HP figure or globe changes. */
+  private panel(i: 0 | 1, hp: number, air: boolean, spec: BattleSideSpec): HTMLCanvasElement {
+    const hud = this.kit.hud!;
+    const fill = Math.floor((hp + 2) / 3) + 1;
+    const figure = hp === 0 ? 0 : Math.floor((hp - 1) / 10) + 1;
+    const key = `${fill},${figure},${air}`;
+    const old = this.panels[i];
+    if (old?.key === key) return old.c;
+    const left = i === 0;
+    const map = new Uint16Array(32 * 24);
+    const pal = left ? 8 : 9;
+    const block = (x: number, y: number, at: number, add: number) => {
+      const b = hud.blocks;
+      const w = b[at]!;
+      let src = at + 2;
+      for (let row = b[at + 1]!; row >= 0; row--) {
+        for (let col = 0; col <= w; col++, src += 2) map[x + col + (y + row) * 32] = ((b[src]! | (b[src + 1]! << 8)) + add) & 0xffff;
+      }
+    };
+    const rect = (x: number, y: number, w: number, tile: number) => {
+      for (let col = x; col < x + w; col++) map[col + y * 32] = tile++ | (pal << 12);
+    };
+    // Battle_PutMeterRow: each row of the globe is full, empty, or a step between.
+    const meter = (y: number, tile: number, full: number, end: number, split: number) => {
+      if (fill < end) tile += fill <= split ? (full - 1) * 4 : (end - fill) * 4;
+      rect(left ? 5 : 23, y, 4, tile);
+    };
+    const row = air ? 18 : 0;
+    block(left ? 5 : 23, row, i * 50, pal << 12);
+    const tile = left ? 0x20 : 0xa8;
+    meter(row + 1, tile, 8, 34, 26);
+    meter(row + 2, tile + 32, 9, 26, 17);
+    meter(row + 3, tile + 68, 9, 17, 8);
+    meter(row + 4, tile + 104, 8, 8, 0);
+    block(left ? 9 : 17, row + 1, 0x64 + figure * 50, pal << 12);
+    const cells = air ? 17 : 6;
+    rect(left ? 0 : 28, cells, 4, 25);
+    for (let k = 0; k < Math.floor((spec.defense ?? 0) / 10); k++) rect(left ? k + 4 : 27 - k, cells, 1, 29);
+    const palette = hud.palettes[spec.army] ?? hud.palettes[0]!;
+    const c = old?.c ?? document.createElement('canvas');
+    c.width = 128;
+    c.height = H;
+    const img = new ImageData(128, H);
+    for (let ty = 0; ty < 24; ty++) {
+      for (let tx = 0; tx < 16; tx++) {
+        const e = map[tx + i * 16 + ty * 32]!;
+        const t = e & 0x3ff;
+        if (!e || t >= 304) continue;
+        for (let p = 0; p < 64; p++) {
+          const px = e & 0x400 ? 7 - (p & 7) : p & 7;
+          const py = e & 0x800 ? 7 - (p >> 3) : p >> 3;
+          const v = ((hud.tiles[t * 32 + py * 4 + (px >> 1)] ?? 0) >> ((px & 1) * 4)) & 15;
+          if (!v) continue;
+          const [r, g, b] = rgb(palette[v] ?? 0);
+          img.data.set([r, g, b, 255], ((ty * 8 + (p >> 3)) * 128 + tx * 8 + (p & 7)) * 4);
+        }
+      }
+    }
+    c.getContext('2d')!.putImageData(img, 0, 0);
+    this.panels[i] = { key, c };
+    return c;
   }
 
   private drawHud(open: number): void {

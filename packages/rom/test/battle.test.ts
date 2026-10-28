@@ -107,6 +107,17 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(kit!.pipe?.palette.some((c) => c !== 0)).toBe(true);
   });
 
+  it('reads the side panels (Battle_BuildSideTilemaps): globe frame, HP figures, face places, army colours', () => {
+    const hud = kit!.hud!;
+    expect(hud.tiles.length).toBe(304 * 32);
+    // Globe frame 4x6, HP figures 6x4 (0 to 10), face 5x6 from the bottom row up (tile 0x19 first).
+    expect([hud.blocks[0], hud.blocks[1]]).toEqual([3, 5]);
+    expect([hud.blocks[0x64 + 10 * 50], hud.blocks[0x65 + 10 * 50]]).toEqual([5, 3]);
+    expect([hud.blocks[0x32c], hud.blocks[0x32d], hud.blocks[0x32e]]).toEqual([4, 5, 0x19]);
+    expect(hud.palettes).toHaveLength(5);
+    expect(new Set(hud.palettes.map((p) => p.join())).size).toBe(5);
+  });
+
   it('paints an idle frame with the army palette', () => {
     const u = kit!.units.tank!;
     const l = u.weapons[0]![0]!;

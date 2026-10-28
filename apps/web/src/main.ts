@@ -19,7 +19,7 @@ import { DialogueBox, portraitSource } from './ui/dialogue-box.js';
 import { DialogueDirector } from './game/dialogues.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
 import type { AiRequest } from './game/ai-worker.js';
-import { pickWeapon, type Action, type GameEvent, type MapDef, type Unit, type UnitTypeId } from '@awm/engine';
+import { pickWeapon, terrainDefense10, type Action, type GameEvent, type MapDef, type Unit, type UnitTypeId } from '@awm/engine';
 import { Editor } from './editor/editor.js';
 import { MapFileError, mapFileName, mapFileText, mapIssues, newMap, parseMapFile } from './editor/doc.js';
 import { deleteMap, listMaps, newMapId, putMap } from './editor/store.js';
@@ -212,6 +212,7 @@ class GameScreen {
         hpBefore: u.hp,
         hpAfter,
         terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
+        defense: terrainDefense10(s, rules, u, s.tiles[y * s.width + x]?.terrain ?? 'plain'),
         tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
         secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
         co: Math.max(0, (DS_COS as readonly (string | null)[]).indexOf(s.players[u.owner]?.co?.id ?? '')),

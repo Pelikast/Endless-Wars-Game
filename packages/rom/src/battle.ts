@@ -43,6 +43,22 @@ export interface BattleKit {
    * (colour 0 clear) and its 16 colours, repeated along the depth beside the unit.
    */
   pipe?: { texture: Uint8Array; palette: Uint16Array };
+  /** The game's side panels over the fight; absent from kits read before. */
+  hud?: BattleHud;
+}
+
+/**
+ * The side panels of the fight (`Battle_BuildSideTilemaps`, file `battle/res_battle`): 4-bit
+ * 8x8 tiles (the layer's first 304, the CO faces follow), the tile blocks copied from the file
+ * at 0x828 (`blocks[0]`: HP globe frame by side, 50 bytes each; 0x64: HP figure 0-10 by 50
+ * bytes; 0x32C: place of the face by side, 62 bytes) and the 16 colours of each army
+ * (`ARMY_ORDER`, palette 8 for the left side, 9 for the right). A block is two bytes (width - 1,
+ * height - 1) then tile map entries from the bottom row up (`Bg_PutTileBlock`).
+ */
+export interface BattleHud {
+  tiles: Uint8Array;
+  blocks: Uint8Array;
+  palettes: Uint16Array[];
 }
 
 /**
@@ -189,7 +205,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 2;
+export const BATTLE_VERSION = 3;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
@@ -459,7 +475,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     pipeTex && pipeTex.length >= 0x800 && pipePal && pipePal.length >= 32
       ? { texture: pipeTex.slice(0, 0x800), palette: Uint16Array.from({ length: 16 }, (_, i) => pipePal[i * 2]! | (pipePal[i * 2 + 1]! << 8)) }
       : undefined;
-  return { version: BATTLE_VERSION, pipe, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, tilesets: names >= 0 ? [1, 2, 3].map((t) => ({ grounds: readGrounds(nds, rom, names, t), skies: readSkies(nds, rom, t) })) : undefined, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds), portraits: readPortraits(nds) };
+  return { version: BATTLE_VERSION, pipe, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, tilesets: names >= 0 ? [1, 2, 3].map((t) => ({ grounds: readGrounds(nds, rom, names, t), skies: readSkies(nds, rom, t) })) : undefined, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds), portraits: readPortraits(nds), hud: readHud(nds) };
 }
 
 /**
@@ -517,6 +533,18 @@ function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
  */
 function readPortraits(nds: NdsRom): (BattleFace | null)[] | undefined {
   return coPictures(nds, 32, 4, 0x480);
+}
+
+function readHud(nds: NdsRom): BattleHud | undefined {
+  const res = nds.file('battle/res_battle');
+  const tiles = res && res.length >= 0xbd0 ? lz77File(res) : null;
+  if (!res || !tiles || tiles.length < 304 * 32) return undefined;
+  const palettes = [0, 1, 2, 3, 4].map((a) => {
+    const p = new Uint16Array(16);
+    for (let i = 0; i < 16; i++) p[i] = res[0xab4 + a * 32 + i * 2]! | (res[0xab5 + a * 32 + i * 2]! << 8);
+    return p;
+  });
+  return { tiles: tiles.slice(0, 304 * 32), blocks: res.slice(0x828, 0xbd0), palettes };
 }
 
 function readQuotes(nds: NdsRom): BattleQuotes | undefined {
