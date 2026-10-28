@@ -56,9 +56,14 @@ import {
  * in funds-like points, and the best move on the board is played first.
  * Factories then deploy what best counters the enemies it can see.
  *
- * It plays fair: it only knows what its team sees in fog. It has no
- * randomness, so the same state always gets the same answer (the engine's
- * luck rolls still make games differ).
+ * It plays fair: it only knows what its team sees in fog. It is
+ * deterministic: the lower levels' mistakes and the searches' luck are drawn
+ * from generators seeded by the state, so the same state always gets the
+ * same answer at a given level. Ranked games rely on this: the server
+ * replays them and requires every computer move to be exactly this one
+ * (packages/online/src/validate.ts), so any change to the scores, to the
+ * order options are generated or compared in, or to the random draws
+ * changes which games verify.
  */
 
 /** How much each kind of property is worth taking. */
@@ -135,8 +140,10 @@ const GREEDY: Level = { ...LEVELS.hard, noise: 0, blunder: 0, search: 0 };
  * Deterministic random numbers for the AI's own mistakes, seeded from the
  * board (never drawn from the game's luck generator, so it changes no roll).
  */
-function aiRandom(s: GameState, salt = 0): () => number {
-  let h = (s.rng[0] ^ Math.imul(s.day, 0x9e3779b1) ^ Math.imul(s.current + 1, 0x85ebca6b) ^ Math.imul(s.units.filter((u) => u.done).length + 7, 0xc2b2ae35) ^ salt) >>> 0;
+function aiRandom(s: GameState): () => number {
+  let done = 0;
+  for (const u of s.units) if (u.done) done++;
+  let h = (s.rng[0] ^ Math.imul(s.day, 0x9e3779b1) ^ Math.imul(s.current + 1, 0x85ebca6b) ^ Math.imul(done + 7, 0xc2b2ae35)) >>> 0;
   return () => {
     h = (h + 0x6d2b79f5) >>> 0;
     let t = h;
@@ -155,18 +162,32 @@ interface Context {
   me: number;
   view: View;
   enemies: Unit[];
-  /** Per visible enemy: tiles it can fire at this turn. */
-  threats: { unit: Unit; tiles: Set<number> }[];
-  /** Tile -> damage of the enemy structures' next shots. */
-  mapFire: Map<number, number>;
+  /** Per visible enemy: tiles it can fire at this turn (computed on first use, see threatsOf). */
+  threats?: Threat[];
+  /** Tile -> damage of the enemy structures' next shots (computed on first use, see mapFireOf). */
+  mapFire?: Map<number, number>;
   aims: Aims;
-  /** distanceField results and per-tile move costs, valid for this decision (units do not matter). */
   /** Weight of danger from the balance of forces: below 1 when this army outweighs the enemy it sees. */
   caution: number;
+  /** distanceField results and per-tile move costs, valid for this decision (units do not matter). */
   fields: Map<string, Float64Array>;
   costs: Map<string, Int8Array>;
+  /**
+   * stranded() result and the unit count and day it was computed for. quickTurn
+   * keeps one context for a whole simulated turn, so the list is recomputed
+   * only when units are added or removed (a cheap approximation it relies on).
+   */
   strandedKey?: number;
   strandedCache?: Unit[];
+  properties?: number[];
+  /** bestBuild's inputs, computed once per decision (decide never changes the state it reads). */
+  army?: ArmyCounts;
+  purse?: Purse;
+}
+
+interface Threat {
+  unit: Unit;
+  tiles: Set<number>;
 }
 
 /** What the mission's objectives ask of this army (see engine objectives.ts). */
@@ -190,7 +211,10 @@ function aimsFor(s: GameState, me: number): Aims {
     else if (o.type === 'reach') (mine ? a.reach : a.defend).add(tileIndex(s, o.x, o.y));
     else if (o.type === 'destroySeams' && mine) a.seams = true;
     else if (o.type === 'destroyStructures' && mine) a.structures.add(o.kind ?? '*');
-    else if (o.type === 'protectUnit' && o.player === me && s.objectiveUnits[i] != null) a.protect.add(s.objectiveUnits[i]!);
+    else if (o.type === 'protectUnit' && o.player === me) {
+      const id = s.objectiveUnits[i];
+      if (id != null) a.protect.add(id);
+    }
     else if (o.type === 'eliminateType' && o.target === me) {
       // Losing the last ones of the type loses the game: keep them safe.
       const left = s.units.filter((u) => u.owner === me && u.type === o.unit);
@@ -205,31 +229,45 @@ function context(s: GameState, rules: Ruleset, level: Level = GREEDY): Context {
   const team = s.players[me]!.team;
   const view: View = { team, vis: visibleTiles(s, rules, team) };
   const enemies = s.units.filter((u) => u.carriedBy === null && !sameTeam(s, u.owner, me) && visibleUnitAt(s, view, u.x, u.y) === u);
-  const threats = enemies.map((unit) => ({ unit, tiles: threatTiles(s, rules, unit, reachableTiles(s, rules, unit).keys()) }));
   const worth = (us: Unit[]) => us.reduce((v, u) => v + (unitStats(rules, u.type).cost * u.hp) / 100, 0);
   const mine = worth(s.units.filter((u) => u.owner === me));
   const theirs = worth(enemies);
   const caution = theirs > 0 ? Math.min(1.2, Math.max(0.4, theirs / Math.max(1, mine))) : 1;
-  return { s, rules, level, rand: aiRandom(s), me, view, enemies, threats, mapFire: structureDangerTiles(s, rules, team), aims: aimsFor(s, me), caution, fields: new Map(), costs: new Map() };
+  return { s, rules, level, rand: aiRandom(s), me, view, enemies, aims: aimsFor(s, me), caution, fields: new Map(), costs: new Map() };
+}
+
+/**
+ * The enemy fire maps only danger() reads. They are the costliest part of a
+ * context and many contexts never need them (a rollout's fog filter, a
+ * decision that only deploys or ends the turn), so they are built lazily from
+ * the state as it is at the first call: a caller that changes the state
+ * while keeping the context must call these first (see quickTurn).
+ */
+function threatsOf(c: Context): Threat[] {
+  return (c.threats ??= c.enemies.map((unit) => ({ unit, tiles: threatTiles(c.s, c.rules, unit, reachableTiles(c.s, c.rules, unit).keys()) })));
+}
+
+function mapFireOf(c: Context): Map<number, number> {
+  return (c.mapFire ??= structureDangerTiles(c.s, c.rules, c.view.team));
 }
 
 const cost = (c: Context, u: Unit) => unitStats(c.rules, u.type).cost;
 
 /** Funds the unit could expect to lose standing on tile `idx` this enemy turn, at most its own value. */
-function danger(c: Context, u: Unit, idx: number, ignore?: number): number {
+function danger(c: Context, u: Unit, idx: number): number {
   const x = idx % c.s.width;
   const y = Math.floor(idx / c.s.width);
   const at = movedTo(u, x, y);
   // Every enemy cannot fire at the same unit: the worst hit counts in full, the others in part.
   const hits: number[] = [];
-  for (const t of c.threats) {
-    if (t.unit.id === ignore || !t.tiles.has(idx)) continue;
+  for (const t of threatsOf(c)) {
+    if (!t.tiles.has(idx)) continue;
     const f = forecast(c.s, c.rules, t.unit, t.unit.x, t.unit.y, at);
     if (f && f.damage > 0) hits.push(Math.min(f.damage, u.hp));
   }
   hits.sort((a, b) => b - a);
   // Map weapons (cannons, laser...) never destroy: they leave 1 HP.
-  const fire = Math.min(c.mapFire.get(idx) ?? 0, u.hp - 1);
+  const fire = Math.min(mapFireOf(c).get(idx) ?? 0, u.hp - 1);
   const lost = hits.reduce((sum, h, i) => sum + (i === 0 ? h : h * 0.35), 0) + fire;
   return (Math.min(lost, u.hp) / 100) * cost(c, u);
 }
@@ -289,6 +327,21 @@ function distanceField(c: Context, u: Unit, goals: number[]): Float64Array {
   return d;
 }
 
+/**
+ * Indices of the property tiles, in board order, for scans that only care
+ * about properties. Still valid while quickTurn plays on: no tile becomes a
+ * property during a game (the engine only turns an HQ into a city, and other
+ * tiles into plain, broken seams or used silos), and callers re-check each
+ * tile with capturable().
+ */
+function propertyTiles(c: Context): number[] {
+  if (!c.properties) {
+    c.properties = [];
+    for (let i = 0; i < c.s.tiles.length; i++) if (isProperty(c.s.tiles[i]!.terrain)) c.properties.push(i);
+  }
+  return c.properties;
+}
+
 function capturable(c: Context, idx: number): boolean {
   const t = c.s.tiles[idx]!;
   return isProperty(t.terrain) && (t.owner === null || !sameTeam(c.s, t.owner, c.me));
@@ -325,7 +378,7 @@ function goals(c: Context, u: Unit): number[] {
   if (st.captures) {
     for (const i of c.aims.capture) if (capturable(c, i)) out.push(i);
     if (out.length) return out;
-    for (let i = 0; i < s.tiles.length; i++) if (capturable(c, i)) out.push(i);
+    for (const i of propertyTiles(c)) if (capturable(c, i)) out.push(i);
     if (out.length) return out;
   }
   if (st.maxRange > 0) {
@@ -355,9 +408,9 @@ function goals(c: Context, u: Unit): number[] {
       }
     }
     // Enemy structures it can damage (the only target when an army fights through them).
-    for (const st of c.s.structures) {
-      if (st.destroyed || (st.owner !== null && sameTeam(s, st.owner, c.me)) || !structureWeapon(rules, u, st)) continue;
-      const [tx, ty] = structureTargetTile(st);
+    for (const structure of s.structures) {
+      if (structure.destroyed || (structure.owner !== null && sameTeam(s, structure.owner, c.me)) || !structureWeapon(rules, u, structure)) continue;
+      const [tx, ty] = structureTargetTile(structure);
       const [minR, maxR] = attackRange(s, rules, movedTo(u, tx, ty));
       for (let y = ty - maxR; y <= ty + maxR; y++) {
         for (let x = tx - maxR; x <= tx + maxR; x++) {
@@ -412,11 +465,12 @@ function stranded(c: Context): Unit[] {
 
 function captureScore(c: Context, u: Unit, idx: number): number {
   const t = c.s.tiles[idx]!;
-  const value = (PROPERTY_VALUE[t.terrain] ?? 2000) * (c.aims.capture.has(idx) ? 10 : 1);
-  if (c.aims.capture.has(idx) && t.capturePoints - shownHp(u.hp) <= 0) return 1e9;
+  const aim = c.aims.capture.has(idx);
+  const value = (PROPERTY_VALUE[t.terrain] ?? 2000) * (aim ? 10 : 1);
   // Same rate as the engine's captureAmount for a CO-less unit; enough to rank captures.
   const left = t.capturePoints - shownHp(u.hp);
-  if (left <= 0) return t.terrain === 'hq' && t.owner !== null ? 1e9 : value * 2;
+  // Completing an objective tile or an enemy HQ wins outright.
+  if (left <= 0) return aim || (t.terrain === 'hq' && t.owner !== null) ? 1e9 : value * 2;
   return (value * (c.rules.general.capturePoints - left)) / c.rules.general.capturePoints + 800;
 }
 
@@ -434,6 +488,10 @@ function optionsFor(c: Context, u: Unit): Choice[] {
   const perPoint = 60 + myCost / 60;
   const out: Choice[] = [];
   const cargoFields: Record<number, Float64Array> = {};
+  // Own armed units on the board, for sharing out enemy fire (none when the level does not).
+  const escort = c.level.group
+    ? s.units.filter((o) => o.owner === c.me && o.id !== u.id && o.carriedBy === null && unitStats(rules, o.type).maxRange > 0)
+    : [];
   const consider = (score: number, idx: number, then: Then) => {
     out.push({ score, action: { type: 'move', unit: u.id, path: pathFrom(s, reach, idx), then } });
   };
@@ -466,30 +524,25 @@ function optionsFor(c: Context, u: Unit): Choice[] {
     const cover = air ? 0 : stars * (myCost / 100);
     // Enemy fire is shared out among the units that advance together.
     let near = 0;
-    if (c.level.group) {
-      for (const o of s.units) {
-        if (o.owner !== c.me || o.id === u.id || o.carriedBy !== null || dist(o.x, o.y, x, y) > 2) continue;
-        if (unitStats(rules, o.type).maxRange > 0) near++;
-      }
-    }
+    for (const o of escort) if (dist(o.x, o.y, x, y) <= 2) near++;
     const risk = danger(c, u, idx) / (1 + c.level.group * Math.min(near, 4));
     // Fire.
     for (const [tx, ty] of attackTargets(s, rules, u, x, y, moved, c.view)) {
       const target = visibleUnitAt(s, c.view, tx, ty, u.id);
       if (!target) {
         // A structure: worth its share of a big unit, far more when it is what keeps its army alive.
-        const st = structureAt(s, tx, ty);
-        if (!st) {
+        const structure = structureAt(s, tx, ty);
+        if (!structure) {
           // Pipe seams: not worth the shells, unless breaking them is the objective.
           if (c.aims.seams) consider(9000 - risk * dangerWeight + cover * 0.3, idx, { type: 'attack', x: tx, y: ty });
           continue;
         }
-        const dealt = forecastStructureDamage(s, rules, movedTo(u, x, y), st);
+        const dealt = forecastStructureDamage(s, rules, movedTo(u, x, y), structure);
         if (dealt <= 0) continue;
-        const keeps = st.owner !== null && !s.units.some((o) => o.owner === st.owner);
-        const aim = c.aims.structures.has('*') || c.aims.structures.has(st.type);
-        const worth = (keeps || aim ? 30000 : 12000) / Math.max(1, st.owner === null ? 1 : standingStructures(s, st.owner).length);
-        const score = (dealt / st.maxHp) * worth + (dealt >= st.hp ? worth * 0.5 : 0) - risk * dangerWeight + cover * 0.3;
+        const keeps = structure.owner !== null && !s.units.some((o) => o.owner === structure.owner);
+        const aim = c.aims.structures.has('*') || c.aims.structures.has(structure.type);
+        const worth = (keeps || aim ? 30000 : 12000) / Math.max(1, structure.owner === null ? 1 : standingStructures(s, structure.owner).length);
+        const score = (dealt / structure.maxHp) * worth + (dealt >= structure.hp ? worth * 0.5 : 0) - risk * dangerWeight + cover * 0.3;
         if (score > 0) consider(score + 1000, idx, { type: 'attack', x: tx, y: ty });
         continue;
       }
@@ -599,31 +652,38 @@ function chart(rules: Ruleset, a: UnitTypeId, b: UnitTypeId): number {
   return Math.max(st.ammo > 0 ? st.primary?.[b] ?? 0 : 0, st.secondary?.[b] ?? 0);
 }
 
-/** What to deploy on a free factory, or null to save the money. */
-function bestBuild(c: Context, x: number, y: number): Action | null {
-  const { s, rules } = c;
-  const options = buildOptions(s, rules, x, y)?.filter((o) => o.affordable);
-  if (!options?.length) return null;
-  const mine = s.units.filter((u) => u.owner === c.me);
-  const capturers = mine.filter((u) => unitStats(rules, u.type).captures).length;
-  let toCapture = 0;
-  for (let i = 0; i < s.tiles.length; i++) if (capturable(c, i)) toCapture++;
-  if (c.rand() >= c.level.spend) return null;
-  if (c.level.builds === 'random') {
-    const cheap = options.filter((o) => unitStats(rules, o.type).maxRange > 0 && o.cost <= 8000);
-    const o = cheap[Math.floor(c.rand() * cheap.length)];
-    return o ? { type: 'build', x, y, unitType: o.type } : null;
-  }
-  const foot = options.find((o) => o.type === 'infantry') ?? options.find((o) => unitStats(rules, o.type).captures);
-  if (foot && capturers < Math.min(5, Math.ceil(toCapture / 2) + 1)) return { type: 'build', x, y, unitType: foot.type };
-  // Foot soldiers stuck far from their goals: a transport to carry them.
-  const carriers = mine.filter((u) => unitStats(rules, u.type).carries?.types.includes('infantry')).length;
-  if (c.level.builds === 'counter' && carriers < Math.min(2, Math.ceil(stranded(c).length / 2))) {
-    const ride = options.find((o) => unitStats(rules, o.type).carries?.types.includes('infantry'));
-    if (ride) return { type: 'build', x, y, unitType: ride.type };
-  }
+/** What deployments weigh besides the factory: the same for every factory of one decision. */
+interface ArmyCounts {
+  /** Own units that capture, and that carry infantry. */
+  capturers: number;
+  carriers: number;
+  /** Properties not yet held by the team. */
+  toCapture: number;
+}
 
-  // The funds shared out between the factories still free this turn.
+function armyCounts(c: Context): ArmyCounts {
+  const { s, rules } = c;
+  const mine = s.units.filter((u) => u.owner === c.me);
+  let toCapture = 0;
+  for (const i of propertyTiles(c)) if (capturable(c, i)) toCapture++;
+  return {
+    capturers: mine.filter((u) => unitStats(rules, u.type).captures).length,
+    carriers: mine.filter((u) => unitStats(rules, u.type).carries?.types.includes('infantry')).length,
+    toCapture,
+  };
+}
+
+interface Purse {
+  /** The funds shared out between the factories still free this turn. */
+  budget: number;
+  /** Enemies in sight with the defence of their ground (air units have none); a guess when none is seen. */
+  known: { type: UnitTypeId; stars: number }[];
+  /** Tiles a new unit must be able to reach to be any use. */
+  targets: number[];
+}
+
+function purse(c: Context): Purse {
+  const { s, rules } = c;
   let free = 0;
   for (let i = 0; i < s.tiles.length; i++) {
     const t = s.tiles[i]!;
@@ -632,7 +692,6 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
     if (t.owner === c.me && buildOptions(s, rules, fx, fy)?.some((o) => o.affordable)) free++;
   }
   const budget = s.players[c.me]!.funds / Math.max(1, free);
-  // Enemies in sight with the defence of their ground (air units have none); a guess when none is seen.
   const known: { type: UnitTypeId; stars: number }[] = c.enemies.length
     ? c.enemies.map((e) => {
         const cls = unitStats(rules, e.type).unitClass;
@@ -643,6 +702,29 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
   const targets = c.enemies.length
     ? c.enemies.map((e) => tileIndex(s, e.x, e.y))
     : s.tiles.flatMap((t, i) => (t.owner !== null && !sameTeam(s, t.owner, c.me) ? [i] : []));
+  return { budget, known, targets };
+}
+
+/** What to deploy on a free factory, or null to save the money. */
+function bestBuild(c: Context, x: number, y: number): Action | null {
+  const { s, rules } = c;
+  const options = buildOptions(s, rules, x, y)?.filter((o) => o.affordable);
+  if (!options?.length) return null;
+  const { capturers, toCapture, carriers } = (c.army ??= armyCounts(c));
+  if (c.rand() >= c.level.spend) return null;
+  if (c.level.builds === 'random') {
+    const cheap = options.filter((o) => unitStats(rules, o.type).maxRange > 0 && o.cost <= 8000);
+    const o = cheap[Math.floor(c.rand() * cheap.length)];
+    return o ? { type: 'build', x, y, unitType: o.type } : null;
+  }
+  const foot = options.find((o) => o.type === 'infantry') ?? options.find((o) => unitStats(rules, o.type).captures);
+  if (foot && capturers < Math.min(5, Math.ceil(toCapture / 2) + 1)) return { type: 'build', x, y, unitType: foot.type };
+  // Foot soldiers stuck far from their goals: a transport to carry them.
+  if (c.level.builds === 'counter' && carriers < Math.min(2, Math.ceil(stranded(c).length / 2))) {
+    const ride = options.find((o) => unitStats(rules, o.type).carries?.types.includes('infantry'));
+    if (ride) return { type: 'build', x, y, unitType: ride.type };
+  }
+  const { budget, known, targets } = (c.purse ??= purse(c));
   const scored: { type: UnitTypeId; score: number }[] = [];
   for (const o of options) {
     const st = unitStats(rules, o.type);
@@ -756,6 +838,9 @@ function quickTurn(s: GameState, rules: Ruleset): void {
     applyAction(s, rules, a);
   }
   const c = context(s, rules, GREEDY);
+  // Enemy fire as it stands before this turn's moves, like every other part of the context.
+  threatsOf(c);
+  mapFireOf(c);
   const order = readyUnits(s)
     .map((u) => ({ u, best: optionsFor(c, u).reduce((m, o) => Math.max(m, o.score), -Infinity) }))
     .sort((a, b) => b.best - a.best);
@@ -841,6 +926,7 @@ function decide(s: GameState, rules: Ruleset, level: Level, powersOnly = false):
 /** A path into an enemy hidden in fog stops the unit: it can then only wait. */
 function fogSafe(s: GameState, rules: Ruleset, a: Action): Action {
   if (a.type !== 'move' || a.then.type === 'wait') return a;
-  const u = s.units.find((o) => o.id === a.unit)!;
-  return walkPath(s, rules, u, a.path).trapped ? { ...a, then: { type: 'wait' } } : a;
+  const u = s.units.find((o) => o.id === a.unit);
+  // An unknown unit is left for the engine to refuse.
+  return u && walkPath(s, rules, u, a.path).trapped ? { ...a, then: { type: 'wait' } } : a;
 }
