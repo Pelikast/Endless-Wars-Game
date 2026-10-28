@@ -40,6 +40,8 @@ export class BoardView {
   private anims = new Map<number, { points: Tile[]; t: number }>();
   private fx: Fx[] = [];
   private clock = 0;
+  /** Tiles the dialogue line on screen points at (an arrow bobs above each). */
+  marks: readonly { x: number; y: number }[] = [];
 
   constructor(
     private theme: BoardTheme,
@@ -197,6 +199,7 @@ export class BoardView {
     const g = this.cursorG;
     g.clear();
     const m = this.ctrl.mode.kind;
+    for (const t of this.marks) drawArrow(g, t.x, t.y, this.size, this.clock);
     if (m === 'turnStart' || m === 'gameOver') return;
     drawCursor(g, this.ctrl.cursor[0], this.ctrl.cursor[1], 1, 1, this.size, this.clock);
   }
@@ -244,6 +247,18 @@ export class BoardView {
   }
 }
 
+
+/** A bobbing arrow pointing down at tile (x, y), as the games' dialogue shows. */
+export function drawArrow(g: Graphics, x: number, y: number, size: number, clock: number): void {
+  const bob = ((Math.sin(clock / 160) + 1) / 2) * size * 0.18;
+  const cx = (x + 0.5) * size;
+  const tip = y * size + size * 0.2 - bob;
+  const w = size * 0.3;
+  const h = size * 0.42;
+  g.poly([cx, tip, cx - w, tip - h * 0.55, cx - w * 0.4, tip - h * 0.55, cx - w * 0.4, tip - h, cx + w * 0.4, tip - h, cx + w * 0.4, tip - h * 0.55, cx + w, tip - h * 0.55]);
+  g.fill({ color: 0xffa21a });
+  g.stroke({ width: Math.max(2, size * 0.06), color: 0x1a1a1a, join: 'miter' });
+}
 
 /** The pulsing corner marks of the cursor, over w x h tiles from (x, y). */
 export function drawCursor(g: Graphics, x: number, y: number, w: number, h: number, size: number, clock: number): void {

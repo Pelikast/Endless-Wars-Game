@@ -269,12 +269,14 @@ class GameScreen {
     if (!line || !this.box) return;
     const at = line.focus ?? line.marks?.[0];
     if (at) this.camera.ensureVisible(at.x, at.y, 3);
+    this.board.marks = line.marks ?? [];
     if (line.marks?.length) this.ctrl.cursor = [line.marks[0]!.x, line.marks[0]!.y];
     if (line.song !== undefined) music.play(`awds:${line.song}`);
     this.box.show(line);
   }
 
   private closeDialogue(): void {
+    this.board.marks = [];
     this.box?.el.remove();
     this.box = null;
     this.tune();
