@@ -98,8 +98,8 @@ describe('SupabaseService', () => {
     expect(calls.filter((c) => c.url.includes('/auth/v1/token'))).toHaveLength(2);
     expect(calls.slice(-3).map((c) => c.headers.Authorization)).toEqual(['Bearer a2', 'Bearer a2', 'Bearer a2']);
     const report = calls.at(-1)!;
-    expect(report.url).toContain('/rest/v1/reports?on_conflict=map_id,user_id');
-    expect(report.headers.Prefer).toBe('resolution=ignore-duplicates,return=minimal');
+    expect(report.url).toContain('/rest/v1/reports');
+    expect(report.headers.Prefer).toBe('return=minimal');
 
     now = 10_000_000;
     refresh = [400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }];
@@ -127,6 +127,17 @@ describe('SupabaseService', () => {
     expect(await s.verifyCode(' ann@example.com ', '123456')).toEqual({ id: 'u1', name: 'ann' });
     expect(calls[1]!.headers.Authorization).toBe('Bearer a1');
     expect(JSON.parse(saved!)).toMatchObject({ access: 'a1', refresh: 'r1', profile: { id: 'u1', name: 'ann' } });
+  });
+
+  it('treats a second report of the same map as done', async () => {
+    const { http } = fake({
+      '/auth/v1/verify': () => [200, session],
+      '/rest/v1/profiles': () => [200, []],
+      '/rest/v1/reports': () => [409, { code: '23505', message: 'duplicate key value violates unique constraint "reports_map_id_user_id_key"' }],
+    });
+    const s = new SupabaseService(cfg, undefined, http);
+    await s.verifyCode('ann@example.com', '123456');
+    await expect(s.report('m1', 'spam')).resolves.toBeUndefined();
   });
 
   it('falls back to the device when no project is configured', () => {

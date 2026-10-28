@@ -7,8 +7,7 @@ garde tout sur l'appareil (`LocalService`, mêmes vérifications).
 ## Contenu
 
 - `migrations/` : tables, règles d'accès (RLS), fonctions SQL (`start_run`, `leaderboard`, `search_maps`).
-  Une migration s'applique **avant** de publier le client qui en dépend (par exemple
-  `20261028200000_review_fixes.sql` : sans elle, le client qui ignore les signalements en double est refusé).
+  Une migration s'applique **avant** de publier le client qui en dépend.
 - `functions/publish-map`, `functions/submit-run` : fonctions edge (Deno). Elles exécutent les
   vérifications du moteur (`packages/online/src/validate.ts`) : `checkPublish` (lecture du fichier,
   règles personnalisées, problèmes bloquants) et `verifyRun` (la partie est rejouée, chaque coup de

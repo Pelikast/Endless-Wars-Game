@@ -71,8 +71,7 @@ language sql stable set search_path = public as $$
   limit least(greatest(p_limit, 1), 50) offset greatest(p_offset, 0);
 $$;
 
--- 4. Reporting a map twice answered with a raw "duplicate key" error. The
---    client now sends an insert that ignores duplicates, which Postgres only
---    allows when people may read the rows it compares: each person reads
---    their own reports (nobody reads anyone else's).
+-- 4. Each person may read their own reports (nobody reads anyone else's):
+--    the client can tell what it already reported. A second report of the
+--    same map is still refused by the unique key (the client ignores it).
 create policy "read your reports" on public.reports for select using (user_id = auth.uid());

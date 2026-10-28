@@ -162,7 +162,9 @@ export class SupabaseService implements OnlineService {
       if (res.status === 404) throw new OnlineError('notFound');
       if (res.status === 403) throw new OnlineError('notOwner');
       if (res.status === 429) throw new OnlineError('invalid', 'tooMany');
-      if (res.status === 400 || res.status === 409 || res.status === 422) throw new OnlineError('invalid', data?.message ?? data?.msg);
+      // 409: PostgREST's answer to a unique or foreign key violation.
+      if (res.status === 409) throw new OnlineError('invalid', 'duplicate');
+      if (res.status === 400 || res.status === 422) throw new OnlineError('invalid', data?.message ?? data?.msg);
       throw new OnlineError('server', String(res.status));
     }
     return data;
@@ -262,10 +264,12 @@ export class SupabaseService implements OnlineService {
     return r;
   }
   async report(id: string, reason: string): Promise<void> {
-    // Reporting a map again is a no-op, as on the device (one report per person and map).
-    await this.call('POST', '/rest/v1/reports?on_conflict=map_id,user_id', { map_id: id, reason: reason.slice(0, MAX_REPORT) }, 'required', {
-      Prefer: 'resolution=ignore-duplicates,return=minimal',
-    });
+    // Reporting a map again is a no-op, as on the device (one report per person and map: the table refuses a second one).
+    try {
+      await this.call('POST', '/rest/v1/reports', { map_id: id, reason: reason.slice(0, MAX_REPORT) }, 'required', { Prefer: 'return=minimal' });
+    } catch (e) {
+      if (!(e instanceof OnlineError && e.code === 'invalid' && e.reason === 'duplicate')) throw e;
+    }
   }
 
   async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {
