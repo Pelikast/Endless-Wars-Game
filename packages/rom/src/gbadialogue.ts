@@ -37,6 +37,7 @@ const OP = {
   picture1: 0x37,
   picture: 0x38,
   ifFlag: 0x3e,
+  music: 0x41,
   ifCo: 0x43,
 } as const;
 const AW2_ROW = 24;
@@ -97,6 +98,8 @@ interface Walk {
   focus: { x: number; y: number } | null;
   marks: { x: number; y: number }[];
   until: { cond: DialogueCond; end: number }[];
+  /** Song started by op 0x41 (m4a number), given with the next line. */
+  song: number | null;
 }
 
 export interface GbaScriptOpts {
@@ -115,7 +118,7 @@ export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): D
   const { map } = o;
   const onMap = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;
   const seen = new Set<number>();
-  const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [] };
+  const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
   const setFace = (a: number) => {
     const f = gbaFace(o.game, a, map.players);
     if (f) {
@@ -161,6 +164,9 @@ export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): D
       case OP.arrowsOff:
         w.marks = [];
         break;
+      case OP.music:
+        if (a > 0 && a < 1024) w.song = a;
+        break;
       case OP.ifCo: {
         const co = COS[a >>> 16];
         const p = a & 0xffff;
@@ -180,9 +186,11 @@ export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): D
             text,
             ...(w.focus ? { focus: w.focus } : {}),
             ...(w.marks.length ? { marks: w.marks } : {}),
+            ...(w.song !== null ? { song: w.song, songOf: o.game } : {}),
             ...(conds.length ? { if: conds } : {}),
           });
           w.focus = null;
+          w.song = null;
         }
         break;
       }

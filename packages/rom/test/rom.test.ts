@@ -215,6 +215,11 @@ describe('readRom', () => {
       ['aw2:grit', [{ player: 0, cos: ['aw2:grit'] }]],
       ['aw2:colin', [{ player: 0, cos: ['aw2:colin'] }]],
     ]);
+    // Op 0x41's songs play at their line, from the sound kit.
+    const songs = new Set(all.flatMap((d) => d.lines).filter((l) => l.song !== undefined).map((l) => (expect(l.songOf).toBe('aw2'), l.song!)));
+    expect([...songs].sort()).toEqual([220, 402, 409, 411, 413, 420, 421, 422, 423]);
+    const kit = aw2!.sound as { m4aSongs: Record<number, unknown> };
+    expect([...songs].every((s) => kit.m4aSongs[s])).toBe(true);
     const p = aw2!.art!.portraits!;
     expect(Object.keys(p)).toHaveLength(24);
     expect(Object.values(p).every((f) => f.moods.length === 3 && f.moods.every((m) => m.length === 0x480) && f.palette.length === 16)).toBe(true);

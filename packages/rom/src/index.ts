@@ -82,7 +82,8 @@ export function readRom(bytes: Uint8Array): RomInfo {
       }
       let sound: SoundKit | null = null;
       try {
-        sound = readGbaSound(bytes, game);
+        const scenes = missions.flatMap((m) => (m.map.dialogues ?? []).flatMap((d) => d.lines));
+        sound = readGbaSound(bytes, game, [...new Set(scenes.flatMap((l) => (l.songOf === game && l.song !== undefined ? [l.song] : [])))]);
       } catch {
         // Music is optional too.
       }

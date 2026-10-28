@@ -44,7 +44,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 3;
+export const SOUND_VERSION = 4;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -69,8 +69,8 @@ const GBA_SONGS = {
   aw2: { power: 420, powerEnemy: 419, superPower: 410, superPowerEnemy: 409, victory: 205, defeat: 218, menu: 400 },
 } as const;
 
-/** Reads AW1 or AW2's music (CO themes, powers, results), or null. */
-export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2'): GbaSoundKit | null {
+/** Reads AW1 or AW2's music (CO themes, powers, results, and `extra`: the mission scenes' songs), or null. */
+export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2', extra: number[] = []): GbaSoundKit | null {
   const m4a = new M4a(rom);
   const t = GBA_COS[game];
   const themes: Record<string, number> = {};
@@ -86,7 +86,7 @@ export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2'): GbaSoundKit 
     songs.tagPower = songs.superPower;
     songs.tagPowerEnemy = songs.superPowerEnemy!;
   }
-  const ids = [...new Set([...Object.values(themes), ...Object.values(songs)])].filter((id) => m4a.song(id));
+  const ids = [...new Set([...Object.values(themes), ...Object.values(songs), ...extra])].filter((id) => m4a.song(id));
   const { songs: m4aSongs, segments } = extractM4a(m4a, ids);
   const driver = { mixRate: m4a.mixRate, channels: m4a.channels, masterVolume: m4a.masterVolume, reverb: m4a.reverb };
   return { game, version: SOUND_VERSION, driver, m4aSongs, segments, themes, blackHole: [...t.blackHole], songs, effects: {} };

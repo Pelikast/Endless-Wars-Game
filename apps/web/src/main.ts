@@ -288,7 +288,7 @@ class GameScreen {
     if (at) this.camera.ensureVisible(at.x, at.y, 3);
     this.board.marks = line.marks ?? [];
     if (line.marks?.length) this.ctrl.cursor = [line.marks[0]!.x, line.marks[0]!.y];
-    if (line.song !== undefined) music.play(`awds:${line.song}`);
+    if (line.song !== undefined) music.play(`${line.songOf ?? 'awds'}:${line.song}`);
     this.box.show(line);
   }
 

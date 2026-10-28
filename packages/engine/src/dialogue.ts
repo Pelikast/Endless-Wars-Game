@@ -46,8 +46,9 @@ export interface DialogueLine {
   focus?: { x: number; y: number };
   /** Arrows pointing at these tiles while the line shows. */
   marks?: { x: number; y: number }[];
-  /** Song started at this line (Dual Strike sequence number). */
+  /** Song started at this line: a Dual Strike sequence number, or AW1 / AW2's m4a number with `songOf`. */
   song?: number;
+  songOf?: 'aw1' | 'aw2';
   /** Shown only when all of these hold. */
   if?: DialogueCond[];
 }

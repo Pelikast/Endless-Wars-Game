@@ -234,6 +234,7 @@ function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapD
       ...(focus ? { focus } : {}),
       ...(marks.length ? { marks } : {}),
       ...(isInt(l.song, 0, 9999) ? { song: l.song } : {}),
+      ...(isInt(l.song, 0, 9999) && (l.songOf === 'aw1' || l.songOf === 'aw2') ? { songOf: l.songOf } : {}),
       ...(conds.length ? { if: conds } : {}),
     });
   }
