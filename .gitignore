@@ -14,3 +14,4 @@ __pycache__/
 dist-single/
 supabase/functions/_shared/awm.js
 !apps/web/.env.production
+.claude/worktrees/
