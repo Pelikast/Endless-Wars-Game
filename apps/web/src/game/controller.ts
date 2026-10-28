@@ -7,7 +7,7 @@ import {
   structureFireTiles,
   structureHealTiles,
   type Action,
-  tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
+  tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import {
   adjacentAllies,
   attackTargets,
@@ -276,14 +276,13 @@ export class Controller {
   }
 
   private tapSelected(m: Extract<Mode, { kind: 'selected' }>, x: number, y: number): void {
-    const u = unitById(this.s, m.unit)!;
     const idx = tileIndex(this.s, x, y);
     if (!m.ends.has(idx)) {
       this.mode = { kind: 'idle' };
       this.tapIdle(x, y);
       return;
     }
-    const pending: Pending = { unit: u.id, x, y, path: pathTo(this.s, m.reach, idx), drops: [] };
+    const pending: Pending = { unit: m.unit, x, y, path: pathTo(this.s, m.reach, idx), drops: [] };
     this.cursor = [x, y];
     this.openActions(pending);
   }
@@ -312,7 +311,8 @@ export class Controller {
         this.play(m.pending, { type: 'launch', x, y });
         break;
       case 'drop': {
-        const pending = { ...m.pending, drops: [...m.pending.drops, { unit: m.cargo!, x, y }] };
+        if (m.cargo === undefined) break;
+        const pending = { ...m.pending, drops: [...m.pending.drops, { unit: m.cargo, x, y }] };
         if (this.droppable(pending).length) {
           this.openMenu(
             { kind: 'unloadMore', index: 0, items: [{ id: 'unload', enabled: true }, { id: 'wait', enabled: true }] },
@@ -361,7 +361,9 @@ export class Controller {
   private cycleTarget(tiles: Tile[], dir: number): void {
     if (!tiles.length) return;
     const i = tiles.findIndex((t) => same(t, this.cursor[0], this.cursor[1]));
-    this.cursor = [...tiles[(i + dir + tiles.length) % tiles.length]!] as Tile;
+    const next = tiles[(i + dir + tiles.length) % tiles.length];
+    if (!next) return;
+    this.cursor = [next[0], next[1]];
     this.follow = true;
   }
 
@@ -414,7 +416,11 @@ export class Controller {
   }
 
   private select(id: number, cursor: Tile): void {
-    const u = unitById(this.s, id)!;
+    const u = unitById(this.s, id);
+    if (!u) {
+      this.mode = { kind: 'idle' };
+      return;
+    }
     const { reach, ends } = destinations(this.s, this.rules, u, this.session.view());
     const threat = threatTiles(this.s, this.rules, u, ends);
     for (const i of ends) threat.delete(i);
@@ -422,12 +428,12 @@ export class Controller {
     this.cursor = cursor;
   }
 
-  /** Shoulder buttons / Tab: jump to the next (or previous) unit that can still act. */
   /** Nothing selected nor open (the inputs open the menu on cancel). */
   get idle(): boolean {
     return this.mode.kind === 'idle';
   }
 
+  /** Shoulder buttons / Tab: jump to the next (or previous) unit that can still act. */
   cycleUnit(dir: 1 | -1): void {
     const m = this.mode;
     if (m.kind === 'target' && m.purpose !== 'launch') {
@@ -437,9 +443,9 @@ export class Controller {
     }
     if (m.kind !== 'idle' && m.kind !== 'inspect' && m.kind !== 'structure') return;
     const ready = readyUnits(this.s);
-    if (!ready.length) return;
     const i = ready.findIndex((u) => same(this.cursor, u.x, u.y));
-    const next = ready[i < 0 ? (dir > 0 ? 0 : ready.length - 1) : (i + dir + ready.length) % ready.length]!;
+    const next = ready[i < 0 ? (dir > 0 ? 0 : ready.length - 1) : (i + dir + ready.length) % ready.length];
+    if (!next) return;
     this.mode = { kind: 'idle' };
     this.cursor = [next.x, next.y];
     this.follow = true;
@@ -454,7 +460,8 @@ export class Controller {
 
   openMainMenu(): void {
     if (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure' && this.mode.kind !== 'selected') return;
-    const p = this.s.players[this.s.current]!;
+    const p = this.s.players[this.s.current];
+    if (!p) return;
     const items: MenuItem[] = [{ id: 'endTurn', enabled: true }];
     if (p.co && this.rules.general.powers) {
       if (p.co.powerStars) items.push({ id: 'power', enabled: this.canPower('power') });
@@ -483,19 +490,20 @@ export class Controller {
     const item = m.menu.items.find((i) => i.id === id);
     if (!item?.enabled) return;
     const p = m.pending;
+    const at = m.menu.at;
     switch (m.menu.kind) {
       case 'actions':
-        this.chooseAction(id as ActionId, p!);
+        if (p) this.chooseAction(id as ActionId, p);
         break;
       case 'unloadPick':
-        this.pickDrop(p!, Number(id));
+        if (p) this.pickDrop(p, Number(id));
         break;
       case 'unloadMore':
-        if (id === 'wait') this.play(p!, { type: 'unload', drops: p!.drops });
-        else this.startUnload(p!);
+        if (p && id === 'wait') this.play(p, { type: 'unload', drops: p.drops });
+        else if (p) this.startUnload(p);
         break;
       case 'build':
-        this.run({ type: 'build', x: m.menu.at![0], y: m.menu.at![1], unitType: id as never });
+        if (at) this.run({ type: 'build', x: at[0], y: at[1], unitType: id as UnitTypeId });
         break;
       case 'main':
         this.mode = { kind: 'idle' };
@@ -514,21 +522,22 @@ export class Controller {
   }
 
   private chooseAction(id: ActionId, p: Pending): void {
-    const u = unitById(this.s, p.unit)!;
+    const u = unitById(this.s, p.unit);
+    if (!u) return;
     const view = this.session.view();
     const moved = u.x !== p.x || u.y !== p.y;
     switch (id) {
       case 'attack': {
         const tiles = attackTargets(this.s, this.rules, u, p.x, p.y, moved, view);
         this.mode = { kind: 'target', purpose: 'attack', tiles, pending: p };
-        this.cursor = [...tiles[0]!] as Tile;
+        this.aimAt(tiles);
         this.follow = true;
         break;
       }
       case 'repair': {
         const tiles = adjacentAllies(this.s, u, p.x, p.y).map((o) => [o.x, o.y] as Tile);
         this.mode = { kind: 'target', purpose: 'repair', tiles, pending: p };
-        this.cursor = [...tiles[0]!] as Tile;
+        this.aimAt(tiles);
         break;
       }
       case 'launch': {
@@ -545,34 +554,44 @@ export class Controller {
     }
   }
 
+  /** The cursor on the first of the tiles a target mode offers (the engine's options always offer one). */
+  private aimAt(tiles: Tile[]): void {
+    const first = tiles[0];
+    if (first) this.cursor = [first[0], first[1]];
+  }
+
   /** Cargo still aboard that has somewhere to go. */
   private droppable(p: Pending): Unit[] {
-    const u = unitById(this.s, p.unit)!;
+    const u = unitById(this.s, p.unit);
+    if (!u) return [];
     const view = this.session.view();
     const taken = p.drops.map((d) => [d.x, d.y] as Tile);
     return u.cargo
       .filter((id) => !p.drops.some((d) => d.unit === id))
-      .map((id) => unitById(this.s, id)!)
+      .flatMap((id) => unitById(this.s, id) ?? [])
       .filter((c) => dropTiles(this.s, this.rules, u, c, p.x, p.y, view, taken).length > 0);
   }
 
   private startUnload(p: Pending): void {
     const cargo = this.droppable(p);
-    if (cargo.length === 1) this.pickDrop(p, cargo[0]!.id);
+    const only = cargo.length === 1 ? cargo[0] : undefined;
+    if (only) this.pickDrop(p, only.id);
     else this.openMenu({ kind: 'unloadPick', index: 0, items: cargo.map((c) => ({ id: String(c.id), enabled: true })) }, p);
   }
 
   private pickDrop(p: Pending, cargoId: number): void {
-    const u = unitById(this.s, p.unit)!;
-    const c = unitById(this.s, cargoId)!;
+    const u = unitById(this.s, p.unit);
+    const c = unitById(this.s, cargoId);
+    if (!u || !c) return;
     const taken = p.drops.map((d) => [d.x, d.y] as Tile);
     const tiles = dropTiles(this.s, this.rules, u, c, p.x, p.y, this.session.view(), taken);
     this.mode = { kind: 'target', purpose: 'drop', tiles, pending: p, cargo: cargoId };
-    this.cursor = [...tiles[0]!] as Tile;
+    this.aimAt(tiles);
   }
 
   private openActions(p: Pending): void {
-    const u = unitById(this.s, p.unit)!;
+    const u = unitById(this.s, p.unit);
+    if (!u) return;
     const items = availableActions(this.s, this.rules, u, p.x, p.y, this.session.view()).map((id) => ({ id, enabled: true }));
     if (!items.length) return;
     this.openMenu({ kind: 'actions', index: 0, items }, p);

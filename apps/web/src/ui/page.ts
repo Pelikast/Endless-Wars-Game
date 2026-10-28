@@ -2,7 +2,7 @@ import { t } from '../i18n/index.js';
 import { esc } from './dom.js';
 
 /** What a key does on the current screen, shown in the hints line at the bottom. */
-export type Hint = 'move' | 'change' | 'ok' | 'back';
+type Hint = 'move' | 'change' | 'ok' | 'back';
 
 /** True when a gamepad is connected: hints name its buttons rather than keys. */
 const padConnected = () => typeof navigator !== 'undefined' && !!navigator.getGamepads?.().some(Boolean);

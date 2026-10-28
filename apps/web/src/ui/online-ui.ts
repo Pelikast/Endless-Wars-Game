@@ -16,7 +16,7 @@ import { esc, focusNav } from './dom.js';
 import { coChoices } from './home.js';
 import { thumbnailHtml } from '../render/thumbnail.js';
 
-export interface OnlineHooks {
+interface OnlineHooks {
   back(): void;
   /** Starts a ranked game on a published map (the service hands out the seed). */
   playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void>;
@@ -70,6 +70,8 @@ export class OnlineScreen {
   /** Command waiting for a second press (no confirm() dialog: embedded pages may block it). */
   private armed: string | null = null;
   private unsubscribe: () => void;
+  /** Destroyed: a late answer of the service must not draw over the next screen. */
+  private closed = false;
 
   constructor(
     private root: HTMLElement,
@@ -83,6 +85,7 @@ export class OnlineScreen {
   }
 
   destroy(): void {
+    this.closed = true;
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('change', this.onChange);
     this.root.removeEventListener('submit', this.onSubmit);
@@ -122,13 +125,17 @@ export class OnlineScreen {
     this.view = this.service.user() ? 'publish' : 'signin';
     this.afterSignIn = 'publish';
     if (id) {
-      void this.service.get(id).then((m) => {
-        if (m && this.publishing?.id === id && !this.publishing.description) {
-          this.publishing.description = m.description;
-          this.publishing.tags = m.tags.join(' ');
-          this.render();
-        }
-      });
+      // The published description and tags are offered again; without them (offline) the form starts empty.
+      void this.service
+        .get(id)
+        .then((m) => {
+          if (m && this.publishing?.id === id && !this.publishing.description) {
+            this.publishing.description = m.description;
+            this.publishing.tags = m.tags.join(' ');
+            this.render();
+          }
+        })
+        .catch(() => {});
     }
     this.render();
   }
@@ -147,6 +154,7 @@ export class OnlineScreen {
   }
 
   render(): void {
+    if (this.closed) return;
     const me = this.service.user();
     const account = !me
       ? `<button data-cmd="signIn">${esc(t('online.signIn'))}</button>`
@@ -188,7 +196,8 @@ export class OnlineScreen {
   }
 
   private mapHtml(): string {
-    const m = this.current!;
+    const m = this.current;
+    if (!m) return '';
     const me = this.service.user();
     const own = me?.id === m.owner.id;
     const avg = RATING_KEYS.map((k) => {
@@ -207,7 +216,7 @@ export class OnlineScreen {
       .join('');
     const board = this.board?.length
       ? `<ol class="board">${this.board
-          .map((e) => `<li${e.player.id === me?.id ? ' class="me"' : ''}><b>${e.rank}. ${esc(e.player.name)}</b> <span>${esc(t('online.score', { days: e.days, lost: e.unitsLost, time: formatTime(e.timeMs) }))}</span></li>`)
+          .map((e) => `<li${e.player.id === me?.id ? ' class="me"' : ''}><b>${esc(e.rank)}. ${esc(e.player.name)}</b> <span>${esc(t('online.score', { days: e.days, lost: e.unitsLost, time: formatTime(e.timeMs) }))}</span></li>`)
           .join('')}</ol>`
       : `<p class="hint">${esc(t('online.noScores'))}</p>`;
     return `<h2 class="title">${esc(m.name)}</h2>
@@ -238,7 +247,8 @@ export class OnlineScreen {
   }
 
   private publishHtml(): string {
-    const p = this.publishing!;
+    const p = this.publishing;
+    if (!p) return '';
     return `<h2>${esc(p.id ? t('online.publishVersion') : t('online.publish'))}</h2>
       <p><b>${esc(p.map.name || t('editor.untitled'))}</b> · ${esc(t('home.size', { w: p.map.width, h: p.map.height }))}</p>
       <form class="publish" data-form="publish">
@@ -256,8 +266,8 @@ export class OnlineScreen {
 
   private goBack(): void {
     this.status = '';
-    if (this.view === 'browse') this.hooks.back();
-    else if (this.view === 'publish' || (this.view === 'signin' && this.afterSignIn === 'publish')) this.hooks.back();
+    // Publishing was opened from the editor: back leaves the online screens.
+    if (this.view === 'browse' || this.view === 'publish' || (this.view === 'signin' && this.afterSignIn === 'publish')) this.hooks.back();
     else void this.browse();
   }
 
@@ -323,7 +333,7 @@ export class OnlineScreen {
     if (!el || this.busy) return;
     const id = el.dataset.id ?? '';
     const m = this.current;
-    const cmd = el.dataset.cmd!;
+    const cmd = el.dataset.cmd ?? '';
     // Report and unpublish ask for a second press.
     if ((cmd === 'report' || cmd === 'unpublish') && this.armed !== cmd) {
       this.armed = cmd;
@@ -402,7 +412,7 @@ export class OnlineScreen {
 }
 
 /** 754000 ms → "12:34". */
-export function formatTime(ms: number): string {
+function formatTime(ms: number): string {
   const s = Math.round(ms / 1000);
   const h = Math.floor(s / 3600);
   const mm = String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, '0');

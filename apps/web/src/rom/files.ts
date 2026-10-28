@@ -1,4 +1,5 @@
 import type { GameId } from '@awm/engine';
+import { BYTES, ROMS, transact } from './db.js';
 
 /**
  * The player's ROM files, kept on this device only so that what is extracted
@@ -23,37 +24,6 @@ export interface RomRecord {
   handle?: FileSystemFileHandle;
 }
 
-const DB = 'awm-rom';
-/** Same database as the kits (store.ts opens it at the same version). */
-export const ROM_DB_VERSION = 7;
-const ROMS = 'roms';
-const BYTES = 'romBytes';
-
-export function upgradeRomDb(db: IDBDatabase): void {
-  if (!db.objectStoreNames.contains(ROMS)) db.createObjectStore(ROMS, { keyPath: 'game' });
-  if (!db.objectStoreNames.contains(BYTES)) db.createObjectStore(BYTES);
-}
-
-let opener: (() => Promise<IDBDatabase>) | null = null;
-/** store.ts registers how to open the shared database (all its stores are created there). */
-export function setRomDbOpener(open: () => Promise<IDBDatabase>): void {
-  opener = open;
-}
-
-async function tx<T>(stores: string[], mode: IDBTransactionMode, run: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T | undefined> {
-  const db = await opener!();
-  try {
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const t = db.transaction(stores, mode);
-      const req = run(t);
-      t.oncomplete = () => resolve(req ? req.result : undefined);
-      t.onerror = t.onabort = () => reject(t.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-
 const fileName = (game: GameId) => `rom-${game}.bin`;
 
 async function opfsDir(): Promise<FileSystemDirectoryHandle | null> {
@@ -76,7 +46,7 @@ export async function persistStorage(): Promise<boolean> {
 /** The ROMs kept on this device, oldest first. */
 export async function listRoms(): Promise<RomRecord[]> {
   try {
-    const list = (await tx<RomRecord[]>([ROMS], 'readonly', (t) => t.objectStore(ROMS).getAll())) ?? [];
+    const list = (await transact<RomRecord[]>([ROMS], 'readonly', (t) => t.objectStore(ROMS).getAll())) ?? [];
     return list.sort((a, b) => a.addedAt - b.addedAt);
   } catch {
     return [];
@@ -84,7 +54,7 @@ export async function listRoms(): Promise<RomRecord[]> {
 }
 
 export async function putRomRecord(rec: RomRecord): Promise<void> {
-  await tx([ROMS], 'readwrite', (t) => void t.objectStore(ROMS).put(rec));
+  await transact([ROMS], 'readwrite', (t) => void t.objectStore(ROMS).put(rec));
 }
 
 /**
@@ -109,8 +79,8 @@ export async function keepRom(
       // Safari before 17 has no createWritable on the main thread: IndexedDB below.
     }
   }
-  if (where === 'idb') await tx([BYTES], 'readwrite', (t) => void t.objectStore(BYTES).put(new Blob([bytes as Uint8Array<ArrayBuffer>]), meta.game));
-  else await tx([BYTES], 'readwrite', (t) => void t.objectStore(BYTES).delete(meta.game)).catch(() => {});
+  if (where === 'idb') await transact([BYTES], 'readwrite', (t) => void t.objectStore(BYTES).put(new Blob([bytes as Uint8Array<ArrayBuffer>]), meta.game));
+  else await transact([BYTES], 'readwrite', (t) => void t.objectStore(BYTES).delete(meta.game)).catch(() => {});
   const rec: RomRecord = { ...meta, where, extracted: '', addedAt: old?.addedAt ?? Date.now() };
   if (!rec.handle) delete rec.handle;
   await putRomRecord(rec);
@@ -126,7 +96,7 @@ export async function readRomBytes(rec: RomRecord, ask = false): Promise<Uint8Ar
       const file = await dir?.getFileHandle(fileName(rec.game));
       if (file) return new Uint8Array(await (await file.getFile()).arrayBuffer());
     } else {
-      const blob = await tx<Blob>([BYTES], 'readonly', (t) => t.objectStore(BYTES).get(rec.game));
+      const blob = await transact<Blob>([BYTES], 'readonly', (t) => t.objectStore(BYTES).get(rec.game));
       if (blob) return new Uint8Array(await blob.arrayBuffer());
     }
   } catch {
@@ -149,7 +119,7 @@ export async function readRomBytes(rec: RomRecord, ask = false): Promise<Uint8Ar
 export async function forgetRom(game: GameId): Promise<void> {
   const dir = await opfsDir();
   await dir?.removeEntry(fileName(game)).catch(() => {});
-  await tx([ROMS, BYTES], 'readwrite', (t) => {
+  await transact([ROMS, BYTES], 'readwrite', (t) => {
     t.objectStore(ROMS).delete(game);
     t.objectStore(BYTES).delete(game);
   });

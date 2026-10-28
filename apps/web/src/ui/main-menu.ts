@@ -125,9 +125,10 @@ export class MainMenu {
   }
 
   private open(i: number): void {
-    if (this.gone) return;
+    const entry = this.entries[i];
+    if (this.gone || !entry) return;
     this.hooks.sound('ui:confirm');
-    this.hooks.pick(this.entries[i]!);
+    this.hooks.pick(entry);
   }
 
   private onClick = (e: MouseEvent) => {
@@ -151,7 +152,8 @@ export class MainMenu {
 
   private layout = () => {
     // The phone turned: the logical screen is chosen when the menu is made, so make it again.
-    if (isTall() !== this.tall && this.hooks.turned && !this.gone) return this.hooks.turned(this.entries[this.index]!);
+    const entry = this.entries[this.index];
+    if (isTall() !== this.tall && this.hooks.turned && !this.gone && entry) return this.hooks.turned(entry);
     const dpr = window.devicePixelRatio || 1;
     const u = screenScale(this.w, this.h, innerWidth, innerHeight, dpr) / dpr;
     const screen = this.el.querySelector<HTMLElement>('.ew-screen')!;

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { EXTRACT_VERSION } from '@awm/rom';
+import { EXTRACT_VERSION, RomError } from '@awm/rom';
 import { bootScreen, devBypass, legacyGames, mainRomGame } from '../src/ui/boot.js';
 import { forgetRom, keepRom, listRoms, putRomRecord, readRomBytes } from '../src/rom/files.js';
 import { clearGame, extractedGames, loadArt, loadMissions } from '../src/rom/store.js';
@@ -93,6 +93,19 @@ describe('ROM files', () => {
       expect([...out.bytes]).toEqual([...data]);
     }
     expect((await unpack('a.gba', data)).bytes).toBe(data);
+    // A damaged archive is refused with a RomError, never read as a partial game.
+    for (const deflate of [false, true]) {
+      const cut = zip('Game.gba', data, deflate);
+      // Half of the entry's data, then the central directory moved up to follow it.
+      const kept = 30 + 8 + (new DataView(cut.buffer).getUint32(18, true) >> 1);
+      const short = new Uint8Array([...cut.subarray(0, kept), ...cut.subarray(cut.length - 22 - 46 - 8)]);
+      new DataView(short.buffer).setUint32(short.length - 22 + 16, kept, true);
+      expect(zipEntries(short).map((e) => e.name)).toEqual(['Game.gba']);
+      await expect(unpack('x.zip', short)).rejects.toBeInstanceOf(RomError);
+      const far = zip('Game.gba', data, deflate);
+      new DataView(far.buffer).setUint32(far.length - 22 - 46 - 8 + 42, 0x7fffffff, true);
+      await expect(unpack('x.zip', far)).rejects.toBeInstanceOf(RomError);
+    }
   });
 
   it.skipIf(!existsSync(romPath('AdvanceWars1.gba')))('imports a ROM, then reads it again by itself when a reader changes', async () => {

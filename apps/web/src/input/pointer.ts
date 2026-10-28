@@ -33,9 +33,10 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardContro
     if (longTimer) clearTimeout(longTimer);
     longTimer = undefined;
   };
+  /** Distance and middle of the first two pointers (called with at least two down). */
   const pinchInfo = () => {
-    const [a, b] = [...pts.values()];
-    return { dist: Math.hypot(a!.x - b!.x, a!.y - b!.y), mx: (a!.x + b!.x) / 2, my: (a!.y + b!.y) / 2 };
+    const [a = { x: 0, y: 0 }, b = a] = pts.values();
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
 
   const down = (e: PointerEvent) => {
@@ -145,6 +146,8 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardContro
   el.addEventListener('wheel', wheel, { passive: false });
   el.addEventListener('contextmenu', noMenu);
   return () => {
+    // A press held while the screen closes must not open an info sheet on the next one.
+    stopLong();
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', move);
     el.removeEventListener('pointerup', up);

@@ -1,0 +1,387 @@
+import type { Application } from 'pixi.js';
+import type { AiLevel } from '@awm/ai';
+import { pickWeapon, terrainDefense10, type Action, type GameEvent, type Unit, type UnitTypeId } from '@awm/engine';
+import type { PublishedMap } from '@awm/online';
+import { ARMY_ORDER, DS_COS } from '@awm/rom';
+import type { AiRequest } from '../game/ai-worker.js';
+import AiWorker from '../game/ai-worker.ts?worker&inline';
+import { Controller } from '../game/controller.js';
+import { DialogueDirector } from '../game/dialogues.js';
+import type { GameSetup, Session } from '../game/session.js';
+import { t } from '../i18n/index.js';
+import { attachPointer } from '../input/pointer.js';
+import { online, type RankedGame } from '../online/client.js';
+import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
+import { BoardView } from '../render/board.js';
+import { Camera } from '../render/camera.js';
+import { AI_SPEEDS, saveGame } from '../settings.js';
+import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
+import { GameUI } from '../ui/game-ui.js';
+import { onlineErrorText } from '../ui/online-ui.js';
+import { optionsSheetHtml } from '../ui/options-ui.js';
+import { app, dom, music } from './context.js';
+
+/** What a game on screen asks of the rest of the app. */
+export interface GameScreenHooks {
+  /** Leaves the game: back to the editor, the map's online page or the menu. */
+  leave(): void;
+  /** Play again: a new game with this setup. */
+  start(setup: GameSetup): void;
+  /** Play again after a ranked game: a new ranked game on the same published map. */
+  playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void>;
+  /** A button of the settings window. */
+  setting(el: HTMLElement): void;
+}
+
+/** A game on screen: engine session, controller, camera, board, interface and inputs. */
+export class GameScreen {
+  readonly ctrl: Controller;
+  readonly camera: Camera;
+  readonly board: BoardView;
+  readonly ui: GameUI;
+  private detachPointer: () => void;
+  private unsubscribe: () => void;
+  private fitted = false;
+  /** Time since the computer's last action. */
+  private aiWait = 0;
+  /** Request sent to the worker and not answered yet. */
+  private aiPending: number | null = null;
+  private aiAnswer: { id: number; action: Action } | null = null;
+  private worker: Worker | null = null;
+  /** Battles waiting for the board to finish moving, and the one on screen. */
+  private battles: BattleSpec[] = [];
+  private scene: BattleScene | null = null;
+  /** Mission dialogue: the scenes due, and the window while one shows. */
+  private talk: DialogueDirector;
+  private box: DialogueBox | null = null;
+  /** Held until the dialogue closes (the End chosen while a scene was due). */
+  private afterTalk: (() => void) | null = null;
+  private selected: number | null = null;
+  private tune: () => void = () => {};
+  /** Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon. */
+  private unitTypes = new Map<number, UnitTypeId>();
+  private before = new Map<number, Unit>();
+
+  constructor(
+    private pixi: Application,
+    session: Session,
+    readonly ranked: RankedGame | null,
+    hooks: GameScreenHooks,
+  ) {
+    this.noteUnits(session);
+    this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
+    this.ctrl = new Controller(session, {
+      onAction: (events) => this.acted(events),
+      onRequest: (r) => (r === 'quit' ? hooks.leave() : this.ui.openModal(r)),
+      onError: (msg) => console.warn('action refused:', msg),
+      beforeEndTurn: () => {
+        const s = session.state;
+        if (!s.units.some((u) => u.owner === s.current && !u.done)) return false;
+        if (!this.talk.moment(s, { type: 'endTurn', day: s.day, player: s.current })) return false;
+        this.afterTalk = () => this.ctrl.endTurn(true);
+        return true;
+      },
+    });
+    this.ctrl.onSound = (use) => music.effect(use);
+    const s = session.state;
+    this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height, app.theme.pixelSize ?? 1);
+    this.board = new BoardView(app.theme, this.camera, this.ctrl);
+    pixi.stage.addChild(this.board.root);
+    this.ui = new GameUI(dom.ui, this.ctrl, app.theme, {
+      settingsHtml: () => optionsSheetHtml(app.settings),
+      onSettingsClick: (el) => hooks.setting(el),
+      quit: () => hooks.leave(),
+      replay: () => {
+        if (!ranked) return hooks.start({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 });
+        void online()
+          .get(ranked.ticket.mapId)
+          .then((m) => m && hooks.playRanked(m, ranked.ticket.level, session.setup.cos[0] ?? null))
+          .catch((e: unknown) => this.ui.setResult(onlineErrorText(e)));
+      },
+    });
+    // The CO's theme on its turns, power themes, the result at the end.
+    const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
+    const tune = () => {
+      if (!this.box) music.play(music.forGame(session.state, humans, session.rules.choice.base));
+    };
+    this.tune = tune;
+    this.unsubscribe = this.ctrl.subscribe(() => {
+      this.ui.render();
+      tune();
+      this.noteUnits(session);
+      this.noteSelection();
+    });
+    tune();
+    // The briefing and the first turn's scenes; a game taken up again does not show them twice.
+    if (session.log.length) this.talk.resume(session.state);
+    else {
+      this.talk.moment(session.state, { type: 'start' });
+      this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
+      this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
+    }
+    this.detachPointer = attachPointer(pixi.canvas, this.camera, this.ctrl);
+    this.ui.render();
+    this.layout();
+  }
+
+  private noteUnits(session: Session): void {
+    this.unitTypes.clear();
+    this.before.clear();
+    for (const u of session.state.units) {
+      this.unitTypes.set(u.id, u.type);
+      this.before.set(u.id, { ...u });
+    }
+  }
+
+  /** An action was played: board, dialogue scenes, battle screens, sounds, the save (and a ranked game sent at the end). */
+  private acted(events: GameEvent[]): void {
+    const session = this.ctrl.session;
+    this.board.onEvents(events);
+    this.sceneMoments(events);
+    const shown = this.queueBattles(events, this.before);
+    // The battle screen plays the shots and explosions of the battles it shows.
+    const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
+    music.effectsFor(quiet, session.state, session.rules, this.unitTypes);
+    const over = events.some((e) => e.type === 'gameOver');
+    const ranked = this.ranked;
+    saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
+    if (over && ranked) void this.submit(ranked);
+  }
+
+  /** The dialogue moments of an action's events (a person's own actions only, beyond turns and the end). */
+  private sceneMoments(events: GameEvent[]): void {
+    const session = this.ctrl.session;
+    for (const e of events) {
+      if (e.type === 'turn') {
+        this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
+        this.talk.moment(session.state, { type: 'state', day: e.day, player: e.player, turnStart: true, rules: session.rules });
+      }
+      if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
+      // A person's own actions (the computer's play no scene).
+      const s = session.state;
+      if (session.setup.ai?.[s.current]) continue;
+      if (e.type === 'capturing' || e.type === 'captured') this.talk.moment(s, { type: 'capture', day: s.day, player: s.current });
+      if (e.type === 'built') {
+        const u = s.units.find((x) => x.id === e.unit);
+        if (u) this.talk.moment(s, { type: 'build', unit: u.type, day: s.day, player: u.owner });
+      }
+    }
+    const s = session.state;
+    if (!events.some((e) => e.type === 'gameOver') && !session.setup.ai?.[s.current] && !events.some((e) => e.type === 'turn')) {
+      this.talk.moment(s, { type: 'state', day: s.day, player: s.current, turnStart: false, rules: session.rules });
+    }
+  }
+
+  /** Battles of an action to show on the battle screen; returns the units they involve. */
+  private queueBattles(events: GameEvent[], before: Map<number, Unit>): Set<number> {
+    const shown = new Set<number>();
+    const kit = app.battleKit;
+    if (!kit || !app.settings.battle) return shown;
+    const { state: s, rules } = this.ctrl.session;
+    for (const e of events) {
+      if (e.type !== 'battle') continue;
+      const atk = before.get(e.attacker);
+      const def = before.get(e.defender);
+      if (!atk || !def) continue;
+      // The attacker fires from where it moved to.
+      const moved = events.find((m): m is Extract<GameEvent, { type: 'moved' }> => m.type === 'moved' && m.unit === e.attacker);
+      const [ax, ay] = moved?.path.at(-1) ?? [atk.x, atk.y];
+      const side = (u: Unit, x: number, y: number, hpAfter: number, target: Unit) => ({
+        type: u.type,
+        army: Math.max(0, ARMY_ORDER.indexOf(s.players[u.owner]?.army ?? '')),
+        hpBefore: u.hp,
+        hpAfter,
+        terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
+        defense: terrainDefense10(s, rules, u, s.tiles[y * s.width + x]?.terrain ?? 'plain'),
+        tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
+        secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
+        co: Math.max(0, (DS_COS as readonly (string | null)[]).indexOf(s.players[u.owner]?.co?.id ?? '')),
+      });
+      // In fog, only fights the player can see (one of the two units in sight or theirs).
+      const { team, vis } = this.ctrl.session.view();
+      const seen = (u: Unit, x: number, y: number) => s.players[u.owner]?.team === team || !!vis[y * s.width + x];
+      if (!seen(atk, ax, ay) && !seen(def, def.x, def.y)) continue;
+      const a = side(atk, ax, ay, e.attackerHp, def);
+      const d = side(def, def.x, def.y, e.defenderHp, atk);
+      // The attacker stands on the side it comes from on the map.
+      const left = ax < def.x || (ax === def.x && ay < def.y) ? 0 : 1;
+      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered, ...(this.ctrl.session.setup.map.landscape ? { landscape: this.ctrl.session.setup.map.landscape } : {}) };
+      if (!BattleScene.canShow(kit, spec)) continue;
+      this.battles.push(spec);
+      // Rendered while the board finishes the move, so the first shots are on time.
+      for (const sd of spec.sides) {
+        const snd = kit.units[sd.type]?.sounds;
+        if (!snd) continue;
+        for (const id of [snd.move, ...snd.fire, snd.hit, snd.hitLight, snd.destroyed]) if (id !== undefined) void music.prepare(id);
+      }
+      shown.add(e.attacker);
+      shown.add(e.defender);
+    }
+    return shown;
+  }
+
+  /** Starts the next battle screen once the board has stopped moving; plays the one on screen. */
+  private runBattles(dt: number): void {
+    const next = this.battles[0];
+    if (!this.scene && next && !this.board.busy && app.battleKit) {
+      this.battles.shift();
+      this.scene = new BattleScene(app.battleKit, next, (seq) => music.effectSeq(seq, true));
+      this.scene.el.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.scene?.skip();
+      });
+      dom.stage.appendChild(this.scene.el);
+    }
+    if (!this.scene) return;
+    this.scene.update(dt);
+    if (this.scene.done) {
+      this.scene.el.remove();
+      this.scene = null;
+    }
+  }
+
+  /** A key while the battle screen shows skips it; the dialogue window takes every key. */
+  battleKey(key: string): boolean {
+    if (this.box) return this.box.key(key);
+    if (!this.scene) return false;
+    this.scene.skip();
+    return true;
+  }
+
+  /** A human player's unit just selected: its type's scenes. */
+  private noteSelection(): void {
+    const m = this.ctrl.mode;
+    const id = m.kind === 'selected' ? m.unit : null;
+    if (id === this.selected) return;
+    this.selected = id;
+    const s = this.ctrl.session.state;
+    const u = id === null ? null : s.units.find((x) => x.id === id);
+    if (u && !this.ctrl.session.setup.ai?.[u.owner]) this.talk.moment(s, { type: 'select', unit: u.type, day: s.day, player: u.owner });
+  }
+
+  /** Shows the dialogue line by line once the board and the battle screen are done. */
+  private runDialogue(dt: number): void {
+    if (!this.box) {
+      if (!this.talk.active || this.scene || this.battles.length || this.board.busy) return;
+      this.box = new DialogueBox(portraitSource(app.artKits, app.battleKit?.portraits ?? null), {
+        next: () => (this.talk.next() ? this.showLine() : this.closeDialogue()),
+        skip: () => (this.talk.skip() ? this.showLine() : this.closeDialogue()),
+      });
+      dom.stage.appendChild(this.box.el);
+      this.showLine();
+    }
+    this.box?.update(dt);
+  }
+
+  private showLine(): void {
+    const line = this.talk.line;
+    if (!line || !this.box) return;
+    const at = line.focus ?? line.marks?.[0];
+    if (at) this.camera.ensureVisible(at.x, at.y, 3);
+    this.board.marks = line.marks ?? [];
+    const mark = line.marks?.[0];
+    if (mark) this.ctrl.cursor = [mark.x, mark.y];
+    if (line.song !== undefined) music.play(`${line.songOf ?? 'awds'}:${line.song}`);
+    this.box.show(line);
+  }
+
+  private closeDialogue(): void {
+    this.board.marks = [];
+    this.box?.el.remove();
+    this.box = null;
+    this.tune();
+    const then = this.afterTalk;
+    this.afterTalk = null;
+    then?.();
+  }
+
+  /** True while a dialogue scene shows or waits to (the computer waits too). */
+  get talking(): boolean {
+    return !!this.box || this.talk.active;
+  }
+
+  /** Sends the finished ranked game; the server replays it before ranking it. */
+  private async submit(r: RankedGame): Promise<void> {
+    const s = this.ctrl.session;
+    this.ui.setResult(t('online.submitting'));
+    try {
+      const res = await online().submitRun({
+        runId: r.ticket.runId,
+        cos: s.setup.cos,
+        ...(s.setup.tagCos ? { tagCos: s.setup.tagCos } : {}),
+        actions: s.log,
+        timeMs: Date.now() - r.startedAt,
+      }, (done, total) => this.ui.setResult(t('online.checking', { pct: Math.floor((100 * done) / total) })));
+      if (res.ok) this.ui.setResult(res.rank ? t('online.ranked_ok', { rank: res.rank }) : t('online.checked'));
+      else this.ui.setResult(res.reason === 'pending' ? t('online.pending') : t('online.rejected', { why: res.reason }));
+    } catch (e) {
+      this.ui.setResult(onlineErrorText(e));
+    }
+  }
+
+  /** Window or interface size changed. */
+  layout(): void {
+    const { top, bottom } = this.ui.insets();
+    this.camera.insetTop = top;
+    this.camera.insetBottom = bottom;
+    this.camera.resize(dom.stage.clientWidth, dom.stage.clientHeight, window.devicePixelRatio || 1);
+    if (!this.fitted) {
+      this.camera.fit();
+      this.fitted = true;
+    }
+  }
+
+  frame(dt: number): void {
+    if (this.ctrl.follow) {
+      this.camera.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
+      this.ctrl.follow = false;
+    }
+    this.board.frame(dt);
+    this.runBattles(dt);
+    this.runDialogue(dt);
+    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.talking) {
+      this.aiWait += dt;
+      this.think();
+      const pause = AI_SPEEDS[app.settings.aiSpeed];
+      // Play once the answer is in, the last move has been shown, and the chosen pause has passed.
+      const answer = this.aiAnswer;
+      if (answer && answer.id === this.ctrl.session.log.length && (pause === 0 || !this.board.busy) && this.aiWait >= pause) {
+        this.aiWait = 0;
+        this.aiAnswer = null;
+        this.ctrl.aiStep(answer.action);
+      }
+    }
+  }
+
+  /** Asks the worker for the computer's next action (one request per position). */
+  private think(): void {
+    const id = this.ctrl.session.log.length;
+    if (this.aiPending === id || this.aiAnswer?.id === id) return;
+    const session = this.ctrl.session;
+    const req: AiRequest = { id, choice: session.rules.choice, state: session.state, level: session.aiLevel() };
+    try {
+      this.worker ??= new AiWorker();
+      this.worker.onmessage = (e: MessageEvent<{ id: number; action: Action }>) => {
+        if (e.data.id === this.aiPending) this.aiPending = null;
+        this.aiAnswer = e.data;
+      };
+      this.aiPending = id;
+      this.worker.postMessage(req);
+    } catch {
+      // No worker (very old browser): think on the main thread.
+      this.aiPending = null;
+      this.ctrl.aiStep();
+    }
+  }
+
+  destroy(): void {
+    this.scene?.el.remove();
+    this.box?.el.remove();
+    this.worker?.terminate();
+    this.detachPointer();
+    this.unsubscribe();
+    this.ui.destroy();
+    this.pixi.stage.removeChild(this.board.root);
+    this.board.root.destroy({ children: true });
+  }
+}

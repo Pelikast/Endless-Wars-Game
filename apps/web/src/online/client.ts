@@ -46,17 +46,23 @@ export function online(): OnlineService {
   return service;
 }
 
+/** Local map id → published id; anything else in storage (damaged) counts as empty. */
+function publishedIds(): Record<string, string> {
+  const all = storage<Record<string, string>>(PUBLISHED_KEY).load();
+  return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+}
+
 /** Map saved on this device → its published id, so publishing again makes a new version. */
 export function publishedId(localId: string): string | undefined {
-  return storage<Record<string, string>>(PUBLISHED_KEY).load()?.[localId];
+  const id = publishedIds()[localId];
+  return typeof id === 'string' ? id : undefined;
 }
 
 export function rememberPublished(localId: string, id: string | null): void {
-  const s = storage<Record<string, string>>(PUBLISHED_KEY);
-  const all = s.load() ?? {};
+  const all = publishedIds();
   if (id) all[localId] = id;
   else delete all[localId];
-  s.save(all);
+  storage<Record<string, string>>(PUBLISHED_KEY).save(all);
 }
 
 /** A ranked game in progress: its ticket and when it started (for the time shown on the leaderboard). */

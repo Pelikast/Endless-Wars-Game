@@ -26,14 +26,23 @@ export class DialogueDirector {
     });
   }
 
-  /** Queues the scenes due at a moment; true when one was queued. */
+  /**
+   * Queues the scenes due at a moment; true when one was queued. A scene whose lines all have
+   * conditions that do not hold has nothing to show: it passes as seen (an empty window would
+   * hold the game until a tap).
+   */
   moment(s: GameState, m: DialogueMoment): boolean {
-    const due = dueDialogues(this.map, s, m, this.played);
-    for (const i of due) {
+    let queued = false;
+    for (const i of dueDialogues(this.map, s, m, this.played)) {
       this.played.add(i);
-      if (this.shown()) this.scenes.push(dialogueLines(s, this.map.dialogues![i]!));
+      const scene = this.map.dialogues?.[i];
+      if (!scene || !this.shown()) continue;
+      const lines = dialogueLines(s, scene);
+      if (!lines.length) continue;
+      this.scenes.push(lines);
+      queued = true;
     }
-    return due.length > 0 && this.shown();
+    return queued;
   }
 
   get active(): boolean {

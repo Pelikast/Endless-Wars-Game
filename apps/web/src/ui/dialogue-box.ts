@@ -36,9 +36,9 @@ export function portraitSource(arts: ArtKit[], ds: (BattleFace | null)[] | null)
       const pic = facePicture(face);
       return pic !== null ? (ds?.[pic] ?? null) : null;
     };
-    const order = game === 'aw1' ? ['aw1', 'aw2'] : ['aw2', 'aw1'];
-    if (game === 'awds') return fromDs() ?? gba(order[0]!) ?? gba(order[1]!);
-    return gba(order[0]!) ?? fromDs() ?? gba(order[1]!);
+    const [first, second] = game === 'aw1' ? ['aw1', 'aw2'] : ['aw2', 'aw1'];
+    if (game === 'awds') return fromDs() ?? gba(first) ?? gba(second);
+    return gba(first) ?? fromDs() ?? gba(second);
   };
 }
 
@@ -94,10 +94,9 @@ export class DialogueBox {
     this.name.textContent = speakerName(line.face);
     this.face.replaceChildren();
     const p = this.portraits(line.face);
-    if (p) {
-      const c = tilePicture(p.moods[line.mood ?? 0] ?? p.moods[0]!, 6, 6, p.palette, !!line.right);
-      this.face.appendChild(c);
-    } else this.face.textContent = speakerName(line.face).slice(0, 1);
+    const mood = p && (p.moods[line.mood ?? 0] ?? p.moods[0]);
+    if (p && mood) this.face.appendChild(tilePicture(mood, 6, 6, p.palette, !!line.right));
+    else this.face.textContent = speakerName(line.face).slice(0, 1);
     this.draw();
   }
 
