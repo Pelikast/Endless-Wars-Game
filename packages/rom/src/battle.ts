@@ -30,7 +30,39 @@ export interface BattleKit {
   grounds: Record<string, BattleGround>;
   /** The 2D layer behind each side (`Battle_LoadSideTerrainLayers`), by `BATTLE_SKIES`; absent from kits read before. */
   skies?: Partial<Record<BattleSky, BattleSkyLayer>>;
+  /** CO faces by Dual Strike CO id (`DS_COS`, 1-27); absent from kits read before. */
+  faces?: (BattleFace | null)[];
+  /** Speech bubbles and lines (`Battle_ShowQuote`); absent from kits read before. */
+  quotes?: BattleQuotes;
 }
+
+/**
+ * A CO's battle face (`Co_LoadMoodPicture`, `gCoGraphics` words 10-12): 40x48 pixels, 4-bit
+ * 8x8 tiles in rows of 5, by mood (normal, happy, angry), and its first palette (16 colours).
+ * Drawn looking right; the right side's is mirrored.
+ */
+export interface BattleFace {
+  moods: Uint8Array[];
+  palette: Uint16Array;
+}
+
+/**
+ * `battle/res_battle_lang_*`: 64x32 pictures (4-bit 8x8 tiles in rows of 8) drawn with the
+ * palette at 0xbd0 of `battle/res_battle`. Bubbles: left and right on the ground (tail up,
+ * towards the figures), then in the air (tail down). Lines: `BATTLE_HAPPY` and `BATTLE_ANGRY`.
+ */
+export interface BattleQuotes {
+  palette: Uint16Array;
+  bubbles: Uint8Array[];
+  lines: Uint8Array[];
+}
+
+/** The lines' offsets in the language file (`Battle_PickHappyQuote`, `Battle_PickAngryQuote`). */
+const QUOTE_LINES = [0xe28, 0xef4, 0xfd8, 0x10ac, 0x1168, 0x1228, 0x12ec, 0x13b8];
+const QUOTE_BUBBLES = [0xa80, 0xb6c, 0xc58, 0xd40];
+/** Indices in `BattleQuotes.lines` of the five happy lines and the four angry ones (the last is shared). */
+export const BATTLE_HAPPY = [0, 1, 2, 3, 7];
+export const BATTLE_ANGRY = [4, 5, 6, 7];
 
 /** Skies behind the 3D scene: flying units (`air`), woods, mountains, buildings, everything else. */
 export const BATTLE_SKIES = ['air', 'wood', 'mountain', 'city', 'plain'] as const;
@@ -408,7 +440,56 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
   const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
   for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
-  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, skies: readSkies(nds, rom) };
+  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds) };
+}
+
+/**
+ * `gCoGraphics` (main module, 33 rows of 21 words by CO id): words 10-12 name the battle faces
+ * (`/syogun` files) of picture variant 0, word 20 points at the CO's 8 palettes. Found by
+ * Nell's row: word 10 names "149", word 0 "000".
+ */
+function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
+  const a = nds.arm9();
+  const name = (p: number) => (a.isPtr(p) ? a.cString(a.off(p), 4) : '');
+  let row = -1;
+  for (let s = a.find([0x31, 0x34, 0x39, 0]); s >= 0 && row < 0; s = a.find([0x31, 0x34, 0x39, 0], s + 1)) {
+    const addr = a.base + s;
+    for (let at = a.find([addr & 255, (addr >> 8) & 255, (addr >> 16) & 255, addr >>> 24]); at >= 0; at = a.find([addr & 255, (addr >> 8) & 255, (addr >> 16) & 255, addr >>> 24], at + 1)) {
+      if (at % 4 === 0 && at >= 40 && name(a.u32(at - 40)) === '000') {
+        row = at - 40;
+        break;
+      }
+    }
+  }
+  if (row < 0) return undefined;
+  const faces: (BattleFace | null)[] = [null];
+  for (let co = 1; co < 28; co++) {
+    const r = row + (co - 1) * 84;
+    const moods: Uint8Array[] = [];
+    for (let m = 0; m < 3; m++) {
+      const raw = nds.file(`syogun/${name(a.u32(r + (10 + m) * 4))}`);
+      const t = raw && lz77File(raw);
+      if (t && t.length >= 0x3c0) moods.push(t.slice(0, 0x3c0));
+    }
+    const pp = a.u32(r + 80);
+    const palette = new Uint16Array(16);
+    if (a.isPtr(pp)) for (let i = 0; i < 16; i++) palette[i] = a.u16(a.off(pp) + i * 2);
+    faces.push(moods.length === 3 ? { moods, palette } : null);
+  }
+  return faces;
+}
+
+function readQuotes(nds: NdsRom): BattleQuotes | undefined {
+  const res = nds.file('battle/res_battle');
+  const lang = ['E', 'F', 'G', 'I', 'S', 'J'].map((l) => nds.file(`battle/res_battle_lang_${l}`)).find((f) => f);
+  if (!res || !lang || res.length < 0xbf0) return undefined;
+  const pic = (o: number) => {
+    const d = o < lang.length ? lz77File(lang.subarray(o)) : null;
+    return d && d.length >= 0x400 ? d.slice(0, 0x400) : new Uint8Array(0x400);
+  };
+  const palette = new Uint16Array(16);
+  for (let i = 0; i < 16; i++) palette[i] = res[0xbd0 + i * 2]! | (res[0xbd1 + i * 2]! << 8);
+  return { palette, bubbles: QUOTE_BUBBLES.map(pic), lines: QUOTE_LINES.map(pic) };
 }
 
 /**

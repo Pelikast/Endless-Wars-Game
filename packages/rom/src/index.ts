@@ -19,6 +19,7 @@ export { renderSequence, type RenderedSong } from './sseq.js';
 export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
 export { GbaRom, lz77 } from './bytes.js';
 export { NdsRom } from './nds.js';
+export { DS_COS } from './ds.js';
 export { buildDesignRecord, buildSave, saveGame, type SaveInfo } from './save.js';
 
 function ascii(b: Uint8Array, from: number, len: number): string {

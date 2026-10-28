@@ -52,6 +52,23 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     }
   });
 
+  it('reads the CO faces (three moods each) and the speech bubbles and lines', () => {
+    const faces = kit!.faces!;
+    expect(faces).toHaveLength(28);
+    for (let co = 1; co < 28; co++) {
+      expect(faces[co]!.moods.map((m) => m.length), `${co}`).toEqual([0x3c0, 0x3c0, 0x3c0]);
+      expect(faces[co]!.palette.some((c) => c !== 0)).toBe(true);
+    }
+    // Moods differ (Nell winks when happy); COs differ.
+    expect(faces[1]!.moods[1]).not.toEqual(faces[1]!.moods[0]);
+    expect(faces[2]!.moods[0]).not.toEqual(faces[1]!.moods[0]);
+    const q = kit!.quotes!;
+    expect(q.bubbles).toHaveLength(4);
+    expect(q.lines).toHaveLength(8);
+    for (const p of [...q.bubbles, ...q.lines]) expect(p.some((b) => b !== 0)).toBe(true);
+    expect(q.palette.some((c) => c !== 0)).toBe(true);
+  });
+
   it('reads a background for each terrain kind, each HQ army and the plain', () => {
     expect(Object.keys(kit!.grounds).sort()).toEqual([...BATTLE_GROUNDS, 'hq:0', 'hq:1', 'hq:2', 'hq:3', 'hq:4', 'plain'].sort());
     for (const g of Object.values(kit!.grounds)) {

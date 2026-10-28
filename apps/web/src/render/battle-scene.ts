@@ -1,4 +1,4 @@
-import { BATTLE_GROUNDS, battleAir, type BattleSky, battleFrameBounds, battleSea, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
+import { BATTLE_ANGRY, BATTLE_GROUNDS, BATTLE_HAPPY, battleAir, type BattleSky, battleFrameBounds, battleSea, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
 import { PROPERTY_TERRAINS, shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
 
 /**
@@ -20,6 +20,8 @@ export interface BattleSideSpec {
   secondary: boolean;
   /** Army index of the tile's owner (an HQ's background), -1 for none. */
   tileArmy: number;
+  /** Dual Strike CO id (`DS_COS`) of the unit's player, for the face and its line; 0 or absent: none. */
+  co?: number;
 }
 
 export interface BattleSpec {
@@ -189,7 +191,71 @@ function skyKey(spec: BattleSideSpec): BattleSky {
   return PROPERTY_TERRAINS.has(t) || t === 'silo' || t === 'siloUsed' ? 'city' : 'plain';
 }
 
+const ARMY_COLOURS = ['#e8603c', '#3c78e8', '#48b048', '#e8c830', '#8a5aa8'];
 const rgb = (c: number): [number, number, number] => [(c & 31) * 8.226, ((c >> 5) & 31) * 8.226, ((c >> 10) & 31) * 8.226];
+
+/** 4-bit 8x8 tiles in rows of `cols` tiles, colour 0 clear, as a canvas (mirrored if asked). */
+function tilePicture(tiles: Uint8Array, cols: number, rows: number, palette: Uint16Array, mirror = false): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = cols * 8;
+  c.height = rows * 8;
+  const img = new ImageData(c.width, c.height);
+  for (let t = 0; t < cols * rows; t++) {
+    for (let p = 0; p < 64; p++) {
+      const v = ((tiles[t * 32 + (p >> 1)] ?? 0) >> ((p & 1) * 4)) & 15;
+      if (!v) continue;
+      const x = (t % cols) * 8 + (p & 7);
+      const o = ((Math.floor(t / cols) * 8 + (p >> 3)) * c.width + (mirror ? c.width - 1 - x : x)) * 4;
+      const [r, g, b] = rgb(palette[v] ?? 0);
+      img.data.set([r, g, b, 255], o);
+    }
+  }
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  return c;
+}
+
+/** The army's colour inside a face's round frame: each row filled from the screen's edge to the frame. */
+function faceBack(face: HTMLCanvasElement, colour: string, mirror: boolean): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = face.width;
+  c.height = face.height;
+  const px = face.getContext('2d')!.getImageData(0, 0, face.width, face.height).data;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = colour;
+  for (let y = 0; y < c.height; y++) {
+    let edge = -1;
+    for (let x = 0; x < c.width; x++) if (px[(y * c.width + (mirror ? c.width - 1 - x : x)) * 4 + 3]) edge = x;
+    if (edge >= 0) ctx.fillRect(mirror ? c.width - 1 - edge : 0, y, edge + 1, 1);
+  }
+  return c;
+}
+
+/**
+ * The CO's face before and after the fight (`Battle_GetStartMood`, `Battle_GetSideMood`):
+ * 0 normal, 1 happy (the other side was destroyed), 2 angry (destroyed, far behind, or
+ * weak and unable to hit back). `fires`: the side hits in this fight.
+ */
+function moods(spec: BattleSpec, i: 0 | 1): [number, number] {
+  const me = spec.sides[i];
+  const other = spec.sides[(i + 1) & 1]!;
+  if (!me.co) return [0, 0];
+  const fires = (k: number) => k === spec.attacker || spec.countered;
+  let start: number;
+  if (!fires(i) || !fires((i + 1) & 1)) start = fires(i) || shownHp(me.hpBefore) >= shownHp(other.hpBefore) + 3 ? 0 : 2;
+  else if (shownHp(me.hpBefore) <= 4 && shownHp(other.hpBefore) <= 4) start = 2;
+  else start = shownHp(me.hpBefore) + 4 <= shownHp(other.hpBefore) ? 2 : 0;
+  const end = me.hpAfter <= 0 ? 2 : other.hpAfter <= 0 ? 1 : shownHp(me.hpAfter) + 4 <= shownHp(other.hpAfter) ? 2 : 0;
+  return [start, end];
+}
+
+/**
+ * The lines each CO draws from (`Battle_PickHappyQuote`, `Battle_PickAngryQuote`), as indices
+ * in `BATTLE_HAPPY` / `BATTLE_ANGRY`, by Dual Strike CO id; the rest use the first three.
+ */
+const HAPPY_PICKS: Record<number, number[]> = { 9: [0, 4], 11: [3, 4], 12: [4], 13: [2, 3], 14: [3], 15: [4], 18: [0], 19: [0], 22: [0], 25: [0, 3], 26: [0, 3], 27: [3] };
+const ANGRY_PICKS: Record<number, number[]> = {
+  1: [1, 2], 2: [0, 2], 3: [0, 2], 6: [2, 3], 9: [0, 3], 11: [3], 12: [3], 13: [0, 2], 14: [3], 15: [3], 18: [0, 3], 19: [1, 2, 3], 20: [3], 22: [0, 3], 25: [1, 2], 26: [0, 2], 27: [1, 3],
+};
 
 export class BattleScene {
   readonly el: HTMLCanvasElement;
@@ -205,6 +271,11 @@ export class BattleScene {
   private played = new Set<number>();
   private effects: Effect[] = [];
   private shots: Shot[] = [];
+  /** Per side: faces by mood (start, end), the bubble and line said at the end. */
+  private readonly faces: ({ start: HTMLCanvasElement; end: HTMLCanvasElement; back: HTMLCanvasElement } | null)[];
+  private readonly lines: ({ bubble: HTMLCanvasElement; line: HTMLCanvasElement } | null)[];
+  /** Frames of the outro before the panels slide out: longer when a CO has a line. */
+  private readonly hold: number;
   done = false;
 
   constructor(
@@ -225,6 +296,26 @@ export class BattleScene {
     });
     this.sides = spec.sides.map((s) => this.makeSide(s)) as [Side, Side];
     this.shooter = spec.attacker;
+    this.faces = spec.sides.map((s, i) => {
+      const face = s.co ? kit.faces?.[s.co] : null;
+      if (!face) return null;
+      const [start, end] = moods(spec, i as 0 | 1);
+      const pic = (m: number) => tilePicture(face.moods[m]!, 5, 6, face.palette, i === 1);
+      const first = pic(start);
+      return { start: first, end: start === end ? first : pic(end), back: faceBack(first, ARMY_COLOURS[s.army] ?? '#999', i === 1) };
+    });
+    this.lines = spec.sides.map((s, i) => {
+      const end = moods(spec, i as 0 | 1)[1];
+      const q = kit.quotes;
+      if (!q || !end || !this.faces[i]) return null;
+      const picks = (end === 1 ? HAPPY_PICKS : ANGRY_PICKS)[s.co!] ?? [0, 1, 2];
+      const line = (end === 1 ? BATTLE_HAPPY : BATTLE_ANGRY)[picks[Math.floor(Math.random() * picks.length)]!]!;
+      return {
+        bubble: tilePicture(q.bubbles[i + (battleAir(s.type) ? 2 : 0)]!, 8, 4, q.palette),
+        line: tilePicture(q.lines[line]!, 8, 4, q.palette),
+      };
+    });
+    this.hold = this.lines.some((l) => l) ? 76 : 36;
   }
 
   /** True when the kit can draw both units. */
@@ -403,7 +494,7 @@ export class BattleScene {
         break;
       }
       case 'outro':
-        if (this.phaseT >= 50) this.done = true;
+        if (this.phaseT >= this.hold + 14) this.done = true;
         break;
     }
     for (const side of this.sides) this.stepSide(side);
@@ -665,7 +756,7 @@ export class BattleScene {
     ctx.fillRect(0, 0, W, H);
     // Panels slide in from the sides, and out at the end.
     const slideIn = Math.min(1, this.phase === 'intro' ? this.phaseT / 14 : 1);
-    const slideOut = this.phase === 'outro' ? Math.max(0, (this.phaseT - 36) / 14) : 0;
+    const slideOut = this.phase === 'outro' ? Math.max(0, (this.phaseT - this.hold) / 14) : 0;
     const open = slideIn * (1 - slideOut);
     this.sides.forEach((side, i) => {
       const off = (1 - open) * 128 * (i === 0 ? -1 : 1);
@@ -730,6 +821,13 @@ export class BattleScene {
       ctx.scale(i === 0 ? -scale : scale, scale);
       ctx.drawImage(fr.c, (e.at?.ox ?? 0) - fr.ox, (e.at?.oy ?? 0) - fr.oy);
       ctx.restore();
+    }
+    // The CO's line once the fight is over: a bubble under the figures, over them in the air.
+    const said = this.lines[i];
+    if (said && this.phase === 'outro' && this.phaseT >= 8) {
+      const y = air ? 6 : 124;
+      ctx.drawImage(said.bubble, x0 + 32, y);
+      ctx.drawImage(said.line, x0 + 32, y);
     }
   }
 
@@ -816,18 +914,28 @@ export class BattleScene {
     ctx.fillRect(127, 0, 2, 160);
     this.sides.forEach((side, i) => {
       const hp = side.impact >= 0 ? Math.max(shownHp(side.spec.hpAfter), Math.ceil(shownHp(side.spec.hpBefore) - (this.t - side.impact) / 4)) : shownHp(side.spec.hpBefore);
-      const x = i === 0 ? 8 : 136;
+      const face = this.faces[i];
       ctx.globalAlpha = open;
-      ctx.fillStyle = ['#e8603c', '#3c78e8', '#48b048', '#e8c830', '#8a5aa8'][side.spec.army] ?? '#999';
+      if (face) {
+        // The face in its round frame, in the corner of its side (Co_LoadMoodPicture).
+        const pic = this.phase === 'outro' ? face.end : face.start;
+        const fx = i === 0 ? 0 : W - 40;
+        ctx.drawImage(face.back, fx, 144);
+        ctx.drawImage(pic, fx, 144);
+      }
+      const x = i === 0 ? (face ? 44 : 8) : 136;
+      ctx.fillStyle = ARMY_COLOURS[side.spec.army] ?? '#999';
       ctx.fillRect(x - 4, 166, 4, 20);
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 16px monospace';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${hp}`, x + 4, 177);
+      const per = face ? 5.6 : 8;
+      const bar = x + (face ? 24 : 28);
       ctx.fillStyle = '#3a3f52';
-      ctx.fillRect(x + 28, 172, 80, 10);
+      ctx.fillRect(bar, 172, per * 10, 10);
       ctx.fillStyle = hp > 6 ? '#5ad25a' : hp > 3 ? '#e8c830' : '#e85a3c';
-      ctx.fillRect(x + 28, 172, hp * 8, 10);
+      ctx.fillRect(bar, 172, hp * per, 10);
       ctx.globalAlpha = 1;
     });
   }

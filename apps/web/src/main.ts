@@ -11,7 +11,7 @@ import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
 import { loadArt, loadBattle } from './rom/store.js';
 import { BattleScene, type BattleSpec } from './render/battle-scene.js';
-import { ARMY_ORDER, type BattleKit } from '@awm/rom';
+import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
 import { Music } from './audio/music.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
@@ -163,6 +163,7 @@ class GameScreen {
         terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
         tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
         secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
+        co: Math.max(0, (DS_COS as readonly (string | null)[]).indexOf(s.players[u.owner]?.co?.id ?? '')),
       });
       // In fog, only fights the player can see (one of the two units in sight or theirs).
       const { team, vis } = this.ctrl.session.view();
