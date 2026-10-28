@@ -97,6 +97,42 @@ l'orchestrateur (régressions, hors périmètre, choix discutables) ; un commit 
 
 ## Bugs trouvés et corrigés
 
+### Lot A — `packages/engine` (commit `cb8df07`, fusion `599b51b`)
+
+- **Mineur, `applyAction`** : un type d'action inconnu était ignoré en silence et un `then` inconnu
+  valait « attendre » ; les actions venant du réseau (parties classées) passaient donc comme des coups
+  nuls. Les deux lèvent `ActionError` (test ajouté).
+- **Mineur, `validateCustomRules`** : un `null` dans `custom.units.X` ou `custom.cos.X` faisait planter
+  `parseMapFile` (`TypeError` au lieu de `MapFileError`, donc plantage de l'import dans l'éditeur).
+  Signalé comme erreur « must be an object » (test ajouté).
+- Vu, non corrigé (décisions de règles ou de format, hors périmètre d'une revue) : `parseMapFile` garde
+  `objectives` et `structures.targets` presque tels quels (un objectif `capture` sans `tiles` fait lever
+  un `TypeError` dans `mapIssues`) ; la déroute n'est vérifiée qu'après un combat ou un engloutissement
+  (une dernière unité perdue par carburant, Black Bomb ou fusion ne fait pas perdre) ; l'attaque d'une
+  jointure n'émet pas d'événement ; un type d'unité inconnu lève `Error` et non `ActionError`.
+
+### Lot B — `packages/rom` (commit `4d19274`, fusion `d07d572`)
+
+Aucun résultat d'extraction ne change (étalons `extract.ts` et rendu des aides client identiques,
+`EXTRACT_VERSION` inchangé) : les corrections ne concernent que des ROMs abîmées ou modifiées.
+
+- **Majeur, `sound.ts` `Sdat`** : les compteurs d'entrées de l'archive étaient crus sur parole ; un
+  compteur abîmé construisait un tableau de 4 milliards d'entrées (plantage mémoire que le `try/catch`
+  de `readRom` ne rattrape pas). Compteurs bornés à ce que l'archive peut contenir.
+- **Majeur, `sseq.ts`** : une piste qui saute ou boucle sans jamais attendre tournait sans fin dans un
+  seul tick (gel du synthétiseur). Garde de 10 000 commandes par tick (comme `renderM4a`).
+- **Mineur** : `nds.ts` `arm9()` (adresse de fin incohérente → découpe négative ou tampon de 16 Mo) ;
+  `bytes.ts` `u16/u32` à décalage négatif (`RangeError` au lieu de 0, comme `u8`) ; `ui.ts` `resParts`
+  (flux LZ77 tronqué rempli de zéros → `null`) ; `thumb.ts` (`mov pc, rm` traité comme écriture de
+  registre et non comme retour) ; `m4a.ts` `SparseMemory` triait en place le tableau `segments` du kit
+  stocké (copie triée).
+- 8 tests de robustesse ajoutés (`test/robustness.test.ts`), tous en échec sur l'ancien code.
+- Vu, non corrigé : les cartes perso d'AW1 lues d'une sauvegarde reçoivent des COs `aw2:*` (corriger
+  change le résultat de `readSave` → version du lecteur à incrémenter, et perte des cartes déjà
+  importées) ; adresses US codées en dur dans `sound.ts` ; clé `"…:undefined"` possible dans `dsart.ts`
+  pour les bits propriétaire 4-7 ; arrondi `* 8.226` de `paintBattleFrame` différent selon le type de
+  tableau ; tableaux partagés entre variantes normale/difficile d'AW1.
+
 ### Lot C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
 
 - **Majeur, SQL** : un joueur pouvait noter sa propre carte (la règle d'insertion l'interdisait, mais la
@@ -129,6 +165,17 @@ l'orchestrateur (régressions, hors périmètre, choix discutables) ; un commit 
 
 ## Refactorisations
 
+- **Lot A** : `game.ts` 751 → 443 lignes ; modules internes `turn.ts` (début/fin de tour : carburant,
+  revenus, réparations, ravitaillement, événements), `outcome.ts` (déroute, défaite, objectifs, limites),
+  `attack.ts`, `units.ts`, `errors.ts` ; suites de `doMove` en fonctions nommées ; doublons retirés
+  (`fuelRateFor` = `fuelRate`, `unitOn` = `unitAt`, « cible inerte » des jointures et structures →
+  `objectTarget`) ; `tileAt` ; `export` retiré de neuf noms utilisés dans leur seul fichier ; la plupart
+  des `!` de `game.ts` remplacés par des gardes existantes.
+- **Lot B** : `art.ts` 692 → ≈255 lignes, lecteurs déplacés dans `gbaart.ts` et `dsart.ts` ; aides
+  partagées `bytes.ts` (`longestRun`, `lz77Stream`, `u16s`, `u16le`) et `gba.ts` (`validArmies`,
+  `mapTileIds`) ; `finishRender` commun aux deux synthétiseurs ; `unitSprites` commun AW1/AW2 ;
+  `DS_COS` défini une fois ; ARM9 décompressé une fois (7 fois avant), ligne `gCoGraphics` et scènes
+  AW2 lues une fois ; 22 `!` de `thumb.ts` remplacés par `reg()` ; `export` retiré de neuf noms.
 - **Lot C** : `isEmail` et `MAX_REPORT` partagés par `local.ts` et `supabase.ts` (`service.ts`) ;
   `export` retiré de `setupMap`, `MAX_DESCRIPTION`, `MAX_TAGS`, `MAX_TAG_LENGTH`, `MAX_DAYS`, `MAX_NAME`
   (utilisés dans leur seul fichier) ; `RATING_KEYS` réutilisé ; 409 PostgREST → `invalid/duplicate`.
@@ -149,7 +196,8 @@ l'orchestrateur (régressions, hors périmètre, choix discutables) ; un commit 
 
 ## Mesures
 
-(aucune optimisation revendiquée sans mesure avant/après)
+- **Lot B** : `readRom` de Dual Strike 0,72-0,99 s → 0,55-0,63 s (médiane de 5, à chaud) grâce à la
+  mémoïsation de l'ARM9 ; AW1 et AW2 inchangés au bruit près.
 
 ## Reste à faire
 
