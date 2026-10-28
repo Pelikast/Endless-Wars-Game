@@ -6,6 +6,52 @@
 - Ne jamais commiter de ROM ni de données extraites des ROMs autres que les chiffres de règles (`packages/engine/data`).
 - Le dépôt GitHub est **privé** (confirmé par le propriétaire). La branche `rom-dumps` contient les ROMs de travail : ne jamais la fusionner ni copier ses fichiers dans une autre branche.
 
+## Qualité du code : règles obligatoires (demandées par le propriétaire le 28/10/2026)
+
+Le dépôt a été entièrement revu et refactorisé le 28/10/2026 (`docs/REVIEW.md`). Le propriétaire exige que
+ce niveau (code propre, factorisé, organisé, sûr, évolutif, lisible, du niveau d'un développeur senior
+exigeant) soit **conservé à chaque demande**, quel que soit le modèle qui travaille. Ces règles priment
+sur la rapidité d'exécution ; on ne les contourne pas « pour aller vite ».
+
+- **Lire `docs/ENGINEERING.md` avant tout changement de code**, à chaque session : il décrit
+  l'architecture (ce qui va dans quel paquet et quel module), les invariants, les règles de style, les
+  vérifications obligatoires et la méthode. Ce qui suit en est le résumé contraignant.
+- **Architecture** : `engine` (règles, pur et déterministe) ← `ai` ← `online` ← `apps/web` ; `rom` ← `apps/web`.
+  Dans le client : `render/theme.ts` et `render/rom-theme.ts` dessinent seuls tuiles et unités ;
+  `game/` et `editor/` sont de la logique sans DOM, testée ; `ui/` produit du HTML par fonctions pures
+  (un écran = un module, sous-dossiers par écran comme `ui/editor/`) ; `main.ts` ne fait que câbler.
+  Toute nouvelle fonctionnalité va dans un module dédié ; **un fichier > ≈ 600 lignes ou une fonction
+  > ≈ 80 lignes se découpe** (exemples : `engine/turn.ts`, `engine/attack.ts`, `ai/goals.ts`,
+  `rom/gbaart.ts`, `render/battle/`, `ui/editor/`). On ne regrossit jamais un fichier qui vient d'être découpé.
+- **Pas de duplication** : chercher l'aide existante avant d'écrire (`grep -rn`) ; deux occurrences = on
+  factorise, avec un résultat prouvé identique.
+- **Types et style** : TypeScript strict, pas de `any`, pas de `@ts-ignore`, pas de `as unknown as`, `!`
+  seulement quand la garde existe juste au-dessus ou dans une boucle chaude sur tableau typé ; noms
+  anglais précis ; commentaires en anglais qui disent le **pourquoi** (règle de la ROM, fonction
+  décompilée), jamais la paraphrase ; pas de code mort ni d'`export` sans utilisateur ; `console.*`
+  seulement dans les gardes d'erreurs ; textes visibles via `t()` dans les 6 langues ; HTML échappé
+  par `esc()` ; événements par `data-cmd`.
+- **Invariants** (détail dans `docs/ENGINEERING.md` § 2) : déterminisme du moteur et de l'IA (parties
+  classées rejouées sur le serveur : tout changement de règles est une décision du propriétaire, notée,
+  avec nouvelle référence d'étalon et redéploiement des fonctions edge) ; formats des données des joueurs
+  (clés `awm*`, `MapDef`, `GameState`, kits de ROM : champs ajoutés facultatifs, jamais retirés ; version
+  d'extraction incrémentée si le résultat change) ; base de données (jamais de suppression, toute
+  modification par **nouvelle** migration, RLS sur chaque verbe, test SQL) ; sécurité (aucun secret,
+  chaque champ validé dans les fonctions edge, `encodeURIComponent` dans les URL PostgREST) ; points
+  d'accroche des essais (`window.awm*`, `.romfile`, `.ew-progress`, `.mapcard`, `data-cmd`, `data-entry`,
+  `?dev=norom`) ; pas d'`accept` sur les champs de fichier (iOS).
+- **Vérifications avant tout commit** : `npm run typecheck` et les tests du paquet touché (`npm test -w …`)
+  verts ; si `engine`, `ai` ou `online` changent : `npm run -s golden:replay` identique à
+  `scripts/golden/reference/replay.txt` ; si `rom` change : tests avec les ROMs et `npm run -s golden:extract`
+  identique à `scripts/golden/reference/extract.txt` ; si `supabase/` change : `npm run test:sql` ; si le
+  client change : `npm run build:single -w apps/web` et le scénario `node scripts/e2e/run.cjs` sans erreur
+  console. Tout bug corrigé a un test qui le reproduisait. Aucune optimisation sans mesure avant/après.
+- **Méthode** : situer la demande dans l'architecture, réutiliser, tester d'abord pour un bug, coder,
+  vérifier, relire son diff en adversaire (déterminisme, formats, accroches, `t()`, `!`, taille des
+  fichiers), commit clair en anglais, `docs/PLAN.md` à jour, résumé en français au propriétaire (ce qui a
+  changé, risques, redéploiement ou migration nécessaires, ce qu'il doit tester).
+- **Pas de dépendance nouvelle** sans raison écrite dans `docs/PLAN.md`.
+
 ## Mode autonome (demandé par le propriétaire le 27/10/2026)
 
 - **Continuer sans attendre** : à la fin de chaque session, ne pas s'arrêter. Mettre à jour `docs/PLAN.md` (état, « Prochaine étape suggérée », journal des sessions), commiter, pousser, puis **lancer soi-même la session suivante** avec l'outil `create_session` (serveur `claude-code-remote`, à charger avec ToolSearch), sur ce dépôt et la même branche de travail, avec un message de départ autonome (ce qu'il faut faire, où en est le journal des sessions, rappel de ces consignes). Continuer ainsi jusqu'au bout de la feuille de route.
