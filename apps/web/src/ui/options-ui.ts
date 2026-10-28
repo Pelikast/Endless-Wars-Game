@@ -3,6 +3,7 @@ import { AI_SPEEDS, ART_CHOICES, FPS_CHOICES, MUSIC_CHOICES, MUSIC_SOURCES, type
 import { applySettingsClick } from './settings-ui.js';
 import { esc, focusNav } from './dom.js';
 import { consoleStyle } from './console.js';
+import { acceptAttr } from './import-screen.js';
 import { pageHtml } from './page.js';
 
 /** A line of Options: a setting and the values it takes, in the order ← → walks them. */
@@ -101,7 +102,7 @@ export class OptionsScreen {
     const again = focused && this.el.contains(focused) ? (focused.dataset.key ? `[data-key="${focused.dataset.key}"]` : `[data-cmd="${focused.dataset.cmd}"][data-id="${focused.dataset.id}"]`) : null;
     this.el.innerHTML = pageHtml(
       t('mainMenu.entries.options'),
-      `<div class="ew-opts">${rows}</div><div class="ew-roms">${this.hooks.romsHtml()}<input type="file" class="romfile" accept=".gba,.nds,.zip" multiple hidden></div>
+      `<div class="ew-opts">${rows}</div><div class="ew-roms">${this.hooks.romsHtml()}<input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip')} multiple hidden></div>
       <p class="ew-dim">${esc(t('settings.musicHint'))}</p>`,
       ['move', 'change', 'back'],
     );

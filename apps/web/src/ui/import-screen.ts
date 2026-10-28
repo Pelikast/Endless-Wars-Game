@@ -59,6 +59,8 @@ export async function droppedFiles(dt: DataTransfer): Promise<PickedFile[]> {
 
 export const isIos = () =>
   typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+/** The accept attribute of a file input: iOS greys out files whose type it does not know (.gba, .nds, .sav), so it gets none there. */
+export const acceptAttr = (types: string) => (isIos() ? '' : ` accept="${types}"`);
 export const isStandalone = () =>
   typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true);
 
@@ -134,7 +136,7 @@ export class ImportScreen {
           <p class="ew-dim">${esc(t(this.dragging ? 'import.dropNow' : 'import.drop'))}</p>
           <div class="ew-progress${this.busy ? ' busy' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${IMPORT_STEPS.length}" aria-valuenow="${step}">${segments}</div>
           ${status}
-          <input type="file" class="romfile" accept=".gba,.nds,.zip,.bin" multiple hidden>
+          <input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip,.bin')} multiple hidden>
         </section>
         <ul class="ew-slots">${slots}</ul>
         <button class="ew-btn wide" data-cmd="continue"${this.have.size && !this.busy ? '' : ' disabled'}>${esc(t('import.continue'))}</button>

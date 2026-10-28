@@ -10,6 +10,7 @@ import { importRom } from '../rom/import.js';
 import type { BoardTheme } from '../render/theme.js';
 import type { SavedMap } from '../editor/store.js';
 import { esc, focusNav, hex } from './dom.js';
+import { acceptAttr } from './import-screen.js';
 import { objectiveLines } from './objectives.js';
 import { rulesHtml } from './game-ui.js';
 import { thumbnailHtml } from '../render/thumbnail.js';
@@ -211,7 +212,7 @@ export class HomeScreen {
     return `${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${goals}${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}
       ${this.romStatus ? `<p class="status" role="status">${esc(this.romStatus)}</p>` : ''}
       <div class="row"><button data-cmd="loadSave">${esc(t('rom.loadSave'))}</button>
-      <input type="file" class="romfile" accept=".gba,.nds,.zip,.bin" hidden><input type="file" class="savefile" accept=".sav,.dsv,.srm,.fla,.bin" hidden></div>`;
+      <input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip,.bin')} hidden><input type="file" class="savefile"${acceptAttr('.sav,.dsv,.srm,.fla,.bin')} hidden></div>`;
   }
 
   destroy(): void {
