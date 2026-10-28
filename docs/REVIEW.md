@@ -186,6 +186,37 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
   `main.ts`) ; `BoardView` sans `destroy()` (le `root` Pixi est détruit avec ses enfants) ; `Music.load()`
   ne relance que le morceau nommé, pas celui de la partie en cours.
 
+### Lot F — client : `main.ts`, `ui/`, `game/`, `rom/`, `online/`, `input/`, `settings.ts` (fusion `8917c37`)
+
+- **Mineur (connu)** : la page unique enregistrait un service worker `sw.js` inexistant (erreur 404 dans
+  la console à chaque chargement) ; enregistré seulement hors mode `single`.
+- **Majeur** : une réponse tardive de l'écran « En ligne » (Retour pendant le chargement de la liste)
+  redessinait dans la racine partagée et effaçait le menu ; garde `closed` sur `OnlineScreen`, l'écran
+  d'importation (import encore en cours) et `GameUI` (résultat classé tardif).
+- **Majeur** : un réglage stocké abîmé (`aiSpeed: "toString"`, test par `in`) donnait une fonction comme
+  pause de l'IA : l'ordinateur ne jouait plus jamais ; même défaut pour `lang`. `loadSettings` valide
+  chaque champ ; `loadGame` refuse une sauvegarde sans la forme d'une partie (avant : « Continuer »
+  affiché puis plantage) ; `awm-published` abîmé ne lève plus de `TypeError`.
+- **Majeur** : une archive zip abîmée pouvait laisser une ROM tronquée sur l'appareil (entrée coupée,
+  hors archive, qui ne se décompresse pas ou de taille fausse → `RomError('unknown')` maintenant).
+- **Mineur** : scène de dialogue dont toutes les répliques échouent à leurs conditions → fenêtre vide
+  qui bloquait la partie jusqu'à un toucher (passe comme vue) ; connexions IndexedDB laissées ouvertes
+  dans `rom/store.ts` après une transaction en échec (bloquaient la prochaine montée de version) →
+  `rom/db.ts` commun à `files.ts` et `store.ts`, `transact()` ferme toujours, plus d'enregistrement
+  caché « importer store.ts d'abord » ; courses entre écrans (titre/menu asynchrones apparaissant
+  par-dessus un écran ouvert entre-temps ; « Continuer » de l'importation attend le rechargement des
+  kits) ; sauvegarde illisible : le menu reste et l'erreur est journalisée ; sauvegarde tardive de
+  l'éditeur écrasant la carte ouverte ensuite ; promesses sans `catch` (erreurs de stockage affichées
+  sur la ligne d'état des ROMs) ; minuterie d'appui long non effacée au changement d'écran ; `rank` du
+  classement non échappé ; sélecteur de focus via `CSS.escape`.
+- 15 tests ajoutés (`settings.test.ts`, `rom-db.test.ts`, `history.test.ts`, zips abîmés, scène vide) ;
+  essais Playwright : scénario complet sans erreur console, Retour partie → menu → titre, Continuer,
+  `?dev=norom`, réglage conservé après rechargement, page En ligne.
+- Vu, non corrigé : `confirm()` pour retirer une ROM ou supprimer une carte (bloqué par certaines pages
+  hôtes) ; `Session.apply` copie tout l'état à chaque action (non mesuré) ; tout changement de réglage
+  recharge tous les kits graphiques ; `querySelector(...)!` sur un balisage construit deux lignes plus
+  haut (titre, menu, dialogue).
+
 ### Lot C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
 
 - **Majeur, SQL** : un joueur pouvait noter sa propre carte (la règle d'insertion l'interdisait, mais la
@@ -236,6 +267,12 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
   construit par image ; `title-scene.ts` : un canevas de travail par taille au lieu d'un par tuile ;
   `inline.mjs` échoue clairement si une balise n'est pas intégrée (sortie identique octet pour octet) ;
   harnais temporaire (234 scènes de combat, visages, scènes de titre des 3 ROMs) identique avant/après.
+- **Lot F** : `main.ts` 1 112 → 96 lignes (Pixi, boucle d'images, mise en page, premier écran, service
+  worker) ; `apps/web/src/app/` : `context.ts` (racines, `music`, état `app` typé, déclaration `Window`
+  des accroches), `history.ts` (`enter`, `followHistory`, logique identique), `screens.ts` (tous les
+  `show…`), `game-screen.ts`, `editor-screen.ts` (avec interfaces de hooks), `roms.ts`, `apply-settings.ts` ;
+  `ROM_GUARD` mort retiré, commandes inutilisées de `HomeScreen` retirées, `!` et `as unknown as` retirés
+  des fichiers du périmètre, `export` retiré de dix noms.
 - **Lot B** : `art.ts` 692 → ≈255 lignes, lecteurs déplacés dans `gbaart.ts` et `dsart.ts` ; aides
   partagées `bytes.ts` (`longestRun`, `lz77Stream`, `u16s`, `u16le`) et `gba.ts` (`validArmies`,
   `mapTileIds`) ; `finishRender` commun aux deux synthétiseurs ; `unitSprites` commun AW1/AW2 ;
@@ -259,6 +296,23 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
   deux fois sous course ; classement public des cartes cachées ; `LocalService` ne cache pas une carte à
   5 signalements.
 
+## État final (28/10/2026, commit de fin de session)
+
+| Mesure | Avant | Après |
+| --- | --- | --- |
+| Lignes TS (hors `i18n`) | ≈ 28 100 | ≈ 30 000 (modules découpés, tests, étalons) |
+| Plus gros fichier source | `ui/editor-ui.ts` 1 441 | `render/battle-scene.ts` 802 |
+| Fichiers > 1 000 lignes | 3 | 0 |
+| Lignes avec assertion non nulle `!` (sources) | 111 | 53 |
+| `as unknown as` (sources) | 9 | 6 (interfaces non standard du navigateur) |
+| `any` | 10 | 9 (lignes `Row` PostgREST et types Deno) |
+| Cas de test | 56 | 211 (236 tests exécutés avec les ROMs) |
+| Étalons de non-régression | aucun | `scripts/golden/` (rejeu IA, extraction ROM) + `scripts/e2e/` |
+
+`npm run typecheck`, `npm test` (236 tests, 3 scripts sautés), `npm run build`, `build:single`,
+`build:functions`, `test:sql` et le scénario Playwright sont verts ; étalons de rejeu et d'extraction
+identiques à la version de départ.
+
 ## Mesures
 
 - **Lot E** : boucle de mise à jour de l'écran de combat (Node, canevas factices, 60 scènes,
@@ -269,6 +323,27 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
 - **Lot B** : `readRom` de Dual Strike 0,72-0,99 s → 0,55-0,63 s (médiane de 5, à chaud) grâce à la
   mémoïsation de l'ARM9 ; AW1 et AW2 inchangés au bruit près.
 
+## Déploiement fait en fin de session
+
+- Migration `20261028200000_review_fixes.sql` appliquée en production et enregistrée.
+- Fonctions edge `publish-map` et `submit-run` redéployées (version 7) avec le bundle des paquets revus.
+- Artifact claude.ai republié (`awm-embed.html`). Le site Netlify (`production`) n'a **pas** été mis à
+  jour (sur demande du propriétaire seulement) : `git push origin claude/great-cori-0k20w7:production`.
+
 ## Reste à faire
 
-(rempli en fin de session)
+Points vus pendant la revue et laissés (décisions de produit, de règles ou de format) :
+
+1. **Format de carte** : `parseMapFile` ne valide pas complètement `objectives` ni `structures.targets`
+   (un objectif `capture` sans `tiles` fait lever un `TypeError` dans `mapIssues`, donc dans
+   `checkPublish`) ; borner la taille d'une carte publiée (aujourd'hui : corps 16 Mio, colonne 1 Mio).
+2. **Règles** : déroute vérifiée seulement après combat/engloutissement ; attaque de jointure sans
+   événement ; cartes perso d'AW1 lues d'une sauvegarde avec des COs `aw2:*` (version du lecteur à
+   incrémenter) ; adresses US codées en dur dans `rom/sound.ts`.
+3. **En ligne** : limite des mises à jour d'une même carte ; course sur le numéro de version ; comptes
+   jetables (5 signalements cachent une carte) ; `LocalService` ne cache pas une carte signalée 5 fois.
+4. **Client** : textures de `rom-theme.ts` non détruites au changement de thème ; `Session.apply` copie
+   tout l'état ; `confirm()` ; Échap n'atteint pas un champ de panneau de l'éditeur qui a le focus ;
+   `Music.load()` ne relance pas le morceau de la partie en cours ; `online.reasons.size` à ajouter dans
+   les 6 langues (nouvelle raison `size` des fonctions edge, affichée par le repli générique).
+5. **IA** : `quickTurn` garde un contexte pour tout un tour simulé ; `visibleUnitAt` linéaire par case.
