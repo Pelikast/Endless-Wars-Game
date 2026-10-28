@@ -26,6 +26,8 @@ PV internes 0–100, PV affichés = arrondi supérieur (1–10). Toutes les divi
 4. chance : + (aléa mod bonneChance) − (aléa mod mauvaiseChance), minimum 0 ;
 5. PV perdus = ⌊(200 − défense) × ⌊dégâts × PV affichés attaquant / 10⌋ / 100⌋.
 
+**Choix de l'arme** (DS `Combatant_PickWeapon`, session 29) : à distance 1, l'arme secondaire est candidate si sa case du tableau est non nulle, l'arme principale si l'unité est directe et a des munitions ; chacune est mise à l'échelle du feu de l'attaquant (`Unit_GetChartDamage`, même facteur pour les deux) ; la **principale n'est prise que si elle fait strictement plus** (égalité : secondaire, sans munition dépensée). Plus loin, seule la principale tire (attaque, jamais en riposte). Le tableau principal a donc des valeurs jamais utilisées en pratique (tank contre infanterie : canon 35, mitrailleuse 75). Contre un objet de la carte (`Combat_CalcDamageToTarget`), l'arme principale est prise dès qu'il reste des munitions. AW2 fait exactement de même (`sub_08024ABC` d'aw2bhr : `if (v3 <= v1)` secondaire, sinon principale et une munition), AW1 aussi (« arme principale si elle fait plus que la secondaire », ci-dessous).
+
 **AW2** (`sub_08024C58`, `sub_08024DDC`) : même structure, mais le bonus feu et le bonus contre sont additionnés puis appliqués une seule fois au tableau, **sans minimum de 1**, et la défense **n'est pas plafonnée**.
 
 **AW1** (désassemblage, session 8 : base `0x08022BD0`, coup `0x0802329C`, riposte `0x080234A0`, prévision `0x08023524`) — différente d'AW2 :

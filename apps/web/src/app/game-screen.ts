@@ -1,6 +1,6 @@
 import type { Application } from 'pixi.js';
 import type { AiLevel } from '@awm/ai';
-import { pickWeapon, terrainDefense10, type Action, type GameEvent, type Unit, type UnitTypeId } from '@awm/engine';
+import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type Unit, type UnitTypeId } from '@awm/engine';
 import type { PublishedMap } from '@awm/online';
 import { ARMY_ORDER, DS_COS } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
@@ -194,7 +194,7 @@ export class GameScreen {
         terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
         defense: terrainDefense10(s, rules, u, s.tiles[y * s.width + x]?.terrain ?? 'plain'),
         tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
-        secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
+        secondary: pickWeapon(rules, u, target, firepowerBonus(s, rules, u))?.weapon === 'secondary',
         co: Math.max(0, (DS_COS as readonly (string | null)[]).indexOf(s.players[u.owner]?.co?.id ?? '')),
       });
       // In fog, only fights the player can see (one of the two units in sight or theirs).

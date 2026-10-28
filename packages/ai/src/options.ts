@@ -6,6 +6,7 @@ import {
   hasSkill,
   inBounds,
   isProperty,
+  firepowerBonus,
   pickWeapon,
   reachableTiles,
   sameTeam,
@@ -220,12 +221,12 @@ export interface Forecast {
 /** Forecast shown before firing from (x, y) at the unit on (tx, ty). */
 export function forecast(s: GameState, rules: Ruleset, u: Unit, x: number, y: number, target: Unit): Forecast | null {
   const at = movedTo(u, x, y);
-  const w = pickWeapon(rules, at, target);
+  const w = pickWeapon(rules, at, target, firepowerBonus(s, rules, at));
   if (!w) return null;
   const damage = forecastDamage(rules.base, combatantFor(s, rules, at, w.chart, target.type), combatantFor(s, rules, target, 0, at.type));
   const left = target.hp - damage;
   let counter: number | null = null;
-  const back = dist(x, y, target.x, target.y) === 1 ? pickWeapon(rules, target, at) : null;
+  const back = dist(x, y, target.x, target.y) === 1 ? pickWeapon(rules, target, at, firepowerBonus(s, rules, target)) : null;
   if (left > 0 && back && unitStats(rules, target.type).minRange === 1) {
     const hurt = { ...target, hp: left };
     counter = forecastDamage(rules.base, combatantFor(s, rules, hurt, back.chart, at.type), combatantFor(s, rules, at, 0, target.type));

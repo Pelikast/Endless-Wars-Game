@@ -128,18 +128,27 @@ export function terrainDefense10(s: GameState, rules: Ruleset, unit: Unit, terra
   return Math.max(0, d);
 }
 
-/** Which weapon a unit uses on a target, or null if it cannot attack it. */
+/**
+ * Which weapon a unit uses on a target, or null if it cannot attack it.
+ * DS `Combatant_PickWeapon`, AW2 `sub_08024ABC` (AW1 0x08022BD0 alike): the primary weapon only
+ * when, scaled by the attacker's firepower (`firepower` over 100, the same
+ * for both weapons), it deals more damage than the secondary one; a tie
+ * keeps the ammo. So a Tank shoots infantry with its machine gun (75) rather
+ * than its cannon (35), and a B-Copter uses its missiles only on vehicles.
+ */
 export function pickWeapon(
   rules: Ruleset,
   attacker: Unit,
   target: Unit,
+  firepower = 0,
 ): { weapon: 'primary' | 'secondary'; chart: number } | null {
   const st = unitStats(rules, attacker.type);
   const column =
     target.dived && target.type === 'sub' ? 'subDived' : target.dived && target.type === 'stealth' ? 'stealthHidden' : target.type;
-  const primary = st.primary?.[column] ?? 0;
-  if (primary > 0 && attacker.ammo > 0) return { weapon: 'primary', chart: primary };
+  const primary = attacker.ammo > 0 ? st.primary?.[column] ?? 0 : 0;
   const secondary = st.secondary?.[column] ?? 0;
+  const scaled = (chart: number) => Math.floor((chart * (100 + firepower)) / 100);
+  if (primary > 0 && (secondary <= 0 || scaled(primary) > scaled(secondary))) return { weapon: 'primary', chart: primary };
   if (secondary > 0) return { weapon: 'secondary', chart: secondary };
   return null;
 }

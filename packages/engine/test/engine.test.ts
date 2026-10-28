@@ -14,6 +14,7 @@ import {
   type Combatant,
   type MapDef,
   type TerrainId,
+  pickWeapon,
   powerCost,
   terrainDefense10,
   unitCost,
@@ -177,6 +178,36 @@ describe('defeat', () => {
     applyAction(s, rules, { type: 'move', unit: s.units[1]!.id, path: [], then: { type: 'attack', x: 4, y: 0 } });
     expect(s.players[2]!.defeated).toBe(true);
     expect([s.tiles[4]!.owner, s.tiles[6]!.owner, s.tiles[6]!.terrain]).toEqual([null, null, 'city']);
+  });
+});
+
+describe('weapon choice', () => {
+  // DS Combatant_PickWeapon: the primary weapon only when it deals more damage than the secondary one.
+  it('shoots infantry with the machine gun, keeping the ammo, and vehicles with the cannon', () => {
+    for (const base of ['aw1', 'aw2', 'awds'] as const) {
+      const rules = resolveRuleset({ base }, GAME_RULES);
+      const map = makeMap(['plain', 'plain', 'plain', 'plain'], {
+        players: [{ army: 'os' }, { army: 'bm' }],
+        units: [
+          { type: 'tank', owner: 0, x: 0, y: 0 },
+          { type: 'infantry', owner: 1, x: 1, y: 0 },
+          { type: 'tank', owner: 0, x: 3, y: 0 },
+          { type: 'recon', owner: 1, x: 2, y: 0 },
+        ],
+      });
+      const s = createGame(map, rules, 1);
+      const [tank, inf, tank2, recon] = s.units;
+      expect(pickWeapon(rules, tank!, inf!)).toEqual({ weapon: 'secondary', chart: rules.units.tank!.secondary!.infantry });
+      expect(pickWeapon(rules, tank!, recon!)?.weapon).toBe('primary');
+      // A B-Copter on infantry: machine gun too.
+      expect(pickWeapon(rules, { ...tank!, type: 'bCopter' }, inf!)?.weapon).toBe('secondary');
+      applyAction(s, rules, { type: 'move', unit: tank!.id, path: [], then: { type: 'attack', x: 1, y: 0 } });
+      expect(tank!.ammo).toBe(rules.units.tank!.ammo);
+      // 75% on 10 HP infantry on a plain: far more than the cannon's 35% would do.
+      expect(shownHp(inf!.hp)).toBeLessThanOrEqual(4);
+      applyAction(s, rules, { type: 'move', unit: tank2!.id, path: [], then: { type: 'attack', x: 2, y: 0 } });
+      expect(tank2!.ammo).toBe(rules.units.tank!.ammo - 1);
+    }
   });
 });
 
