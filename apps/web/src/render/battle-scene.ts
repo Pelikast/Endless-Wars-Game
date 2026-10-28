@@ -1,5 +1,5 @@
-import { BATTLE_GROUNDS, battleAir, battleFrameBounds, battleSea, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
-import { shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
+import { BATTLE_GROUNDS, battleAir, type BattleSky, battleFrameBounds, battleSea, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
+import { PROPERTY_TERRAINS, shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
 
 /**
  * The battle screen of Dual Strike, drawn from the player's ROM (`BattleKit`): each side's
@@ -179,6 +179,14 @@ function groundKey(spec: BattleSideSpec): string {
   if (t === 'lab') return 'base';
   if (t === 'silo' || t === 'siloUsed' || t === 'comTower') return 'city';
   return (BATTLE_GROUNDS as readonly string[]).includes(t) ? t : 'plain';
+}
+
+/** The sky behind a side (`Battle_LoadSideTerrainLayers`): by the terrain it stands on, or the air one. */
+function skyKey(spec: BattleSideSpec): BattleSky {
+  if (battleAir(spec.type)) return 'air';
+  const t = spec.terrain;
+  if (t === 'wood' || t === 'mountain') return t;
+  return PROPERTY_TERRAINS.has(t) || t === 'silo' || t === 'siloUsed' ? 'city' : 'plain';
 }
 
 const rgb = (c: number): [number, number, number] => [(c & 31) * 8.226, ((c >> 5) & 31) * 8.226, ((c >> 10) & 31) * 8.226];
@@ -747,7 +755,13 @@ export class BattleScene {
     const d = img.data;
     // In the air the land is only a strip far below, at the bottom of the panel.
     const horizon = air ? 160 : HORIZON;
-    const sky = (y: number): [number, number, number] => {
+    // The game's sky layer, scrolled with the ground (each side's way); our gradient for kits read before.
+    const layer = this.kit.skies?.[skyKey(side.spec)];
+    const sky = (x: number, y: number): [number, number, number] => {
+      if (layer) {
+        const u = (i * 128 + x + (i === 0 ? shift : -shift)) & 255;
+        return rgb(layer.palette[layer.pixels[y * 256 + u]!] ?? 0);
+      }
       const k = Math.min(1, y / horizon);
       return [93 + k * 98, 156 + k * 70, 232 + k * 16];
     };
@@ -757,8 +771,11 @@ export class BattleScene {
     };
     for (let y = 0; y < 160; y++) {
       for (let x = 0; x < 128; x++) {
-        let col: [number, number, number] = sky(y);
-        if (g && y >= horizon - 64 && y < horizon) {
+        let col: [number, number, number] = sky(x, y);
+        // Flying, the game shows only its sky (a sea of clouds below), no land.
+        if (air && layer) {
+          // Nothing over the sky.
+        } else if (g && y >= horizon - 64 && y < horizon) {
           // The backdrop runs on across both panels, as one strip.
           const u = air ? (i === 0 ? x + shift : x - shift) : x + i * 128;
           const v = texel(g.back, 128, u & 127, y - (horizon - 64));

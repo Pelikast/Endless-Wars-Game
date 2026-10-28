@@ -28,6 +28,18 @@ export interface BattleKit {
    * their 16-colour palettes (`Battle_LoadSideBackgrounds`, `Battle_LoadSideBackgroundPalettes`).
    */
   grounds: Record<string, BattleGround>;
+  /** The 2D layer behind each side (`Battle_LoadSideTerrainLayers`), by `BATTLE_SKIES`; absent from kits read before. */
+  skies?: Partial<Record<BattleSky, BattleSkyLayer>>;
+}
+
+/** Skies behind the 3D scene: flying units (`air`), woods, mountains, buildings, everything else. */
+export const BATTLE_SKIES = ['air', 'wood', 'mountain', 'city', 'plain'] as const;
+export type BattleSky = (typeof BATTLE_SKIES)[number];
+
+/** A sky as the screen shows it (256x192, no vertical scroll): colour indexes into 4 palettes of 16. */
+export interface BattleSkyLayer {
+  pixels: Uint8Array;
+  palette: Uint16Array;
 }
 
 export interface BattleGround {
@@ -396,7 +408,51 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
   const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
   for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
-  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {} };
+  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, skies: readSkies(nds, rom) };
+}
+
+/**
+ * The skies' file names follow each other in the overlay, from the air's ("1ec", "1ed"): by
+ * kind, tiles and map, then palettes; woods, mountains and buildings have two tile and map
+ * pairs and four palettes (by tileset), the plain and the air one pair and two. The default
+ * tileset's (the last palette, the second pair) is kept.
+ */
+function readSkies(nds: NdsRom, rom: GbaRom): Partial<Record<BattleSky, BattleSkyLayer>> {
+  const at = rom.find([0x31, 0x65, 0x63, 0, 0x31, 0x65, 0x64, 0]);
+  if (at < 0) return {};
+  const name = (k: number) => rom.cString(at + k * 4, 4);
+  const files: Record<BattleSky, [number, number, number]> = { air: [0, 1, 3], wood: [4, 5, 11], mountain: [12, 13, 19], city: [20, 21, 27], plain: [28, 29, 31] };
+  // Woods, mountains and buildings: tiles and map of tileset 1 and the others come after those of tilesets 2 and 3.
+  for (const k of ['wood', 'mountain', 'city'] as const) files[k] = [files[k][0] + 4, files[k][1] + 4, files[k][2]];
+  const out: Partial<Record<BattleSky, BattleSkyLayer>> = {};
+  for (const k of BATTLE_SKIES) {
+    const [t, m, p] = files[k].map(name) as [string, string, string];
+    const tr = nds.file(`battle/${t}`);
+    const mr = nds.file(`battle/${m}`);
+    const pr = nds.file(`battle/${p}`);
+    const tiles = tr && lz77File(tr);
+    const map = mr && lz77File(mr);
+    if (!tiles || !map || !pr || map.length < 0x800) continue;
+    const palette = new Uint16Array(64);
+    for (let i = 0; i < 64 && i * 2 + 1 < pr.length; i++) palette[i] = pr[i * 2]! | (pr[i * 2 + 1]! << 8);
+    const pixels = new Uint8Array(256 * 192);
+    for (let e = 0; e < 32 * 24; e++) {
+      const v = map[e * 2]! | (map[e * 2 + 1]! << 8);
+      const tile = v & 0x3ff;
+      const pal = (v >> 12) & 3;
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const sx = v & 0x400 ? 7 - x : x;
+          const sy = v & 0x800 ? 7 - y : y;
+          const b = tiles[tile * 32 + sy * 4 + (sx >> 1)] ?? 0;
+          const c = sx & 1 ? b >> 4 : b & 15;
+          pixels[(Math.floor(e / 32) * 8 + y) * 256 + (e % 32) * 8 + x] = c ? (pal << 4) | c : 0;
+        }
+      }
+    }
+    out[k] = { pixels, palette };
+  }
+  return out;
 }
 
 /**

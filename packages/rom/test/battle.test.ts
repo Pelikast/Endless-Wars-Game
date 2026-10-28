@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NdsRom } from '../src/nds.js';
-import { BATTLE_GROUNDS, battleFrameBounds, paintBattleFrame, readDsBattle } from '../src/battle.js';
+import { BATTLE_GROUNDS, BATTLE_SKIES, battleFrameBounds, paintBattleFrame, readDsBattle } from '../src/battle.js';
 import { readDsSound, Sdat } from '../src/sound.js';
 import { renderSequence } from '../src/sseq.js';
 import { UNITS } from '../src/gba.js';
@@ -42,6 +42,14 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     }
     expect(kit!.units.battleship!.flashes![0]!.perShot).toBe(true);
     expect(kit!.units.tank!.flashes![0]!.perShot).toBeUndefined();
+  });
+
+  it('reads the sky layer of each kind (air, woods, mountains, buildings, plain)', () => {
+    expect(Object.keys(kit!.skies!).sort()).toEqual([...BATTLE_SKIES].sort());
+    for (const sky of Object.values(kit!.skies!)) {
+      expect(sky!.pixels).toHaveLength(256 * 192);
+      expect(new Set(sky!.pixels).size).toBeGreaterThan(4);
+    }
   });
 
   it('reads a background for each terrain kind, each HQ army and the plain', () => {
