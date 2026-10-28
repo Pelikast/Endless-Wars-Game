@@ -59,6 +59,7 @@ export class Editor {
   selecting = false;
   clipboard: Clip | null = null;
   pasting = false;
+  /** Taps since the current stroke started (a paste happens once per drag). */
   private strokeTaps = 0;
   /** Bumped on any change; `mapVersion` only when the map itself changes. */
   version = 0;
@@ -67,7 +68,9 @@ export class Editor {
   dirty = false;
   private undoStack: string[] = [];
   private redoStack: string[] = [];
+  /** Snapshot taken when the current stroke started (null: no stroke), and whether the stroke changed the map. */
   private stroke: string | null = null;
+  private strokeChanged = false;
   private listeners = new Set<() => void>();
   private rulesCache: { key: string; rules: Ruleset } | null = null;
 
@@ -75,6 +78,7 @@ export class Editor {
     this.map = map;
   }
 
+  /** Always ready for input: the editor has no animations to wait for (inputs check it before opening the menu). */
   readonly idle = true;
 
   subscribe(fn: () => void): () => void {
@@ -91,7 +95,23 @@ export class Editor {
   private changed(): void {
     this.mapVersion++;
     this.dirty = true;
+    this.fitToMap();
     this.touch();
+  }
+
+  /**
+   * Keeps the editor's own state valid after the map changed (undo, removed player or
+   * event, resize): brush owners must be players of the map, the event layer and the
+   * objective being picked must exist, the cursor must be on the map.
+   */
+  private fitToMap(): void {
+    const m = this.map;
+    if (this.layer !== null && !m.events?.[this.layer]) this.layer = null;
+    if (this.pick && !m.objectives?.[this.pick.index]) this.pick = null;
+    if (this.owner !== null && !m.players[this.owner]) this.owner = this.terrain === 'hq' ? 0 : null;
+    if (!m.players[this.unitOwner]) this.unitOwner = 0;
+    if (this.structureOwner !== null && !m.players[this.structureOwner]) this.structureOwner = null;
+    this.clampCursor();
   }
 
   /** Exact rules of the map (custom ones applied), for previews and checks. */
@@ -101,7 +121,7 @@ export class Editor {
     return this.rulesCache.rules;
   }
 
-  /** Runs a change to the map as one undo step. Returns whether anything changed. */
+  /** Runs a change to the map as one undo step (or as part of the current stroke). Returns whether anything changed. */
   edit(fn: (m: MapDef) => boolean | void): boolean {
     const before = this.stroke ?? JSON.stringify(this.map);
     const did = fn(this.map) !== false;
@@ -112,16 +132,18 @@ export class Editor {
     return true;
   }
 
-  private strokeChanged = false;
-
   private push(snapshot: string): void {
     this.undoStack.push(snapshot);
     if (this.undoStack.length > HISTORY) this.undoStack.shift();
     this.redoStack = [];
   }
 
-  /** A drag that paints several tiles is one undo step. */
+  /**
+   * A drag that paints several tiles (or typing in one dialogue box) is one undo step.
+   * A stroke still open (its end never came) is closed first, so its changes keep their step.
+   */
   strokeStart(): void {
+    this.strokeEnd();
     this.strokeTaps = 0;
     this.stroke = JSON.stringify(this.map);
     this.strokeChanged = false;
@@ -141,25 +163,31 @@ export class Editor {
   }
 
   undo(): void {
-    const s = this.undoStack.pop();
-    if (s === undefined) return;
-    this.redoStack.push(JSON.stringify(this.map));
-    this.restore(s);
+    this.restore(this.undoStack, this.redoStack);
   }
 
   redo(): void {
-    const s = this.redoStack.pop();
-    if (s === undefined) return;
-    this.undoStack.push(JSON.stringify(this.map));
-    this.restore(s);
+    this.restore(this.redoStack, this.undoStack);
   }
 
-  private restore(s: string): void {
-    this.map = JSON.parse(s) as MapDef;
-    if (this.layer !== null && !this.map.events?.[this.layer]) this.layer = null;
-    if (this.pick && !this.map.objectives?.[this.pick.index]) this.pick = null;
-    this.clampCursor();
-    this.changed();
+  /**
+   * Restores the snapshot on top of `from`, keeping the current map on `to`. During a
+   * drag (Ctrl+Z while painting) what the drag already changed becomes its own step
+   * first, and the rest of the drag starts a new one.
+   */
+  private restore(from: string[], to: string[]): void {
+    const dragging = this.stroke !== null;
+    if (dragging) this.strokeEnd();
+    const s = from.pop();
+    if (s !== undefined) {
+      to.push(JSON.stringify(this.map));
+      this.map = JSON.parse(s) as MapDef;
+      this.changed();
+    }
+    if (dragging) {
+      this.stroke = JSON.stringify(this.map);
+      this.strokeChanged = false;
+    }
   }
 
   /** Replaces the whole map (new, opened, imported): a fresh history. */
@@ -169,7 +197,8 @@ export class Editor {
     this.redoStack = [];
     this.layer = null;
     this.pick = null;
-    this.owner = null;
+    // An HQ is never neutral (the brush offers no neutral HQ).
+    this.owner = this.terrain === 'hq' ? 0 : null;
     this.unitOwner = 0;
     this.structureOwner = map.players.length > 1 ? 1 : null;
     this.clampCursor();
@@ -186,7 +215,7 @@ export class Editor {
   tap(x: number, y: number): void {
     this.cursor = [x, y];
     if (this.pick) {
-      this.pickTile(x, y);
+      this.pickTile(this.pick.index, x, y);
       return;
     }
     if (this.tool === 'select') {
@@ -219,16 +248,15 @@ export class Editor {
   }
 
   /** Objective tile picking: a reach objective takes the tile, a capture one toggles it, protect takes the unit there. */
-  private pickTile(x: number, y: number): void {
-    const index = this.pick!.index;
-    const o = this.map.objectives?.[index];
-    if (!o) {
+  private pickTile(index: number, x: number, y: number): void {
+    if (!this.map.objectives?.[index]) {
       this.pick = null;
       this.touch();
       return;
     }
     const did = this.edit((m) => {
-      const ob = m.objectives![index]!;
+      const ob = m.objectives?.[index];
+      if (!ob) return false;
       if (ob.type === 'reach') {
         if (ob.x === x && ob.y === y) return false;
         ob.x = x;
@@ -239,14 +267,25 @@ export class Editor {
         else ob.tiles.push({ x, y });
       } else if (ob.type === 'protectUnit') {
         const u = m.units.findIndex((p) => p.x === x && p.y === y);
-        if (u < 0 || u === ob.unit) return false;
+        const unit = m.units[u];
+        if (!unit || u === ob.unit) return false;
         ob.unit = u;
-        ob.player = m.units[u]!.owner;
+        ob.player = unit.owner;
       } else {
         return false;
       }
     });
     if (!did) this.touch();
+  }
+
+  /** Removes an objective; picking goes on with the same objective (now one place up), or stops when it was this one. */
+  removeObjective(index: number): boolean {
+    return this.edit((m) => {
+      if (!m.objectives?.[index]) return false;
+      m.objectives.splice(index, 1);
+      if (!m.objectives.length) delete m.objectives;
+      if (this.pick && this.pick.index >= index) this.pick = this.pick.index === index ? null : { ...this.pick, index: this.pick.index - 1 };
+    });
   }
 
   /** Tiles the picked objective uses (drawn highlighted). */
@@ -283,7 +322,7 @@ export class Editor {
     this.tap(this.cursor[0], this.cursor[1]);
   }
 
-  /** Leaves tile picking or the event layer; false when there was nothing to leave. */
+  /** Leaves (first found) tile picking, paste mode, the selection or the event layer; false when there was nothing to leave. */
   cancel(): boolean {
     if (this.pick) {
       this.pick = null;
@@ -318,9 +357,10 @@ export class Editor {
   private selectTap(x: number, y: number): void {
     const dragging = this.stroke !== null;
     const first = !dragging || this.strokeTaps++ === 0;
-    if (this.pasting && this.clipboard) {
-      if (first) this.edit((m) => pasteArea(m, this.clipboard!, x, y, this.layer));
-      this.selection = { x0: x, y0: y, x1: x + this.clipboard.width - 1, y1: y + this.clipboard.height - 1 };
+    const clip = this.clipboard;
+    if (this.pasting && clip) {
+      if (first) this.edit((m) => pasteArea(m, clip, x, y, this.layer));
+      this.selection = { x0: x, y0: y, x1: x + clip.width - 1, y1: y + clip.height - 1 };
       this.touch();
       return;
     }
