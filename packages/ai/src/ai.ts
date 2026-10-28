@@ -632,7 +632,14 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
     if (t.owner === c.me && buildOptions(s, rules, fx, fy)?.some((o) => o.affordable)) free++;
   }
   const budget = s.players[c.me]!.funds / Math.max(1, free);
-  const known = c.enemies.length ? c.enemies.map((e) => e.type) : (['infantry', 'tank', 'artillery'] as UnitTypeId[]);
+  // Enemies in sight with the defence of their ground (air units have none); a guess when none is seen.
+  const known: { type: UnitTypeId; stars: number }[] = c.enemies.length
+    ? c.enemies.map((e) => {
+        const cls = unitStats(rules, e.type).unitClass;
+        const stars = cls === 'plane' || cls === 'copter' ? 0 : (rules.terrains[s.tiles[tileIndex(s, e.x, e.y)]!.terrain]?.defenseStars ?? 0);
+        return { type: e.type, stars };
+      })
+    : (['infantry', 'tank', 'artillery'] as UnitTypeId[]).map((type) => ({ type, stars: 1 }));
   const targets = c.enemies.length
     ? c.enemies.map((e) => tileIndex(s, e.x, e.y))
     : s.tiles.flatMap((t, i) => (t.owner !== null && !sameTeam(s, t.owner, c.me) ? [i] : []));
@@ -651,10 +658,16 @@ function bestBuild(c: Context, x: number, y: number): Action | null {
     }
     let offense = 0;
     let exposure = 0;
-    for (const e of known) {
+    const direct = st.minRange <= 1;
+    for (const { type: e, stars } of known) {
       const eCost = rules.units[e]?.cost ?? 0;
-      offense += (Math.min(100, chart(rules, o.type, e)) / 100) * eCost;
+      // Entrenched enemies (mountains, forests, cities) take less, and strike back at whoever comes close.
+      const dealt = Math.min(100, chart(rules, o.type, e)) * (1 - stars / 10);
+      offense += (dealt / 100) * eCost;
       exposure += (Math.min(100, chart(rules, e, o.type)) / 100) * o.cost;
+      if (c.level.builds === 'counter' && direct && unitStats(rules, e).minRange <= 1) {
+        exposure += ((Math.min(100, chart(rules, e, o.type)) * Math.max(0, 1 - dealt / 100)) / 100) * o.cost;
+      }
     }
     // Value per G, times what this factory can spend: a full purse buys strong units, not more infantry.
     const efficiency = (offense - 0.5 * exposure) / o.cost;

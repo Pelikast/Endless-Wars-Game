@@ -164,6 +164,10 @@ class GameScreen {
         tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
         secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
       });
+      // In fog, only fights the player can see (one of the two units in sight or theirs).
+      const { team, vis } = this.ctrl.session.view();
+      const seen = (u: Unit, x: number, y: number) => s.players[u.owner]?.team === team || !!vis[y * s.width + x];
+      if (!seen(atk, ax, ay) && !seen(def, def.x, def.y)) continue;
       const a = side(atk, ax, ay, e.attackerHp, def);
       const d = side(def, def.x, def.y, e.defenderHp, atk);
       // The attacker stands on the side it comes from on the map.
