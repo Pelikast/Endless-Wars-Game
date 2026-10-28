@@ -1,6 +1,6 @@
 import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
-import { cleanName, compareRuns, OnlineError, ratingScore, type OnlineService } from './service.js';
+import { cleanName, compareRuns, isEmail, MAX_REPORT, OnlineError, ratingScore, type OnlineService } from './service.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunScore, type RunSubmission, type RunTicket } from './types.js';
 
@@ -83,7 +83,7 @@ export class LocalService implements OnlineService {
     return () => this.listeners.delete(cb);
   }
   async requestCode(email: string): Promise<void> {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new OnlineError('invalid', 'email');
+    if (!isEmail(email)) throw new OnlineError('invalid', 'email');
   }
   async verifyCode(email: string, code: string): Promise<Profile> {
     const e = email.trim().toLowerCase();
@@ -216,7 +216,9 @@ export class LocalService implements OnlineService {
   async report(id: string, reason: string): Promise<void> {
     const me = this.me();
     if (!this.d.maps[id]) throw new OnlineError('notFound');
-    this.d.reports.push({ map: id, user: me.id, reason: reason.slice(0, 200) });
+    // One report per person and map, as on the server (a second one is ignored).
+    if (this.d.reports.some((r) => r.map === id && r.user === me.id)) return;
+    this.d.reports.push({ map: id, user: me.id, reason: reason.slice(0, MAX_REPORT) });
     this.save();
   }
 

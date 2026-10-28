@@ -77,6 +77,58 @@ describe('SupabaseService', () => {
     await expect(s.publish({ formatVersion: 1 } as never, { description: '', tags: [] })).rejects.toBeInstanceOf(OnlineError);
   });
 
+  it('refreshes the token once for concurrent calls, and keeps the session through a server failure', async () => {
+    let now = 0;
+    const stored = JSON.stringify({ access: 'a1', refresh: 'r1', expires: 1000, profile: { id: 'u1', name: 'ann' } });
+    let saved: string | null = stored;
+    const store = { get: () => saved, set: (v: string | null) => (saved = v) };
+    let refresh: [number, unknown] = [500, { message: 'down' }];
+    const { http, calls } = fake({
+      '/auth/v1/token': () => refresh,
+      '/rest/v1/ratings': () => [200, []],
+      '/rest/v1/reports': () => [201, undefined],
+    });
+    const s = new SupabaseService(cfg, store, http, () => now);
+    await expect(s.myRating('m1')).rejects.toMatchObject({ code: 'server' });
+    expect(s.user()).toEqual({ id: 'u1', name: 'ann' });
+    expect(saved).toBe(stored);
+
+    refresh = [200, { ...session, access_token: 'a2', refresh_token: 'r2' }];
+    await Promise.all([s.myRating('m1'), s.myRating('m2'), s.report('m3', 'spam')]);
+    expect(calls.filter((c) => c.url.includes('/auth/v1/token'))).toHaveLength(2);
+    expect(calls.slice(-3).map((c) => c.headers.Authorization)).toEqual(['Bearer a2', 'Bearer a2', 'Bearer a2']);
+    const report = calls.at(-1)!;
+    expect(report.url).toContain('/rest/v1/reports?on_conflict=map_id,user_id');
+    expect(report.headers.Prefer).toBe('resolution=ignore-duplicates,return=minimal');
+
+    now = 10_000_000;
+    refresh = [400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }];
+    await expect(s.myRating('m1')).rejects.toMatchObject({ code: 'invalid' });
+    expect(s.user()).toBeNull();
+    expect(saved).toBeNull();
+  });
+
+  it('ignores a stored session of the wrong shape and encodes ids in queries', async () => {
+    for (const bad of ['{oops', '5', 'null', JSON.stringify({ access: 'a', refresh: 'r', expires: 'soon', profile: { id: 'u', name: 'x' } })]) {
+      expect(new SupabaseService(cfg, { get: () => bad, set: () => {} }).user()).toBeNull();
+    }
+    const { http, calls } = fake({ '/auth/v1/verify': () => [200, { ...session, user: { id: 'u 1&x' } }], '/rest/v1/': () => [200, []] });
+    const s = new SupabaseService(cfg, undefined, http);
+    await s.verifyCode('ann@example.com', '123456');
+    await s.myRating('m&1');
+    expect(calls[1]!.url).toContain('profiles?id=eq.u%201%26x&');
+    expect(calls[2]!.url).toContain('ratings?map_id=eq.m%261&user_id=eq.u%201%26x&');
+  });
+
+  it('stays signed in when the profile cannot be read after the code was accepted', async () => {
+    let saved: string | null = null;
+    const { http, calls } = fake({ '/auth/v1/verify': () => [200, session], '/rest/v1/profiles': () => [500, { message: 'down' }] });
+    const s = new SupabaseService(cfg, { get: () => saved, set: (v) => (saved = v) }, http);
+    expect(await s.verifyCode(' ann@example.com ', '123456')).toEqual({ id: 'u1', name: 'ann' });
+    expect(calls[1]!.headers.Authorization).toBe('Bearer a1');
+    expect(JSON.parse(saved!)).toMatchObject({ access: 'a1', refresh: 'r1', profile: { id: 'u1', name: 'ann' } });
+  });
+
   it('falls back to the device when no project is configured', () => {
     expect(createOnlineService(undefined, () => new LocalService()).remote).toBe(false);
     expect(createOnlineService({ url: 'https://x', anonKey: 'k' }, () => new LocalService()).remote).toBe(true);
