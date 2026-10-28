@@ -100,6 +100,22 @@ export interface BattleUnit {
   fx: { hit: (number | null)[]; shell: (number | null)[]; blast: number | null; dust: number | null };
   /** Projectiles by weapon (rockets, missiles, bombs, torpedoes), null for none. */
   shots: (BattleShot | null)[];
+  /** Muzzle flash of each figure as it fires, by weapon (`BattleSideData.unk_1c`), null for none; absent from kits read before (load the ROM again). */
+  flashes?: (BattleFlash | null)[];
+}
+
+/**
+ * A figure's muzzle flash (sturmds `battle_cell_task_make_matchup_sprites.c`, the hit list's step 3,
+ * which starts the fire scripts): a sprite in the effects' palette playing once the script picked
+ * by the matchup (same altitude, ground at air, air at ground), moved from the figure by the
+ * layout's offset for the weapon and army style (`offsets`, by style; sprite pixels, scaled with the figure).
+ */
+export interface BattleFlash {
+  sprite: number;
+  scripts: [number, number, number];
+  offsets: [number, number][];
+  /** Large figure: one flash per shot (2 HP each, `BattleFighterTask_SpawnStep`), `offsets` by shot. */
+  perShot?: boolean;
 }
 
 /**
@@ -210,7 +226,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     }
     return null;
   };
-  const sprite = (name: string, tableOff: number): number | null => {
+  const sprite = (name: string, tableOff: number, ramBlank = false): number | null => {
     const key = `${name}:${tableOff}`;
     const known = spriteIds.get(key);
     if (known !== undefined) return known;
@@ -227,6 +243,12 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
         continue;
       }
       const at = ptr(framesAt + f * 4);
+      // Muzzle flashes start with a frame in main RAM (blank: a pause before the flash).
+      const ram = rom.u32(framesAt + f * 4);
+      if (at === null && ramBlank && f && ram >= 0x02000000 && ram < 0x02400000) {
+        frames.push([]);
+        continue;
+      }
       const n = at === null ? -1 : rom.u16(at);
       if (at === null || n > 128) break;
       const cells: BattleCell[] = [];
@@ -304,6 +326,25 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
       turn: pair(o + 0x2e, 256),
     };
   };
+  /**
+   * A muzzle flash (BattleGfxFile with its script by matchup); a cell layout gives its offsets
+   * (BattleCellLayout +0x1e, +0x3e), a large figure's layout one per shot (BattleFighterLayout
+   * +0x0e). Some (infantry) have frames made at run time: none then.
+   */
+  const flash = (off: number | null, lay: number, w: number, single: boolean): BattleFlash | null => {
+    const t = off === null ? null : ptr(off + 4);
+    const id = t === null ? null : sprite(rom.cString(off!, 4), t, true);
+    if (id === null || !sprites[id]!.frames.some((f) => f.length)) return null;
+    const m = rom.u8(off! + 8);
+    const scripts: [number, number, number] = [m & 15, m >> 4, rom.u8(off! + 9)];
+    if (single) return { sprite: id, scripts, offsets: [0, 1, 2, 3, 4].map((k) => pair(lay + 0x0e + k * 4)), perShot: true };
+    const base = pair(lay + 0x1e + w * 4);
+    const offsets = [0, 1, 2, 3, 4].map((st): [number, number] => {
+      const o = pair(lay + 0x3e + (w * 5 + st) * 4);
+      return [base[0] + o[0], base[1] + o[1]];
+    });
+    return { sprite: id, scripts, offsets };
+  };
   const sound = (v: number) => (v === 0xffff || v === 0 ? undefined : arcSeqId(v >>> 16, v & 0xffff));
   const units: Partial<Record<UnitTypeId, BattleUnit>> = {};
   for (let t = 1; t < UNITS.length; t++) {
@@ -346,6 +387,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
         dust: gfx(ptr(rec + 0x40)),
       },
       shots: [shot(ptr(rec + 0x24)), shot(ptr(rec + 0x28))],
+      flashes: [0, 1].map((w) => flash(ptr(rec + 0x1c + w * 4), lay, w, single)),
     };
   }
   // The effects' palettes: the file Battle_LoadSideGraphics reads to 0x06890100 (texture palette 8),

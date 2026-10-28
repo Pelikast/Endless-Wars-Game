@@ -33,6 +33,15 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(inf.gun[0]).toBe(2);
     expect(kit!.units.battleship!.single).toBe(true);
     expect(kit!.units.tank!.fx.blast).not.toBeNull();
+    // Muzzle flashes: by army style for small figures, one per shot for large ones; each plays a script.
+    for (const t of ['tank', 'mdTank', 'battleship', 'cruiser', 'bCopter'] as const) {
+      const fl = kit!.units[t]!.flashes![0]!;
+      expect(fl, t).not.toBeNull();
+      expect(fl.offsets, t).toHaveLength(5);
+      expect(kit!.sprites[fl.sprite]!.scripts[fl.scripts[0]], t).toBeDefined();
+    }
+    expect(kit!.units.battleship!.flashes![0]!.perShot).toBe(true);
+    expect(kit!.units.tank!.flashes![0]!.perShot).toBeUndefined();
   });
 
   it('reads a background for each terrain kind, each HQ army and the plain', () => {

@@ -5,8 +5,8 @@ import { shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
  * The battle screen of Dual Strike, drawn from the player's ROM (`BattleKit`): each side's
  * figures (one per 2 HP, or one large figure) play the game's own animation scripts (idle,
  * advance, fire, destroyed) and their cues give the sounds. The choreography around them
- * (who fires when, impacts, flashes) is ours: the game's effect sprites (shells, missiles,
- * explosions) are not read yet. Drawn on a 256x192 canvas, the DS top screen, scaled up.
+ * (who fires when, impacts, flashes) is ours; the game's effect sprites (muzzle flashes,
+ * projectiles, sparks, explosions, dust) play their own scripts. Drawn on a 256x192 canvas, the DS top screen, scaled up.
  */
 
 export interface BattleSideSpec {
@@ -124,6 +124,8 @@ interface Effect {
   delay: number;
   side: 0 | 1;
   age: number;
+  /** Muzzle flash: drawn like its figure (its scale), moved by these sprite pixels. */
+  at?: { ox: number; oy: number; scale: number };
 }
 
 /** A projectile: leaving its figure (script 0), or coming in on a target (script 1) until it gets there. */
@@ -301,6 +303,14 @@ export class BattleScene {
     }
   }
 
+  /** 0: same altitude, 1: ground at air, 2: air at ground (`Battle_GetAirGroundMatchup`). */
+  private matchup(side: Side): 0 | 1 | 2 {
+    const other = this.sides?.[(this.sides.indexOf(side) + 1) & 1];
+    const meAir = battleAir(side.spec.type);
+    const themAir = other ? battleAir(other.spec.type) : false;
+    return meAir === themAir ? 0 : meAir ? 2 : 1;
+  }
+
   private pose(side: Side, f: Figure, pose: Pose): void {
     f.pose = pose;
     const pick = (l: BattleLayer) => {
@@ -308,10 +318,7 @@ export class BattleScene {
       if (pose === 'move') return l.move;
       if (pose === 'stop') return l.stop;
       if (pose === 'destroyed') return l.destroyed;
-      const other = this.sides?.[(this.sides.indexOf(side) + 1) & 1];
-      const meAir = battleAir(side.spec.type);
-      const themAir = other ? battleAir(other.spec.type) : false;
-      return l.fire[meAir === themAir ? 0 : meAir ? 2 : 1];
+      return l.fire[this.matchup(side)];
     };
     f.scripts = side.layers.map((l) => {
       const sp = l.sprites[side.spec.army] ?? l.sprites[0];
@@ -398,7 +405,9 @@ export class BattleScene {
         e.delay--;
         continue;
       }
-      for (const c of e.script.step()) this.effectCue(e, c);
+      const cues = e.script.step();
+      // A muzzle flash's cues repeat its figure's (fire sounds), which play them already.
+      if (!e.at) for (const c of cues) this.effectCue(e, c);
     }
     this.effects = this.effects.filter((e) => e.script.end !== 'ff' && e.script.end !== 'fe' && ++e.age < 120);
   }
@@ -415,6 +424,17 @@ export class BattleScene {
       if (f.gone || f.pose === 'destroyed') return;
       f.delay = side.unit.single ? 0 : (i * 5 + Math.floor(Math.random() * 4)) % 14;
       this.pose(side, f, 'fire');
+      const fl = side.unit.flashes?.[side.spec.secondary ? 1 : 0];
+      const fs = fl && this.kit.sprites[fl.sprite]?.scripts[fl.scripts[this.matchup(side)]];
+      if (fl && fs) {
+        const scale = side.unit.single ? side.unit.scale : depthScale(f.z);
+        // A large figure fires once per 2 HP, each shot from its own gun, one after the other.
+        const shots = fl.perShot ? Math.min(5, Math.ceil(shownHp(side.spec.hpBefore) / 2)) : 1;
+        for (let k = 0; k < shots; k++) {
+          const [ox, oy] = (fl.perShot ? fl.offsets[k] : fl.offsets[side.spec.army]) ?? fl.offsets[0] ?? [0, 0];
+          this.effects.push({ sprite: fl.sprite, script: new Script(fs), x: f.x - f.dx, y: f.y, z: f.z, delay: f.delay + k * 12, side: sideIndex, age: 0, at: { ox, oy, scale } });
+        }
+      }
       const sc = shot && this.kit.sprites[shot.sprite]?.scripts[0];
       if (shot && sc) {
         this.shots.push({
@@ -696,11 +716,11 @@ export class BattleScene {
       if (e.side !== i || e.delay > 0) continue;
       const [sx, sy] = this.place(i, e.x, e.y, e.z, side.unit.single);
       const fr = this.sprite(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
-      const scale = depthScale(e.z);
+      const scale = e.at?.scale ?? depthScale(e.z);
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
       ctx.scale(i === 0 ? -scale : scale, scale);
-      ctx.drawImage(fr.c, -fr.ox, -fr.oy);
+      ctx.drawImage(fr.c, (e.at?.ox ?? 0) - fr.ox, (e.at?.oy ?? 0) - fr.oy);
       ctx.restore();
     }
   }
