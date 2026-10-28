@@ -274,6 +274,8 @@ export const de: Messages = {
     battleOn: 'An',
     battleOff: 'Aus',
     battleHint: 'Der Kampfbildschirm stammt aus dem auf dem Startbildschirm geladenen Dual-Strike-ROM. Tippen oder eine Taste drücken, um ihn zu überspringen.',
+    dialogue: 'Missionsdialoge',
+    dialogueHint: 'Szenen der Missionen aus den Spielen (Einsatzbesprechung, Runden, Sieg und Niederlage). Aus: das Spiel läuft ohne sie weiter.',
     sfx: 'Soundeffekte',
     arts: { auto: 'Automatisch', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Eingebaut' },
     close: 'Schließen',

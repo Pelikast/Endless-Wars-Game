@@ -28,6 +28,8 @@ export interface Settings {
   sfx: number;
   /** Battle screen (Dual Strike's, when its ROM has been loaded) after each attack. */
   battle: boolean;
+  /** Mission dialogue scenes. */
+  dialogue: boolean;
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
@@ -66,6 +68,7 @@ export function loadSettings(): Settings {
     musicSource: MUSIC_SOURCES.includes(saved.musicSource as never) ? saved.musicSource! : 'auto',
     sfx: MUSIC_CHOICES.includes(saved.sfx as never) ? saved.sfx! : 50,
     battle: saved.battle ?? true,
+    dialogue: saved.dialogue ?? true,
     aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
   };

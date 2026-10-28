@@ -31,6 +31,9 @@ export function settingsHtml(s: Settings): string {
     <h3>${esc(t('settings.battle'))}</h3><div class="chips">${[true, false]
       .map((k) => `<button class="chip${s.battle === k ? ' on' : ''}" data-cmd="set" data-set="battle" data-value="${k}">${esc(t(k ? 'settings.battleOn' : 'settings.battleOff'))}</button>`)
       .join('')}</div><p class="hint">${esc(t('settings.battleHint'))}</p>
+    <h3>${esc(t('settings.dialogue'))}</h3><div class="chips">${[true, false]
+      .map((k) => `<button class="chip${s.dialogue === k ? ' on' : ''}" data-cmd="set" data-set="dialogue" data-value="${k}">${esc(t(k ? 'settings.battleOn' : 'settings.battleOff'))}</button>`)
+      .join('')}</div><p class="hint">${esc(t('settings.dialogueHint'))}</p>
     <h3>${esc(t('settings.language'))}</h3><div class="chips">${langs}</div>
     <button data-cmd="closeModal">${esc(t('settings.close'))}</button>`;
 }
@@ -42,6 +45,7 @@ export function applySettingsClick(s: Settings, el: HTMLElement): Settings | nul
   if (key === 'fps') return { ...s, fps: Number(v) };
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
   if (key === 'battle') return { ...s, battle: v === 'true' };
+  if (key === 'dialogue') return { ...s, dialogue: v === 'true' };
   if (key === 'aiSpeed' && v in AI_SPEEDS) return { ...s, aiSpeed: v as AiSpeed };
   if (key === 'art' && ART_CHOICES.includes(v as ArtChoice)) return { ...s, art: v as ArtChoice };
   if (key === 'sfx' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, sfx: Number(v) };

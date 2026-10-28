@@ -274,6 +274,8 @@ export const es: Messages = {
     battleOn: 'Sí',
     battleOff: 'No',
     battleHint: 'La pantalla de combate viene de la ROM de Dual Strike cargada en el inicio. Toca la pantalla o pulsa una tecla para saltarla.',
+    dialogue: 'Diálogos de las misiones',
+    dialogueHint: 'Escenas de las misiones leídas de los juegos (instrucciones, turnos, victoria y derrota). No: la partida sigue sin ellas.',
     sfx: 'Efectos de sonido',
     arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
     close: 'Cerrar',

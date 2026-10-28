@@ -8,7 +8,11 @@ export class DialogueDirector {
   private played = new Set<number>();
   private scenes: DialogueLine[][] = [];
 
-  constructor(private map: MapDef) {}
+  /** `shown` false (the Dialogue setting): scenes pass as seen without showing. */
+  constructor(
+    private map: MapDef,
+    private shown: () => boolean = () => true,
+  ) {}
 
   /**
    * A game taken up again (saved, or a replay): the briefing and the turn scenes up to the turn
@@ -27,9 +31,9 @@ export class DialogueDirector {
     const due = dueDialogues(this.map, s, m, this.played);
     for (const i of due) {
       this.played.add(i);
-      this.scenes.push(dialogueLines(s, this.map.dialogues![i]!));
+      if (this.shown()) this.scenes.push(dialogueLines(s, this.map.dialogues![i]!));
     }
-    return due.length > 0;
+    return due.length > 0 && this.shown();
   }
 
   get active(): boolean {

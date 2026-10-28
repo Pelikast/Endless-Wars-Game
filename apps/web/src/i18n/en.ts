@@ -272,6 +272,8 @@ export const en = {
     battleOn: 'On',
     battleOff: 'Off',
     battleHint: 'The battle screen comes from the Dual Strike ROM loaded on the home screen. Tap or press any key to skip it.',
+    dialogue: 'Mission dialogue',
+    dialogueHint: 'Scenes of the missions read from the games (briefings, turns, victory and defeat). Off: the game goes on without them.',
     sfx: 'Sound effects',
     arts: { auto: 'Automatic', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Built-in' },
     close: 'Close',

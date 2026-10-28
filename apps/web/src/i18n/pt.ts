@@ -274,6 +274,8 @@ export const pt: Messages = {
     battleOn: 'Sim',
     battleOff: 'Não',
     battleHint: 'A tela de combate vem da ROM de Dual Strike carregada no início. Toque na tela ou pressione uma tecla para pulá-la.',
+    dialogue: 'Diálogos das missões',
+    dialogueHint: 'Cenas das missões lidas dos jogos (briefings, turnos, vitória e derrota). Não: a partida continua sem elas.',
     sfx: 'Efeitos sonoros',
     arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
     close: 'Fechar',

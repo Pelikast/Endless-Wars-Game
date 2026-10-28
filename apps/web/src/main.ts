@@ -109,7 +109,7 @@ class GameScreen {
       }
     };
     noteTypes();
-    this.talk = new DialogueDirector(session.setup.map);
+    this.talk = new DialogueDirector(session.setup.map, () => settings.dialogue);
     this.ctrl = new Controller(session, {
       onAction: (events) => {
         this.board.onEvents(events);
