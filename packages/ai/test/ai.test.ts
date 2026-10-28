@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { AI_LEVELS, nextAiAction, type AiLevel } from '../src/index.js';
@@ -114,6 +115,34 @@ describe('AI levels', () => {
     const a = play(ISLAND, 5, 15, ['impossible', 'extreme']).s;
     const b = play(ISLAND, 5, 15, ['impossible', 'extreme']).s;
     expect(a).toEqual(b);
+  });
+
+  it('makes exactly the same decisions as before (ranked games are verified move by move)', () => {
+    // The server replays ranked games and requires each computer move to be exactly
+    // nextAiAction's (packages/online/src/validate.ts). A change here means games played
+    // with older clients no longer verify: update the hashes only for a deliberate AI change.
+    const hashes: Record<string, string> = {};
+    for (const level of AI_LEVELS) {
+      const rules = resolveRuleset(ISLAND.rules, GAME_RULES);
+      const s = createGame(ISLAND, rules, 9);
+      const h = createHash('sha256');
+      const n = level === 'extreme' || level === 'impossible' ? 30 : 80;
+      for (let i = 0; i < n && s.winnerTeam === null; i++) {
+        const a = nextAiAction(s, rules, level);
+        h.update(JSON.stringify(a));
+        applyAction(s, rules, a);
+      }
+      hashes[level] = h.digest('hex').slice(0, 16);
+    }
+    expect(hashes).toMatchInlineSnapshot(`
+      {
+        "easy": "2b9aac80b3548ecc",
+        "extreme": "54a61acdca2c9aa8",
+        "hard": "89bb1fea4e85d210",
+        "impossible": "37cc0bfea5a0038d",
+        "normal": "39a50749046ad918",
+      }
+    `);
   });
 
   it('easy loses to hard', () => {

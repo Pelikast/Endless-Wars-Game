@@ -119,11 +119,11 @@ export function attackTargets(s: GameState, rules: Ruleset, u: Unit, x: number, 
       const d = dist(x, y, tx, ty);
       if (d < minR || d > maxR || !inBounds(s, tx, ty)) continue;
       const target = visibleUnitAt(s, view, tx, ty, u.id);
+      const structure = target ? undefined : structureAt(s, tx, ty);
       if (target) {
         if (!sameTeam(s, target.owner, u.owner) && pickWeapon(rules, at, target)) out.push([tx, ty]);
-      } else if (structureAt(s, tx, ty)) {
-        const st = structureAt(s, tx, ty)!;
-        if ((st.owner === null || !sameTeam(s, st.owner, u.owner)) && structureWeapon(rules, at, st)) out.push([tx, ty]);
+      } else if (structure) {
+        if ((structure.owner === null || !sameTeam(s, structure.owner, u.owner)) && structureWeapon(rules, at, structure)) out.push([tx, ty]);
       } else if (s.tiles[tileIndex(s, tx, ty)]!.terrain === 'pipeSeam') {
         if (seamWeapon(rules, at)) out.push([tx, ty]);
       }
