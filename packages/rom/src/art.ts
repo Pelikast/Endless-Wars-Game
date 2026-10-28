@@ -1,3 +1,4 @@
+import type { BattleFace } from './battle.js';
 import { isProperty, type GameId, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { GbaRom, lz77 } from './bytes.js';
 import { ARMIES, TERRAIN_CODE_OF, UNITS } from './gba.js';
@@ -68,9 +69,14 @@ export interface ArtKit {
    * bottom of the footprint, centred.
    */
   structures?: Record<string, [number, number, number, number]>;
+  /**
+   * AW1 / AW2: dialogue pictures by face id without the game ("nell", "soldier:blueMoon"), by
+   * mood (Dual Strike's are in its `BattleKit`).
+   */
+  portraits?: Record<string, BattleFace>;
 }
 
-export const ART_VERSION = 1;
+export const ART_VERSION = 2;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];

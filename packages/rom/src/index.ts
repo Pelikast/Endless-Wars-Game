@@ -1,6 +1,7 @@
 import { GAME_RULES } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
+import { readGbaPortraits } from './gbadialogue.js';
 import { readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
 import { readDsBattle, type BattleKit } from './battle.js';
@@ -15,6 +16,7 @@ export * from './types.js';
 export * from './art.js';
 export * from './sound.js';
 export * from './battle.js';
+export { gbaFace, gbaText } from './gbadialogue.js';
 export { renderSequence, type RenderedSong } from './sseq.js';
 export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
 export { GbaRom, lz77 } from './bytes.js';
@@ -73,6 +75,8 @@ export function readRom(bytes: Uint8Array): RomInfo {
       let art: ArtKit | null = null;
       try {
         art = !tiles ? null : game === 'aw2' ? readAw2Art(rom, tiles, maps) : readAw1Art(rom, tiles, maps);
+        const portraits = art && readGbaPortraits(rom, game);
+        if (art && portraits) art.portraits = portraits;
       } catch {
         // Graphics are optional: the game falls back to the built-in theme.
       }

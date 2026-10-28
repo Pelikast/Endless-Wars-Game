@@ -1,6 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { lz77, lz77Size, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
+import { hardTest, readAw1Dialogues } from './gbadialogue.js';
 import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
@@ -12,6 +13,8 @@ const STRIDE = 0x3c;
 const F = {
   map: 0x04,
   setup: 0x08,
+  /** Script run after a victory (dialogue, story flags, rank). */
+  end: 0x0c,
   name: 0x18,
   players: 0x1c,
   category: 0x1e,
@@ -147,6 +150,8 @@ export function readAw1(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: nu
   const tileTable = findTileTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW1 map table not found');
   const missions: RomMission[] = [];
+  const entries = [...Array(table.count).keys()].map((i) => table.start + i * STRIDE);
+  const hardFn = hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup)));
   for (let i = 0; i < table.count; i++) {
     const e = table.start + i * STRIDE;
     const g = group(rom.u16(e + F.category));
@@ -191,6 +196,9 @@ export function readAw1(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: nu
     for (const [hard, list] of variants) {
       const issues: MissionIssue[] = [];
       if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
+      const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
+      // Dialogue: kept on the device only (`rom`), never published.
+      const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, script(F.setup), script(F.end), { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: hardFn }) : null;
       const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, l, playerCount, w, h) : []));
       missions.push({
         id: `aw1:${i}${hard ? ':hard' : ''}`,
@@ -211,6 +219,7 @@ export function readAw1(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: nu
           fog: setup.fog,
           // The game's property goal: the first team holding that many properties wins.
           ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
+          ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
         },
         coChoice,
         ...(humans.length ? { humans } : {}),

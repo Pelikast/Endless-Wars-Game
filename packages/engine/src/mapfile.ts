@@ -224,7 +224,7 @@ function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapD
       : [];
     lines.push({
       face: l.face.slice(0, 40),
-      ...(isInt(l.mood, 0, 2) && l.mood ? { mood: l.mood } : {}),
+      ...(isInt(l.mood, 0, 4) && l.mood ? { mood: l.mood } : {}),
       ...(l.right === true ? { right: true } : {}),
       text: l.text.slice(0, DIALOGUE_LIMITS.text),
       ...(focus ? { focus } : {}),

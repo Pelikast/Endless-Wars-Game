@@ -84,7 +84,7 @@ export interface RomMission {
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 5;
+export const ROM_READER_VERSION = 6;
 
 export interface RomInfo {
   game: GameId;

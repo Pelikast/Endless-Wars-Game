@@ -1,5 +1,5 @@
 import type { DialogueLine } from '@awm/engine';
-import { ARMY_ORDER, DS_COS, type BattleFace } from '@awm/rom';
+import { ARMY_ORDER, DS_COS, type ArtKit, type BattleFace } from '@awm/rom';
 import { t } from '../i18n/index.js';
 import { armyName, coName } from '../names.js';
 import { tilePicture } from '../render/battle-scene.js';
@@ -18,6 +18,28 @@ export function facePicture(face: string): number | null {
   }
   const co = (DS_COS as readonly (string | null)[]).indexOf((id ?? '').replace(/2$/, ''));
   return co > 0 ? co : null;
+}
+
+/** Where the dialogue window finds a face's portrait. */
+export type PortraitSource = (face: string) => BattleFace | null;
+
+/**
+ * Portraits from the kits read on this device: the face's own game first (AW1 and AW2 keep
+ * theirs in their `ArtKit`, Dual Strike in its battle kit), then any other game that has that CO.
+ */
+export function portraitSource(arts: ArtKit[], ds: (BattleFace | null)[] | null): PortraitSource {
+  return (face) => {
+    const [game, id = ''] = face.split(':');
+    const key = game === 'soldier' ? face : id.replace(/2$/, '');
+    const gba = (g: string) => arts.find((k) => k.game === g)?.portraits?.[key] ?? null;
+    const fromDs = () => {
+      const pic = facePicture(face);
+      return pic !== null ? (ds?.[pic] ?? null) : null;
+    };
+    const order = game === 'aw1' ? ['aw1', 'aw2'] : ['aw2', 'aw1'];
+    if (game === 'awds') return fromDs() ?? gba(order[0]!) ?? gba(order[1]!);
+    return gba(order[0]!) ?? fromDs() ?? gba(order[1]!);
+  };
 }
 
 export function speakerName(face: string): string {
@@ -41,7 +63,7 @@ export class DialogueBox {
   private line: DialogueLine | null = null;
 
   constructor(
-    private portraits: (BattleFace | null)[] | null,
+    private portraits: PortraitSource,
     private hooks: { next(): void; skip(): void },
   ) {
     this.el = document.createElement('div');
@@ -71,8 +93,7 @@ export class DialogueBox {
     this.el.classList.toggle('right', !!line.right);
     this.name.textContent = speakerName(line.face);
     this.face.replaceChildren();
-    const pic = facePicture(line.face);
-    const p = pic !== null ? this.portraits?.[pic] : null;
+    const p = this.portraits(line.face);
     if (p) {
       const c = tilePicture(p.moods[line.mood ?? 0] ?? p.moods[0]!, 6, 6, p.palette, !!line.right);
       this.face.appendChild(c);

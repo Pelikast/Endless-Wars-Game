@@ -2,6 +2,7 @@ import { GAME_RULES, type MapDef, type MapEvent } from '@awm/engine';
 import { GbaRom, lz77, lz77Size } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
+import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
@@ -13,6 +14,8 @@ import { RomError, type MissionGroup, type MissionIssue, type RomMission } from 
 const STRIDE = 0x5c;
 const F = {
   events: 0x04,
+  /** Script run before the first turn (the objectives, told by a CO). */
+  briefing: 0x08,
   name: 0x14,
   fog: 0x17,
   players: 0x18,
@@ -87,7 +90,12 @@ export function readAw2(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: nu
   const campaign = [...Array(table.count).keys()].filter((i) => group(rom.u16(table.start + i * STRIDE + F.category)) === 'campaign');
   const firstCampaign = campaign.length ? campaign[0]! + 1 : 0;
   const records = campaign.length ? findFactoryRecords(rom, firstCampaign, campaign.length) : null;
-  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap };
+  const textOf = (id: number) => {
+    const p = texts === null ? null : rom.ptrAt(texts + id * 4);
+    return p === null ? null : rom.cString(p, 2000);
+  };
+  const hardFn = hardTest(rom, campaign.flatMap((i) => triggerScripts(rom, rom.ptrAt(table.start + i * STRIDE + F.events))));
+  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, hardTest: hardFn };
   const missions: RomMission[] = [];
   // After the last chapter, the campaign goes back to Orange Star: those entries
   // replace its missions in the hard campaign (Advance Campaign) and only exist there.
@@ -129,6 +137,9 @@ interface Ctx {
   records: number | null;
   firstCampaign: number;
   onMap?: ((ids: Uint16Array, w: number, h: number) => void) | undefined;
+  textOf: (id: number) => string | null;
+  /** The hard campaign's test in the scripts (op 0x1e). */
+  hardTest: number | null;
 }
 
 function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name: string, hard: boolean, ctx: Ctx): RomMission | null {
@@ -185,6 +196,19 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
   );
   if (left.length) issues.push({ type: 'structures', kinds: left });
 
+  // Dialogue: kept on the device only (`rom`), never published.
+  const briefing = rom.u32(e + F.briefing);
+  const talk =
+    g === 'campaign'
+      ? readAw2Dialogues(rom, rom.isPtr(briefing) ? briefing : null, rom.ptrAt(e + F.events), {
+          game: 'aw2',
+          map: { width: w, height: h, players },
+          hard,
+          hardTest: ctx.hardTest,
+          textOf: ctx.textOf,
+        })
+      : null;
+
   const map: MapDef = {
     formatVersion: 1,
     name,
@@ -200,6 +224,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
     ...(objectives.length ? { objectives } : {}),
     ...(events.length ? { events } : {}),
+    ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
   };
   const chapter = ARMIES[rom.u8(e + F.chapter)];
   return {

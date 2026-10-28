@@ -11,11 +11,11 @@ import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
 import { loadArt, loadBattle } from './rom/store.js';
 import { BattleScene, type BattleSpec } from './render/battle-scene.js';
-import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
+import { ARMY_ORDER, DS_COS, type ArtKit, type BattleKit } from '@awm/rom';
 import { Music } from './audio/music.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
-import { DialogueBox } from './ui/dialogue-box.js';
+import { DialogueBox, portraitSource } from './ui/dialogue-box.js';
 import { DialogueDirector } from './game/dialogues.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
 import type { AiRequest } from './game/ai-worker.js';
@@ -37,8 +37,12 @@ import './style.css';
 /** Drawn with the player's ROM graphics when a ROM has been loaded on this device, else the built-in theme. */
 let theme: BoardTheme = placeholderTheme;
 
+/** Every graphics kit read on this device (the dialogue portraits come from all of them). */
+let artKits: ArtKit[] = [];
+
 async function pickTheme(): Promise<void> {
-  const kits = settings.art === 'builtin' ? [] : await loadArt();
+  artKits = await loadArt();
+  const kits = settings.art === 'builtin' ? [] : artKits;
   // Automatic: AW2 first (the owner's choice), then Dual Strike, then AW1.
   const pick = (g: string) => kits.find((k) => k.game === g);
   const kit = settings.art === 'auto' ? (pick('aw2') ?? pick('awds') ?? kits[0]) : pick(settings.art);
@@ -250,7 +254,7 @@ class GameScreen {
   private runDialogue(dt: number): void {
     if (!this.box) {
       if (!this.talk.active || this.scene || this.battles.length || this.board.busy) return;
-      this.box = new DialogueBox(battleKit?.portraits ?? null, {
+      this.box = new DialogueBox(portraitSource(artKits, battleKit?.portraits ?? null), {
         next: () => (this.talk.next() ? this.showLine() : this.closeDialogue()),
         skip: () => (this.talk.skip() ? this.showLine() : this.closeDialogue()),
       });

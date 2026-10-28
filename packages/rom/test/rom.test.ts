@@ -193,6 +193,51 @@ describe('readRom', () => {
     expect(war.find((d) => d.when.type === 'turn' && d.when.player === 1)!.lines[1]).toMatchObject({ face: 'soldier:blackHole', right: true });
   });
 
+  it.skipIf(!aw2)('reads the AW2 dialogue and its portraits', () => {
+    const campaign = aw2!.missions.filter((m) => m.group === 'campaign');
+    expect(campaign.every((m) => m.map.dialogues?.length)).toBe(true);
+    expect(aw2!.missions.filter((m) => m.group !== 'campaign').some((m) => m.map.dialogues)).toBe(false);
+    const all = campaign.flatMap((m) => m.map.dialogues!);
+    expect(all.every((d) => d.rom && d.lines.every((l) => /^(aw2:|soldier:)/.test(l.face) && l.text && !/[\x00-\x09\x0b\x0d-\x1f\x7f-\xff]/.test(l.text)))).toBe(true);
+    for (const t of ['start', 'turn', 'select', 'end'] as const) expect(all.filter((d) => d.when.type === t).length, t).toBeGreaterThan(10);
+    const cleanup = campaign.find((m) => m.name === 'Cleanup' && !m.hard)!.map.dialogues!;
+    expect(cleanup[0]).toMatchObject({ when: { type: 'start' }, lines: [{ face: 'aw2:nell', text: 'If you want to win, capture the enemy\nHQ or defeat all the enemy units.' }] });
+    const tutorial = cleanup.filter((d) => d.when.type === 'turn' && d.when.day === 1 && d.when.player === 0)[1]!;
+    expect(tutorial.lines[0]).toMatchObject({ face: 'aw2:nell', focus: { x: 14, y: 0 }, marks: [{ x: 2, y: 7 }, { x: 1, y: 8 }, { x: 0, y: 5 }, { x: 2, y: 9 }] });
+    expect(cleanup.find((d) => d.when.type === 'turn' && d.when.player === 1)!.lines[0]).toMatchObject({ face: 'aw2:flak', right: true, text: "That woman's tough...\nCan I win with these units?\fHah! This is where the fun starts." });
+    expect(cleanup.find((d) => d.when.type === 'select' && d.when.unit === 'apc')!.lines[1]).toMatchObject({ face: 'aw2:andy', mood: 2, text: 'Oh, weak!' });
+    expect(cleanup.find((d) => d.when.type === 'end' && d.when.winner === 0)!.lines[1]).toMatchObject({ face: 'aw2:nell', mood: 1, text: 'You did it, Andy!\nThis area has been liberated!' });
+    expect(cleanup.find((d) => d.when.type === 'end' && d.when.winner === 1)!.lines[0]!.face).toBe('aw2:nell');
+    // The CO the player picks has their own line.
+    const lab = campaign.find((m) => m.name === 'Neotanks!?')!.map.dialogues!.flatMap((d) => d.lines).filter((l) => l.if);
+    expect(lab.slice(0, 3).map((l) => [l.face, l.if])).toEqual([
+      ['aw2:olaf', [{ player: 0, cos: ['aw2:olaf'] }]],
+      ['aw2:grit', [{ player: 0, cos: ['aw2:grit'] }]],
+      ['aw2:colin', [{ player: 0, cos: ['aw2:colin'] }]],
+    ]);
+    const p = aw2!.art!.portraits!;
+    expect(Object.keys(p)).toHaveLength(24);
+    expect(Object.values(p).every((f) => f.moods.length === 3 && f.moods.every((m) => m.length === 0x480) && f.palette.length === 16)).toBe(true);
+  });
+
+  it.skipIf(!aw1)('reads the AW1 dialogue and its portraits', () => {
+    const story = aw1!.missions.filter((m) => m.group === 'campaign' || m.group === 'training');
+    expect(story.every((m) => m.map.dialogues?.length)).toBe(true);
+    const all = story.flatMap((m) => m.map.dialogues!);
+    expect(all.every((d) => d.rom && d.lines.every((l) => /^aw1:/.test(l.face) && l.text && !/[\x00-\x09\x0b\x0d-\x1f\x7f-\xff]/.test(l.text)))).toBe(true);
+    const war = story.find((m) => m.name === "It's War!" && !m.hard)!.map.dialogues!;
+    expect(war[0]!.when).toEqual({ type: 'start' });
+    expect(war[0]!.lines.slice(0, 2)).toMatchObject([
+      { face: 'aw1:nell', text: 'Commander! Andy!\nDo you read me?' },
+      { face: 'aw1:andy', mood: 3, text: 'Nell? Is that you?\nIs this a transceiver?' },
+    ]);
+    expect(war[0]!.lines.some((l) => l.marks?.length)).toBe(true);
+    expect(war[1]).toMatchObject({ when: { type: 'end', winner: 0 }, lines: [{ face: 'aw1:nell', text: expect.stringMatching(/^Olaf's Power isn't fair/) }] });
+    const p = aw1!.art!.portraits!;
+    expect(Object.keys(p)).toHaveLength(11);
+    expect([p.nell!.moods.length, p.andy!.moods.length, p.sturm!.moods.length]).toEqual([5, 5, 3]);
+  });
+
   it.skipIf(!ds)('finds the overlay and files through the header when a hack moves them', () => {
     const src = dsBytes!;
     const v = new DataView(src.buffer, src.byteOffset, src.byteLength);

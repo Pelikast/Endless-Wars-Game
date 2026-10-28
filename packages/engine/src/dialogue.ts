@@ -28,9 +28,9 @@ export type DialogueWhen =
   | { type: 'end'; winner?: number };
 
 export interface DialogueLine {
-  /** Portrait: a CO id ("awds:rachel") or an army's soldier ("soldier:blackHole"). */
+  /** Portrait: a CO id ("awds:rachel", "aw2:nell") or an army's soldier ("soldier:blackHole"). */
   face: string;
-  /** 0 normal, 1 happy, 2 angry. */
+  /** 0 normal, 1 happy, 2 angry; AW1's Nell and Andy also 3 surprised, 4 worried. */
   mood?: number;
   /** Portrait on the right of the box (in the games: Black Hole speakers). */
   right?: boolean;
