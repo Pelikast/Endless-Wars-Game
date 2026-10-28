@@ -9,9 +9,15 @@ import { BoardView } from './render/board.js';
 import { Camera } from './render/camera.js';
 import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
-import { loadArt, loadBattle } from './rom/store.js';
+import { clearGame, extractedGames, loadArt, loadBattle } from './rom/store.js';
+import { forgetRom, listRoms, persistStorage, type RomRecord } from './rom/files.js';
+import { reextract, reextractStale } from './rom/import.js';
+import { bootScreen, devBypass, legacyGames, mainRomGame } from './ui/boot.js';
+import { ImportScreen } from './ui/import-screen.js';
+import { romsHtml } from './ui/roms-ui.js';
 import { BattleScene, type BattleSpec } from './render/battle-scene.js';
 import { ARMY_ORDER, DS_COS, type ArtKit, type BattleKit } from '@awm/rom';
+import type { GameId } from '@awm/engine';
 import { Music } from './audio/music.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
@@ -591,6 +597,7 @@ class EditorScreen {
 let app: Application;
 let game: GameScreen | null = null;
 let home: HomeScreen | null = null;
+let importScreen: ImportScreen | null = null;
 let editor: EditorScreen | null = null;
 let onlineScreen: OnlineScreen | null = null;
 /** Published map a ranked or free game was started from: leaving the game goes back to its page. */
@@ -611,6 +618,8 @@ function leaveGame(): void {
 function closeScreens(): void {
   home?.destroy();
   home = null;
+  importScreen?.destroy();
+  importScreen = null;
   game?.destroy();
   game = null;
   editor?.destroy();
@@ -672,6 +681,10 @@ function openEditor(map: MapDef, id = newMapId()): void {
 }
 
 function changeSettings(el: HTMLElement): void {
+  if (el.dataset.cmd?.startsWith('rom')) {
+    void romCommand(el.dataset.cmd, el.dataset.id as GameId);
+    return;
+  }
   const next = applySettingsClick(settings, el);
   if (!next) return;
   settings = next;
@@ -686,6 +699,110 @@ function changeSettings(el: HTMLElement): void {
   void pickTheme();
 }
 
+/**
+ * The ROMs guard: without any game on this device, only the import screen
+ * exists (tests and development: `?dev=norom`, see ui/boot.ts).
+ */
+const ROM_GUARD = true;
+
+/** ROM files kept on this device and games with extracted kits (refreshed after each change). */
+let romRecords: RomRecord[] = [];
+let romExtracted: GameId[] = [];
+let romMissing: GameId[] = [];
+let romStatus = '';
+
+async function refreshRoms(): Promise<void> {
+  [romRecords, romExtracted] = await Promise.all([listRoms(), extractedGames()]);
+}
+
+const romBoot = () => ({ roms: romRecords.map((r) => r.game), extracted: romExtracted, bypass: !ROM_GUARD || devBypass(location.search) });
+
+function romsView() {
+  return {
+    records: romRecords,
+    legacy: legacyGames(romBoot()),
+    missing: romMissing,
+    main: mainRomGame(romRecords, romExtracted, settings.mainRom),
+    status: romStatus,
+  };
+}
+
+/** Graphics, music and battle kits, and the missions on the home screen, read again. */
+async function kitsChanged(): Promise<void> {
+  await refreshRoms();
+  await Promise.all([pickTheme(), music.load(), pickBattle()]);
+  void home?.reloadMissions();
+}
+
+/** Options > ROMs buttons. */
+async function romCommand(cmd: string, game: GameId): Promise<void> {
+  const name = t(`gamesShort.${game}`);
+  if (cmd === 'romMain') {
+    settings = { ...settings, mainRom: game };
+    saveSettings(settings);
+  } else if (cmd === 'romRemove') {
+    if (!confirm(t('roms.confirmRemove', { game: name }))) return;
+    await forgetRom(game);
+    await clearGame(game);
+    romMissing = romMissing.filter((g) => g !== game);
+    romStatus = '';
+    await kitsChanged();
+    if (bootScreen(romBoot()) === 'import') return showImport();
+  } else if (cmd === 'romRe') {
+    const rec = romRecords.find((r) => r.game === game);
+    if (!rec) return;
+    romStatus = t('import.updating', { game: name });
+    home?.render();
+    const ok = await reextract(rec, () => {}, true);
+    romMissing = ok ? romMissing.filter((g) => g !== game) : [...new Set([...romMissing, game])];
+    romStatus = ok ? t('roms.done', { game: name }) : t('roms.missing');
+    await kitsChanged();
+  }
+  home?.render();
+}
+
+/** First screen without any game: the player imports their own copies. */
+function showImport(): void {
+  closeScreens();
+  stage.hidden = true;
+  homeRoot.hidden = false;
+  importScreen = new ImportScreen(
+    homeRoot,
+    {
+      imported: () => void kitsChanged(),
+      done: () => showHome(),
+    },
+    [],
+  );
+  importScreen.render();
+}
+
+/** A short line at the top of the screen (updates done in the background). */
+function notice(text: string, ms = 0): void {
+  let el = document.getElementById('notice');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'notice';
+    el.setAttribute('role', 'status');
+    document.getElementById('app')!.appendChild(el);
+  }
+  el.textContent = text;
+  el.hidden = !text;
+  if (ms) setTimeout(() => el!.textContent === text && (el!.hidden = true), ms);
+}
+
+/** Reads again, by itself, every kept ROM extracted by an older version of the readers. */
+async function updateStaleRoms(): Promise<void> {
+  const { updated, missing } = await reextractStale((game) => notice(t('import.updating', { game: t(`gamesShort.${game}`) })));
+  romMissing = missing;
+  if (updated.length) {
+    await kitsChanged();
+    notice(t('import.updated'), 3000);
+  } else notice('');
+  const legacy = [...legacyGames(romBoot()), ...missing];
+  if (legacy.length) notice(t('import.reimport', { games: legacy.map((g) => t(`gamesShort.${g}`)).join(', ') }), 8000);
+}
+
 function showHome(): void {
   closeScreens();
   editorReturn = null;
@@ -698,11 +815,9 @@ function showHome(): void {
       if (saved) openSession(Session.replay(saved.setup, saved.log), saved.ranked ?? null);
     },
     hasSave: () => loadGame() !== null,
-    settingsHtml: () => settingsHtml(settings),
+    settingsHtml: () => settingsHtml(settings, romsHtml(romsView())),
     onSettingsClick: changeSettings,
-    artChanged: () => void pickTheme(),
-    soundChanged: () => void music.load(),
-    battleChanged: () => void pickBattle(),
+    romsChanged: () => void kitsChanged(),
     edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
     myMaps: listMaps,
     removeMap: deleteMap,
@@ -731,7 +846,7 @@ const keyTarget: KeyTarget = {
   get ctrl() {
     return editor ? editor.ctrl : game!.ctrl;
   },
-  modalKey: (key) => (home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
+  modalKey: (key) => (importScreen ? importScreen.key(key) : home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
   zoom: (f) => {
     const cam = editor?.camera ?? game?.camera;
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);
@@ -780,9 +895,16 @@ async function boot(): Promise<void> {
   new ResizeObserver(relayout).observe(stage);
   new ResizeObserver(relayout).observe(uiRoot);
   window.addEventListener('resize', relayout);
+  await refreshRoms();
+  if (bootScreen(romBoot()) === 'import') {
+    showImport();
+    return;
+  }
+  void persistStorage();
   await pickTheme();
   void music.load();
   showHome();
+  void updateStaleRoms();
 }
 
 void boot();

@@ -1,11 +1,11 @@
-import { GAME_RULES } from '@awm/engine';
+import { GAME_RULES, type GameId } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readGbaPortraits } from './gbadialogue.js';
-import { readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
+import { ART_VERSION, readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
 import { readDs } from './ds.js';
-import { readDsBattle, type BattleKit } from './battle.js';
-import { readDsSound, readGbaSound, type SoundKit } from './sound.js';
+import { BATTLE_VERSION, readDsBattle, type BattleKit } from './battle.js';
+import { readDsSound, readGbaSound, SOUND_VERSION, type SoundKit } from './sound.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
 import { findTileTable } from './gba.js';
@@ -54,13 +54,44 @@ export function checkPlayable(m: RomMission): RomMission {
   return m;
 }
 
+/** One of our games, recognised by its header only (nothing extracted). */
+export interface RomId {
+  game: GameId;
+  title: string;
+  code: string;
+  platform: 'gba' | 'nds';
+}
+
+/** Recognises a ROM by its header, without reading anything else; null when it is not one of ours. */
+export function identifyRom(bytes: Uint8Array): RomId | null {
+  if (bytes.length >= 0x100000 && bytes[0xb2] === 0x96) {
+    const code = ascii(bytes, 0xac, 4);
+    const game = code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null;
+    return game && { game, title: ascii(bytes, 0xa0, 12), code, platform: 'gba' };
+  }
+  if (bytes.length >= 0x200) {
+    const code = ascii(bytes, 0x0c, 4);
+    if (code.startsWith('AWR') || code.startsWith('YW2')) return { game: 'awds', title: ascii(bytes, 0, 12), code, platform: 'nds' };
+  }
+  return null;
+}
+
+/**
+ * The versions of every reader, in one string: what was extracted from a ROM
+ * with another value is out of date (the client reads the ROM again).
+ */
+export const EXTRACT_VERSION = `r${ROM_READER_VERSION}.a${ART_VERSION}.s${SOUND_VERSION}.b${BATTLE_VERSION}`;
+
+/** Stages of `readRom`, reported as they start (to show the progress). */
+export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
+
 /**
  * Recognises a ROM by its header and extracts its missions as engine maps.
  * Runs entirely on the given bytes (nothing is sent anywhere). Tables are found
  * by their content and followed through their pointers, so hacks that move
  * maps or tables still load. Throws RomError when the ROM is not one of ours.
  */
-export function readRom(bytes: Uint8Array): RomInfo {
+export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () => {}): RomInfo {
   // GBA header: title at 0xA0 (12 bytes), game code at 0xAC; fixed byte 0x96 at 0xB2.
   if (bytes.length >= 0x100000 && bytes[0xb2] === 0x96) {
     const title = ascii(bytes, 0xa0, 12);
@@ -71,8 +102,10 @@ export function readRom(bytes: Uint8Array): RomInfo {
     if (game) {
       const maps: [Uint16Array, number, number][] = [];
       const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
+      onStep('missions');
       const missions = (game === 'aw2' ? readAw2(rom, onMap) : readAw1(rom, onMap)).map(checkPlayable);
       let art: ArtKit | null = null;
+      onStep('art');
       try {
         art = !tiles ? null : game === 'aw2' ? readAw2Art(rom, tiles, maps) : readAw1Art(rom, tiles, maps);
         const portraits = art && readGbaPortraits(rom, game);
@@ -81,6 +114,7 @@ export function readRom(bytes: Uint8Array): RomInfo {
         // Graphics are optional: the game falls back to the built-in theme.
       }
       let sound: SoundKit | null = null;
+      onStep('sound');
       try {
         const scenes = missions.flatMap((m) => (m.map.dialogues ?? []).flatMap((d) => d.lines));
         sound = readGbaSound(bytes, game, [...new Set(scenes.flatMap((l) => (l.songOf === game && l.song !== undefined ? [l.song] : [])))]);
@@ -98,22 +132,26 @@ export function readRom(bytes: Uint8Array): RomInfo {
     if (code.startsWith('AWR') || code.startsWith('YW2')) {
       const nds = new NdsRom(bytes);
       const maps: [Uint16Array, number, number][] = [];
+      onStep('missions');
       const missions = readDs(nds, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
       const codes = nds.file('bmap/003');
       const tiles = codes && lz77File(codes);
       let art: ArtKit | null = null;
+      onStep('art');
       try {
         art = tiles ? readDsArt(nds, tiles, maps) : null;
       } catch {
         // Graphics are optional: the game falls back to the built-in theme.
       }
       let sound: SoundKit | null = null;
+      onStep('sound');
       try {
         sound = readDsSound(nds);
       } catch {
         // Music is optional too.
       }
       let battle: BattleKit | null = null;
+      onStep('battle');
       try {
         battle = readDsBattle(nds);
       } catch {

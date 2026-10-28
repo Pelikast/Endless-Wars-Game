@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createGame, GAME_RULES, resolveRuleset } from '@awm/engine';
-import { NdsRom, readRom, RomError, type RomInfo } from '../src/index.js';
+import { EXTRACT_VERSION, identifyRom, NdsRom, readRom, RomError, type RomInfo } from '../src/index.js';
 
 // Working ROMs live in roms/ (ignored by git, see CLAUDE.md). Tests skip without them
 // and only check the shape of what is extracted, never its contents.
@@ -275,5 +275,31 @@ describe('readRom', () => {
     const moved = readRom(rom).missions;
     expect(moved.length).toBe(ds!.missions.length);
     expect(moved.map((m) => m.map)).toEqual(ds!.missions.map((m) => m.map));
+  });
+});
+
+describe('identifyRom', () => {
+  it('recognises our games by their header only', () => {
+    const gba = new Uint8Array(0x100000);
+    gba[0xb2] = 0x96;
+    gba.set(new TextEncoder().encode('ADVANCEWARS2AW2E'), 0xa0);
+    expect(identifyRom(gba)).toEqual({ game: 'aw2', title: 'ADVANCEWARS2', code: 'AW2E', platform: 'gba' });
+    gba.set(new TextEncoder().encode('AWRE'), 0xac);
+    expect(identifyRom(gba)?.game).toBe('aw1');
+    gba.set(new TextEncoder().encode('ABCD'), 0xac);
+    expect(identifyRom(gba)).toBeNull();
+    const nds = new Uint8Array(0x200);
+    nds.set(new TextEncoder().encode('ADVANCEWARSEAWRE'), 0);
+    expect(identifyRom(nds)?.game).toBe('awds');
+    expect(identifyRom(new Uint8Array(16))).toBeNull();
+    expect(EXTRACT_VERSION).toMatch(/^r\d+\.a\d+\.s\d+\.b\d+$/);
+  });
+
+  it.skipIf(!existsSync(romPath('AdvanceWars2.gba')))('reports the extraction steps in order', () => {
+    const steps: string[] = [];
+    const bytes = new Uint8Array(readFileSync(romPath('AdvanceWars2.gba')));
+    expect(identifyRom(bytes)?.game).toBe('aw2');
+    readRom(bytes, (s) => steps.push(s));
+    expect(steps).toEqual(['missions', 'art', 'sound']);
   });
 });

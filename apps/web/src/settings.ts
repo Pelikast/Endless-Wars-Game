@@ -1,5 +1,5 @@
 import { detectLanguage, LANGUAGES, type Lang } from './i18n/index.js';
-import type { Action } from '@awm/engine';
+import type { Action, GameId } from '@awm/engine';
 import type { GameSetup } from './game/session.js';
 import type { RankedGame } from './online/client.js';
 
@@ -33,6 +33,8 @@ export interface Settings {
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
+  /** The ROM that dresses the title and the menus; null: the first one imported. */
+  mainRom: GameId | null;
 }
 
 const KEY = 'awm.settings';
@@ -71,6 +73,7 @@ export function loadSettings(): Settings {
     dialogue: saved.dialogue ?? true,
     aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
     lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
+    mainRom: saved.mainRom === 'aw1' || saved.mainRom === 'aw2' || saved.mainRom === 'awds' ? saved.mainRom : null,
   };
 }
 

@@ -3,14 +3,14 @@ import { AI_SPEEDS, ART_CHOICES, FPS_CHOICES, MUSIC_CHOICES, MUSIC_SOURCES, type
 import { esc } from './dom.js';
 
 /** The settings sheet; buttons carry data-set / data-value, handled by applySettingsClick. */
-export function settingsHtml(s: Settings): string {
+export function settingsHtml(s: Settings, roms = ''): string {
   const fps = FPS_CHOICES.map(
     (f) => `<button class="chip${s.fps === f ? ' on' : ''}" data-cmd="set" data-set="fps" data-value="${f}">${f ? f : esc(t('settings.unlimited'))}</button>`,
   ).join('');
   const langs = (Object.keys(LANGUAGES) as Lang[])
     .map((l) => `<button class="chip${s.lang === l ? ' on' : ''}" data-cmd="set" data-set="lang" data-value="${l}">${esc(LANGUAGES[l].name)}</button>`)
     .join('');
-  return `<h2>${esc(t('settings.title'))}</h2>
+  return `<h2>${esc(t('settings.title'))}</h2>${roms}
     <h3>${esc(t('settings.fps'))}</h3><div class="chips">${fps}</div>
     <div class="chips"><button class="chip${s.showFps ? ' on' : ''}" data-cmd="set" data-set="showFps" data-value="${!s.showFps}">${esc(t('settings.showFps'))}</button></div>
     <h3>${esc(t('settings.aiSpeed'))}</h3><div class="chips">${(Object.keys(AI_SPEEDS) as AiSpeed[])

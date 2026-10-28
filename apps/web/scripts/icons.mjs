@@ -1,14 +1,26 @@
-// Renders public/icon.svg to the PNG icons the web app manifest needs: node scripts/icons.mjs
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+// Writes the PWA icons and the favicon from the emblem drawn in src/brand/logo.ts:
+// node --experimental-strip-types scripts/icons.mjs
+import { writeFileSync } from 'node:fs';
+import { buildEmblem, LOGO_PALETTE, spriteRgba } from '../src/brand/logo.ts';
+import { png } from './png.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-
-const svg = readFileSync(new URL('../public/icon.svg', import.meta.url), 'utf8');
-const browser = await chromium.launch();
+const big = buildEmblem(32);
 for (const size of [192, 512]) {
-  const page = await browser.newPage({ viewport: { width: size, height: size } });
-  await page.setContent(`<style>body{margin:0}svg{width:${size}px;height:${size}px;display:block}</style>${svg}`);
-  await page.screenshot({ path: new URL(`../public/icon-${size}.png`, import.meta.url).pathname });
+  const scale = size / 32;
+  writeFileSync(new URL(`../public/icon-${size}.png`, import.meta.url), png(size, size, spriteRgba(big, scale)));
 }
-await browser.close();
+// Favicon: the 16 px emblem, one rect per run of same-colour pixels (crisp at any size).
+const small = buildEmblem(16);
+let rects = '';
+for (let y = 0; y < 16; y++)
+  for (let x = 0; x < 16; ) {
+    const c = small.px[y * 16 + x];
+    let end = x + 1;
+    while (end < 16 && small.px[y * 16 + end] === c) end++;
+    if (c) rects += `<rect x="${x}" y="${y}" width="${end - x}" height="1" fill="${LOGO_PALETTE[c]}"/>`;
+    x = end;
+  }
+writeFileSync(
+  new URL('../public/icon.svg', import.meta.url),
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">${rects}</svg>\n`,
+);

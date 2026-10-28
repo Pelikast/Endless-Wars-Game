@@ -1,11 +1,12 @@
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
-import { readRom, readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
+import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { DEMO_MAPS } from '../maps/index.js';
 import { armyName, coLabel } from '../names.js';
-import { clearMissions, loadKits, loadMissions, saveArt, saveBattle, saveMissions, saveSound } from '../rom/store.js';
+import { loadKits, loadMissions, saveMissions } from '../rom/store.js';
+import { importRom } from '../rom/import.js';
 import type { BoardTheme } from '../render/theme.js';
 import type { SavedMap } from '../editor/store.js';
 import { esc, focusNav, hex } from './dom.js';
@@ -19,11 +20,8 @@ export interface HomeHooks {
   hasSave(): boolean;
   settingsHtml(): string;
   onSettingsClick(el: HTMLElement): void;
-  /** The map graphics of the device's ROMs changed (a ROM was loaded or forgotten). */
-  artChanged(): void;
-  /** The music kit was replaced or cleared. */
-  soundChanged(): void;
-  battleChanged(): void;
+  /** A ROM was imported: its graphics, music and battle screen may have changed. */
+  romsChanged(): void;
   /** Opens the editor on a copy of a map (null: a new map); `id` keeps saving to that stored map. */
   edit(map: MapDef | null, id?: string): void;
   myMaps(): Promise<SavedMap[]>;
@@ -78,6 +76,8 @@ export class HomeScreen {
   private modal: 'rules' | 'settings' | null = null;
   /** Maps made in the editor on this device. */
   private myMaps: SavedMap[] = [];
+  /** Destroyed: late answers (missions, maps) must not draw over the next screen. */
+  private closed = false;
 
   constructor(
     private root: HTMLElement,
@@ -102,31 +102,22 @@ export class HomeScreen {
     if (!this.romGame || !list.some((m) => m.game === this.romGame)) this.romGame = list[0]?.game ?? null;
   }
 
+  /** Missions read again from the device (a ROM was imported or read again elsewhere). */
+  async reloadMissions(): Promise<void> {
+    this.setMissions(await loadMissions());
+    this.render();
+  }
+
   private async loadRom(file: File): Promise<void> {
     this.romStatus = t('rom.reading');
     this.render();
     try {
-      const info = readRom(new Uint8Array(await file.arrayBuffer()));
-      this.romStatus = t('rom.loaded', { game: t(`games.${info.game}`), n: info.missions.length });
-      try {
-        await saveMissions(info.missions, info.kit);
-        if (info.art) {
-          await saveArt(info.art);
-          this.hooks.artChanged();
-        }
-        if (info.sound) {
-          await saveSound(info.sound);
-          this.hooks.soundChanged();
-        }
-        if (info.battle) {
-          await saveBattle(info.battle);
-          this.hooks.battleChanged();
-        }
-      } catch {
-        this.romStatus += ' — ' + t('rom.errors.storage');
-      }
-      this.setMissions([...this.missions.filter((m) => m.game !== info.game), ...info.missions]);
-      this.romGame = info.game;
+      const r = await importRom({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+      this.romStatus = t('rom.loaded', { game: t(`games.${r.game}`), n: r.missions });
+      if (!r.kept) this.romStatus += ' — ' + t('import.notKept');
+      this.hooks.romsChanged();
+      this.setMissions(await loadMissions());
+      this.romGame = r.game;
       this.romGroup = 'campaign';
     } catch (e) {
       this.romStatus = e instanceof RomError ? t(`rom.errors.${e.code}`) : t('rom.errors.unknown');
@@ -203,13 +194,14 @@ export class HomeScreen {
       ? `<div class="warnings"><b>${esc(t('rom.warnings'))}</b><ul>${this.mission.issues.map((i) => `<li>${esc(issueText(i))}</li>`).join('')}</ul></div>`
       : '';
     return `<h2>${esc(t('rom.title'))}</h2><p class="hint">${esc(t('rom.hint'))}</p>
-      <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button><button data-cmd="loadSave">${esc(t('rom.loadSave'))}</button>${this.missions.length ? `<button data-cmd="clearRom">${esc(t('rom.clear'))}</button>` : ''}
-      <input type="file" class="romfile" accept=".gba,.nds,.bin" hidden><input type="file" class="savefile" accept=".sav,.dsv,.srm,.fla,.bin" hidden></div>
+      <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button><button data-cmd="loadSave">${esc(t('rom.loadSave'))}</button>
+      <input type="file" class="romfile" accept=".gba,.nds,.zip,.bin" hidden><input type="file" class="savefile" accept=".sav,.dsv,.srm,.fla,.bin" hidden></div>
       ${this.romStatus ? `<p class="status" role="status">${esc(this.romStatus)}</p>` : ''}
       ${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${goals}${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}`;
   }
 
   destroy(): void {
+    this.closed = true;
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('change', this.onChange);
     this.root.innerHTML = '';
@@ -269,6 +261,7 @@ export class HomeScreen {
   }
 
   render(): void {
+    if (this.closed) return;
     const map = this.map;
     const custom = !!map.rules.custom;
     const maps = Object.entries(DEMO_MAPS)
@@ -394,21 +387,12 @@ export class HomeScreen {
         this.romGroup = el.dataset.id as MissionGroup;
         break;
       case 'loadRom':
+      case 'romAdd':
         this.root.querySelector<HTMLInputElement>('.romfile')?.click();
         return;
       case 'loadSave':
         this.root.querySelector<HTMLInputElement>('.savefile')?.click();
         return;
-      case 'clearRom':
-        void clearMissions().then(() => {
-          this.hooks.artChanged();
-          this.hooks.soundChanged();
-          this.hooks.battleChanged();
-        });
-        this.setMissions([]);
-        this.romStatus = '';
-        if (this.mission) this.pickMap('island');
-        break;
       case 'online':
         this.hooks.online();
         break;

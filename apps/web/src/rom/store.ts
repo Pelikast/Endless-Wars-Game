@@ -1,4 +1,6 @@
 import { ART_VERSION, BATTLE_VERSION, ROM_READER_VERSION, SOUND_VERSION, type ArtKit, type BattleKit, type RomMission, type SaveKit, type SoundKit } from '@awm/rom';
+import type { GameId } from '@awm/engine';
+import { ROM_DB_VERSION, setRomDbOpener, upgradeRomDb } from './files.js';
 
 /**
  * Missions extracted from the player's ROMs, kept on this device only
@@ -17,9 +19,10 @@ const BATTLE = 'battle';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 5);
+    const req = indexedDB.open(DB, ROM_DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+      upgradeRomDb(db);
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(KITS)) db.createObjectStore(KITS, { keyPath: 'game' });
       if (!db.objectStoreNames.contains(ART)) db.createObjectStore(ART, { keyPath: 'game' });
@@ -30,6 +33,8 @@ function open(): Promise<IDBDatabase> {
     req.onerror = () => reject(req.error);
   });
 }
+
+setRomDbOpener(open);
 
 function done(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -146,7 +151,7 @@ export async function loadBattle(): Promise<BattleKit | null> {
   }
 }
 
-export async function loadMissions(): Promise<RomMission[]> {
+export async function loadMissions(all = false): Promise<RomMission[]> {
   try {
     const db = await open();
     const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
@@ -156,7 +161,7 @@ export async function loadMissions(): Promise<RomMission[]> {
     });
     db.close();
     // Missions read by an older reader may be wrong: the player loads the ROM again.
-    return list.filter((m) => m.reader === ROM_READER_VERSION);
+    return all ? list : list.filter((m) => m.reader === ROM_READER_VERSION);
   } catch {
     // Private browsing or storage blocked: nothing kept.
     return [];
@@ -173,4 +178,42 @@ export async function clearMissions(): Promise<void> {
   tx.objectStore(BATTLE).clear();
   await done(tx);
   db.close();
+}
+
+/** Clears what was extracted from one game's ROM (its save maps too). */
+export async function clearGame(game: GameId): Promise<void> {
+  const old = await loadMissions(true);
+  const db = await open();
+  const tx = db.transaction([STORE, KITS, ART, SOUND, BATTLE], 'readwrite');
+  for (const m of old) if (m.game === game) tx.objectStore(STORE).delete(m.id);
+  tx.objectStore(KITS).delete(game);
+  tx.objectStore(ART).delete(game);
+  tx.objectStore(SOUND).delete(game);
+  if (game === 'awds') tx.objectStore(BATTLE).delete('awds');
+  await done(tx);
+  db.close();
+}
+
+/**
+ * Games something was extracted from on this device, whatever the reader's
+ * version (players from before the ROMs were kept have kits but no ROM file).
+ */
+export async function extractedGames(): Promise<GameId[]> {
+  try {
+    const db = await open();
+    const keys = (store: string) =>
+      new Promise<IDBValidKey[]>((resolve, reject) => {
+        const req = db.transaction(store, 'readonly').objectStore(store).getAllKeys();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    const games = new Set<string>();
+    for (const store of [KITS, ART, SOUND]) for (const k of await keys(store)) games.add(String(k));
+    if ((await keys(BATTLE)).length) games.add('awds');
+    for (const id of await keys(STORE)) games.add(String(id).split(':')[0]!);
+    db.close();
+    return [...games].filter((g): g is GameId => g === 'aw1' || g === 'aw2' || g === 'awds');
+  } catch {
+    return [];
+  }
 }
