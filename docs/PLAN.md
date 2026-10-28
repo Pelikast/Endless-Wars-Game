@@ -6,7 +6,7 @@ Priorités du propriétaire : fidélité des règles > éditeur + partage > clas
 
 ## Décisions prises
 
-- **Nom** (27/10/2026, propriétaire) : **Endless Wars**. Nom visible changé partout (titre de l'appli, page, manifeste PWA, README) ; identifiants internes (`@awm/*`, IndexedDB `awm-maps`, clés `awm-*` du localStorage, dépôt `awm-advancewarsmaker`) inchangés pour garder les cartes et parties déjà enregistrées.
+- **Nom** (27/10/2026, propriétaire) : **Endless Wars**. Nom visible changé partout (titre de l'appli, page, manifeste PWA, README) ; identifiants internes (`@awm/*`, IndexedDB `awm-maps`, clés `awm-*` du localStorage, dépôt `awm-advancewarsmaker`) inchangés pour garder les cartes et parties déjà enregistrées. Le 28/10/2026, le propriétaire a renommé le dépôt GitHub en **`pelikast/Endless-Wars`** (GitHub redirige l'ancien nom ; les nouvelles sessions s'ouvrent sur le nouveau nom).
 - **Plateforme** : PWA uniquement (pas d'appli native). Framerate élevé réglable dans les menus (30/60/120/144/illimité).
 - **Pile** : monorepo npm, TypeScript partout. Moteur pur et déterministe (`packages/engine`), partagé entre client et serveur. Client Vite + rendu WebGL (PixiJS). Backend Supabase (comptes, cartes, notes, classements, validation des parties).
 - **Règles** : chiffres extraits des ROMs US (`tools/extract`, voir `docs/research/README.md`), commités dans `packages/engine/data`. Les ROMs ne sont jamais commitées sur les branches de travail.
