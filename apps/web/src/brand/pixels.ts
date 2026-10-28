@@ -94,3 +94,13 @@ export const checkUrl = (on: boolean) =>
     ['kkkkkkkkkk', ...CHECK.map((r) => `k${on ? r.replace(/\./g, 'p') : 'pppppppp'}k`), 'kkkkkkkkkk'],
     { k: UI.ink, p: UI.plate, o: UI.ok },
   );
+
+/** The menu cursor: a brass arrow pointing right, lit from the top (6×7), with a 1-pixel shadow. */
+const CURSOR = ['kk.....', 'kbk....', 'kbbk...', 'kbbbk..', 'kddks..', 'kdks...', 'kks....', '.s.....'];
+
+/** The cursor arrow pointing right, left (mirrored, for the option values), up or down (turned, for the hints). */
+export function cursorUrl(dir: 'right' | 'left' | 'up' | 'down' = 'right'): string {
+  const turn = (rows: string[]) => [...rows[0]!].map((_, x) => rows.map((r) => r[x]!).join(''));
+  const rows = dir === 'left' ? CURSOR.map((r) => [...r].reverse().join('')) : dir === 'down' ? turn(CURSOR) : dir === 'up' ? turn(CURSOR).reverse() : CURSOR;
+  return pixelUrl(rows, { k: UI.ink, b: UI.brass, d: UI.brassLo, s: UI.ink });
+}

@@ -2,12 +2,44 @@ import type { GameId } from '@awm/engine';
 
 /**
  * The game's screens: import (no game on the device yet), title, menu (the
- * home screen), then the screens opened from the menu.
+ * main menu), then the screens opened from the menu: the pages (campaign,
+ * free battle, maps for the editor, options, credits) and the game, the
+ * editor and the online screens.
  */
-export type Screen = 'import' | 'title' | 'menu' | 'game' | 'editor' | 'online';
+export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'versus' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online';
 
-/** Where going back (browser button, Escape on the menu) leads from each screen; null: out of the game. */
-export const SCREEN_PARENT: Record<Screen, Screen | null> = { import: null, title: null, menu: 'title', game: 'menu', editor: 'menu', online: 'menu' };
+/** Where going back (browser button, Escape / B) leads from each screen; null: out of the game. */
+export const SCREEN_PARENT: Record<Screen, Screen | null> = {
+  import: null,
+  title: null,
+  menu: 'title',
+  campaign: 'menu',
+  versus: 'menu',
+  maps: 'menu',
+  options: 'menu',
+  credits: 'menu',
+  game: 'menu',
+  editor: 'menu',
+  online: 'menu',
+};
+
+/** The main menu's entries, in order; `continue` only when a game is saved. */
+export type MenuEntry = 'continue' | 'campaign' | 'versus' | 'editor' | 'online' | 'options' | 'credits';
+
+export function menuEntries(hasSave: boolean): MenuEntry[] {
+  return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'versus', 'editor', 'online', 'options', 'credits'];
+}
+
+/** The screen each entry opens (`continue` opens the saved game). */
+export const ENTRY_SCREEN: Record<MenuEntry, Screen> = {
+  continue: 'game',
+  campaign: 'campaign',
+  versus: 'versus',
+  editor: 'maps',
+  online: 'online',
+  options: 'options',
+  credits: 'credits',
+};
 
 /**
  * How the browser history follows a move between screens: one level deeper

@@ -11,8 +11,12 @@ import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
 import { clearGame, extractedGames, loadArt, loadBattle, loadMissions, loadUi } from './rom/store.js';
 import { forgetRom, listRoms, persistStorage, type RomRecord } from './rom/files.js';
-import { reextract, reextractStale } from './rom/import.js';
-import { bootScreen, devBypass, historyStep, legacyGames, mainRomGame, screenOfState, type Screen } from './ui/boot.js';
+import { importRom, reextract, reextractStale } from './rom/import.js';
+import { RomError } from '@awm/rom';
+import { bootScreen, devBypass, historyStep, legacyGames, mainRomGame, menuEntries, screenOfState, type MenuEntry, type Screen } from './ui/boot.js';
+import { MainMenu } from './ui/main-menu.js';
+import { OptionsScreen } from './ui/options-ui.js';
+import { CreditsScreen } from './ui/credits.js';
 import { TitleScreen } from './ui/title-screen.js';
 import { titleMap } from './brand/title-map.js';
 import type { SceneSource } from './brand/title-scene.js';
@@ -35,7 +39,7 @@ import { deleteMap, listMaps, newMapId, putMap } from './editor/store.js';
 import { EditorBoard } from './render/editor-board.js';
 import { EditorUI } from './ui/editor-ui.js';
 import { t } from './i18n/index.js';
-import { HomeScreen } from './ui/home.js';
+import { HomeScreen, type SetupMode } from './ui/home.js';
 import { OnlineScreen, onlineErrorText } from './ui/online-ui.js';
 import { online, publishedId, rememberPublished, type RankedGame } from './online/client.js';
 import { rankedSetup, type PublishedMap } from '@awm/online';
@@ -600,6 +604,11 @@ class EditorScreen {
 let app: Application;
 let game: GameScreen | null = null;
 let home: HomeScreen | null = null;
+let mainMenu: MainMenu | null = null;
+let optionsScreen: OptionsScreen | null = null;
+let creditsScreen: CreditsScreen | null = null;
+/** The main menu's entry last opened: the cursor comes back to it. */
+let lastEntry: MenuEntry | null = null;
 let importScreen: ImportScreen | null = null;
 let titleScreen: TitleScreen | null = null;
 let editor: EditorScreen | null = null;
@@ -616,7 +625,7 @@ function leaveGame(): void {
   onlineReturn = null;
   if (back) openEditor(back.map, back.id);
   else if (mapPage) void showOnline(false).openMap(mapPage.id, mapPage.level);
-  else showHome();
+  else void showHome();
 }
 
 function closeScreens(): void {
@@ -624,6 +633,12 @@ function closeScreens(): void {
   titleScreen = null;
   home?.destroy();
   home = null;
+  mainMenu?.destroy();
+  mainMenu = null;
+  optionsScreen?.destroy();
+  optionsScreen = null;
+  creditsScreen?.destroy();
+  creditsScreen = null;
   importScreen?.destroy();
   importScreen = null;
   game?.destroy();
@@ -694,7 +709,10 @@ function changeSettings(el: HTMLElement): void {
     return;
   }
   const next = applySettingsClick(settings, el);
-  if (!next) return;
+  if (next) applySettings(next);
+}
+
+function applySettings(next: Settings): void {
   settings = next;
   saveSettings(settings);
   setLanguage(settings.lang);
@@ -737,6 +755,7 @@ function romsView() {
 
 /** Graphics, music and battle kits, and the missions on the home screen, read again. */
 async function kitsChanged(): Promise<void> {
+  menuSource = null;
   await refreshRoms();
   await Promise.all([pickTheme(), music.load(), pickBattle()]);
   void home?.reloadMissions();
@@ -767,6 +786,23 @@ async function romCommand(cmd: string, game: GameId): Promise<void> {
     await kitsChanged();
   }
   home?.render();
+  optionsScreen?.render();
+}
+
+/** Options > ROMs > Add: imports the files one after the other, the status line tells how it goes. */
+async function addRoms(files: File[]): Promise<void> {
+  for (const file of files) {
+    romStatus = t('rom.reading');
+    optionsScreen?.render();
+    try {
+      const r = await importRom({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+      romStatus = t('rom.loaded', { game: t(`games.${r.game}`), n: r.missions }) + (r.kept ? '' : ' — ' + t('import.notKept'));
+    } catch (e) {
+      romStatus = e instanceof RomError ? t(`rom.errors.${e.code}`) : t('rom.errors.unknown');
+    }
+    await kitsChanged();
+    optionsScreen?.render();
+  }
 }
 
 /** First screen without any game: the player imports their own copies. */
@@ -850,7 +886,10 @@ addEventListener('popstate', (e: PopStateEvent) => {
       const saved = loadGame()!;
       openSession(Session.replay(saved.setup, saved.log), saved.ranked ?? null);
     } else if (next === 'online') showOnline();
-    else showHome();
+    else if (next === 'campaign' || next === 'versus' || next === 'maps') showSetup(next === 'maps' ? 'maps' : next);
+    else if (next === 'options') showOptions();
+    else if (next === 'credits') showCredits();
+    else void showHome();
   } finally {
     followingHistory = false;
   }
@@ -882,28 +921,100 @@ async function showTitle(): Promise<void> {
   music.playSongOf('title', game);
 }
 
-function showHome(): void {
+/** What the menu shows behind its window (the title's scene), kept until the kits change. */
+let menuSource: { game: GameId | null; source: SceneSource } | null = null;
+
+/** The main menu, dressed by the main ROM like the title; B / Escape goes back to the title. */
+async function showHome(): Promise<void> {
+  const follow = followingHistory;
+  const game = mainRomGame(romRecords, romExtracted, settings.mainRom);
+  if (menuSource?.game !== game) menuSource = { game, source: await titleSource(game) };
   closeScreens();
-  enter('menu');
+  enter('menu', follow);
   editorReturn = null;
   stage.hidden = true;
   homeRoot.hidden = false;
-  home = new HomeScreen(homeRoot, theme, {
-    start: startGame,
-    resume: () => {
-      const saved = loadGame();
-      if (saved) openSession(Session.replay(saved.setup, saved.log), saved.ranked ?? null);
+  const sound = (use: string) => music.effect(use);
+  mainMenu = new MainMenu(
+    homeRoot,
+    game === 'awds' ? 'nds' : 'gba',
+    menuSource.source,
+    menuEntries(loadGame() !== null),
+    {
+      pick: (e) => {
+        lastEntry = e;
+        if (e === 'continue') resumeGame();
+        else if (e === 'campaign' || e === 'versus') showSetup(e);
+        else if (e === 'editor') showSetup('maps');
+        else if (e === 'online') showOnline();
+        else if (e === 'options') showOptions();
+        else showCredits();
+      },
+      back: () => void showTitle(),
+      sound,
     },
-    hasSave: () => loadGame() !== null,
-    settingsHtml: () => settingsHtml(settings, romsHtml(romsView())),
-    onSettingsClick: changeSettings,
-    romsChanged: () => void kitsChanged(),
-    edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
-    myMaps: listMaps,
-    removeMap: deleteMap,
-    online: () => void showOnline(),
-  });
+    lastEntry,
+  );
+  music.playSong('menu');
+}
+
+function resumeGame(): void {
+  const saved = loadGame();
+  if (saved) openSession(Session.replay(saved.setup, saved.log), saved.ranked ?? null);
+}
+
+/** Campaign, free battle or the editor's maps: the game setup page. */
+function showSetup(mode: SetupMode): void {
+  closeScreens();
+  enter(mode);
+  editorReturn = null;
+  stage.hidden = true;
+  homeRoot.hidden = false;
+  home = new HomeScreen(
+    homeRoot,
+    theme,
+    {
+      start: startGame,
+      resume: resumeGame,
+      hasSave: () => loadGame() !== null,
+      settingsHtml: () => settingsHtml(settings, romsHtml(romsView())),
+      onSettingsClick: changeSettings,
+      romsChanged: () => void kitsChanged(),
+      edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
+      myMaps: listMaps,
+      removeMap: deleteMap,
+      online: () => void showOnline(),
+      back: () => void showHome(),
+    },
+    mode,
+  );
   home.render();
+  music.playSong('menu');
+}
+
+function showOptions(): void {
+  closeScreens();
+  enter('options');
+  stage.hidden = true;
+  homeRoot.hidden = false;
+  optionsScreen = new OptionsScreen(homeRoot, {
+    settings: () => settings,
+    change: applySettings,
+    romsHtml: () => romsHtml(romsView()),
+    romCommand: (el) => changeSettings(el),
+    addRoms: (files) => void addRoms(files),
+    back: () => void showHome(),
+    sound: (use) => music.effect(use),
+  });
+  music.playSong('menu');
+}
+
+function showCredits(): void {
+  closeScreens();
+  enter('credits');
+  stage.hidden = true;
+  homeRoot.hidden = false;
+  creditsScreen = new CreditsScreen(homeRoot, () => void showHome());
   music.playSong('menu');
 }
 
@@ -928,7 +1039,7 @@ const keyTarget: KeyTarget = {
     return editor ? editor.ctrl : game!.ctrl;
   },
   anyButton: () => !!titleScreen?.key('Enter'),
-  modalKey: (key) => (titleScreen ? titleScreen.key(key) : importScreen ? importScreen.key(key) : home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
+  modalKey: (key) => (titleScreen ? titleScreen.key(key) : importScreen ? importScreen.key(key) : mainMenu ? mainMenu.key(key) : home ? home.key(key) : optionsScreen ? optionsScreen.key(key) : creditsScreen ? creditsScreen.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
   zoom: (f) => {
     const cam = editor?.camera ?? game?.camera;
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);
@@ -985,7 +1096,7 @@ async function boot(): Promise<void> {
   void persistStorage();
   await pickTheme();
   void music.load();
-  if (bootScreen(romBoot()) === 'menu') showHome();
+  if (bootScreen(romBoot()) === 'menu') void showHome();
   else await showTitle();
   void updateStaleRoms();
 }

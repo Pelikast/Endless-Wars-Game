@@ -13,6 +13,8 @@ import { esc, focusNav, hex } from './dom.js';
 import { objectiveLines } from './objectives.js';
 import { rulesHtml } from './game-ui.js';
 import { thumbnailHtml } from '../render/thumbnail.js';
+import { consoleStyle } from './console.js';
+import { pageHtml } from './page.js';
 
 export interface HomeHooks {
   start(setup: GameSetup): void;
@@ -28,7 +30,16 @@ export interface HomeHooks {
   removeMap(id: string): Promise<void>;
   /** Maps shared by players, sign-in and leaderboards. */
   online(): void;
+  /** Back to the main menu. */
+  back(): void;
 }
+
+/**
+ * The pages of the main menu built on the game setup: `campaign` (missions of
+ * the player's ROMs), `versus` (free battle on a map: map, base game, armies,
+ * COs, computer players) and `maps` (the editor's maps: new, edit, delete).
+ */
+export type SetupMode = 'campaign' | 'versus' | 'maps';
 
 /** CO keys a player can pick: every CO of every game ("aw2:andy", "awds:andy"...), base game first. */
 export function coChoices(base: GameId): string[] {
@@ -83,6 +94,7 @@ export class HomeScreen {
     private root: HTMLElement,
     private theme: BoardTheme,
     private hooks: HomeHooks,
+    readonly mode: SetupMode = 'versus',
   ) {
     this.pickMap('island');
     root.addEventListener('click', this.onClick);
@@ -100,6 +112,11 @@ export class HomeScreen {
   private setMissions(list: RomMission[]): void {
     this.missions = list.sort((a, b) => a.game.localeCompare(b.game) || a.index - b.index || Number(a.hard) - Number(b.hard));
     if (!this.romGame || !list.some((m) => m.game === this.romGame)) this.romGame = list[0]?.game ?? null;
+    // The campaign page opens on the first mission of the first game.
+    if (this.mode === 'campaign' && !this.mission) {
+      const first = this.missions.find((m) => m.game === this.romGame && m.group === this.romGroup) ?? this.missions[0];
+      if (first) this.pickMission(first.id);
+    }
   }
 
   /** Missions read again from the device (a ROM was imported or read again elsewhere). */
@@ -193,11 +210,10 @@ export class HomeScreen {
     const warnings = this.mission?.issues.length
       ? `<div class="warnings"><b>${esc(t('rom.warnings'))}</b><ul>${this.mission.issues.map((i) => `<li>${esc(issueText(i))}</li>`).join('')}</ul></div>`
       : '';
-    return `<h2>${esc(t('rom.title'))}</h2><p class="hint">${esc(t('rom.hint'))}</p>
-      <div class="row"><button data-cmd="loadRom">${esc(t('rom.load'))}</button><button data-cmd="loadSave">${esc(t('rom.loadSave'))}</button>
-      <input type="file" class="romfile" accept=".gba,.nds,.zip,.bin" hidden><input type="file" class="savefile" accept=".sav,.dsv,.srm,.fla,.bin" hidden></div>
+    return `${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${goals}${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}
       ${this.romStatus ? `<p class="status" role="status">${esc(this.romStatus)}</p>` : ''}
-      ${this.missions.length ? `<div class="chips">${gameChips}</div><div class="chips">${groupChips}</div><div class="maps">${cards}</div>${goals}${warnings}` : `<p class="hint">${esc(t('rom.none'))}</p>`}`;
+      <div class="row"><button data-cmd="loadSave">${esc(t('rom.loadSave'))}</button>
+      <input type="file" class="romfile" accept=".gba,.nds,.zip,.bin" hidden><input type="file" class="savefile" accept=".sav,.dsv,.srm,.fla,.bin" hidden></div>`;
   }
 
   destroy(): void {
@@ -220,7 +236,7 @@ export class HomeScreen {
     this.defaultCos();
   }
 
-  private myMapsHtml(): string {
+  private myMapsHtml(edit: boolean): string {
     const cards = this.myMaps
       .map((s) => {
         const m = s.map;
@@ -232,6 +248,7 @@ export class HomeScreen {
           <b>${esc(m.name || t('editor.untitled'))}</b><span>${esc(t('home.size', { w: m.width, h: m.height }))} · ${esc(t(`gamesShort.${m.rules.base}`))}</span>${badges}</button>`;
       })
       .join('');
+    if (!edit) return cards ? `<h2>${esc(t('home.myMaps'))}</h2><div class="maps">${cards}</div>` : '';
     return `<h2>${esc(t('home.myMaps'))}</h2>
       <div class="row"><button data-cmd="newMap">${esc(t('home.newMap'))}</button>${this.mapId.startsWith('my:') ? `<button data-cmd="deleteMyMap">${esc(t('editor.delete'))}</button>` : ''}</div>
       ${cards ? `<div class="maps">${cards}</div>` : `<p class="hint">${esc(t('home.noMyMaps'))}</p>`}`;
@@ -303,18 +320,19 @@ export class HomeScreen {
     } else if (this.modal === 'settings') {
       modal = this.hooks.settingsHtml();
     }
-    this.root.innerHTML = `<div class="home"><div class="inner">
-      <h1>${esc(t('app.title'))}</h1><p class="sub">${esc(t('app.subtitle'))}</p>
-      ${this.hooks.hasSave() ? `<button class="primary wide" data-cmd="resume">${esc(t('home.continue'))}</button>` : ''}
-      <button class="wide" data-cmd="online">${esc(t('home.online'))}</button>
-      <h2>${esc(t('home.map'))}</h2><div class="maps">${maps}</div>
-      ${this.myMapsHtml()}
-      ${this.romHtml()}
-      <div class="row"><button data-cmd="rules">${esc(t('home.viewRules'))}</button><button data-cmd="editMap">${esc(t('home.editMap'))}</button>${custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</div>
-      <h2>${esc(t('home.baseGame'))}</h2><div class="chips">${games}</div>
-      <h2>${esc(t('home.players'))}</h2><div class="players">${players}</div>
-      <div class="row end"><button data-cmd="settings">${esc(t('home.settings'))}</button><button class="primary big" data-cmd="play"${this.mission && !this.mission.playable ? ' disabled' : ''}>${esc(t('home.play'))}</button></div>
-    </div></div>${modal ? `<div class="modal"><div class="screen" data-cmd="closeModal"><div class="box sheet">${modal}</div></div></div>` : ''}`;
+    const rulesRow = `<div class="row"><button data-cmd="rules">${esc(t('home.viewRules'))}</button>${this.mode === 'versus' ? `<button data-cmd="editMap">${esc(t('home.editMap'))}</button>` : ''}${custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</div>`;
+    const play = `<div class="row end"><button class="primary big" data-cmd="play"${(this.mission && !this.mission.playable) || (this.mode === 'campaign' && !this.mission) ? ' disabled' : ''}>${esc(t('home.play'))}</button></div>`;
+    const setup = `<h2>${esc(t('home.players'))}</h2><div class="players">${players}</div>${play}`;
+    const body =
+      this.mode === 'campaign'
+        ? `${this.romHtml()}${this.mission ? rulesRow + setup : ''}`
+        : this.mode === 'maps'
+          ? `${this.myMapsHtml(true)}<h2>${esc(t('home.demoMaps'))}</h2><div class="maps">${maps}</div>
+            <div class="row end"><button class="primary" data-cmd="editMap">${esc(t('home.editMap'))}</button></div>`
+          : `<h2>${esc(t('home.map'))}</h2><div class="maps">${maps}</div>${this.myMapsHtml(false)}${rulesRow}
+            <h2>${esc(t('home.baseGame'))}</h2><div class="chips">${games}</div>${setup}`;
+    const entry = { campaign: 'campaign', versus: 'versus', maps: 'editor' }[this.mode];
+    this.root.innerHTML = `<div class="ew ew-page home" style="${consoleStyle()}">${pageHtml(t(`mainMenu.entries.${entry}`), `<div class="inner">${body}</div>`, ['move', 'ok', 'back'])}</div>${modal ? `<div class="modal"><div class="screen" data-cmd="closeModal"><div class="box sheet">${modal}</div></div></div>` : ''}`;
     if (modal) this.root.querySelector<HTMLElement>('.modal button')?.focus();
   }
 
@@ -323,11 +341,11 @@ export class HomeScreen {
     return `<label class="level">${esc(t('home.level'))}<select data-level="${i}">${opts}</select></label>`;
   }
 
-  /** Keyboard / gamepad on the title screen. */
+  /** Keyboard / gamepad on the page: arrows move the focus, B / Escape goes back to the menu. */
   key(key: string): boolean {
     const modal = this.root.querySelector<HTMLElement>('.modal');
     if (modal) return focusNav(modal, key, () => this.close()) || true;
-    return focusNav(this.root, key) || true;
+    return focusNav(this.root, key, () => this.hooks.back()) || true;
   }
 
   private close(): void {
@@ -396,6 +414,9 @@ export class HomeScreen {
       case 'online':
         this.hooks.online();
         break;
+      case 'back':
+        this.hooks.back();
+        return;
       case 'resume':
         this.hooks.resume();
         return;
