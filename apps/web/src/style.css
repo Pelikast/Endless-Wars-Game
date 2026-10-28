@@ -350,6 +350,7 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-press.slow { animation-duration: 3.2s; }
 .ew-screen.nds .ew-press { bottom: calc(var(--k) * 36); }
 .ew-foot { bottom: calc(var(--k) * 6); display: flex; justify-content: space-between; padding: 0 calc(var(--k) * 8); color: var(--ew-dim); }
+.ew-menufoot { bottom: calc(var(--k) * 20); padding: 0 calc(var(--k) * 16); }
 @keyframes ew-blink { 0% { visibility: visible; } 62.5% { visibility: hidden; } }
 
 /* ---- Main menu: the title's console screen with a window of entries (--k: CSS size of one
@@ -447,3 +448,26 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-notice { color: var(--ew-paper); }
 @media (pointer: coarse) { .ew-page .ew-step { width: max(32px, calc(var(--u) * 16)); height: max(32px, calc(var(--u) * 16)); } }
 @media (prefers-reduced-motion: reduce) { .ew-opt:focus::before { animation: none; } }
+
+/* Screen transitions (ui/wipe.ts): 8-pixel bands closing by steps, never taking input. */
+.ew-wipe { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: flex; flex-direction: column; overflow: hidden; }
+.ew-wipe i { flex: none; height: var(--b); background: #181830; transform-origin: 50% 0; animation: ew-strip 140ms steps(4, end) forwards; }
+@keyframes ew-strip { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { .ew-wipe { display: none; } }
+
+/* The settings window during a game (optionsSheetHtml): the Options lines in a console window. */
+.box.sheet:has(> .ew-sheet) { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; max-width: 600px; }
+.ew-sheet { min-height: 0; padding: 0; background: none; }
+.ew-sheet h1 { margin: 0 0 calc(var(--u) * 4); font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); color: var(--ew-paper); font-weight: normal; }
+.ew-sheet .ew-opt:focus-within::before { content: ''; position: absolute; left: calc(var(--u) * 2); top: calc(50% - var(--u) * 4); width: calc(var(--u) * 7); height: calc(var(--u) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; }
+.ew-sheet button[data-cmd="closeModal"] { margin-top: calc(var(--u) * 4); width: 100%; }
+/* Landscape: the phrase may take two lines; the footer goes to the hints' place, only where the hints are hidden (touch). */
+.ew-menufoot.low { display: none; }
+@media (pointer: coarse) and (hover: none) { .ew-menufoot.low { display: flex; bottom: calc(var(--k) * 2); } }
+/* Map cards in the pages: a grid of equal cards (two across on phones), thumbnails in a box of fixed height, centred. */
+.ew-page .maps { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 72), 1fr)); gap: calc(var(--u) * 4); }
+.ew-page .mapcard { min-height: 0; min-width: 0; overflow-wrap: anywhere; }
+.ew-page .mapcard .thumb { align-self: center; height: calc(var(--u) * 40); max-height: none; width: auto; max-width: 100%; object-fit: contain; border-radius: 0; margin-bottom: calc(var(--u) * 2); }
+.ew-page.ew-options .ew-opt output, .ew-sheet .ew-opt output { min-width: calc(var(--u) * 40); }
+.ew-page .player { border-radius: 0; background: var(--ew-ink); border: 0; border-left: calc(var(--u) * 4) solid var(--army); box-shadow: inset 0 0 0 var(--u) #384070; padding: calc(var(--u) * 4) calc(var(--u) * 6); }
+.ew-page .player b { font-weight: normal; color: var(--ew-paper); }

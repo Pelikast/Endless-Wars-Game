@@ -91,7 +91,7 @@ export class OptionsScreen {
     const rows = OPTION_ROWS.map((row) => {
       const v = optionValue(s, row);
       const label = t(`settings.${row.key === 'lang' ? 'language' : row.key}`);
-      return `<div class="ew-opt" tabindex="0" role="group" data-focus data-key="${row.key}" aria-label="${esc(label)}">
+      return `<div class="ew-opt" tabindex="0" role="group" data-focus data-key="${row.key}" aria-label="${esc(`${label} : ${valueLabel(row, v)}`)}">
         <span class="ew-opt-name">${esc(label)}</span>
         <span class="ew-opt-val"><button class="ew-step" data-step="-1" tabindex="-1" aria-label="${esc(t('mainMenu.previous'))}"><i class="ew-arr l"></i></button>
         <output aria-live="polite">${esc(valueLabel(row, v))}</output>
@@ -159,4 +159,24 @@ export class OptionsScreen {
     this.hooks.addRoms([...input.files]);
     input.value = '';
   };
+}
+
+/**
+ * The settings window during a game, in the console style: the same lines as
+ * Options, each arrow a `set` button with the value it leads to (handled by
+ * `applySettingsClick` like the old chips), then the close button.
+ */
+export function optionsSheetHtml(s: Settings): string {
+  const rows = OPTION_ROWS.map((row) => {
+    const v = optionValue(s, row);
+    const label = t(`settings.${row.key === 'lang' ? 'language' : row.key}`);
+    const i = row.values.indexOf(v);
+    const to = (dir: number) => row.values[(i + dir + row.values.length) % row.values.length]!;
+    const arrow = (dir: number) =>
+      `<button class="ew-step" data-cmd="set" data-set="${row.key}" data-value="${esc(to(dir))}" aria-label="${esc(`${label} : ${valueLabel(row, to(dir))}`)}"><i class="ew-arr${dir < 0 ? ' l' : ''}"></i></button>`;
+    return `<div class="ew-opt" role="group" aria-label="${esc(label)}"><span class="ew-opt-name">${esc(label)}</span>
+      <span class="ew-opt-val">${arrow(-1)}<output>${esc(valueLabel(row, v))}</output>${arrow(1)}</span></div>`;
+  }).join('');
+  return `<div class="ew ew-page ew-sheet" style="${consoleStyle()}"><div class="ew-page-body"><h1>${esc(t('settings.title'))}</h1><div class="ew-opts">${rows}</div><p class="ew-dim">${esc(t('settings.musicHint'))}</p>
+    <button class="primary" data-cmd="closeModal">${esc(t('settings.close'))}</button></div></div>`;
 }

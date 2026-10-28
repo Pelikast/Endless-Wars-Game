@@ -335,7 +335,10 @@ export class GameUI {
     }
     else if (this.modal === 'settings') html = this.hooks.settingsHtml();
     if (html) html = `<div class="screen" data-cmd="closeModal"><div class="box sheet">${html}</div></div>`;
-    if (setHtml(this.els.modal, html) && html) this.els.modal.querySelector<HTMLElement>('button')?.focus();
+    // The button that had the focus keeps it when the sheet is drawn again (a setting changed).
+    const buttons = () => [...this.els.modal.querySelectorAll<HTMLElement>('button')];
+    const at = buttons().indexOf(document.activeElement as HTMLElement);
+    if (setHtml(this.els.modal, html) && html) (buttons()[Math.max(0, at)] ?? buttons()[0])?.focus();
   }
 
   /** The mission's objectives for `team` (nothing on a map without any, unless `always`). */

@@ -13,9 +13,10 @@ import { clearGame, extractedGames, loadArt, loadBattle, loadMissions, loadUi } 
 import { forgetRom, listRoms, persistStorage, type RomRecord } from './rom/files.js';
 import { importRom, reextract, reextractStale } from './rom/import.js';
 import { RomError } from '@awm/rom';
+import { wipe } from './ui/wipe.js';
 import { bootScreen, devBypass, historyStep, legacyGames, mainRomGame, menuEntries, screenOfState, type MenuEntry, type Screen } from './ui/boot.js';
 import { MainMenu } from './ui/main-menu.js';
-import { OptionsScreen } from './ui/options-ui.js';
+import { OptionsScreen, optionsSheetHtml } from './ui/options-ui.js';
 import { CreditsScreen } from './ui/credits.js';
 import { TitleScreen } from './ui/title-screen.js';
 import { titleMap } from './brand/title-map.js';
@@ -169,7 +170,7 @@ class GameScreen {
     this.board = new BoardView(theme, this.camera, this.ctrl);
     app.stage.addChild(this.board.root);
     this.ui = new GameUI(uiRoot, this.ctrl, theme, {
-      settingsHtml: () => settingsHtml(settings),
+      settingsHtml: () => optionsSheetHtml(settings),
       onSettingsClick: (el) => changeSettings(el),
       quit: () => leaveGame(),
       replay: () => {
@@ -869,6 +870,7 @@ function enter(next: Screen, follow = followingHistory): void {
     ownBack++;
     history.back();
   } else if (step !== 'none') history.replaceState({ screen: next, depth }, '');
+  if (screen && screen !== next) wipe();
   screen = next;
 }
 
@@ -952,6 +954,10 @@ async function showHome(): Promise<void> {
       },
       back: () => void showTitle(),
       sound,
+      turned: (e) => {
+        lastEntry = e;
+        void showHome();
+      },
     },
     lastEntry,
   );

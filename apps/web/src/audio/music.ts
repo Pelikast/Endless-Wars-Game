@@ -20,6 +20,26 @@ const ORDER = ['aw2', 'awds', 'aw1'] as const;
  * at the end. Sound effects come from Dual Strike. Silent until a ROM with
  * music has been loaded on this device.
  */
+/** Fallback interface sounds: [wave, start Hz, end Hz, start s, length s, level]. */
+const SYNTH: Record<string, [OscillatorType, number, number, number, number, number][]> = {
+  'ui:menuCursor': [['square', 1320, 1320, 0, 0.035, 0.07]],
+  'ui:cursor': [['square', 990, 990, 0, 0.025, 0.04]],
+  'ui:targetCursor': [['square', 1480, 1480, 0, 0.03, 0.05]],
+  'ui:confirm': [
+    ['square', 988, 988, 0, 0.05, 0.08],
+    ['square', 1319, 1319, 0.05, 0.08, 0.08],
+  ],
+  'ui:open': [['triangle', 523, 1047, 0, 0.09, 0.2]],
+  'ui:close': [
+    ['square', 784, 784, 0, 0.045, 0.07],
+    ['square', 523, 523, 0.045, 0.07, 0.07],
+  ],
+  'ui:error': [
+    ['square', 196, 185, 0, 0.06, 0.08],
+    ['square', 196, 175, 0.075, 0.07, 0.08],
+  ],
+};
+
 export class Music {
   private kits = new Map<string, SoundKit>();
   private worker: Worker | null = null;
@@ -129,6 +149,33 @@ export class Music {
   effect(use: string): void {
     const id = this.kits.get('awds')?.effects[use];
     if (id !== undefined) this.effectSeq(id);
+    else if (!this.kits.has('awds')) this.synth(use);
+  }
+
+  /**
+   * Our own short interface sounds (square and triangle waves, under 150 ms), used when no
+   * Dual Strike ROM gives its own. Only `ui:*` uses have one.
+   */
+  private synth(use: string): void {
+    const notes = SYNTH[use];
+    if (!notes || !this.sfxVolume) return;
+    const ctx = this.audio();
+    if (ctx.state === 'suspended') void ctx.resume();
+    const t0 = ctx.currentTime + 0.005;
+    for (const [type, from, to, start, dur, level] of notes) {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, t0 + start);
+      if (to !== from) osc.frequency.linearRampToValueAtTime(to, t0 + start + dur);
+      env.gain.setValueAtTime(0, t0 + start);
+      env.gain.linearRampToValueAtTime(level, t0 + start + 0.004);
+      env.gain.setValueAtTime(level, t0 + start + dur * 0.6);
+      env.gain.linearRampToValueAtTime(0, t0 + start + dur);
+      osc.connect(env).connect(this.sfxGain!);
+      osc.start(t0 + start);
+      osc.stop(t0 + start + dur + 0.01);
+    }
   }
 
   /**

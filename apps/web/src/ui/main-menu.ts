@@ -5,7 +5,7 @@ import type { MenuEntry } from './boot.js';
 import { esc } from './dom.js';
 import { consoleStyle } from './console.js';
 import { hintsHtml } from './page.js';
-import { reducedMotion, screenScale } from './title-screen.js';
+import { APP_VERSION, reducedMotion, screenScale } from './title-screen.js';
 
 /** The hints line at the bottom of the screen, in logical pixels. */
 const BAND = 16;
@@ -13,6 +13,9 @@ const BAND = 16;
 const CAPTION = 136;
 /** One entry of the menu window, in logical pixels (a 16-pixel touch row at x1 already makes 32 CSS pixels on phones). */
 const ROW = 16;
+
+/** A phone held upright: the menu turns its logical screen on its side. */
+const isTall = () => innerHeight > innerWidth * 1.2;
 
 /**
  * The main menu: the title's console screen goes on (the main ROM's world
@@ -33,18 +36,19 @@ export class MainMenu {
   private w: number;
   private h: number;
   private index = 0;
+  private tall: boolean;
 
   constructor(
     root: HTMLElement,
     platform: 'gba' | 'nds',
     source: SceneSource,
     private entries: MenuEntry[],
-    private hooks: { pick(e: MenuEntry): void; back(): void; sound(use: string): void },
+    private hooks: { pick(e: MenuEntry): void; back(): void; sound(use: string): void; turned?(e: MenuEntry): void },
     focus: MenuEntry | null = null,
   ) {
     ({ w: this.w, h: this.h } = SCREEN[platform]);
     // A phone held upright: the same screen turned on its side (more room for the window, bigger pixels).
-    const tall = innerHeight > innerWidth * 1.2;
+    const tall = (this.tall = isTall());
     if (tall) [this.w, this.h] = [this.h, this.w];
     this.index = Math.max(0, focus ? entries.indexOf(focus) : 0);
     root.innerHTML = '';
@@ -56,11 +60,15 @@ export class MainMenu {
       .join('');
     const winH = entries.length * ROW + 16;
     const band = source.kind === 'backdrop' ? this.h - CAPTION : BAND;
-    const top = Math.max(8, Math.floor(((tall ? this.h - BAND : this.h - band) - winH) / 16) * 8);
+    // Upright with Dual Strike's wallpaper: the window under our logo, across the plate's edge, its phrase below.
+    const straddle = tall && band >= 40;
+    const top = straddle ? 48 : Math.max(8, Math.floor(((tall ? this.h - BAND : this.h - band) - winH) / 16) * 8);
+    const aboutTop = straddle ? top + winH + 8 : this.h - band + 8;
     this.el.innerHTML = `<div class="ew-screen ${platform}${tall ? ' tall' : ''}">
       <canvas class="ew-scene" width="${this.w}" height="${this.h}" aria-hidden="true"></canvas>
       <nav class="ew-menuwin" style="top:calc(var(--k) * ${top});height:calc(var(--k) * ${winH})" aria-label="${esc(t('mainMenu.title'))}"><ul>${items}</ul><i class="ew-cursor" aria-hidden="true"></i></nav>
-      ${band >= 40 ? `<p class="ew-about" style="top:calc(var(--k) * ${this.h - band + 8})" aria-live="polite"></p>` : ''}
+      ${band >= 40 ? `<p class="ew-about" style="top:calc(var(--k) * ${aboutTop})" aria-live="polite"></p>` : ''}
+      ${straddle || band < 40 || band >= 56 ? `<p class="ew-foot ew-menufoot${straddle ? '' : ' low'}" aria-hidden="true"><span>v${esc(APP_VERSION)}</span><span>${esc(t('title.unofficial'))}</span></p>` : ''}
       <p class="ew-band">${hintsHtml(['move', 'ok', 'back'])}</p>
     </div>`;
     root.appendChild(this.el);
@@ -104,7 +112,11 @@ export class MainMenu {
     if (sound && i !== this.index) this.hooks.sound('ui:menuCursor');
     this.index = i;
     const buttons = this.el.querySelectorAll<HTMLElement>('.ew-item');
-    buttons.forEach((b, k) => b.classList.toggle('on', k === i));
+    buttons.forEach((b, k) => {
+      b.classList.toggle('on', k === i);
+      if (k === i) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
     const cursor = this.el.querySelector<HTMLElement>('.ew-cursor')!;
     cursor.style.top = `calc(var(--k) * ${i * ROW + 4})`;
     buttons[i]?.focus({ preventScroll: true });
@@ -138,6 +150,8 @@ export class MainMenu {
   };
 
   private layout = () => {
+    // The phone turned: the logical screen is chosen when the menu is made, so make it again.
+    if (isTall() !== this.tall && this.hooks.turned && !this.gone) return this.hooks.turned(this.entries[this.index]!);
     const dpr = window.devicePixelRatio || 1;
     const u = screenScale(this.w, this.h, innerWidth, innerHeight, dpr) / dpr;
     const screen = this.el.querySelector<HTMLElement>('.ew-screen')!;
