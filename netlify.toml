@@ -1,0 +1,13 @@
+# Netlify hosting of the web client (built from the repository on each push).
+[build]
+  command = "npm run build -w apps/web"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# The service worker must never be cached, so updates reach players.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
