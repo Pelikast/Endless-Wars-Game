@@ -210,6 +210,10 @@ function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapD
   if (wh.type === 'start') when = { type: 'start' };
   else if (wh.type === 'turn') when = { type: 'turn', ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
   else if (wh.type === 'select' && UNIT_TYPES.includes(wh.unit as UnitTypeId)) when = { type: 'select', unit: wh.unit as UnitTypeId, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  else if (wh.type === 'build') {
+    const unit = UNIT_TYPES.includes(wh.unit as UnitTypeId) ? { unit: wh.unit as UnitTypeId } : {};
+    when = { type: 'build', ...unit, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  } else if (wh.type === 'capture' || wh.type === 'endTurn') when = { type: wh.type, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
   else if (wh.type === 'end') when = { type: 'end', ...(isInt(wh.winner, 0, nPlayers - 1) ? { winner: wh.winner } : {}) };
   else return null;
   const lines: DialogueLine[] = [];

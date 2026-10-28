@@ -76,4 +76,21 @@ describe('mission dialogue', () => {
     expect(back.dialogues![1]!.lines[1]!.text.length).toBe(1200);
     expect(back.dialogues![1]!.lines[1]!.mood).toBeUndefined();
   });
+
+  it('places scenes on a player\'s own actions', () => {
+    const own = map([
+      { when: { type: 'build', unit: 'recon' }, lines: [{ face: 'aw2:nell', text: 'Recon.' }] },
+      { when: { type: 'build', player: 0 }, lines: [{ face: 'aw2:nell', text: 'Any.' }] },
+      { when: { type: 'capture', day: 2 }, lines: [{ face: 'aw2:nell', text: 'Capture.' }] },
+      { when: { type: 'endTurn', player: 1 }, lines: [{ face: 'aw2:nell', text: 'Wait!' }] },
+    ]);
+    const g = createGame(own, resolveRuleset({ base: 'aw2' }, GAME_RULES), 1);
+    expect(dueDialogues(own, g, { type: 'build', unit: 'recon', day: 1, player: 0 })).toEqual([0, 1]);
+    expect(dueDialogues(own, g, { type: 'build', unit: 'tank', day: 1, player: 1 })).toEqual([]);
+    expect(dueDialogues(own, g, { type: 'capture', day: 1, player: 0 })).toEqual([]);
+    expect(dueDialogues(own, g, { type: 'capture', day: 2, player: 1 })).toEqual([2]);
+    expect(dueDialogues(own, g, { type: 'endTurn', day: 5, player: 1 })).toEqual([3]);
+    expect(dueDialogues(own, g, { type: 'turn', day: 5, player: 1 })).toEqual([]);
+    expect(parseMapFile(JSON.stringify(own)).dialogues).toEqual(own.dialogues);
+  });
 });

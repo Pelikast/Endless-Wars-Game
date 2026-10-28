@@ -87,6 +87,8 @@ class GameScreen {
   /** Mission dialogue: the scenes due, and the window while one shows. */
   private talk: DialogueDirector;
   private box: DialogueBox | null = null;
+  /** Held until the dialogue closes (the End chosen while a scene was due). */
+  private afterTalk: (() => void) | null = null;
   private selected: number | null = null;
   private tune: () => void = () => {};
 
@@ -114,6 +116,14 @@ class GameScreen {
         for (const e of events) {
           if (e.type === 'turn') this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
           if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
+          // A person's own actions (the computer's play no scene).
+          const s = session.state;
+          if (session.setup.ai?.[s.current]) continue;
+          if (e.type === 'capturing' || e.type === 'captured') this.talk.moment(s, { type: 'capture', day: s.day, player: s.current });
+          if (e.type === 'built') {
+            const u = s.units.find((x) => x.id === e.unit);
+            if (u) this.talk.moment(s, { type: 'build', unit: u.type, day: s.day, player: u.owner });
+          }
         }
         const shown = this.queueBattles(events, before);
         // The battle screen plays the shots and explosions of the battles it shows.
@@ -125,6 +135,13 @@ class GameScreen {
       },
       onRequest: (r) => (r === 'quit' ? leaveGame() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
+      beforeEndTurn: () => {
+        const s = session.state;
+        if (!s.units.some((u) => u.owner === s.current && !u.done)) return false;
+        if (!this.talk.moment(s, { type: 'endTurn', day: s.day, player: s.current })) return false;
+        this.afterTalk = () => this.ctrl.endTurn(true);
+        return true;
+      },
     });
     this.ctrl.onSound = (use) => music.effect(use);
     const s = session.state;
@@ -280,6 +297,9 @@ class GameScreen {
     this.box?.el.remove();
     this.box = null;
     this.tune();
+    const then = this.afterTalk;
+    this.afterTalk = null;
+    then?.();
   }
 
   /** True while a dialogue scene shows or waits to (the computer waits too). */

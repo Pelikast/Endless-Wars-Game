@@ -19,12 +19,18 @@ export interface MapDialogue {
  * - `start`: before the first turn (the mission briefing).
  * - `turn`: when that player's turn starts on that day (absent: any player / any day).
  * - `select`: when a player selects one of their units of that type (on that day).
+ * - `build`: when a player deploys a unit (of that type) from a base, airport or port.
+ * - `capture`: when one of a player's units starts capturing a property.
+ * - `endTurn`: when a player chooses End while some of their units have not acted yet.
  * - `end`: when the game ends and `winner`'s team won (absent: whoever won).
  */
 export type DialogueWhen =
   | { type: 'start' }
   | { type: 'turn'; day?: number; player?: number }
   | { type: 'select'; unit: UnitTypeId; day?: number; player?: number }
+  | { type: 'build'; unit?: UnitTypeId; day?: number; player?: number }
+  | { type: 'capture'; day?: number; player?: number }
+  | { type: 'endTurn'; day?: number; player?: number }
   | { type: 'end'; winner?: number };
 
 export interface DialogueLine {
@@ -85,6 +91,9 @@ export type DialogueMoment =
   | { type: 'start' }
   | { type: 'turn'; day: number; player: number }
   | { type: 'select'; unit: UnitTypeId; day: number; player: number }
+  | { type: 'build'; unit: UnitTypeId; day: number; player: number }
+  | { type: 'capture'; day: number; player: number }
+  | { type: 'endTurn'; day: number; player: number }
   | { type: 'end'; winnerTeam: number | null };
 
 /**
@@ -98,9 +107,10 @@ export function dueDialogues(map: MapDef, s: GameState, m: DialogueMoment, playe
     const w = d.when;
     let hit = false;
     if (w.type === 'start') hit = m.type === 'start';
-    else if (w.type === 'turn' && m.type === 'turn') hit = (w.day === undefined || w.day === m.day) && (w.player === undefined || w.player === m.player);
-    else if (w.type === 'select' && m.type === 'select') hit = w.unit === m.unit && (w.day === undefined || w.day === m.day) && (w.player === undefined || w.player === m.player);
-    else if (w.type === 'end' && m.type === 'end') {
+    else if (w.type !== 'end' && m.type === w.type && 'day' in m) {
+      const unit = 'unit' in w ? w.unit : undefined;
+      hit = (w.day === undefined || w.day === m.day) && (w.player === undefined || w.player === m.player) && (unit === undefined || ('unit' in m && unit === m.unit));
+    } else if (w.type === 'end' && m.type === 'end') {
       hit = w.winner === undefined || (m.winnerTeam !== null && s.players[w.winner]?.team === m.winnerTeam);
     }
     if (hit && dialogueLines(s, d).length) out.push(i);

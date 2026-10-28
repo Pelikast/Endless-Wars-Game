@@ -72,7 +72,7 @@ import { esc, focusNav, hex, setHtml } from './dom.js';
 import { objectiveLines } from './objectives.js';
 
 export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'talk' | 'rules' | 'issues' | null;
-const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'end'];
+const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'build', 'capture', 'endTurn', 'end'];
 type RulesTab = 'general' | 'units' | 'damage' | 'terrains' | 'moves' | 'cos';
 const RULES_TABS: RulesTab[] = ['general', 'units', 'damage', 'terrains', 'moves', 'cos'];
 
@@ -538,9 +538,9 @@ export class EditorUI {
 
   private momentLabel(w: DialogueWhen): string {
     const parts = [t(`editor.talk.moments.${w.type}`)];
-    if (w.type === 'select') parts.push(unitName(w.unit));
-    if ((w.type === 'turn' || w.type === 'select') && w.day !== undefined) parts.push(`${t('editor.day')} ${w.day}`);
-    if ((w.type === 'turn' || w.type === 'select') && w.player !== undefined) parts.push(armyName(this.ed.map.players[w.player]?.army ?? ''));
+    if ((w.type === 'select' || w.type === 'build') && w.unit) parts.push(unitName(w.unit));
+    if (w.type !== 'start' && w.type !== 'end' && w.day !== undefined) parts.push(`${t('editor.day')} ${w.day}`);
+    if (w.type !== 'start' && w.type !== 'end' && w.player !== undefined) parts.push(armyName(this.ed.map.players[w.player]?.army ?? ''));
     if (w.type === 'end' && w.winner !== undefined) parts.push(t('editor.talk.winnerIs', { army: armyName(this.ed.map.players[w.winner]?.army ?? '') }));
     return parts.join(' · ');
   }
@@ -585,11 +585,12 @@ export class EditorUI {
     const playerOpts = (cur: number | undefined, none: string) =>
       opt('', none, cur === undefined) + m.players.map((p, k) => opt(k, armyName(p.army), cur === k)).join('');
     let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select data-talk="${i}" data-tf="type">${MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
-    if (w.type === 'select') {
+    if (w.type === 'select' || w.type === 'build') {
       const units = Object.keys(this.ed.rules().units) as UnitTypeId[];
-      params += `<label class="ed-field">${esc(t('info.unit'))} <select data-talk="${i}" data-tf="unit">${units.map((u) => opt(u, unitName(u), w.unit === u)).join('')}</select></label>`;
+      const any = w.type === 'build' ? opt('', t('editor.talk.anyUnit'), !w.unit) : '';
+      params += `<label class="ed-field">${esc(t('info.unit'))} <select data-talk="${i}" data-tf="unit">${any}${units.map((u) => opt(u, unitName(u), w.unit === u)).join('')}</select></label>`;
     }
-    if (w.type === 'turn' || w.type === 'select') {
+    if (w.type !== 'start' && w.type !== 'end') {
       params += `<label class="ed-field">${esc(t('editor.day'))} <input type="number" data-talk="${i}" data-tf="day" min="1" max="99" value="${w.day ?? ''}" placeholder="${esc(t('editor.talk.anyDay'))}"></label>
         <label class="ed-field">${esc(t(w.type === 'turn' ? 'editor.turnOf' : 'editor.forPlayer'))} <select data-talk="${i}" data-tf="player">${playerOpts(w.player, t('editor.talk.anyPlayer'))}</select></label>
         <label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="repeat" ${d.repeat ? 'checked' : ''}> ${esc(t('editor.talk.repeat'))}</label>`;
@@ -1338,13 +1339,21 @@ export class EditorUI {
         if (d.tf === 'type') {
           const type = el.value as DialogueWhen['type'];
           if (type === w.type) return false;
-          sc.when = type === 'turn' ? { type, day: 1, player: 0 } : type === 'select' ? { type, unit: 'infantry', player: 0 } : type === 'end' ? { type, winner: 0 } : { type: 'start' };
-          if (type !== 'turn' && type !== 'select') delete sc.repeat;
+          sc.when =
+            type === 'turn' ? { type, day: 1, player: 0 }
+            : type === 'select' ? { type, unit: 'infantry', player: 0 }
+            : type === 'end' ? { type, winner: 0 }
+            : type === 'start' ? { type }
+            : { type, player: 0 };
+          if (type === 'start' || type === 'end') delete sc.repeat;
         } else if (d.tf === 'repeat') {
           if ((el as HTMLInputElement).checked) sc.repeat = true;
           else delete sc.repeat;
         } else if (d.tf === 'unit' && w.type === 'select') w.unit = el.value as UnitTypeId;
-        else if ((d.tf === 'day' || d.tf === 'player') && (w.type === 'turn' || w.type === 'select')) {
+        else if (d.tf === 'unit' && w.type === 'build') {
+          if (el.value) w.unit = el.value as UnitTypeId;
+          else delete w.unit;
+        } else if ((d.tf === 'day' || d.tf === 'player') && w.type !== 'start' && w.type !== 'end') {
           if (v === null || Number.isNaN(v) || v < (d.tf === 'day' ? 1 : 0)) delete w[d.tf];
           else w[d.tf] = Math.min(d.tf === 'day' ? 99 : m.players.length - 1, v);
         } else if (d.tf === 'winner' && w.type === 'end') {

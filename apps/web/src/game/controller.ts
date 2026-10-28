@@ -77,6 +77,11 @@ export interface ControllerHooks {
   onAction?: (events: GameEvent[], trapped: boolean) => void;
   onRequest?: (r: UiRequest) => void;
   onError?: (message: string) => void;
+  /**
+   * A person chose End: true holds the turn (a dialogue scene shows first), and the screen calls
+   * `endTurn(true)` once it is over.
+   */
+  beforeEndTurn?: () => boolean;
 }
 
 const same = (a: Tile, x: number, y: number) => a[0] === x && a[1] === y;
@@ -577,7 +582,11 @@ export class Controller {
     this.mode = pending ? { kind: 'menu', menu, pending } : { kind: 'menu', menu };
   }
 
-  endTurn(): void {
+  endTurn(confirmed = false): void {
+    if (!confirmed && this.mode.kind !== 'ai' && this.hooks.beforeEndTurn?.()) {
+      this.changed();
+      return;
+    }
     this.run({ type: 'endTurn' });
     if (this.mode.kind !== 'gameOver') this.beginTurn();
     this.changed();

@@ -45,8 +45,14 @@ const LIST_TURN = [0, 1];
 const LIST_SELECT = 2;
 const LIST_ACTION = 3;
 const LIST_END_OF_GAME = 5;
+/** Menu and action events (same codes as AW2): the test's `param` is the event code. */
+const LIST_EVENT = 4;
 const K_DAY = 0;
 const K_UNIT = 3;
+const K_EVENT = 12;
+const EVENT_BUILT = 14;
+const EVENT_CAPTURE = 24;
+const EVENT_END_WITH_IDLE_UNITS = 41;
 const K_FLAG_CLEAR = 9;
 const K_TEST_TRUE = 15;
 const K_TEST_FALSE = 18;
@@ -216,6 +222,9 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
     const other = players.findIndex((_, i) => team(i) !== team(0));
     return other >= 0 ? { type: 'end', winner: other } : null;
   }
+  const events = tests.filter((c) => base(c) === K_EVENT);
+  // Events also test functions (true or false) we do not read: the event is what matters.
+  if (list === LIST_EVENT) tests = tests.filter((c) => base(c) !== K_EVENT && base(c) !== K_TEST_TRUE && base(c) !== K_TEST_FALSE);
   const days = tests.filter((c) => base(c) === K_DAY);
   const units = tests.filter((c) => base(c) === K_UNIT);
   if (days.length + units.length !== tests.length || days.length > 1 || units.length > 1) return null;
@@ -223,6 +232,14 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
   const at = day && day.day !== NO_DAY ? { day: day.day } : {};
   const who = day && day.param > 0 && day.param <= players.length ? { player: day.param - 1 } : {};
   // Day 0: before the first turn.
+  if (list === LIST_EVENT) {
+    const code = events.length === 1 ? events[0]!.param : -1;
+    if (code === EVENT_CAPTURE && !units.length) return { type: 'capture', ...at, ...who };
+    if (code === EVENT_END_WITH_IDLE_UNITS && !units.length) return { type: 'endTurn', ...at, ...who };
+    if (code !== EVENT_BUILT) return null;
+    const unit = units.length ? UNITS[units[0]!.param] : undefined;
+    return !units.length || unit ? { type: 'build', ...(unit ? { unit } : {}), ...at, ...who } : null;
+  }
   if (LIST_TURN.includes(list) && !units.length && day?.day === 0) return { type: 'start' };
   if (LIST_TURN.includes(list) && !units.length && day) return { type: 'turn', ...at, ...who };
   if (list === LIST_SELECT && units.length) {
@@ -246,6 +263,7 @@ export function readDsDialogues(
   textOf: (id: number) => string | null,
 ): DsDialogues {
   const res: DsDialogues = { dialogues: [], unplaced: 0 };
+  const seen = new Set<string>();
   for (const { list, tests, rec } of scriptGroups(code, script, opts)) {
     if (!rec.ptr) continue;
     const lines = readDialogueScript(code, rec.ptr, map, textOf);
@@ -257,7 +275,11 @@ export function readDsDialogues(
       res.unplaced++;
       continue;
     }
-    const anyDay = (when.type === 'turn' || when.type === 'select') && when.day === undefined;
+    // The same scene under two tests we do not tell apart: once is enough.
+    const key = JSON.stringify([when, lines]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const anyDay = when.type !== 'start' && when.type !== 'end' && when.day === undefined;
     res.dialogues.push({ when, lines, ...(anyDay && rec.param === NO_FLAG ? { repeat: true } : {}), rom: true });
   }
   return res;

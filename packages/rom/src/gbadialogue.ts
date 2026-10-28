@@ -235,6 +235,11 @@ export function triggerScripts(rom: GbaRom, events: number | null): number[] {
 const LIST_TURN = [0, 1];
 const LIST_SELECT = 2;
 const LIST_ACTION = 3;
+/** Menu and action events: the record's `arg` is the event code. */
+const LIST_EVENT = 4;
+const EVENT_BUILT = 14;
+const EVENT_CAPTURE = 24;
+const EVENT_END_WITH_IDLE_UNITS = 41;
 const LIST_END_OF_GAME = 5;
 const OP_WIN = 0x40;
 
@@ -257,14 +262,19 @@ export interface GbaDialogues {
 /**
  * AW2: the briefing (entry +0x08) at the start, then the trigger lists' scenes: lists 0 and 1
  * (player and day) at the start of that turn, list 2 (unit type) when such a unit is selected,
- * list 3 scenes of a script that makes a player win and list 5 (the first player won / lost) at
- * the end.
+ * list 3 scenes of a script that makes a player win, list 4 events (unit deployed, capture
+ * started, End chosen with units waiting) and list 5 (the first player won / lost) at the end.
  */
 export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: number | null, o: GbaScriptOpts): GbaDialogues {
   const res: GbaDialogues = { dialogues: [], unplaced: 0 };
   const players = o.map.players;
+  const seen = new Set<string>();
   const add = (when: DialogueWhen, script: number, repeat = false) => {
     const lines = readGbaDialogue(rom, script, o);
+    // The same scene under tests we leave out (type 2): once is enough.
+    const key = JSON.stringify([when, lines]);
+    if (seen.has(key)) return;
+    seen.add(key);
     if (lines.length) res.dialogues.push({ when, lines, ...(repeat ? { repeat: true } : {}), rom: true });
   };
   if (briefing !== null) add({ type: 'start' }, briefing);
@@ -298,6 +308,17 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
       } else if (list === LIST_ACTION) {
         const win = winnerOf(rom, rec.ptr);
         if (win !== null && win >= 1 && win <= players.length) when = { type: 'end', winner: win - 1 };
+      } else if (list === LIST_EVENT) {
+        // Type 2 tests (a unit of the map not moved yet, it seems) are left out: the moment says it.
+        const ev = tests.filter((c) => c.type === 4);
+        const rest = tests.filter((c) => c.type !== 4 && c.type !== 2 && c.type !== 1);
+        const code = ev.length === 1 && !rest.length ? ev[0]!.arg : -1;
+        if (code === EVENT_CAPTURE && !units.length) when = { type: 'capture' };
+        else if (code === EVENT_END_WITH_IDLE_UNITS && !units.length) when = { type: 'endTurn' };
+        else if (code === EVENT_BUILT && units.length <= 1) {
+          const unit = units.length ? UNITS[units[0]!.arg] : undefined;
+          if (!units.length || unit) when = { type: 'build', ...(unit ? { unit } : {}) };
+        }
       } else if (list === LIST_END_OF_GAME && tests.length === 1 && (tests[0]!.type === 5 || tests[0]!.type === 6)) {
         // The end-of-game test: the first player's team won (5) or not (6).
         const team = (p: number) => players[p]?.team ?? p + 1;
@@ -308,7 +329,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
         res.unplaced++;
         continue;
       }
-      const anyDay = (when.type === 'turn' || when.type === 'select') && when.day === undefined;
+      const anyDay = when.type !== 'end' && when.day === undefined;
       add(when, rec.ptr, anyDay && !once);
     }
   }

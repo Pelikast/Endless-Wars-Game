@@ -349,7 +349,7 @@ export function removePlayer(m: MapDef, index: number): boolean {
   });
   m.dialogues = (m.dialogues ?? []).flatMap((d): MapDialogue[] => {
     const w = { ...d.when };
-    if (w.type === 'turn' || w.type === 'select') {
+    if (w.type !== 'start' && w.type !== 'end') {
       if (w.player === index) return [];
       if (w.player !== undefined) w.player = shift(w.player);
     } else if (w.type === 'end' && w.winner !== undefined) {
