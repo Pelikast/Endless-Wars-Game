@@ -115,15 +115,17 @@ interface Level {
   budget: boolean;
   /** Fears danger less when its army outweighs the enemy it sees. */
   bold: boolean;
+  /** Danger shared with nearby own fighters: the weight is divided by 1 + group x their number (an army advances together). */
+  group: number;
 }
 
 /** Exported for the tuning arena (scripts/arena.test.ts). */
 export const LEVELS: Record<AiLevel, Level> = {
-  easy: { noise: 4000, blunder: 0.35, danger: 0, counter: false, powers: 'never', builds: 'random', spend: 0.5, search: 0, samples: 1, slip: 0, budget: false, bold: false },
-  normal: { noise: 1500, blunder: 0.12, danger: 0.4, counter: true, powers: 'super', builds: 'basic', spend: 0.8, search: 0, samples: 1, slip: 0, budget: true, bold: true },
-  hard: { noise: 300, blunder: 0.02, danger: 1, counter: true, powers: 'super', builds: 'counter', spend: 1, search: 0, samples: 1, slip: 0, budget: true, bold: true },
-  extreme: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 3, samples: 1, slip: 0, budget: true, bold: true },
-  impossible: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 10, samples: 1, slip: 0, budget: true, bold: true },
+  easy: { noise: 4000, blunder: 0.35, danger: 0, counter: false, powers: 'never', builds: 'random', spend: 0.5, search: 0, samples: 1, slip: 0, budget: false, bold: false, group: 0 },
+  normal: { noise: 1500, blunder: 0.12, danger: 0.4, counter: true, powers: 'super', builds: 'basic', spend: 0.8, search: 0, samples: 1, slip: 0, budget: true, bold: true, group: 0 },
+  hard: { noise: 300, blunder: 0.02, danger: 1, counter: true, powers: 'super', builds: 'counter', spend: 1, search: 0, samples: 1, slip: 0, budget: true, bold: true, group: 0.3 },
+  extreme: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 3, samples: 1, slip: 0, budget: true, bold: true, group: 0.3 },
+  impossible: { noise: 0, blunder: 0, danger: 1, counter: true, powers: 'search', builds: 'counter', spend: 1, search: 10, samples: 1, slip: 0, budget: true, bold: true, group: 0.3 },
 };
 
 /** The plain greedy player used inside searches. */
@@ -462,7 +464,15 @@ function optionsFor(c: Context, u: Unit): Choice[] {
     const stars = rules.terrains[s.tiles[idx]!.terrain]?.defenseStars ?? 0;
     const air = st.unitClass === 'plane' || st.unitClass === 'copter';
     const cover = air ? 0 : stars * (myCost / 100);
-    const risk = danger(c, u, idx);
+    // Enemy fire is shared out among the units that advance together.
+    let near = 0;
+    if (c.level.group) {
+      for (const o of s.units) {
+        if (o.owner !== c.me || o.id === u.id || o.carriedBy !== null || dist(o.x, o.y, x, y) > 2) continue;
+        if (unitStats(rules, o.type).maxRange > 0) near++;
+      }
+    }
+    const risk = danger(c, u, idx) / (1 + c.level.group * Math.min(near, 4));
     // Fire.
     for (const [tx, ty] of attackTargets(s, rules, u, x, y, moved, c.view)) {
       const target = visibleUnitAt(s, c.view, tx, ty, u.id);
