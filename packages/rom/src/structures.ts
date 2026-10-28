@@ -68,7 +68,7 @@ export function toMapStructures(found: MissionStructure[], players: MapDef['play
   });
 }
 
-/** Volcano tile lists sit in the ROM as `{u16 x, u16 y}` runs ended by 0xFFFF; length of one, or -1. */
+/** Volcano tile lists sit in the ROM as `{u16 x, u16 y}` runs ended by x = 0xFFFF: the one at `off`, or null. */
 function tileList(rom: GbaRom, off: number): [number, number][] | null {
   const out: [number, number][] = [];
   for (let i = 0; i < 64; i++, off += 4) {

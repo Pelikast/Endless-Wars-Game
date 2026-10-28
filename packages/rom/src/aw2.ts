@@ -1,6 +1,6 @@
 import { GAME_RULES, type MapDef, type MapEvent } from '@awm/engine';
-import { GbaRom, lz77, lz77Size } from './bytes.js';
-import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
+import { GbaRom, longestRun, lz77, lz77Size } from './bytes.js';
+import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
@@ -40,23 +40,12 @@ function isEntry(rom: GbaRom, off: number): boolean {
   const size = lz77Size(rom, map);
   if (size < 6 || size > 0x4000) return false;
   const players = rom.u8(off + F.players);
-  if (players < 2 || players > 4) return false;
-  for (let i = 0; i < players; i++) {
-    const a = rom.u8(off + F.armies + i);
-    if (a < 1 || a > 5) return false;
-  }
-  return true;
+  return players >= 2 && players <= 4 && validArmies(rom, off + F.armies, players);
 }
 
 /** Finds the longest run of valid entries; returns the file offset of entry 1 and the count. */
 function findTable(rom: GbaRom): { start: number; count: number } | null {
-  let best: { start: number; count: number } | null = null;
-  for (let off = 0; off + STRIDE <= rom.size; off += 4) {
-    if (!isEntry(rom, off) || (off >= STRIDE && isEntry(rom, off - STRIDE))) continue;
-    let n = 1;
-    while (isEntry(rom, off + n * STRIDE)) n++;
-    if (!best || n > best.count) best = { start: off, count: n };
-  }
+  const best = longestRun(rom, STRIDE, (off) => isEntry(rom, off));
   return best && best.count >= 20 ? best : null;
 }
 
@@ -78,10 +67,12 @@ function group(category: number): MissionGroup | null {
   return null;
 }
 
-/** `onMap` sees each map's raw tile ids (the graphics reader learns from them how the game draws terrain). */
-export function readAw2(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
+/**
+ * `tileTable` is the ROM's tile id -> terrain table (`findTileTable`); `onMap` sees each map's raw
+ * tile ids (the graphics reader learns from them how the game draws terrain).
+ */
+export function readAw2(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
   const table = findTable(rom);
-  const tileTable = findTileTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW2 map table not found');
   const texts = findTextTable(rom);
   // The volcano's two tile lists, picked by the day's low bit (sub_0803ED60).
@@ -151,8 +142,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
   const w = raw[0]!;
   const h = raw[1]!;
   if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
-  const ids = new Uint16Array(w * h);
-  for (let k = 0; k < w * h; k++) ids[k] = raw[2 + k * 2]! | (raw[3 + k * 2]! << 8);
+  const ids = mapTileIds(raw, 2, w * h);
   ctx.onMap?.(ids, w, h);
 
   const playerCount = rom.u8(e + F.players);
@@ -220,7 +210,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     players,
     rules: { base: 'aw2' },
     fog: rom.u8(e + F.fog) !== 0,
-    // Versus maps keep their day limit as the engine's property count limit.
+    // Versus maps keep their day limit (the engine's day-limit victory).
     ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
     ...(objectives.length ? { objectives } : {}),
     ...(events.length ? { events } : {}),

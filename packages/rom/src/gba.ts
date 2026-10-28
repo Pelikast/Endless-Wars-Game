@@ -88,6 +88,22 @@ export interface DecodedTerrain {
   structures: MissionStructure[];
 }
 
+/** True when the `players` bytes from `off` are army ids (1..5): a check of the map table entries. */
+export function validArmies(rom: GbaRom, off: number, players: number): boolean {
+  for (let i = 0; i < players; i++) {
+    const a = rom.u8(off + i);
+    if (a < 1 || a > 5) return false;
+  }
+  return true;
+}
+
+/** The `cells` little-endian u16 tile ids of an unpacked map, after its `header` bytes (the size). */
+export function mapTileIds(raw: Uint8Array, header: number, cells: number): Uint16Array {
+  const ids = new Uint16Array(cells);
+  for (let k = 0; k < cells; k++) ids[k] = raw[header + k * 2]! | (raw[header + 1 + k * 2]! << 8);
+  return ids;
+}
+
 /** Turns tile ids into engine tiles. Owners are map slots (1..4) mapped to player indexes. */
 export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array, players: number): DecodedTerrain {
   const tiles: MapTile[] = [];

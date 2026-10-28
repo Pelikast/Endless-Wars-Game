@@ -1,8 +1,7 @@
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { LANDSCAPES, type MapDef, type MapTile, type MapUnitPlacement, type TerrainId, type Weather } from '@awm/engine';
-import type { GbaRom } from './bytes.js';
-import { lz77, lz77Size } from './bytes.js';
-import { ARMIES, UNITS } from './gba.js';
+import { longestRun, lz77, lz77Size, type GbaRom } from './bytes.js';
+import { ARMIES, mapTileIds, UNITS, validArmies } from './gba.js';
 import { readDsScript, type DsCode } from './dsscript.js';
 import { readDsDialogues } from './dsdialogue.js';
 import { lz77File, type NdsRom } from './nds.js';
@@ -95,23 +94,13 @@ function isEntry(ov: GbaRom, e: number): boolean {
   const size = lz77Size(ov, map);
   if (size < 6 || size > MAX_MAP || size % 2 !== 0) return false;
   const players = ov.u8(e + F.players);
-  if (players < 2 || players > 4 || ov.u16(e + F.mapCase) > 9) return false;
-  for (let s = 1; s <= players; s++) {
-    const a = ov.u8(e + F.armies + s);
-    if (a < 1 || a > 5) return false;
-  }
-  return true;
+  // Army bytes are indexed by map slot (1-based): slot 0's byte is unused.
+  return players >= 2 && players <= 4 && ov.u16(e + F.mapCase) <= 9 && validArmies(ov, e + F.armies + 1, players);
 }
 
 /** Longest run of map headers in ov000; returns the offset of map id 0. */
-export function findTable(ov: GbaRom): { start: number; count: number } | null {
-  let best: { start: number; count: number } | null = null;
-  for (let off = 0; off + STRIDE <= ov.size; off += 4) {
-    if (!isEntry(ov, off) || (off >= STRIDE && isEntry(ov, off - STRIDE))) continue;
-    let n = 1;
-    while (isEntry(ov, off + n * STRIDE)) n++;
-    if (!best || n > best.count) best = { start: off, count: n };
-  }
+function findTable(ov: GbaRom): { start: number; count: number } | null {
+  const best = longestRun(ov, STRIDE, (off) => isEntry(ov, off));
   if (!best || best.count < 50) return null;
   // Map 0 has no map data (case 0xFFFF): the run starts at map 1.
   if (best.start >= STRIDE && ov.u16(best.start - STRIDE + F.mapCase) === CASE_NONE) {
@@ -125,7 +114,7 @@ export function findTable(ov: GbaRom): { start: number; count: number } | null {
  * down; Text_Get takes the first bank at or below an id and indexes its
  * strings with the low 24 bits.
  */
-export function findTextBanks(ov: GbaRom): [number, number][] {
+function findTextBanks(ov: GbaRom): [number, number][] {
   let best: [number, number][] = [];
   for (let off = 0; off + 16 <= ov.size; off += 4) {
     const banks: [number, number][] = [];
@@ -143,16 +132,20 @@ export function findTextBanks(ov: GbaRom): [number, number][] {
   return best.length >= 8 ? best : [];
 }
 
-export function text(ov: GbaRom, banks: [number, number][], id: number): string {
+/** File offset of text `id` (Text_Get), or null. */
+function textAt(ov: GbaRom, banks: [number, number][], id: number): number | null {
   const bank = banks.find(([first]) => first <= id);
-  const at = bank ? ov.ptrAt(bank[1] + (id & 0xffffff) * 4) : null;
+  return bank ? ov.ptrAt(bank[1] + (id & 0xffffff) * 4) : null;
+}
+
+function text(ov: GbaRom, banks: [number, number][], id: number): string {
+  const at = textAt(ov, banks, id);
   return at === null ? '' : ov.cString(at).trim();
 }
 
 /** A dialogue text: its line breaks (0x0D) as "\n", page breaks (0x0F) as "\f". */
 function dialogueText(ov: GbaRom, banks: [number, number][], id: number): string | null {
-  const bank = banks.find(([first]) => first <= id);
-  const at = bank ? ov.ptrAt(bank[1] + (id & 0xffffff) * 4) : null;
+  const at = textAt(ov, banks, id);
   if (at === null) return null;
   let s = '';
   for (let i = at; i < at + 4096 && i < ov.size; i++) {
@@ -165,11 +158,13 @@ function dialogueText(ov: GbaRom, banks: [number, number][], id: number): string
   return s.replace(/ +(?=[\n\f])/g, '').replace(/[\f\n\s]+$/, '') || null;
 }
 
-export function readDs(nds: NdsRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
+/**
+ * `tileTable` is the unpacked `/bmap/003` (tile code -> terrain byte); `onMap` sees each map's
+ * tile codes (to learn how the game draws them).
+ */
+export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
   const ov = nds.overlay(0);
   const table = ov && findTable(ov);
-  const codes = nds.file('bmap/003');
-  const tileTable = codes && lz77File(codes);
   if (!ov || !table || !tileTable) throw new RomError('tablesNotFound', 'Dual Strike map table not found');
   // The Grand Bolt map has its own table: it turns many sea and river codes into the Bolt.
   const boltCodes = nds.file('bmap/002');
@@ -286,15 +281,14 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   const w = raw[0]!;
   const h = raw[1]!;
   if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
-  const ids = new Uint16Array(w * h);
-  for (let k = 0; k < w * h; k++) ids[k] = raw[2 + k * 2]! | (raw[3 + k * 2]! << 8);
+  const ids = mapTileIds(raw, 2, w * h);
 
   info.onMap?.(ids, w, h);
   const playerCount = ov.u8(e + F.players);
   let decoded = decodeDsTiles(ids, w, info.tileTable, playerCount);
   // The game picks /bmap/002 by map id (Means to an End); find that map by its weak points
   // (a single such code also stands for river or sea on a few other maps).
-  if (ids.filter((c) => (info.boltTable[c & 0x3ff]! & 0x1f) === GRAND_BOLT_WEAK_POINT).length >= 2) {
+  if (ids.filter((c) => ((info.boltTable[c & 0x3ff] ?? 0) & 0x1f) === GRAND_BOLT_WEAK_POINT).length >= 2) {
     decoded = decodeDsTiles(ids, w, info.boltTable, playerCount);
   }
   const { tiles, structures } = decoded;

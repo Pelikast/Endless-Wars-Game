@@ -74,7 +74,7 @@ const BLACK_HOLE = 5;
 const MAX_STEPS = 6000;
 
 /** The portrait an event picture number stands for: "awds:<co>" or "soldier:<army>". */
-export function dsFace(picture: number): string | null {
+function dsFace(picture: number): string | null {
   const id = picture & 0x7f;
   if (id >= SOLDIER_FIRST) {
     const army = ARMIES[id - SOLDIER_FIRST + 1];
@@ -100,7 +100,7 @@ interface Walk {
  * The lines of one script, both ways of each CO test followed (each line with its conditions).
  * `textOf` gives a text id's string with "\n" and "\f".
  */
-export function readDialogueScript(
+function readDialogueScript(
   code: DsCode,
   start: number,
   map: Pick<MapDef, 'width' | 'height' | 'players'>,

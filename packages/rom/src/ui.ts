@@ -1,5 +1,6 @@
 import type { GameId } from '@awm/engine';
 import { rgb555 } from './art.js';
+import { lz77Stream, u16s } from './bytes.js';
 import type { NdsRom } from './nds.js';
 
 /**
@@ -35,25 +36,10 @@ export function resParts(data: Uint8Array): Uint8Array[] | null {
   let p = 0;
   while (p + 4 <= data.length && data[p] === 0x10) {
     const size = data[p + 1]! | (data[p + 2]! << 8) | (data[p + 3]! << 16);
-    const out = new Uint8Array(size);
-    let o = 0;
-    let q = p + 4;
-    while (o < size) {
-      if (q >= data.length) return null;
-      let flags = data[q++]!;
-      for (let i = 0; i < 8 && o < size; i++, flags <<= 1) {
-        if (flags & 0x80) {
-          if (q + 1 >= data.length) return null;
-          const b1 = data[q++]!;
-          const b2 = data[q++]!;
-          const disp = (((b1 & 15) << 8) | b2) + 1;
-          if (disp > o) return null;
-          for (let k = 0, n = (b1 >> 4) + 3; k < n && o < size; k++, o++) out[o] = out[o - disp]!;
-        } else out[o++] = data[q++]!;
-      }
-    }
-    parts.push(out);
-    p = (q + 3) & ~3;
+    const part = lz77Stream(data, p + 4, size);
+    if (!part) return null;
+    parts.push(part.data);
+    p = (part.end + 3) & ~3;
   }
   parts.push(data.slice(p));
   return parts;
@@ -92,7 +78,7 @@ export function layoutLayer(tiles: Uint8Array, map: Uint8Array, bpp: 4 | 8, widt
  * 64x32 map and 256 colours. The picture fills its top left 320x192 pixels
  * (the screen shows 256 of them as the layer scrolls).
  */
-export function readDsBackdrop(nds: NdsRom): Backdrop | null {
+function readDsBackdrop(nds: NdsRom): Backdrop | null {
   const file = nds.file('ohashi/res_wall_default');
   const parts = file && resParts(file);
   if (!parts || parts.length !== 3 || parts[1]!.length !== 4096 || parts[2]!.length < 512) return null;
@@ -101,10 +87,7 @@ export function readDsBackdrop(nds: NdsRom): Backdrop | null {
   const height = 192;
   const pixels = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) pixels.set(full.subarray(y * 512, y * 512 + width), y * width);
-  const raw = parts[2]!;
-  const palette = new Uint16Array(256);
-  for (let i = 0; i < 256; i++) palette[i] = raw[i * 2]! | (raw[i * 2 + 1]! << 8);
-  return { width, height, pixels, palette };
+  return { width, height, pixels, palette: u16s(parts[2]!, 0, 256) };
 }
 
 export function readDsUi(nds: NdsRom): UiKit {

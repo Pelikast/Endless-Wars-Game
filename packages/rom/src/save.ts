@@ -1,7 +1,6 @@
 import type { GameId, MapDef } from '@awm/engine';
-import { decodeDsTiles } from './ds.js';
+import { decodeDsTiles, DS_DEFAULT_CO } from './ds.js';
 import { ARMIES, decodeTiles, DEFAULT_CO, UNITS } from './gba.js';
-import { DS_DEFAULT_CO } from './ds.js';
 import { RomError, type MissionIssue, type RomMission, type SaveKit } from './types.js';
 
 /**

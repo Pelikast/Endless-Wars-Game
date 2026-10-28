@@ -1,5 +1,5 @@
 import type { UnitTypeId } from '@awm/engine';
-import { GbaRom } from './bytes.js';
+import { u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { arcSeqId } from './sound.js';
@@ -252,10 +252,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   }
   if (!ov) return null;
   const rom = ov;
-  const ptr = (off: number) => {
-    const p = rom.u32(off);
-    return rom.isPtr(p) ? rom.off(p) : null;
-  };
+  const ptr = (off: number) => rom.ptrAt(off);
   const textures: Uint8Array[] = [];
   const textureIds = new Map<string, number>();
   const texture = (name: string): number | null => {
@@ -276,9 +273,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     let id = paletteIds.get(name);
     if (id === undefined) {
       const raw = nds.file(`battle/${name}`);
-      const p = new Uint16Array(32);
-      for (let i = 0; raw && i < 32 && i * 2 + 1 < raw.length; i++) p[i] = raw[i * 2]! | (raw[i * 2 + 1]! << 8);
-      id = palettes.push(p) - 1;
+      id = palettes.push(raw ? u16s(raw, 0, 32) : new Uint16Array(32)) - 1;
       paletteIds.set(name, id);
     }
     return id;
@@ -465,17 +460,33 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   // named in the overlay after the common texture "0c8" and the Piperunner's "1e6".
   const names = rom.find([0x30, 0x63, 0x38, 0, 0x31, 0x65, 0x36, 0]);
   const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
-  const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
-  for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
+  const fxPalette = fxRaw ? u16s(fxRaw, 0, fxRaw.length >> 1) : new Uint16Array(0);
   // The rail: texture "1e6" and the palette named after the effects' one (Battle_LoadSideGraphics).
   const pipeRaw = names >= 0 ? nds.file(`battle/${rom.cString(names + 4, 4)}`) : null;
   const pipeTex = pipeRaw && lz77File(pipeRaw);
   const pipePal = names >= 0 ? nds.file(`battle/${rom.cString(names + 12, 4)}`) : null;
   const pipe =
     pipeTex && pipeTex.length >= 0x800 && pipePal && pipePal.length >= 32
-      ? { texture: pipeTex.slice(0, 0x800), palette: Uint16Array.from({ length: 16 }, (_, i) => pipePal[i * 2]! | (pipePal[i * 2 + 1]! << 8)) }
+      ? { texture: pipeTex.slice(0, 0x800), palette: u16s(pipePal, 0, 16) }
       : undefined;
-  return { version: BATTLE_VERSION, pipe, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, tilesets: names >= 0 ? [1, 2, 3].map((t) => ({ grounds: readGrounds(nds, rom, names, t), skies: readSkies(nds, rom, t) })) : undefined, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds), portraits: readPortraits(nds), hud: readHud(nds) };
+  const coRow = coGraphicsRow(nds);
+  return {
+    version: BATTLE_VERSION,
+    pipe,
+    textures,
+    sprites,
+    palettes,
+    units,
+    fxPalette,
+    grounds: names >= 0 ? readGrounds(nds, rom, names) : {},
+    tilesets: names >= 0 ? [1, 2, 3].map((t) => ({ grounds: readGrounds(nds, rom, names, t), skies: readSkies(nds, rom, t) })) : undefined,
+    skies: readSkies(nds, rom),
+    // Battle faces: `gCoGraphics` words 10-12, 40x48 pixels.
+    faces: coPictures(nds, coRow, 27, 10, 0x3c0),
+    quotes: readQuotes(nds),
+    portraits: readPortraits(nds, coRow),
+    hud: readHud(nds),
+  };
 }
 
 /**
@@ -499,9 +510,8 @@ function coGraphicsRow(nds: NdsRom): number {
   return row;
 }
 
-/** Pictures by `gCoGraphics` row from Nell's (id 1) to `last`: `word` is the first mood's file. */
-function coPictures(nds: NdsRom, last: number, word: number, size: number): (BattleFace | null)[] | undefined {
-  const row = coGraphicsRow(nds);
+/** Pictures by `gCoGraphics` row (`row`: Nell's) from Nell's (id 1) to `last`: `word` is the first mood's file. */
+function coPictures(nds: NdsRom, row: number, last: number, word: number, size: number): (BattleFace | null)[] | undefined {
   if (row < 0) return undefined;
   const a = nds.arm9();
   const name = (p: number) => (a.isPtr(p) ? a.cString(a.off(p), 4) : '');
@@ -515,15 +525,10 @@ function coPictures(nds: NdsRom, last: number, word: number, size: number): (Bat
       if (t && t.length >= size) moods.push(t.slice(0, size));
     }
     const pp = a.u32(r + 80);
-    const palette = new Uint16Array(16);
-    if (a.isPtr(pp)) for (let i = 0; i < 16; i++) palette[i] = a.u16(a.off(pp) + i * 2);
+    const palette = a.isPtr(pp) ? u16s(a.bytes, a.off(pp), 16) : new Uint16Array(16);
     faces.push(moods.length === 3 ? { moods, palette } : null);
   }
   return faces;
-}
-
-function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
-  return coPictures(nds, 27, 10, 0x3c0);
 }
 
 /**
@@ -531,19 +536,15 @@ function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
  * 4-6 by mood): 48x48 pixels, 4-bit 8x8 tiles in rows of 6, by event picture number: COs 1-27,
  * then the soldiers of Orange Star, Blue Moon, Green Earth, Yellow Comet and Black Hole (28-32).
  */
-function readPortraits(nds: NdsRom): (BattleFace | null)[] | undefined {
-  return coPictures(nds, 32, 4, 0x480);
+function readPortraits(nds: NdsRom, coRow: number): (BattleFace | null)[] | undefined {
+  return coPictures(nds, coRow, 32, 4, 0x480);
 }
 
 function readHud(nds: NdsRom): BattleHud | undefined {
   const res = nds.file('battle/res_battle');
   const tiles = res && res.length >= 0xbd0 ? lz77File(res) : null;
   if (!res || !tiles || tiles.length < 304 * 32) return undefined;
-  const palettes = [0, 1, 2, 3, 4].map((a) => {
-    const p = new Uint16Array(16);
-    for (let i = 0; i < 16; i++) p[i] = res[0xab4 + a * 32 + i * 2]! | (res[0xab5 + a * 32 + i * 2]! << 8);
-    return p;
-  });
+  const palettes = [0, 1, 2, 3, 4].map((a) => u16s(res, 0xab4 + a * 32, 16));
   return { tiles: tiles.slice(0, 304 * 32), blocks: res.slice(0x828, 0xbd0), palettes };
 }
 
@@ -555,9 +556,7 @@ function readQuotes(nds: NdsRom): BattleQuotes | undefined {
     const d = o < lang.length ? lz77File(lang.subarray(o)) : null;
     return d && d.length >= 0x400 ? d.slice(0, 0x400) : new Uint8Array(0x400);
   };
-  const palette = new Uint16Array(16);
-  for (let i = 0; i < 16; i++) palette[i] = res[0xbd0 + i * 2]! | (res[0xbd1 + i * 2]! << 8);
-  return { palette, bubbles: QUOTE_BUBBLES.map(pic), lines: QUOTE_LINES.map(pic) };
+  return { palette: u16s(res, 0xbd0, 16), bubbles: QUOTE_BUBBLES.map(pic), lines: QUOTE_LINES.map(pic) };
 }
 
 /**
@@ -587,8 +586,7 @@ function readSkies(nds: NdsRom, rom: GbaRom, tileset = 0): Partial<Record<Battle
     const tiles = tr && lz77File(tr);
     const map = mr && lz77File(mr);
     if (!tiles || !map || !pr || map.length < 0x800) continue;
-    const palette = new Uint16Array(64);
-    for (let i = 0; i < 64 && i * 2 + 1 < pr.length; i++) palette[i] = pr[i * 2]! | (pr[i * 2 + 1]! << 8);
+    const palette = u16s(pr, 0, 64);
     const pixels = new Uint8Array(256 * 192);
     for (let e = 0; e < 32 * 24; e++) {
       const v = map[e * 2]! | (map[e * 2 + 1]! << 8);
@@ -625,9 +623,7 @@ function readGrounds(nds: NdsRom, rom: GbaRom, common: number, tileset = 0): Rec
   const file = (n: string) => nds.file(`battle/${n}`);
   const palette = (n: string) => {
     const raw = file(n);
-    const p = new Uint16Array(16);
-    for (let i = 0; raw && i < 16 && i * 2 + 1 < raw.length; i++) p[i] = raw[i * 2]! | (raw[i * 2 + 1]! << 8);
-    return p;
+    return raw ? u16s(raw, 0, 16) : new Uint16Array(16);
   };
   const out: Record<string, BattleGround> = {};
   const add = (key: string, t: number, p: number) => {

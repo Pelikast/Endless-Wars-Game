@@ -8,6 +8,8 @@ import { GbaRom, lz77 } from './bytes.js';
 export class NdsRom {
   readonly rom: GbaRom;
   private readonly files = new Map<string, number>();
+  /** The unpacked ARM9 module, read once (every reader looks things up in it). */
+  private arm9Image: GbaRom | null = null;
 
   constructor(bytes: Uint8Array) {
     this.rom = new GbaRom(bytes, 0);
@@ -59,20 +61,27 @@ export class NdsRom {
   }
 
   /**
-   * The static ARM9 module at its RAM address. Its compressed part (BLZ, ended
-   * at the address the module params give before the 0x2106C0DE magic) is
-   * unpacked; the rest is kept as is.
+   * The static ARM9 module at its RAM address (header +0x20 offset, +0x28 RAM address, +0x2C
+   * size). Its compressed part (BLZ, ended at the address the module params give at +0x14, the
+   * params being 0x1C bytes before the 0x2106C0DE DEC00621 magic) is unpacked; the rest is kept
+   * as is. Read once; callers must not write to it.
    */
   arm9(): GbaRom {
+    this.arm9Image ??= this.readArm9();
+    return this.arm9Image;
+  }
+
+  private readArm9(): GbaRom {
     const r = this.rom;
     const off = r.u32(0x20);
     const ram = r.u32(0x28);
     const data = r.bytes.subarray(off, off + r.u32(0x2c));
+    const m = new GbaRom(data, 0);
     for (let i = 0x1c; i + 8 <= data.length; i += 4) {
-      const v = new DataView(data.buffer, data.byteOffset + i, 8);
-      if (v.getUint32(0, true) !== 0x2106c0de || v.getUint32(4, true) !== 0xdec00621) continue;
-      const end = new DataView(data.buffer, data.byteOffset + i - 0x1c + 0x14, 4).getUint32(0, true);
-      if (!end) break;
+      if (m.u32(i) !== 0x2106c0de || m.u32(i + 4) !== 0xdec00621) continue;
+      const end = m.u32(i - 0x1c + 0x14);
+      // No compressed part, or an end outside the module (a damaged header): keep it as is.
+      if (end <= ram || end - ram > data.length) break;
       const cut = end - ram;
       const head = blz(data.subarray(0, cut));
       const out = new Uint8Array(head.length + data.length - cut);
@@ -106,7 +115,7 @@ export function lz77File(data: Uint8Array, maxSize = 0x100000): Uint8Array | nul
 }
 
 /** Backward LZ ("BLZ"), the compression of ARM9 modules and overlays (footer at the end). */
-export function blz(data: Uint8Array): Uint8Array {
+function blz(data: Uint8Array): Uint8Array {
   if (data.length < 8) return data.slice();
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const endInfo = v.getUint32(data.length - 8, true);

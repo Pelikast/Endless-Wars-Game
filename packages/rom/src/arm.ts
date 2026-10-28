@@ -65,6 +65,7 @@ export function objectKindsCheck(img: GbaRom, fn: number): number[] | null {
  */
 export function noUnitTypeCheck(img: GbaRom, fn: number): { player: number; type: number } | null {
   const w = words(img, fn, 0x80);
+  if (w.length < 4) return null;
   if (((w[0]! & 0xffff0000) >>> 0) !== 0xe59f0000 || ((w[1]! & 0xfffff0f0) >>> 0) !== 0xe1d000b0 || w[3] !== 0xe2803033) return null;
   const player = (((w[1]! >> 4) & 0xf0) | (w[1]! & 0xf)) / 2;
   for (let i = 4; i + 2 < w.length; i++) {
@@ -101,7 +102,7 @@ export function tileOwnerChecks(img: GbaRom, fn: number): { x: number; y: number
       y = (o - 0x4168) / 2;
       x = 0;
       // add rC, rC, #x (small immediate) right after
-      const n = w[i + 1]!;
+      const n = w[i + 1] ?? 0;
       if (((n & 0xfff00f00) >>> 0) === 0xe2800000 && ((n >> 16) & 0xf) === ((v >> 12) & 0xf)) x = imm(n);
     } else if (((v & 0xfff00fff) >>> 0) === 0xe20000e0) masked = true;
     else if (masked && y !== null && cmpImm(v) !== null) {
