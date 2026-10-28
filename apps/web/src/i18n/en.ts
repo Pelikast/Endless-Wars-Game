@@ -32,13 +32,14 @@ export const en = {
     noMyMaps: 'Maps you make in the editor are kept on this device and listed here.',
     demoMaps: 'Demo maps',
   },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too' },
   mainMenu: {
     title: 'Main menu',
     back: 'Back',
     previous: 'Previous value',
     next: 'Next value',
-    keys: { enter: 'Enter', escape: 'Esc' },
-    hints: { move: 'Choose', change: 'Change', ok: 'Confirm', back: 'Back' },
+    keys: { enter: 'Enter', escape: 'Esc', page: 'Pg' },
+    hints: { move: 'Choose', change: 'Change', ok: 'Confirm', back: 'Back', tabs: 'Tab' },
     about: {
       continue: 'Pick up the saved game where it stopped.',
       campaign: 'Play the missions of your games, one by one.',

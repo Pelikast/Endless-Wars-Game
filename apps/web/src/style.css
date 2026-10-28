@@ -356,7 +356,7 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 /* ---- Main menu: the title's console screen with a window of entries (--k: CSS size of one
    logical pixel). Entries are 16-pixel rows; the brass cursor slides to the chosen one and nods. */
 .ew-menu { cursor: default; }
-.ew-menuwin {
+.ew-menuwin, .ew-box {
   position: absolute; box-sizing: border-box;
   border: calc(var(--k) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--k) * 8) stretch;
 }
@@ -469,3 +469,82 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-page.ew-options .ew-opt output, .ew-sheet .ew-opt output { min-width: calc(var(--u) * 40); }
 .ew-page .player { border-radius: 0; background: var(--ew-ink); border: 0; border-left: calc(var(--u) * 4) solid var(--army); box-shadow: inset 0 0 0 var(--u) #384070; padding: calc(var(--u) * 4) calc(var(--u) * 6); }
 .ew-page .player b { font-weight: normal; color: var(--ew-paper); }
+
+/* ---- Campaign and free battle (ui/setup/): console screens of windows in nine slices (--k: CSS size of
+   one logical pixel). Tabs along the top, a list of 16-pixel rows with the cursor, the preview, the setup window. */
+.ew-box { color: var(--ew-text); }
+.ew-pickscreen { cursor: default; }
+.ew-pickscreen button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; min-height: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
+.ew-top { position: absolute; display: flex; gap: calc(var(--k) * 2); }
+.ew-tabs { display: flex; flex: 1; min-width: 0; gap: calc(var(--k) * 2); }
+.ew-tabrow { display: flex; flex: 1; min-width: 0; gap: calc(var(--k) * 2); overflow: hidden; }
+.ew-pickscreen .ew-back, .ew-tab {
+  height: calc(var(--k) * 16); padding: 0 calc(var(--k) * 4); flex: none; display: inline-grid; place-items: center; cursor: pointer;
+  color: var(--ew-text); background: var(--ew-ink); box-shadow: inset 0 calc(var(--k) * -1) 0 #384070, inset 0 var(--k) 0 #303868;
+}
+.ew-pickscreen .ew-back { width: calc(var(--k) * 20); }
+.ew-tab { padding: 0 calc(var(--k) * 8); white-space: nowrap; }
+.ew-tab.on { color: var(--ew-ink); background: var(--ew-brass); box-shadow: inset 0 calc(var(--k) * -2) 0 #b06020; }
+.ew-pickscreen button:focus-visible { outline: var(--k) solid var(--ew-brass); outline-offset: calc(var(--k) * -1); }
+.ew-pickscreen .ew-item:focus-visible { outline: none; }
+.ew-wintitle { margin: 0; height: calc(var(--k) * 16); display: flex; align-items: center; justify-content: space-between; gap: calc(var(--k) * 4); font: inherit; font-weight: normal; color: var(--ew-dim); white-space: nowrap; overflow: hidden; }
+.ew-toggle { display: inline-flex; align-items: center; gap: calc(var(--k) * 3); padding: 0 calc(var(--k) * 2); background: none; cursor: pointer; color: var(--ew-brass) !important; }
+.ew-list { position: absolute; left: 0; right: 0; top: calc(var(--k) * 16); bottom: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
+.ew-list::-webkit-scrollbar { display: none; }
+.ew-list li { height: calc(var(--k) * 16); }
+.ew-list .ew-item, .ew-list .ew-item.mapcard {
+  position: relative; display: flex; flex-direction: row; align-items: center; gap: calc(var(--k) * 4); width: 100%; min-height: 0;
+  padding: 0 calc(var(--k) * 2) 0 calc(var(--k) * 12); border: 0; color: var(--ew-text);
+}
+.ew-list .ew-item span { font-size: inherit; color: inherit; }
+.ew-list .ew-item.on { color: var(--ew-brass); background: #384878; box-shadow: inset 0 var(--k) 0 #405080, inset 0 calc(var(--k) * -1) 0 #303868; }
+.ew-list .ew-item.off { color: #8890b8; }
+.ew-list .ew-action { color: var(--ew-paper); }
+.ew-list .ew-num, .ew-list .ew-count { flex: none; color: var(--ew-dim); }
+.ew-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ew-flag { flex: none; color: var(--ew-red); }
+.ew-box.more-up::before, .ew-box.more-down::after {
+  content: ''; position: absolute; z-index: 1; right: 0; width: calc(var(--k) * 8); height: calc(var(--k) * 7); pointer-events: none;
+  background: var(--ew-cursor-u) 0 0 / 100% 100%; image-rendering: pixelated;
+}
+.ew-box.more-up::before { top: calc(var(--k) * 16); }
+.ew-box.more-down::after { bottom: calc(var(--k) * -6); background-image: var(--ew-cursor-d); }
+.ew-setup.more-up::before, .ew-setup.more-down::after { right: calc(50% - var(--k) * 4); }
+.ew-setup.more-down::after { bottom: calc(var(--k) * 18); }
+.ew-pickscreen .ew-band { gap: calc(var(--k) * 5); }
+.ew-preview { display: flex; flex-direction: column; overflow: hidden; }
+.ew-mini { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.ew-minimap { display: block; image-rendering: pixelated; box-shadow: 0 0 0 var(--k) var(--ew-ink); }
+.ew-preview p { margin: 0; }
+.ew-pname { color: var(--ew-paper); margin-top: calc(var(--k) * 4) !important; line-height: calc(var(--k) * 10); }
+.ew-pfacts, .ew-armies { display: flex; flex-wrap: wrap; gap: 0 calc(var(--k) * 6); color: var(--ew-dim); line-height: calc(var(--k) * 10); }
+.ew-mark { color: var(--ew-brass); }
+.ew-army { display: inline-flex; align-items: center; gap: calc(var(--k) * 2); color: var(--ew-text); }
+.ew-army::before { content: ''; width: calc(var(--k) * 5); height: calc(var(--k) * 5); background: var(--army); box-shadow: 0 0 0 var(--k) var(--ew-ink); }
+.ew-ptext { color: var(--ew-paper); line-height: calc(var(--k) * 12); overflow-y: auto; }
+.ew-setup { z-index: 2; display: flex; flex-direction: column; }
+.ew-setup[hidden] { display: none; }
+.ew-sheetbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; position: relative; line-height: calc(var(--k) * 12); }
+.ew-sheetbody::-webkit-scrollbar { display: none; }
+.ew-sheetbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--k) * 4); padding-top: calc(var(--k) * 4); }
+.ew-cmd { height: calc(var(--k) * 16); padding: 0 calc(var(--k) * 8); cursor: pointer; background: var(--ew-ink); box-shadow: inset 0 calc(var(--k) * -1) 0 #384070, inset 0 var(--k) 0 #303868; white-space: nowrap; }
+.ew-cmd.primary { color: var(--ew-ink) !important; background: var(--ew-brass); box-shadow: inset 0 calc(var(--k) * -2) 0 #b06020; }
+.ew-cmd.on { outline: var(--k) solid var(--ew-paper); outline-offset: calc(var(--k) * -1); }
+.ew-pick { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: calc(var(--k) * 4); min-height: calc(var(--k) * 16); padding: 0 calc(var(--k) * 2) 0 calc(var(--k) * 12); outline: none; cursor: pointer; }
+.ew-pick.on { color: var(--ew-paper); background: #384878; }
+.ew-pick.on::before { content: ''; position: absolute; left: calc(var(--k) * 2); top: calc(var(--k) * 4); width: calc(var(--k) * 7); height: calc(var(--k) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; image-rendering: pixelated; animation: ew-nod 0.5s steps(1, end) infinite; }
+.ew-picklabel { white-space: nowrap; }
+.ew-pickval { display: flex; align-items: center; flex: none; margin-left: auto; }
+.ew-pickval output { min-width: calc(var(--k) * 56); text-align: center; color: var(--ew-brass); white-space: nowrap; }
+.ew-pick .ew-step { width: calc(var(--k) * 12); height: calc(var(--k) * 16); padding: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.ew-player { margin-top: calc(var(--k) * 4); border-left: calc(var(--k) * 3) solid var(--army); }
+.ew-armyline .ew-picklabel { color: var(--ew-paper); }
+.ew-notes { margin-bottom: calc(var(--k) * 4); }
+.ew-notes p, .ew-rules h2, .ew-rules h3 { margin: 0; font: inherit; font-weight: normal; color: var(--ew-dim); }
+.ew-rules h2 { color: var(--ew-paper); }
+.ew-rules h3 { margin-top: calc(var(--k) * 4); }
+.ew-notes ul, .ew-rules ul { margin: 0; padding-left: calc(var(--k) * 8); }
+.ew-rules p { margin: 0; }
+.ew-rules .badge { border-radius: 0; font-size: inherit; font-weight: normal; padding: 0 calc(var(--k) * 2); }
+.ew-warn { margin: calc(var(--k) * 4) 0 0; color: var(--ew-red); }
+@media (prefers-reduced-motion: reduce) { .ew-pick.on::before { animation: none; } }

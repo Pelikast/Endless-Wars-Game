@@ -452,10 +452,15 @@ export class GameUI {
 
 /** The "rules of this map" sheet (also used from the title screen). */
 export function rulesHtml(rules: Parameters<typeof summarizeRules>[0], exact: Parameters<typeof summarizeRules>[1]): string {
+  return `${rulesBodyHtml(rules, exact)}<button data-cmd="closeModal">${esc(t('rules.close'))}</button>`;
+}
+
+/** The rules of a map without the close button (the setup window has its own). */
+export function rulesBodyHtml(rules: Parameters<typeof summarizeRules>[0], exact: Parameters<typeof summarizeRules>[1]): string {
   const sum = summarizeRules(rules, exact);
   const badge = sum.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : `<span class="badge">${esc(t('home.exactRules'))}</span>`;
   let html = `<h2>${esc(t('rules.title'))} ${badge}</h2><p>${esc(t(sum.custom ? 'rules.custom' : 'rules.exact', { game: sum.game }))}</p>`;
   for (const sec of sum.sections) html += `<h3>${esc(sec.title)}</h3><ul>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
   if (sum.origins.length) html += `<h3>${esc(t('rules.units'))}</h3><ul>${sum.origins.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
-  return `${html}<button data-cmd="closeModal">${esc(t('rules.close'))}</button>`;
+  return html;
 }

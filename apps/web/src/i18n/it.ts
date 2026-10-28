@@ -34,13 +34,14 @@ export const it: Messages = {
     noMyMaps: 'Le mappe create nell’editor restano su questo dispositivo e compaiono qui.',
     demoMaps: 'Mappe dimostrative',
   },
+  setup: { co: 'CO', normal: 'Normale', count: '{n} missioni', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile' },
   mainMenu: {
     title: 'Menu principale',
     back: 'Indietro',
     previous: 'Valore precedente',
     next: 'Valore successivo',
-    keys: { enter: 'Invio', escape: 'Esc' },
-    hints: { move: 'Scegli', change: 'Cambia', ok: 'Conferma', back: 'Indietro' },
+    keys: { enter: 'Invio', escape: 'Esc', page: 'Pag' },
+    hints: { move: 'Scegli', change: 'Cambia', ok: 'Conferma', back: 'Indietro', tabs: 'Scheda' },
     about: {
       continue: 'Riprendi la partita salvata da dove si era fermata.',
       campaign: 'Gioca le missioni dei tuoi giochi, una alla volta.',

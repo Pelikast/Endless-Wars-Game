@@ -2,7 +2,7 @@ import { t } from '../i18n/index.js';
 import { esc } from './dom.js';
 
 /** What a key does on the current screen, shown in the hints line at the bottom. */
-type Hint = 'move' | 'change' | 'ok' | 'back';
+export type Hint = 'move' | 'change' | 'ok' | 'back' | 'tabs';
 
 /** True when a gamepad is connected: hints name its buttons rather than keys. */
 const padConnected = () => typeof navigator !== 'undefined' && !!navigator.getGamepads?.().some(Boolean);
@@ -19,6 +19,7 @@ export function hintsHtml(hints: Hint[]): string {
     change: '<kbd><i class="ew-arr l"></i><i class="ew-arr"></i></kbd>',
     ok: `<kbd>${pad ? 'A' : esc(t('mainMenu.keys.enter'))}</kbd>`,
     back: `<kbd>${pad ? 'B' : esc(t('mainMenu.keys.escape'))}</kbd>`,
+    tabs: pad ? '<kbd>L</kbd><kbd>R</kbd>' : `<kbd>${esc(t('mainMenu.keys.page'))}<i class="ew-arr u"></i><i class="ew-arr d"></i></kbd>`,
   };
   return hints.map((h) => `<span>${keys[h]} ${esc(t(`mainMenu.hints.${h}`))}</span>`).join('');
 }

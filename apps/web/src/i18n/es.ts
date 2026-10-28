@@ -34,13 +34,14 @@ export const es: Messages = {
     noMyMaps: 'Los mapas que creas en el editor se guardan en este dispositivo y aparecen aquí.',
     demoMaps: 'Mapas de demostración',
   },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} misiones', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil' },
   mainMenu: {
     title: 'Menú principal',
     back: 'Volver',
     previous: 'Valor anterior',
     next: 'Valor siguiente',
-    keys: { enter: 'Intro', escape: 'Esc' },
-    hints: { move: 'Elegir', change: 'Cambiar', ok: 'Aceptar', back: 'Volver' },
+    keys: { enter: 'Intro', escape: 'Esc', page: 'Pág' },
+    hints: { move: 'Elegir', change: 'Cambiar', ok: 'Aceptar', back: 'Volver', tabs: 'Pestaña' },
     about: {
       continue: 'Retomar la partida guardada donde se quedó.',
       campaign: 'Jugar las misiones de tus juegos, una a una.',

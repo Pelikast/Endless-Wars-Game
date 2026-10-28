@@ -13,7 +13,7 @@ import {
 import { t } from '../i18n/index.js';
 import { coLabel } from '../names.js';
 import { esc, focusNav } from './dom.js';
-import { coChoices } from './home.js';
+import { coChoices } from '../game/setup-draft.js';
 import { thumbnailHtml } from '../render/thumbnail.js';
 
 interface OnlineHooks {

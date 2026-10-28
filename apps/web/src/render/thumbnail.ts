@@ -7,15 +7,17 @@ import { ARMY_COLORS, TERRAIN_COLORS } from './theme.js';
  * properties in their army's colour, units as a dot. Plain 2D canvas, cached
  * per map object.
  */
-const cache = new WeakMap<MapDef, string>();
+const cache = new WeakMap<MapDef, Map<number, string>>();
 
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-function mapThumbnail(map: MapDef): string {
-  const hit = cache.get(map);
+/** About 120 pixels on the long side, at least 2 per tile; `tile` asks for that many pixels per tile. */
+function mapThumbnail(map: MapDef, tile?: number): string {
+  const px = tile ?? Math.max(2, Math.floor(120 / Math.max(map.width, map.height, 1)));
+  const sizes = cache.get(map) ?? new Map<number, string>();
+  cache.set(map, sizes);
+  const hit = sizes.get(px);
   if (hit !== undefined) return hit;
-  // About 120 pixels on the long side, at least 2 per tile.
-  const px = Math.max(2, Math.floor(120 / Math.max(map.width, map.height, 1)));
   const canvas = document.createElement('canvas');
   canvas.width = map.width * px;
   canvas.height = map.height * px;
@@ -38,7 +40,7 @@ function mapThumbnail(map: MapDef): string {
     g.fillRect(u.x * px + off, u.y * px + off, dot, dot);
   }
   const url = canvas.toDataURL('image/png');
-  cache.set(map, url);
+  sizes.set(px, url);
   return url;
 }
 
@@ -46,4 +48,11 @@ function mapThumbnail(map: MapDef): string {
 export function thumbnailHtml(map: MapDef): string {
   const url = mapThumbnail(map);
   return url ? `<img class="thumb" src="${url}" alt="" width="${map.width}" height="${map.height}">` : '';
+}
+
+/** The map at `tile` logical pixels per tile, one image pixel per logical pixel (console screens). */
+export function minimapHtml(map: MapDef, tile: number): string {
+  const url = mapThumbnail(map, tile);
+  const size = (n: number) => `calc(var(--k) * ${n * tile})`;
+  return url ? `<img class="ew-minimap" src="${url}" alt="" style="width:${size(map.width)};height:${size(map.height)}">` : '';
 }

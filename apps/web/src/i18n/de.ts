@@ -34,13 +34,14 @@ export const de: Messages = {
     noMyMaps: 'Karten aus dem Editor werden auf diesem Gerät gespeichert und hier aufgelistet.',
     demoMaps: 'Demokarten',
   },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} Missionen', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer' },
   mainMenu: {
     title: 'Hauptmenü',
     back: 'Zurück',
     previous: 'Vorheriger Wert',
     next: 'Nächster Wert',
-    keys: { enter: 'Eingabe', escape: 'Esc' },
-    hints: { move: 'Wählen', change: 'Ändern', ok: 'Bestätigen', back: 'Zurück' },
+    keys: { enter: 'Eingabe', escape: 'Esc', page: 'Bild' },
+    hints: { move: 'Wählen', change: 'Ändern', ok: 'Bestätigen', back: 'Zurück', tabs: 'Reiter' },
     about: {
       continue: 'Das gespeicherte Spiel dort fortsetzen, wo es aufgehört hat.',
       campaign: 'Die Missionen deiner Spiele nacheinander spielen.',

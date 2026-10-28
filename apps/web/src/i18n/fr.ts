@@ -33,13 +33,14 @@ export const fr: Messages = {
     noMyMaps: 'Les cartes faites dans l’éditeur sont gardées sur cet appareil et listées ici.',
     demoMaps: 'Cartes de démo',
   },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Retour',
     previous: 'Valeur précédente',
     next: 'Valeur suivante',
-    keys: { enter: 'Entrée', escape: 'Échap' },
-    hints: { move: 'Choisir', change: 'Changer', ok: 'Valider', back: 'Retour' },
+    keys: { enter: 'Entrée', escape: 'Échap', page: 'Pg' },
+    hints: { move: 'Choisir', change: 'Changer', ok: 'Valider', back: 'Retour', tabs: 'Onglet' },
     about: {
       continue: 'Reprendre la partie sauvegardée là où elle s’est arrêtée.',
       campaign: 'Jouer les missions de vos jeux, une à une.',

@@ -7,11 +7,10 @@ import { ConsoleScreen } from './console-screen.js';
 import { hintsHtml } from './page.js';
 import { APP_VERSION } from './title-screen.js';
 import { isTall, type Fit, type Insets } from './viewport.js';
+import { boxCss, place, type Box } from './widgets/parts.js';
 
 /** One entry of the menu window, in logical pixels (a 16-pixel touch row is 32 CSS pixels or more on phones). */
 const ROW = 16;
-
-type Box = { x: number; y: number; w: number; h: number };
 
 /** Where the main menu's parts go on a `fit.w` x `fit.h` screen (logical pixels). */
 export type MenuLayout = {
@@ -159,22 +158,18 @@ export class MainMenu extends ConsoleScreen {
     const logo = this.logo.canvas;
     const l = menuLayout(fit, insets, this.entries.length, { w: logo.width, h: logo.height });
     this.logoAt = l.logo;
-    const at = (el: HTMLElement | null, css: Record<string, number | null>) => {
-      if (!el) return;
-      for (const [k, v] of Object.entries(css)) el.style.setProperty(k, v === null ? '' : `calc(var(--k) * ${v})`);
-    };
-    at(this.el.querySelector('.ew-menuwin'), { left: l.win.x, top: l.win.y, width: l.win.w, height: l.win.h });
+    place(this.el.querySelector('.ew-menuwin'), boxCss(l.win));
     const about = this.el.querySelector<HTMLElement>('.ew-about');
     about?.toggleAttribute('hidden', l.about === null);
-    at(about, { top: l.about, left: 16 + insets.left, right: 16 + insets.right });
+    place(about, { top: l.about, left: 16 + insets.left, right: 16 + insets.right });
     const side = 16 + Math.max(insets.left, insets.right);
     const foot = this.el.querySelector<HTMLElement>('.ew-menufoot');
     // Wide: the version line only replaces the hints on touch screens (CSS), on the hints' line.
     foot?.classList.toggle('low', !l.tall);
-    at(foot, { bottom: insets.bottom + (l.tall ? 6 : 2), left: side, right: side });
+    place(foot, { bottom: insets.bottom + (l.tall ? 6 : 2), left: side, right: side });
     const band = this.el.querySelector<HTMLElement>('.ew-band');
     band?.toggleAttribute('hidden', l.tall);
-    at(band, { bottom: insets.bottom, 'padding-left': 6 + insets.left });
+    place(band, { bottom: insets.bottom, 'padding-left': 6 + insets.left });
     return l.plate;
   }
 

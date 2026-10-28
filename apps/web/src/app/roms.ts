@@ -53,12 +53,14 @@ export function kitsChanged(): Promise<void> {
   app.kitsReady = (async () => {
     await refreshRoms();
     await Promise.all([pickTheme(), music.load(), pickBattle()]);
-    void app.screens.setup?.reloadMissions();
+    void app.screens.campaign?.reloadMissions();
   })().catch((e: unknown) => console.error('kits not read again', e));
   return app.kitsReady;
 }
 
 function renderRomScreens(): void {
+  app.screens.campaign?.render();
+  app.screens.versus?.render();
   app.screens.setup?.render();
   app.screens.options?.render();
 }
