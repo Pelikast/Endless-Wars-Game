@@ -292,7 +292,7 @@ describe('identifyRom', () => {
     nds.set(new TextEncoder().encode('ADVANCEWARSEAWRE'), 0);
     expect(identifyRom(nds)?.game).toBe('awds');
     expect(identifyRom(new Uint8Array(16))).toBeNull();
-    expect(EXTRACT_VERSION).toMatch(/^r\d+\.a\d+\.s\d+\.b\d+$/);
+    expect(EXTRACT_VERSION).toMatch(/^r\d+\.a\d+\.s\d+\.b\d+\.u\d+$/);
   });
 
   it.skipIf(!existsSync(romPath('AdvanceWars2.gba')))('reports the extraction steps in order', () => {

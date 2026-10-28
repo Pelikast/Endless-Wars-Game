@@ -22,17 +22,6 @@ export function historyStep(from: Screen | null, to: Screen): 'push' | 'replace'
   return 'replace';
 }
 
-/**
- * The history entries kept below the current screen when the game starts on
- * `screen` (a reload keeps the browser's entries: a page opened on the menu
- * gets a title entry under it, so going back shows the title).
- */
-export const screenStack = (screen: Screen): Screen[] => {
-  const stack: Screen[] = [];
-  for (let s = SCREEN_PARENT[screen]; s; s = SCREEN_PARENT[s]) stack.unshift(s);
-  return stack;
-};
-
 /** The screen a history entry asks for (`history.state`), or null for an entry that is not ours. */
 export function screenOfState(state: unknown): Screen | null {
   const s = (state as { screen?: unknown } | null)?.screen;

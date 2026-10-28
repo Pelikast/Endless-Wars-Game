@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyStep, screenOfState, screenStack, SCREEN_PARENT } from '../src/ui/boot.js';
+import { historyStep, screenOfState, SCREEN_PARENT } from '../src/ui/boot.js';
 
 describe('screen machine', () => {
   it('goes deeper with a new history entry and back with the browser', () => {
@@ -19,13 +19,6 @@ describe('screen machine', () => {
     expect(historyStep('menu', 'menu')).toBe('none');
     // Removing the last ROM from the menu: back to the import screen.
     expect(historyStep('menu', 'import')).toBe('replace');
-  });
-
-  it('keeps the entries under a screen the page opens on', () => {
-    expect(screenStack('title')).toEqual([]);
-    expect(screenStack('menu')).toEqual(['title']);
-    expect(screenStack('game')).toEqual(['title', 'menu']);
-    expect(screenStack('import')).toEqual([]);
   });
 
   it('reads only our history entries', () => {
