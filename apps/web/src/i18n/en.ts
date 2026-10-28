@@ -260,7 +260,7 @@ export const en = {
     art: 'Map graphics',
     music: 'Music',
     musicOff: 'Off',
-    musicHint: 'Music comes from the ROMs loaded on the home screen (Dual Strike, AW2, AW1: each CO\'s theme, powers, results); "Automatic" plays the map\'s game. Sound effects come from Dual Strike.',
+    musicHint: 'Music comes from the ROMs loaded on the home screen (Dual Strike, AW2, AW1: each CO\'s theme, powers, results); "Automatic" prefers AW2; a CO only found in Dual Strike keeps its DS music. Sound effects come from Dual Strike.',
     musicSource: 'Music from',
     battle: 'Battle animations',
     battleOn: 'On',

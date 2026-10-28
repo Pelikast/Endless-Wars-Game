@@ -262,7 +262,7 @@ export const de: Messages = {
     art: 'Kartengrafik',
     music: 'Musik',
     musicOff: 'Aus',
-    musicHint: 'Die Musik stammt aus den auf dem Startbildschirm geladenen ROMs (Dual Strike, AW2, AW1: Thema jedes COs, Gaben, Ergebnisse); „Automatisch“ nimmt die des Spiels der Karte. Die Soundeffekte stammen aus Dual Strike.',
+    musicHint: 'Die Musik stammt aus den auf dem Startbildschirm geladenen ROMs (Dual Strike, AW2, AW1: Thema jedes COs, Gaben, Ergebnisse); „Automatisch“ bevorzugt AW2; ein CO, den es nur in Dual Strike gibt, behält seine DS-Musik. Die Soundeffekte stammen aus Dual Strike.',
     musicSource: 'Musik aus',
     battle: 'Kampfanimationen',
     battleOn: 'An',

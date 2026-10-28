@@ -10,9 +10,9 @@ export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
 export const AI_SPEEDS = { aiSlow: 450, aiFast: 150, aiInstant: 0 } as const;
 export type AiSpeed = keyof typeof AI_SPEEDS;
 
-/** Map graphics: from the DS ROM when loaded (else AW2, else AW1), from one game only, or always the built-in drawings. */
+/** Map graphics: from the AW2 ROM when loaded (else DS, else AW1), from one game only, or always the built-in drawings. */
 export const ART_CHOICES = ['auto', 'awds', 'aw2', 'aw1', 'builtin'] as const;
-/** Which game's music: the map's game when its ROM is loaded (else DS, AW2, AW1), or one game. */
+/** Which game's music: automatic is AW2, then DS, then AW1 (a CO without a theme in one takes it from the next), or one game first. */
 export const MUSIC_SOURCES = ['auto', 'awds', 'aw2', 'aw1'] as const;
 export type MusicSource = (typeof MUSIC_SOURCES)[number];
 /** Music volume in percent (the ROMs' music); 0 is off. */

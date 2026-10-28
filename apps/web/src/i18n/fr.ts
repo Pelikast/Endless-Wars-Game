@@ -268,7 +268,7 @@ export const fr: Messages = {
     art: 'Graphismes de la carte',
     music: 'Musique',
     musicOff: 'Coupée',
-    musicHint: "La musique vient des ROMs chargées sur l'accueil (Dual Strike, AW2, AW1 : thème de chaque CO, pouvoirs, résultats) ; « Automatique » prend celle du jeu de la carte. Les bruitages viennent de Dual Strike.",
+    musicHint: "La musique vient des ROMs chargées sur l'accueil (Dual Strike, AW2, AW1 : thème de chaque CO, pouvoirs, résultats) ; « Automatique » prend celle d'AW2 en priorité ; un CO propre à Dual Strike garde sa musique de DS. Les bruitages viennent de Dual Strike.",
     musicSource: 'Musique de',
     battle: 'Animations de combat',
     battleOn: 'Oui',

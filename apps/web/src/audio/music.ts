@@ -11,8 +11,8 @@ const KEEP = 3;
 /** A song of one of the loaded kits: `game:number` (`aw2:209`). */
 export type SongRef = string;
 
-/** Kits tried in order when the setting is automatic (or its game is not loaded). */
-const ORDER = ['awds', 'aw2', 'aw1'] as const;
+/** Kits tried in order when the setting is automatic (or its game is not loaded): AW2 first (the owner's choice). */
+const ORDER = ['aw2', 'awds', 'aw1'] as const;
 
 /**
  * Plays the music of the player's ROMs (Dual Strike, AW2, AW1): each CO's
@@ -29,7 +29,7 @@ export class Music {
   private cache = new Map<SongRef, AudioBuffer>();
   private waiting = new Map<SongRef, ((b: AudioBuffer | null) => void)[]>();
   private wanted: SongRef | null = null;
-  /** Setting: which game's music; `auto` follows the map's game, then DS, AW2, AW1. */
+  /** Setting: which game's music; `auto` is AW2, then DS, then AW1 (a CO missing from a game takes its theme from the next). */
   private choice: MusicSource = 'auto';
   /** Named song asked for before the kit was loaded (the home screen at start-up). */
   private wantedUse: string | null = null;
@@ -91,13 +91,14 @@ export class Music {
   }
 
   /** The kit to play from: the chosen game's, else the map's game, else DS, AW2, AW1. */
-  private kit(base?: string): SoundKit | null {
-    const order = [this.choice === 'auto' ? base : this.choice, ...ORDER];
-    for (const g of order) {
-      const k = g && this.kits.get(g);
-      if (k) return k;
-    }
-    return null;
+  private kit(_base?: string): SoundKit | null {
+    return this.order()[0] ?? null;
+  }
+
+  /** The loaded kits in the order the setting asks for. */
+  private order(): SoundKit[] {
+    const games = this.choice === 'auto' ? [...ORDER] : [this.choice, ...ORDER.filter((g) => g !== this.choice)];
+    return games.flatMap((g) => this.kits.get(g) ?? []);
   }
 
   private game: { s: GameState; humans: number[]; base?: string } | null = null;
@@ -190,21 +191,26 @@ export class Music {
   /** The music for a game position: the current CO's theme, or its power's, or the result. `base` is the map's game. */
   forGame(s: GameState, humanTeams: number[], base?: string): SongRef | null {
     this.game = { s, humans: humanTeams, base };
-    const kit = this.kit(base);
-    if (!kit) return null;
-    const ref = (id: number | undefined) => (id === undefined ? null : `${kit.game}:${id}`);
-    if (s.winnerTeam !== null) return ref(kit.songs[humanTeams.length && !humanTeams.includes(s.winnerTeam) ? 'defeat' : 'victory']);
+    const first = this.kit(base);
+    if (!first) return null;
+    if (s.winnerTeam !== null) {
+      const id = first.songs[humanTeams.length && !humanTeams.includes(s.winnerTeam) ? 'defeat' : 'victory'];
+      return id === undefined ? null : `${first.game}:${id}`;
+    }
     const p = s.players[s.current];
     if (!p) return null;
     const full = (p.co?.id ?? '').replace(/^[a-z0-9]+:/, '');
     const co = full.replace(/2$/, '');
+    const themeOf = (k: SoundKit) => k.themes[full] ?? k.themes[co] ?? (co === 'sturm' ? k.themes.vonBolt : co === 'vonBolt' ? k.themes.sturm : undefined);
+    // The CO's turn plays its own game's music: a Dual Strike-only CO keeps its DS theme and powers.
+    const kit = this.order().find((k) => themeOf(k) !== undefined) ?? first;
+    const ref = (id: number | undefined) => (id === undefined ? null : `${kit.game}:${id}`);
     const enemy = kit.blackHole.includes(co) || co === 'sturm';
     const side = enemy ? 'Enemy' : '';
     // AW1 has no power music: the CO's theme goes on.
     const power = p.tagHalf ? 'tagPower' : p.powerState === 'superPower' ? 'superPower' : p.powerState === 'power' ? 'power' : null;
     if (power && kit.songs[`${power}${side}`] !== undefined) return ref(kit.songs[`${power}${side}`]);
-    const theme = kit.themes[full] ?? kit.themes[co] ?? (co === 'sturm' ? kit.themes.vonBolt : co === 'vonBolt' ? kit.themes.sturm : undefined);
-    return ref(theme ?? kit.songs.map);
+    return ref(themeOf(kit) ?? kit.songs.map);
   }
 
   /** Switches to song `id` (null: silence), with a short fade. */
