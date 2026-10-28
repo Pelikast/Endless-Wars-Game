@@ -19,9 +19,20 @@ garde tout sur l'appareil (`LocalService`, mêmes vérifications).
 ## Mise en route (propriétaire)
 
 1. Créer un projet sur https://supabase.com (offre gratuite).
-2. Authentication → Providers → Email : activé. Dans Email Templates → « Magic Link », ajouter le code
-   `{{ .Token }}` au message (l'appli demande le code à 6 chiffres, plus pratique pour une PWA).
-   Authentication → URL Configuration : mettre l'adresse où l'appli est servie.
+2. **Envoi des e-mails (SMTP)** : sans SMTP à soi, Supabase n'envoie les e-mails de connexion qu'aux
+   membres de l'équipe du projet et ne laisse pas modifier les modèles. Le plus simple et gratuit : une
+   adresse Gmail dédiée au jeu (500 e-mails par jour) :
+   - Gmail : activer la validation en deux étapes (https://myaccount.google.com/security), puis créer un
+     « mot de passe d'application » (https://myaccount.google.com/apppasswords, nom « Supabase ») :
+     16 lettres à copier.
+   - Supabase → Authentication → Emails → SMTP Settings → activer « Custom SMTP » : expéditeur = l'adresse
+     Gmail, nom = Endless Wars, hôte `smtp.gmail.com`, port `465`, identifiant = l'adresse Gmail complète,
+     mot de passe = les 16 lettres (sans espaces). Enregistrer.
+   - Authentication → Emails → Templates : dans « Magic Link » **et** « Confirm signup », mettre le code
+     `{{ .Token }}` dans le message (l'appli demande ce code à 6 chiffres, plus pratique qu'un lien pour une
+     PWA). Authentication → Sign In / Providers → Email : laisser la longueur du code (Email OTP Length) à 6.
+   - Authentication → URL Configuration : mettre l'adresse où l'appli est servie (utile seulement quand elle
+     sera hébergée ; la connexion par code n'en dépend pas).
 3. Installer la CLI (`npm i -g supabase`), puis à la racine du dépôt :
    ```sh
    supabase login
@@ -31,7 +42,12 @@ garde tout sur l'appareil (`LocalService`, mêmes vérifications).
    supabase functions deploy publish-map
    supabase functions deploy submit-run
    ```
-4. Donner à l'appli l'URL du projet et la clé **anon** (Project Settings → API), au moment du build :
+   Plus simple pour le propriétaire : autoriser l'environnement cloud de Claude à joindre `api.supabase.com`
+   et `zzaqfkwehwphuzzwtbhy.supabase.co`, puis donner un jeton d'accès personnel temporaire
+   (https://supabase.com/dashboard/account/tokens) : Claude crée les tables et déploie les fonctions par
+   l'API de gestion, et le jeton est révoqué ensuite.
+4. Donner à l'appli l'URL du projet et la clé **anon** (Project Settings → API), au moment du build
+   (fait : `apps/web/.env.production`, utilisé par `npm run build`) :
    `VITE_SUPABASE_URL=https://<ref>.supabase.co VITE_SUPABASE_ANON_KEY=<clé anon> npm run build`.
    La clé anon est publique par nature (les règles RLS protègent les données). La clé
    **service_role** ne va jamais dans le dépôt ni dans l'appli : les fonctions edge la reçoivent
