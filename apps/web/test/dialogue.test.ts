@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { createGame, GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
+import { DialogueDirector, dialoguePages } from '../src/game/dialogues.js';
+import { facePicture } from '../src/ui/dialogue-box.js';
+
+const w = 4;
+const tiles: MapDef['tiles'] = Array.from({ length: w * w }, () => ({ terrain: 'plain' }));
+tiles[0] = { terrain: 'hq', owner: 0 };
+tiles[w * w - 1] = { terrain: 'hq', owner: 1 };
+const map: MapDef = {
+  formatVersion: 1,
+  name: 'talk',
+  width: w,
+  height: w,
+  tiles,
+  units: [{ type: 'infantry', owner: 0, x: 1, y: 1 }, { type: 'infantry', owner: 1, x: 2, y: 2 }],
+  players: [{ army: 'orangeStar', co: 'awds:jake' }, { army: 'blackHole', co: 'awds:koal' }],
+  rules: { base: 'awds' },
+  dialogues: [
+    { when: { type: 'start' }, lines: [{ face: 'awds:jake', text: 'A' }, { face: 'awds:rachel', text: 'B\fC' }] },
+    { when: { type: 'turn', day: 1, player: 0 }, lines: [{ face: 'awds:max', text: 'D', if: [{ player: 0, cos: ['awds:max'] }] }, { face: 'awds:jake', text: 'E' }] },
+    { when: { type: 'turn', day: 2, player: 0 }, lines: [{ face: 'awds:jake', text: 'F' }] },
+  ],
+};
+const s = createGame(map, resolveRuleset(map.rules, GAME_RULES), 1);
+
+describe('dialogue director', () => {
+  it('queues the scenes of each moment and shows them line by line', () => {
+    const d = new DialogueDirector(map);
+    expect(d.moment(s, { type: 'start' })).toBe(true);
+    expect(d.moment(s, { type: 'turn', day: 1, player: 0 })).toBe(true);
+    const seen: string[] = [];
+    while (d.line) {
+      seen.push(d.line.text);
+      d.next();
+    }
+    expect(seen).toEqual(['A', 'B\fC', 'E']);
+    expect(d.moment(s, { type: 'start' })).toBe(false);
+    d.moment(s, { type: 'turn', day: 2, player: 0 });
+    expect(d.skip()).toBe(false);
+  });
+
+  it('does not show again what a game taken up again has shown', () => {
+    const d = new DialogueDirector(map);
+    d.resume({ ...s, day: 1, current: 1 });
+    expect(d.moment(s, { type: 'start' })).toBe(false);
+    expect(d.moment(s, { type: 'turn', day: 1, player: 0 })).toBe(false);
+    expect(d.moment(s, { type: 'turn', day: 2, player: 0 })).toBe(true);
+  });
+
+  it('splits pages and finds the portraits', () => {
+    expect(dialoguePages('a\nb\fc')).toEqual(['a\nb', 'c']);
+    expect(facePicture('awds:rachel')).toBe(21);
+    expect(facePicture('awds:nell')).toBe(1);
+    expect(facePicture('soldier:orangeStar')).toBe(28);
+    expect(facePicture('soldier:blackHole')).toBe(32);
+    expect(facePicture('aw2:nobody')).toBeNull();
+  });
+});

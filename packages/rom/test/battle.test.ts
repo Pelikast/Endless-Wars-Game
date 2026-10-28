@@ -69,6 +69,17 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(q.palette.some((c) => c !== 0)).toBe(true);
   });
 
+  it('reads the dialogue pictures of the COs and the soldiers (48x48, three moods)', () => {
+    const p = kit!.portraits!;
+    expect(p).toHaveLength(33);
+    for (let id = 1; id <= 32; id++) {
+      expect(p[id]!.moods.map((m) => m.length), `${id}`).toEqual([0x480, 0x480, 0x480]);
+      expect(p[id]!.palette.some((c) => c !== 0)).toBe(true);
+    }
+    expect(p[21]!.moods[2]).not.toEqual(p[21]!.moods[0]);
+    expect(p[28]!.moods[0]).not.toEqual(p[29]!.moods[0]);
+  });
+
   it('reads a background for each terrain kind, each HQ army and the plain', () => {
     expect(Object.keys(kit!.grounds).sort()).toEqual([...BATTLE_GROUNDS, 'hq:0', 'hq:1', 'hq:2', 'hq:3', 'hq:4', 'plain'].sort());
     for (const g of Object.values(kit!.grounds)) {

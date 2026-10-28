@@ -15,6 +15,8 @@ import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
 import { Music } from './audio/music.js';
 import { AI_SPEEDS, loadGame, loadSettings, saveGame, saveSettings, type Settings } from './settings.js';
 import { GameUI } from './ui/game-ui.js';
+import { DialogueBox } from './ui/dialogue-box.js';
+import { DialogueDirector } from './game/dialogues.js';
 import AiWorker from './game/ai-worker.ts?worker&inline';
 import type { AiRequest } from './game/ai-worker.js';
 import { pickWeapon, type Action, type GameEvent, type MapDef, type Unit, type UnitTypeId } from '@awm/engine';
@@ -78,6 +80,11 @@ class GameScreen {
   /** Battles waiting for the board to finish moving, and the one on screen. */
   private battles: BattleSpec[] = [];
   private scene: BattleScene | null = null;
+  /** Mission dialogue: the scenes due, and the window while one shows. */
+  private talk: DialogueDirector;
+  private box: DialogueBox | null = null;
+  private selected: number | null = null;
+  private tune: () => void = () => {};
 
   constructor(
     private app: Application,
@@ -96,9 +103,14 @@ class GameScreen {
       }
     };
     noteTypes();
+    this.talk = new DialogueDirector(session.setup.map);
     this.ctrl = new Controller(session, {
       onAction: (events) => {
         this.board.onEvents(events);
+        for (const e of events) {
+          if (e.type === 'turn') this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
+          if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
+        }
         const shown = this.queueBattles(events, before);
         // The battle screen plays the shots and explosions of the battles it shows.
         const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
@@ -129,13 +141,23 @@ class GameScreen {
     });
     // The CO's theme on its turns, power themes, the result at the end.
     const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
-    const tune = () => music.play(music.forGame(session.state, humans, session.rules.choice.base));
+    const tune = () => {
+      if (!this.box) music.play(music.forGame(session.state, humans, session.rules.choice.base));
+    };
+    this.tune = tune;
     this.unsubscribe = this.ctrl.subscribe(() => {
       this.ui.render();
       tune();
       noteTypes();
+      this.noteSelection();
     });
     tune();
+    // The briefing and the first turn's scenes; a game taken up again does not show them twice.
+    if (session.log.length) this.talk.resume(session.state);
+    else {
+      this.talk.moment(session.state, { type: 'start' });
+      this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
+    }
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
     this.ui.render();
     this.layout();
@@ -205,11 +227,58 @@ class GameScreen {
     }
   }
 
-  /** A key while the battle screen shows skips it. */
-  battleKey(): boolean {
+  /** A key while the battle screen shows skips it; the dialogue window takes every key. */
+  battleKey(key: string): boolean {
+    if (this.box) return this.box.key(key);
     if (!this.scene) return false;
     this.scene.skip();
     return true;
+  }
+
+  /** A human player's unit just selected: its type's scenes. */
+  private noteSelection(): void {
+    const m = this.ctrl.mode;
+    const id = m.kind === 'selected' ? m.unit : null;
+    if (id === this.selected) return;
+    this.selected = id;
+    const s = this.ctrl.session.state;
+    const u = id === null ? null : s.units.find((x) => x.id === id);
+    if (u && !this.ctrl.session.setup.ai?.[u.owner]) this.talk.moment(s, { type: 'select', unit: u.type, day: s.day, player: u.owner });
+  }
+
+  /** Shows the dialogue line by line once the board and the battle screen are done. */
+  private runDialogue(dt: number): void {
+    if (!this.box) {
+      if (!this.talk.active || this.scene || this.battles.length || this.board.busy) return;
+      this.box = new DialogueBox(battleKit?.portraits ?? null, {
+        next: () => (this.talk.next() ? this.showLine() : this.closeDialogue()),
+        skip: () => (this.talk.skip() ? this.showLine() : this.closeDialogue()),
+      });
+      stage.appendChild(this.box.el);
+      this.showLine();
+    }
+    this.box?.update(dt);
+  }
+
+  private showLine(): void {
+    const line = this.talk.line;
+    if (!line || !this.box) return;
+    const at = line.focus ?? line.marks?.[0];
+    if (at) this.camera.ensureVisible(at.x, at.y, 3);
+    if (line.marks?.length) this.ctrl.cursor = [line.marks[0]!.x, line.marks[0]!.y];
+    if (line.song !== undefined) music.play(`awds:${line.song}`);
+    this.box.show(line);
+  }
+
+  private closeDialogue(): void {
+    this.box?.el.remove();
+    this.box = null;
+    this.tune();
+  }
+
+  /** True while a dialogue scene shows or waits to (the computer waits too). */
+  get talking(): boolean {
+    return !!this.box || this.talk.active;
   }
 
   /** Sends the finished ranked game; the server replays it before ranking it. */
@@ -250,7 +319,8 @@ class GameScreen {
     }
     this.board.frame(dt);
     this.runBattles(dt);
-    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length) {
+    this.runDialogue(dt);
+    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.talking) {
       this.aiWait += dt;
       this.think();
       const pause = AI_SPEEDS[settings.aiSpeed];
@@ -287,6 +357,7 @@ class GameScreen {
 
   destroy(): void {
     this.scene?.el.remove();
+    this.box?.el.remove();
     this.worker?.terminate();
     this.detachPointer();
     this.unsubscribe();
@@ -623,7 +694,7 @@ const keyTarget: KeyTarget = {
   get ctrl() {
     return editor ? editor.ctrl : game!.ctrl;
   },
-  modalKey: (key) => (home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey() || game.ui.modalKey(key)),
+  modalKey: (key) => (home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
   zoom: (f) => {
     const cam = editor?.camera ?? game?.camera;
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);

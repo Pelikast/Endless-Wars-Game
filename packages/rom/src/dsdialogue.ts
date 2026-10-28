@@ -1,0 +1,264 @@
+import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
+import { DS_COS } from './ds.js';
+import { scriptGroups, scriptWinner, readScript, type Cond, type DsCode, type ScriptOpts } from './dsscript.js';
+import { ARMIES, UNITS } from './gba.js';
+
+/**
+ * Dual Strike mission dialogue, read from the map scripts (sturmds `event_script.h`). Commands
+ * `u8 op, u32 ptr, s16 a, s16 b, u32 arg`:
+ * - 23 opens the window with picture `a` (CO id in bits 0-6, mood in bits 8-9; soldiers from 28;
+ *   bit 15: player `a & 0x7fff`'s front CO, mood `b` counted from 1), 57/58 change it, 25 prints
+ *   text `arg`, 24 closes the window;
+ * - 49 takes the window colour of player `a` (5: the current one), 50 of army `a`: Black Hole's
+ *   puts the picture on the right in the campaign (`EVENT_PICTURE_ON_RIGHT`);
+ * - 20 / 81 move the view to tile (a, b), 21 by (a, b); 41 puts an arrow on map pixel (a, b), 42
+ *   takes them away; 71 starts song `arg`;
+ * - 77 skips the next `arg` commands unless player `a >> 1` (5: current) has CO `b` in slot
+ *   `a & 1`; 78 jumps when player `arg` has COs `a` and `b`; 63 / 64 jump on a game flag set /
+ *   clear (flags mark scenes seen: read as clear); 30 jumps on a test (not followed).
+ */
+
+const OP = {
+  call: 0,
+  end: 4,
+  view: 20,
+  viewBy: 21,
+  open: 23,
+  text: 25,
+  jump: 29,
+  ifTest: 30,
+  arrow: 41,
+  arrowsOff: 42,
+  playerColour: 49,
+  armyColour: 50,
+  picture: 57,
+  setPicture: 58,
+  ifFlagSet: 63,
+  ifFlagClear: 64,
+  song: 71,
+  unlessCo: 77,
+  ifCos: 78,
+  scroll: 81,
+} as const;
+const ENDS = new Set([OP.end, 2, 3, 22]);
+const LIST_TURN = [0, 1];
+const LIST_SELECT = 2;
+const LIST_ACTION = 3;
+const LIST_END_OF_GAME = 5;
+const K_DAY = 0;
+const K_UNIT = 3;
+const K_FLAG_CLEAR = 9;
+const K_TEST_TRUE = 15;
+const K_TEST_FALSE = 18;
+const NO_DAY = 0xffff;
+const NO_FLAG = 0xff;
+const CURRENT = 5;
+const SOLDIER_FIRST = 28;
+const BLACK_HOLE = 5;
+const MAX_STEPS = 6000;
+
+/** The portrait an event picture number stands for: "awds:<co>" or "soldier:<army>". */
+export function dsFace(picture: number): string | null {
+  const id = picture & 0x7f;
+  if (id >= SOLDIER_FIRST) {
+    const army = ARMIES[id - SOLDIER_FIRST + 1];
+    return army ? `soldier:${army}` : null;
+  }
+  const co = DS_COS[id];
+  return co ? `awds:${co}` : null;
+}
+
+interface Walk {
+  face: string | null;
+  mood: number;
+  right: boolean;
+  focus: { x: number; y: number } | null;
+  marks: { x: number; y: number }[];
+  song: number | null;
+  conds: DialogueCond[];
+  /** Conditions of op 77 with the address they stop at. */
+  until: { cond: DialogueCond; end: number }[];
+}
+
+/**
+ * The lines of one script, both ways of each CO test followed (each line with its conditions).
+ * `textOf` gives a text id's string with "\n" and "\f".
+ */
+export function readDialogueScript(
+  code: DsCode,
+  start: number,
+  map: Pick<MapDef, 'width' | 'height' | 'players'>,
+  textOf: (id: number) => string | null,
+): DialogueLine[] {
+  const lines: DialogueLine[] = [];
+  let steps = 0;
+  const player = (n: number) => (n === CURRENT ? undefined : n - 1);
+  const onMap = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;
+  const walk = (pc: number, w: Walk) => {
+    const seen = new Set<number>();
+    for (;;) {
+      if (++steps > MAX_STEPS) return;
+      const img = code.at(pc);
+      if (!img || seen.has(pc)) return;
+      seen.add(pc);
+      const o = img.off(pc);
+      if (o + 16 > img.size) return;
+      const op = img.u8(o);
+      const ptr = img.u32(o + 4);
+      const a = (img.u16(o + 8) << 16) >> 16;
+      const b = (img.u16(o + 10) << 16) >> 16;
+      const arg = img.u32(o + 12);
+      w.until = w.until.filter((u) => pc < u.end);
+      switch (op) {
+        case OP.open:
+        case OP.picture:
+        case OP.setPicture:
+          if (a === -1) break;
+          if (a & 0x8000) {
+            const p = map.players[(a & 0x7fff) === CURRENT ? 0 : (a & 0x7fff) - 1];
+            w.face = p?.co ?? null;
+            w.mood = Math.max(0, b - 1);
+          } else {
+            w.face = dsFace(a);
+            w.mood = (a >> 8) & 3;
+          }
+          break;
+        case OP.playerColour: {
+          // The current player: in the campaign, the player's side (slot 1) unless it is Black Hole.
+          const p = map.players[a === CURRENT ? 0 : a - 1];
+          w.right = p?.army === 'blackHole';
+          break;
+        }
+        case OP.armyColour:
+          w.right = a === BLACK_HOLE;
+          break;
+        case OP.view:
+        case OP.scroll:
+          if (onMap(a, b)) w.focus = { x: a, y: b };
+          break;
+        case OP.viewBy:
+          if (w.focus && onMap(w.focus.x + a, w.focus.y + b)) w.focus = { x: w.focus.x + a, y: w.focus.y + b };
+          break;
+        case OP.arrow:
+          if (onMap(a >> 4, b >> 4) && w.marks.length < 16) w.marks = [...w.marks, { x: a >> 4, y: b >> 4 }];
+          break;
+        case OP.arrowsOff:
+          w.marks = [];
+          break;
+        case OP.song:
+          w.song = arg;
+          break;
+        case OP.text: {
+          const text = textOf(arg);
+          if (text && w.face) {
+            const conds = [...w.conds, ...w.until.map((u) => u.cond)];
+            lines.push({
+              face: w.face,
+              ...(w.mood ? { mood: w.mood } : {}),
+              ...(w.right ? { right: true } : {}),
+              text,
+              ...(w.focus ? { focus: w.focus } : {}),
+              ...(w.marks.length ? { marks: w.marks } : {}),
+              ...(w.song !== null ? { song: w.song } : {}),
+              ...(conds.length ? { if: conds } : {}),
+            });
+            w.focus = null;
+            w.song = null;
+          }
+          break;
+        }
+        case OP.unlessCo: {
+          const co = DS_COS[b & 0x7f];
+          if (co) w.until = [...w.until, { cond: { ...opt(player(a >> 1)), cos: [`awds:${co}`], ...(a & 1 ? { tag: true } : {}) }, end: pc + 16 * (arg + 1) }];
+          break;
+        }
+        case OP.ifCos: {
+          const x = DS_COS[a & 0x7f];
+          const y = DS_COS[b & 0x7f];
+          if (x && y) {
+            const cond: DialogueCond = { ...opt(player(arg)), cos: [`awds:${x}`, `awds:${y}`] };
+            walk(ptr, { ...w, conds: [...w.conds, cond] });
+            w = { ...w, conds: [...w.conds, { ...cond, not: true }] };
+          }
+          break;
+        }
+        case OP.ifFlagClear:
+          pc = ptr;
+          continue;
+        default:
+          break;
+      }
+      if (ENDS.has(op)) return;
+      pc = op === OP.jump ? ptr : pc + 16;
+    }
+  };
+  walk(start, { face: null, mood: 0, right: false, focus: null, marks: [], song: null, conds: [], until: [] });
+  return lines;
+}
+
+function opt(player: number | undefined) {
+  return player === undefined ? {} : { player };
+}
+
+/** When a group's scene plays, if it is a moment we know. */
+function momentOf(list: number, tests: Cond[], winner: number | null, players: MapDef['players']): DialogueWhen | null {
+  const base = (c: Cond) => c.kind - (c.kind % 3);
+  if (winner !== null) return { type: 'end', winner };
+  // A flag still clear: the scene (or one sharing its flag) not shown yet; scenes play once anyway.
+  tests = tests.filter((c) => base(c) !== K_FLAG_CLEAR);
+  if (list === LIST_END_OF_GAME) {
+    // The end-of-game test: the first player's team won (15) or not (18).
+    if (tests.length !== 1) return null;
+    const k = base(tests[0]!);
+    if (k === K_TEST_TRUE) return { type: 'end', winner: 0 };
+    if (k !== K_TEST_FALSE) return null;
+    const team = (i: number) => players[i]?.team ?? i + 1;
+    const other = players.findIndex((_, i) => team(i) !== team(0));
+    return other >= 0 ? { type: 'end', winner: other } : null;
+  }
+  const days = tests.filter((c) => base(c) === K_DAY);
+  const units = tests.filter((c) => base(c) === K_UNIT);
+  if (days.length + units.length !== tests.length || days.length > 1 || units.length > 1) return null;
+  const day = days[0];
+  const at = day && day.day !== NO_DAY ? { day: day.day } : {};
+  const who = day && day.param > 0 && day.param <= players.length ? { player: day.param - 1 } : {};
+  // Day 0: before the first turn.
+  if (LIST_TURN.includes(list) && !units.length && day?.day === 0) return { type: 'start' };
+  if (LIST_TURN.includes(list) && !units.length && day) return { type: 'turn', ...at, ...who };
+  if (list === LIST_SELECT && units.length) {
+    const unit = UNITS[units[0]!.param];
+    return unit ? { type: 'select', unit, ...at, ...who } : null;
+  }
+  return null;
+}
+
+export interface DsDialogues {
+  dialogues: MapDialogue[];
+  /** Scenes whose moment is not one we place yet (tests, menus, flags...). */
+  unplaced: number;
+}
+
+export function readDsDialogues(
+  code: DsCode,
+  script: number,
+  opts: ScriptOpts,
+  map: Pick<MapDef, 'width' | 'height' | 'players'>,
+  textOf: (id: number) => string | null,
+): DsDialogues {
+  const res: DsDialogues = { dialogues: [], unplaced: 0 };
+  for (const { list, tests, rec } of scriptGroups(code, script, opts)) {
+    if (!rec.ptr) continue;
+    const lines = readDialogueScript(code, rec.ptr, map, textOf);
+    if (!lines.length) continue;
+    const s = list === LIST_ACTION ? readScript(code, rec.ptr) : null;
+    const winner = s?.win ? scriptWinner(opts.players, s.win) : null;
+    const when = momentOf(list, tests, winner, opts.players);
+    if (!when) {
+      res.unplaced++;
+      continue;
+    }
+    const anyDay = (when.type === 'turn' || when.type === 'select') && when.day === undefined;
+    res.dialogues.push({ when, lines, ...(anyDay && rec.param === NO_FLAG ? { repeat: true } : {}), rom: true });
+  }
+  return res;
+}

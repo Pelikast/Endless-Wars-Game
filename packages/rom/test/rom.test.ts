@@ -159,6 +159,40 @@ describe('readRom', () => {
     expect(loaded.filter((l) => l.name === 'Pincer Strike' && l.u.type === 'apc' && l.u.cargo![0]!.type === 'infantry').length).toBe(2);
   });
 
+  it.skipIf(!ds)('reads the campaign dialogue: briefings, turns, units, victory and defeat, CO variants', () => {
+    const campaign = ds!.missions.filter((m) => m.group === 'campaign' && !m.hard);
+    expect(campaign.every((m) => m.map.dialogues?.length)).toBe(true);
+    expect(ds!.missions.filter((m) => m.group !== 'campaign').some((m) => m.map.dialogues)).toBe(false);
+    const all = campaign.flatMap((m) => m.map.dialogues!);
+    expect(all.every((d) => d.rom && d.lines.every((l) => /^(awds:|soldier:)/.test(l.face) && l.text && !/[\x00-\x09\x0b-\x0b\x0d-\x1f]/.test(l.text)))).toBe(true);
+    for (const t of ['start', 'turn', 'select', 'end'] as const) expect(all.filter((d) => d.when.type === t).length, t).toBeGreaterThan(10);
+    const jake = campaign.find((m) => m.name === "Jake's Trial")!.map.dialogues!;
+    const day1 = jake.find((d) => d.when.type === 'turn' && d.when.day === 1)!;
+    expect(day1.lines[0]).toMatchObject({ face: 'awds:rachel', text: 'The orange units on the map are\nyours, Jake.', focus: { x: 7, y: 5 } });
+    expect(day1.lines[0]!.marks).toEqual([{ x: 3, y: 6 }, { x: 5, y: 7 }, { x: 6, y: 7 }]);
+    expect(day1.lines.at(-1)).toMatchObject({ face: 'awds:jake', text: "Cool. I'll give it a shot." });
+    expect(jake.find((d) => d.when.type === 'select' && d.when.unit === 'infantry')).toBeTruthy();
+    // Max Attacks: Jake happy after a win, Max angry after a loss.
+    const max = campaign.find((m) => m.name === 'Max Attacks')!.map.dialogues!;
+    expect(max.find((d) => d.when.type === 'end' && d.when.winner === 0)!.lines[0]).toMatchObject({ face: 'awds:jake', mood: 1, text: 'You won, Max!\fLet\'s grab that Lash and get her to tell\nus all about Black Hole\'s numbers.' });
+    const lost = max.filter((d) => d.when.type === 'end' && d.when.winner === 1);
+    expect(lost.map((d) => d.lines[0]!.face)).toEqual(['awds:max']);
+    expect(lost[0]!.lines[0]!.mood).toBe(2);
+    // The hard campaign keeps only its own scene.
+    const hard = ds!.missions.find((m) => m.name === 'Max Attacks' && m.hard)!.map.dialogues!;
+    expect(hard).toHaveLength(1);
+    expect(hard[0]!.lines[0]).toMatchObject({ face: 'awds:lash', mood: 1, right: true });
+    // Neverending War: the briefing (day 0) with its song; then a line for the CO the player picked.
+    const war = campaign.find((m) => m.name === 'Neverending War')!.map.dialogues!;
+    expect(war[0]).toMatchObject({ when: { type: 'start' } });
+    expect(war[0]!.lines[0]).toMatchObject({ face: 'awds:max', song: 25 });
+    // The player picks a CO there: the first one the dialogue speaks for.
+    expect(campaign.find((m) => m.name === 'Neverending War')!.map.players[0]!.co).toBe('awds:jake');
+    const powers = war.find((d) => d.when.type === 'turn' && d.when.day === 1 && d.when.player === 0)!;
+    expect(powers.lines.slice(1).map((l) => l.if)).toEqual([[{ player: 0, cos: ['awds:jake'] }], [{ player: 0, cos: ['awds:rachel'] }], [{ player: 0, cos: ['awds:max'] }]]);
+    expect(war.find((d) => d.when.type === 'turn' && d.when.player === 1)!.lines[1]).toMatchObject({ face: 'soldier:blackHole', right: true });
+  });
+
   it.skipIf(!ds)('finds the overlay and files through the header when a hack moves them', () => {
     const src = dsBytes!;
     const v = new DataView(src.buffer, src.byteOffset, src.byteLength);

@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { createGame, dueDialogues, dialogueLines, GAME_RULES, parseMapFile, resolveRuleset, type MapDef } from '../src/index.js';
+
+function map(dialogues: MapDef['dialogues']): MapDef {
+  const w = 5;
+  const tiles: MapDef['tiles'] = Array.from({ length: w * w }, () => ({ terrain: 'plain' }));
+  tiles[0] = { terrain: 'hq', owner: 0 };
+  tiles[w * w - 1] = { terrain: 'hq', owner: 1 };
+  return {
+    formatVersion: 1,
+    name: 'talk',
+    width: w,
+    height: w,
+    tiles,
+    units: [
+      { type: 'infantry', owner: 0, x: 1, y: 1 },
+      { type: 'infantry', owner: 1, x: 3, y: 3 },
+    ],
+    players: [
+      { army: 'orangeStar', co: 'awds:jake', tagCo: 'awds:rachel' },
+      { army: 'blackHole', co: 'awds:koal' },
+    ],
+    rules: { base: 'awds' },
+    ...(dialogues ? { dialogues } : {}),
+  };
+}
+
+describe('mission dialogue', () => {
+  const scenes: NonNullable<MapDef['dialogues']> = [
+    { when: { type: 'start' }, lines: [{ face: 'awds:jake', text: 'Hi.\nThere.\fNext page.' }] },
+    { when: { type: 'turn', day: 2, player: 1 }, lines: [{ face: 'awds:koal', mood: 1, right: true, text: 'Heh.', focus: { x: 3, y: 3 } }] },
+    {
+      when: { type: 'turn', day: 1, player: 0 },
+      lines: [
+        { face: 'awds:rachel', text: 'Pick.' },
+        { face: 'awds:jake', text: 'Jake leads.', if: [{ player: 0, cos: ['awds:jake'] }] },
+        { face: 'awds:max', text: 'Max leads.', if: [{ player: 0, cos: ['awds:max'] }] },
+        { face: 'awds:rachel', text: 'Pair.', if: [{ player: 0, cos: ['awds:rachel', 'awds:jake'] }] },
+        { face: 'awds:rachel', text: 'Not Max.', if: [{ player: 0, cos: ['awds:max'], not: true }] },
+      ],
+    },
+    { when: { type: 'select', unit: 'infantry', player: 0 }, lines: [{ face: 'soldier:orangeStar', text: 'Sir!' }], repeat: true },
+    { when: { type: 'end', winner: 0 }, lines: [{ face: 'awds:jake', mood: 1, text: 'Won!' }], rom: true },
+    { when: { type: 'end', winner: 1 }, lines: [{ face: 'awds:koal', text: 'Lost.' }] },
+  ];
+  const m = map(scenes);
+  const s = createGame(m, resolveRuleset(m.rules, GAME_RULES), 1);
+
+  it('says which scenes are due at each moment', () => {
+    expect(dueDialogues(m, s, { type: 'start' })).toEqual([0]);
+    expect(dueDialogues(m, s, { type: 'turn', day: 1, player: 0 })).toEqual([2]);
+    expect(dueDialogues(m, s, { type: 'turn', day: 2, player: 0 })).toEqual([]);
+    expect(dueDialogues(m, s, { type: 'turn', day: 2, player: 1 })).toEqual([1]);
+    expect(dueDialogues(m, s, { type: 'select', unit: 'infantry', day: 3, player: 0 }, new Set([3]))).toEqual([3]);
+    expect(dueDialogues(m, s, { type: 'select', unit: 'tank', day: 3, player: 0 })).toEqual([]);
+    expect(dueDialogues(m, s, { type: 'end', winnerTeam: 0 })).toEqual([4]);
+    expect(dueDialogues(m, s, { type: 'end', winnerTeam: 1 })).toEqual([5]);
+    expect(dueDialogues(m, s, { type: 'start' }, new Set([0]))).toEqual([]);
+  });
+
+  it('keeps the lines whose CO conditions hold', () => {
+    expect(dialogueLines(s, scenes[2]!).map((l) => l.text)).toEqual(['Pick.', 'Jake leads.', 'Pair.', 'Not Max.']);
+  });
+
+  it('survives a map file round trip, cleaned', () => {
+    const raw = JSON.parse(JSON.stringify(m));
+    raw.dialogues.push({ when: { type: 'nope' }, lines: [{ face: 'x', text: 'y' }] }, { when: { type: 'start' }, lines: [] });
+    raw.dialogues[1].lines[0].focus = { x: 99, y: 0 };
+    raw.dialogues[1].lines.push({ face: 'awds:koal', text: 'x'.repeat(5000), mood: 7 });
+    const back = parseMapFile(JSON.stringify(raw));
+    expect(back.dialogues).toHaveLength(scenes.length);
+    expect(back.dialogues![0]).toEqual(scenes[0]);
+    expect(back.dialogues![2]).toEqual(scenes[2]);
+    expect(back.dialogues![4]).toEqual(scenes[4]);
+    expect(back.dialogues![1]!.lines[0]!.focus).toBeUndefined();
+    expect(back.dialogues![1]!.lines[1]!.text.length).toBe(1200);
+    expect(back.dialogues![1]!.lines[1]!.mood).toBeUndefined();
+  });
+});

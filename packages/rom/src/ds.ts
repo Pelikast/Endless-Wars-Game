@@ -4,6 +4,7 @@ import type { GbaRom } from './bytes.js';
 import { lz77, lz77Size } from './bytes.js';
 import { ARMIES, UNITS } from './gba.js';
 import { readDsScript, type DsCode } from './dsscript.js';
+import { readDsDialogues } from './dsdialogue.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { RomError, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
 
@@ -102,7 +103,7 @@ function isEntry(ov: GbaRom, e: number): boolean {
 }
 
 /** Longest run of map headers in ov000; returns the offset of map id 0. */
-function findTable(ov: GbaRom): { start: number; count: number } | null {
+export function findTable(ov: GbaRom): { start: number; count: number } | null {
   let best: { start: number; count: number } | null = null;
   for (let off = 0; off + STRIDE <= ov.size; off += 4) {
     if (!isEntry(ov, off) || (off >= STRIDE && isEntry(ov, off - STRIDE))) continue;
@@ -123,7 +124,7 @@ function findTable(ov: GbaRom): { start: number; count: number } | null {
  * down; Text_Get takes the first bank at or below an id and indexes its
  * strings with the low 24 bits.
  */
-function findTextBanks(ov: GbaRom): [number, number][] {
+export function findTextBanks(ov: GbaRom): [number, number][] {
   let best: [number, number][] = [];
   for (let off = 0; off + 16 <= ov.size; off += 4) {
     const banks: [number, number][] = [];
@@ -141,10 +142,26 @@ function findTextBanks(ov: GbaRom): [number, number][] {
   return best.length >= 8 ? best : [];
 }
 
-function text(ov: GbaRom, banks: [number, number][], id: number): string {
+export function text(ov: GbaRom, banks: [number, number][], id: number): string {
   const bank = banks.find(([first]) => first <= id);
   const at = bank ? ov.ptrAt(bank[1] + (id & 0xffffff) * 4) : null;
   return at === null ? '' : ov.cString(at).trim();
+}
+
+/** A dialogue text: its line breaks (0x0D) as "\n", page breaks (0x0F) as "\f". */
+function dialogueText(ov: GbaRom, banks: [number, number][], id: number): string | null {
+  const bank = banks.find(([first]) => first <= id);
+  const at = bank ? ov.ptrAt(bank[1] + (id & 0xffffff) * 4) : null;
+  if (at === null) return null;
+  let s = '';
+  for (let i = at; i < at + 4096 && i < ov.size; i++) {
+    const c = ov.u8(i);
+    if (c === 0) break;
+    if (c === 0x0d) s += '\n';
+    else if (c === 0x0f) s += '\f';
+    else if (c >= 0x20) s += String.fromCharCode(c);
+  }
+  return s.replace(/ +(?=[\n\f])/g, '').replace(/[\f\n\s]+$/, '') || null;
 }
 
 export function readDs(nds: NdsRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
@@ -157,6 +174,7 @@ export function readDs(nds: NdsRom, onMap?: (ids: Uint16Array, w: number, h: num
   const boltCodes = nds.file('bmap/002');
   const boltTable = (boltCodes && lz77File(boltCodes)) ?? tileTable;
   const banks = findTextBanks(ov);
+  const textOf = (id: number) => dialogueText(ov, banks, id);
   // The volcano's tile lists by variant (data_02167e98 in the main ARM9; variant 0 hits nothing).
   const arm9 = nds.arm9();
   const volcano = findTileLists(arm9, 3, true);
@@ -177,7 +195,7 @@ export function readDs(nds: NdsRom, onMap?: (ids: Uint16Array, w: number, h: num
       mapCase === 1 || (mapCase === 0 && second > 0 && second < table.count && ov.u16(table.start + second * STRIDE + F.mapCase) === 1);
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
       if (hard && ov.u32(e + F.maps + 4) === 0 && ov.u32(e + F.units + 4) === 0) continue;
-      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: mapCase === 1, onMap });
+      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: mapCase === 1, onMap, textOf });
       if (!m) continue;
       if (twoFronts) m.issues.push({ type: 'twoFronts', second: mapCase === 1 });
       missions.push(m);
@@ -197,6 +215,8 @@ interface EntryInfo {
   code: DsCode;
   /** Second map of a two-front battle (its script groups are the "second map" ones). */
   second: boolean;
+  /** A dialogue text by id. */
+  textOf: (id: number) => string | null;
   /** Gets each map's tile codes (to learn how the game draws them). */
   onMap?: (ids: Uint16Array, w: number, h: number) => void;
 }
@@ -311,7 +331,14 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   const dayLimit = ov.u16(e + F.dayLimit + (hard ? 2 : 0));
   const propertyGoal = ov.u16(e + F.propertyGoal + (hard ? 2 : 0));
   const scriptAt = ov.u32(e + F.script);
-  const script = g === 'campaign' && scriptAt ? readDsScript(info.code, scriptAt, { second: info.second, hard, players }) : null;
+  const scriptOpts = { second: info.second, hard, players };
+  const script = g === 'campaign' && scriptAt ? readDsScript(info.code, scriptAt, scriptOpts) : null;
+  const talk = scriptAt && info.code.at(scriptAt) ? readDsDialogues(info.code, scriptAt, scriptOpts, { width: w, height: h, players }, info.textOf) : null;
+  // A CO the player picks: the first one the dialogue has lines for (the game offers those).
+  for (const slot of coChoice) {
+    const co = talk?.dialogues.flatMap((d) => d.lines.flatMap((l) => l.if ?? [])).find((c) => c.player === slot && c.cos.length === 1 && !c.tag && !c.not)?.cos[0];
+    if (co) players[slot]!.co = co;
+  }
   if (script?.unread) issues.push({ type: 'objectiveUnread', count: script.unread });
   if (script?.timeLimit) issues.push({ type: 'timeLimit', minutes: script.timeLimit });
   if (script?.effects) issues.push({ type: 'scriptEffects' });
@@ -337,6 +364,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     ...(propertyGoal ? { captureLimit: propertyGoal } : {}),
     ...(script?.objectives.length ? { objectives: script.objectives } : {}),
     ...(script?.events.length ? { events: script.events } : {}),
+    ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
   };
   return {
     id: `awds:${id}${hard ? ':hard' : ''}`,

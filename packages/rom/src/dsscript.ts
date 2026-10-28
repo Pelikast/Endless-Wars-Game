@@ -72,7 +72,7 @@ export interface DsCode {
   at(addr: number): GbaRom | null;
 }
 
-interface Cond {
+export interface Cond {
   kind: number;
   param: number;
   day: number;
@@ -85,7 +85,7 @@ interface ScriptInfo {
   time: number;
 }
 
-function readScript(code: DsCode, start: number): ScriptInfo {
+export function readScript(code: DsCode, start: number): ScriptInfo {
   const info: ScriptInfo = { win: null, calls: [], time: 0 };
   const seen = new Set<number>();
   // Both ways of each conditional jump (30, 63, 64, 78) are followed.
@@ -112,29 +112,28 @@ function readScript(code: DsCode, start: number): ScriptInfo {
   return info;
 }
 
-export function readDsScript(
-  code: DsCode,
-  script: number,
-  opts: { second: boolean; hard: boolean; players: MapDef['players'] },
-): DsScript {
-  const res: DsScript = { objectives: [], events: [], unread: 0, effects: 0 };
-  const img = code.at(script);
-  if (!img) return res;
-  const variant = opts.second ? 1 : 0;
-  const team = (slot: number) => opts.players[slot]?.team ?? slot + 1;
-  const valid = (slot: number) => slot >= 0 && slot < opts.players.length;
-  // The player a script's win/loss op makes win: its own slot, or the first slot of another team.
-  const winnerOf = (w: { op: number; slot: number }): number | null => {
-    const s = w.slot - 1;
-    if (!valid(s)) return null;
-    if (WIN_OPS.has(w.op)) return s;
-    const other = opts.players.findIndex((_, i) => team(i) !== team(s));
-    return other >= 0 ? other : null;
-  };
-  let timeLimit = 0;
+export interface ScriptOpts {
+  second: boolean;
+  hard: boolean;
+  players: MapDef['players'];
+}
 
+export interface ScriptGroup {
+  list: number;
+  /** The conditions, without the normal / hard campaign ones. */
+  tests: Cond[];
+  /** Runs in the normal campaign only (tutorials and hints). */
+  normalOnly: boolean;
+  /** The run record: `ptr` is the script, `param` the flag that marks it done (0xFF none). */
+  rec: Cond;
+}
+
+/** The trigger groups that run on this map and in this mode, list by list. */
+export function* scriptGroups(code: DsCode, script: number, opts: ScriptOpts): Generator<ScriptGroup> {
+  const img = code.at(script);
+  if (!img) return;
+  const variant = opts.second ? 1 : 0;
   for (let list = 0; list < LISTS; list++) {
-    if (list === LIST_END_OF_GAME) continue;
     const head = img.off(script) + list * 4;
     let at = head + 4 <= img.size ? img.u32(head) : 0;
     let conds: Cond[] = [];
@@ -162,39 +161,66 @@ export function readDsScript(
         if (runs !== 2 && runs !== variant) continue;
         if (tests.some((c) => c.kind % 3 !== 2 && c.kind % 3 !== variant)) continue;
       }
-      const normalOnly = group.some((c) => c.kind === K_NORMAL);
-      const s = readScript(code, rec.ptr);
-      if (s.time) timeLimit = s.time;
-      // A player defeated by a call (Muck Amok!: LinkPlayerDefeatTask_Create) after a tile test.
-      if (!s.win && list === LIST_ACTION && s.calls.length === 1) {
-        const c = code.at(s.calls[0]!);
-        const d = c && twoArgTailCall(c, s.calls[0]!);
-        if (d && valid(d.a - 1)) s.win = { op: 67, slot: d.a };
-      }
-
-      if (s.win) {
-        const player = winnerOf(s.win);
-        // The timer list: the time ran out.
-        if (list === LIST_TIMER) continue;
-        const obj = player === null ? null : objectiveFor(code, tests, player, opts.players.length);
-        if (!obj) res.unread++;
-        else if (!res.objectives.some((o) => JSON.stringify(o) === JSON.stringify(obj))) res.objectives.push(obj);
-        continue;
-      }
-      // Weather changed on a given day (Weather_Change through a small wrapper).
-      const weather = s.calls.map((c) => weatherCall(code, c));
-      const day = tests.length === 1 && tests[0]!.kind - (tests[0]!.kind % 3) === K_DAY ? tests[0]! : null;
-      for (const w of weather) {
-        if (w === null) continue;
-        if (day && day.day !== 0xffff && day.param > 0) {
-          res.events.push({ day: day.day, player: day.param - 1, weather: w });
-        } else res.effects++;
-      }
-      // Calls into the overlay change the game in other ways (spawns, the volcano...); dialogue
-      // helpers live in the main ARM9, and normal-only groups are tutorials and hints.
-      const img1 = code.at(script);
-      if (!normalOnly && s.calls.some((c, k) => weather[k] === null && img1?.isPtr(c))) res.effects++;
+      yield { list, tests, normalOnly: group.some((c) => c.kind === K_NORMAL), rec };
     }
+  }
+}
+
+/** The player a script's win/loss op makes win: its own slot, or the first slot of another team. */
+export function scriptWinner(players: MapDef['players'], w: { op: number; slot: number }): number | null {
+  const team = (slot: number) => players[slot]?.team ?? slot + 1;
+  const s = w.slot - 1;
+  if (s < 0 || s >= players.length) return null;
+  if (WIN_OPS.has(w.op)) return s;
+  const other = players.findIndex((_, i) => team(i) !== team(s));
+  return other >= 0 ? other : null;
+}
+
+export function readDsScript(
+  code: DsCode,
+  script: number,
+  opts: ScriptOpts,
+): DsScript {
+  const res: DsScript = { objectives: [], events: [], unread: 0, effects: 0 };
+  const img = code.at(script);
+  if (!img) return res;
+  const valid = (slot: number) => slot >= 0 && slot < opts.players.length;
+  const winnerOf = (w: { op: number; slot: number }) => scriptWinner(opts.players, w);
+  let timeLimit = 0;
+
+  for (const { list, tests, normalOnly, rec } of scriptGroups(code, script, opts)) {
+    if (list === LIST_END_OF_GAME) continue;
+    const s = readScript(code, rec.ptr);
+    if (s.time) timeLimit = s.time;
+    // A player defeated by a call (Muck Amok!: LinkPlayerDefeatTask_Create) after a tile test.
+    if (!s.win && list === LIST_ACTION && s.calls.length === 1) {
+      const c = code.at(s.calls[0]!);
+      const d = c && twoArgTailCall(c, s.calls[0]!);
+      if (d && valid(d.a - 1)) s.win = { op: 67, slot: d.a };
+    }
+
+    if (s.win) {
+      const player = winnerOf(s.win);
+      // The timer list: the time ran out.
+      if (list === LIST_TIMER) continue;
+      const obj = player === null ? null : objectiveFor(code, tests, player, opts.players.length);
+      if (!obj) res.unread++;
+      else if (!res.objectives.some((o) => JSON.stringify(o) === JSON.stringify(obj))) res.objectives.push(obj);
+      continue;
+    }
+    // Weather changed on a given day (Weather_Change through a small wrapper).
+    const weather = s.calls.map((c) => weatherCall(code, c));
+    const day = tests.length === 1 && tests[0]!.kind - (tests[0]!.kind % 3) === K_DAY ? tests[0]! : null;
+    for (const w of weather) {
+      if (w === null) continue;
+      if (day && day.day !== 0xffff && day.param > 0) {
+        res.events.push({ day: day.day, player: day.param - 1, weather: w });
+      } else res.effects++;
+    }
+    // Calls into the overlay change the game in other ways (spawns, the volcano...); dialogue
+    // helpers live in the main ARM9, and normal-only groups are tutorials and hints.
+    const img1 = code.at(script);
+    if (!normalOnly && s.calls.some((c, k) => weather[k] === null && img1?.isPtr(c))) res.effects++;
   }
   if (timeLimit) res.timeLimit = Math.round(timeLimit / 60 / 60);
   return res;

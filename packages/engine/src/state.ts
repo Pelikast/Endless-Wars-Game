@@ -1,4 +1,5 @@
 import type { CoDef, PowerState } from './co.js';
+import type { MapDialogue } from './dialogue.js';
 import type { PlayerIndex, TerrainId, UnitTypeId, Weather } from './ids.js';
 import { PROPERTY_TERRAINS } from './ids.js';
 import type { RulesetChoice } from './rules.js';
@@ -53,6 +54,8 @@ export interface MapDef {
   objectives?: Objective[];
   /** Scripted reinforcements, factory production, funds. */
   events?: MapEvent[];
+  /** Mission dialogue (presentation only, see dialogue.ts). */
+  dialogues?: MapDialogue[];
 }
 
 export interface Unit {

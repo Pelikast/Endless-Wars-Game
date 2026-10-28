@@ -155,6 +155,10 @@ export const de: Messages = {
     reinforcements: 'Verstärkung: {army}!',
     factory: 'Die Fabrik von {army} produziert Einheiten!',
   },
+  dialogue: {
+    skip: 'Überspringen',
+    soldier: 'Soldat ({army})',
+  },
   turn: {
     title: 'Tag {day}',
     player: '{army} ist am Zug',

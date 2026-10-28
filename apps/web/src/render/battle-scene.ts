@@ -195,7 +195,7 @@ const ARMY_COLOURS = ['#e8603c', '#3c78e8', '#48b048', '#e8c830', '#8a5aa8'];
 const rgb = (c: number): [number, number, number] => [(c & 31) * 8.226, ((c >> 5) & 31) * 8.226, ((c >> 10) & 31) * 8.226];
 
 /** 4-bit 8x8 tiles in rows of `cols` tiles, colour 0 clear, as a canvas (mirrored if asked). */
-function tilePicture(tiles: Uint8Array, cols: number, rows: number, palette: Uint16Array, mirror = false): HTMLCanvasElement {
+export function tilePicture(tiles: Uint8Array, cols: number, rows: number, palette: Uint16Array, mirror = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = cols * 8;
   c.height = rows * 8;

@@ -1,0 +1,60 @@
+import { dialogueLines, dueDialogues, type DialogueLine, type DialogueMoment, type GameState, type MapDef } from '@awm/engine';
+
+/**
+ * Which mission dialogue to show and when: scenes are queued at their moments (in map order) and
+ * shown line by line. Presentation only: the game waits while a scene shows, nothing else.
+ */
+export class DialogueDirector {
+  private played = new Set<number>();
+  private scenes: DialogueLine[][] = [];
+
+  constructor(private map: MapDef) {}
+
+  /**
+   * A game taken up again (saved, or a replay): the briefing and the turn scenes up to the turn
+   * on screen are taken as seen.
+   */
+  resume(s: GameState): void {
+    (this.map.dialogues ?? []).forEach((d, i) => {
+      const w = d.when;
+      if (w.type === 'start') this.played.add(i);
+      else if (w.type === 'turn' && w.day !== undefined && (w.day < s.day || (w.day === s.day && (w.player ?? 0) <= s.current))) this.played.add(i);
+    });
+  }
+
+  /** Queues the scenes due at a moment; true when one was queued. */
+  moment(s: GameState, m: DialogueMoment): boolean {
+    const due = dueDialogues(this.map, s, m, this.played);
+    for (const i of due) {
+      this.played.add(i);
+      this.scenes.push(dialogueLines(s, this.map.dialogues![i]!));
+    }
+    return due.length > 0;
+  }
+
+  get active(): boolean {
+    return this.scenes.length > 0;
+  }
+
+  /** The line on screen. */
+  get line(): DialogueLine | null {
+    return this.scenes[0]?.[0] ?? null;
+  }
+
+  /** The next line (of this scene or the next one); false when nothing is left. */
+  next(): boolean {
+    const scene = this.scenes[0];
+    if (scene) scene.shift();
+    if (scene && !scene.length) this.scenes.shift();
+    return this.active;
+  }
+
+  /** Skips the rest of the scene on screen. */
+  skip(): boolean {
+    this.scenes.shift();
+    return this.active;
+  }
+}
+
+/** A line's pages ("\f" starts a new page of the box). */
+export const dialoguePages = (text: string): string[] => text.split('\f');

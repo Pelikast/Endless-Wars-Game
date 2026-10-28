@@ -34,6 +34,8 @@ export interface BattleKit {
   faces?: (BattleFace | null)[];
   /** Speech bubbles and lines (`Battle_ShowQuote`); absent from kits read before. */
   quotes?: BattleQuotes;
+  /** Dialogue pictures (48x48) by event picture number (1-27 COs, 28-32 soldiers); absent from kits read before. */
+  portraits?: (BattleFace | null)[];
 }
 
 /**
@@ -440,7 +442,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
   const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
   for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
-  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds) };
+  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds), portraits: readPortraits(nds) };
 }
 
 /**
@@ -448,7 +450,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
  * (`/syogun` files) of picture variant 0, word 20 points at the CO's 8 palettes. Found by
  * Nell's row: word 10 names "149", word 0 "000".
  */
-function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
+function coGraphicsRow(nds: NdsRom): number {
   const a = nds.arm9();
   const name = (p: number) => (a.isPtr(p) ? a.cString(a.off(p), 4) : '');
   let row = -1;
@@ -461,15 +463,23 @@ function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
       }
     }
   }
+  return row;
+}
+
+/** Pictures by `gCoGraphics` row from Nell's (id 1) to `last`: `word` is the first mood's file. */
+function coPictures(nds: NdsRom, last: number, word: number, size: number): (BattleFace | null)[] | undefined {
+  const row = coGraphicsRow(nds);
   if (row < 0) return undefined;
+  const a = nds.arm9();
+  const name = (p: number) => (a.isPtr(p) ? a.cString(a.off(p), 4) : '');
   const faces: (BattleFace | null)[] = [null];
-  for (let co = 1; co < 28; co++) {
+  for (let co = 1; co <= last; co++) {
     const r = row + (co - 1) * 84;
     const moods: Uint8Array[] = [];
     for (let m = 0; m < 3; m++) {
-      const raw = nds.file(`syogun/${name(a.u32(r + (10 + m) * 4))}`);
+      const raw = nds.file(`syogun/${name(a.u32(r + (word + m) * 4))}`);
       const t = raw && lz77File(raw);
-      if (t && t.length >= 0x3c0) moods.push(t.slice(0, 0x3c0));
+      if (t && t.length >= size) moods.push(t.slice(0, size));
     }
     const pp = a.u32(r + 80);
     const palette = new Uint16Array(16);
@@ -477,6 +487,19 @@ function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
     faces.push(moods.length === 3 ? { moods, palette } : null);
   }
   return faces;
+}
+
+function readFaces(nds: NdsRom): (BattleFace | null)[] | undefined {
+  return coPictures(nds, 27, 10, 0x3c0);
+}
+
+/**
+ * Dialogue pictures (`EventScript_LoadCoPicture`, `Co_LoadLargePicture`: `gCoGraphics` words
+ * 4-6 by mood): 48x48 pixels, 4-bit 8x8 tiles in rows of 6, by event picture number: COs 1-27,
+ * then the soldiers of Orange Star, Blue Moon, Green Earth, Yellow Comet and Black Hole (28-32).
+ */
+function readPortraits(nds: NdsRom): (BattleFace | null)[] | undefined {
+  return coPictures(nds, 32, 4, 0x480);
 }
 
 function readQuotes(nds: NdsRom): BattleQuotes | undefined {

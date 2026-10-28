@@ -42,6 +42,12 @@ function playRanked(map: MapDef, seed: number, level: AiLevel) {
 describe('server checks', () => {
   it('accepts a good map and explains a refusal', () => {
     expect(checkPublish(duel()).ok).toBe(true);
+    // Dialogue from a ROM never leaves the device; the author's own does.
+    const own = { when: { type: 'start' }, lines: [{ face: 'awds:jake', text: 'Mine.' }] } as const;
+    const talk = checkPublish({ ...duel(), dialogues: [own, { ...own, rom: true }] });
+    expect(talk.ok && talk.value.dialogues).toEqual([own]);
+    const romOnly = checkPublish({ ...duel(), dialogues: [{ ...own, rom: true }] });
+    expect(romOnly.ok && romOnly.value.dialogues).toBeUndefined();
     expect(checkPublish({ ...duel(), name: ' ' })).toMatchObject({ ok: false, reason: 'noName' });
     expect(checkPublish('{oops')).toMatchObject({ ok: false, reason: 'file.notJson' });
     const oneTeam = { ...duel(), players: [{ army: 'orangeStar', team: 0 }, { army: 'blueMoon', team: 0 }] };

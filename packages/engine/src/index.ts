@@ -14,3 +14,4 @@ export * from './objectives.js';
 export * from './game.js';
 export * from './data.js';
 export * from './mapfile.js';
+export * from './dialogue.js';

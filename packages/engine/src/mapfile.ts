@@ -2,6 +2,7 @@ import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, type TerrainId, type UnitTypeId 
 import { isProperty, type MapDef, type MapUnitPlacement } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { validateCustomRules } from './custom.js';
+import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDialogue } from './dialogue.js';
 import { cargoFits, createGame } from './game.js';
 import type { Ruleset } from './rules.js';
 
@@ -188,5 +189,50 @@ export function parseMapFile(text: string): MapDef {
         ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
       }));
   }
+  if (Array.isArray(r.dialogues)) {
+    const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, nPlayers, w, h)).filter((d): d is MapDialogue => d !== null);
+    if (scenes.length) map.dialogues = scenes;
+  }
   return map;
+}
+
+const tileOf = (t: unknown, w: number, h: number) => {
+  const o = t as { x?: unknown; y?: unknown } | null;
+  return o && isInt(o.x, 0, w - 1) && isInt(o.y, 0, h - 1) ? { x: o.x, y: o.y } : null;
+};
+
+function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapDialogue | null {
+  const r = d as Partial<MapDialogue> | null;
+  const wh = r?.when as Record<string, unknown> | undefined;
+  if (!r || !wh || !Array.isArray(r.lines)) return null;
+  const pl = (v: unknown) => (isInt(v, 0, nPlayers - 1) ? { player: v } : {});
+  let when: DialogueWhen;
+  if (wh.type === 'start') when = { type: 'start' };
+  else if (wh.type === 'turn') when = { type: 'turn', ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  else if (wh.type === 'select' && UNIT_TYPES.includes(wh.unit as UnitTypeId)) when = { type: 'select', unit: wh.unit as UnitTypeId, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  else if (wh.type === 'end') when = { type: 'end', ...(isInt(wh.winner, 0, nPlayers - 1) ? { winner: wh.winner } : {}) };
+  else return null;
+  const lines: DialogueLine[] = [];
+  for (const l of r.lines.slice(0, DIALOGUE_LIMITS.lines)) {
+    if (!l || typeof l.face !== 'string' || typeof l.text !== 'string') continue;
+    const focus = l.focus && tileOf(l.focus, w, h);
+    const marks = Array.isArray(l.marks) ? l.marks.slice(0, DIALOGUE_LIMITS.marks).map((t) => tileOf(t, w, h)).filter((t) => t !== null) : [];
+    const conds = Array.isArray(l.if)
+      ? l.if
+          .filter((c) => c && Array.isArray(c.cos) && c.cos.length >= 1 && c.cos.length <= 2 && c.cos.every((k) => typeof k === 'string'))
+          .map((c) => ({ ...pl(c.player), cos: c.cos.map((k) => k.slice(0, 40)), ...(c.tag === true ? { tag: true } : {}), ...(c.not === true ? { not: true } : {}) }))
+      : [];
+    lines.push({
+      face: l.face.slice(0, 40),
+      ...(isInt(l.mood, 0, 2) && l.mood ? { mood: l.mood } : {}),
+      ...(l.right === true ? { right: true } : {}),
+      text: l.text.slice(0, DIALOGUE_LIMITS.text),
+      ...(focus ? { focus } : {}),
+      ...(marks.length ? { marks } : {}),
+      ...(isInt(l.song, 0, 9999) ? { song: l.song } : {}),
+      ...(conds.length ? { if: conds } : {}),
+    });
+  }
+  if (!lines.length) return null;
+  return { when, lines, ...(r.repeat === true ? { repeat: true } : {}), ...(r.rom === true ? { rom: true } : {}) };
 }

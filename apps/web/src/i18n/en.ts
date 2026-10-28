@@ -153,6 +153,10 @@ export const en = {
     reinforcements: 'Reinforcements: {army}!',
     factory: '{army}’s factory is producing units!',
   },
+  dialogue: {
+    skip: 'Skip',
+    soldier: '{army} soldier',
+  },
   turn: {
     title: 'Day {day}',
     player: '{army}’s turn',
