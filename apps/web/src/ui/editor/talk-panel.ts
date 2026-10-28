@@ -267,6 +267,7 @@ export class TalkPanel {
       case 'talkDown': {
         const by = cmd === 'talkUp' ? -1 : 1;
         if (ed.edit((m) => !!m.dialogues && moveItem(m.dialogues, i, by))) this.open = i + by;
+        this.facePick = null;
         return 'touch';
       }
       case 'talkScene':
@@ -299,6 +300,8 @@ export class TalkPanel {
           if (!lines.length && m.dialogues) {
             m.dialogues.splice(i, 1);
             if (!m.dialogues.length) delete m.dialogues;
+            // The scene is gone: do not open the one that took its place.
+            this.open = -1;
           }
         });
         this.facePick = null;

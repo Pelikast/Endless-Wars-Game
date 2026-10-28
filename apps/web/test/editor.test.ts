@@ -27,6 +27,11 @@ import {
 import { Editor } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
+import { bannerHtml, toolsHtml } from '../src/ui/editor/bars.js';
+import { setEventField, setObjectiveField } from '../src/ui/editor/goals-panel.js';
+import { issuesHtml, setMapField, setPlayerField } from '../src/ui/editor/panels.js';
+import { setSceneField, TalkPanel } from '../src/ui/editor/talk-panel.js';
+import { controlSelector, type EditorView } from '../src/ui/editor/view.js';
 import { Session } from '../src/game/session.js';
 
 const exact = resolveRuleset({ base: 'awds' }, GAME_RULES);
@@ -527,5 +532,101 @@ describe('editor state after map changes', () => {
     ed.copy();
     ed.clearSelection();
     expect(JSON.stringify(ed.map)).toBe(before);
+  });
+});
+
+describe('editor panels', () => {
+  const view = (ed: Editor): EditorView => ({ ed, color: () => '#000', exact: () => exact });
+
+  it('finds a redrawn control again by its data attributes', () => {
+    expect(controlSelector({ dataset: { player: '1', pf: 'army' } })).toBe('[data-player="1"][data-pf="army"]');
+    expect(controlSelector({ dataset: { cmd: 'who', player: '0', id: 'human-0' } }, ['cmd', 'id'])).toBe('[data-cmd="who"][data-id="human-0"]');
+    expect(controlSelector({ dataset: { face: 'a"b\\c' } })).toBe('[data-face="a\\"b\\\\c"]');
+    expect(controlSelector({ dataset: {} })).toBeNull();
+  });
+
+  it('draws the tools bar, the banner and the problems with their commands', () => {
+    const ed = new Editor(playable());
+    placeUnit(ed.map, 3, 3, 'apc', 0);
+    ed.map.units[2]!.cargo = [{ type: 'infantry', hp: 50 }];
+    ed.setTool('unit');
+    ed.cursor = [3, 3];
+    const bar = toolsHtml(view(ed));
+    expect(bar).toContain('data-cmd="unload" data-id="0"');
+    expect(bar).toContain('data-set="unitHp"');
+    expect(bannerHtml(ed)).toBe('');
+    ed.map.objectives = [{ type: 'capture', player: 0, tiles: [] }];
+    ed.pick = { kind: 'objective', index: 0 };
+    expect(bannerHtml(ed)).toContain('data-cmd="endPick"');
+    const issues = mapIssues(ed.map, ed.rules());
+    expect(issuesHtml(ed, issues)).toContain('class="block"');
+  });
+
+  it('sets map, player, objective and event fields from their inputs', () => {
+    const m = playable();
+    setMapField(m, 'dayLimit', '0');
+    expect(m.dayLimit).toBeUndefined();
+    setMapField(m, 'startingFunds', '2000000');
+    expect(m.startingFunds).toBe(999990);
+    expect(setPlayerField(m, 1, 'co', 'aw2:andy')).toBe(true);
+    setPlayerField(m, 1, 'funds', '');
+    expect(m.players[1]).toEqual({ army: 'blueMoon', team: 1, ai: true, co: 'aw2:andy' });
+    expect(setPlayerField(m, 5, 'co', 'aw2:andy')).toBe(false);
+    m.objectives = [{ type: 'destroyStructures', player: 0, count: 2 }];
+    setObjectiveField(m, 0, 'count', '0');
+    setObjectiveField(m, 0, 'kind', 'minicannon');
+    expect(m.objectives[0]).toEqual({ type: 'destroyStructures', player: 0, kind: 'minicannon' });
+    m.events = [{ day: 2, player: 0 }];
+    setEventField(m, 0, 'day', '5000');
+    setEventField(m, 0, 'funds', '300');
+    setEventField(m, 0, 'player', '1');
+    expect(m.events[0]).toEqual({ day: 99, player: 1, funds: [{ player: 1, amount: 300 }] });
+    expect(parseMapFile(mapFileText(m)).events).toEqual(m.events);
+  });
+
+  it('sets a scene moment from its fields', () => {
+    const sc = newScene('aw2:andy');
+    expect(setSceneField(sc, 2, 'type', 'start', false)).toBe(false);
+    setSceneField(sc, 2, 'type', 'meter', false);
+    setSceneField(sc, 2, 'full', 'true', false);
+    setSceneField(sc, 2, 'of', '1', false);
+    setSceneField(sc, 2, 'player', '7', false);
+    setSceneField(sc, 2, 'day', '', false);
+    setSceneField(sc, 2, 'repeat', '', true);
+    expect(sc).toEqual({ when: { type: 'meter', player: 1, full: true, of: 1 }, lines: [{ face: 'aw2:andy', text: '' }], repeat: true });
+    expect(setSceneField(sc, 2, 'winner', '1', false)).toBe(false);
+  });
+
+  it('closes a scene whose last line was removed, instead of opening the next one', () => {
+    const ed = new Editor(playable());
+    ed.map.dialogues = [newScene('aw2:andy'), newScene('aw2:max')];
+    const talk = new TalkPanel(ed, () => () => null, {} as HTMLElement);
+    const el = { dataset: {} } as HTMLElement;
+    expect(talk.html()).toContain('data-cmd="talkLineDel" data-id="0:0"');
+    talk.click('talkLineDel', '0:0', el);
+    expect(ed.map.dialogues).toHaveLength(1);
+    expect(talk.html()).not.toContain('talk-scene');
+    talk.click('talkOpen', '0', el);
+    expect(talk.html()).toContain('talk-scene');
+  });
+});
+
+describe('objective removal while picking', () => {
+  it('keeps picking the same objective, or stops when it is the one removed', () => {
+    const ed = new Editor(playable());
+    ed.edit((m) => {
+      m.objectives = [
+        { type: 'day', player: 1, day: 5 },
+        { type: 'reach', player: 0, x: 1, y: 1 },
+      ];
+    });
+    ed.pick = { kind: 'objective', index: 1 };
+    expect(ed.removeObjective(0)).toBe(true);
+    expect(ed.pick).toEqual({ kind: 'objective', index: 0 });
+    expect(ed.pickedTiles()).toEqual([[1, 1]]);
+    ed.removeObjective(0);
+    expect(ed.pick).toBeNull();
+    expect(ed.map.objectives).toBeUndefined();
+    expect(ed.removeObjective(0)).toBe(false);
   });
 });

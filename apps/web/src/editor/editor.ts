@@ -276,6 +276,16 @@ export class Editor {
     if (!did) this.touch();
   }
 
+  /** Removes an objective; picking goes on with the same objective (now one place up), or stops when it was this one. */
+  removeObjective(index: number): boolean {
+    return this.edit((m) => {
+      if (!m.objectives?.[index]) return false;
+      m.objectives.splice(index, 1);
+      if (!m.objectives.length) delete m.objectives;
+      if (this.pick && this.pick.index >= index) this.pick = this.pick.index === index ? null : { ...this.pick, index: this.pick.index - 1 };
+    });
+  }
+
   /** Tiles the picked objective uses (drawn highlighted). */
   pickedTiles(): [number, number][] {
     const o: Objective | undefined = this.pick ? this.map.objectives?.[this.pick.index] : undefined;

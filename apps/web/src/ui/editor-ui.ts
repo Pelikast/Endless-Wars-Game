@@ -5,13 +5,14 @@ import type { SavedMap } from '../editor/store.js';
 import { t } from '../i18n/index.js';
 import type { BoardTheme } from '../render/theme.js';
 import type { PortraitSource } from './dialogue-box.js';
+import { acceptAttr } from './import-screen.js';
 import { esc, focusNav, hex, setHtml } from './dom.js';
 import { bannerHtml, toolsHtml, topBarHtml } from './editor/bars.js';
 import { goalsHtml, newObjective, PICKED_OBJECTIVES, setEventField, setObjectiveField } from './editor/goals-panel.js';
 import { fileHtml, issuesHtml, mapHtml, menuHtml, playersHtml, setMapField, setPlayerField, type MapField } from './editor/panels.js';
 import { RulesPanel } from './editor/rules-panel.js';
 import { TalkPanel } from './editor/talk-panel.js';
-import type { EditorView, Handled } from './editor/view.js';
+import { controlSelector, type EditorView, type Handled } from './editor/view.js';
 
 export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'talk' | 'rules' | 'issues' | null;
 
@@ -75,6 +76,7 @@ export class EditorUI {
 
   destroy(): void {
     this.talk.stopPreview();
+    clearTimeout(this.toastTimer);
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('change', this.onChange);
     this.root.removeEventListener('input', this.onInput);
@@ -151,7 +153,7 @@ export class EditorUI {
       case 'menu':
         return menuHtml(this.view);
       case 'file':
-        return fileHtml(this.ed, this.saved, this.status, ' accept=".json,application/json"');
+        return fileHtml(this.ed, this.saved, this.status, acceptAttr('.json,application/json'));
       case 'map':
         return mapHtml(this.ed);
       case 'players':
@@ -167,7 +169,12 @@ export class EditorUI {
     }
   }
 
-  /** Draws the open panel; when its HTML changed, keeps the scroll position and the focused control. */
+  /**
+   * Draws the open panel; when its HTML changed, keeps the scroll position and the focused
+   * control: a button or select of the panel (a select changed with the arrow keys stays
+   * focused), or the panel's button matching a focused bar button. Not a text field: its
+   * change comes when the focus is already leaving it (Tab, click elsewhere).
+   */
   private renderModal(force = false): void {
     const modal = this.els.modal;
     if (!this.panel) {
@@ -177,7 +184,8 @@ export class EditorUI {
     const html = `<div class="screen" data-cmd="closeModal"><div class="box sheet ed-sheet">${this.panelHtml(this.panel)}<button data-cmd="closeModal">${esc(t('rules.close'))}</button></div></div>`;
     const scroll = modal.querySelector('.ed-sheet')?.scrollTop ?? 0;
     const active = document.activeElement as HTMLElement | null;
-    const focusKey = active?.dataset.cmd ? `[data-cmd="${active.dataset.cmd}"]${active.dataset.id !== undefined ? `[data-id="${active.dataset.id}"]` : ''}` : null;
+    const typing = active?.tagName === 'TEXTAREA' || (active instanceof HTMLInputElement && active.type !== 'checkbox');
+    const focusKey = !active?.dataset || typing ? null : modal.contains(active) ? controlSelector(active) : active.dataset.cmd ? controlSelector(active, ['cmd', 'id']) : null;
     if (force) (modal as HTMLElement & { _html?: string })._html = undefined;
     if (!setHtml(modal, html)) {
       this.talk.fillTexts(modal, false);
@@ -190,7 +198,7 @@ export class EditorUI {
       try {
         modal.querySelector<HTMLElement>(focusKey)?.focus();
       } catch {
-        // Unusual characters in the id: keep the default focus.
+        // Not a valid selector after all: keep the default focus.
       }
     }
   }
@@ -341,8 +349,8 @@ export class EditorUI {
         this.hooks.quit();
         return 'done';
       case 'newMap': {
-        const w = Number(this.root.querySelector<HTMLInputElement>('.newW')?.value);
-        const h = Number(this.root.querySelector<HTMLInputElement>('.newH')?.value);
+        const w = this.sizeField('newW', this.ed.map.width);
+        const h = this.sizeField('newH', this.ed.map.height);
         this.hooks.replace(newMap(w, h));
         this.close();
         return 'done';
@@ -361,13 +369,19 @@ export class EditorUI {
     return null;
   }
 
+  /** A width or height typed in a panel; an empty field keeps `current` (instead of the smallest size). */
+  private sizeField(cls: string, current: number): number {
+    const v = this.root.querySelector<HTMLInputElement>(`.${cls}`)?.value.trim() ?? '';
+    return v === '' ? current : Number(v);
+  }
+
   /** Map and Players panels. */
   private mapClick(cmd: string, id: string): Handled {
     const ed = this.ed;
     switch (cmd) {
       case 'resize': {
-        const w = Number(this.root.querySelector<HTMLInputElement>('.resW')?.value);
-        const h = Number(this.root.querySelector<HTMLInputElement>('.resH')?.value);
+        const w = this.sizeField('resW', ed.map.width);
+        const h = this.sizeField('resH', ed.map.height);
         if (ed.edit((m) => (w !== m.width || h !== m.height ? resizeMap(m, w, h) : false))) this.hooks.resized();
         return 'touch';
       }
@@ -400,7 +414,11 @@ export class EditorUI {
         return 'touch';
       case 'removePlayer':
         if (!confirm(t('editor.confirmRemovePlayer'))) return 'done';
-        ed.edit((m) => removePlayer(m, Number(id)));
+        // Objectives and events may be dropped or renumbered: leave picking and the event layer.
+        if (ed.edit((m) => removePlayer(m, Number(id)))) {
+          ed.pick = null;
+          ed.layer = null;
+        }
         return 'touch';
     }
     return null;
@@ -433,11 +451,7 @@ export class EditorUI {
         return 'touch';
       }
       case 'removeObjective':
-        ed.edit((m) => {
-          if (!m.objectives?.[num]) return false;
-          m.objectives.splice(num, 1);
-          if (!m.objectives.length) delete m.objectives;
-        });
+        ed.removeObjective(num);
         return 'touch';
       case 'pick':
         ed.pick = { kind: 'objective', index: num };

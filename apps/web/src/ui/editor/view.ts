@@ -22,6 +22,17 @@ export type Handled = 'touch' | 'done' | null;
 /** A number field's value: null when empty, NaN when not a number. */
 export const intOrNull = (v: string): number | null => (v.trim() === '' ? null : Math.round(Number(v)));
 
+/**
+ * A selector that finds the same control after its panel is redrawn: its data attributes
+ * (all of them, or only `keys`). Null when it has none of them.
+ */
+export function controlSelector(el: { dataset: DOMStringMap }, keys?: readonly string[]): string | null {
+  const attrs = Object.entries(el.dataset)
+    .filter(([k, v]) => v !== undefined && (!keys || keys.includes(k)))
+    .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${(v ?? '').replace(/["\\]/g, '\\$&')}"]`);
+  return attrs.length ? attrs.join('') : null;
+}
+
 /** Owner chips: the map's armies, plus neutral when allowed. */
 export function ownerChips(view: EditorView, cmd: string, current: number | null, neutral: boolean): string {
   const chips = view.ed.map.players.map(

@@ -103,7 +103,8 @@ export function setEventField(m: MapDef, index: number, field: string, value: st
   const ev = m.events?.[index];
   if (!ev) return false;
   const v = intOrNull(value);
-  if (field === 'day') ev.day = Math.max(1, v ?? 1);
+  // Days as the input allows (a day past 999 would drop the event from the map file).
+  if (field === 'day') ev.day = v === null || Number.isNaN(v) ? 1 : Math.max(1, Math.min(99, v));
   else if (field === 'player') {
     ev.player = Number(value);
     for (const f of ev.funds ?? []) f.player = ev.player;
