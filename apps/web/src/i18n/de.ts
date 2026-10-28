@@ -68,6 +68,8 @@ export const de: Messages = {
     tagSwap: 'Tag: Zug des Partners',
     rules: 'Regeln dieser Karte',
     settings: 'Einstellungen',
+    resign: 'Aufgeben',
+    resignYes: 'Ja, aufgeben',
     quit: 'Zurück zum Titel',
     close: 'Schließen',
     cancel: 'Abbrechen',

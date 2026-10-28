@@ -68,6 +68,8 @@ export const pt: Messages = {
     tagSwap: 'Equipa: turno do parceiro',
     rules: 'Regras deste mapa',
     settings: 'Definições',
+    resign: 'Desistir',
+    resignYes: 'Sim, desistir',
     quit: 'Voltar ao início',
     close: 'Fechar',
     cancel: 'Cancelar',

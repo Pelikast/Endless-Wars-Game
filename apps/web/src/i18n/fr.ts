@@ -67,6 +67,8 @@ export const fr: Messages = {
     tagSwap: 'Relais : au tour du partenaire',
     rules: 'Règles de cette carte',
     settings: 'Réglages',
+    resign: 'Abandonner',
+    resignYes: 'Confirmer l’abandon',
     quit: 'Retour à l’accueil',
     close: 'Fermer',
     cancel: 'Annuler',

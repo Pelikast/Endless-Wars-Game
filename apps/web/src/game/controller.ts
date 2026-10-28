@@ -458,7 +458,7 @@ export class Controller {
     }
     // Dual Strike: swap the COs (ends the turn), or hand over to the partner in a tag power.
     if (p.tag && p.tagHalf !== 'back') items.splice(1, 0, { id: p.tagHalf === 'front' ? 'tagSwap' : 'swap', enabled: true });
-    items.push({ id: 'rules', enabled: true }, { id: 'settings', enabled: true }, { id: 'quit', enabled: true });
+    items.push({ id: 'rules', enabled: true }, { id: 'settings', enabled: true }, { id: 'resign', enabled: true }, { id: 'quit', enabled: true });
     this.openMenu({ kind: 'main', index: 0, items }, undefined);
     this.changed();
   }
@@ -495,6 +495,10 @@ export class Controller {
       case 'main':
         this.mode = { kind: 'idle' };
         if (id === 'endTurn') this.endTurn();
+        // Resigning asks again: the same menu with only the confirmation and Cancel.
+        else if (id === 'resign') this.openMenu({ kind: 'main', index: 0, items: [{ id: 'resignYes', enabled: true }, { id: 'cancel', enabled: true }] }, undefined);
+        else if (id === 'resignYes') this.run({ type: 'resign' });
+        else if (id === 'cancel') return this.changed();
         else if (id === 'power' || id === 'superPower') this.run({ type: 'power', which: id });
         else if (id === 'tagPower') this.run({ type: 'tagPower' });
         else if (id === 'swap' || id === 'tagSwap') this.swapCo();

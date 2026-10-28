@@ -68,6 +68,8 @@ export const it: Messages = {
     tagSwap: 'Squadra: turno del compagno',
     rules: 'Regole di questa mappa',
     settings: 'Impostazioni',
+    resign: 'Arrendersi',
+    resignYes: 'Sì, arrendersi',
     quit: 'Torna al titolo',
     close: 'Chiudi',
     cancel: 'Annulla',

@@ -68,6 +68,8 @@ export const es: Messages = {
     tagSwap: 'Relevo: turno del compañero',
     rules: 'Reglas de este mapa',
     settings: 'Ajustes',
+    resign: 'Rendirse',
+    resignYes: 'Sí, rendirse',
     quit: 'Volver al inicio',
     close: 'Cerrar',
     cancel: 'Cancelar',

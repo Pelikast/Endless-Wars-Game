@@ -66,6 +66,8 @@ export const en = {
     tagSwap: 'Tag: partner’s turn',
     rules: 'Rules of this map',
     settings: 'Settings',
+    resign: 'Resign',
+    resignYes: 'Yes, resign',
     quit: 'Back to title',
     close: 'Close',
     cancel: 'Cancel',

@@ -168,6 +168,19 @@ describe('action menus', () => {
     expect(session.state.current).toBe(1);
   });
 
+  it('resigns from the main menu after a confirmation', () => {
+    const { ctrl, session } = start();
+    ctrl.openMainMenu();
+    ctrl.choose('resign');
+    expect(session.state.winnerTeam).toBeNull();
+    ctrl.choose('cancel');
+    expect(ctrl.mode.kind).toBe('idle');
+    ctrl.openMainMenu();
+    ctrl.choose('resign');
+    ctrl.choose('resignYes');
+    expect(session.state.winnerTeam).toBe(session.state.players[1]!.team);
+  });
+
   it('navigates menus with the cursor keys and confirm', () => {
     const { ctrl, session } = start();
     ctrl.tap(2, 4);
