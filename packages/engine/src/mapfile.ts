@@ -3,7 +3,8 @@ import { isProperty, type MapDef, type MapUnitPlacement } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { validateCustomRules } from './custom.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDialogue } from './dialogue.js';
-import { cargoFits, createGame } from './game.js';
+import { createGame } from './game.js';
+import { cargoFits } from './units.js';
 import type { Ruleset } from './rules.js';
 
 /**

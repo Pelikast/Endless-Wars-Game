@@ -1,5 +1,5 @@
 import { moveCost, type Ruleset } from './rules.js';
-import { inBounds, tileIndex, type GameState, type Unit } from './state.js';
+import { inBounds, tileAt, tileIndex, unitAt, type GameState, type Unit } from './state.js';
 import { activeBlock, fuelRate, movePoints, sameTeam, unitStats } from './query.js';
 
 export interface Reach {
@@ -18,14 +18,14 @@ const DIRS: readonly [number, number][] = [
 
 export function tileMoveCost(s: GameState, rules: Ruleset, unit: Unit, x: number, y: number): number {
   const stats = unitStats(rules, unit.type);
-  const tile = s.tiles[tileIndex(s, x, y)]!;
+  const tile = tileAt(s, x, y);
   const block = activeBlock(s, unit.owner);
   const chart = block.weatherCharts?.[s.weather] ?? block.moveChart;
   return moveCost(rules, chart, s.weather, stats.moveType, tile.terrain);
 }
 
 /** Movement points a unit may spend: its move, capped by the fuel it has at the current fuel rate. */
-export function moveBudget(s: GameState, rules: Ruleset, unit: Unit): number {
+function moveBudget(s: GameState, rules: Ruleset, unit: Unit): number {
   // Unit_GetFuelUsed: Oozium burns no fuel.
   if (unit.type === 'oozium') return movePoints(s, rules, unit);
   return Math.min(movePoints(s, rules, unit), Math.floor(unit.fuel / fuelRate(s, rules, unit.owner)));
@@ -65,7 +65,7 @@ export function reachableTiles(
         if (step <= 0) continue;
         const nc = c + step;
         if (nc > budget) continue;
-        const occupant = s.units.find((u) => u.x === nx && u.y === ny && u.carriedBy === null);
+        const occupant = unitAt(s, nx, ny);
         if (occupant && !engulfs && !sameTeam(s, occupant.owner, unit.owner) && (!visible || visible(nx, ny))) continue;
         const nIdx = tileIndex(s, nx, ny);
         const prev = out.get(nIdx);
@@ -114,7 +114,7 @@ export function walkPath(s: GameState, rules: Ruleset, unit: Unit, path: [number
     if (Math.abs(nx - x) + Math.abs(ny - y) !== 1 || !inBounds(s, nx, ny)) return { ok: false, walked, cost, trapped: false };
     const step = tileMoveCost(s, rules, unit, nx, ny);
     if (step <= 0) return { ok: false, walked, cost, trapped: false };
-    const occupant = s.units.find((u) => u.x === nx && u.y === ny && u.carriedBy === null);
+    const occupant = unitAt(s, nx, ny);
     // UnitPath_StopAtEnemy: Oozium moves onto enemy units.
     if (occupant && unit.type !== 'oozium' && !sameTeam(s, occupant.owner, unit.owner)) {
       // The client only sends paths through tiles it believed empty, so an

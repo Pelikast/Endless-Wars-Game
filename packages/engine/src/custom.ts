@@ -146,7 +146,12 @@ export function validateCustomRules(c: CustomRules, cos: Record<string, CoDef> =
   if (g.powers !== undefined && typeof g.powers !== 'boolean') errors.push('general.powers must be true or false');
 
   keys('units', c.units, UNIT_TYPES);
-  for (const [type, o] of Object.entries(c.units ?? {}) as [UnitTypeId, UnitOverride][]) {
+  for (const [type, o] of Object.entries(c.units ?? {}) as [UnitTypeId, UnitOverride | null][]) {
+    // JSON null would make the field reads below throw instead of reporting the problem.
+    if (o === null) {
+      errors.push(`units.${type} must be an object`);
+      continue;
+    }
     keys(`units.${type}`, o, [...Object.keys(LIMITS.unit), 'moveType', 'captures', 'primary', 'secondary']);
     for (const [k, lim] of Object.entries(LIMITS.unit)) {
       const v = o[k as keyof UnitOverride];
@@ -175,8 +180,12 @@ export function validateCustomRules(c: CustomRules, cos: Record<string, CoDef> =
       if (v === 0) errors.push(`moveCosts.${m}.${t} cannot be 0 (use -1 for impassable)`);
     }
   }
-  for (const [id, o] of Object.entries(c.cos ?? {})) {
+  for (const [id, o] of Object.entries(c.cos ?? {}) as [string, CoOverride | null][]) {
     if (Object.keys(cos).length && !cos[id]) errors.push(`cos.${id} is not a known CO`);
+    if (o === null) {
+      errors.push(`cos.${id} must be an object`);
+      continue;
+    }
     keys(`cos.${id}`, o, ['powerStars', 'superStars', 'blocks']);
     if (o.powerStars !== undefined) range(`cos.${id}.powerStars`, o.powerStars, LIMITS.co.stars);
     if (o.superStars !== undefined) range(`cos.${id}.superStars`, o.superStars, LIMITS.co.stars);

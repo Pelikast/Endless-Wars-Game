@@ -3,7 +3,7 @@ import { shownHp } from './combat.js';
 import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
 import { activeBlock, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
-import { tileIndex, type GameState, type Unit } from './state.js';
+import { tileIndex, unitAt, type GameState, type Unit } from './state.js';
 import { rollMod } from './rng.js';
 
 /**
@@ -201,7 +201,7 @@ function dropUnits(s: GameState, owner: PlayerIndex, type: UnitTypeId, spawn: Sp
     for (let x = 0; x < s.width; x++) {
       const t = s.tiles[tileIndex(s, x, y)]!;
       if (t.terrain !== 'city' || t.owner !== owner) continue;
-      if (s.units.some((u) => u.carriedBy === null && u.x === x && u.y === y)) continue;
+      if (unitAt(s, x, y)) continue;
       const u = spawn(type, x, y);
       u.hp = 90;
       u.done = true;

@@ -153,6 +153,14 @@ export function inBounds(s: { width: number; height: number }, x: number, y: num
   return x >= 0 && y >= 0 && x < s.width && y < s.height;
 }
 
+/** The tile at (x, y); callers pass a position already known to be on the map (a unit's, a checked target). */
+export function tileAt(s: { width: number; tiles: TileState[] }, x: number, y: number): TileState {
+  const t = s.tiles[tileIndex(s, x, y)];
+  if (!t) throw new RangeError(`tile ${x},${y} is off the map`);
+  return t;
+}
+
+/** The unit standing on (x, y), not counting carried units. */
 export function unitAt(s: GameState, x: number, y: number): Unit | undefined {
   return s.units.find((u) => u.x === x && u.y === y && u.carriedBy === null);
 }

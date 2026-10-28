@@ -1,3 +1,5 @@
+// Public API. attack, errors, outcome, turn and units are internal modules; game.ts re-exports
+// their public part (ActionError, cargoFits).
 export * from './ids.js';
 export * from './rng.js';
 export * from './combat.js';

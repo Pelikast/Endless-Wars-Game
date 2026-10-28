@@ -1,0 +1,110 @@
+import type { GameEvent } from './game.js';
+import type { PlayerIndex } from './ids.js';
+import { objectiveMet } from './objectives.js';
+import { sameTeam } from './query.js';
+import type { Ruleset } from './rules.js';
+import { isProperty, unitAt, unitById, type GameState, type Player } from './state.js';
+import { standingStructures } from './structures.js';
+import { removeUnit } from './units.js';
+
+/** How players lose and games end: rout, HQ capture, mission objectives, capture and day limits. */
+
+function player(s: GameState, index: PlayerIndex): Player {
+  const p = s.players[index];
+  if (!p) throw new RangeError(`no player ${index}`);
+  return p;
+}
+
+/**
+ * Rout: no unit left. A player without HQ or lab who owns structures fights
+ * on through them (AW2 Andy's Time: destroy the Black Cannon).
+ */
+export function routed(s: GameState, owner: PlayerIndex): boolean {
+  if (s.units.some((x) => x.owner === owner)) return false;
+  const base = s.tiles.some((t) => t.owner === owner && (t.terrain === 'hq' || t.terrain === 'lab'));
+  return base || standingStructures(s, owner).length === 0;
+}
+
+/**
+ * Takes a player out: their units go, their buildings change hands, and the
+ * game ends when one team (or none) is left. `captured`: the HQ or last lab
+ * was taken by `by`.
+ */
+export function defeat(s: GameState, rules: Ruleset, loser: PlayerIndex, by: PlayerIndex | null, events: GameEvent[], captured = false): void {
+  const p = player(s, loser);
+  if (p.defeated) return;
+  p.defeated = true;
+  events.push({ type: 'defeated', player: loser });
+  for (const u of s.units.filter((x) => x.owner === loser)) removeUnit(s, u, events, false);
+  // DS LinkPlayerDefeatTask_TransferProperties: the buildings go to whoever
+  // captured the HQ (or the last lab), else back to neutral, HQs as cities;
+  // that team's captures of them stop.
+  const heir = captured ? by : null;
+  s.tiles.forEach((t, i) => {
+    if (t.owner !== loser) return;
+    t.owner = heir;
+    if (t.terrain === 'hq') t.terrain = 'city';
+    if (heir === null) return;
+    const capturer = unitAt(s, i % s.width, Math.floor(i / s.width));
+    if (capturer?.capture && sameTeam(s, capturer.owner, heir)) {
+      capturer.capture = 0;
+      t.capturePoints = rules.general.capturePoints;
+    }
+  });
+  const teams = new Set(s.players.filter((x) => !x.defeated).map((x) => x.team));
+  if (teams.size <= 1) {
+    const [last] = teams;
+    s.winnerTeam = last ?? null;
+    events.push({ type: 'gameOver', winnerTeam: s.winnerTeam });
+  }
+}
+
+export function finish(s: GameState, winner: number | null, events: GameEvent[]): void {
+  s.winnerTeam = winner;
+  events.push({ type: 'gameOver', winnerTeam: winner });
+}
+
+/** Hold-out objectives (`day`) are met when the named turn starts: checked at the start of `current`'s turn. */
+export function checkHoldOut(s: GameState, current: PlayerIndex, events: GameEvent[]): void {
+  s.objectives.forEach((o, i) => {
+    if (s.winnerTeam === null && o.type === 'day' && s.day >= o.day && (o.turn ?? o.player) === current && !player(s, o.player).defeated) {
+      events.push({ type: 'objective', index: i, player: o.player, met: true });
+      finish(s, player(s, o.player).team, events);
+    }
+  });
+}
+
+/** After every action: mission objectives, then the capture limit, then the day limit (most properties wins). */
+export function checkLimits(s: GameState, rules: Ruleset, events: GameEvent[]): void {
+  if (s.winnerTeam !== null) return;
+  checkObjectives(s, rules, events);
+  if (s.winnerTeam !== null) return;
+  const count = (team: number) =>
+    s.tiles.filter((t) => t.owner !== null && isProperty(t.terrain) && player(s, t.owner).team === team).length;
+  const teams = [...new Set(s.players.filter((p) => !p.defeated).map((p) => p.team))];
+  const { captureLimit, dayLimit } = s;
+  if (captureLimit !== null) {
+    const winner = teams.find((t) => count(t) >= captureLimit);
+    if (winner !== undefined) finish(s, winner, events);
+  }
+  if (s.winnerTeam === null && dayLimit !== null && s.day > dayLimit) {
+    const [first, second] = teams.map((t) => ({ t, n: count(t) })).sort((a, b) => b.n - a.n);
+    finish(s, first && second && first.n === second.n ? null : first?.t ?? null, events);
+  }
+}
+
+function checkObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): void {
+  s.objectives.forEach((o, i) => {
+    if (s.winnerTeam !== null || player(s, o.player).defeated) return;
+    if (o.type === 'protectUnit') {
+      const id = s.objectiveUnits[i];
+      if (id !== null && id !== undefined && !unitById(s, id)) {
+        events.push({ type: 'objective', index: i, player: o.player, met: false });
+        defeat(s, rules, o.player, null, events);
+      }
+    } else if (objectiveMet(s, o)) {
+      events.push({ type: 'objective', index: i, player: o.player, met: true });
+      finish(s, player(s, o.player).team, events);
+    }
+  });
+}

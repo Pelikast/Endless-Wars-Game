@@ -34,7 +34,7 @@ export function tagFirepower(s: GameState, owner: PlayerIndex): number {
 }
 
 /** Player_GetTagStars: 0-3 for the front CO with its partner; each adds 5 good luck. */
-export function tagStars(s: GameState, owner: PlayerIndex): number {
+function tagStars(s: GameState, owner: PlayerIndex): number {
   const p = s.players[owner]!;
   if (!p.co || !p.tag || p.tag.co.game !== p.co.game) return 0;
   return p.co.tag?.stars?.[p.tag.co.id] ?? 0;
@@ -45,7 +45,7 @@ export function hasSkill(s: GameState, owner: PlayerIndex, skill: CoSkill): bool
 }
 
 /** GetUnitCombatClass: what a unit type does in a fight. */
-export function combatRole(st: UnitStats, type: UnitTypeId): CombatRole {
+function combatRole(st: UnitStats, type: UnitTypeId): CombatRole {
   if (st.minRange >= 2) return 'indirectCombat';
   if (st.minRange === 1) return 'directCombat';
   if (type === 'blackBomb' || type === 'oozium') return 'explodes';
@@ -104,7 +104,7 @@ export function repairShownHp(s: GameState, rules: Ruleset, owner: PlayerIndex):
   return Math.max(0, rules.general.repairHp + (activeBlock(s, owner).repair ?? 0));
 }
 
-export function comTowers(s: GameState, owner: PlayerIndex): number {
+function comTowers(s: GameState, owner: PlayerIndex): number {
   let n = 0;
   for (const t of s.tiles) if (t.terrain === 'comTower' && t.owner === owner) n++;
   return n;

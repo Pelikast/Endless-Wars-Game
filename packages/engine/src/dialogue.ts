@@ -89,7 +89,7 @@ function coKey(co: CoDef | null | undefined): string {
   return co.id.includes(':') ? co.id : `${co.game}:${co.id}`;
 }
 
-export function dialogueCondHolds(s: GameState, c: DialogueCond): boolean {
+function dialogueCondHolds(s: GameState, c: DialogueCond): boolean {
   const p = s.players[c.player ?? s.current];
   let ok = false;
   if (p) {

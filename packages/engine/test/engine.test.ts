@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ActionError,
   applyAction,
   createGame,
   forecastDamage,
@@ -256,6 +257,23 @@ describe('game flow', () => {
     const ev = applyAction(s, rules, { type: 'move', unit: inf.id, path: [], then: { type: 'capture' } });
     expect(ev.some((e) => e.type === 'gameOver')).toBe(true);
     expect(s.winnerTeam).toBe(0);
+  });
+
+  it('refuses unknown actions and follow-ups instead of skipping them', () => {
+    const map = makeMap([['hq', 0], 'plain', 'plain', ['hq', 1]], {
+      units: [
+        { type: 'infantry', owner: 0, x: 1, y: 0 },
+        { type: 'infantry', owner: 1, x: 2, y: 0 },
+      ],
+    });
+    const s = createGame(map, rules, 1);
+    const inf = s.units[0]!;
+    expect(() => applyAction(s, rules, { type: 'fly' } as never)).toThrow(ActionError);
+    expect(s.current).toBe(0);
+    expect(() => applyAction(structuredClone(s), rules, { type: 'move', unit: inf.id, path: [], then: { type: 'fly' } as never })).toThrow(
+      ActionError,
+    );
+    expect(inf.done).toBe(false);
   });
 
   it('moves within movement cost and blocks enemies', () => {
