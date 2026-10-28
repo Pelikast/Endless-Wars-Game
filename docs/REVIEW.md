@@ -169,6 +169,23 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
   bornes des champs objectif/événement non appliquées (le format les accepte) ; `mirrorMap` laisse
   objectifs, renforts et dialogues en place (documenté).
 
+### Lot E — client : `render/`, `audio/`, `brand/`, `scripts/` (fusion `2fd7d9c`)
+
+- **Majeur, `audio/music.ts` `load()`** : un rechargement (import d'une ROM, nouveau chargement au
+  démarrage pendant qu'un rendu était en cours) tuait l'ancien worker mais gardait sa liste d'attente ;
+  toute demande suivante du même morceau ou bruitage rejoignait cette liste et restait muette jusqu'au
+  rechargement de la page. Les attentes sont soldées (`null`) et vidées quand le worker est remplacé.
+- **Mineur, `audio/music.ts`** : mauvais son au tir d'une structure (`s.structures[e.structure]` alors
+  que `e.structure` est un identifiant = indice + 1 : son de la structure suivante, ou `cannon` pour la
+  dernière). Logique déplacée dans `audio/effects.ts` (pure, testée). **Seul changement audible du lot.**
+- **Mineur, `brand/logo-view.ts`** : onglet masqué pendant l'entrée du logo → brillance sur un logo à
+  moitié dessiné ; masqué entre l'entrée et la première brillance → plus de brillances du tout.
+  Logo redessiné une fois par pas d'animation (83 ms) au lieu de chaque image (60-144 par s).
+- Vu, non corrigé : les textures de `rom-theme.ts` ne sont pas détruites quand le thème change
+  (fuite GPU à chaque changement du réglage graphismes ; demande un `destroy` sur `BoardTheme` appelé par
+  `main.ts`) ; `BoardView` sans `destroy()` (le `root` Pixi est détruit avec ses enfants) ; `Music.load()`
+  ne relance que le morceau nommé, pas celui de la partie en cours.
+
 ### Lot C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
 
 - **Majeur, SQL** : un joueur pouvait noter sa propre carte (la règle d'insertion l'interdisait, mais la
@@ -212,6 +229,13 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
 - **Lot G** : `ui/editor-ui.ts` 1 441 → ≈ 520 lignes (façade) ; `ui/editor/view.ts`, `bars.ts`,
   `panels.ts`, `goals-panel.ts`, `rules-panel.ts`, `talk-panel.ts` (fonctions « état → html » pures,
   classes `RulesPanel` et `TalkPanel`) ; gestion des clics par zone avec un résultat `Handled`.
+- **Lot E** : `render/battle-scene.ts` 1 073 → 805 lignes, `render/battle/{spec,script,co,pictures,
+  background,panel,screen}.ts` ; pixels écrits directement dans l'`ImageData` (plus de tableau par
+  pixel) ; `music.ts` : un objet de graphe audio au lieu de trois champs nullables, messages du worker
+  typés (`MusicRequest`/`MusicReply`), code mort retiré ; `board.ts` : plus de chaîne ni de tableau
+  construit par image ; `title-scene.ts` : un canevas de travail par taille au lieu d'un par tuile ;
+  `inline.mjs` échoue clairement si une balise n'est pas intégrée (sortie identique octet pour octet) ;
+  harnais temporaire (234 scènes de combat, visages, scènes de titre des 3 ROMs) identique avant/après.
 - **Lot B** : `art.ts` 692 → ≈255 lignes, lecteurs déplacés dans `gbaart.ts` et `dsart.ts` ; aides
   partagées `bytes.ts` (`longestRun`, `lz77Stream`, `u16s`, `u16le`) et `gba.ts` (`validArmies`,
   `mapTileIds`) ; `finishRender` commun aux deux synthétiseurs ; `unitSprites` commun AW1/AW2 ;
@@ -237,6 +261,8 @@ chaque niveau sur la carte d'essai : toute dérive casserait la vérification de
 
 ## Mesures
 
+- **Lot E** : boucle de mise à jour de l'écran de combat (Node, canevas factices, 60 scènes,
+  18 800 images) 440-445 µs → 403-410 µs par image (≈ 8 %) ; ailleurs seules les allocations baissent.
 - **Lot D** (banc `aw2:28`, jour 15, 20 coups par niveau, machine chargée) : extrême 3,9-4,5 s →
   2,8-3,4 s ; impossible 11,4-12,2 s → 7,8-7,9 s (cartes de menace construites à la demande, entrées de
   `bestBuild` calculées une fois par décision) ; difficile : pas de gain mesurable.
