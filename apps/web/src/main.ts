@@ -1107,6 +1107,7 @@ async function boot(): Promise<void> {
 
 void boot();
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+// The single-file build (`vite build --mode single`) has no service worker to register.
+if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
