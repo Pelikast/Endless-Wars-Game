@@ -1,0 +1,74 @@
+// Real play-through of the single-file build: import the three ROMs, title, menu, campaign, play a few
+// moves, open the editor. Captures screenshots and fails on any console error.
+// Usage: npm run build:single -w apps/web; (cd apps/web/dist-single && python3 -m http.server 8765 &)
+//        node scripts/e2e/run.cjs http://127.0.0.1:8765 /tmp/e2e   (screenshots go there, never in the repo)
+const { chromium } = require('playwright');
+const path = require('node:path');
+const fs = require('node:fs');
+const ROOT = path.resolve(__dirname, '..', '..');
+const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f) => path.join(ROOT, 'roms', f));
+(async () => {
+  const [base, out] = process.argv.slice(2);
+  fs.mkdirSync(out, { recursive: true });
+  const errors = [];
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
+  page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
+  const t0 = Date.now();
+  const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s}`);
+  await page.goto(`${base}/awm.html`);
+  await page.waitForSelector('.romfile', { state: 'attached', timeout: 30000 });
+  log('import screen'); await shot('01-import');
+  await page.setInputFiles('.romfile', ROMS);
+  await page.waitForSelector('.ew-progress.busy', { state: 'attached', timeout: 30000 }).catch(() => {});
+  await page.waitForSelector('.ew-progress:not(.busy)', { state: 'attached', timeout: 600000 });
+  log('import done'); await shot('02-imported');
+  await page.click('[data-cmd="continue"]:not([disabled])');
+  await page.waitForTimeout(1500);
+  log('title'); await shot('03-title');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-entry="campaign"]', { timeout: 20000 });
+  await page.waitForTimeout(800);
+  log('menu'); await shot('04-menu');
+  await page.click('[data-entry="campaign"]');
+  await page.waitForSelector('.mapcard', { timeout: 20000 });
+  await page.waitForTimeout(800);
+  log('campaign'); await shot('05-campaign');
+  await page.click('[data-cmd="play"]:not([disabled])');
+  await page.waitForFunction(() => !!window.awm, null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  log('game'); await shot('06-game');
+  // Skip the briefing dialogue, then poke the board with the keyboard.
+  for (let i = 0; i < 12; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
+  await shot('07-after-dialogue');
+  for (const k of ['ArrowRight', 'ArrowDown', 'Enter', 'ArrowRight', 'Enter', 'Enter', 'Escape', 'Escape']) { await page.keyboard.press(k); await page.waitForTimeout(350); }
+  await shot('08-moves');
+  const state = await page.evaluate(() => { const g = window.awm; const s = g && g.ctrl && g.ctrl.session && g.ctrl.session.state; return s ? { day: s.day, current: s.current, units: s.units.length } : null; });
+  log('state ' + JSON.stringify(state));
+  // Game menu, then back to the main menu and the editor.
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  const menuBtn = await page.$('[data-cmd="menu"]'); if (menuBtn) { await menuBtn.click(); await page.waitForTimeout(500); }
+  await shot('09-game-menu');
+  await page.goBack(); await page.waitForTimeout(800);
+  await page.waitForSelector('[data-entry="editor"]', { timeout: 20000 }).catch(() => {});
+  if (!(await page.$('[data-entry="editor"]'))) { await page.goBack(); await page.waitForTimeout(800); }
+  await page.waitForSelector('[data-entry="editor"]', { timeout: 20000 });
+  await page.click('[data-entry="editor"]');
+  await page.waitForSelector('[data-cmd="newMap"]', { timeout: 20000 });
+  await page.waitForTimeout(600);
+  log('maps page'); await shot('10-maps');
+  await page.click('[data-cmd="newMap"]');
+  await page.waitForFunction(() => !!window.awmEditor, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  log('editor'); await shot('11-editor');
+  await page.goBack(); await page.waitForTimeout(800);
+  await shot('12-back');
+  await browser.close();
+  // Headless Chromium reports GPU stalls as warnings: not ours.
+  const bad = errors.filter((e) => !/favicon|GPU stall/i.test(e));
+  console.log(bad.length ? `CONSOLE ERRORS (${bad.length}):\n` + bad.join('\n') : 'no console errors');
+  process.exit(bad.length ? 1 : 0);
+})().catch((e) => { console.error('SCENARIO FAILED', e); process.exit(2); });

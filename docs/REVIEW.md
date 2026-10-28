@@ -133,6 +133,42 @@ Aucun résultat d'extraction ne change (étalons `extract.ts` et rendu des aides
   pour les bits propriétaire 4-7 ; arrondi `* 8.226` de `paintBattleFrame` différent selon le type de
   tableau ; tableaux partagés entre variantes normale/difficile d'AW1.
 
+### Lot D — `packages/ai` (commits `0e54cb9`, `901a1c4`, `44381fe`, fusion `e725ca9`)
+
+Aucune décision ne change (étalon de rejeu identique ; nouveau test qui épingle les premiers coups de
+chaque niveau sur la carte d'essai : toute dérive casserait la vérification des parties classées).
+
+- **Mineur** : commentaire d'en-tête faux (« aucun hasard » : les erreurs des niveaux faibles et la
+  chance des recherches viennent de générateurs dérivés de l'état) ; commentaire de `Context` sur le
+  mauvais champ ; paramètres jamais passés (`danger(ignore)`, `aiRandom(salt)`) ; `fogSafe` plantait sur
+  une unité inconnue (laissée au moteur maintenant) ; `objectiveUnits[i]!`.
+- Vu, non corrigé (changerait les décisions) : `quickTurn` garde un seul contexte pour tout un tour
+  simulé (ennemis morts encore ciblés) ; clé de cache FNV 32 bits de `distanceField` (collision
+  théorique) ; `rollout` avale toute exception ; la cargaison des transports ennemis visibles est comptée
+  dans le brouillard ; `visibleUnitAt` linéaire par case (`options.ts`, partagé avec l'interface).
+
+### Lot G — éditeur de cartes (commits `b6656e5`, `d2bfdfb`, `d2e4501`, `f1b4240`, fusion `b432461`)
+
+- **Majeur** : le pinceau pouvait désigner un joueur disparu (joueur retiré, ajout annulé) ; peindre
+  une propriété écrivait ce propriétaire et `parseMapFile` refusait ensuite le fichier exporté.
+  `Editor.fitToMap()` après chaque changement : propriétaires, calque d'événement, objectif pointé,
+  curseur ramenés dans la carte.
+- **Majeur** : carte nouvelle ou chargée avec le pinceau QG → QG neutre (le pinceau n'offre pas de QG
+  neutre) ; propriétaire 0 maintenant.
+- **Mineur** : `removePlayer` ignorait le joueur `of` des scènes jauge/pouvoir ; Ctrl+Z pendant un
+  glisser perdait le trait en cours ; lire un calque d'événement ajoutait `units: []` hors de tout pas
+  d'annulation ; `putMap` copiait la carte à l'ouverture d'IndexedDB et non à l'appel ; focus perdu quand
+  un `select` changeait au clavier/manette ; retirer un objectif pendant le pointage passait au suivant ;
+  champ de taille vide → carte réduite au minimum ; jour d'événement > 999 perdu à l'export (borné
+  1-99) ; indices du panneau Dialogues après suppression/déplacement ; `accept` codé en dur sur le champ
+  de fichier de carte (→ `acceptAttr`, règle iOS) ; minuterie du toast non effacée par `destroy()`.
+- 12 tests ajoutés (32 dans `editor.test.ts`). Harnais temporaire à faux DOM : 135 états
+  (HTML, carte, état) identiques avant/après la refonte.
+- Vu, non corrigé : Échap n'atteint pas un champ de panneau ayant le focus (`input/keyboard.ts`
+  ignore les touches dans INPUT/SELECT/TEXTAREA) ; l'annulation peut changer l'objectif pointé ;
+  bornes des champs objectif/événement non appliquées (le format les accepte) ; `mirrorMap` laisse
+  objectifs, renforts et dialogues en place (documenté).
+
 ### Lot C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
 
 - **Majeur, SQL** : un joueur pouvait noter sa propre carte (la règle d'insertion l'interdisait, mais la
@@ -171,6 +207,11 @@ Aucun résultat d'extraction ne change (étalons `extract.ts` et rendu des aides
   (`fuelRateFor` = `fuelRate`, `unitOn` = `unitAt`, « cible inerte » des jointures et structures →
   `objectTarget`) ; `tileAt` ; `export` retiré de neuf noms utilisés dans leur seul fichier ; la plupart
   des `!` de `game.ts` remplacés par des gardes existantes.
+- **Lot D** : `ai.ts` 846 lignes → `levels.ts`, `context.ts`, `goals.ts`, `moves.ts`, `build.ts`,
+  `ai.ts` (évaluation, rollouts, décision) ; déplacement pur (seuls imports et `export` diffèrent).
+- **Lot G** : `ui/editor-ui.ts` 1 441 → ≈ 520 lignes (façade) ; `ui/editor/view.ts`, `bars.ts`,
+  `panels.ts`, `goals-panel.ts`, `rules-panel.ts`, `talk-panel.ts` (fonctions « état → html » pures,
+  classes `RulesPanel` et `TalkPanel`) ; gestion des clics par zone avec un résultat `Handled`.
 - **Lot B** : `art.ts` 692 → ≈255 lignes, lecteurs déplacés dans `gbaart.ts` et `dsart.ts` ; aides
   partagées `bytes.ts` (`longestRun`, `lz77Stream`, `u16s`, `u16le`) et `gba.ts` (`validArmies`,
   `mapTileIds`) ; `finishRender` commun aux deux synthétiseurs ; `unitSprites` commun AW1/AW2 ;
@@ -196,6 +237,9 @@ Aucun résultat d'extraction ne change (étalons `extract.ts` et rendu des aides
 
 ## Mesures
 
+- **Lot D** (banc `aw2:28`, jour 15, 20 coups par niveau, machine chargée) : extrême 3,9-4,5 s →
+  2,8-3,4 s ; impossible 11,4-12,2 s → 7,8-7,9 s (cartes de menace construites à la demande, entrées de
+  `bestBuild` calculées une fois par décision) ; difficile : pas de gain mesurable.
 - **Lot B** : `readRom` de Dual Strike 0,72-0,99 s → 0,55-0,63 s (médiane de 5, à chaud) grâce à la
   mémoïsation de l'ARM9 ; AW1 et AW2 inchangés au bruit près.
 

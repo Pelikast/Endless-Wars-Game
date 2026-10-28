@@ -125,7 +125,8 @@ Selon le périmètre touché, en plus :
 
 Les étalons (`scripts/golden/*.ts`) hachent les parties IA contre IA et le résultat de `readRom` ; leurs
 références sont dans `scripts/golden/reference/` (texte, sans donnée de ROM). Commande :
-`npx vite-node scripts/golden/replay.ts > /tmp/replay.txt && diff scripts/golden/reference/replay.txt /tmp/replay.txt`.
+`npm run -s golden:replay > /tmp/replay.txt && diff scripts/golden/reference/replay.txt /tmp/replay.txt`
+(idem `golden:extract` / `extract.txt`). Rejeu ≈ 10 min, extraction ≈ 5 s.
 
 ## 5. Méthode pour toute demande du propriétaire
 
