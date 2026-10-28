@@ -605,6 +605,7 @@ export const it: Messages = {
     publishHint: 'Tutti potranno giocare, votare e copiare questa mappa. Una nuova versione azzera la sua classifica.',
     publishedOk: 'Mappa pubblicata.',
     submitting: 'Invio della partita per la verifica…',
+    checking: 'Verifica della partita… {pct}%',
     ranked_ok: 'Partita verificata: sei n. {rank} in classifica!',
     checked: 'Partita verificata e salvata.',
     pending: 'Partita lunga: sarà verificata un po’ più tardi.',

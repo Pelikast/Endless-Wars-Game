@@ -1,6 +1,6 @@
 /**
- * Finishes the ranked games the submit-run edge function could not replay in
- * its CPU budget (status "pending"). Run it anywhere Node runs, e.g. on a
+ * Finishes the ranked games left "pending" (the device stops carrying the
+ * replay on after a while, or was closed before the end). Run it anywhere Node runs, e.g. on a
  * schedule: SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run verify:pending
  * (the service role key stays in that machine's environment, never in the repo).
  */
@@ -30,6 +30,7 @@ for (const run of runs) {
       ? { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt }
       : { status: 'rejected', reason: r.reason };
   }
+  fields.checkpoint = null;
   await rest(`runs?id=eq.${run.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
   console.log(run.id, fields.status, fields.reason ?? '');
 }

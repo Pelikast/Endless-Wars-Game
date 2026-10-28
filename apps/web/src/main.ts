@@ -222,7 +222,7 @@ class GameScreen {
         ...(s.setup.tagCos ? { tagCos: s.setup.tagCos } : {}),
         actions: s.log,
         timeMs: Date.now() - r.startedAt,
-      });
+      }, (done, total) => this.ui.setResult(t('online.checking', { pct: Math.floor((100 * done) / total) })));
       if (res.ok) this.ui.setResult(res.rank ? t('online.ranked_ok', { rank: res.rank }) : t('online.checked'));
       else this.ui.setResult(res.reason === 'pending' ? t('online.pending') : t('online.rejected', { why: res.reason }));
     } catch (e) {

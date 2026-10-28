@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { nextAiAction, type AiLevel } from '@awm/ai';
 import type { Action, MapDef } from '@awm/engine';
-import { checkPublish, LocalService, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData } from '../src/index.js';
+import { readFileSync } from 'node:fs';
+import { checkPublish, LocalService, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
 
 const P = { terrain: 'plain' as const };
 /** 6x5 plains, an HQ each; two tanks against an infantry across the map: a ranked game lasts a few days. */
@@ -71,8 +72,24 @@ describe('server checks', () => {
     expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
     expect(verifyRun('m', duel(), 5, 'normal', { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
     expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
-    let t = 0;
-    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions }, { deadline: -1, now: () => t++ })).toMatchObject({ ok: false, reason: 'timeout' });
+  });
+
+  it('carries a long replay on from its checkpoint, through JSON as the server keeps it', () => {
+    const map = JSON.parse(readFileSync(new URL('../../../apps/web/src/maps/river.json', import.meta.url), 'utf8')) as MapDef;
+    const { actions } = playRanked(map, 3, 'normal');
+    const whole = verifyRun('m', map, 3, 'normal', { cos: [null], actions });
+    expect(whole.ok).toBe(true);
+    let from: RunCheckpoint | undefined;
+    let r: ReturnType<typeof verifyRun>;
+    let calls = 0;
+    do {
+      // Every call is already past its deadline: it still plays a few actions.
+      r = verifyRun('m', map, 3, 'normal', { cos: [null], actions }, { deadline: -1, ...(from ? { from } : {}) });
+      if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) from = JSON.parse(JSON.stringify(r.checkpoint));
+      calls++;
+    } while (!r.ok && r.reason === 'timeout' && calls < 1000);
+    expect(calls).toBeGreaterThan(2);
+    expect(r).toEqual(whole);
   });
 });
 

@@ -611,6 +611,7 @@ export const fr: Messages = {
     publishHint: 'Tout le monde pourra jouer, noter et copier cette carte. Une nouvelle version repart d’un classement vide.',
     publishedOk: 'Carte publiée.',
     submitting: 'Envoi de la partie pour vérification…',
+    checking: 'Vérification de la partie… {pct} %',
     ranked_ok: 'Partie vérifiée : tu es n° {rank} du classement !',
     checked: 'Partie vérifiée et enregistrée.',
     pending: 'Longue partie : elle sera vérifiée un peu plus tard.',

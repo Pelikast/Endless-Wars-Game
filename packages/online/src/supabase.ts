@@ -24,6 +24,9 @@ export interface SessionStore {
   set(v: string | null): void;
 }
 
+/** Calls that carry on a long replay (each about 1.5 s on the server) before leaving it pending. */
+const MAX_RESUMES = 80;
+
 const SUMMARY =
   'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles!maps_owner_fkey(id,name)';
 
@@ -229,8 +232,14 @@ export class SupabaseService implements OnlineService {
     if (!r) throw new OnlineError('notFound');
     return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level };
   }
-  async submitRun(sub: RunSubmission): Promise<RunResult> {
-    return this.call('POST', '/functions/v1/submit-run', sub, 'required');
+  async submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult> {
+    let r: RunResult = await this.call('POST', '/functions/v1/submit-run', sub, 'required');
+    // A long replay goes on over several calls (each one gets a short CPU budget on the server).
+    for (let i = 0; i < MAX_RESUMES && !r.ok && r.reason === 'pending'; i++) {
+      if (r.total) onProgress?.(r.done ?? 0, r.total);
+      r = await this.call('POST', '/functions/v1/submit-run', { runId: sub.runId, resume: true }, 'required');
+    }
+    return r;
   }
   async leaderboard(mapId: string, level: AiLevel, limit = 50): Promise<LeaderboardEntry[]> {
     const rows: Row[] = await this.call('POST', '/rest/v1/rpc/leaderboard', { p_map: mapId, p_level: level, p_limit: limit });

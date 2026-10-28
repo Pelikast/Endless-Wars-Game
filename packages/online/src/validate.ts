@@ -1,4 +1,4 @@
-import { applyAction, mapIssues, MapFileError, parseMapFile, type Action, type MapDef } from '@awm/engine';
+import { applyAction, mapIssues, MapFileError, parseMapFile, type Action, type GameState, type MapDef } from '@awm/engine';
 import { AI_LEVELS, nextAiAction, type AiLevel } from '@awm/ai';
 import { fogTrap, rulesFor, startGame, type GameSetup } from './game.js';
 import type { MapMeta, RunScore, RunSubmission } from './types.js';
@@ -68,12 +68,21 @@ export function rankedSetup(mapId: string, map: MapDef, seed: number, level: AiL
 
 const same = (a: Action, b: Action) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Where a replay stopped on its deadline: the next action's index and the game before it (plain JSON, kept by the server). */
+export interface RunCheckpoint {
+  index: number;
+  state: GameState;
+}
+
+export type RunCheck = Checked<RunScore> | { ok: false; reason: 'timeout'; checkpoint: RunCheckpoint };
+
 /**
  * Replays a submitted ranked game with the engine. Each of the person's
  * actions must be legal, and each computer action must be exactly what the
  * computer plays in that position (the AI is deterministic), so a modified
  * device cannot weaken its opponent. `deadline` (a `Date.now()` value) stops
- * long replays with the reason "timeout", to finish them later elsewhere.
+ * long replays with the reason "timeout" and a checkpoint; passing it back as
+ * `from` carries on from there (each call plays at least 16 actions).
  */
 export function verifyRun(
   mapId: string,
@@ -81,8 +90,8 @@ export function verifyRun(
   seed: number,
   level: AiLevel,
   sub: Pick<RunSubmission, 'cos' | 'tagCos' | 'actions'>,
-  opts: { deadline?: number; now?: () => number } = {},
-): Checked<RunScore> {
+  opts: { deadline?: number; now?: () => number; from?: RunCheckpoint } = {},
+): RunCheck {
   if (!AI_LEVELS.includes(level)) return { ok: false, reason: 'level' };
   if (!Array.isArray(sub.actions) || sub.actions.length > MAX_ACTIONS) return { ok: false, reason: 'actions' };
   if (!Array.isArray(sub.cos)) return { ok: false, reason: 'co' };
@@ -98,12 +107,13 @@ export function verifyRun(
     return { ok: false, reason: 'setup', detail: e instanceof Error ? e.message : String(e) };
   }
   const { rules } = game;
-  const state = game.state;
+  const start = opts.from?.index ?? 0;
+  const state = opts.from?.state ?? game.state;
   const now = opts.now ?? Date.now;
-  for (let i = 0; i < sub.actions.length; i++) {
+  for (let i = start; i < sub.actions.length; i++) {
     if (state.winnerTeam !== null) return { ok: false, reason: 'afterEnd' };
     if (state.day > MAX_DAYS) return { ok: false, reason: 'days' };
-    if (opts.deadline !== undefined && i % 16 === 0 && now() > opts.deadline) return { ok: false, reason: 'timeout' };
+    if (opts.deadline !== undefined && i > start && i % 16 === 0 && now() > opts.deadline) return { ok: false, reason: 'timeout', checkpoint: { index: i, state } };
     const a = sub.actions[i]!;
     if (!a || typeof a !== 'object') return { ok: false, reason: 'action', detail: String(i) };
     if (state.players[state.current]!.ai) {

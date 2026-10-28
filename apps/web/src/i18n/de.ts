@@ -605,6 +605,7 @@ export const de: Messages = {
     publishHint: 'Alle können diese Karte spielen, bewerten und kopieren. Eine neue Version startet ihre Rangliste neu.',
     publishedOk: 'Karte veröffentlicht.',
     submitting: 'Spiel wird zur Prüfung gesendet…',
+    checking: 'Spiel wird geprüft … {pct} %',
     ranked_ok: 'Spiel geprüft: Du bist Nr. {rank} der Rangliste!',
     checked: 'Spiel geprüft und gespeichert.',
     pending: 'Langes Spiel: Es wird etwas später geprüft.',

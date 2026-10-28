@@ -31,8 +31,8 @@ export interface OnlineService {
 
   /** Starts a ranked game against the computer: the server picks the seed. */
   startRun(mapId: string, level: AiLevel): Promise<RunTicket>;
-  /** Sends the finished game; the server replays it before ranking it. */
-  submitRun(sub: RunSubmission): Promise<RunResult>;
+  /** Sends the finished game; the server replays it before ranking it (`onProgress`: actions checked so far, for long replays). */
+  submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult>;
   leaderboard(mapId: string, level: AiLevel, limit?: number): Promise<LeaderboardEntry[]>;
 }
 

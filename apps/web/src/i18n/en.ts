@@ -603,6 +603,7 @@ export const en = {
     publishHint: 'Everyone will be able to play, rate and copy this map. A new version restarts its leaderboard.',
     publishedOk: 'Map published.',
     submitting: 'Sending the game for checking…',
+    checking: 'Checking the game… {pct}%',
     ranked_ok: 'Game checked: you are #{rank} on the leaderboard!',
     checked: 'Game checked and saved.',
     pending: 'Long game: it will be checked a little later.',

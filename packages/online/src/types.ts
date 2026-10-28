@@ -95,7 +95,8 @@ export interface RunScore {
   damageDealt: number;
 }
 
-export type RunResult = { ok: true; score: RunScore; rank: number | null } | { ok: false; reason: string };
+/** `pending`: the replay is not finished yet (`done` of `total` actions checked). */
+export type RunResult = { ok: true; score: RunScore; rank: number | null } | { ok: false; reason: string; done?: number; total?: number };
 
 export interface LeaderboardEntry {
   rank: number;

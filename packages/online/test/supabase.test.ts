@@ -49,6 +49,15 @@ describe('SupabaseService', () => {
     expect(await again.startRun('m', 'hard')).toEqual({ runId: 'r', mapId: 'm', version: 2, seed: 7, level: 'hard' });
     expect(calls.at(-2)!.url).toContain('grant_type=refresh_token');
     expect(calls.at(-1)!.headers.Authorization).toBe('Bearer a2');
+
+    // A long replay: the device calls again until the server has checked every action.
+    let left = 2;
+    const submit = fake({ '/functions/v1/submit-run': () => (left-- > 0 ? [200, { ok: false, reason: 'pending', done: 10 - 5 * left, total: 20 }] : [200, { ok: true, score: { won: true, days: 3 }, rank: 1 }]) });
+    const ranked = new SupabaseService(cfg, store, submit.http, () => now);
+    const progress: number[] = [];
+    expect(await ranked.submitRun({ runId: 'r', cos: [null], actions: [], timeMs: 5 }, (d) => progress.push(d))).toMatchObject({ ok: true, rank: 1 });
+    expect(submit.calls.map((c) => c.body)).toEqual([{ runId: 'r', cos: [null], actions: [], timeMs: 5 }, { runId: 'r', resume: true }, { runId: 'r', resume: true }]);
+    expect(progress).toEqual([5, 10]);
   });
 
   it('maps rows and errors', async () => {
