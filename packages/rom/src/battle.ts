@@ -98,6 +98,26 @@ export interface BattleUnit {
    * script 1 plays its sound), the dust it raises when it advances (`dust`).
    */
   fx: { hit: (number | null)[]; shell: (number | null)[]; blast: number | null; dust: number | null };
+  /** Projectiles by weapon (rockets, missiles, bombs, torpedoes), null for none. */
+  shots: (BattleShot | null)[];
+}
+
+/**
+ * A projectile (`BattleEffectParams`, sturmds `battle_start_cell_effect.c`, `battle_cell_sprites_move.c`):
+ * script 0 leaves the firing figure (from `offset`, after `delay` frames, at `velocity` growing by
+ * `acceleration` each frame); script 1 comes in on the target from `from` (relative to it) at
+ * `direction`, which grows by `turn`, until it reaches the target. Pixels and pixels per frame,
+ * x away from the middle of the screen, y down.
+ */
+export interface BattleShot {
+  sprite: number;
+  offset: [number, number];
+  delay: number;
+  velocity: [number, number];
+  acceleration: [number, number];
+  from: [number, number];
+  direction: [number, number];
+  turn: [number, number];
 }
 
 export const BATTLE_VERSION = 1;
@@ -267,6 +287,23 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     return t === null ? null : sprite(rom.cString(off, 4), t);
   };
   const s16 = (o: number) => (rom.u16(o) << 16) >> 16;
+  const pair = (o: number, k = 1): [number, number] => [s16(o) / k, s16(o + 2) / k];
+  const shot = (off: number | null): BattleShot | null => {
+    const t = off === null ? null : ptr(off + 20);
+    const id = t === null ? null : sprite(rom.cString(off!, 4), t);
+    if (id === null) return null;
+    const o = off!;
+    return {
+      sprite: id,
+      offset: pair(o + 0x18),
+      delay: rom.u16(o + 0x1c),
+      velocity: pair(o + 0x1e, 256),
+      acceleration: pair(o + 0x22, 256),
+      from: pair(o + 0x26),
+      direction: pair(o + 0x2a, 256),
+      turn: pair(o + 0x2e, 256),
+    };
+  };
   const sound = (v: number) => (v === 0xffff || v === 0 ? undefined : arcSeqId(v >>> 16, v & 0xffff));
   const units: Partial<Record<UnitTypeId, BattleUnit>> = {};
   for (let t = 1; t < UNITS.length; t++) {
@@ -308,6 +345,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
         blast: gfx(ptr(rec + 0x3c)),
         dust: gfx(ptr(rec + 0x40)),
       },
+      shots: [shot(ptr(rec + 0x24)), shot(ptr(rec + 0x28))],
     };
   }
   // The effects' palettes: the file Battle_LoadSideGraphics reads to 0x06890100 (texture palette 8),

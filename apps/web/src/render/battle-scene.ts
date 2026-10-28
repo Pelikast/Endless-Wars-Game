@@ -120,6 +120,24 @@ interface Effect {
   age: number;
 }
 
+/** A projectile: leaving its figure (script 0), or coming in on a target (script 1) until it gets there. */
+interface Shot {
+  sprite: number;
+  script: Script;
+  side: 0 | 1;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  ax: number;
+  ay: number;
+  delay: number;
+  age: number;
+  /** Incoming: where it lands, and what happens then. */
+  target: { x: number; y: number; hx: number; hy: number; arrive: () => void } | null;
+}
+
 interface Side {
   spec: BattleSideSpec;
   unit: BattleUnit;
@@ -164,6 +182,7 @@ export class BattleScene {
   private shooter: 0 | 1;
   private played = new Set<number>();
   private effects: Effect[] = [];
+  private shots: Shot[] = [];
   done = false;
 
   constructor(
@@ -307,6 +326,7 @@ export class BattleScene {
         break;
     }
     for (const side of this.sides) this.stepSide(side);
+    this.stepShots();
     for (const e of this.effects) {
       if (e.delay > 0) {
         e.delay--;
@@ -323,9 +343,30 @@ export class BattleScene {
   private startFire(phase: 'fire' | 'counter' = 'fire'): void {
     const side = this.sides[this.shooter];
     const scripts = side.layers.map((l) => l.fire);
+    const shot = side.unit.shots[side.spec.secondary ? 1 : 0] ?? null;
+    const sideIndex = this.sides.indexOf(side) as 0 | 1;
     side.figures.forEach((f, i) => {
+      if (f.gone || f.pose === 'destroyed') return;
       f.delay = side.unit.single ? 0 : (i * 5 + Math.floor(Math.random() * 4)) % 14;
       this.pose(side, f, 'fire');
+      const sc = shot && this.kit.sprites[shot.sprite]?.scripts[0];
+      if (shot && sc) {
+        this.shots.push({
+          sprite: shot.sprite,
+          script: new Script(sc),
+          side: sideIndex,
+          x: f.x - f.dx + shot.offset[0],
+          y: f.y + shot.offset[1],
+          z: f.z + 1,
+          vx: shot.velocity[0],
+          vy: shot.velocity[1],
+          ax: shot.acceleration[0],
+          ay: shot.acceleration[1],
+          delay: f.delay + shot.delay,
+          age: -f.delay,
+          target: null,
+        });
+      }
     });
     // The shot lands at the first fire marker (cue 0x1C) or sound cue of the scripts, plus its flight.
     const probe = side.figures[0]?.scripts[0];
@@ -363,13 +404,36 @@ export class BattleScene {
     const spark = (from.unit.fx.hit[w] ?? null) ?? from.unit.fx.shell[w] ?? null;
     const toIndex = this.sides.indexOf(to) as 0 | 1;
     const standing = to.figures.filter((f) => !f.gone && f.pose !== 'destroyed');
-    // Sparks on the target's figures; their scripts' cues give the hit sounds.
-    if (spark !== null) standing.forEach((f, i) => this.effect(spark, 0, toIndex, f, i * 3 + (i % 2) * 2));
-    else this.play(gun === 2 ? (to.unit.sounds.hitLight ?? to.unit.sounds.hit) : to.unit.sounds.hit);
+    const shot = from.unit.shots[w] ?? null;
+    const incoming = shot && this.kit.sprites[shot.sprite]?.scripts[1];
+    // Sparks on the target's figures (when the projectile gets there); their scripts' cues give the hit sounds.
+    standing.forEach((f, i) => {
+      const sparkle = () => spark !== null && this.effect(spark, 0, toIndex, f, 0);
+      if (shot && incoming) {
+        const tx = f.x - f.dx;
+        const ty = f.y - this.midHeight(toIndex, f);
+        this.shots.push({
+          sprite: shot.sprite,
+          script: new Script(incoming),
+          side: toIndex,
+          x: tx + shot.from[0],
+          y: ty + shot.from[1],
+          z: f.z + 1,
+          vx: shot.direction[0],
+          vy: shot.direction[1],
+          ax: shot.turn[0],
+          ay: shot.turn[1],
+          delay: i * 4,
+          age: 0,
+          target: { x: tx, y: ty, hx: Math.sign(shot.turn[0] || shot.direction[0]), hy: Math.sign(shot.turn[1] || shot.direction[1]), arrive: sparkle },
+        });
+      } else if (spark !== null) this.effect(spark, 0, toIndex, f, i * 3 + (i % 2) * 2);
+    });
+    if (spark === null) this.play(gun === 2 ? (to.unit.sounds.hitLight ?? to.unit.sounds.hit) : to.unit.sounds.hit);
     const left = figuresFor(to.unit, to.spec.hpAfter);
     const blast = to.unit.fx.blast ?? from.unit.fx.shell[w] ?? null;
     standing.slice(left).forEach((f, i) => {
-      f.delay = 8 + i * 7;
+      f.delay = 8 + i * 7 + (incoming ? 8 : 0);
       f.blast = blast;
       this.pose(to, f, 'destroyed');
     });
@@ -407,14 +471,51 @@ export class BattleScene {
     const sc = this.kit.sprites[sprite]?.scripts[script] ?? this.kit.sprites[sprite]?.scripts[0];
     if (!sc) return;
     const jitter = () => Math.round((Math.random() - 0.5) * 10);
-    // Halfway up the figure's drawing.
+    const tall = this.midHeight(side, f);
+    this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + jitter(), y: f.y - tall + jitter(), z: f.z + 1, delay, side, age: 0 });
+  }
+
+  /** Height of the middle of a figure's drawing above its foot. */
+  private midHeight(side: 0 | 1, f: Figure): number {
     const sd = this.sides[side];
     const layer = sd.layers[0];
     const sp = layer ? (layer.sprites[sd.spec.army] ?? layer.sprites[0]) : null;
     const cells = sp === null || sp === undefined ? [] : (this.kit.sprites[sp]?.frames[f.scripts[0]?.frame ?? 0] ?? []);
     const [, top, , bottom] = battleFrameBounds(cells);
-    const tall = Math.round((-(top + bottom) / 2) * (sd.unit.single ? sd.unit.scale : 1));
-    this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + jitter(), y: f.y - tall + jitter(), z: f.z + 1, delay, side, age: 0 });
+    return Math.round((-(top + bottom) / 2) * (sd.unit.single ? sd.unit.scale : 1));
+  }
+
+  private stepShots(): void {
+    for (const sh of this.shots) {
+      sh.age++;
+      if (sh.age <= 0) continue;
+      for (const c of sh.script.step()) if (!sh.target) this.cue(this.sides[sh.side], c);
+      if (sh.delay > 0) {
+        sh.delay--;
+        continue;
+      }
+      if (sh.target) {
+        const t = sh.target;
+        sh.vx += sh.ax;
+        sh.vy += sh.ay;
+        const nx = sh.x + sh.vx;
+        const ny = sh.y + sh.vy;
+        const there = (h: number, n: number, goal: number) => h === 0 || (h > 0 ? n >= goal : n <= goal);
+        sh.x = nx;
+        sh.y = ny;
+        if ((there(t.hx, nx, t.x) && there(t.hy, ny, t.y)) || sh.age > 90) {
+          sh.age = 999;
+          t.arrive();
+        }
+      } else {
+        sh.x += sh.vx;
+        sh.y += sh.vy;
+        sh.vx += sh.ax;
+        sh.vy += sh.ay;
+      }
+    }
+    // Gone past the middle, off the panel, or landed.
+    this.shots = this.shots.filter((sh) => sh.age < 150 && sh.x > -60 && sh.x < 200 && sh.y > -200 && sh.y < 120);
   }
 
   private dust(side: Side): void {
@@ -511,6 +612,17 @@ export class BattleScene {
         ctx.restore();
       });
       this.ctx.globalAlpha = 1;
+    }
+    for (const sh of this.shots) {
+      if (sh.side !== i || sh.age <= 0) continue;
+      const [sx, sy] = this.place(i, sh.x, sh.y, sh.z, side.unit.single);
+      const fr = this.sprite(sh.sprite, sh.script.frame, this.kit.fxPalette, 'fx');
+      const scale = depthScale(sh.z);
+      ctx.save();
+      ctx.translate(Math.round(sx), Math.round(sy));
+      ctx.scale(i === 0 ? -scale : scale, scale);
+      ctx.drawImage(fr.c, -fr.ox, -fr.oy);
+      ctx.restore();
     }
     for (const e of this.effects) {
       if (e.side !== i || e.delay > 0) continue;
