@@ -108,7 +108,7 @@ export function exactValue(exact: Ruleset, path: string): RuleValue {
 }
 
 /** The custom value of a field, undefined when the map keeps the exact value. */
-export function customValue(custom: CustomRules | undefined, path: string): RuleValue | undefined {
+function customValue(custom: CustomRules | undefined, path: string): RuleValue | undefined {
   let v: unknown = custom;
   for (const k of parts(path)) {
     if (v === null || typeof v !== 'object') return undefined;

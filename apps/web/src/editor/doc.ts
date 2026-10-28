@@ -212,7 +212,15 @@ export function fillArea(m: MapDef, x: number, y: number, terrain: TerrainId, ow
   return n;
 }
 
-/** Units of the map itself, or of a scripted event (reinforcements). */
+/**
+ * Units of the map itself, or of a scripted event (reinforcements). An event
+ * without units gives a fresh empty array: reading or removing never adds a list to it.
+ */
+function unitsOf(m: MapDef, event: number | null): MapUnitPlacement[] {
+  return event === null ? m.units : (m.events?.[event]?.units ?? []);
+}
+
+/** Like `unitsOf`, for adding units: an event without units gets an empty list. */
 function unitList(m: MapDef, event: number | null): MapUnitPlacement[] {
   if (event === null) return m.units;
   const e = m.events?.[event];
@@ -221,7 +229,7 @@ function unitList(m: MapDef, event: number | null): MapUnitPlacement[] {
 }
 
 export function unitAt(m: MapDef, x: number, y: number, event: number | null = null): MapUnitPlacement | undefined {
-  return unitList(m, event).find((u) => u.x === x && u.y === y);
+  return unitsOf(m, event).find((u) => u.x === x && u.y === y);
 }
 
 /** Puts a unit on a tile (replacing the one there). Not on structures. */
@@ -263,7 +271,7 @@ export function unloadCargo(m: MapDef, x: number, y: number, i: number, event: n
 }
 
 export function removeUnit(m: MapDef, x: number, y: number, event: number | null = null): boolean {
-  const list = unitList(m, event);
+  const list = unitsOf(m, event);
   const i = list.findIndex((u) => u.x === x && u.y === y);
   if (i < 0) return false;
   const before = [...list];
@@ -352,6 +360,11 @@ export function removePlayer(m: MapDef, index: number): boolean {
     if (w.type !== 'start' && w.type !== 'end') {
       if (w.player === index) return [];
       if (w.player !== undefined) w.player = shift(w.player);
+      // Meter and power scenes may watch another player's CO.
+      if (w.type === 'meter' || w.type === 'power') {
+        if (w.of === index) return [];
+        if (w.of !== undefined) w.of = shift(w.of);
+      }
     } else if (w.type === 'end' && w.winner !== undefined) {
       if (w.winner === index) return [];
       w.winner = shift(w.winner);
@@ -631,7 +644,7 @@ export function copyArea(m: MapDef, area: Area, event: number | null = null): Cl
     width,
     height,
     tiles,
-    units: unitList(m, event)
+    units: unitsOf(m, event)
       .filter((u) => inArea(a, u.x, u.y))
       .map((u) => ({ ...structuredClone(u), x: u.x - a.x0, y: u.y - a.y0 })),
     structures: structures.map((st) => ({ ...st, x: st.x - a.x0, y: st.y - a.y0 })),
@@ -641,7 +654,7 @@ export function copyArea(m: MapDef, area: Area, event: number | null = null): Cl
 /** Empties an area: units (of the map or the event); on the map layer also structures touching it and the terrain (plains). */
 export function clearArea(m: MapDef, area: Area, event: number | null = null): boolean {
   const a = normArea(m, area);
-  const list = unitList(m, event);
+  const list = unitsOf(m, event);
   const before = [...list];
   const kept = list.filter((u) => !inArea(a, u.x, u.y));
   let changed = kept.length !== list.length;

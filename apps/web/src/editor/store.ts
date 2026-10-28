@@ -22,12 +22,21 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
+/** Runs one request in its own transaction; the connection is closed whatever happens. */
 function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
   return open().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const req = fn(tx.objectStore(STORE));
+        let req: IDBRequest;
+        let tx: IDBTransaction;
+        try {
+          tx = db.transaction(STORE, mode);
+          req = fn(tx.objectStore(STORE));
+        } catch (e) {
+          db.close();
+          reject(e);
+          return;
+        }
         tx.oncomplete = () => {
           db.close();
           resolve(req.result as T);
@@ -52,8 +61,15 @@ export async function listMaps(): Promise<SavedMap[]> {
   }
 }
 
+/** Saves the map as it is now: the copy is taken at the call, not when the database opens (the editor keeps changing it). */
 export function putMap(id: string, map: MapDef): Promise<void> {
-  return run<unknown>('readwrite', (s) => s.put({ id, map: structuredClone(map), updated: Date.now() } satisfies SavedMap)).then(() => {});
+  let record: SavedMap;
+  try {
+    record = { id, map: structuredClone(map), updated: Date.now() };
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  return run<unknown>('readwrite', (s) => s.put(record)).then(() => {});
 }
 
 export function deleteMap(id: string): Promise<void> {

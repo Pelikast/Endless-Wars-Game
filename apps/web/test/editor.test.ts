@@ -22,6 +22,7 @@ import {
   moveItem,
   newScene,
   textToLine,
+  unitAt,
 } from '../src/editor/doc.js';
 import { Editor } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
@@ -417,5 +418,114 @@ describe('mission dialogue in the editor', () => {
     resizeMap(m, 5, 5);
     expect(m.dialogues![0]!.lines[0]!.marks).toBeUndefined();
     expect(m.dialogues![0]!.lines[0]!.focus).toBeUndefined();
+  });
+});
+
+describe('editor state after map changes', () => {
+  it('drops meter and power scenes watching a removed player, shifts the others', () => {
+    const m = playable();
+    addPlayer(m);
+    addPlayer(m);
+    m.dialogues = [
+      { when: { type: 'meter', of: 1 }, lines: [{ face: 'aw2:andy', text: 'a' }] },
+      { when: { type: 'power', of: 3, player: 0 }, lines: [{ face: 'aw2:andy', text: 'b' }] },
+      { when: { type: 'meter', full: true }, lines: [{ face: 'aw2:andy', text: 'c' }] },
+    ];
+    removePlayer(m, 1);
+    expect(m.dialogues.map((d) => d.when)).toEqual([{ type: 'power', of: 2, player: 0 }, { type: 'meter', full: true }]);
+  });
+
+  it('keeps brush owners on players of the map', () => {
+    const ed = new Editor(playable());
+    ed.edit(addPlayer);
+    ed.edit(addPlayer);
+    ed.terrain = 'city';
+    ed.owner = 3;
+    ed.unitOwner = 3;
+    ed.structureOwner = 2;
+    ed.edit((m) => removePlayer(m, 3));
+    expect([ed.owner, ed.unitOwner, ed.structureOwner]).toEqual([null, 0, 2]);
+    ed.owner = 2;
+    ed.structureOwner = 2;
+    ed.undo();
+    ed.undo();
+    ed.undo();
+    expect(ed.map.players).toHaveLength(2);
+    expect([ed.owner, ed.structureOwner]).toEqual([null, null]);
+    ed.terrain = 'hq';
+    ed.edit(addPlayer);
+    ed.owner = 2;
+    ed.edit((m) => removePlayer(m, 2));
+    ed.tap(3, 3);
+    expect(parseMapFile(mapFileText(ed.map)).tiles[3 * 8 + 3]).toEqual({ terrain: 'hq', owner: 0 });
+    ed.load(newMap(6, 6));
+    expect(ed.owner).toBe(0);
+  });
+
+  it('forgets the event layer and objective pick when they are gone, and keeps the cursor on the map', () => {
+    const ed = new Editor(playable());
+    ed.edit((m) => {
+      m.events = [{ day: 2, player: 1 }];
+      m.objectives = [{ type: 'reach', player: 0, x: 6, y: 4 }];
+    });
+    ed.layer = 0;
+    ed.pick = { kind: 'objective', index: 0 };
+    ed.cursor = [7, 5];
+    ed.edit((m) => addPlayer(m) && removePlayer(m, 1));
+    expect(ed.layer).toBeNull();
+    expect(ed.pick).toEqual({ kind: 'objective', index: 0 });
+    ed.edit((m) => resizeMap(m, 5, 5));
+    expect(ed.pick).toBeNull();
+    expect(ed.cursor).toEqual([4, 4]);
+  });
+
+  it('undo in the middle of a drag keeps what the drag painted as its own step', () => {
+    const ed = new Editor(newMap(6, 6));
+    const roads = () => ed.map.tiles.filter((t) => t.terrain === 'road').length;
+    ed.terrain = 'road';
+    ed.tap(0, 0);
+    ed.strokeStart();
+    ed.tap(1, 0);
+    ed.tap(2, 0);
+    ed.undo();
+    expect(roads()).toBe(1);
+    ed.tap(3, 0);
+    ed.strokeEnd();
+    expect(roads()).toBe(2);
+    ed.undo();
+    expect(roads()).toBe(1);
+    ed.undo();
+    expect(roads()).toBe(0);
+  });
+
+  it('a stroke started before the last one ended keeps its own undo step', () => {
+    const ed = new Editor(newMap(6, 6));
+    ed.terrain = 'road';
+    ed.strokeStart();
+    ed.tap(1, 0);
+    ed.strokeStart();
+    ed.tap(2, 0);
+    ed.strokeEnd();
+    ed.undo();
+    expect(ed.map.tiles.filter((t) => t.terrain === 'road')).toHaveLength(1);
+    ed.undo();
+    expect(ed.map.tiles.filter((t) => t.terrain === 'road')).toHaveLength(0);
+  });
+
+  it('reading an event layer does not change the map', () => {
+    const ed = new Editor(playable());
+    ed.edit((m) => {
+      m.events = [{ day: 2, player: 1 }];
+    });
+    const before = JSON.stringify(ed.map);
+    expect(unitAt(ed.map, 1, 1, 0)).toBeUndefined();
+    ed.layer = 0;
+    ed.setTool('erase');
+    ed.tap(1, 1);
+    ed.setTool('select');
+    ed.selection = { x0: 0, y0: 0, x1: 2, y1: 2 };
+    ed.copy();
+    ed.clearSelection();
+    expect(JSON.stringify(ed.map)).toBe(before);
   });
 });
