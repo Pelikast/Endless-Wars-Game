@@ -981,13 +981,10 @@ function showSetup(mode: SetupMode): void {
     theme,
     {
       start: startGame,
-      resume: resumeGame,
-      hasSave: () => loadGame() !== null,
       romsChanged: () => void kitsChanged(),
       edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
       myMaps: listMaps,
       removeMap: deleteMap,
-      online: () => void showOnline(),
       back: () => void showHome(),
     },
     mode,

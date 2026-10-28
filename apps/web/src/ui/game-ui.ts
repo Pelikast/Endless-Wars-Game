@@ -8,10 +8,11 @@ import {
   structureAt,
   structureCovers,
   structureStats,
-  tileIndex,
+  tileAt,
   unitById,
   unitStats,
   type GameState,
+  type Player,
   type StructureState,
   type Unit,
 } from '@awm/engine';
@@ -24,9 +25,16 @@ import { esc, focusNav, hex, setHtml } from './dom.js';
 import { objectiveLines } from './objectives.js';
 import { summarizeRules } from './rules-text.js';
 
-export type Modal = 'rules' | 'settings' | null;
+type Modal = 'rules' | 'settings' | null;
 
-export interface GameUiHooks {
+/** Player `i` of the game; the engine keeps every index it hands out (owners, current) valid. */
+function playerAt(s: GameState, i: number): Player {
+  const p = s.players[i];
+  if (!p) throw new RangeError(`no player ${i}`);
+  return p;
+}
+
+interface GameUiHooks {
   settingsHtml(): string;
   onSettingsClick(el: HTMLElement): void;
   quit(): void;
@@ -45,6 +53,8 @@ export class GameUI {
   /** Line under the result of a ranked game (sent, checked, rank). */
   private result: string | null = null;
   private num = new Intl.NumberFormat(language());
+  /** Destroyed: a late result (ranked game sent) must not draw any more. */
+  private closed = false;
 
   constructor(
     private root: HTMLElement,
@@ -53,12 +63,15 @@ export class GameUI {
     private hooks: GameUiHooks,
   ) {
     root.innerHTML = `<header class="hud"></header><div class="card"></div><div class="panel"></div><div class="overlay"></div><div class="modal"></div><div class="toast"></div>`;
-    const q = (c: string) => root.querySelector<HTMLElement>(`.${c}`)!;
-    this.els = { hud: q('hud'), card: q('card'), panel: q('panel'), overlay: q('overlay'), modal: q('modal'), toast: q('toast') };
+    const [hud, card, panel, overlay, modal, toast] = [...root.children] as HTMLElement[];
+    if (!hud || !card || !panel || !overlay || !modal || !toast) throw new Error('game interface not built');
+    this.els = { hud, card, panel, overlay, modal, toast };
     root.addEventListener('click', this.onClick);
   }
 
   destroy(): void {
+    this.closed = true;
+    clearTimeout(this.toastTimer);
     this.root.removeEventListener('click', this.onClick);
     this.root.innerHTML = '';
   }
@@ -69,7 +82,7 @@ export class GameUI {
   }
 
   private color(owner: number): string {
-    return hex(this.theme.armyColor(this.ctrl.session.state.players[owner]!.army));
+    return hex(this.theme.armyColor(playerAt(this.ctrl.session.state, owner).army));
   }
 
   setResult(text: string | null): void {
@@ -78,6 +91,7 @@ export class GameUI {
   }
 
   render(): void {
+    if (this.closed) return;
     this.num = new Intl.NumberFormat(language());
     this.renderHud();
     this.renderCard();
@@ -90,7 +104,7 @@ export class GameUI {
   private renderHud(): void {
     const { session } = this.ctrl;
     const s = session.state;
-    const p = s.players[s.current]!;
+    const p = playerAt(s, s.current);
     const busy = this.ctrl.mode.kind !== 'idle' && this.ctrl.mode.kind !== 'inspect' && this.ctrl.mode.kind !== 'structure';
     let power = '';
     if (p.co && session.rules.general.powers) {
@@ -151,7 +165,7 @@ export class GameUI {
       return;
     }
     const [x, y] = ctrl.cursor;
-    const tile = s.tiles[tileIndex(s, x, y)]!;
+    const tile = tileAt(s, x, y);
     const stars = ctrl.session.rules.terrains[tile.terrain]?.defenseStars ?? 0;
     const u = visibleUnitAt(s, ctrl.session.view(), x, y);
     let html = `<div class="tile"><b>${esc(terrainName(tile.terrain))}</b><span class="stars">${'★'.repeat(stars) || '☆'}</span>`;
@@ -177,8 +191,8 @@ export class GameUI {
       case 'unloadMore':
         return t(`actions.${id}`);
       case 'unloadPick': {
-        const c = unitById(s, Number(id))!;
-        return `${unitName(c.type)} ♥${shownHp(c.hp)}`;
+        const c = unitById(s, Number(id));
+        return c ? `${unitName(c.type)} ♥${shownHp(c.hp)}` : id;
       }
       case 'build':
         return unitName(id);
@@ -227,7 +241,8 @@ export class GameUI {
 
   private forecastHtml(unitId: number, x: number, y: number): string {
     const s = this.ctrl.session.state;
-    const u = unitById(s, unitId)!;
+    const u = unitById(s, unitId);
+    if (!u) return '';
     const target = visibleUnitAt(s, this.ctrl.session.view(), this.ctrl.cursor[0], this.ctrl.cursor[1], u.id);
     const st = target ? undefined : structureAt(s, this.ctrl.cursor[0], this.ctrl.cursor[1]);
     if (st) {
@@ -251,7 +266,7 @@ export class GameUI {
   private structureHtml(s: GameState, st: StructureState): string {
     const stats = structureStats(this.ctrl.session.rules, st.type);
     const row = (k: string, v: string | number) => `<tr><th>${esc(t(`structures.${k}`))}</th><td>${esc(v)}</td></tr>`;
-    const owner = st.owner !== null ? armyName(s.players[st.owner]!.army) : t('info.neutral');
+    const owner = st.owner !== null ? armyName(playerAt(s, st.owner).army) : t('info.neutral');
     let body = row('owner', owner);
     if (st.destroyed) body += row('state', t('structures.destroyed'));
     else {
@@ -262,7 +277,7 @@ export class GameUI {
         const left = st.countdown <= 0 ? st.interval : st.countdown;
         body += row('damage', `${shownHp(stats.damage)} ${t('structures.hpUnit')}`);
         body += row('nextShot', left <= 1 ? t('structures.nextTurn') : t('structures.inTurns', { n: left }));
-        body += row('firesOn', st.type === 'volcano' ? armyName(s.players[0]!.army) : owner);
+        body += row('firesOn', st.type === 'volcano' ? armyName(playerAt(s, 0).army) : owner);
       }
       if (stats.heal) body += row('heal', `+${stats.heal} ${t('structures.hpUnit')} (${t('structures.radius', { n: stats.healRange ?? 0 })})`);
     }
@@ -275,7 +290,7 @@ export class GameUI {
     const m = ctrl.mode;
     let html = '';
     if (m.kind === 'turnStart') {
-      const p = s.players[s.current]!;
+      const p = playerAt(s, s.current);
       html = `<div class="screen turn" data-cmd="dismiss" style="--army:${this.color(p.index)}"><div class="box">
         <h1>${esc(t('turn.title', { day: s.day }))}</h1><p class="army">${esc(t('turn.player', { army: armyName(p.army) }))}</p>
         ${this.objectivesHtml(p.team)}
@@ -284,7 +299,7 @@ export class GameUI {
       const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
       // Against the computer, the lone human sees Victory or Defeat.
       const humans = s.players.filter((p) => !p.ai);
-      const lost = winner && humans.length === 1 && humans[0]!.team !== winner.team;
+      const lost = winner && humans.length === 1 && humans[0]?.team !== winner.team;
       html = `<div class="screen victory" style="--army:${winner ? this.color(winner.index) : '#888'}"><div class="box">
         <h1>${esc(!winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'))}</h1>
         ${winner ? `<p class="army">${esc(t('victory.winner', { army: armyName(winner.army) }))}</p>` : ''}
@@ -302,24 +317,24 @@ export class GameUI {
     const { session } = this.ctrl;
     const s = session.state;
     const rules = session.rules;
-    const tile = s.tiles[tileIndex(s, x, y)]!;
+    const tile = tileAt(s, x, y);
     const u = visibleUnitAt(s, session.view(), x, y);
     const row = (k: string, v: string | number) => `<tr><th>${esc(t(`info.${k}`))}</th><td>${esc(v)}</td></tr>`;
     let unit = '';
     if (u) {
       const st = unitStats(rules, u.type);
       const [minR, maxR] = attackRange(s, rules, u);
-      const cargo = u.cargo.map((id) => unitById(s, id)).filter(Boolean).map((c) => unitName(c!.type));
-      unit = `<section style="--army:${this.color(u.owner)}"><h2>${esc(unitName(u.type))}</h2><p class="sub">${esc(armyName(s.players[u.owner]!.army))}</p><table>
+      const cargo = u.cargo.flatMap((id) => unitById(s, id) ?? []).map((c) => unitName(c.type));
+      unit = `<section style="--army:${this.color(u.owner)}"><h2>${esc(unitName(u.type))}</h2><p class="sub">${esc(armyName(playerAt(s, u.owner).army))}</p><table>
         ${row('hp', `${shownHp(u.hp)} / 10`)}${row('fuel', `${u.fuel} / ${st.fuel}`)}${st.ammo ? row('ammo', `${u.ammo} / ${st.ammo}`) : ''}
         ${row('move', `${st.move} (${t(`moveTypes.${st.moveType}`)})`)}${row('vision', st.vision)}
         ${st.maxRange ? row('range', minR === maxR ? `${maxR}` : `${minR}–${maxR}`) : ''}${row('cost', this.num.format(st.cost))}
-        ${row('from', t(`games.${rules.units[u.type]!.from}`))}${cargo.length ? row('cargo', cargo.join(', ')) : ''}</table></section>`;
+        ${row('from', t(`games.${rules.units[u.type]?.from}`))}${cargo.length ? row('cargo', cargo.join(', ')) : ''}</table></section>`;
     }
     const st = s.structures.find((o) => structureCovers(o, x, y));
     if (st) unit += this.structureHtml(s, st);
     const stars = rules.terrains[tile.terrain]?.defenseStars ?? 0;
-    const owner = tile.owner !== null ? armyName(s.players[tile.owner]!.army) : t('info.neutral');
+    const owner = tile.owner !== null ? armyName(playerAt(s, tile.owner).army) : t('info.neutral');
     const terrain = `<section><h2>${esc(terrainName(tile.terrain))}</h2><table>${row('defense', '★'.repeat(stars) || '0')}
       ${isProperty(tile.terrain) ? row('owner', owner) + row('capture', `${tile.capturePoints} / ${rules.general.capturePoints}`) : ''}</table></section>`;
     return `<div class="screen info" data-cmd="closeInfo"><div class="box sheet">${unit}${terrain}
@@ -330,7 +345,7 @@ export class GameUI {
     let html = '';
     if (this.modal === 'rules') {
       const s = this.ctrl.session.state;
-      const viewer = s.players.find((p) => !p.ai) ?? s.players[0]!;
+      const viewer = s.players.find((p) => !p.ai) ?? playerAt(s, 0);
       html = this.objectivesHtml(viewer.team, true) + rulesHtml(this.ctrl.session.rules, this.ctrl.session.exactRules);
     }
     else if (this.modal === 'settings') html = this.hooks.settingsHtml();
@@ -354,7 +369,7 @@ export class GameUI {
     if (!key) return;
     this.ctrl.toast = null;
     const s = this.ctrl.session.state;
-    const who = s.players[this.ctrl.toastPlayer ?? s.current]!;
+    const who = playerAt(s, this.ctrl.toastPlayer ?? s.current);
     this.ctrl.toastPlayer = null;
     this.els.toast.textContent = t(key, { day: s.day, army: armyName(who.army) });
     this.els.toast.classList.toggle('info', key === 'turn.banner');
@@ -403,7 +418,7 @@ export class GameUI {
         ctrl.activateTagPower();
         break;
       case 'choose':
-        ctrl.choose(el.dataset.id!);
+        ctrl.choose(el.dataset.id ?? '');
         break;
       case 'cancel':
         ctrl.cancel();

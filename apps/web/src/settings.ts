@@ -59,21 +59,29 @@ function write(key: string, value: unknown): void {
   }
 }
 
+/** A stored value that is one of `choices`, else the default. */
+const oneOf = <T>(choices: readonly T[], v: unknown, fallback: T): T => (choices.includes(v as T) ? (v as T) : fallback);
+/** A stored key of `table` (own keys only: "toString" is not a setting), else the default. */
+const keyOf = <K extends string>(table: Record<K, unknown>, v: unknown, fallback: K): K =>
+  typeof v === 'string' && Object.prototype.hasOwnProperty.call(table, v) ? (v as K) : fallback;
+const flag = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+
 export function loadSettings(): Settings {
-  const saved = read<Partial<Settings>>(KEY) ?? {};
+  const raw = read<unknown>(KEY);
+  const saved: Partial<Record<keyof Settings, unknown>> = raw && typeof raw === 'object' ? raw : {};
   const langs = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : [];
   return {
-    fps: FPS_CHOICES.includes(saved.fps as never) ? saved.fps! : 60,
-    showFps: saved.showFps ?? false,
-    art: ART_CHOICES.includes(saved.art as never) ? saved.art! : 'auto',
-    music: MUSIC_CHOICES.includes(saved.music as never) ? saved.music! : 50,
-    musicSource: MUSIC_SOURCES.includes(saved.musicSource as never) ? saved.musicSource! : 'auto',
-    sfx: MUSIC_CHOICES.includes(saved.sfx as never) ? saved.sfx! : 50,
-    battle: saved.battle ?? true,
-    dialogue: saved.dialogue ?? true,
-    aiSpeed: saved.aiSpeed && saved.aiSpeed in AI_SPEEDS ? saved.aiSpeed : 'aiSlow',
-    lang: saved.lang && saved.lang in LANGUAGES ? saved.lang : detectLanguage(langs),
-    mainRom: saved.mainRom === 'aw1' || saved.mainRom === 'aw2' || saved.mainRom === 'awds' ? saved.mainRom : null,
+    fps: oneOf<number>(FPS_CHOICES, saved.fps, 60),
+    showFps: flag(saved.showFps, false),
+    art: oneOf(ART_CHOICES, saved.art, 'auto'),
+    music: oneOf<number>(MUSIC_CHOICES, saved.music, 50),
+    musicSource: oneOf(MUSIC_SOURCES, saved.musicSource, 'auto'),
+    sfx: oneOf<number>(MUSIC_CHOICES, saved.sfx, 50),
+    battle: flag(saved.battle, true),
+    dialogue: flag(saved.dialogue, true),
+    aiSpeed: keyOf(AI_SPEEDS, saved.aiSpeed, 'aiSlow'),
+    lang: keyOf(LANGUAGES, saved.lang, detectLanguage(langs)),
+    mainRom: oneOf<GameId | null>(['aw1', 'aw2', 'awds'], saved.mainRom, null),
   };
 }
 
@@ -82,12 +90,17 @@ export function saveSettings(s: Settings): void {
 }
 
 /** A saved game is its setup and its actions: replaying them rebuilds it exactly. */
-export interface SavedGame {
+interface SavedGame {
   setup: GameSetup;
   log: Action[];
   /** Ranked online game: sent for checking when it ends. */
   ranked?: RankedGame;
 }
 
-export const loadGame = () => read<SavedGame>(SAVE_KEY);
+/** The saved game, or null when there is none or it is not a game (damaged storage). */
+export function loadGame(): SavedGame | null {
+  const g = read<Partial<SavedGame>>(SAVE_KEY);
+  return g && typeof g === 'object' && g.setup && typeof g.setup === 'object' && Array.isArray(g.log) ? (g as SavedGame) : null;
+}
+
 export const saveGame = (g: SavedGame | null) => write(SAVE_KEY, g);

@@ -17,18 +17,14 @@ import { thumbnailHtml } from '../render/thumbnail.js';
 import { consoleStyle } from './console.js';
 import { pageHtml } from './page.js';
 
-export interface HomeHooks {
+interface HomeHooks {
   start(setup: GameSetup): void;
-  resume(): void;
-  hasSave(): boolean;
   /** A ROM was imported: its graphics, music and battle screen may have changed. */
   romsChanged(): void;
   /** Opens the editor on a copy of a map (null: a new map); `id` keeps saving to that stored map. */
   edit(map: MapDef | null, id?: string): void;
   myMaps(): Promise<SavedMap[]>;
   removeMap(id: string): Promise<void>;
-  /** Maps shared by players, sign-in and leaderboards. */
-  online(): void;
   /** Back to the main menu. */
   back(): void;
 }
@@ -42,7 +38,7 @@ export type SetupMode = 'campaign' | 'versus' | 'maps';
 
 /** CO keys a player can pick: every CO of every game ("aw2:andy", "awds:andy"...), base game first. */
 export function coChoices(base: GameId): string[] {
-  const { rules } = rulesFor(DEMO_MAPS.island!, base);
+  const { rules } = rulesFor(DEMO_MAPS.island, base);
   const order = (k: string) => (k.startsWith(`${base}:`) ? 0 : 1);
   return Object.keys(rules.cos).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
 }
@@ -70,7 +66,7 @@ function issueText(i: MissionIssue): string {
 /** Title screen: demo map or mission from the player's ROM, base game and COs, then Play. */
 export class HomeScreen {
   private mapId = 'island';
-  private map: MapDef = DEMO_MAPS.island!;
+  private map: MapDef = DEMO_MAPS.island;
   /** Missions extracted from the player's ROMs (IndexedDB). */
   private missions: RomMission[] = [];
   private mission: RomMission | null = null;
@@ -254,9 +250,10 @@ export class HomeScreen {
   }
 
   private pickMap(id: string): void {
+    const map = DEMO_MAPS[id];
+    if (!map) return;
     this.mapId = id;
     this.mission = null;
-    const map = DEMO_MAPS[id]!;
     this.map = map;
     this.base = map.rules.base;
     this.ai = map.players.map((_, i) => i > 0);
@@ -269,7 +266,8 @@ export class HomeScreen {
     const choices = coChoices(this.base);
     this.cos = this.map.players.map((p, i) => {
       // A mission's own CO ("aw2:flak"), else the same CO in the chosen base game, else a default.
-      const own = p.co && (choices.includes(p.co) ? p.co : choices.find((k) => k.endsWith(`:${p.co!.split(':')[1]}`)));
+      const co = p.co;
+      const own = co && (choices.includes(co) ? co : choices.find((k) => k.endsWith(`:${co.split(':')[1]}`)));
       return own ?? choices.find((k) => k.endsWith(`:${defaults[i % 4]}`)) ?? null;
     });
     // Tag partners are Dual Strike COs: kept whatever the base game, as the map gives them.
@@ -356,14 +354,14 @@ export class HomeScreen {
     if (el.dataset.cmd === 'closeModal' && el.classList.contains('screen') && e.target !== el) return;
     switch (el.dataset.cmd) {
       case 'map':
-        this.pickMap(el.dataset.id!);
+        this.pickMap(el.dataset.id ?? '');
         break;
       case 'base':
         this.base = el.dataset.id as GameId;
         this.defaultCos();
         break;
       case 'who':
-        this.ai[Number(el.dataset.player)] = el.dataset.id!.startsWith('computer');
+        this.ai[Number(el.dataset.player)] = !!el.dataset.id?.startsWith('computer');
         break;
       case 'rules':
         this.modal = 'rules';
@@ -372,10 +370,10 @@ export class HomeScreen {
         this.modal = null;
         break;
       case 'mission':
-        this.pickMission(el.dataset.id!);
+        this.pickMission(el.dataset.id ?? '');
         break;
       case 'myMap':
-        this.pickMyMap(el.dataset.id!);
+        this.pickMyMap(el.dataset.id ?? '');
         break;
       case 'newMap':
         this.hooks.edit(null);
@@ -386,11 +384,14 @@ export class HomeScreen {
       case 'deleteMyMap': {
         const id = this.mapId.slice(3);
         if (!confirm(t('editor.confirmDelete'))) return;
-        void this.hooks.removeMap(id).then(() => {
-          this.myMaps = this.myMaps.filter((s) => s.id !== id);
-          this.pickMap('island');
-          this.render();
-        });
+        void this.hooks
+          .removeMap(id)
+          .then(() => {
+            this.myMaps = this.myMaps.filter((s) => s.id !== id);
+            this.pickMap('island');
+            this.render();
+          })
+          .catch((err: unknown) => console.error('map not deleted', err));
         return;
       }
       case 'romGame':
@@ -400,21 +401,11 @@ export class HomeScreen {
       case 'romGroup':
         this.romGroup = el.dataset.id as MissionGroup;
         break;
-      case 'loadRom':
-      case 'romAdd':
-        this.root.querySelector<HTMLInputElement>('.romfile')?.click();
-        return;
       case 'loadSave':
         this.root.querySelector<HTMLInputElement>('.savefile')?.click();
         return;
-      case 'online':
-        this.hooks.online();
-        break;
       case 'back':
         this.hooks.back();
-        return;
-      case 'resume':
-        this.hooks.resume();
         return;
       case 'play':
         this.hooks.start({ mapId: this.mapId, map: this.map, base: this.base, cos: this.cos, tagCos: this.tagCos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
@@ -424,7 +415,9 @@ export class HomeScreen {
     }
     const focusId = el.dataset.id ?? el.dataset.cmd;
     this.render();
-    if (!this.modal) this.root.querySelector<HTMLElement>(`[data-id="${focusId}"], [data-cmd="${focusId}"]`)?.focus();
+    // Ids come from the player's ROMs and maps: escaped for the selector.
+    const sel = CSS.escape(focusId ?? '');
+    if (!this.modal) this.root.querySelector<HTMLElement>(`[data-id="${sel}"], [data-cmd="${sel}"]`)?.focus();
   };
 
   private onChange = (e: Event) => {

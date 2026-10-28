@@ -40,6 +40,14 @@ describe('dialogue director', () => {
     expect(d.skip()).toBe(false);
   });
 
+  it('passes a scene with no line to show as seen, without holding the game', () => {
+    const only: MapDef = { ...map, dialogues: [{ when: { type: 'start' }, lines: [{ face: 'awds:max', text: 'D', if: [{ player: 0, cos: ['awds:max'] }] }] }] };
+    const d = new DialogueDirector(only);
+    expect(d.moment(s, { type: 'start' })).toBe(false);
+    expect(d.active).toBe(false);
+    expect(d.moment(s, { type: 'start' })).toBe(false);
+  });
+
   it('does not show again what a game taken up again has shown', () => {
     const d = new DialogueDirector(map);
     d.resume({ ...s, day: 1, current: 1 });

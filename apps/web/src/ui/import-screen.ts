@@ -6,7 +6,7 @@ import { importRom, IMPORT_STEPS, type ImportStep } from '../rom/import.js';
 import { esc, focusNav } from './dom.js';
 import { consoleScale, consoleStyle } from './console.js';
 
-export interface ImportHooks {
+interface ImportHooks {
   /** Kits were saved for a game (graphics, music, battle screen may have changed). */
   imported(game: GameId): void;
   /** The player goes on to the game. */
@@ -14,7 +14,7 @@ export interface ImportHooks {
 }
 
 /** A file to import, with its handle when the browser gave one (File System Access). */
-export interface PickedFile {
+interface PickedFile {
   file: File;
   handle?: FileSystemFileHandle;
 }
@@ -22,7 +22,7 @@ export interface PickedFile {
 type ShowOpenFilePicker = (o: object) => Promise<FileSystemFileHandle[]>;
 
 /** Opens the system file picker; with File System Access, handles come along (the file's place is remembered). */
-export async function pickFiles(input: HTMLInputElement | null, multiple = true): Promise<PickedFile[] | null> {
+async function pickFiles(input: HTMLInputElement | null, multiple = true): Promise<PickedFile[] | null> {
   const picker = (window as unknown as { showOpenFilePicker?: ShowOpenFilePicker }).showOpenFilePicker;
   if (!picker) {
     input?.click();
@@ -42,7 +42,7 @@ export async function pickFiles(input: HTMLInputElement | null, multiple = true)
 }
 
 /** Files dropped on the page, with their handles where the browser offers them. */
-export async function droppedFiles(dt: DataTransfer): Promise<PickedFile[]> {
+async function droppedFiles(dt: DataTransfer): Promise<PickedFile[]> {
   type Item = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> };
   const items = [...dt.items].filter((i) => i.kind === 'file') as Item[];
   // Every getAsFileSystemHandle call must start before the first await (the list is cleared after).
@@ -77,6 +77,8 @@ export class ImportScreen {
   private busy: { name: string; step: ImportStep } | null = null;
   private messages: { text: string; error?: boolean }[] = [];
   private dragging = false;
+  /** Destroyed: an import still running must not draw over the next screen. */
+  private closed = false;
 
   constructor(
     private root: HTMLElement,
@@ -94,6 +96,7 @@ export class ImportScreen {
   }
 
   destroy(): void {
+    this.closed = true;
     this.logo.destroy();
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('change', this.onChange);
@@ -113,6 +116,7 @@ export class ImportScreen {
   private logoWidth = () => Math.min(this.root.clientWidth - 32, 83 * 6, ((innerHeight * 0.28) / 40) * 83);
 
   render(): void {
+    if (this.closed) return;
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.cmd;
     const step = this.busy ? IMPORT_STEPS.indexOf(this.busy.step) + 1 : 0;
     const segments = IMPORT_STEPS.map((_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('');
@@ -142,8 +146,7 @@ export class ImportScreen {
         <button class="ew-btn wide" data-cmd="continue"${this.have.size && !this.busy ? '' : ' disabled'}>${esc(t('import.continue'))}</button>
         <p class="ew-note">${esc(t('import.privacy'))}</p>${ios}
       </div></div>`;
-    const holder = this.root.querySelector('.ew-logo')!;
-    holder.appendChild(this.logo.canvas);
+    this.root.querySelector('.ew-logo')?.appendChild(this.logo.canvas);
     this.logo.fit(this.logoWidth());
     if (focused) this.root.querySelector<HTMLElement>(`[data-cmd="${focused}"]:not([disabled])`)?.focus();
   }
@@ -172,7 +175,7 @@ export class ImportScreen {
     }
     this.busy = null;
     this.render();
-    if (this.have.size) this.root.querySelector<HTMLElement>('[data-cmd="continue"]')?.focus();
+    if (this.have.size && !this.closed) this.root.querySelector<HTMLElement>('[data-cmd="continue"]')?.focus();
   }
 
   key(key: string): boolean {

@@ -30,7 +30,7 @@ export class Session {
   }
 
   isAi(player = this.state.current): boolean {
-    return this.state.players[player]!.ai;
+    return this.state.players[player]?.ai ?? false;
   }
 
   aiLevel(player = this.state.current): AiLevel {
@@ -50,10 +50,10 @@ export class Session {
     const s = this.state;
     const n = s.players.length;
     for (let k = 0; k < n; k++) {
-      const p = s.players[(s.current + k) % n]!;
-      if (!p.ai && !p.defeated) return p.team;
+      const p = s.players[(s.current + k) % n];
+      if (p && !p.ai && !p.defeated) return p.team;
     }
-    return s.players[s.current]!.team;
+    return s.players[s.current]?.team ?? 0;
   }
 
   /** What the screen shows of the board (see viewerTeam). */

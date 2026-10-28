@@ -9,11 +9,11 @@ export function applySettingsClick(s: Settings, el: HTMLElement): Settings | nul
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
   if (key === 'battle') return { ...s, battle: v === 'true' };
   if (key === 'dialogue') return { ...s, dialogue: v === 'true' };
-  if (key === 'aiSpeed' && v in AI_SPEEDS) return { ...s, aiSpeed: v as AiSpeed };
+  if (key === 'aiSpeed' && Object.prototype.hasOwnProperty.call(AI_SPEEDS, v)) return { ...s, aiSpeed: v as AiSpeed };
   if (key === 'art' && ART_CHOICES.includes(v as ArtChoice)) return { ...s, art: v as ArtChoice };
   if (key === 'sfx' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, sfx: Number(v) };
   if (key === 'music' && MUSIC_CHOICES.includes(Number(v) as never)) return { ...s, music: Number(v) };
   if (key === 'musicSource' && MUSIC_SOURCES.includes(v as MusicSource)) return { ...s, musicSource: v as MusicSource };
-  if (key === 'lang' && v in LANGUAGES) return { ...s, lang: v as Lang };
+  if (key === 'lang' && Object.prototype.hasOwnProperty.call(LANGUAGES, v)) return { ...s, lang: v as Lang };
   return null;
 }
