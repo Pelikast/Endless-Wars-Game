@@ -11,6 +11,7 @@ import {
   TERRAINS,
   UNIT_TYPES,
   WEATHERS,
+  LANDSCAPES,
   type CustomRules,
   type DialogueLine,
   type DialogueWhen,
@@ -402,6 +403,9 @@ export class EditorUI {
       <h3>${esc(t('editor.conditions'))}</h3>
       <div class="chips"><button class="chip${m.fog ? ' on' : ''}" data-cmd="fog">${esc(t('home.fog'))}</button></div>
       <h3>${esc(t('editor.weather'))}</h3><div class="chips">${weather}</div>
+      <h3>${esc(t('editor.landscape'))}</h3><div class="chips">${LANDSCAPES.map(
+        (l) => `<button class="chip${(m.landscape ?? 'normal') === l ? ' on' : ''}" data-cmd="landscape" data-id="${l}">${esc(t(`editor.landscapes.${l}`))}</button>`,
+      ).join('')}</div>
       <h3>${esc(t('editor.funds'))}</h3>
       <div class="row">${this.num('startingFunds', m.startingFunds, t('editor.startingFunds'), 0, 999990, '0')}
       ${this.num('fundsPerProperty', m.fundsPerProperty, t('editor.fundsPerProperty'), 0, 99990, '1000')}</div>
@@ -1123,6 +1127,12 @@ export class EditorUI {
       case 'fog':
         ed.edit((m) => {
           m.fog = !m.fog;
+        });
+        break;
+      case 'landscape':
+        ed.edit((m) => {
+          if (id === 'normal') delete m.landscape;
+          else m.landscape = id as typeof m.landscape;
         });
         break;
       case 'weather':

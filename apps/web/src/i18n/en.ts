@@ -514,6 +514,8 @@ export const en = {
     conditions: 'Conditions',
     weather: 'Weather',
     weathers: { clear: 'Clear', rain: 'Rain', snow: 'Snow', sandstorm: 'Sandstorm' },
+    landscape: 'Battle landscape',
+    landscapes: { normal: 'Normal', snow: 'Snow', desert: 'Desert', wasteland: 'Wasteland' },
     funds: 'Funds',
     startingFunds: 'Starting funds',
     fundsPerProperty: 'Funds per property',

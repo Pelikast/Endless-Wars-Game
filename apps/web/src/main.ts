@@ -224,7 +224,7 @@ class GameScreen {
       const d = side(def, def.x, def.y, e.defenderHp, atk);
       // The attacker stands on the side it comes from on the map.
       const left = ax < def.x || (ax === def.x && ay < def.y) ? 0 : 1;
-      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered };
+      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered, ...(this.ctrl.session.setup.map.landscape ? { landscape: this.ctrl.session.setup.map.landscape } : {}) };
       if (!BattleScene.canShow(kit, spec)) continue;
       this.battles.push(spec);
       // Rendered while the board finishes the move, so the first shots are on time.

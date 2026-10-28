@@ -79,5 +79,9 @@ export type MoveType = (typeof MOVE_TYPES)[number];
 export const WEATHERS = ['clear', 'rain', 'snow', 'sandstorm'] as const;
 export type Weather = (typeof WEATHERS)[number];
 
+/** Landscape of the battle screen's backgrounds (Dual Strike's map tilesets 0-3). */
+export const LANDSCAPES = ['normal', 'snow', 'desert', 'wasteland'] as const;
+export type Landscape = (typeof LANDSCAPES)[number];
+
 /** Player slot on a map: 0-based, up to 4 armies (5 in AW2 maps is not supported). */
 export type PlayerIndex = number;

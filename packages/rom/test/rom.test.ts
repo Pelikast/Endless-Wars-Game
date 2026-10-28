@@ -125,6 +125,8 @@ describe('readRom', () => {
     // 28 missions, 5 of them on two maps.
     expect(campaign.length).toBe(33);
     expect(campaign.filter((m) => m.issues.some((i) => i.type === 'twoFronts')).length).toBe(10);
+    // Landscapes of the battle screen: snow, desert and wasteland missions.
+    expect(new Set(campaign.map((m) => m.map.landscape ?? 'normal'))).toEqual(new Set(['normal', 'snow', 'desert', 'wasteland']));
     expect(info.missions.filter((m) => m.group === 'campaign' && m.hard).length).toBe(33);
     expect(info.missions.filter((m) => m.group === 'warRoom').length).toBeGreaterThan(40);
     expect(info.missions.filter((m) => m.group === 'versus').length).toBeGreaterThan(100);

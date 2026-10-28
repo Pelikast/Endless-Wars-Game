@@ -516,6 +516,8 @@ export const pt: Messages = {
     conditions: 'Condições',
     weather: 'Tempo',
     weathers: { clear: 'Limpo', rain: 'Chuva', snow: 'Neve', sandstorm: 'Tempestade de areia' },
+    landscape: 'Paisagem das batalhas',
+    landscapes: { normal: 'Normal', snow: 'Neve', desert: 'Deserto', wasteland: 'Terra devastada' },
     funds: 'Fundos',
     startingFunds: 'Fundos iniciais',
     fundsPerProperty: 'Fundos por propriedade',

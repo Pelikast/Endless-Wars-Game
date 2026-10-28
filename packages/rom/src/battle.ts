@@ -28,6 +28,8 @@ export interface BattleKit {
    * their 16-colour palettes (`Battle_LoadSideBackgrounds`, `Battle_LoadSideBackgroundPalettes`).
    */
   grounds: Record<string, BattleGround>;
+  /** Grounds and skies of the map tilesets 1-3 (snow, desert, wasteland; DS map header +0x1A), by tileset - 1. */
+  tilesets?: { grounds: Record<string, BattleGround>; skies: Partial<Record<BattleSky, BattleSkyLayer>> }[];
   /** The 2D layer behind each side (`Battle_LoadSideTerrainLayers`), by `BATTLE_SKIES`; absent from kits read before. */
   skies?: Partial<Record<BattleSky, BattleSkyLayer>>;
   /** CO faces by Dual Strike CO id (`DS_COS`, 1-27); absent from kits read before. */
@@ -36,6 +38,11 @@ export interface BattleKit {
   quotes?: BattleQuotes;
   /** Dialogue pictures (48x48) by event picture number (1-27 COs, 28-32 soldiers); absent from kits read before. */
   portraits?: (BattleFace | null)[];
+  /**
+   * The Piperunner's rail on the floor (`Battle_DrawSideGround`): a 64x64 4-bit linear texture
+   * (colour 0 clear) and its 16 colours, repeated along the depth beside the unit.
+   */
+  pipe?: { texture: Uint8Array; palette: Uint16Array };
 }
 
 /**
@@ -182,7 +189,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 1;
+export const BATTLE_VERSION = 2;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
@@ -283,15 +290,17 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     const blocks = textures[tex]!.length >> 5;
     const frames: BattleCell[][] = [];
     for (let f = 0; f < 256; f++) {
-      // A null entry is a blank frame; frames past the end of the overlay are made at run time.
+      // A null entry is a blank frame.
       if (rom.u32(framesAt + f * 4) === 0 && f) {
         frames.push([]);
         continue;
       }
       const at = ptr(framesAt + f * 4);
+      // Frames in the overlay's .bss are empty cell lists (ov002_empty_cell_lists.h): pauses.
       // Muzzle flashes start with a frame in main RAM (blank: a pause before the flash).
       const ram = rom.u32(framesAt + f * 4);
-      if (at === null && ramBlank && f && ram >= 0x02000000 && ram < 0x02400000) {
+      const bss = ram >= rom.base + rom.bytes.length && ram < rom.base + rom.bytes.length + 0x100;
+      if (at === null && (bss || (ramBlank && f && ram >= 0x02000000 && ram < 0x02400000))) {
         frames.push([]);
         continue;
       }
@@ -442,7 +451,15 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
   const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
   for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
-  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds), portraits: readPortraits(nds) };
+  // The rail: texture "1e6" and the palette named after the effects' one (Battle_LoadSideGraphics).
+  const pipeRaw = names >= 0 ? nds.file(`battle/${rom.cString(names + 4, 4)}`) : null;
+  const pipeTex = pipeRaw && lz77File(pipeRaw);
+  const pipePal = names >= 0 ? nds.file(`battle/${rom.cString(names + 12, 4)}`) : null;
+  const pipe =
+    pipeTex && pipeTex.length >= 0x800 && pipePal && pipePal.length >= 32
+      ? { texture: pipeTex.slice(0, 0x800), palette: Uint16Array.from({ length: 16 }, (_, i) => pipePal[i * 2]! | (pipePal[i * 2 + 1]! << 8)) }
+      : undefined;
+  return { version: BATTLE_VERSION, pipe, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {}, tilesets: names >= 0 ? [1, 2, 3].map((t) => ({ grounds: readGrounds(nds, rom, names, t), skies: readSkies(nds, rom, t) })) : undefined, skies: readSkies(nds, rom), faces: readFaces(nds), quotes: readQuotes(nds), portraits: readPortraits(nds) };
 }
 
 /**
@@ -521,13 +538,18 @@ function readQuotes(nds: NdsRom): BattleQuotes | undefined {
  * pairs and four palettes (by tileset), the plain and the air one pair and two. The default
  * tileset's (the last palette, the second pair) is kept.
  */
-function readSkies(nds: NdsRom, rom: GbaRom): Partial<Record<BattleSky, BattleSkyLayer>> {
+function readSkies(nds: NdsRom, rom: GbaRom, tileset = 0): Partial<Record<BattleSky, BattleSkyLayer>> {
   const at = rom.find([0x31, 0x65, 0x63, 0, 0x31, 0x65, 0x64, 0]);
   if (at < 0) return {};
   const name = (k: number) => rom.cString(at + k * 4, 4);
-  const files: Record<BattleSky, [number, number, number]> = { air: [0, 1, 3], wood: [4, 5, 11], mountain: [12, 13, 19], city: [20, 21, 27], plain: [28, 29, 31] };
-  // Woods, mountains and buildings: tiles and map of tileset 1 and the others come after those of tilesets 2 and 3.
-  for (const k of ['wood', 'mountain', 'city'] as const) files[k] = [files[k][0] + 4, files[k][1] + 4, files[k][2]];
+  // Sky and plain: tiles, map, palettes of tileset 1 and the others. Woods, mountains and buildings:
+  // tiles and map of tilesets 2 and 3, their palettes, then tiles, map, palettes of tileset 1 and the others.
+  const one = tileset === 1 ? 0 : 1;
+  const files: Record<BattleSky, [number, number, number]> = { air: [0, 1, 2 + one], plain: [28, 29, 30 + one] } as Record<BattleSky, [number, number, number]>;
+  (['wood', 'mountain', 'city'] as const).forEach((k, i) => {
+    const b = 4 + i * 8;
+    files[k] = tileset === 2 || tileset === 3 ? [b, b + 1, b + tileset] : [b + 4, b + 5, b + 6 + one];
+  });
   const out: Partial<Record<BattleSky, BattleSkyLayer>> = {};
   for (const k of BATTLE_SKIES) {
     const [t, m, p] = files[k].map(name) as [string, string, string];
@@ -565,9 +587,12 @@ function readSkies(nds: NdsRom, rom: GbaRom): Partial<Record<BattleSky, BattleSk
  * them the palette names, 8 per terrain (four tilesets), the HQ's (4 tilesets x 5 armies x 2),
  * the plain's. The last pair of each group is the default tileset.
  */
-function readGrounds(nds: NdsRom, rom: GbaRom, common: number): Record<string, BattleGround> {
+function readGrounds(nds: NdsRom, rom: GbaRom, common: number, tileset = 0): Record<string, BattleGround> {
   const tex = common - 0x110;
   const pal = tex - 0x220;
+  // Textures: one pair for tilesets 2 and 3, then the default pair; palettes: tilesets 2, 3, 1, then the default.
+  const t = tileset === 2 || tileset === 3 ? 0 : 1;
+  const p = [3, 2, 0, 1][tileset] ?? 3;
   const name = (o: number) => rom.cString(o, 4);
   const file = (n: string) => nds.file(`battle/${n}`);
   const palette = (n: string) => {
@@ -585,9 +610,9 @@ function readGrounds(nds: NdsRom, rom: GbaRom, common: number): Record<string, B
     if (!b || !f || b.length < 0x1000 || f.length < 0x2000) return;
     out[key] = { back: b, floor: f, backPalette: palette(name(p)), floorPalette: palette(name(p + 4)) };
   };
-  BATTLE_GROUNDS.forEach((k, i) => add(k, tex + i * 16 + 8, pal + i * 32 + 24));
-  for (let a = 0; a < 5; a++) add(`hq:${a}`, tex + 0xd8 + a * 8, pal + 0x1d8 + a * 8);
-  add('plain', tex + 0x108, pal + 0x218);
+  BATTLE_GROUNDS.forEach((k, i) => add(k, tex + i * 16 + t * 8, pal + i * 32 + p * 8));
+  for (let a = 0; a < 5; a++) add(`hq:${a}`, tex + 0xb0 + t * 0x28 + a * 8, pal + 0x160 + p * 0x28 + a * 8);
+  add('plain', tex + 0x100 + t * 8, pal + 0x200 + p * 8);
   return out;
 }
 

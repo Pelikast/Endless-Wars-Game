@@ -1,4 +1,4 @@
-import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, type TerrainId, type UnitTypeId } from './ids.js';
+import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type TerrainId, type UnitTypeId } from './ids.js';
 import { isProperty, type MapDef, type MapUnitPlacement } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { validateCustomRules } from './custom.js';
@@ -171,6 +171,7 @@ export function parseMapFile(text: string): MapDef {
   }
   if (typeof r.fog === 'boolean') map.fog = r.fog;
   if (r.weather && WEATHERS.includes(r.weather)) map.weather = r.weather;
+  if (r.landscape && r.landscape !== 'normal' && LANDSCAPES.includes(r.landscape)) map.landscape = r.landscape;
   for (const k of ['startingFunds', 'fundsPerProperty', 'dayLimit', 'captureLimit'] as const) {
     const v = r[k];
     if (isInt(v, 0, 999990)) map[k] = v;

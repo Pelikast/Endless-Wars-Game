@@ -1,5 +1,5 @@
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
-import type { MapDef, MapTile, MapUnitPlacement, TerrainId, Weather } from '@awm/engine';
+import { LANDSCAPES, type MapDef, type MapTile, type MapUnitPlacement, type TerrainId, type Weather } from '@awm/engine';
 import type { GbaRom } from './bytes.js';
 import { lz77, lz77Size } from './bytes.js';
 import { ARMIES, UNITS } from './gba.js';
@@ -20,6 +20,7 @@ const F = {
   script: 0x00,
   variants: 0x10,
   name: 0x14,
+  tileset: 0x1a,
   weather: 0x1b,
   fog: 0x1c,
   players: 0x24,
@@ -359,6 +360,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     rules: { base: 'awds' },
     fog: ov.u8(e + F.fog) !== 0,
     ...(ov.u8(e + F.weather) ? { weather: WEATHERS[ov.u8(e + F.weather)] ?? 'clear' } : {}),
+    ...((ov.u8(e + F.tileset) & 0x7f) > 0 && LANDSCAPES[ov.u8(e + F.tileset) & 0x7f] ? { landscape: LANDSCAPES[ov.u8(e + F.tileset) & 0x7f] } : {}),
     ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
     // The game's property goal: the first team holding that many properties wins.
     ...(propertyGoal ? { captureLimit: propertyGoal } : {}),

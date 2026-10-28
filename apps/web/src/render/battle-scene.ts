@@ -1,5 +1,5 @@
 import { BATTLE_ANGRY, BATTLE_GROUNDS, BATTLE_HAPPY, battleAir, type BattleSky, battleFrameBounds, battleSea, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
-import { PROPERTY_TERRAINS, shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
+import { LANDSCAPES, PROPERTY_TERRAINS, shownHp, type Landscape, type TerrainId, type UnitTypeId } from '@awm/engine';
 
 /**
  * The battle screen of Dual Strike, drawn from the player's ROM (`BattleKit`): each side's
@@ -29,6 +29,8 @@ export interface BattleSpec {
   sides: [BattleSideSpec, BattleSideSpec];
   attacker: 0 | 1;
   countered: boolean;
+  /** The map's landscape (backgrounds of Dual Strike's tilesets); normal when absent. */
+  landscape?: Landscape;
 }
 
 const W = 256;
@@ -49,6 +51,8 @@ const ADVANCE = 16;
 /** Bottom of the backdrop, and rows of floor below it down to the panel's bottom. */
 const HORIZON = 76;
 const FLOOR_ROWS = 160 - HORIZON;
+/** Width of a Piperunner's rail under the figure, for the figure's width. */
+const RAIL_WIDTH = 1;
 const FPS = 60;
 
 /** One running animation script (`BattleSpriteTask_Update`). */
@@ -848,13 +852,16 @@ export class BattleScene {
     const c = cached ?? document.createElement('canvas');
     c.width = 128;
     c.height = 160;
-    const g = this.kit.grounds[groundKey(side.spec)] ?? this.kit.grounds.plain;
+    // The landscape's backgrounds (snow, desert, wasteland), else the default tileset's.
+    const set = this.kit.tilesets?.[LANDSCAPES.indexOf(this.spec.landscape ?? 'normal') - 1];
+    const grounds = set?.grounds.plain ? set.grounds : this.kit.grounds;
+    const g = grounds[groundKey(side.spec)] ?? grounds.plain;
     const img = new ImageData(128, 160);
     const d = img.data;
     // In the air the land is only a strip far below, at the bottom of the panel.
     const horizon = air ? 160 : HORIZON;
     // The game's sky layer, scrolled with the ground (each side's way); our gradient for kits read before.
-    const layer = this.kit.skies?.[skyKey(side.spec)];
+    const layer = (set ?? this.kit).skies?.[skyKey(side.spec)];
     const sky = (x: number, y: number): [number, number, number] => {
       if (layer) {
         const u = (i * 128 + x + (i === 0 ? shift : -shift)) & 255;
@@ -867,6 +874,18 @@ export class BattleScene {
       const b = tex[(v * w + u) >> 1] ?? 0;
       return u & 1 ? b >> 4 : b & 15;
     };
+    // A Piperunner's rail runs along the floor in depth, under the figure's base (`Battle_DrawSideGround`).
+    let rail: { from: number; width: number } | null = null;
+    if (this.kit.pipe && side.spec.type === 'piperunner' && !air) {
+      let [near, far, bottom] = [Infinity, -Infinity, -Infinity];
+      this.bounds(side, (n, f, _t, b) => {
+        [near, far, bottom] = [Math.min(near, n), Math.max(far, f), Math.max(bottom, b)];
+      });
+      const z = side.unit.cells[0]?.[2] ?? 0;
+      const depth = FLOOR_ROWS / Math.max(1, GROUND + z * DEPTH_Y + bottom - horizon);
+      const width = (far - near) * RAIL_WIDTH;
+      if (width > 0) rail = { from: (side.offset + (near + far - width) / 2) * depth, width: width * depth };
+    }
     for (let y = 0; y < 160; y++) {
       for (let x = 0; x < 128; x++) {
         let col: [number, number, number] = sky(x, y);
@@ -884,6 +903,11 @@ export class BattleScene {
           const u = Math.floor(((i === 0 ? 128 - x : x) / 2) * far + (i === 0 ? -shift : shift)) & 127;
           const v = Math.floor(FLOOR_ROWS * far * 0.5) & 127;
           col = rgb(g.floorPalette[texel(g.floor, 128, u, v)] ?? 0);
+          const across = rail ? ((i === 0 ? 128 - x : x) * far - rail.from) / rail.width : -1;
+          if (rail && across >= 0 && across < 1) {
+            const t = texel(this.kit.pipe!.texture, 64, 63 - Math.floor(across * 64), Math.floor((FLOOR_ROWS * far * 64) / rail.width) & 63);
+            if (t) col = rgb(this.kit.pipe!.palette[t] ?? 0);
+          }
         }
         const o = (y * 128 + x) * 4;
         d[o] = col[0];

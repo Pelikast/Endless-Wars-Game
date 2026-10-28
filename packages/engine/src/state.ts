@@ -1,6 +1,6 @@
 import type { CoDef, PowerState } from './co.js';
 import type { MapDialogue } from './dialogue.js';
-import type { PlayerIndex, TerrainId, UnitTypeId, Weather } from './ids.js';
+import type { PlayerIndex, TerrainId, UnitTypeId, Weather, Landscape } from './ids.js';
 import { PROPERTY_TERRAINS } from './ids.js';
 import type { RulesetChoice } from './rules.js';
 import type { RngState } from './rng.js';
@@ -45,6 +45,8 @@ export interface MapDef {
   rules: RulesetChoice;
   fog?: boolean;
   weather?: Weather;
+  /** Battle screen backgrounds; normal when absent. */
+  landscape?: Landscape;
   startingFunds?: number;
   fundsPerProperty?: number;
   /** Victory by day limit, property count... (HQ capture and rout always count). */

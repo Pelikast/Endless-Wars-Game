@@ -89,6 +89,24 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     }
   });
 
+  it('reads the snow, desert and wasteland backgrounds, each with its own colours', () => {
+    expect(kit!.tilesets).toHaveLength(3);
+    for (const set of kit!.tilesets!) {
+      expect(Object.keys(set.grounds).length).toBe(Object.keys(kit!.grounds).length);
+      expect(Object.keys(set.skies).sort()).toEqual([...BATTLE_SKIES].sort());
+      expect([...set.grounds.plain!.floorPalette]).not.toEqual([...kit!.grounds.plain!.floorPalette]);
+    }
+  });
+
+  it('reads the pauses of frames kept in .bss: muzzle flashes of the infantry, all the Megatank firing', () => {
+    const flash = kit!.units.infantry!.flashes[0]!;
+    expect(kit!.sprites[flash.sprite]!.frames.some((f) => f.length)).toBe(true);
+    const turret = kit!.units.megatank!.weapons[0]![1]!;
+    expect(kit!.sprites[turret.sprites[0]!]!.scripts.length).toBe(3);
+    expect(kit!.pipe?.texture.length).toBe(0x800);
+    expect(kit!.pipe?.palette.some((c) => c !== 0)).toBe(true);
+  });
+
   it('paints an idle frame with the army palette', () => {
     const u = kit!.units.tank!;
     const l = u.weapons[0]![0]!;

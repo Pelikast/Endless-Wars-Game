@@ -516,6 +516,8 @@ export const de: Messages = {
     conditions: 'Bedingungen',
     weather: 'Wetter',
     weathers: { clear: 'Klar', rain: 'Regen', snow: 'Schnee', sandstorm: 'Sandsturm' },
+    landscape: 'Kampflandschaft',
+    landscapes: { normal: 'Normal', snow: 'Schnee', desert: 'Wüste', wasteland: 'Ödland' },
     funds: 'Geld',
     startingFunds: 'Startkapital',
     fundsPerProperty: 'Geld pro Gebäude',
