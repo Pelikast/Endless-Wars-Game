@@ -4,6 +4,8 @@ import {
   createGame,
   describeCustomRules,
   GAME_RULES,
+  MapFileError,
+  parseMapFile,
   resolveRuleset,
   validateCustomRules,
   type CustomRules,
@@ -98,5 +100,23 @@ describe('custom rules', () => {
     applyAction(s, rules, { type: 'endTurn' });
     // HQ 1000 (map default) + city 1500 (custom income) on top of the first day's 1000.
     expect(s.players[0]!.funds).toBe(1000 + 2500);
+  });
+
+  it('reports null overrides instead of crashing on them', () => {
+    expect(validateCustomRules({ units: { tank: null }, cos: { 'awds:sami': null } } as never, rules.cos)).toEqual([
+      'units.tank must be an object',
+      'cos.awds:sami must be an object',
+    ]);
+    const file = JSON.stringify({
+      formatVersion: 1,
+      name: 'x',
+      width: 5,
+      height: 5,
+      tiles: Array.from({ length: 25 }, () => ({ terrain: 'plain' })),
+      units: [],
+      players: [{ army: 'orangeStar' }, { army: 'blueMoon' }],
+      rules: { base: 'awds', custom: { units: { tank: null } } },
+    });
+    expect(() => parseMapFile(file)).toThrow(MapFileError);
   });
 });

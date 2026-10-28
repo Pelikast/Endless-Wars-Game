@@ -13,7 +13,7 @@ export function seedRng(seed: number): RngState {
 }
 
 /** Advances `s` in place and returns an unsigned 32-bit integer. */
-export function nextU32(s: RngState): number {
+function nextU32(s: RngState): number {
   let [a, b, c, d] = s;
   a >>>= 0;
   b >>>= 0;

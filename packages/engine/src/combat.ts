@@ -53,6 +53,15 @@ export interface Combatant {
   globalDefense?: number;
 }
 
+/**
+ * A pipe seam or map object as the target of `attacker`: plain defense 100 (no
+ * terrain stars, no CO) and no weapon to strike back with. The other fields
+ * are the attacker's own and unused (the target never rolls luck).
+ */
+export function objectTarget(attacker: Combatant, hp: number): Combatant {
+  return { ...attacker, hp, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 };
+}
+
 interface Prepared {
   defense: number;
   damage: number;
@@ -152,9 +161,9 @@ export interface BattleResult {
 
 /**
  * Resolves one attack and its counterattack. Luck is rolled for both sides
- * before any hit, as the games do. `counter` is null when the defender cannot
- * strike back (indirect, no weapon for that target, out of ammo, attacked by
- * an indirect...).
+ * before any hit, as the games do. `canCounter` is false when the defender
+ * cannot strike back (indirect, no usable weapon for that target, attacked
+ * from a distance...); a defender destroyed by the first strike never counters.
  */
 export function resolveBattle(
   game: GameId,
@@ -173,7 +182,7 @@ export function resolveBattle(
   const defenderHp = Math.max(0, defender.hp - defenderHpLost);
   let attackerHpLost = 0;
   let countered = false;
-  if (d && defenderHp > 0 && d.damage >= 0 && defender.chart > 0) {
+  if (d && defenderHp > 0 && defender.chart > 0) {
     countered = true;
     attackerHpLost = hpLost(d.damage, defenderHp, a.defense);
   }

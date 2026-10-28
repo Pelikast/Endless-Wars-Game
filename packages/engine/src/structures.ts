@@ -1,9 +1,9 @@
-import { forecastDamage, shownHp } from './combat.js';
+import { forecastDamage, objectTarget, shownHp } from './combat.js';
 import { canSeeUnit, visibleTiles } from './fog.js';
 import type { PlayerIndex } from './ids.js';
 import { combatantFor, sameTeam, unitStats } from './query.js';
 import type { ChartColumn, Ruleset } from './rules.js';
-import { inBounds, tileIndex, type GameState, type Unit } from './state.js';
+import { inBounds, tileIndex, unitAt, type GameState, type Unit } from './state.js';
 
 /**
  * Black Hole's map objects (AW2 and Dual Strike). Their numbers come from the
@@ -141,7 +141,7 @@ export function structureTargetTile(st: StructureState): [number, number] {
 }
 
 /** The tile its effects are measured from (the "core" tile the map stores it on). */
-export function structureCore(st: StructureState): [number, number] {
+function structureCore(st: StructureState): [number, number] {
   return [st.x + Math.floor((st.width - 1) / 2), st.y + Math.floor((st.height - 1) / 2)];
 }
 
@@ -151,7 +151,10 @@ export function structureCovers(st: StructureState, x: number, y: number): boole
 
 /** A standing structure units can attack on (x, y). */
 export function structureAt(s: GameState, x: number, y: number): StructureState | undefined {
-  return s.structures.find((st) => !st.destroyed && st.maxHp > 0 && structureTargetTile(st).every((v, i) => v === (i ? y : x)));
+  return s.structures.find((st) => {
+    const [tx, ty] = structureTargetTile(st);
+    return !st.destroyed && st.maxHp > 0 && tx === x && ty === y;
+  });
 }
 
 /** Structures that still count for their owner's rout (attackable and standing). */
@@ -188,7 +191,7 @@ export function seamWeapon(rules: Ruleset, u: Unit): { weapon: 'primary' | 'seco
 }
 
 /** Whether the structure acts on `player`'s turns. */
-export function structureActsFor(st: StructureState, player: PlayerIndex): boolean {
+function structureActsFor(st: StructureState, player: PlayerIndex): boolean {
   return st.type === 'volcano' ? player === 0 : st.owner === player;
 }
 
@@ -247,10 +250,6 @@ export function structureHealTiles(s: GameState, rules: Ruleset, st: StructureSt
   return out;
 }
 
-function unitOn(s: GameState, x: number, y: number): Unit | undefined {
-  return s.units.find((u) => u.x === x && u.y === y && u.carriedBy === null);
-}
-
 /** Takes damage off a unit; map weapons never destroy (Unit_DamageAtTile keeps 1 HP) and spare Oozium. */
 function hit(u: Unit, damage: number): number {
   if (u.type === 'oozium') return u.hp;
@@ -274,7 +273,7 @@ export function runStructures(
     if (stats.heal) {
       const healed: number[] = [];
       for (const [x, y] of structureHealTiles(s, rules, st)) {
-        const u = unitOn(s, x, y);
+        const u = unitAt(s, x, y);
         if (!u || u.owner !== st.owner || u.type === 'oozium') continue;
         const us = unitStats(rules, u.type);
         u.hp = Math.min(100, (shownHp(u.hp) + stats.heal) * 10);
@@ -299,7 +298,7 @@ export function runStructures(
       let bestValue = 0;
       const order = [...tiles].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
       for (const [x, y] of order) {
-        const u = unitOn(s, x, y);
+        const u = unitAt(s, x, y);
         if (!u || u.dived || sameTeam(s, u.owner, player) || !canSeeUnit(s, vis, team, u)) continue;
         const value = u.hp * Math.floor(unitStats(rules, u.type).cost / 100);
         if (bestValue <= value) {
@@ -310,7 +309,7 @@ export function runStructures(
       if (best) hits.push({ unit: best.id, hp: hit(best, stats.damage) });
     } else {
       for (const [x, y] of tiles) {
-        const u = unitOn(s, x, y);
+        const u = unitAt(s, x, y);
         if (!u) continue;
         // The Deathray spares Black Hole (its owner's side); the laser and the volcano hit everyone.
         if (st.type === 'deathray' && st.owner !== null && sameTeam(s, u.owner, st.owner)) continue;
@@ -341,5 +340,5 @@ export function forecastStructureDamage(s: GameState, rules: Ruleset, u: Unit, s
   const w = structureWeapon(rules, u, st);
   if (!w) return 0;
   const atk = combatantFor(s, rules, u, w.chart, u.type);
-  return Math.min(st.hp, forecastDamage(rules.base, atk, { ...atk, hp: st.hp, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 }));
+  return Math.min(st.hp, forecastDamage(rules.base, atk, objectTarget(atk, st.hp)));
 }
