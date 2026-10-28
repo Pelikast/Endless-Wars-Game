@@ -39,10 +39,9 @@ const depthScale = (z: number) => 1 + z / 260;
 /** Gap kept between the figures and the middle of the screen. */
 /** Air units fly: their figures stand this far up, over a sky with the land far below. */
 const AIR_GROUND = 100;
-/** Where a large flying figure's drawing is centred, and the widest it may be (it is shrunk to fit). */
+/** Where a large flying figure's drawing is centred up in the sky, and the widest a formation may be in its half. */
 const AIR_CENTRE = 66;
 const SINGLE_WIDTH = 116;
-const MIN_FIT = 0.85;
 /** How far an attacker that advances moves towards the middle before firing. */
 const ADVANCE = 16;
 /** Bottom of the backdrop, and rows of floor below it down to the panel's bottom. */
@@ -157,8 +156,7 @@ interface Side {
   impact: number;
   /** Added to every figure's distance from the middle so the formation is centred in its half. */
   offset: number;
-  /** Large figure: scale that makes it fit its half, and how far it is moved down (flying ones). */
-  fit: number;
+  /** Large flying figure: how far it is moved to stand up in the sky. */
   lift: number;
   /** Spacing of the figures across (the game's x times this), less for wide figures. */
   spread: number;
@@ -243,7 +241,7 @@ export class BattleScene {
       fell: false,
       blast: null,
     }));
-    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0, fit: 1, lift: 0, spread: 0.85 };
+    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0, lift: 0, spread: 0.85 };
     for (const f of figures) this.pose(side, f, 'idle');
     this.centre(side);
     return side;
@@ -256,15 +254,14 @@ export class BattleScene {
 
   /**
    * Places the formation: its drawings (all five places, idle frames) centred in their half of
-   * the screen once it has advanced (so it starts further out); a large figure shrunk to fit its
-   * half, and a flying one centred up in the sky.
+   * the screen once it has advanced (so it starts further out); a large figure wider than its
+   * half shows its front whole and runs off the outer edge, a flying one stands up in the sky.
    */
   private centre(side: Side): void {
     let near = Infinity;
     let far = -Infinity;
     let top = Infinity;
     let bottom = -Infinity;
-    if (side.unit.single) side.fit = 1;
     for (let pass = 0; pass < 4; pass++) {
       near = Infinity;
       far = -Infinity;
@@ -274,25 +271,23 @@ export class BattleScene {
         top = Math.min(top, t);
         bottom = Math.max(bottom, b);
       });
-      if (far - near <= SINGLE_WIDTH || !Number.isFinite(near) || side.fit < 1) break;
-      // Too wide for its half: a large figure is shrunk (not under 85 %: it may overflow outwards),
-      // five figures stand closer together.
-      if (side.unit.single) side.fit = Math.max(MIN_FIT, SINGLE_WIDTH / (far - near));
-      else side.spread = Math.max(0.4, side.spread - (far - near - SINGLE_WIDTH) / 64);
+      // A large figure keeps its size (it overflows at the back); five figures stand closer together.
+      if (far - near <= SINGLE_WIDTH || !Number.isFinite(near) || side.unit.single) break;
+      side.spread = Math.max(0.4, side.spread - (far - near - SINGLE_WIDTH) / 64);
       top = Infinity;
       bottom = -Infinity;
     }
     if (!Number.isFinite(near)) return;
-    // Centred in its half; one wider than its half keeps its front near the middle and runs off the outer edge.
+    // Centred in its half; one wider than its half shows its whole front near the middle, its back runs off the outer edge.
     const centred = 64 - (near + far) / 2;
-    side.offset = (far - near > 124 ? Math.min(centred, 4 - near) : centred) + (this.advances(side) ? ADVANCE : 0);
+    side.offset = (far - near > 124 ? 7 - near : centred) + (this.advances(side) ? ADVANCE : 0);
     if (side.unit.single && battleAir(side.spec.type)) side.lift = AIR_CENTRE - (AIR_GROUND + (top + bottom) / 2);
   }
 
   /** Extent of each place's idle drawing: distances from the middle, heights from the foot. */
   private bounds(side: Side, out: (near: number, far: number, top: number, bottom: number) => void): void {
     for (const [x, y, z] of side.unit.cells) {
-      const scale = side.unit.single ? side.unit.scale * side.fit : depthScale(z);
+      const scale = side.unit.single ? side.unit.scale : depthScale(z);
       for (const l of side.layers) {
         const sp = l.sprites[side.spec.army] ?? l.sprites[0];
         const sprite = sp === null || sp === undefined ? null : this.kit.sprites[sp];
@@ -553,7 +548,7 @@ export class BattleScene {
     const sp = layer ? (layer.sprites[sd.spec.army] ?? layer.sprites[0]) : null;
     const cells = sp === null || sp === undefined ? [] : (this.kit.sprites[sp]?.frames[f.scripts[0]?.frame ?? 0] ?? []);
     const [, top, , bottom] = battleFrameBounds(cells);
-    return Math.round((-(top + bottom) / 2) * (sd.unit.single ? sd.unit.scale * sd.fit : 1));
+    return Math.round((-(top + bottom) / 2) * (sd.unit.single ? sd.unit.scale : 1));
   }
 
   private stepShots(): void {
@@ -668,7 +663,7 @@ export class BattleScene {
     const pal = this.palettes[i]!;
     const flashing = side.flash > 0 && (side.flash >> 1) % 2 === 1;
     for (const f of figs) {
-      const scale = side.unit.single ? side.unit.scale * side.fit : depthScale(f.z);
+      const scale = side.unit.single ? side.unit.scale : depthScale(f.z);
       // Flying figures drift up and down, each at its own pace.
       const bob = air ? Math.sin((this.t + f.x * 7 + f.z) / 16) * 3 : 0;
       const [sx, sy] = this.place(i, f.x - f.dx, f.y + bob, f.z, side.unit.single);
