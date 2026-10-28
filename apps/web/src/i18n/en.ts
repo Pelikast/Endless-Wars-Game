@@ -678,6 +678,11 @@ export const en = {
       issue_engine: 'The game refuses this map.',
     },
   },
+  title: {
+    press: "Press any key to start",
+    touch: "Touch the screen to start",
+    unofficial: "Unofficial fan game",
+  },
   import: {
     intro: "Endless Wars is played with your own games: import a copy of your cartridges, as a .gba or .nds file (a .zip works too).",
     intro2: "Graphics, music and missions are extracted from them on this device, and your files never leave it.",

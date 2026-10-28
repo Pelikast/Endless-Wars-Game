@@ -1,12 +1,51 @@
 import type { GameId } from '@awm/engine';
 
 /**
+ * The game's screens: import (no game on the device yet), title, menu (the
+ * home screen), then the screens opened from the menu.
+ */
+export type Screen = 'import' | 'title' | 'menu' | 'game' | 'editor' | 'online';
+
+/** Where going back (browser button, Escape on the menu) leads from each screen; null: out of the game. */
+export const SCREEN_PARENT: Record<Screen, Screen | null> = { import: null, title: null, menu: 'title', game: 'menu', editor: 'menu', online: 'menu' };
+
+/**
+ * How the browser history follows a move between screens: one level deeper
+ * adds an entry (`push`), back to the parent goes back one entry (`back`, so
+ * the browser's forward button stays coherent), anything else replaces the
+ * current entry (`replace`: import → title, game ↔ editor, online ↔ game…).
+ */
+export function historyStep(from: Screen | null, to: Screen): 'push' | 'replace' | 'back' | 'none' {
+  if (from === to) return 'none';
+  if (from && SCREEN_PARENT[to] === from) return 'push';
+  if (from && SCREEN_PARENT[from] === to) return 'back';
+  return 'replace';
+}
+
+/**
+ * The history entries kept below the current screen when the game starts on
+ * `screen` (a reload keeps the browser's entries: a page opened on the menu
+ * gets a title entry under it, so going back shows the title).
+ */
+export const screenStack = (screen: Screen): Screen[] => {
+  const stack: Screen[] = [];
+  for (let s = SCREEN_PARENT[screen]; s; s = SCREEN_PARENT[s]) stack.unshift(s);
+  return stack;
+};
+
+/** The screen a history entry asks for (`history.state`), or null for an entry that is not ours. */
+export function screenOfState(state: unknown): Screen | null {
+  const s = (state as { screen?: unknown } | null)?.screen;
+  return typeof s === 'string' && s in SCREEN_PARENT ? (s as Screen) : null;
+}
+
+/**
  * Which screen the game opens on. The game needs the player's own copy of at
  * least one game: without any ROM kept (or kits extracted by an older version)
- * only the import screen exists. `bypass` is for tests and development
- * (`?dev=norom`), never shown to players.
+ * only the import screen exists; otherwise the title. `bypass` is for tests
+ * and development (`?dev=norom`, straight to the menu), never shown to players.
  */
-export type BootScreen = 'import' | 'home';
+export type BootScreen = 'import' | 'title' | 'menu';
 
 export interface BootState {
   /** Games whose ROM file is kept on this device. */
@@ -16,7 +55,7 @@ export interface BootState {
   bypass: boolean;
 }
 
-export const bootScreen = (s: BootState): BootScreen => (s.bypass || s.roms.length || s.extracted.length ? 'home' : 'import');
+export const bootScreen = (s: BootState): BootScreen => (s.bypass ? 'menu' : s.roms.length || s.extracted.length ? 'title' : 'import');
 
 /** Games with kits but no ROM file: the player is invited, discreetly, to import the ROM again. */
 export const legacyGames = (s: BootState): GameId[] => s.extracted.filter((g) => !s.roms.includes(g));

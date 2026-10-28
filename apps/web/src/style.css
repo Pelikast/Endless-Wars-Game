@@ -334,3 +334,20 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
   .ew-logo, .ew-intro, .ew-note { grid-column: 1; }
   .ew-drop, .ew-slots, .ew-col > .ew-btn { grid-column: 2; }
 }
+
+/* ---- Title screen: one console screen at a whole number of device pixels per pixel (--k: CSS
+   size of one logical pixel), framed on the night grid. Prompt and footer are real text in Tiny5. */
+.ew-title { position: fixed; inset: 0; align-items: center; padding: 0; cursor: pointer; outline: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.ew-screen {
+  position: relative; box-sizing: content-box; flex: none;
+  border: calc(var(--k) * 8) solid transparent; border-image: var(--ew-frame) 8 / calc(var(--k) * 8) stretch;
+  font-size: calc(var(--k) * 8); line-height: calc(var(--k) * 8);
+}
+.ew-scene { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.ew-press, .ew-foot { position: absolute; left: 0; right: 0; margin: 0; text-align: center; white-space: nowrap; }
+/* The plate starts 48 pixels from the bottom (64 on DS): prompt on its first text line, footer on its last. */
+.ew-press { bottom: calc(var(--k) * 28); color: var(--ew-brass); text-shadow: var(--k) var(--k) 0 var(--ew-ink); animation: ew-blink 1.6s steps(1, end) infinite; }
+.ew-press.slow { animation-duration: 3.2s; }
+.ew-screen.nds .ew-press { bottom: calc(var(--k) * 36); }
+.ew-foot { bottom: calc(var(--k) * 6); display: flex; justify-content: space-between; padding: 0 calc(var(--k) * 8); color: var(--ew-dim); }
+@keyframes ew-blink { 0% { visibility: visible; } 62.5% { visibility: hidden; } }

@@ -8,6 +8,7 @@ import { BATTLE_VERSION, readDsBattle, type BattleKit } from './battle.js';
 import { readDsSound, readGbaSound, SOUND_VERSION, type SoundKit } from './sound.js';
 import { readSave as readSaveMaps, type SaveInfo } from './save.js';
 import { lz77File, NdsRom } from './nds.js';
+import { readDsUi, readGbaUi, UI_VERSION, type UiKit } from './ui.js';
 import { findTileTable } from './gba.js';
 import { GbaRom } from './bytes.js';
 import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission, type SaveKit } from './types.js';
@@ -16,6 +17,7 @@ export * from './types.js';
 export * from './art.js';
 export * from './sound.js';
 export * from './battle.js';
+export * from './ui.js';
 export { gbaFace, gbaText } from './gbadialogue.js';
 export { renderSequence, type RenderedSong } from './sseq.js';
 export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
@@ -80,7 +82,7 @@ export function identifyRom(bytes: Uint8Array): RomId | null {
  * The versions of every reader, in one string: what was extracted from a ROM
  * with another value is out of date (the client reads the ROM again).
  */
-export const EXTRACT_VERSION = `r${ROM_READER_VERSION}.a${ART_VERSION}.s${SOUND_VERSION}.b${BATTLE_VERSION}`;
+export const EXTRACT_VERSION = `r${ROM_READER_VERSION}.a${ART_VERSION}.s${SOUND_VERSION}.b${BATTLE_VERSION}.u${UI_VERSION}`;
 
 /** Stages of `readRom`, reported as they start (to show the progress). */
 export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
@@ -121,7 +123,8 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
       } catch {
         // Music is optional too.
       }
-      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}) };
+      const ui = readGbaUi(game);
+      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}), ui };
     }
     throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
   }
@@ -157,6 +160,13 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
       } catch {
         // The battle screen is optional: without it the map shows the damage only.
       }
+      let ui: UiKit;
+      try {
+        ui = readDsUi(nds);
+      } catch {
+        // The title screen composes its own scene without the wallpaper.
+        ui = { game: 'awds', version: UI_VERSION };
+      }
       return {
         game: 'awds',
         title,
@@ -166,6 +176,7 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
         ...(art ? { art } : {}),
         ...(sound ? { sound } : {}),
         ...(battle ? { battle } : {}),
+        ui,
       };
     }
   }

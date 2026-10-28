@@ -54,6 +54,11 @@ export class LogoView {
     this.canvas.style.height = `${(this.s.h * k) / dpr}px`;
   }
 
+  /** True once the entrance is over (reduced motion: at once). */
+  get settled(): boolean {
+    return this.phase !== 'enter';
+  }
+
   destroy(): void {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.timer);

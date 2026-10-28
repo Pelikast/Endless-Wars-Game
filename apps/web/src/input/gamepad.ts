@@ -38,6 +38,11 @@ export class GamepadInput {
     const pad = [...pads].find((p) => p && p.connected);
     if (!pad) return;
     const pressed = (i: number) => !!pad.buttons[i]?.pressed;
+    // The title screen: any button pressed goes on.
+    if (pad.buttons.some((b, i) => b.pressed && !this.held.has(i)) && this.target.anyButton?.()) {
+      pad.buttons.forEach((b, i) => (b.pressed ? this.held.add(i) : this.held.delete(i)));
+      return;
+    }
     const edge = (i: number) => {
       const p = pressed(i);
       const was = this.held.has(i);
@@ -45,15 +50,16 @@ export class GamepadInput {
       else this.held.delete(i);
       return p && !was;
     };
-    const ctrl = this.target.ctrl;
-    if (edge(A)) this.press('Enter', () => ctrl.confirm());
+    // Read only when a button calls for it: the menus have no board controller.
+    const ctrl = () => this.target.ctrl;
+    if (edge(A)) this.press('Enter', () => ctrl().confirm());
     if (edge(B)) this.press('Escape', () => {
-      if (!ctrl.cancel() && ctrl.idle) this.target.menu();
+      if (!ctrl().cancel() && ctrl().idle) this.target.menu();
     });
-    if (edge(Y)) this.press('i', () => (ctrl.info ? ctrl.cancel() : ctrl.showInfo(ctrl.cursor[0], ctrl.cursor[1])));
+    if (edge(Y)) this.press('i', () => (ctrl().info ? ctrl().cancel() : ctrl().showInfo(ctrl().cursor[0], ctrl().cursor[1])));
     if (edge(START)) this.press('Start', () => this.target.menu());
-    if (edge(LB) || edge(LT)) ctrl.cycleUnit(-1);
-    if (edge(RB) || edge(RT)) ctrl.cycleUnit(1);
+    if (edge(LB) || edge(LT)) this.press('PageUp', () => ctrl().cycleUnit(-1));
+    if (edge(RB) || edge(RT)) this.press('PageDown', () => ctrl().cycleUnit(1));
 
     const ax = pad.axes[0] ?? 0;
     const ay = pad.axes[1] ?? 0;

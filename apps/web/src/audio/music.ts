@@ -67,8 +67,19 @@ export class Music {
     this.play(want);
   }
 
+  /** Game whose kit named songs come from first (the main ROM on the title screen), whatever the setting. */
+  private prefer: string | null = null;
+
   /** Plays a named song (`menu`, `editor`...), also once the kit is loaded. */
   playSong(use: string): void {
+    this.prefer = null;
+    this.wantedUse = use;
+    this.play(this.song(use));
+  }
+
+  /** Plays a named song from `game`'s kit when it has one (else as `playSong`). */
+  playSongOf(use: string, game: string | null): void {
+    this.prefer = game;
     this.wantedUse = use;
     this.play(this.song(use));
   }
@@ -183,8 +194,11 @@ export class Music {
 
   /** A named song (`menu`, `editor`, `victory`...). */
   song(use: string, base?: string): SongRef | null {
-    const kit = this.kit(base);
+    const preferred = this.prefer ? this.kits.get(this.prefer) : undefined;
+    const kit = preferred?.songs[use] !== undefined ? preferred! : this.kit(base);
     const id = kit?.songs[use];
+    // Kits read before the title music was known: the menu music instead.
+    if (kit && id === undefined && use === 'title') return this.song('menu', base);
     return kit && id !== undefined ? `${kit.game}:${id}` : null;
   }
 

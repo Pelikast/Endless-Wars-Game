@@ -680,6 +680,11 @@ export const de: Messages = {
       issue_engine: 'Das Spiel lehnt diese Karte ab.',
     },
   },
+  title: {
+    press: "Drücke eine beliebige Taste",
+    touch: "Tippe auf den Bildschirm",
+    unofficial: "Inoffizielles Fanspiel",
+  },
   import: {
     intro: "Endless Wars spielst du mit deinen eigenen Spielen: Importiere die Kopie deiner Module als .gba- oder .nds-Datei (eine .zip geht auch).",
     intro2: "Grafiken, Musik und Missionen werden auf diesem Gerät daraus gelesen, und deine Dateien verlassen es nie.",

@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 /**
  * Writes the service worker with the list of every built file, so the game
@@ -40,6 +43,7 @@ self.addEventListener('fetch', (e) => {
 export default defineConfig(({ mode }) => ({
   // Relative paths: the build runs from any folder (GitHub Pages, a sub-path, a single file).
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: mode === 'single' ? [] : [serviceWorker()],
   build: {
     outDir: mode === 'single' ? 'dist-single' : 'dist',

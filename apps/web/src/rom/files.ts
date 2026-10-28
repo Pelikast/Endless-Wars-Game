@@ -25,7 +25,7 @@ export interface RomRecord {
 
 const DB = 'awm-rom';
 /** Same database as the kits (store.ts opens it at the same version). */
-export const ROM_DB_VERSION = 6;
+export const ROM_DB_VERSION = 7;
 const ROMS = 'roms';
 const BYTES = 'romBytes';
 

@@ -9,10 +9,13 @@ import { BoardView } from './render/board.js';
 import { Camera } from './render/camera.js';
 import { placeholderTheme, type BoardTheme } from './render/theme.js';
 import { romTheme } from './render/rom-theme.js';
-import { clearGame, extractedGames, loadArt, loadBattle } from './rom/store.js';
+import { clearGame, extractedGames, loadArt, loadBattle, loadMissions, loadUi } from './rom/store.js';
 import { forgetRom, listRoms, persistStorage, type RomRecord } from './rom/files.js';
 import { reextract, reextractStale } from './rom/import.js';
-import { bootScreen, devBypass, legacyGames, mainRomGame } from './ui/boot.js';
+import { bootScreen, devBypass, historyStep, legacyGames, mainRomGame, screenOfState, type Screen } from './ui/boot.js';
+import { TitleScreen } from './ui/title-screen.js';
+import { titleMap } from './brand/title-map.js';
+import type { SceneSource } from './brand/title-scene.js';
 import { ImportScreen } from './ui/import-screen.js';
 import { romsHtml } from './ui/roms-ui.js';
 import { BattleScene, type BattleSpec } from './render/battle-scene.js';
@@ -598,6 +601,7 @@ let app: Application;
 let game: GameScreen | null = null;
 let home: HomeScreen | null = null;
 let importScreen: ImportScreen | null = null;
+let titleScreen: TitleScreen | null = null;
 let editor: EditorScreen | null = null;
 let onlineScreen: OnlineScreen | null = null;
 /** Published map a ranked or free game was started from: leaving the game goes back to its page. */
@@ -616,6 +620,8 @@ function leaveGame(): void {
 }
 
 function closeScreens(): void {
+  titleScreen?.destroy();
+  titleScreen = null;
   home?.destroy();
   home = null;
   importScreen?.destroy();
@@ -631,6 +637,7 @@ function closeScreens(): void {
 /** The online screens (maps shared by players, sign-in, publishing). */
 function showOnline(list = true): OnlineScreen {
   closeScreens();
+  enter('online');
   editorReturn = null;
   stage.hidden = true;
   homeRoot.hidden = false;
@@ -673,6 +680,7 @@ async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): P
 /** Opens the editor on a map (a copy is edited; `id` keeps saving to the same stored map). */
 function openEditor(map: MapDef, id = newMapId()): void {
   closeScreens();
+  enter('editor');
   homeRoot.hidden = true;
   stage.hidden = false;
   editor = new EditorScreen(app, structuredClone(map), id);
@@ -764,13 +772,14 @@ async function romCommand(cmd: string, game: GameId): Promise<void> {
 /** First screen without any game: the player imports their own copies. */
 function showImport(): void {
   closeScreens();
+  enter('import');
   stage.hidden = true;
   homeRoot.hidden = false;
   importScreen = new ImportScreen(
     homeRoot,
     {
       imported: () => void kitsChanged(),
-      done: () => showHome(),
+      done: () => void showTitle(),
     },
     [],
   );
@@ -797,14 +806,85 @@ async function updateStaleRoms(): Promise<void> {
   romMissing = missing;
   if (updated.length) {
     await kitsChanged();
+    // The title dressed again with what the new readers found.
+    if (titleScreen) void showTitle();
     notice(t('import.updated'), 3000);
   } else notice('');
   const legacy = [...legacyGames(romBoot()), ...missing];
   if (legacy.length) notice(t('import.reimport', { games: legacy.map((g) => t(`gamesShort.${g}`)).join(', ') }), 8000);
 }
 
+/**
+ * The screen shown and the browser history: one level deeper adds an entry,
+ * back to the parent goes back one, anything else replaces it (`historyStep`).
+ * `depth` in each entry tells whether an entry of ours lies below.
+ */
+let screen: Screen | null = null;
+/** Set while the screen follows the browser (back / forward): the history is already there. */
+let followingHistory = false;
+/** Our own `history.back()` calls, whose popstate is ignored. */
+let ownBack = 0;
+
+function enter(next: Screen, follow = followingHistory): void {
+  const step = follow ? 'none' : historyStep(screen, next);
+  const depth = ((history.state as { depth?: number } | null)?.depth ?? 0) | 0;
+  if (step === 'push') history.pushState({ screen: next, depth: depth + 1 }, '');
+  else if (step === 'back' && depth > 0) {
+    ownBack++;
+    history.back();
+  } else if (step !== 'none') history.replaceState({ screen: next, depth }, '');
+  screen = next;
+}
+
+addEventListener('popstate', (e: PopStateEvent) => {
+  if (ownBack > 0) {
+    ownBack--;
+    return;
+  }
+  const next = screenOfState(e.state);
+  if (!next || next === screen) return;
+  followingHistory = true;
+  try {
+    if (next === 'title' || next === 'import') void showTitle();
+    else if (next === 'game' && loadGame()) {
+      const saved = loadGame()!;
+      openSession(Session.replay(saved.setup, saved.log), saved.ranked ?? null);
+    } else if (next === 'online') showOnline();
+    else showHome();
+  } finally {
+    followingHistory = false;
+  }
+  // A screen that cannot be opened again (the editor's map): the menu, in that entry.
+  if (next !== 'title' && next !== 'import' && screen !== next) history.replaceState({ ...(e.state as object), screen }, '');
+});
+
+/** What the title shows behind the logo: the main ROM's menu wallpaper, else one of its maps, else our grid. */
+async function titleSource(game: GameId | null): Promise<SceneSource> {
+  if (!game) return { kind: 'none' };
+  const ui = await loadUi(game);
+  if (ui?.backdrop) return { kind: 'backdrop', backdrop: ui.backdrop };
+  const art = artKits.find((k) => k.game === game);
+  const map = art && titleMap(await loadMissions(), game);
+  return art && map ? { kind: 'map', art, map } : { kind: 'none' };
+}
+
+/** The title screen, dressed by the main ROM; any key, button or touch goes on to the menu. */
+async function showTitle(): Promise<void> {
+  const follow = followingHistory;
+  if (bootScreen(romBoot()) === 'import') return showImport();
+  const game = mainRomGame(romRecords, romExtracted, settings.mainRom);
+  const source = await titleSource(game);
+  closeScreens();
+  enter('title', follow);
+  stage.hidden = true;
+  homeRoot.hidden = false;
+  titleScreen = new TitleScreen(homeRoot, game === 'awds' ? 'nds' : 'gba', source, () => showHome());
+  music.playSongOf('title', game);
+}
+
 function showHome(): void {
   closeScreens();
+  enter('menu');
   editorReturn = null;
   stage.hidden = true;
   homeRoot.hidden = false;
@@ -835,6 +915,7 @@ function startGame(setup: GameSetup): void {
 
 function openSession(session: Session, ranked: RankedGame | null = null): void {
   closeScreens();
+  enter('game');
   homeRoot.hidden = true;
   stage.hidden = false;
   game = new GameScreen(app, session, ranked);
@@ -846,7 +927,8 @@ const keyTarget: KeyTarget = {
   get ctrl() {
     return editor ? editor.ctrl : game!.ctrl;
   },
-  modalKey: (key) => (importScreen ? importScreen.key(key) : home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
+  anyButton: () => !!titleScreen?.key('Enter'),
+  modalKey: (key) => (titleScreen ? titleScreen.key(key) : importScreen ? importScreen.key(key) : home ? home.key(key) : onlineScreen ? onlineScreen.key(key) : editor ? editor.ui.key(key) : !game || game.battleKey(key) || game.ui.modalKey(key)),
   zoom: (f) => {
     const cam = editor?.camera ?? game?.camera;
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);
@@ -903,7 +985,8 @@ async function boot(): Promise<void> {
   void persistStorage();
   await pickTheme();
   void music.load();
-  showHome();
+  if (bootScreen(romBoot()) === 'menu') showHome();
+  else await showTitle();
   void updateStaleRoms();
 }
 

@@ -680,6 +680,11 @@ export const it: Messages = {
       issue_engine: 'Il gioco rifiuta questa mappa.',
     },
   },
+  title: {
+    press: "Premi un tasto per iniziare",
+    touch: "Tocca lo schermo per iniziare",
+    unofficial: "Gioco amatoriale non ufficiale",
+  },
   import: {
     intro: "Endless Wars si gioca con i tuoi giochi: importa la copia delle tue cartucce, come file .gba o .nds (va bene anche uno .zip).",
     intro2: "Grafica, musica e missioni vengono estratte su questo dispositivo, e i tuoi file non lo lasciano mai.",

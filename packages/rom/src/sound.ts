@@ -20,7 +20,7 @@ export interface DsSoundKit {
   themes: Record<string, number>;
   /** Black Hole COs: their powers play the enemy side's themes. */
   blackHole: string[];
-  /** Other music by use: `power`, `superPower`, `tagPower` (`…Enemy` for Black Hole), `victory`, `defeat`, `menu`, `editor`, `map` (a CO without a theme). */
+  /** Other music by use: `power`, `superPower`, `tagPower` (`…Enemy` for Black Hole), `victory`, `defeat`, `menu`, `title`, `editor`, `map` (a CO without a theme). */
   songs: Record<string, number>;
   /** Sound effects by use (`move:foot`, `explode:tank`, `capture`, `turn`...). */
   effects: Record<string, number>;
@@ -44,7 +44,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 4;
+export const SOUND_VERSION = 5;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -65,8 +65,8 @@ const GBA_COS = {
  * from the most places (to be checked by ear).
  */
 const GBA_SONGS = {
-  aw1: { victory: 205, defeat: 218, menu: 206 },
-  aw2: { power: 420, powerEnemy: 419, superPower: 410, superPowerEnemy: 409, victory: 205, defeat: 218, menu: 400 },
+  aw1: { victory: 205, defeat: 218, menu: 206, title: 216 },
+  aw2: { title: 216, power: 420, powerEnemy: 419, superPower: 410, superPowerEnemy: 409, victory: 205, defeat: 218, menu: 400 },
 } as const;
 
 /** Reads AW1 or AW2's music (CO themes, powers, results, and `extra`: the mission scenes' songs), or null. */
@@ -110,6 +110,7 @@ const SONGS: Record<string, string> = {
   victory: 'BGM_RESULT1',
   defeat: 'BGM_DEFEAT1',
   menu: 'BGM_MODE_SELECT2',
+  title: 'BGM_PRESS_START1',
   editor: 'BGM_MAP_EDIT1',
   map: 'BGM_GMAP1',
 };

@@ -686,6 +686,11 @@ export const fr: Messages = {
       issue_engine: 'Le jeu refuse cette carte.',
     },
   },
+  title: {
+    press: "Appuyez sur une touche pour commencer",
+    touch: "Touchez l'écran pour commencer",
+    unofficial: "Jeu de fans non officiel",
+  },
   import: {
     intro: "Endless Wars se joue avec vos propres jeux : importez la copie de vos cartouches, en fichier .gba ou .nds (un .zip convient aussi).",
     intro2: "Graphismes, musiques et missions en sont extraits sur cet appareil, et vos fichiers ne le quittent jamais.",

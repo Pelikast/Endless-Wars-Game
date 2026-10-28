@@ -1,7 +1,7 @@
 import { EXTRACT_VERSION, identifyRom, readRom, RomError, type RomInfo, type RomStep } from '@awm/rom';
 import type { GameId } from '@awm/engine';
 import { keepRom, listRoms, putRomRecord, readRomBytes, type RomRecord } from './files.js';
-import { saveArt, saveBattle, saveMissions, saveSound } from './store.js';
+import { saveArt, saveBattle, saveMissions, saveSound, saveUi } from './store.js';
 import { isZip, zipEntries } from './zip.js';
 
 /** What the player sees while a ROM is imported. */
@@ -38,12 +38,13 @@ async function extract(bytes: Uint8Array, onStep: (s: ImportStep) => void): Prom
   }
 }
 
-/** Keeps what was extracted (missions, save kit, graphics, music, battle screen). */
+/** Keeps what was extracted (missions, save kit, graphics, music, battle screen, title and menus). */
 async function saveKits(info: RomInfo): Promise<void> {
   await saveMissions(info.missions, info.kit);
   if (info.art) await saveArt(info.art);
   if (info.sound) await saveSound(info.sound);
   if (info.battle) await saveBattle(info.battle);
+  if (info.ui) await saveUi(info.ui);
 }
 
 /** The game inside a file the player picked: the file itself, or the first .nds/.gba of a zip. */

@@ -100,6 +100,8 @@ export interface RomInfo {
   sound?: import('./sound.js').SoundKit;
   /** Dual Strike: the battle screen's unit sprites, palettes and sounds. */
   battle?: import('./battle.js').BattleKit;
+  /** What the title screen and the menus borrow from this ROM (Dual Strike: the menu wallpaper). */
+  ui?: import('./ui.js').UiKit;
 }
 
 /**

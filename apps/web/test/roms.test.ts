@@ -15,10 +15,11 @@ const romPath = (name: string) => fileURLToPath(new URL(`../../../roms/${name}`,
 describe('boot guard', () => {
   it('opens on the import screen only when no game is on the device', () => {
     expect(bootScreen({ roms: [], extracted: [], bypass: false })).toBe('import');
-    expect(bootScreen({ roms: ['aw2'], extracted: [], bypass: false })).toBe('home');
+    expect(bootScreen({ roms: ['aw2'], extracted: [], bypass: false })).toBe('title');
     // Players from before the ROMs were kept: their kits still count.
-    expect(bootScreen({ roms: [], extracted: ['awds'], bypass: false })).toBe('home');
-    expect(bootScreen({ roms: [], extracted: [], bypass: true })).toBe('home');
+    expect(bootScreen({ roms: [], extracted: ['awds'], bypass: false })).toBe('title');
+    // Tests and development go straight to the menu.
+    expect(bootScreen({ roms: [], extracted: [], bypass: true })).toBe('menu');
     expect(legacyGames({ roms: ['aw2'], extracted: ['aw2', 'awds'], bypass: false })).toEqual(['awds']);
     expect(devBypass('?dev=norom')).toBe(true);
     expect(devBypass('?dev=1')).toBe(false);

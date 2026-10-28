@@ -24,6 +24,8 @@ export interface KeyTarget {
   modalKey(key: string): boolean;
   zoom(factor: number): void;
   menu(): void;
+  /** The title screen: true when a fresh gamepad button was used to go on. */
+  anyButton?(): boolean;
 }
 
 const DIRS: Record<string, [number, number]> = {
