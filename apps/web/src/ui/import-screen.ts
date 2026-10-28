@@ -23,7 +23,7 @@ type ShowOpenFilePicker = (o: object) => Promise<FileSystemFileHandle[]>;
 
 /** Opens the system file picker; with File System Access, handles come along (the file's place is remembered). */
 async function pickFiles(input: HTMLInputElement | null, multiple = true): Promise<PickedFile[] | null> {
-  const picker = (window as unknown as { showOpenFilePicker?: ShowOpenFilePicker }).showOpenFilePicker;
+  const picker = (window as Window & { showOpenFilePicker?: ShowOpenFilePicker }).showOpenFilePicker;
   if (!picker) {
     input?.click();
     return null;

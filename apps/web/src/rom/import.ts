@@ -1,4 +1,4 @@
-import { EXTRACT_VERSION, identifyRom, readRom, RomError, type RomInfo, type RomStep } from '@awm/rom';
+import { EXTRACT_VERSION, identifyRom, readRom, RomError, type RomErrorCode, type RomInfo, type RomStep } from '@awm/rom';
 import type { GameId } from '@awm/engine';
 import { keepRom, listRoms, putRomRecord, readRomBytes, type RomRecord } from './files.js';
 import { saveArt, saveBattle, saveMissions, saveSound, saveUi } from './store.js';
@@ -24,10 +24,10 @@ async function extract(bytes: Uint8Array, onStep: (s: ImportStep) => void): Prom
   const worker: Worker = new ExtractWorker();
   try {
     return await new Promise<RomInfo>((resolve, reject) => {
-      worker.onmessage = (e: MessageEvent<{ step?: RomStep; info?: RomInfo; error?: string }>) => {
+      worker.onmessage = (e: MessageEvent<{ step?: RomStep; info?: RomInfo; error?: RomErrorCode }>) => {
         if (e.data.step) onStep(e.data.step);
         else if (e.data.info) resolve(e.data.info);
-        else reject(new RomError((e.data.error ?? 'unknown') as never, 'ROM not read'));
+        else reject(new RomError(e.data.error ?? 'unknown', 'ROM not read'));
       };
       worker.onerror = () => reject(new RomError('unknown', 'ROM reader failed'));
       // A copy: the caller keeps its bytes.
@@ -53,7 +53,7 @@ export async function unpack(name: string, bytes: Uint8Array, onStep: (s: Import
   onStep('unzip');
   const entry = zipEntries(bytes).find((e) => /\.(nds|gba)$/i.test(e.name));
   if (!entry) throw new RomError('unknown', 'No game in this archive');
-  return { name: entry.name.split('/').pop()!, bytes: await entry.read() };
+  return { name: entry.name.split('/').pop() ?? entry.name, bytes: await entry.read() };
 }
 
 /**

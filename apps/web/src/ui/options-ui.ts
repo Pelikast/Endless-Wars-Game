@@ -31,8 +31,8 @@ export const optionValue = (s: Settings, row: OptionRow): string => String(s[row
 /** The settings with one row moved to its next (`dir` 1) or previous (-1) value, wrapping. */
 export function stepOption(s: Settings, row: OptionRow, dir: 1 | -1): Settings {
   const i = row.values.indexOf(optionValue(s, row));
-  const v = row.values[(i + dir + row.values.length) % row.values.length]!;
-  return applySettingsClick(s, { dataset: { set: row.key, value: v } } as unknown as HTMLElement) ?? s;
+  const v = row.values[(i + dir + row.values.length) % row.values.length];
+  return (v !== undefined && applySettingsClick(s, { dataset: { set: row.key, value: v } })) || s;
 }
 
 function valueLabel(row: OptionRow, v: string): string {
@@ -112,7 +112,7 @@ export class OptionsScreen {
   key(key: string): boolean {
     const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.ew-opt');
     if (row && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Enter' || key === ' ')) {
-      this.step(row.dataset.key!, key === 'ArrowLeft' ? -1 : 1);
+      this.step(row.dataset.key ?? '', key === 'ArrowLeft' ? -1 : 1);
       return true;
     }
     if (key === 'ArrowUp' || key === 'ArrowDown') this.hooks.sound('ui:menuCursor');
@@ -141,7 +141,7 @@ export class OptionsScreen {
     const el = e.target as HTMLElement;
     const step = el.closest<HTMLElement>('.ew-step');
     if (step) {
-      this.step(step.closest<HTMLElement>('.ew-opt')!.dataset.key!, Number(step.dataset.step) as 1 | -1);
+      this.step(step.closest<HTMLElement>('.ew-opt')?.dataset.key ?? '', Number(step.dataset.step) as 1 | -1);
       return;
     }
     const cmd = el.closest<HTMLElement>('[data-cmd]');
@@ -172,7 +172,7 @@ export function optionsSheetHtml(s: Settings): string {
     const v = optionValue(s, row);
     const label = t(`settings.${row.key === 'lang' ? 'language' : row.key}`);
     const i = row.values.indexOf(v);
-    const to = (dir: number) => row.values[(i + dir + row.values.length) % row.values.length]!;
+    const to = (dir: number) => row.values[(i + dir + row.values.length) % row.values.length] ?? v;
     const arrow = (dir: number) =>
       `<button class="ew-step" data-cmd="set" data-set="${row.key}" data-value="${esc(to(dir))}" aria-label="${esc(`${label} : ${valueLabel(row, to(dir))}`)}"><i class="ew-arr${dir < 0 ? ' l' : ''}"></i></button>`;
     return `<div class="ew-opt" role="group" aria-label="${esc(label)}"><span class="ew-opt-name">${esc(label)}</span>

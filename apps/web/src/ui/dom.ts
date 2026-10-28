@@ -31,7 +31,7 @@ export function focusNav(root: HTMLElement, key: string, back?: () => void): boo
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }
-    if (items.length) items[(i + step + items.length) % items.length]!.focus();
+    items[(i + step + items.length) % items.length]?.focus();
     return true;
   }
   if (key === 'Enter' || key === ' ') {

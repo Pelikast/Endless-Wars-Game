@@ -58,6 +58,9 @@ export class GameScreen {
   private afterTalk: (() => void) | null = null;
   private selected: number | null = null;
   private tune: () => void = () => {};
+  /** Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon. */
+  private unitTypes = new Map<number, UnitTypeId>();
+  private before = new Map<number, Unit>();
 
   constructor(
     private pixi: Application,
@@ -65,49 +68,10 @@ export class GameScreen {
     readonly ranked: RankedGame | null,
     hooks: GameScreenHooks,
   ) {
-    // Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon.
-    const unitTypes = new Map<number, UnitTypeId>();
-    const before = new Map<number, Unit>();
-    const noteTypes = () => {
-      unitTypes.clear();
-      before.clear();
-      for (const u of session.state.units) {
-        unitTypes.set(u.id, u.type);
-        before.set(u.id, { ...u });
-      }
-    };
-    noteTypes();
+    this.noteUnits(session);
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
     this.ctrl = new Controller(session, {
-      onAction: (events) => {
-        this.board.onEvents(events);
-        for (const e of events) {
-          if (e.type === 'turn') {
-            this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
-            this.talk.moment(session.state, { type: 'state', day: e.day, player: e.player, turnStart: true, rules: session.rules });
-          }
-          if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
-          // A person's own actions (the computer's play no scene).
-          const s = session.state;
-          if (session.setup.ai?.[s.current]) continue;
-          if (e.type === 'capturing' || e.type === 'captured') this.talk.moment(s, { type: 'capture', day: s.day, player: s.current });
-          if (e.type === 'built') {
-            const u = s.units.find((x) => x.id === e.unit);
-            if (u) this.talk.moment(s, { type: 'build', unit: u.type, day: s.day, player: u.owner });
-          }
-        }
-        const s = session.state;
-        if (!events.some((e) => e.type === 'gameOver') && !session.setup.ai?.[s.current] && !events.some((e) => e.type === 'turn')) {
-          this.talk.moment(s, { type: 'state', day: s.day, player: s.current, turnStart: false, rules: session.rules });
-        }
-        const shown = this.queueBattles(events, before);
-        // The battle screen plays the shots and explosions of the battles it shows.
-        const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
-        music.effectsFor(quiet, session.state, session.rules, unitTypes);
-        const over = events.some((e) => e.type === 'gameOver');
-        saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
-        if (over && ranked) void this.submit(ranked);
-      },
+      onAction: (events) => this.acted(events),
       onRequest: (r) => (r === 'quit' ? hooks.leave() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
       beforeEndTurn: () => {
@@ -144,7 +108,7 @@ export class GameScreen {
     this.unsubscribe = this.ctrl.subscribe(() => {
       this.ui.render();
       tune();
-      noteTypes();
+      this.noteUnits(session);
       this.noteSelection();
     });
     tune();
@@ -158,6 +122,54 @@ export class GameScreen {
     this.detachPointer = attachPointer(pixi.canvas, this.camera, this.ctrl);
     this.ui.render();
     this.layout();
+  }
+
+  private noteUnits(session: Session): void {
+    this.unitTypes.clear();
+    this.before.clear();
+    for (const u of session.state.units) {
+      this.unitTypes.set(u.id, u.type);
+      this.before.set(u.id, { ...u });
+    }
+  }
+
+  /** An action was played: board, dialogue scenes, battle screens, sounds, the save (and a ranked game sent at the end). */
+  private acted(events: GameEvent[]): void {
+    const session = this.ctrl.session;
+    this.board.onEvents(events);
+    this.sceneMoments(events);
+    const shown = this.queueBattles(events, this.before);
+    // The battle screen plays the shots and explosions of the battles it shows.
+    const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
+    music.effectsFor(quiet, session.state, session.rules, this.unitTypes);
+    const over = events.some((e) => e.type === 'gameOver');
+    const ranked = this.ranked;
+    saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
+    if (over && ranked) void this.submit(ranked);
+  }
+
+  /** The dialogue moments of an action's events (a person's own actions only, beyond turns and the end). */
+  private sceneMoments(events: GameEvent[]): void {
+    const session = this.ctrl.session;
+    for (const e of events) {
+      if (e.type === 'turn') {
+        this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
+        this.talk.moment(session.state, { type: 'state', day: e.day, player: e.player, turnStart: true, rules: session.rules });
+      }
+      if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
+      // A person's own actions (the computer's play no scene).
+      const s = session.state;
+      if (session.setup.ai?.[s.current]) continue;
+      if (e.type === 'capturing' || e.type === 'captured') this.talk.moment(s, { type: 'capture', day: s.day, player: s.current });
+      if (e.type === 'built') {
+        const u = s.units.find((x) => x.id === e.unit);
+        if (u) this.talk.moment(s, { type: 'build', unit: u.type, day: s.day, player: u.owner });
+      }
+    }
+    const s = session.state;
+    if (!events.some((e) => e.type === 'gameOver') && !session.setup.ai?.[s.current] && !events.some((e) => e.type === 'turn')) {
+      this.talk.moment(s, { type: 'state', day: s.day, player: s.current, turnStart: false, rules: session.rules });
+    }
   }
 
   /** Battles of an action to show on the battle screen; returns the units they involve. */

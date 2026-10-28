@@ -96,8 +96,7 @@ function showOnline(list = true): OnlineScreen {
     published: (localId, id) => rememberPublished(localId, id),
   });
   app.screens.online = screen;
-  // Exposed for automated browser tests.
-  (window as unknown as { awmOnline: unknown }).awmOnline = screen;
+  window.awmOnline = screen;
   screen.render();
   if (list) void screen.browse();
   return screen;
@@ -128,8 +127,7 @@ function openEditor(map: MapDef, id = newMapId()): void {
   });
   app.screens.editor = editor;
   music.playSong('editor');
-  // Exposed for automated browser tests.
-  (window as unknown as { awmEditor: unknown }).awmEditor = editor;
+  window.awmEditor = editor;
 }
 
 /** First screen without any game: the player imports their own copies. */
@@ -302,8 +300,7 @@ function openSession(session: Session, ranked: RankedGame | null = null): void {
     },
   });
   app.screens.game = game;
-  // Exposed for automated browser tests.
-  (window as unknown as { awm: unknown }).awm = game;
+  window.awm = game;
 }
 
 /** The screen of a history entry the browser went back or forward to. */

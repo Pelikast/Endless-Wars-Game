@@ -87,3 +87,13 @@ export const app: AppState = {
 
 /** The ROM's music (silent until a ROM with music has been loaded). */
 export const music = new Music();
+
+declare global {
+  /** What automated browser tests read (Playwright): the screens last opened and the music. */
+  interface Window {
+    awm?: GameScreen;
+    awmEditor?: EditorScreen;
+    awmOnline?: OnlineScreen;
+    awmMusic?: Music;
+  }
+}

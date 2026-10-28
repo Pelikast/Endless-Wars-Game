@@ -17,8 +17,7 @@ import './style.css';
 
 void pickBattle();
 applyStartSettings();
-// Exposed for automated browser tests.
-(window as unknown as { awmMusic: unknown }).awmMusic = music;
+window.awmMusic = music;
 followHistory(openFromHistory);
 
 /** Rendering runs at the chosen frame rate; game logic only moves on input, and animations use elapsed time. */

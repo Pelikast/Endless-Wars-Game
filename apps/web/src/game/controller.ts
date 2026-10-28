@@ -7,7 +7,7 @@ import {
   structureFireTiles,
   structureHealTiles,
   type Action,
-  tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit } from '@awm/engine';
+  tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import {
   adjacentAllies,
   attackTargets,
@@ -503,7 +503,7 @@ export class Controller {
         else if (p) this.startUnload(p);
         break;
       case 'build':
-        if (at) this.run({ type: 'build', x: at[0], y: at[1], unitType: id as never });
+        if (at) this.run({ type: 'build', x: at[0], y: at[1], unitType: id as UnitTypeId });
         break;
       case 'main':
         this.mode = { kind: 'idle' };

@@ -3,7 +3,7 @@ import { t, tOr } from './i18n/index.js';
 
 /** Display name of a CO id ("vonBolt" -> "Von Bolt"); proper nouns, the same in every language. */
 export function coName(id: string): string {
-  const name = id.includes(':') ? id.split(':')[1]! : id;
+  const name = id.includes(':') ? (id.split(':')[1] ?? id) : id;
   return name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 }
 
