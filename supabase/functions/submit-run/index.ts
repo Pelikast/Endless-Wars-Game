@@ -1,5 +1,5 @@
 // Finishes a ranked game: replays it with the engine (and re-checks every computer move) before it reaches the leaderboard.
-import { admin, caller, fail, json, serve } from '../_shared/http.ts';
+import { admin, caller, CHECK_VIOLATION, fail, isUuid, json, serve } from '../_shared/http.ts';
 import { MAX_ACTIONS, verifyRun } from '../_shared/awm.js';
 
 /**
@@ -7,40 +7,57 @@ import { MAX_ACTIONS, verifyRun } from '../_shared/awm.js';
  * (status "pending") and the device calls again with `resume` to carry it on.
  */
 const BUDGET_MS = 1500;
+/** Longest CO lists accepted (one entry per army; a map has at most 4). */
+const MAX_COS = 16;
 
 serve(async (body, req) => {
   const deadline = Date.now() + BUDGET_MS;
   const db = admin();
   const me = await caller(req, db);
   if (!me) return fail('signedOut', undefined, 401);
-  const runId = typeof body.runId === 'string' ? body.runId : '';
-  const { data: run } = await db.from('runs').select('*').eq('id', runId).maybeSingle();
+  if (!isUuid(body.runId)) return fail('notFound', undefined, 404);
+  const runId = body.runId;
+  const { data: run, error } = await db.from('runs').select('*').eq('id', runId).maybeSingle();
+  if (error) throw error;
   if (!run || run.user_id !== me) return fail('notFound', undefined, 404);
-  const resume = run.status === 'pending';
-  if (!resume && run.status !== 'started') return fail('invalid', 'submitted');
-  let fields: Record<string, unknown> = {};
-  if (!resume) {
+
+  if (run.status === 'started') {
+    // First call: the game is attached and the run moves to "pending" in one
+    // conditional write, so a parallel call cannot attach other actions, and a
+    // call the platform stops still leaves a game `verify:pending` can finish.
     const actions = Array.isArray(body.actions) ? body.actions : null;
     const cos = Array.isArray(body.cos) ? body.cos : null;
-    const tagCos = Array.isArray(body.tagCos) ? body.tagCos : undefined;
+    const tagCos = Array.isArray(body.tagCos) ? body.tagCos : null;
+    if (!actions || actions.length > MAX_ACTIONS || !cos || cos.length > MAX_COS || (tagCos && tagCos.length > MAX_COS)) return fail('invalid', 'actions');
     const timeMs = Math.max(0, Math.min(2 ** 31 - 1, Math.round(Number(body.timeMs) || 0)));
-    if (!actions || actions.length > MAX_ACTIONS || !cos) return fail('invalid', 'actions');
-    Object.assign(run, { actions, cos, tag_cos: tagCos ?? null });
-    fields = { actions, cos, tag_cos: tagCos ?? null, time_ms: timeMs };
+    const claim = { status: 'pending', actions, cos, tag_cos: tagCos, time_ms: timeMs };
+    const { data: claimed, error } = await db.from('runs').update(claim).eq('id', runId).eq('status', 'started').select('id');
+    if (error?.code === CHECK_VIOLATION) return fail('invalid', 'actions');
+    if (error) throw error;
+    if (!claimed?.length) return fail('invalid', 'submitted');
+    Object.assign(run, claim);
+  } else if (run.status !== 'pending') {
+    return fail('invalid', 'submitted');
   }
+  // From here the run is "pending": its stored actions are replayed, whatever this request carries.
 
-  const { data: map } = await db.from('maps').select('data, version').eq('id', run.map_id).maybeSingle();
-  // Only a game still waiting is written: a parallel call may have finished it.
-  const finish = (more: Record<string, unknown>) =>
-    db.from('runs').update({ ...fields, finished_at: new Date().toISOString(), checkpoint: null, ...more }).eq('id', runId).in('status', ['started', 'pending']);
+  /** Writes to the run while it is still pending (a parallel call may have finished it). */
+  const write = async (fields: Record<string, unknown>) => {
+    const { error } = await db.from('runs').update(fields).eq('id', runId).eq('status', 'pending');
+    if (error) throw error;
+  };
+  const finish = (fields: Record<string, unknown>) => write({ ...fields, finished_at: new Date().toISOString(), checkpoint: null });
+
+  const { data: map, error: mapError } = await db.from('maps').select('data, version').eq('id', run.map_id).maybeSingle();
+  if (mapError) throw mapError;
   if (!map || map.version !== run.map_version) {
     await finish({ status: 'rejected', reason: 'version' });
     return json({ ok: false, reason: 'version' });
   }
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
-  const r = verifyRun(run.map_id, map.data, run.seed, run.level, sub, { deadline, ...(resume && run.checkpoint ? { from: run.checkpoint } : {}) });
+  const r = verifyRun(run.map_id, map.data, run.seed, run.level, sub, { deadline, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
-    await db.from('runs').update({ ...fields, status: 'pending', checkpoint: r.checkpoint }).eq('id', runId).in('status', ['started', 'pending']);
+    await write({ checkpoint: r.checkpoint });
     return json({ ok: false, reason: 'pending', done: r.checkpoint.index, total: sub.actions.length });
   }
   if (!r.ok) {
