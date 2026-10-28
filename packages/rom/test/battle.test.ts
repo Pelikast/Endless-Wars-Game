@@ -99,7 +99,7 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
   });
 
   it('reads the pauses of frames kept in .bss: muzzle flashes of the infantry, all the Megatank firing', () => {
-    const flash = kit!.units.infantry!.flashes[0]!;
+    const flash = kit!.units.infantry!.flashes![0]!;
     expect(kit!.sprites[flash.sprite]!.frames.some((f) => f.length)).toBe(true);
     const turret = kit!.units.megatank!.weapons[0]![1]!;
     expect(kit!.sprites[turret.sprites[0]!]!.scripts.length).toBe(3);
