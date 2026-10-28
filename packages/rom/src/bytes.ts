@@ -18,16 +18,17 @@ export class GbaRom {
     return this.bytes.length;
   }
 
+  /** Unsigned reads at a file offset; 0 when any byte lies outside the image (negative offsets too). */
   u8(off: number): number {
     return this.bytes[off] ?? 0;
   }
 
   u16(off: number): number {
-    return off + 2 <= this.size ? this.view.getUint16(off, true) : 0;
+    return off >= 0 && off + 2 <= this.size ? this.view.getUint16(off, true) : 0;
   }
 
   u32(off: number): number {
-    return off + 4 <= this.size ? this.view.getUint32(off, true) : 0;
+    return off >= 0 && off + 4 <= this.size ? this.view.getUint32(off, true) : 0;
   }
 
   /** True when `addr` is an address inside this image. */
@@ -78,10 +79,17 @@ export function lz77Size(rom: GbaRom, off: number): number {
 export function lz77(rom: GbaRom, off: number, maxSize = 0x10000): Uint8Array | null {
   const size = lz77Size(rom, off);
   if (size === 0 || size > maxSize) return null;
+  return lz77Stream(rom.bytes, off + 4, size)?.data ?? null;
+}
+
+/**
+ * Decodes `size` bytes of an LZ77 (type 0x10) stream whose flag bytes start at `p` (just after
+ * the 4-byte header). Returns the data and the offset just past the stream, or null when the
+ * stream runs past the end of `src` or refers back before its first byte.
+ */
+export function lz77Stream(src: Uint8Array, p: number, size: number): { data: Uint8Array; end: number } | null {
   const out = new Uint8Array(size);
-  const src = rom.bytes;
   let o = 0;
-  let p = off + 4;
   while (o < size) {
     if (p >= src.length) return null;
     let flags = src[p++]!;
@@ -100,5 +108,30 @@ export function lz77(rom: GbaRom, off: number, maxSize = 0x10000): Uint8Array | 
       }
     }
   }
+  return { data: out, end: p };
+}
+
+/** The two bytes of a little-endian u16 (to build search patterns). */
+export const u16le = (v: number): [number, number] => [v & 0xff, v >> 8];
+
+/** `count` little-endian u16 values from `off`; values past the end of `bytes` read as 0. */
+export function u16s(bytes: Uint8Array, off: number, count: number): Uint16Array {
+  const out = new Uint16Array(count);
+  for (let i = 0; i < count && off + i * 2 + 1 < bytes.length; i++) out[i] = bytes[off + i * 2]! | (bytes[off + i * 2 + 1]! << 8);
   return out;
+}
+
+/**
+ * The longest run of consecutive table entries (`stride` bytes apart, 4-aligned starts) that
+ * `isEntry` accepts: how the map tables are found by content. Null when there is none.
+ */
+export function longestRun(rom: GbaRom, stride: number, isEntry: (off: number) => boolean): { start: number; count: number } | null {
+  let best: { start: number; count: number } | null = null;
+  for (let off = 0; off + stride <= rom.size; off += 4) {
+    if (!isEntry(off) || (off >= stride && isEntry(off - stride))) continue;
+    let n = 1;
+    while (isEntry(off + n * stride)) n++;
+    if (!best || n > best.count) best = { start: off, count: n };
+  }
+  return best;
 }

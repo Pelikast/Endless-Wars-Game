@@ -17,6 +17,8 @@ export interface RenderedSong {
 }
 
 const DEFAULT_RATE = 32768;
+/** Commands one track may run in a single tick: past this it loops without waiting, and ends. */
+const MAX_COMMANDS_PER_TICK = 10000;
 /** Sound frames per second: the driver runs every 64 x 2728 cycles of the 33.5 MHz bus (about 192 Hz). */
 const FRAMES_PER_SECOND = 33513982 / (64 * 2728);
 /** Envelope floor (-72.3 dB in 1/128 of 0.1 dB). */
@@ -195,7 +197,7 @@ function newTrack(pos: number): Track {
  * Renders sequence `id` of the archive: until the song loops back (then the
  * loop is reported), ends, or `maxSeconds` pass.
  */
-export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = DEFAULT_RATE): RenderedSong | null {
+export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, rate = DEFAULT_RATE): RenderedSong | null {
   const seq = sdat.seq(id);
   const bankInfo = seq && sdat.bank(seq.bank);
   if (!seq || !bankInfo) return null;
@@ -305,7 +307,11 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
   const step = (t: Track, frame: number) => {
     if (t.ended) return;
     if (t.wait > 0 && --t.wait > 0) return;
-    while (!t.ended && t.wait === 0) {
+    for (let guard = 0; !t.ended && t.wait === 0; guard++) {
+      if (guard === MAX_COMMANDS_PER_TICK) {
+        t.ended = true;
+        break;
+      }
       if (!t.seen.has(t.pos)) t.seen.set(t.pos, frame);
       let cmd = s[t.pos++];
       if (cmd === undefined) {
@@ -451,9 +457,9 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
   };
 
   const sinLfo = (phase: number) => Math.sin(phase * 2 * Math.PI);
-  const frameSamples = RATE / FRAMES_PER_SECOND;
+  const frameSamples = rate / FRAMES_PER_SECOND;
   const maxFrames = Math.ceil(maxSeconds * FRAMES_PER_SECOND);
-  const left = new Float32Array(Math.ceil(maxSeconds * RATE) + RATE);
+  const left = new Float32Array(Math.ceil(maxSeconds * rate) + rate);
   const right = new Float32Array(left.length);
   let written = 0;
   let loopFrames: { start: number; end: number } | null = null;
@@ -475,7 +481,7 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
       const start = first.seen.get(first.jumpedBack!.to) ?? 0;
       loopFrames = { start, end: first.jumpedBack!.frame };
     }
-    if (loopFrames || tracks.every((t) => t.ended) && channels.length === 0) break;
+    if (loopFrames || (tracks.every((t) => t.ended) && channels.length === 0)) break;
 
     // Channels: envelope, then the samples of this frame.
     const from = Math.round(frame * frameSamples);
@@ -526,7 +532,7 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
       if (!gain) continue;
       if (c.sample) {
         const smp = c.sample;
-        const inc = (smp.rate * ratio) / RATE;
+        const inc = (smp.rate * ratio) / rate;
         const len = smp.pcm.length;
         for (let k = from; k < to; k++) {
           let p = c.pos;
@@ -550,7 +556,7 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
       } else if (c.def.type === 2 || c.def.type === 3) {
         // PSG: square waves (duty in eighths) at C4 for the root key, or noise.
         const freq = 261.63 * ratio;
-        const inc = freq / RATE;
+        const inc = freq / rate;
         const duty = c.def.type === 2 ? Math.min(7, c.def.wave + 1) / 8 : 0;
         for (let k = from; k < to; k++) {
           let v: number;
@@ -573,17 +579,34 @@ export function renderSequence(sdat: Sdat, id: number, maxSeconds = 240, RATE = 
     written = to;
   }
   // The DS mixes up to 16 channels at full scale: bring the sum back into range.
+  return finishRender(left, right, written, rate, loopFrames, FRAMES_PER_SECOND);
+}
+
+/**
+ * The end of a render (shared with `renderM4a`): scales the first `written` samples down when
+ * their peak passes 0.95, and gives the loop (counted in sequencer frames) in seconds.
+ */
+export function finishRender(
+  left: Float32Array,
+  right: Float32Array,
+  written: number,
+  sampleRate: number,
+  loopFrames: { start: number; end: number } | null,
+  framesPerSecond: number,
+): RenderedSong {
   let peak = 0;
   for (let k = 0; k < written; k++) peak = Math.max(peak, Math.abs(left[k]!), Math.abs(right[k]!));
   const norm = peak > 0.95 ? 0.95 / peak : 1;
-  if (norm !== 1) for (let k = 0; k < written; k++) {
-    left[k] = left[k]! * norm;
-    right[k] = right[k]! * norm;
+  if (norm !== 1) {
+    for (let k = 0; k < written; k++) {
+      left[k] = left[k]! * norm;
+      right[k] = right[k]! * norm;
+    }
   }
   return {
-    sampleRate: RATE,
+    sampleRate,
     left: left.slice(0, written),
     right: right.slice(0, written),
-    loop: loopFrames ? { start: loopFrames.start / FRAMES_PER_SECOND, end: loopFrames.end / FRAMES_PER_SECOND } : null,
+    loop: loopFrames ? { start: loopFrames.start / framesPerSecond, end: loopFrames.end / framesPerSecond } : null,
   };
 }

@@ -37,7 +37,7 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     const table = findTileTable(rom)!;
     let same = 0;
     let total = 0;
-    readAw2(rom, (ids, w, h) => {
+    readAw2(rom, table, (ids, w, h) => {
       const { tiles } = decodeTiles(ids, w, table, 4);
       const drawn = terrainBlocks(art!, w, h, (i) => tiles[i]!.terrain);
       for (let i = 0; i < ids.length; i++) {
@@ -87,7 +87,7 @@ describe.skipIf(!has1)('AW1 map graphics', () => {
     const table = findTileTable(rom)!;
     let same = 0;
     let total = 0;
-    readAw1(rom, (ids, w, h) => {
+    readAw1(rom, table, (ids, w, h) => {
       const { tiles } = decodeTiles(ids, w, table, 4);
       const drawn = terrainBlocks(a, w, h, (i) => tiles[i]!.terrain);
       for (let i = 0; i < ids.length; i++) {
@@ -127,7 +127,7 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
     const table = lz77File(nds.file('bmap/003')!)!;
     let same = 0;
     let total = 0;
-    readDs(nds, (raw, w, h) => {
+    readDs(nds, table, (raw, w, h) => {
       const ids = raw.map((c) => c & 0x3ff);
       const { tiles } = decodeDsTiles(ids, w, table, 4);
       const drawn = terrainBlocks(art!, w, h, (i) => tiles[i]!.terrain);

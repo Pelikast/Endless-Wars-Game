@@ -135,7 +135,7 @@ export function* scriptGroups(code: DsCode, script: number, opts: ScriptOpts): G
   const variant = opts.second ? 1 : 0;
   for (let list = 0; list < LISTS; list++) {
     const head = img.off(script) + list * 4;
-    let at = head + 4 <= img.size ? img.u32(head) : 0;
+    let at = img.u32(head);
     let conds: Cond[] = [];
     for (let i = 0; i < 256; i++, at += REC) {
       const li = code.at(at);
@@ -176,11 +176,7 @@ export function scriptWinner(players: MapDef['players'], w: { op: number; slot: 
   return other >= 0 ? other : null;
 }
 
-export function readDsScript(
-  code: DsCode,
-  script: number,
-  opts: ScriptOpts,
-): DsScript {
+export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): DsScript {
   const res: DsScript = { objectives: [], events: [], unread: 0, effects: 0 };
   const img = code.at(script);
   if (!img) return res;
@@ -217,10 +213,9 @@ export function readDsScript(
         res.events.push({ day: day.day, player: day.param - 1, weather: w });
       } else res.effects++;
     }
-    // Calls into the overlay change the game in other ways (spawns, the volcano...); dialogue
-    // helpers live in the main ARM9, and normal-only groups are tutorials and hints.
-    const img1 = code.at(script);
-    if (!normalOnly && s.calls.some((c, k) => weather[k] === null && img1?.isPtr(c))) res.effects++;
+    // Calls into the overlay (the scripts' own image) change the game in other ways (spawns, the
+    // volcano...); dialogue helpers live in the main ARM9, and normal-only groups are tutorials and hints.
+    if (!normalOnly && s.calls.some((c, k) => weather[k] === null && img.isPtr(c))) res.effects++;
   }
   if (timeLimit) res.timeLimit = Math.round(timeLimit / 60 / 60);
   return res;

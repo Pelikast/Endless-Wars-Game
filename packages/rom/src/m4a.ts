@@ -1,4 +1,4 @@
-import type { RenderedSong } from './sseq.js';
+import { finishRender, type RenderedSong } from './sseq.js';
 
 /**
  * Renders the music of a GBA game (AW1, AW2) to PCM, the way Nintendo's
@@ -212,8 +212,7 @@ interface Channel {
  * Renders song `index`: until every track loops back once (the loop is
  * reported) or ends, or `maxSeconds` pass.
  */
-export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxSeconds = 240, RATE = 22050): RenderedSong {
-  const m4a = driver;
+export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxSeconds = 240, rate = 22050): RenderedSong {
   const byte = (a: number) => mem.byte(a);
   const word = (a: number) => mem.u32(a);
   const samples = new Map<number, Sample | null>();
@@ -243,7 +242,7 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
   let tempoCount = 0;
   let frame = 0;
   let age = 0;
-  const reverb = song.reverb ?? m4a.reverb;
+  const reverb = song.reverb ?? driver.reverb;
 
   const release = (c: Channel) => {
     if (c.phase === 'release') return;
@@ -284,7 +283,7 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
       const smp = sampleAt(v.wav);
       if (!smp) return;
       const direct = channels.filter((c) => !c.kind);
-      if (direct.length >= m4a.channels) {
+      if (direct.length >= driver.channels) {
         // Steal a releasing channel first, then the lowest priority, then the oldest.
         const victim = direct.reduce((a, b) => {
           const ra = a.phase === 'release' ? 0 : 1;
@@ -398,17 +397,17 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
     if (t.wait > 0) t.wait--;
   };
 
-  const frameSamples = RATE / FRAME_RATE;
-  const mixStep = m4a.mixRate / RATE;
+  const frameSamples = rate / FRAME_RATE;
+  const mixStep = driver.mixRate / rate;
   const maxFrames = Math.ceil(maxSeconds * FRAME_RATE);
-  const left = new Float32Array(Math.ceil(maxSeconds * RATE) + RATE);
+  const left = new Float32Array(Math.ceil(maxSeconds * rate) + rate);
   const right = new Float32Array(left.length);
   // The reverb reads the mixing buffer as it was 6 and 7 buffer lengths ago (pcmDmaPeriod at 13379 Hz).
-  const samplesPerFrame = Math.round(m4a.mixRate / FRAME_RATE);
+  const samplesPerFrame = Math.round(driver.mixRate / FRAME_RATE);
   const period = Math.max(2, Math.floor(1584 / samplesPerFrame));
   const echoA = Math.round(period * frameSamples);
   const echoB = Math.round((period - 1) * frameSamples);
-  const master = (m4a.masterVolume + 1) / 16;
+  const master = (driver.masterVolume + 1) / 16;
   let written = 0;
   let loopFrames: { start: number; end: number } | null = null;
   for (; frame < maxFrames; frame++) {
@@ -492,7 +491,7 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
         gl = (c.env * leftVolume * master) / (256 * 256);
         const smp = c.sample!;
         const len = smp.data.length;
-        const inc = v.type & 8 ? 1 : (smp.rate * Math.pow(2, (pitch - 60) / 12)) / m4a.mixRate;
+        const inc = v.type & 8 ? 1 : (smp.rate * Math.pow(2, (pitch - 60) / 12)) / driver.mixRate;
         let gone = false;
         for (let k = from; k < to; k++) {
           // Nearest sample on the mixing rate's grid, as the GBA plays it.
@@ -573,7 +572,7 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
         const n = NOISE[Math.max(0, Math.min(59, pitch - 21)) | 0]!;
         const div = n & 7 || 0.5;
         const freq = 524288 / div / 2 ** ((n >> 4) + 1);
-        const inc = freq / RATE;
+        const inc = freq / rate;
         const short = (v.wav & 1) !== 0;
         for (let k = from; k < to; k++) {
           const before = Math.floor(c.pos);
@@ -592,7 +591,7 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
       }
       // Squares at the key's pitch; the wave channel an octave below (32 steps a period).
       const freq = 440 * Math.pow(2, (pitch - 69) / 12) / (c.kind === 3 ? 2 : 1);
-      const inc = freq / RATE;
+      const inc = freq / rate;
       const duty = [0.125, 0.25, 0.5, 0.75][v.wav & 3]!;
       for (let k = from; k < to; k++) {
         const s = c.wave ? (c.wave[Math.floor(c.pos * 32) & 31]! - 7.5) / 7.5 : c.pos % 1 < duty ? 1 : -1;
@@ -604,19 +603,7 @@ export function renderM4a(mem: M4aMemory, driver: M4aDriver, song: M4aSong, maxS
     }
     written = to;
   }
-  let peak = 0;
-  for (let k = 0; k < written; k++) peak = Math.max(peak, Math.abs(left[k]!), Math.abs(right[k]!));
-  const norm = peak > 0.95 ? 0.95 / peak : 1;
-  if (norm !== 1) for (let k = 0; k < written; k++) {
-    left[k] = left[k]! * norm;
-    right[k] = right[k]! * norm;
-  }
-  return {
-    sampleRate: RATE,
-    left: left.slice(0, written),
-    right: right.slice(0, written),
-    loop: loopFrames ? { start: loopFrames.start / FRAME_RATE, end: loopFrames.end / FRAME_RATE } : null,
-  };
+  return finishRender(left, right, written, rate, loopFrames, FRAME_RATE);
 }
 
 /** A run of ROM bytes kept for the music, at its bus address. */
@@ -627,11 +614,13 @@ export interface M4aSegment {
 
 /** The parts of a ROM some songs read (`extractM4a`), as memory for `renderM4a`. */
 export class SparseMemory implements M4aMemory {
-  private starts: number[];
+  private readonly segments: M4aSegment[];
+  private readonly starts: number[];
 
-  constructor(private segments: M4aSegment[]) {
-    segments.sort((a, b) => a.addr - b.addr);
-    this.starts = segments.map((s) => s.addr);
+  /** `segments` (a kit's, kept on the device) are left as they are: a sorted copy is searched. */
+  constructor(segments: M4aSegment[]) {
+    this.segments = [...segments].sort((a, b) => a.addr - b.addr);
+    this.starts = this.segments.map((s) => s.addr);
   }
 
   private at(addr: number, n = 1): { s: M4aSegment; o: number } | null {

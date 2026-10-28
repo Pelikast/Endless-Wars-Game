@@ -113,7 +113,7 @@ export interface GbaScriptOpts {
 }
 
 /** The lines of a script (an address), along the path the game takes for that difficulty. */
-export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
+function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
   const lines: DialogueLine[] = [];
   const { map } = o;
   const onMap = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;
@@ -310,8 +310,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
   const res: GbaDialogues = { dialogues: [], unplaced: 0 };
   const players = o.map.players;
   const seen = new Set<string>();
-  const add = (when: DialogueWhen, script: number, repeat = false) => {
-    const lines = readGbaDialogue(rom, script, o);
+  const add = (when: DialogueWhen, lines: DialogueLine[], repeat = false) => {
     // The same scene under tests we leave out (type 2): once is enough. A state scene both at
     // the turn start and after actions: the first one.
     const key = STATE_MOMENTS.includes(when.type) ? JSON.stringify([when.type, lines.map((l) => l.text)]) : JSON.stringify([when, lines]);
@@ -319,7 +318,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
     seen.add(key);
     if (lines.length) res.dialogues.push({ when, lines, ...(repeat ? { repeat: true } : {}), rom: true });
   };
-  if (briefing !== null) add({ type: 'start' }, briefing);
+  if (briefing !== null) add({ type: 'start' }, readGbaDialogue(rom, briefing, o));
   if (events === null) return res;
   for (let list = 0; list < 6; list++) {
     let at = rom.ptrAt(events + list * 4);
@@ -335,7 +334,8 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
       // A flag still clear: the scene not shown yet (each plays once anyway).
       const tests = conds.filter((c) => c.type !== 3 && !(c.type === 0 && !c.arg && !c.day));
       conds = [];
-      if (!rom.isPtr(rec.ptr) || !readGbaDialogue(rom, rec.ptr, o).length) continue;
+      const lines = rom.isPtr(rec.ptr) ? readGbaDialogue(rom, rec.ptr, o) : [];
+      if (!lines.length) continue;
       const days = tests.filter((c) => c.type === 0);
       const units = tests.filter((c) => c.type === 1);
       const day = days[0];
@@ -376,7 +376,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
       }
       // State scenes play once (looked at after every action).
       const anyDay = when.type !== 'end' && when.type !== 'start' && !STATE_MOMENTS.includes(when.type) && when.day === undefined;
-      add(when, rec.ptr, anyDay && !once);
+      add(when, lines, anyDay && !once);
     }
   }
   return res;

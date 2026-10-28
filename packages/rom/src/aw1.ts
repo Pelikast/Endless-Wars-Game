@@ -1,6 +1,6 @@
 import type { MapDef } from '@awm/engine';
-import { lz77, lz77Size, type GbaRom } from './bytes.js';
-import { ARMIES, COS, DEFAULT_CO, decodeTiles, findTileTable, isUnitList, readUnits } from './gba.js';
+import { longestRun, lz77, lz77Size, type GbaRom } from './bytes.js';
+import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { hardTest, readAw1Dialogues } from './gbadialogue.js';
 import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
@@ -43,22 +43,11 @@ function isEntry(rom: GbaRom, off: number): boolean {
   const size = lz77Size(rom, map);
   if (size < 8 || size > 0x4000) return false;
   const players = rom.u16(off + F.players);
-  if (players < 2 || players > 4) return false;
-  for (let i = 0; i < players; i++) {
-    const a = rom.u8(off + F.armies + i);
-    if (a < 1 || a > 5) return false;
-  }
-  return true;
+  return players >= 2 && players <= 4 && validArmies(rom, off + F.armies, players);
 }
 
 function findTable(rom: GbaRom): { start: number; count: number } | null {
-  let best: { start: number; count: number } | null = null;
-  for (let off = 0; off + STRIDE <= rom.size; off += 4) {
-    if (!isEntry(rom, off) || (off >= STRIDE && isEntry(rom, off - STRIDE))) continue;
-    let n = 1;
-    while (isEntry(rom, off + n * STRIDE)) n++;
-    if (!best || n > best.count) best = { start: off, count: n };
-  }
+  const best = longestRun(rom, STRIDE, (off) => isEntry(rom, off));
   return best && best.count >= 20 ? best : null;
 }
 
@@ -144,10 +133,12 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
   return res;
 }
 
-/** `onMap` sees each map's raw tile ids (the graphics reader learns the autotiling from them). */
-export function readAw1(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
+/**
+ * `tileTable` is the ROM's tile id -> terrain table (`findTileTable`); `onMap` sees each map's raw
+ * tile ids (the graphics reader learns the autotiling from them).
+ */
+export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
   const table = findTable(rom);
-  const tileTable = findTileTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW1 map table not found');
   const missions: RomMission[] = [];
   const entries = [...Array(table.count).keys()].map((i) => table.start + i * STRIDE);
@@ -163,8 +154,7 @@ export function readAw1(rom: GbaRom, onMap?: (ids: Uint16Array, w: number, h: nu
     const w = raw[0]! | (raw[1]! << 8);
     const h = raw[2]! | (raw[3]! << 8);
     if (w === 0 || h === 0 || w > 64 || h > 64 || raw.length < 4 + w * h * 2) continue;
-    const ids = new Uint16Array(w * h);
-    for (let n = 0; n < w * h; n++) ids[n] = raw[4 + n * 2]! | (raw[5 + n * 2]! << 8);
+    const ids = mapTileIds(raw, 4, w * h);
     onMap?.(ids, w, h);
 
     const playerCount = rom.u16(e + F.players);

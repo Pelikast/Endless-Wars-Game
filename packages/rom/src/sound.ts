@@ -1,3 +1,4 @@
+import { DS_COS } from './ds.js';
 import type { NdsRom } from './nds.js';
 import { extractM4a, M4a, type M4aDriver, type M4aSegment, type M4aSong } from './m4a.js';
 
@@ -92,9 +93,7 @@ export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2', extra: number
   return { game, version: SOUND_VERSION, driver, m4aSongs, segments, themes, blackHole: [...t.blackHole], songs, effects: {} };
 }
 
-/** Dual Strike CO ids in `gCoTable` order (tools/extract/awds.py). */
-const DS_COS = [null, 'nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'vonBolt', 'jugger', 'lash', 'koal', 'hawke', 'hachi', 'colin', 'jess', 'sensei', 'jake', 'rachel', 'sasha', 'javier', 'grimm', 'kindle', 'flak', 'adder'];
-/** gCoTable in the US ROM's main ARM9, 0x220 bytes per CO: theme at +0x14, nation at +0x26. */
+/** gCoTable (indexed like `DS_COS`) in the US ROM's main ARM9, 0x220 bytes per CO: theme at +0x14, nation at +0x26. */
 const CO_TABLE = 0x0215360c;
 const CO_SIZE = 0x220;
 const NATION_BLACK_HOLE = 5;
@@ -182,12 +181,19 @@ export class Sdat {
     this.fat = u32(bytes, 0x20);
   }
 
+  /**
+   * The count at `at` of a list of `stride`-byte items that follows it, capped to the items the
+   * archive holds (a damaged count would otherwise run for billions of steps).
+   */
+  private count(at: number, stride: number): number {
+    return Math.min(u32(this.bytes, at), Math.max(0, Math.floor((this.bytes.length - at - 4) / stride)));
+  }
+
   private record(block: number, kind: Kind): number[] {
     if (!block) return [];
     const b = this.bytes;
     const at = block + u32(b, block + 8 + KINDS.indexOf(kind) * 4);
-    const n = u32(b, at);
-    return Array.from({ length: n }, (_, i) => u32(b, at + 4 + i * 4));
+    return Array.from({ length: this.count(at, 4) }, (_, i) => u32(b, at + 4 + i * 4));
   }
 
   /** Entry names of a kind (null where the archive has none). */
@@ -248,10 +254,10 @@ export class Sdat {
       for (let p = this.symb + o; b[p]; p++) s += String.fromCharCode(b[p]!);
       return s;
     };
-    for (let i = 0; i < u32(b, at); i++) {
+    for (let i = 0, n = this.count(at, 8); i < n; i++) {
       const sub = u32(b, at + 8 + i * 8);
       if (!sub) continue;
-      for (let j = 0; j < u32(b, this.symb + sub); j++) {
+      for (let j = 0, m = this.count(this.symb + sub, 4); j < m; j++) {
         const o = u32(b, this.symb + sub + 4 + j * 4);
         if (o) out.set(str(o), arcSeqId(i, j));
       }

@@ -2,7 +2,9 @@ import { GAME_RULES, type GameId } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readGbaPortraits } from './gbadialogue.js';
-import { ART_VERSION, readAw1Art, readAw2Art, readDsArt, type ArtKit } from './art.js';
+import { ART_VERSION, type ArtKit } from './art.js';
+import { readDsArt } from './dsart.js';
+import { readAw1Art, readAw2Art } from './gbaart.js';
 import { readDs } from './ds.js';
 import { BATTLE_VERSION, readDsBattle, type BattleKit } from './battle.js';
 import { readDsSound, readGbaSound, SOUND_VERSION, type SoundKit } from './sound.js';
@@ -26,18 +28,25 @@ export { NdsRom } from './nds.js';
 export { DS_COS } from './ds.js';
 export { buildDesignRecord, buildSave, saveGame, type SaveInfo } from './save.js';
 
+/** Header text: the bytes as Latin-1, zero bytes left out. */
 function ascii(b: Uint8Array, from: number, len: number): string {
   let s = '';
   for (let i = from; i < from + len; i++) s += b[i] ? String.fromCharCode(b[i]!) : '';
   return s;
 }
 
+/** GBA header: title at 0xA0 (12 bytes), game code at 0xAC; fixed byte 0x96 at 0xB2. */
+const isGbaHeader = (b: Uint8Array) => b.length >= 0x100000 && b[0xb2] === 0x96;
+const gbaGame = (code: string): 'aw1' | 'aw2' | null => (code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null);
+/** Nintendo DS header: title at 0x00 (12 bytes), game code at 0x0C (Dual Strike: AWR*, YW2* in Japan). */
+const isDsCode = (code: string) => code.startsWith('AWR') || code.startsWith('YW2');
+
 /**
  * Flags missions the engine cannot finish: an enemy team with no unit, HQ, lab or structure to destroy,
  * and nothing to build from (DS Risky Vale: the enemies start with bases only, build, and are routed
  * when their last unit falls).
  */
-export function checkPlayable(m: RomMission): RomMission {
+function checkPlayable(m: RomMission): RomMission {
   const { map } = m;
   const myTeam = map.players[0]?.team ?? 1;
   const stuck = map.players.some(
@@ -66,14 +75,14 @@ export interface RomId {
 
 /** Recognises a ROM by its header, without reading anything else; null when it is not one of ours. */
 export function identifyRom(bytes: Uint8Array): RomId | null {
-  if (bytes.length >= 0x100000 && bytes[0xb2] === 0x96) {
+  if (isGbaHeader(bytes)) {
     const code = ascii(bytes, 0xac, 4);
-    const game = code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null;
+    const game = gbaGame(code);
     return game && { game, title: ascii(bytes, 0xa0, 12), code, platform: 'gba' };
   }
   if (bytes.length >= 0x200) {
     const code = ascii(bytes, 0x0c, 4);
-    if (code.startsWith('AWR') || code.startsWith('YW2')) return { game: 'awds', title: ascii(bytes, 0, 12), code, platform: 'nds' };
+    if (isDsCode(code)) return { game: 'awds', title: ascii(bytes, 0, 12), code, platform: 'nds' };
   }
   return null;
 }
@@ -94,18 +103,17 @@ export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
  * maps or tables still load. Throws RomError when the ROM is not one of ours.
  */
 export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () => {}): RomInfo {
-  // GBA header: title at 0xA0 (12 bytes), game code at 0xAC; fixed byte 0x96 at 0xB2.
-  if (bytes.length >= 0x100000 && bytes[0xb2] === 0x96) {
+  if (isGbaHeader(bytes)) {
     const title = ascii(bytes, 0xa0, 12);
     const code = ascii(bytes, 0xac, 4);
-    const rom = new GbaRom(bytes);
-    const tiles = findTileTable(rom);
-    const game = code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null;
+    const game = gbaGame(code);
     if (game) {
+      const rom = new GbaRom(bytes);
+      const tiles = findTileTable(rom);
       const maps: [Uint16Array, number, number][] = [];
       const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
       onStep('missions');
-      const missions = (game === 'aw2' ? readAw2(rom, onMap) : readAw1(rom, onMap)).map(checkPlayable);
+      const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap) : readAw1(rom, tiles, onMap)).map(checkPlayable);
       let art: ArtKit | null = null;
       onStep('art');
       try {
@@ -128,17 +136,16 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
     }
     throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
   }
-  // Nintendo DS header: title at 0x00 (12 bytes), game code at 0x0C.
   if (bytes.length >= 0x200) {
     const title = ascii(bytes, 0, 12);
     const code = ascii(bytes, 0x0c, 4);
-    if (code.startsWith('AWR') || code.startsWith('YW2')) {
+    if (isDsCode(code)) {
       const nds = new NdsRom(bytes);
-      const maps: [Uint16Array, number, number][] = [];
-      onStep('missions');
-      const missions = readDs(nds, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
       const codes = nds.file('bmap/003');
       const tiles = codes && lz77File(codes);
+      const maps: [Uint16Array, number, number][] = [];
+      onStep('missions');
+      const missions = readDs(nds, tiles, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
       let art: ArtKit | null = null;
       onStep('art');
       try {
