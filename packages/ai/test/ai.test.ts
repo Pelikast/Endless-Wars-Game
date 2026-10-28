@@ -136,11 +136,11 @@ describe('AI levels', () => {
     }
     expect(hashes).toMatchInlineSnapshot(`
       {
-        "easy": "2b9aac80b3548ecc",
-        "extreme": "54a61acdca2c9aa8",
-        "hard": "89bb1fea4e85d210",
-        "impossible": "37cc0bfea5a0038d",
-        "normal": "39a50749046ad918",
+        "easy": "efe80d03819dd5f3",
+        "extreme": "145eb117915584a1",
+        "hard": "2a10a28b0f6bb10f",
+        "impossible": "6aba9c54dd270303",
+        "normal": "05485b1cf7054193",
       }
     `);
   });
