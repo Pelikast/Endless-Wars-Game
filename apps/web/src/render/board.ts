@@ -3,7 +3,11 @@ import { canSeeUnit, shownHp, unitById, type GameEvent } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
-import type { BoardTheme } from './theme.js';
+import { terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
+
+/** Shade over a tile hidden by fog, and the same shade as a tint for standing drawings. */
+const FOG_ALPHA = 0.38;
+const FOG_TINT = 0x9e9e9e;
 
 const MOVE_MS_PER_TILE = 70;
 const FX_MS = 900;
@@ -25,6 +29,7 @@ export class BoardView {
   readonly root = new Container();
   private terrain = new Container();
   private fog = new Graphics();
+  private terrainFog: TerrainFog | null = null;
   private overlay = new Graphics();
   private pathG = new Graphics();
   private units = new Container();
@@ -94,7 +99,8 @@ export class BoardView {
     if (tKey !== this.terrainKey) {
       this.terrainKey = tKey;
       for (const c of this.terrain.removeChildren()) c.destroy({ children: true });
-      this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size));
+      const layer = this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size));
+      this.terrainFog = terrainFogs.get(layer) ?? null;
     }
     const ghost = ctrl.ghost();
     const uKey = `${logLen}|${s.current}|${ctrl.mode.kind === 'turnStart'}|${ghost ? `${ghost.unit.id},${ghost.x},${ghost.y}` : ''}`;
@@ -121,10 +127,18 @@ export class BoardView {
     for (const c of this.units.removeChildren()) c.destroy({ children: true });
     this.views.clear();
     this.fog.clear();
+    // With standing drawings, fog goes under them and each one is tinted by its own tile;
+    // structures and the turn-start curtain keep the shade on top.
+    const tf = this.terrainFog;
+    tf?.ground.clear();
+    const onTop = new Set<number>();
+    if (tf) for (const st of s.structures) for (let y = st.y; y < st.y + st.height; y++) for (let x = st.x; x < st.x + st.width; x++) onTop.add(y * s.width + x);
     for (let i = 0; i < s.tiles.length; i++) {
       if (!hideAll && view.vis[i]) continue;
-      this.fog.rect((i % s.width) * size, Math.floor(i / s.width) * size, size, size).fill({ color: 0x000000, alpha: hideAll ? 0.85 : 0.38 });
+      const g = tf && !hideAll && !onTop.has(i) ? tf.ground : this.fog;
+      g.rect((i % s.width) * size, Math.floor(i / s.width) * size, size, size).fill({ color: 0x000000, alpha: hideAll ? 0.85 : FOG_ALPHA });
     }
+    if (tf) for (const [part, i] of tf.parts) part.tint = hideAll || view.vis[i] ? 0xffffff : FOG_TINT;
     if (hideAll) return;
     const sorted = [...s.units].sort((a, b) => a.y - b.y);
     for (const u of sorted) {

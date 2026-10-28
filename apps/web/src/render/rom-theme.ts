@@ -1,7 +1,7 @@
 import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, type ArtKit } from '@awm/rom';
 import type { StructureState, TerrainId, Weather } from '@awm/engine';
-import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, type BoardTheme } from './theme.js';
+import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
 
 /** Weather palette of the kit: clear, snow, rain (sandstorms keep the clear one). */
 const WEATHER: Partial<Record<Weather, number>> = { snow: 1, rain: 2 };
@@ -75,6 +75,12 @@ export function romTheme(kit: ArtKit): BoardTheme {
 
     terrain(s, armies, size) {
       const layer = new Container();
+      // Ground (-1), the board's fog over it (-0.5), standing drawings row by row, then badges and structures.
+      layer.sortableChildren = true;
+      const fog: TerrainFog = { ground: new Graphics(), parts: [] };
+      fog.ground.zIndex = -0.5;
+      layer.addChild(fog.ground);
+      terrainFogs.set(layer, fog);
       const scale = size / 16;
       const weather = WEATHER[s.weather] ?? 0;
       const ids = terrainBlocks(kit, s.width, s.height, (i) => s.tiles[i]!.terrain);
@@ -96,9 +102,9 @@ export function romTheme(kit: ArtKit): BoardTheme {
           sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - 1) * size);
           sp.zIndex = Math.floor(i / s.width);
           layer.addChild(sp);
+          fog.parts.push([sp, i]);
         }
       }
-      let badges: Graphics | null = null;
       for (let i = 0; i < s.tiles.length; i++) {
         const tile = s.tiles[i]!;
         const comTower = tile.terrain === 'comTower';
@@ -109,32 +115,33 @@ export function romTheme(kit: ArtKit): BoardTheme {
         const t = building(comTower && !towerArt ? 'city' : tile.terrain, army, weather);
         if (!t) {
           // No drawing in this ROM's kit (AW1 has no labs or silos): the built-in badge.
-          if (!badges) layer.addChild((badges = new Graphics()));
-          drawPropertyBadge(layer, badges, tile.terrain, army ? theme.armyColor(army) : null, (i % s.width) * size, Math.floor(i / s.width) * size, size);
+          const badge = layer.addChild(new Container());
+          badge.zIndex = s.height + 1;
+          fog.parts.push([badge, i]);
+          drawPropertyBadge(badge, badge.addChild(new Graphics()), tile.terrain, army ? theme.armyColor(army) : null, (i % s.width) * size, Math.floor(i / s.width) * size, size);
           continue;
         }
         const sp = new Sprite(t);
         sp.scale.set(scale);
         sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - (t.height > 16 ? 1 : 0)) * size);
-        // Standing drawings mix with the mountains row by row.
-        if (t.height > 16) sp.zIndex = Math.floor(i / s.width);
+        // Standing drawings mix with the mountains row by row; flat ones lie on the ground.
+        const standing = t.height > 16;
+        sp.zIndex = standing ? Math.floor(i / s.width) : -1;
         layer.addChild(sp);
+        if (standing) fog.parts.push([sp, i]);
         if (comTower && towerArt) continue;
         // Dual Strike's com tower has no GBA drawing: a city with a mark.
         if (comTower) {
           const mark = new Text({ text: 'T', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: Math.max(7, Math.round(7 * scale)), fill: 0xffffff, stroke: { color: 0x000000, width: Math.max(2, Math.round(scale * 1.5)) } } });
           mark.anchor.set(0.5);
           mark.position.set(Math.round(sp.x + 8 * scale), Math.round(sp.y + 9 * scale));
+          mark.zIndex = sp.zIndex;
           layer.addChild(mark);
+          if (standing) fog.parts.push([mark, i]);
         }
       }
       const structures = layer.addChild(drawStructures(s, armies, size, theme.armyColor, structureArt && ((st) => structureArt(st, size))));
-      if (kit.tall) {
-        // Ground below everything, the badges and structures on top.
-        layer.sortableChildren = true;
-        structures.zIndex = s.height + 1;
-        if (badges) badges.zIndex = s.height + 1;
-      }
+      structures.zIndex = s.height + 1;
       return layer;
     },
 

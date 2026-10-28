@@ -45,7 +45,7 @@ import { OnlineScreen, onlineErrorText } from './ui/online-ui.js';
 import { online, publishedId, rememberPublished, type RankedGame } from './online/client.js';
 import { rankedSetup, type PublishedMap } from '@awm/online';
 import type { AiLevel } from '@awm/ai';
-import { applySettingsClick, settingsHtml } from './ui/settings-ui.js';
+import { applySettingsClick } from './ui/settings-ui.js';
 import './style.css';
 
 /** Drawn with the player's ROM graphics when a ROM has been loaded on this device, else the built-in theme. */
@@ -983,8 +983,6 @@ function showSetup(mode: SetupMode): void {
       start: startGame,
       resume: resumeGame,
       hasSave: () => loadGame() !== null,
-      settingsHtml: () => settingsHtml(settings, romsHtml(romsView())),
-      onSettingsClick: changeSettings,
       romsChanged: () => void kitsChanged(),
       edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
       myMaps: listMaps,

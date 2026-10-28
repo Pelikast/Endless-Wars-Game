@@ -20,8 +20,6 @@ export interface HomeHooks {
   start(setup: GameSetup): void;
   resume(): void;
   hasSave(): boolean;
-  settingsHtml(): string;
-  onSettingsClick(el: HTMLElement): void;
   /** A ROM was imported: its graphics, music and battle screen may have changed. */
   romsChanged(): void;
   /** Opens the editor on a copy of a map (null: a new map); `id` keeps saving to that stored map. */
@@ -84,7 +82,7 @@ export class HomeScreen {
   /** Who plays each army: the first is human, the others the computer, by default. */
   private ai: boolean[] = [];
   private aiLevel: AiLevel[] = [];
-  private modal: 'rules' | 'settings' | null = null;
+  private modal: 'rules' | null = null;
   /** Maps made in the editor on this device. */
   private myMaps: SavedMap[] = [];
   /** Destroyed: late answers (missions, maps) must not draw over the next screen. */
@@ -317,8 +315,6 @@ export class HomeScreen {
     if (this.modal === 'rules') {
       const { rules, exact } = rulesFor(map, this.base);
       modal = rulesHtml(rules, exact);
-    } else if (this.modal === 'settings') {
-      modal = this.hooks.settingsHtml();
     }
     const rulesRow = `<div class="row"><button data-cmd="rules">${esc(t('home.viewRules'))}</button>${this.mode === 'versus' ? `<button data-cmd="editMap">${esc(t('home.editMap'))}</button>` : ''}${custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : ''}</div>`;
     const play = `<div class="row end"><button class="primary big" data-cmd="play"${(this.mission && !this.mission.playable) || (this.mode === 'campaign' && !this.mission) ? ' disabled' : ''}>${esc(t('home.play'))}</button></div>`;
@@ -369,8 +365,7 @@ export class HomeScreen {
         this.ai[Number(el.dataset.player)] = el.dataset.id!.startsWith('computer');
         break;
       case 'rules':
-      case 'settings':
-        this.modal = el.dataset.cmd;
+        this.modal = 'rules';
         break;
       case 'closeModal':
         this.modal = null;
@@ -424,8 +419,7 @@ export class HomeScreen {
         this.hooks.start({ mapId: this.mapId, map: this.map, base: this.base, cos: this.cos, tagCos: this.tagCos, ai: this.ai, aiLevel: this.aiLevel, seed: (Math.random() * 2 ** 31) | 0 });
         return;
       default:
-        if (this.modal === 'settings') this.hooks.onSettingsClick(el);
-        else return;
+        return;
     }
     const focusId = el.dataset.id ?? el.dataset.cmd;
     this.render();

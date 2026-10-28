@@ -26,6 +26,19 @@ export interface BoardTheme {
   pixelSize?: number;
 }
 
+/**
+ * Fog for a terrain layer with standing drawings (16x32 buildings, mountains):
+ * the ROM games darken such a drawing as a whole (AW1: OBJ palette 13), so the
+ * board shades the ground under them and tints each one by its own tile.
+ */
+export interface TerrainFog {
+  /** Drawn on by the board, above the ground and below the standing drawings. */
+  ground: Graphics;
+  /** Each standing drawing (or mark on a tile) with the tile it stands on. */
+  parts: [Container, number][];
+}
+export const terrainFogs = new WeakMap<Container, TerrainFog>();
+
 export const ARMY_COLORS: Record<string, number> = {
   orangeStar: 0xe8513c,
   blueMoon: 0x3c6fe0,
