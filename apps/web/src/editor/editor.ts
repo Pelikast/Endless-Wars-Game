@@ -59,6 +59,7 @@ export class Editor {
   selecting = false;
   clipboard: Clip | null = null;
   pasting = false;
+  /** Taps since the current stroke started (a paste happens once per drag). */
   private strokeTaps = 0;
   /** Bumped on any change; `mapVersion` only when the map itself changes. */
   version = 0;
@@ -77,6 +78,7 @@ export class Editor {
     this.map = map;
   }
 
+  /** Always ready for input: the editor has no animations to wait for (inputs check it before opening the menu). */
   readonly idle = true;
 
   subscribe(fn: () => void): () => void {
@@ -213,7 +215,7 @@ export class Editor {
   tap(x: number, y: number): void {
     this.cursor = [x, y];
     if (this.pick) {
-      this.pickTile(x, y);
+      this.pickTile(this.pick.index, x, y);
       return;
     }
     if (this.tool === 'select') {
@@ -246,16 +248,15 @@ export class Editor {
   }
 
   /** Objective tile picking: a reach objective takes the tile, a capture one toggles it, protect takes the unit there. */
-  private pickTile(x: number, y: number): void {
-    const index = this.pick!.index;
-    const o = this.map.objectives?.[index];
-    if (!o) {
+  private pickTile(index: number, x: number, y: number): void {
+    if (!this.map.objectives?.[index]) {
       this.pick = null;
       this.touch();
       return;
     }
     const did = this.edit((m) => {
-      const ob = m.objectives![index]!;
+      const ob = m.objectives?.[index];
+      if (!ob) return false;
       if (ob.type === 'reach') {
         if (ob.x === x && ob.y === y) return false;
         ob.x = x;
@@ -266,9 +267,10 @@ export class Editor {
         else ob.tiles.push({ x, y });
       } else if (ob.type === 'protectUnit') {
         const u = m.units.findIndex((p) => p.x === x && p.y === y);
-        if (u < 0 || u === ob.unit) return false;
+        const unit = m.units[u];
+        if (!unit || u === ob.unit) return false;
         ob.unit = u;
-        ob.player = m.units[u]!.owner;
+        ob.player = unit.owner;
       } else {
         return false;
       }
@@ -320,7 +322,7 @@ export class Editor {
     this.tap(this.cursor[0], this.cursor[1]);
   }
 
-  /** Leaves tile picking or the event layer; false when there was nothing to leave. */
+  /** Leaves (first found) tile picking, paste mode, the selection or the event layer; false when there was nothing to leave. */
   cancel(): boolean {
     if (this.pick) {
       this.pick = null;
@@ -355,9 +357,10 @@ export class Editor {
   private selectTap(x: number, y: number): void {
     const dragging = this.stroke !== null;
     const first = !dragging || this.strokeTaps++ === 0;
-    if (this.pasting && this.clipboard) {
-      if (first) this.edit((m) => pasteArea(m, this.clipboard!, x, y, this.layer));
-      this.selection = { x0: x, y0: y, x1: x + this.clipboard.width - 1, y1: y + this.clipboard.height - 1 };
+    const clip = this.clipboard;
+    if (this.pasting && clip) {
+      if (first) this.edit((m) => pasteArea(m, clip, x, y, this.layer));
+      this.selection = { x0: x, y0: y, x1: x + clip.width - 1, y1: y + clip.height - 1 };
       this.touch();
       return;
     }

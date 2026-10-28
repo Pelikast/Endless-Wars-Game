@@ -136,8 +136,11 @@ export function textToLine(text: string): string {
 /** Moves a scene or a line up (-1) or down (+1) in its list. */
 export function moveItem<T>(list: T[], i: number, by: -1 | 1): boolean {
   const j = i + by;
-  if (!list[i] || !list[j]) return false;
-  [list[i], list[j]] = [list[j]!, list[i]!];
+  const a = list[i];
+  const b = list[j];
+  if (!a || !b) return false;
+  list[i] = b;
+  list[j] = a;
   return true;
 }
 
@@ -189,8 +192,7 @@ export function fillArea(m: MapDef, x: number, y: number, terrain: TerrainId, ow
   const seen = new Set<number>([y * m.width + x]);
   const todo = [y * m.width + x];
   let n = 0;
-  while (todo.length) {
-    const i = todo.pop()!;
+  for (let i = todo.pop(); i !== undefined; i = todo.pop()) {
     const tx = i % m.width;
     const ty = Math.floor(i / m.width);
     if (paintTile(m, tx, ty, terrain, owner)) n++;

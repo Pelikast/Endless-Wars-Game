@@ -1,4 +1,4 @@
-import { DIALOGUE_LIMITS, GAMES, STATE_MOMENTS, type DialogueLine, type DialogueWhen, type MapDef, type UnitTypeId } from '@awm/engine';
+import { DIALOGUE_LIMITS, GAMES, STATE_MOMENTS, type DialogueLine, type DialogueWhen, type MapDialogue, type UnitTypeId } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
 import { lineToText, moveItem, newScene, textToLine } from '../../editor/doc.js';
 import type { Editor } from '../../editor/editor.js';
@@ -107,7 +107,7 @@ export class TalkPanel {
           return `<div class="ed-row"><button class="grow-btn" data-cmd="talkOpen" data-id="${i}"><b>${esc(this.momentLabel(d.when))}${d.rom ? ' · ROM' : ''}</b>
             <span class="small">${esc(t('editor.talk.lines', { n: d.lines.length }))} — ${esc(snippet)}</span></button></div>`;
         }
-        return this.sceneHtml(scenes, i);
+        return this.sceneHtml(scenes, d, i);
       })
       .join('');
     const full = scenes.length >= DIALOGUE_LIMITS.scenes;
@@ -116,9 +116,9 @@ export class TalkPanel {
       <button data-cmd="talkAdd" ${full || lineCount >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.add'))}</button>`;
   }
 
-  private sceneHtml(scenes: NonNullable<MapDef['dialogues']>, i: number): string {
+  /** The open scene: its moment's fields and its lines (read-only for a scene from a ROM). */
+  private sceneHtml(scenes: MapDialogue[], d: MapDialogue, i: number): string {
     const m = this.ed.map;
-    const d = scenes[i]!;
     const w = d.when;
     const tools = `<div class="row"><button data-cmd="talkScene" data-id="${i}">▶ ${esc(t('editor.talk.preview'))}</button>
       <button data-cmd="talkUp" data-id="${i}" ${i > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
@@ -382,7 +382,7 @@ export class TalkPanel {
 }
 
 /** Sets a scene's moment field from its input (`data-tf`); false when nothing changed. */
-export function setSceneField(sc: NonNullable<MapDef['dialogues']>[number], players: number, field: string, value: string, checked: boolean): boolean {
+export function setSceneField(sc: MapDialogue, players: number, field: string, value: string, checked: boolean): boolean {
   const w = sc.when;
   const v = intOrNull(value);
   if (field === 'type') {
