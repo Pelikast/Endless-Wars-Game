@@ -641,7 +641,13 @@ export class BattleScene {
       if (f.pose === 'destroyed' && !f.fell) {
         f.fell = true;
         // First frame of the fall: its explosion, whose script plays the sound (cue 0x24).
-        if (f.blast !== null) this.effect(f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, 0);
+        if (f.blast !== null) {
+          this.effect(f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, 0);
+          // A large figure blinks out (its own script) amid a few more explosions across its body.
+          if (side.unit.single) {
+            for (let k = 1; k < 4; k++) this.effect(f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, k * 6, [((k % 3) - 1) * 26, (k & 1 ? -1 : 1) * 10]);
+          }
+        }
         else if (!side.layers.some((l) => l.destroyed !== l.idle)) this.play(side.unit.sounds.destroyed);
         side.shake = Math.max(side.shake, 8);
       }
@@ -656,12 +662,12 @@ export class BattleScene {
     }
   }
 
-  private effect(sprite: number, script: number, side: 0 | 1, f: Figure, delay: number): void {
+  private effect(sprite: number, script: number, side: 0 | 1, f: Figure, delay: number, at: [number, number] = [0, 0]): void {
     const sc = this.kit.sprites[sprite]?.scripts[script] ?? this.kit.sprites[sprite]?.scripts[0];
     if (!sc) return;
     const jitter = () => Math.round((Math.random() - 0.5) * 10);
     const tall = this.midHeight(side, f);
-    this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + jitter(), y: f.y - tall + jitter(), z: f.z + 1, delay, side, age: 0 });
+    this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + at[0] + jitter(), y: f.y - tall + at[1] + jitter(), z: f.z + 1, delay, side, age: 0 });
   }
 
   /** Height of the middle of a figure's drawing above its foot. */
