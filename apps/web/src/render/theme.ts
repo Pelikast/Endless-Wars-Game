@@ -97,7 +97,8 @@ const STRUCTURE_ABBR: Record<StructureType, string> = {
 /** Arrow on a cannon, pointing where it fires. */
 const FACING_ARROW: Record<string, string> = { down: '▼', up: '▲', left: '◀', right: '▶' };
 
-export const UNIT_ABBR: Record<UnitTypeId, string> = {
+/** Unit labels of the built-in theme. */
+const UNIT_ABBR: Record<UnitTypeId, string> = {
   infantry: 'In',
   mech: 'Me',
   recon: 'Re',
@@ -144,7 +145,8 @@ const SHAPES: Partial<Record<UnitTypeId, 'circle' | 'diamond' | 'hull' | 'blob'>
   oozium: 'blob',
 };
 
-export function shade(color: number, f: number): number {
+/** `color` with each channel multiplied by `f` (capped at 255). */
+function shade(color: number, f: number): number {
   const r = Math.min(255, Math.round(((color >> 16) & 255) * f));
   const g = Math.min(255, Math.round(((color >> 8) & 255) * f));
   const b = Math.min(255, Math.round((color & 255) * f));
@@ -166,7 +168,6 @@ function label(text: string, size: number, color: number, stroke?: number): Text
   });
 }
 
-/** Black Hole's structures: one block over their footprint, HP on the tile units attack. */
 /** Built-in drawing of a property (rounded square in the owner's colour, with its letter); false for other terrains. */
 export function drawPropertyBadge(layer: Container, g: Graphics, terrain: TerrainId, ownerColor: number | null, px: number, py: number, size: number): boolean {
   const letter = PROPERTY_LETTERS[terrain];
@@ -181,6 +182,10 @@ export function drawPropertyBadge(layer: Container, g: Graphics, terrain: Terrai
   return true;
 }
 
+/**
+ * Black Hole's structures: the ROM's drawing when given, else one block over their footprint
+ * with a short label; HP on the tile units attack.
+ */
 export function drawStructures(
   s: GameState,
   armies: string[],
@@ -227,7 +232,7 @@ export function drawBadges(c: Container, look: UnitLook, size: number): void {
   const g = new Graphics();
   c.addChild(g);
   const u = size / 16;
-    if (look.shownHp < 10) {
+  if (look.shownHp < 10) {
     g.roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111);
     const hp = label(String(look.shownHp), 5.5 * u, 0xffffff);
     hp.anchor.set(0.5);

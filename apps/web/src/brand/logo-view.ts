@@ -5,6 +5,13 @@ const sprite = (kind: LogoKind) => sprites.get(kind) ?? sprites.set(kind, buildL
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Steps of the animations, 12 a second. */
+const STEP_MS = 83;
+/** The shine's colours: the highlight of the steel and of the brass. */
+const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+const SHINE_STEEL = rgbOf(LOGO_PALETTE[3]);
+const SHINE_BRASS = rgbOf(LOGO_PALETTE[9]);
+
 /**
  * The logo on a canvas at an integer number of device pixels per logo pixel
  * (crisp on any screen), with its entrance (revealed by 4-pixel columns) and a
@@ -18,7 +25,11 @@ export class LogoView {
   private raf = 0;
   private timer = 0;
   private start = 0;
+  /** Step of the running phase last drawn: a step's picture is drawn once, on its first frame. */
+  private shown = Number.NaN;
+  /** `still`: between the entrance and the first shine, or for good when not animated. */
   private phase: 'enter' | 'shine' | 'still' = 'still';
+  private readonly animated: boolean;
   private steel = new Set([3, 4, 5, 6]);
 
   constructor(
@@ -37,7 +48,8 @@ export class LogoView {
     this.ctx = this.canvas.getContext('2d')!;
     this.base = new ImageData(spriteRgba(this.s), this.s.w, this.s.h);
     this.fit(maxWidth);
-    if (animate && !reducedMotion()) {
+    this.animated = animate && !reducedMotion();
+    if (this.animated) {
       this.phase = 'enter';
       this.start = performance.now();
       this.raf = requestAnimationFrame(this.frame);
@@ -65,11 +77,13 @@ export class LogoView {
     document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
+  /** Hidden page: nothing runs. Back in view: an interrupted entrance ends at once, the shines resume. */
   private onVisibility = () => {
     if (document.hidden) {
       cancelAnimationFrame(this.raf);
       clearTimeout(this.timer);
-    } else if (this.phase !== 'still') this.queueShine(1500);
+    } else if (this.phase === 'enter') this.raf = requestAnimationFrame(this.frame);
+    else if (this.animated) this.queueShine(1500);
   };
 
   private queueShine(delay: number): void {
@@ -77,13 +91,18 @@ export class LogoView {
     this.timer = window.setTimeout(() => {
       this.phase = 'shine';
       this.start = performance.now();
+      this.shown = Number.NaN;
       this.raf = requestAnimationFrame(this.frame);
     }, delay);
   }
 
   private frame = (now: number) => {
-    // 12 steps per second.
-    const step = Math.floor((now - this.start) / 83);
+    const step = Math.floor((now - this.start) / STEP_MS);
+    if (step === this.shown) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
+    this.shown = step;
     const { w, h } = this.s;
     if (this.phase === 'enter') {
       const shown = (step + 1) * 4;
@@ -103,10 +122,10 @@ export class LogoView {
           const d = x - (h - y) - p;
           const i = y * w + x;
           if (d < 0 || d > 2 || !this.s.face[i]) continue;
-          const c = LOGO_PALETTE[this.steel.has(this.s.px[i]!) ? 3 : 9];
-          img.data[i * 4] = parseInt(c.slice(1, 3), 16);
-          img.data[i * 4 + 1] = parseInt(c.slice(3, 5), 16);
-          img.data[i * 4 + 2] = parseInt(c.slice(5, 7), 16);
+          const c = this.steel.has(this.s.px[i]!) ? SHINE_STEEL : SHINE_BRASS;
+          img.data[i * 4] = c[0];
+          img.data[i * 4 + 1] = c[1];
+          img.data[i * 4 + 2] = c[2];
         }
       this.ctx.putImageData(img, 0, 0);
       if (p > w) {

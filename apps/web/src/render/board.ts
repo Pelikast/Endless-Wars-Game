@@ -37,7 +37,8 @@ export class BoardView {
   private fxLayer = new Container();
 
   private size = 0;
-  private terrainKey = '';
+  /** Length of the game log the terrain layer was drawn for (captures change it). */
+  private terrainLog = -1;
   private unitsKey = '';
   private overlayVersion = -1;
   private views = new Map<number, Container>();
@@ -66,10 +67,10 @@ export class BoardView {
         const s = this.ctrl.session.state;
         const def = unitById(s, e.defender);
         const atk = unitById(s, e.attacker);
-        const defPos = def ? [def.x, def.y] : this.lastPos.get(e.defender);
-        if (defPos) this.fx.push({ x: defPos[0]!, y: defPos[1]!, text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
-        const atkPos = atk ? [atk.x, atk.y] : null;
-        if (atkPos && e.countered) this.fx.push({ x: atkPos[0]!, y: atkPos[1]!, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
+        // A destroyed defender is gone from the state: its number shows where it stood.
+        const defPos: Tile | undefined = def ? [def.x, def.y] : this.lastPos.get(e.defender);
+        if (defPos) this.fx.push({ x: defPos[0], y: defPos[1], text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
+        if (atk && e.countered) this.fx.push({ x: atk.x, y: atk.y, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
       } else if (e.type === 'structureHit') {
         const st = this.ctrl.session.state.structures.find((o) => o.id === e.structure);
         if (st) this.fx.push({ x: st.x + Math.floor(st.width / 2), y: st.y + st.height - 1, text: `${shownHp(e.hp)}`, t: 0, view: null });
@@ -91,13 +92,12 @@ export class BoardView {
     const logLen = ctrl.session.log.length;
     if (size !== this.size) {
       this.size = size;
-      this.terrainKey = '';
+      this.terrainLog = -1;
       this.unitsKey = '';
       this.overlayVersion = -1;
     }
-    const tKey = `${logLen}`;
-    if (tKey !== this.terrainKey) {
-      this.terrainKey = tKey;
+    if (logLen !== this.terrainLog) {
+      this.terrainLog = logLen;
       for (const c of this.terrain.removeChildren()) c.destroy({ children: true });
       const layer = this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size));
       this.terrainFog = terrainFogs.get(layer) ?? null;
@@ -248,7 +248,7 @@ export class BoardView {
       f.view.position.set(Math.round((f.x + 0.5) * size), Math.round((f.y + 0.3) * size - (f.t / FX_MS) * size * 0.5));
       f.view.alpha = 1 - Math.max(0, f.t / FX_MS - 0.6) / 0.4;
     }
-    this.fx = this.fx.filter((f) => {
+    if (this.fx.length) this.fx = this.fx.filter((f) => {
       if (f.t < FX_MS) return true;
       f.view?.destroy();
       return false;
@@ -261,9 +261,8 @@ export class BoardView {
   }
 }
 
-
 /** A bobbing arrow pointing down at tile (x, y), as the games' dialogue shows. */
-export function drawArrow(g: Graphics, x: number, y: number, size: number, clock: number): void {
+function drawArrow(g: Graphics, x: number, y: number, size: number, clock: number): void {
   const bob = ((Math.sin(clock / 160) + 1) / 2) * size * 0.18;
   const cx = (x + 0.5) * size;
   const tip = y * size + size * 0.2 - bob;

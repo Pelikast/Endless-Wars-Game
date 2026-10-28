@@ -23,10 +23,17 @@ function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   return [c, ctx];
 }
 
+/** One scratch canvas per drawing size, for `put`. */
+const scratch = new Map<string, [HTMLCanvasElement, CanvasRenderingContext2D]>();
+
+/** Draws w x h RGBA pixels at (x, y), transparent pixels letting what is below show. */
 const put = (ctx: CanvasRenderingContext2D, px: Uint8ClampedArray, x: number, y: number, w = 16, h = 16) => {
-  const [c, cc] = canvasOf(w, h);
-  cc.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
-  ctx.drawImage(c, x, y);
+  const key = `${w}x${h}`;
+  let s = scratch.get(key);
+  if (!s) scratch.set(key, (s = canvasOf(w, h)));
+  // putImageData replaces every pixel of the scratch canvas, so nothing of the last drawing remains.
+  s[1].putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
+  ctx.drawImage(s[0], x, y);
 };
 
 /**
@@ -34,7 +41,7 @@ const put = (ctx: CanvasRenderingContext2D, px: Uint8ClampedArray, x: number, y:
  * terrain blocks the game would pick, buildings in their armies' colours, and
  * the units placed on it (three frames each, for their idle animation).
  */
-export function drawMap(art: ArtKit, map: MapDef): { ground: HTMLCanvasElement; units: HTMLCanvasElement[] } {
+function drawMap(art: ArtKit, map: MapDef): { ground: HTMLCanvasElement; units: HTMLCanvasElement[] } {
   const W = map.width * 16;
   const H = map.height * 16;
   const [ground, g] = canvasOf(W, H);
@@ -122,7 +129,7 @@ function shadowOf(cl: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 /** Back and forth between 0 and `span` at `speed` pixels a second, in whole pixels. */
-export function pingPong(t: number, span: number, speed: number): number {
+function pingPong(t: number, span: number, speed: number): number {
   if (span <= 0) return 0;
   const p = Math.floor((t / 1000) * speed) % (2 * span);
   return p <= span ? p : 2 * span - p;
@@ -189,7 +196,9 @@ export class TitleScene {
       ox = spanX > 0 ? -pingPong(time, spanX, 6) : Math.floor((w - g.width) / 2);
       oy = spanY > 0 ? -pingPong(time, spanY, 3) : Math.max(0, Math.floor((view - g.height) / 2));
       ctx.drawImage(g, ox, oy);
-      if (this.units.length) ctx.drawImage(this.units[[0, 1, 2, 1][Math.floor(time / 220) % 4]!]!, ox, oy);
+      // The units' idle animation: frames 0, 1, 2, 1, 220 ms each.
+      const units = this.units[[0, 1, 2, 1][Math.floor(time / 220) % 4]!];
+      if (units) ctx.drawImage(units, ox, oy);
     }
     for (const cl of this.clouds) {
       const span = w + cl.c.width + 40;

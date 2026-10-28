@@ -21,7 +21,7 @@ export const UI = {
 const cache = new Map<string, string>();
 
 /** A data URL from rows of characters, each mapped to a colour ('.' or missing: transparent). */
-export function pixelUrl(rows: string[], key: Record<string, string>): string {
+function pixelUrl(rows: string[], key: Record<string, string>): string {
   const id = rows.join('/') + JSON.stringify(key);
   const hit = cache.get(id);
   if (hit) return hit;
@@ -46,7 +46,7 @@ export function pixelUrl(rows: string[], key: Record<string, string>): string {
  * Window frame for a 9-slice border-image (24×24: 8-pixel corners and edges):
  * cut corners, dark outline, steel rim lit from the top left, inner groove, plate.
  */
-export function frameRows(): string[] {
+function frameRows(): string[] {
   const n = 24;
   const rows: string[] = [];
   for (let y = 0; y < n; y++) {
