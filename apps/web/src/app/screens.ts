@@ -205,10 +205,6 @@ export async function showHome(): Promise<void> {
       },
       back: () => void showTitle(),
       sound: (use) => music.effect(use),
-      turned: (e) => {
-        app.lastEntry = e;
-        void showHome();
-      },
     },
     app.lastEntry,
   );

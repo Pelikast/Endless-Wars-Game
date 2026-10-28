@@ -1,87 +1,101 @@
 import { t } from '../i18n/index.js';
 import { LogoView } from '../brand/logo-view.js';
-import { SCREEN, TitleScene, type SceneSource } from '../brand/title-scene.js';
+import type { SceneSource } from '../brand/title-scene.js';
 import type { MenuEntry } from './boot.js';
 import { esc } from './dom.js';
-import { consoleStyle } from './console.js';
+import { ConsoleScreen } from './console-screen.js';
 import { hintsHtml } from './page.js';
-import { APP_VERSION, reducedMotion, screenScale } from './title-screen.js';
+import { APP_VERSION } from './title-screen.js';
+import { isTall, type Fit, type Insets } from './viewport.js';
 
-/** The hints line at the bottom of the screen, in logical pixels. */
-const BAND = 16;
-/** Dual Strike's wallpaper has its caption from this line down: our plate covers it, as on the title. */
-const CAPTION = 136;
-/** One entry of the menu window, in logical pixels (a 16-pixel touch row at x1 already makes 32 CSS pixels on phones). */
+/** One entry of the menu window, in logical pixels (a 16-pixel touch row is 32 CSS pixels or more on phones). */
 const ROW = 16;
 
-/** A phone held upright: the menu turns its logical screen on its side. */
-const isTall = () => innerHeight > innerWidth * 1.2;
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Where the main menu's parts go on a `fit.w` x `fit.h` screen (logical pixels). */
+export type MenuLayout = {
+  win: Box;
+  logo: { x: number; y: number };
+  /** Height of the plate at the bottom, safe area included. */
+  plate: number;
+  /** Top of the phrase about the chosen entry, on the plate (null: no room, the plate only has the hints). */
+  about: number | null;
+  /** Upright: the plate shows the version and the notice rather than the key hints. */
+  tall: boolean;
+};
+
+/**
+ * The main menu's layout. Upright (a phone held in portrait): our logo at the
+ * top, the window of entries centred below it, the plate at the bottom with
+ * the phrase about the chosen entry, the version and the notice. Wide: the
+ * window on the left, the logo at the top right, the plate with the phrase
+ * when there is room, else only the hints line. Everything stays clear of
+ * the notch and the home bar (`insets`).
+ */
+export function menuLayout(fit: { w: number; h: number }, insets: Insets, entries: number, logo: { w: number; h: number }): MenuLayout {
+  const winH = entries * ROW + 16;
+  if (isTall(fit)) {
+    const plate = 58 + insets.bottom;
+    const w = Math.min(fit.w - 32, 176);
+    const top = insets.top + 12 + logo.h + 8;
+    const y = Math.max(top, Math.floor((top + fit.h - plate - 8 - winH) / 2));
+    return { win: { x: Math.floor((fit.w - w) / 2), y, w, h: winH }, logo: { x: Math.floor((fit.w - logo.w) / 2), y: insets.top + 12 }, plate, about: fit.h - plate + 8, tall: true };
+  }
+  const roomy = fit.h - insets.top - insets.bottom - winH - 16 >= 48;
+  const plate = (roomy ? 44 : 16) + insets.bottom;
+  const x = insets.left + 8;
+  let w = fit.w >= 256 ? 136 : 128;
+  const logoPos = { x: fit.w - logo.w - 8 - insets.right, y: insets.top + 8 };
+  // Under the logo when they would meet; beside it, a little narrower, when there is no room under it.
+  let top = insets.top + 8;
+  if (logoPos.x < x + w) {
+    if (logoPos.y + logo.h + 4 + winH <= fit.h - plate) top = logoPos.y + logo.h + 4;
+    else w = logoPos.x - 4 - x;
+  }
+  const y = Math.max(top, Math.floor((fit.h - plate - winH) / 2));
+  return { win: { x, y, w, h: winH }, logo: logoPos, plate, about: roomy ? fit.h - plate + 6 : null, tall: false };
+}
 
 /**
  * The main menu: the title's console screen goes on (the main ROM's world
- * still moving behind), with our small logo at the top right, a window of
- * entries on the left and the hints band at the bottom. Up / down move the
- * brass cursor (wrapping), A / Enter opens, B / Escape goes back to the title;
- * mouse and touch pick an entry directly.
+ * still moving behind, the whole window covered), with our small logo, a
+ * window of entries and the plate at the bottom. Up / down move the brass
+ * cursor (wrapping), A / Enter opens, B / Escape goes back to the title;
+ * mouse and touch pick an entry directly. Turning the phone lays it out again.
  */
-export class MainMenu {
-  private el: HTMLElement;
-  private canvas: HTMLCanvasElement;
-  private scene: TitleScene;
+export class MainMenu extends ConsoleScreen {
   private logo: LogoView;
-  private raf = 0;
-  private start = performance.now();
-  private still = reducedMotion();
-  private gone = false;
-  private w: number;
-  private h: number;
   private index = 0;
-  private tall: boolean;
+  private logoAt = { x: 0, y: 0 };
 
   constructor(
     root: HTMLElement,
     platform: 'gba' | 'nds',
     source: SceneSource,
     private entries: MenuEntry[],
-    private hooks: { pick(e: MenuEntry): void; back(): void; sound(use: string): void; turned?(e: MenuEntry): void },
+    private hooks: { pick(e: MenuEntry): void; back(): void; sound(use: string): void },
     focus: MenuEntry | null = null,
   ) {
-    ({ w: this.w, h: this.h } = SCREEN[platform]);
-    // A phone held upright: the same screen turned on its side (more room for the window, bigger pixels).
-    const tall = (this.tall = isTall());
-    if (tall) [this.w, this.h] = [this.h, this.w];
-    this.index = Math.max(0, focus ? entries.indexOf(focus) : 0);
-    root.innerHTML = '';
-    this.el = document.createElement('div');
-    this.el.className = 'ew ew-title ew-menu';
-    this.el.setAttribute('style', consoleStyle());
     const items = entries
       .map((e, i) => `<li><button class="ew-item" data-entry="${e}" data-i="${i}" style="top:calc(var(--k) * ${i * ROW})">${esc(t(`mainMenu.entries.${e}`))}</button></li>`)
       .join('');
-    const winH = entries.length * ROW + 16;
-    const band = source.kind === 'backdrop' ? this.h - CAPTION : BAND;
-    // Upright with Dual Strike's wallpaper: the window under our logo, across the plate's edge, its phrase below.
-    const straddle = tall && band >= 40;
-    const top = straddle ? 48 : Math.max(8, Math.floor(((tall ? this.h - BAND : this.h - band) - winH) / 16) * 8);
-    const aboutTop = straddle ? top + winH + 8 : this.h - band + 8;
-    this.el.innerHTML = `<div class="ew-screen ${platform}${tall ? ' tall' : ''}">
-      <canvas class="ew-scene" width="${this.w}" height="${this.h}" aria-hidden="true"></canvas>
-      <nav class="ew-menuwin" style="top:calc(var(--k) * ${top});height:calc(var(--k) * ${winH})" aria-label="${esc(t('mainMenu.title'))}"><ul>${items}</ul><i class="ew-cursor" aria-hidden="true"></i></nav>
-      ${band >= 40 ? `<p class="ew-about" style="top:calc(var(--k) * ${aboutTop})" aria-live="polite"></p>` : ''}
-      ${straddle || band < 40 || band >= 56 ? `<p class="ew-foot ew-menufoot${straddle ? '' : ' low'}" aria-hidden="true"><span>v${esc(APP_VERSION)}</span><span>${esc(t('title.unofficial'))}</span></p>` : ''}
-      <p class="ew-band">${hintsHtml(['move', 'ok', 'back'])}</p>
-    </div>`;
-    root.appendChild(this.el);
-    this.canvas = this.el.querySelector<HTMLCanvasElement>('canvas')!;
-    this.scene = new TitleScene(this.canvas.getContext('2d')!, this.w, this.h, band, source);
+    super(
+      root,
+      platform,
+      source,
+      'ew-menu',
+      `<nav class="ew-menuwin" aria-label="${esc(t('mainMenu.title'))}"><ul>${items}</ul><i class="ew-cursor" aria-hidden="true"></i></nav>
+      <p class="ew-about" aria-live="polite"></p>
+      <p class="ew-foot ew-menufoot" aria-hidden="true"><span>v${esc(APP_VERSION)}</span><span>${esc(t('title.unofficial'))}</span></p>
+      <p class="ew-band">${hintsHtml(['move', 'ok', 'back'])}</p>`,
+    );
+    this.index = Math.max(0, focus ? entries.indexOf(focus) : 0);
     this.logo = new LogoView('compact', 1000, false);
-    this.layout();
     this.el.addEventListener('click', this.onClick);
     this.el.addEventListener('pointermove', this.onHover);
-    addEventListener('resize', this.layout);
-    document.addEventListener('visibilitychange', this.onVisibility);
     this.select(this.index, false);
-    this.loop(performance.now());
+    this.begin();
   }
 
   /** Keyboard and gamepad (shared handlers). */
@@ -99,13 +113,9 @@ export class MainMenu {
     return true;
   }
 
-  destroy(): void {
-    this.gone = true;
-    cancelAnimationFrame(this.raf);
+  override destroy(): void {
+    super.destroy();
     this.logo.destroy();
-    removeEventListener('resize', this.layout);
-    document.removeEventListener('visibilitychange', this.onVisibility);
-    this.el.remove();
   }
 
   private select(i: number, sound = true): void {
@@ -145,28 +155,31 @@ export class MainMenu {
     if (b && Number(b.dataset.i) !== this.index) this.select(Number(b.dataset.i));
   };
 
-  private onVisibility = () => {
-    cancelAnimationFrame(this.raf);
-    if (!document.hidden && !this.gone) this.loop(performance.now());
-  };
-
-  private layout = () => {
-    // The phone turned: the logical screen is chosen when the menu is made, so make it again.
-    const entry = this.entries[this.index];
-    if (isTall() !== this.tall && this.hooks.turned && !this.gone && entry) return this.hooks.turned(entry);
-    const dpr = window.devicePixelRatio || 1;
-    const u = screenScale(this.w, this.h, innerWidth, innerHeight, dpr) / dpr;
-    const screen = this.el.querySelector<HTMLElement>('.ew-screen')!;
-    screen.style.setProperty('--k', `${u}px`);
-    screen.style.width = `${this.w * u}px`;
-    screen.style.height = `${this.h * u}px`;
-  };
-
-  private loop = (now: number) => {
-    this.scene.draw(now - this.start, this.still);
+  protected arrange(fit: Fit, insets: Insets): number {
     const logo = this.logo.canvas;
-    this.canvas.getContext('2d')!.drawImage(logo, this.w - logo.width - 8, 8);
-    if (this.still) return;
-    this.raf = requestAnimationFrame(this.loop);
-  };
+    const l = menuLayout(fit, insets, this.entries.length, { w: logo.width, h: logo.height });
+    this.logoAt = l.logo;
+    const at = (el: HTMLElement | null, css: Record<string, number | null>) => {
+      if (!el) return;
+      for (const [k, v] of Object.entries(css)) el.style.setProperty(k, v === null ? '' : `calc(var(--k) * ${v})`);
+    };
+    at(this.el.querySelector('.ew-menuwin'), { left: l.win.x, top: l.win.y, width: l.win.w, height: l.win.h });
+    const about = this.el.querySelector<HTMLElement>('.ew-about');
+    about?.toggleAttribute('hidden', l.about === null);
+    at(about, { top: l.about, left: 16 + insets.left, right: 16 + insets.right });
+    const side = 16 + Math.max(insets.left, insets.right);
+    const foot = this.el.querySelector<HTMLElement>('.ew-menufoot');
+    // Wide: the version line only replaces the hints on touch screens (CSS), on the hints' line.
+    foot?.classList.toggle('low', !l.tall);
+    at(foot, { bottom: insets.bottom + (l.tall ? 6 : 2), left: side, right: side });
+    const band = this.el.querySelector<HTMLElement>('.ew-band');
+    band?.toggleAttribute('hidden', l.tall);
+    at(band, { bottom: insets.bottom, 'padding-left': 6 + insets.left });
+    return l.plate;
+  }
+
+  protected paint(ctx: CanvasRenderingContext2D): boolean {
+    ctx.drawImage(this.logo.canvas, this.logoAt.x, this.logoAt.y);
+    return false;
+  }
 }
