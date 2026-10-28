@@ -25,7 +25,7 @@ export interface SessionStore {
 }
 
 const SUMMARY =
-  'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles(id,name)';
+  'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles!maps_owner_fkey(id,name)';
 
 type Row = Record<string, any>;
 
