@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NdsRom } from '../src/nds.js';
-import { battleFrameBounds, paintBattleFrame, readDsBattle } from '../src/battle.js';
+import { BATTLE_GROUNDS, battleFrameBounds, paintBattleFrame, readDsBattle } from '../src/battle.js';
 import { readDsSound, Sdat } from '../src/sound.js';
 import { renderSequence } from '../src/sseq.js';
 import { UNITS } from '../src/gba.js';
@@ -33,6 +33,15 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(inf.gun[0]).toBe(2);
     expect(kit!.units.battleship!.single).toBe(true);
     expect(kit!.units.tank!.fx.blast).not.toBeNull();
+  });
+
+  it('reads a background for each terrain kind, each HQ army and the plain', () => {
+    expect(Object.keys(kit!.grounds).sort()).toEqual([...BATTLE_GROUNDS, 'hq:0', 'hq:1', 'hq:2', 'hq:3', 'hq:4', 'plain'].sort());
+    for (const g of Object.values(kit!.grounds)) {
+      expect(g.back.length).toBe(0x1000);
+      expect(g.floor.length).toBe(0x2000);
+      expect(g.floorPalette.some((c) => c !== 0)).toBe(true);
+    }
   });
 
   it('paints an idle frame with the army palette', () => {

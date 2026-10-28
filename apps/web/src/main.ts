@@ -161,6 +161,7 @@ class GameScreen {
         hpBefore: u.hp,
         hpAfter,
         terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
+        tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
         secondary: pickWeapon(rules, u, target)?.weapon === 'secondary',
       });
       const a = side(atk, ax, ay, e.attackerHp, def);

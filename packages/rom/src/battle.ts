@@ -22,7 +22,23 @@ export interface BattleKit {
   units: Partial<Record<UnitTypeId, BattleUnit>>;
   /** Palettes of the effect sprites (`/battle` file loaded at texture palette 8), 16 colours each. */
   fxPalette: Uint16Array;
+  /**
+   * Backgrounds by terrain (`BATTLE_GROUNDS`, HQs as `hq:army index`), the default tileset's:
+   * a 128x64 backdrop (colour 0 lets the sky through) and a 128x128 floor, 4-bit linear, with
+   * their 16-colour palettes (`Battle_LoadSideBackgrounds`, `Battle_LoadSideBackgroundPalettes`).
+   */
+  grounds: Record<string, BattleGround>;
 }
+
+export interface BattleGround {
+  back: Uint8Array;
+  floor: Uint8Array;
+  backPalette: Uint16Array;
+  floorPalette: Uint16Array;
+}
+
+/** Terrains with a background of their own, in the order of the game's name tables; others get the plain. */
+export const BATTLE_GROUNDS = ['sea', 'river', 'mountain', 'wood', 'road', 'bridge', 'shoal', 'airport', 'port', 'base', 'city'] as const;
 
 /** One quad of a frame: position from the figure's foot point, size, texture block, palette 0/1. */
 export interface BattleCell {
@@ -300,7 +316,39 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
   const fxRaw = nds.file(`battle/${names >= 0 ? rom.cString(names + 8, 4) : '119'}`);
   const fxPalette = new Uint16Array(fxRaw ? fxRaw.length >> 1 : 0);
   for (let i = 0; i < fxPalette.length; i++) fxPalette[i] = fxRaw![i * 2]! | (fxRaw![i * 2 + 1]! << 8);
-  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette };
+  return { version: BATTLE_VERSION, textures, sprites, palettes, units, fxPalette, grounds: names >= 0 ? readGrounds(nds, rom, names) : {} };
+}
+
+/**
+ * The background name tables sit before the common texture names: per terrain 4 texture names
+ * (two tilesets: backdrop, floor), then the HQ's by tileset and army, then the plain's; before
+ * them the palette names, 8 per terrain (four tilesets), the HQ's (4 tilesets x 5 armies x 2),
+ * the plain's. The last pair of each group is the default tileset.
+ */
+function readGrounds(nds: NdsRom, rom: GbaRom, common: number): Record<string, BattleGround> {
+  const tex = common - 0x110;
+  const pal = tex - 0x220;
+  const name = (o: number) => rom.cString(o, 4);
+  const file = (n: string) => nds.file(`battle/${n}`);
+  const palette = (n: string) => {
+    const raw = file(n);
+    const p = new Uint16Array(16);
+    for (let i = 0; raw && i < 16 && i * 2 + 1 < raw.length; i++) p[i] = raw[i * 2]! | (raw[i * 2 + 1]! << 8);
+    return p;
+  };
+  const out: Record<string, BattleGround> = {};
+  const add = (key: string, t: number, p: number) => {
+    const back = file(name(t));
+    const floor = file(name(t + 4));
+    const b = back && lz77File(back);
+    const f = floor && lz77File(floor);
+    if (!b || !f || b.length < 0x1000 || f.length < 0x2000) return;
+    out[key] = { back: b, floor: f, backPalette: palette(name(p)), floorPalette: palette(name(p + 4)) };
+  };
+  BATTLE_GROUNDS.forEach((k, i) => add(k, tex + i * 16 + 8, pal + i * 32 + 24));
+  for (let a = 0; a < 5; a++) add(`hq:${a}`, tex + 0xd8 + a * 8, pal + 0x1d8 + a * 8);
+  add('plain', tex + 0x108, pal + 0x218);
+  return out;
 }
 
 /** Bounds of a frame from its foot point: [left, top, right, bottom]. */

@@ -1,4 +1,4 @@
-import { battleAir, battleFrameBounds, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
+import { BATTLE_GROUNDS, battleAir, battleFrameBounds, battleSea, paintBattleFrame, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
 import { shownHp, type TerrainId, type UnitTypeId } from '@awm/engine';
 
 /**
@@ -18,6 +18,8 @@ export interface BattleSideSpec {
   terrain: TerrainId;
   /** Fires its secondary weapon. */
   secondary: boolean;
+  /** Army index of the tile's owner (an HQ's background), -1 for none. */
+  tileArmy: number;
 }
 
 export interface BattleSpec {
@@ -36,6 +38,9 @@ const DEPTH_Y = 0.42;
 const depthScale = (z: number) => 1 + z / 260;
 /** Gap kept between the figures and the middle of the screen. */
 const MARGIN = 6;
+/** Bottom of the backdrop, and rows of floor below it down to the panel's bottom. */
+const HORIZON = 76;
+const FLOOR_ROWS = 160 - HORIZON;
 const FPS = 60;
 
 /** One running animation script (`BattleSpriteTask_Update`). */
@@ -134,20 +139,17 @@ function brighten(p: Uint16Array): Uint16Array {
   return p.map((c) => (((((c >> 10) & 31) + 31) >> 1) << 10) | (((((c >> 5) & 31) + 31) >> 1) << 5) | (((c & 31) + 31) >> 1));
 }
 
-/** Sky and ground colours by terrain (our drawing: the game's battle backgrounds are not read yet). */
-function ground(t: TerrainId, air: boolean): { sky: [string, string]; floor: string; far: string; kind: string } {
-  const sky: [string, string] = ['#5d9ce8', '#bfe2f8'];
-  const land = (floor: string, far: string, kind = 'plain') => ({ sky, floor, far, kind });
-  if (t === 'sea' || t === 'reef') return land('#2f6fd0', '#4f8fe0', 'sea');
-  if (t === 'river') return land('#3f7fd8', '#78b850', 'river');
-  if (t === 'shoal') return land('#e8d898', '#4f8fe0', 'shoal');
-  if (t === 'wood') return land('#5aa040', '#2f7a38', 'forest');
-  if (t === 'mountain') return land('#a8905c', '#8a6e48', 'mountain');
-  if (t === 'road' || t === 'bridge' || t === 'pipeSeam' || t === 'brokenSeam') return land('#b8b0a0', '#78b850', 'road');
-  if (['city', 'base', 'airport', 'port', 'hq', 'lab', 'comTower', 'silo', 'siloUsed'].includes(t)) return land('#a8a8a0', '#787878', 'city');
-  if (air) return land('#78b850', '#5a9840');
-  return land('#78b850', '#5a9840');
+/** The background of a side: the unit's terrain (naval units always on the sea), an HQ by its owner. */
+function groundKey(spec: BattleSideSpec): string {
+  const t = spec.terrain;
+  if (battleSea(spec.type) || t === 'sea' || t === 'reef') return 'sea';
+  if (t === 'hq') return `hq:${Math.max(0, spec.tileArmy)}`;
+  if (t === 'lab') return 'base';
+  if (t === 'silo' || t === 'siloUsed' || t === 'comTower') return 'city';
+  return (BATTLE_GROUNDS as readonly string[]).includes(t) ? t : 'plain';
 }
+
+const rgb = (c: number): [number, number, number] => [(c & 31) * 8.226, ((c >> 5) & 31) * 8.226, ((c >> 10) & 31) * 8.226];
 
 export class BattleScene {
   readonly el: HTMLCanvasElement;
@@ -405,7 +407,13 @@ export class BattleScene {
     const sc = this.kit.sprites[sprite]?.scripts[script] ?? this.kit.sprites[sprite]?.scripts[0];
     if (!sc) return;
     const jitter = () => Math.round((Math.random() - 0.5) * 10);
-    const tall = this.sides[side].unit.single ? 24 : 10;
+    // Halfway up the figure's drawing.
+    const sd = this.sides[side];
+    const layer = sd.layers[0];
+    const sp = layer ? (layer.sprites[sd.spec.army] ?? layer.sprites[0]) : null;
+    const cells = sp === null || sp === undefined ? [] : (this.kit.sprites[sp]?.frames[f.scripts[0]?.frame ?? 0] ?? []);
+    const [, top, , bottom] = battleFrameBounds(cells);
+    const tall = Math.round((-(top + bottom) / 2) * (sd.unit.single ? sd.unit.scale : 1));
     this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + jitter(), y: f.y - tall + jitter(), z: f.z + 1, delay, side, age: 0 });
   }
 
@@ -481,42 +489,8 @@ export class BattleScene {
   private drawSide(side: Side, i: 0 | 1): void {
     const ctx = this.ctx;
     const air = battleAir(side.spec.type);
-    const g = ground(side.spec.terrain, air);
     const x0 = i * 128;
-    const sky = ctx.createLinearGradient(0, 0, 0, GROUND - 40);
-    sky.addColorStop(0, g.sky[0]);
-    sky.addColorStop(1, g.sky[1]);
-    ctx.fillStyle = sky;
-    ctx.fillRect(x0, 0, 128, 160);
-    const horizon = GROUND - 44;
-    ctx.fillStyle = g.far;
-    if (g.kind === 'mountain') {
-      ctx.beginPath();
-      ctx.moveTo(x0, horizon);
-      for (let k = 0; k <= 4; k++) ctx.lineTo(x0 + k * 32 + 16, horizon - 22 - (k % 2) * 10), ctx.lineTo(x0 + k * 32 + 32, horizon);
-      ctx.fill();
-    } else if (g.kind === 'forest') {
-      for (let k = 0; k < 9; k++) {
-        const tx = x0 + k * 15 + 4;
-        ctx.beginPath();
-        ctx.moveTo(tx, horizon);
-        ctx.lineTo(tx + 7, horizon - 18 - (k % 3) * 4);
-        ctx.lineTo(tx + 14, horizon);
-        ctx.fill();
-      }
-    } else if (g.kind === 'city') {
-      for (let k = 0; k < 6; k++) ctx.fillRect(x0 + k * 22 + 3, horizon - 14 - ((k * 7) % 12), 16, 14 + ((k * 7) % 12));
-    }
-    ctx.fillRect(x0, horizon - 2, 128, 4);
-    ctx.fillStyle = g.floor;
-    ctx.fillRect(x0, horizon, 128, 160 - horizon);
-    if (g.kind === 'road') {
-      ctx.fillStyle = '#d8d0c0';
-      for (let k = 0; k < 8; k++) ctx.fillRect(x0 + k * 18 + ((this.t >> 3) % 2), GROUND + 4, 10, 2);
-    } else if (g.kind === 'sea' || g.kind === 'river') {
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      for (let k = 0; k < 10; k++) ctx.fillRect(x0 + ((k * 37 + (this.t >> 2)) % 128), horizon + 8 + ((k * 13) % 44), 8, 1);
-    }
+    ctx.drawImage(this.background(i, side), x0, 0);
     // Figures, back to front; side 0 faces right (drawn mirrored), side 1 faces left.
     const figs = side.figures.filter((f) => !f.gone).sort((p, q) => p.z - q.z);
     const pal = this.palettes[i]!;
@@ -549,6 +523,60 @@ export class BattleScene {
       ctx.drawImage(fr.c, -fr.ox, -fr.oy);
       ctx.restore();
     }
+  }
+
+  private grounds: (HTMLCanvasElement | null)[] = [null, null];
+  private groundAt = [-1, -1];
+
+  /**
+   * Sky, the game's backdrop on the horizon and its floor in perspective (2 pixels per texel at
+   * the front, as the game draws it), the sea's scrolling towards the other side.
+   */
+  private background(i: 0 | 1, side: Side): HTMLCanvasElement {
+    const sea = groundKey(side.spec) === 'sea';
+    const shift = sea ? this.t >> 2 : 0;
+    const cached = this.grounds[i];
+    if (cached && this.groundAt[i] === shift) return cached;
+    const c = cached ?? document.createElement('canvas');
+    c.width = 128;
+    c.height = 160;
+    const g = this.kit.grounds[groundKey(side.spec)] ?? this.kit.grounds.plain;
+    const img = new ImageData(128, 160);
+    const d = img.data;
+    const horizon = HORIZON;
+    const sky = (y: number): [number, number, number] => {
+      const k = Math.min(1, y / horizon);
+      return [93 + k * 98, 156 + k * 70, 232 + k * 16];
+    };
+    const texel = (tex: Uint8Array, w: number, u: number, v: number) => {
+      const b = tex[(v * w + u) >> 1] ?? 0;
+      return u & 1 ? b >> 4 : b & 15;
+    };
+    for (let y = 0; y < 160; y++) {
+      for (let x = 0; x < 128; x++) {
+        let col: [number, number, number] = sky(y);
+        if (g && y >= horizon - 64 && y < horizon) {
+          // The backdrop runs on across both panels, as one strip.
+          const v = texel(g.back, 128, (x + i * 128) & 127, y - (horizon - 64));
+          if (v) col = rgb(g.backPalette[v] ?? 0);
+        } else if (g && y >= horizon) {
+          const dy = y - horizon + 1;
+          const far = FLOOR_ROWS / dy;
+          const u = Math.floor(((i === 0 ? 128 - x : x) / 2) * far + (i === 0 ? -shift : shift)) & 127;
+          const v = Math.floor(FLOOR_ROWS * far * 0.5) & 127;
+          col = rgb(g.floorPalette[texel(g.floor, 128, u, v)] ?? 0);
+        }
+        const o = (y * 128 + x) * 4;
+        d[o] = col[0];
+        d[o + 1] = col[1];
+        d[o + 2] = col[2];
+        d[o + 3] = 255;
+      }
+    }
+    c.getContext('2d')!.putImageData(img, 0, 0);
+    this.grounds[i] = c;
+    this.groundAt[i] = shift;
+    return c;
   }
 
   /** Screen point of a figure's foot: x away from the middle, y up (negative), z towards the viewer. */
