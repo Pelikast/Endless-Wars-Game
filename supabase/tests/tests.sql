@@ -46,6 +46,34 @@ do $$ begin
 exception when check_violation or unique_violation then null; end $$;
 select pg_temp.check((select ratings = 1 and avg_fun = 4 and avg_looks = 2 and avg_balance is null from maps), 'averages kept up to date');
 select pg_temp.check((select abs(score - (3 * 1 + 3 * 5) / 6.0) < 0.001 from maps), 'Bayesian score');
+-- A mark cannot be moved onto the rater's own map; moving it elsewhere refreshes both maps.
+reset role;
+set role service_role;
+insert into maps (id, owner, name, base, width, height, players, data) values
+  ('10000000-0000-0000-0000-000000000002', :bob, 'Bob map', 'aw2', 5, 5, 2, '{}'),
+  ('10000000-0000-0000-0000-000000000003', :ann, 'Other', 'aw2', 5, 5, 2, '{}');
+reset role;
+set role authenticated;
+do $$ begin
+  update ratings set map_id = '10000000-0000-0000-0000-000000000002';
+  raise exception 'FAILED: a mark cannot be moved onto your own map';
+exception when insufficient_privilege then null; end $$;
+update ratings set map_id = '10000000-0000-0000-0000-000000000003';
+select pg_temp.check((select ratings = 0 and avg_fun is null and score = 3 from maps where id = '10000000-0000-0000-0000-000000000001'), 'moved mark leaves the first map');
+select pg_temp.check((select ratings = 1 and avg_fun = 4 from maps where id = '10000000-0000-0000-0000-000000000003'), 'moved mark reaches the second map');
+update ratings set map_id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.check((select ratings = 1 and avg_fun = 4 from maps where id = '10000000-0000-0000-0000-000000000001'), 'mark moved back');
+-- Marks still change through the upsert the client sends.
+insert into ratings as r (map_id, user_id, fun, looks) values ('10000000-0000-0000-0000-000000000001', :bob, 4, 2)
+  on conflict (map_id, user_id) do update set map_id = excluded.map_id, user_id = excluded.user_id, fun = excluded.fun, looks = excluded.looks;
+reset role;
+delete from maps where id in ('10000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000003');
+set role authenticated;
+select pg_temp.check((select ratings = 1 and avg_fun = 4 and avg_looks = 2 from maps), 'marks unchanged');
+select pg_temp.check((select count(*) from search_maps('%')) = 0, 'a % in the text is not a wildcard');
+select pg_temp.check((select count(*) from search_maps('D_el')) = 0, 'an _ in the text is not a wildcard');
+select pg_temp.check((select count(*) from search_maps('UEL')) = 1, 'search inside a name, any case');
+select pg_temp.check((select count(*) from search_maps(repeat('x', 100000))) = 0, 'a huge text is cut');
 select pg_temp.check((select count(*) from search_maps('tanks')) = 1, 'search by description');
 select pg_temp.check((select count(*) from search_maps('ann')) = 1, 'search by author');
 select pg_temp.check((select count(*) from search_maps('nothing')) = 0, 'search misses');
@@ -91,6 +119,12 @@ do $$ declare i int; begin
     insert into reports (map_id, reason) values ('10000000-0000-0000-0000-000000000001', 'spam');
   end loop;
 end $$;
+-- Reporting again is a no-op with the client's "ignore duplicates" insert.
+insert into reports (map_id, reason) values ('10000000-0000-0000-0000-000000000001', 'again') on conflict (map_id, user_id) do nothing;
+select pg_temp.check((select count(*) from reports) = 1 and (select reason from reports) = 'spam', 'each person reads only their own report');
+reset role;
+select pg_temp.check((select count(*) from reports) = 5, 'one report per person');
+set role authenticated;
 select pg_temp.check((select count(*) from search_maps()) = 0, 'reported map is hidden');
 select set_config('request.jwt.claim.sub', :ann, false);
 select pg_temp.check((select count(*) from search_maps()) = 1, 'its creator still sees it');
