@@ -22,7 +22,7 @@ import { lz77File, type NdsRom } from './nds.js';
  *
  * AW1 (`readAw1Art`): same tileset and block formats with the block quarters in
  * another order; units are background tiles copied frame by frame; buildings
- * are not found yet (the built-in theme draws them, `buildings` is empty).
+ * are 16x32 sprites (`tallBuildings`, like Dual Strike's, with snowy ones).
  *
  * Dual Strike (`readDsArt`): the map is drawn in 3D from 16x16 textures, cut
  * here into the same tiles and blocks; mountains, woods and buildings are
@@ -57,10 +57,12 @@ export interface ArtKit {
    */
   tall?: Record<number, [number, number]>;
   /**
-   * Dual Strike: 16x32 building drawings, keys kind or `hq:army`:
+   * Dual Strike and AW1: 16x32 building drawings, keys kind, `hq:army` or `kind:neutral`:
    * [first tile, palette of the neutral one]; an army's is that palette + its index + 1.
    */
   tallBuildings?: Record<string, [number, number]>;
+  /** AW1: tiles from a building drawing to its snowy one (`tallBuildings`). */
+  tallSnow?: number;
   /** Unit sprite size in pixels (16; Dual Strike 32, drawn at tile size). */
   unitSize?: number;
   /**
@@ -434,23 +436,87 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
   const learner = new AutotileLearner(table);
   for (const [ids, w, h] of maps) learner.add(ids, w, h);
   const autotile = learner.result();
-  // AW1's property blocks carry a mark of their own: the built-in badge goes over a plain instead.
-  const props = new Set(Object.entries(TERRAIN_CODE_OF).filter(([t]) => isProperty(t as TerrainId)).map(([, c]) => String(c)));
-  for (const k of Object.keys(autotile)) if (props.has(k.split(/[:|]/)[0]!)) delete autotile[k];
-  for (const c of props) autotile[c] = autotile['1']!;
+  const bgPalettes = [pal(clear, 128), pal(clear + 0x100, 128), pal(clear + 0x200, 128)];
+  const found = readAw1Buildings(rom);
+  let tiles = bgTiles;
+  let tallBuildings: Record<string, [number, number]> | undefined;
+  if (found) {
+    // The drawings follow the map tiles (clear, then snow), their palettes the terrain's (8: neutral, 9..: armies).
+    const first = bgTiles.length >> 5;
+    tiles = new Uint8Array(bgTiles.length + found.tiles.length);
+    tiles.set(bgTiles);
+    tiles.set(found.tiles, bgTiles.length);
+    bgPalettes.forEach((p, w) => {
+      bgPalettes[w] = new Uint16Array(128 + found.palettes.length);
+      bgPalettes[w]!.set(p);
+      bgPalettes[w]!.set(found.palettes, 128);
+    });
+    tallBuildings = {};
+    for (const [k, t] of Object.entries(AW1_BUILDING_TILES)) tallBuildings[k] = [first + t, 8];
+  } else {
+    // Without the drawings, the property blocks' mark goes: the built-in badge goes over a plain instead.
+    const props = new Set(Object.entries(TERRAIN_CODE_OF).filter(([t]) => isProperty(t as TerrainId)).map(([, c]) => String(c)));
+    for (const k of Object.keys(autotile)) if (props.has(k.split(/[:|]/)[0]!)) delete autotile[k];
+    for (const c of props) autotile[c] = autotile['1']!;
+  }
   return {
     game: 'aw1',
     version: ART_VERSION,
-    bgTiles,
+    bgTiles: tiles,
     blocks,
-    bgPalettes: [pal(clear, 128), pal(clear + 0x100, 128), pal(clear + 0x200, 128)],
+    bgPalettes,
     armyPalettes: pal(armies, 160),
     buildings: {},
+    ...(tallBuildings && found ? { tallBuildings, tallSnow: found.snow } : {}),
     unitTiles: rom.bytes.slice(sheet, sheet + frames.length * count * 4 * 32),
     units,
     frames,
     autotile,
   };
+}
+
+/**
+ * AW1's buildings are 16x32 OBJ sprites standing on their tile (func 0x080222FC, templates at
+ * 0x08285DEC: tile offsets below, OBJ palette 8 + owner slot). Their 112 tiles (2x4 per drawing,
+ * in rows) are copied to 0x060106C0 by func 0x08035248, which takes the snow ones 0xE00 bytes
+ * further. Owned bases smoke, neutral ones do not.
+ */
+const AW1_BUILDING_TILES: Record<string, number> = {
+  'hq:orangeStar': 0x00,
+  'hq:blueMoon': 0x08,
+  'hq:greenEarth': 0x10,
+  'hq:yellowComet': 0x18,
+  'hq:blackHole': 0x20,
+  city: 0x28,
+  airport: 0x30,
+  port: 0x38,
+  'base:neutral': 0x60,
+  base: 0x68,
+};
+
+/** AW1's building drawings (clear then snow tiles) and their palettes (neutral, then `ARMY_ORDER`). */
+function readAw1Buildings(rom: GbaRom): { tiles: Uint8Array; snow: number; palettes: Uint16Array } | null {
+  // func 0x08035248's pool: the sheet, then its place in OBJ VRAM.
+  const vram = [0xc0, 0x06, 0x01, 0x06];
+  let sheet = -1;
+  for (let at = rom.find(vram); at !== -1 && sheet < 0; at = rom.find(vram, at + 1)) {
+    const p = at % 4 === 0 ? rom.ptrAt(at - 4) : null;
+    if (p !== null && p + 0x1c00 <= rom.size) sheet = p;
+  }
+  // Six palettes (neutral, then the five armies) sharing colours 8..11.
+  const mid = [0xca, 0x0d, 0x53, 0xe6, 0xff, 0x7f, 0x6c, 0xca];
+  let pals = -1;
+  for (let at = rom.find(mid); at !== -1 && pals < 0; at = rom.find(mid, at + 1)) {
+    const p = at - 16;
+    if (p % 2 || p < 0) continue;
+    let ok = true;
+    for (let i = 1; i < 6 && ok; i++) ok = rom.u16(p + i * 32 + 16) === 0xdca && rom.u16(p + i * 32 + 22) === 0xca6c;
+    if (ok && rom.u16(p) === rom.u16(p + 32)) pals = p;
+  }
+  if (sheet < 0 || pals < 0) return null;
+  const palettes = new Uint16Array(6 * 16);
+  for (let i = 0; i < palettes.length; i++) palettes[i] = rom.u16(pals + i * 2) & 0x7fff;
+  return { tiles: rom.bytes.slice(sheet, sheet + 0x1c00), snow: 0x70, palettes };
 }
 
 /** In a literal pool, the first ROM pointer following the word `value` that passes `ok` (offset in the ROM), or null. */

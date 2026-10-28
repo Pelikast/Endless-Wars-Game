@@ -39,11 +39,14 @@ export function romTheme(kit: ArtKit): BoardTheme {
   const tall = ([first, palette]: [number, number]) => tex(`h:${first}:${palette}`, () => tallPixels(kit, first, palette), 16, 32);
   const armyIndex = (army: string | undefined) => (army ? ARMY_ORDER.indexOf(army) : -1);
 
-  const building = (terrain: TerrainId, army: string | undefined): Texture | null => {
+  const building = (terrain: TerrainId, army: string | undefined, weather: number): Texture | null => {
     const a = armyIndex(army);
     if (kit.tallBuildings) {
-      const b = terrain === 'hq' ? kit.tallBuildings[`hq:${army ?? 'orangeStar'}`] : kit.tallBuildings[terrain];
-      return b ? tall([b[0], b[1] + (terrain === 'silo' || terrain === 'siloUsed' ? 0 : a + 1)]) : null;
+      const all = kit.tallBuildings;
+      const b = terrain === 'hq' ? all[`hq:${army ?? 'orangeStar'}`] : ((a < 0 ? all[`${terrain}:neutral`] : undefined) ?? all[terrain]);
+      // AW1 has snowy drawings.
+      const snow = weather === 1 && kit.tallSnow ? kit.tallSnow : 0;
+      return b ? tall([b[0] + snow, b[1] + (terrain === 'silo' || terrain === 'siloUsed' ? 0 : a + 1)]) : null;
     }
     const first = terrain === 'hq' ? (kit.buildings[`hq:${army}`] ?? kit.buildings['hq:orangeStar']) : kit.buildings[terrain];
     if (first === undefined) return null;
@@ -101,9 +104,11 @@ export function romTheme(kit: ArtKit): BoardTheme {
         const comTower = tile.terrain === 'comTower';
         if (!PROPERTIES.has(tile.terrain) && !comTower) continue;
         const army = tile.owner !== null ? armies[tile.owner] : undefined;
-        const t = building(comTower && !kit.tallBuildings ? 'city' : tile.terrain, army);
+        // A com tower without its own drawing (GBA kits) is a city with a mark.
+        const towerArt = !!kit.tallBuildings?.comTower;
+        const t = building(comTower && !towerArt ? 'city' : tile.terrain, army, weather);
         if (!t) {
-          // No drawing in this ROM's kit (AW1 buildings): the built-in badge.
+          // No drawing in this ROM's kit (AW1 has no labs or silos): the built-in badge.
           if (!badges) layer.addChild((badges = new Graphics()));
           drawPropertyBadge(layer, badges, tile.terrain, army ? theme.armyColor(army) : null, (i % s.width) * size, Math.floor(i / s.width) * size, size);
           continue;
@@ -114,7 +119,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
         // Standing drawings mix with the mountains row by row.
         if (t.height > 16) sp.zIndex = Math.floor(i / s.width);
         layer.addChild(sp);
-        if (comTower && kit.tallBuildings) continue;
+        if (comTower && towerArt) continue;
         // Dual Strike's com tower has no GBA drawing: a city with a mark.
         if (comTower) {
           const mark = new Text({ text: 'T', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: Math.max(7, Math.round(7 * scale)), fill: 0xffffff, stroke: { color: 0x000000, width: Math.max(2, Math.round(scale * 1.5)) } } });

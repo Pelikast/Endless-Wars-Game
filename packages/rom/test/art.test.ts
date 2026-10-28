@@ -57,14 +57,23 @@ const path1 = fileURLToPath(new URL('../../../roms/AdvanceWars1.gba', import.met
 const has1 = existsSync(path1);
 
 describe.skipIf(!has1)('AW1 map graphics', () => {
-  it('finds the tileset, blocks, palettes and unit sprites (buildings: built-in theme)', () => {
+  it('finds the tileset, blocks, palettes, unit sprites and the 16x32 buildings', () => {
     const bytes = new Uint8Array(readFileSync(path1));
     const a = readRom(bytes).art!;
     expect(a.game).toBe('aw1');
     expect(a.blocks.length).toBe(0x400 * 4);
-    expect(a.bgPalettes.map((p) => p.length)).toEqual([128, 128, 128]);
+    // Terrain palettes, then the buildings' (neutral and the five armies).
+    expect(a.bgPalettes.map((p) => p.length)).toEqual([224, 224, 224]);
     expect(a.armyPalettes.length).toBe(160);
     expect(a.buildings).toEqual({});
+    // 768 map tiles, then 112 building tiles in clear weather and 112 in snow.
+    expect(a.bgTiles.length).toBe((768 + 224) * 32);
+    expect(a.tallSnow).toBe(112);
+    expect(a.tallBuildings).toMatchObject({ city: [768 + 0x28, 8], base: [768 + 0x68, 8], 'base:neutral': [768 + 0x60, 8], 'hq:blackHole': [768 + 0x20, 8] });
+    for (const [first, pal] of Object.values(a.tallBuildings!)) {
+      const px = tallPixels(a, first, pal + 1);
+      expect(px.filter((_, i) => i % 4 === 3 && px[i] === 255).length).toBeGreaterThan(150);
+    }
     // 18 AW1 units, 26 drawings per frame (16 vehicles, infantry and mech of each army).
     expect(Object.keys(a.units).length).toBe(18);
     expect(a.frames).toEqual([0, 26, 52]);
