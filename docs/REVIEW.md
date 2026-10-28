@@ -1,0 +1,116 @@
+# Revue complète du dépôt (session de revue, 28/10/2026)
+
+Objectif : un dépôt propre, lisible, sûr et évolutif, **sans changement de comportement visible**
+(aucune nouvelle fonctionnalité, aucune modification des règles du jeu). Ce document tient
+l'état initial, le plan par lots, les invariants, les bugs trouvés et corrigés, les refactorisations,
+les points de sécurité et ce qui reste à faire.
+
+## État initial
+
+- Branche `claude/great-cori-0k20w7` au commit `7fb21ea`. `npm run typecheck` vert, `npm test` vert
+  (sans ROM : 38 tests ROM sautés ; avec les ROMs de `roms/` : tout vert aussi).
+- Monorepo npm, TypeScript strict (`noUncheckedIndexedAccess`), ≈ 32 600 lignes de TS :
+  `packages/engine` 4 635, `packages/ai` 1 550, `packages/rom` 7 522, `packages/online` 1 229,
+  `apps/web` 17 486 (dont ≈ 4 550 de traductions), `supabase/functions` 148.
+- Dépendances entre paquets : `engine` ← `ai` ← `online` ← `web` ; `rom` ← `web` (`rom` ne dépend que
+  d'`engine`). Les fonctions edge embarquent `online` + `ai` + `engine` (`npm run build:functions`).
+  Dans `apps/web/src`, le graphe d'imports est en couches (brand, i18n, render, game, editor, rom, ui,
+  main) sans cycle repéré.
+- Qualité déjà bonne : 10 `any` en tout, aucun `@ts-ignore`, pas de `eslint-disable`, peu de duplication
+  (deux fenêtres répétées : `rom/m4a.ts`/`rom/sseq.ts` 605-612/573-581 et `rom/aw1.ts`/`rom/aw2.ts` 46-56/43-54).
+- Points faibles repérés :
+  - **Fichiers trop gros / responsabilités mêlées** : `apps/web/src/ui/editor-ui.ts` (1 441 lignes, une
+    classe ; `key()` fait ≈ 300 lignes), `apps/web/src/main.ts` (1 112 lignes : état global en `let`,
+    deux classes d'écran, câblage des ROMs, historique, démarrage), `apps/web/src/render/battle-scene.ts`
+    (1 073), `packages/ai/src/ai.ts` (846), `packages/engine/src/game.ts` (751, `doMove` ≈ 140 lignes).
+  - **Assertions non nulles** nombreuses (`!`) : `rom/sseq.ts` 44, `engine/game.ts` 32, `ai/ai.ts` 32,
+    `rom/m4a.ts` 31… À remplacer quand une garde existe déjà, sans changer le flux.
+  - **Exports jamais utilisés ailleurs** (liste brute par nom, à vérifier) : `engine` `tagStars`,
+    `combatRole`, `comTowers`, `dialogueCondHolds`, `structureCore`, `structureActsFor`, `spawnUnit`,
+    `moveBudget` ; `online` `setupMap`, `MAX_*` ; `rom` `readDsBackdrop`, `blz`, `findTextBanks`,
+    `dsFace`, `readDialogueScript`, `checkPlayable` ; `web` `customValue`, `formatTime`, `touchFirst`,
+    `pixelUrl`, `frameRows`, `buildEmblem`, `drawMap`, `pingPong`, `mapThumbnail`, `drawArrow`,
+    `missionSource`, `clearMissions`, `pickFiles`, `droppedFiles`. Les types exportés font partie de l'API
+    et restent.
+  - **Sécurité** : client REST Supabase sans SDK (`packages/online/src/supabase.ts`) ; RLS complètes sur
+    `profiles`, `maps`, `ratings`, `runs`, `reports` ; fonctions SQL `security definer` ; fonctions edge
+    (`publish-map`, `submit-run`) avec la clé service_role côté serveur seulement ; aucun secret dans le
+    dépôt (la clé anon de `apps/web/.env.production` est publique par conception). À vérifier en détail :
+    validation des entrées des fonctions edge (`cleanMeta(body.meta as never)`), encodage des paramètres
+    d'URL PostgREST, `ilike` non échappé dans `search_maps`, limites de taille, CORS.
+  - **Chemins coûteux** : IA (`distanceField`, `danger`, `rollout`) ; rendu (`board.ts`, `battle-scene.ts`)
+    ; extraction (`art.ts`, `sseq.ts`, `m4a.ts`). Aucune optimisation ne sera revendiquée sans mesure.
+
+## Invariants (à ne jamais casser)
+
+1. **Déterminisme du moteur et de l'IA** : parties classées rejouées et vérifiées sur le serveur
+   (`packages/online/src/validate.ts`). Même ordre des appels au générateur aléatoire (`rng.ts`), mêmes
+   arrondis, mêmes choix de l'IA. Étalons : `scratchpad/golden/replay.ts` (hachage coup par coup de
+   parties IA contre IA sur les cartes de démo et ≈ 30 missions des trois ROMs, 5 graines/niveaux) et
+   `scratchpad/golden/extract.ts` (hachage de tout ce que `readRom` renvoie). Toute différence = régression.
+2. **Données des joueurs** : formats de sauvegarde (`awm.settings`, `awm.save` du localStorage,
+   `awm-online-local`, `awm-online-session`, `awm-published`), IndexedDB `awm-maps` et `awm-rom`
+   (magasins `roms`, `romBytes`), OPFS, identifiants `@awm/*`, format `MapDef` / `.awm.json`
+   (`formatVersion`). Si l'extraction des ROMs change de résultat : incrémenter la version du lecteur
+   concerné (`EXTRACT_VERSION`).
+3. **Base de données** : jamais de suppression de données ; toute modification du schéma = nouvelle
+   migration `supabase/migrations/<horodatage>_<nom>.sql`.
+4. **Points d'accroche des tests et outils** : `window.awm` (et `awmMusic`, `awmOnline`, `awmEditor`),
+   `.romfile`, `[data-cmd="play"]`, `[data-entry=…]`, `.ew-progress` (+ classe `busy`), `.mapcard`, les
+   104 valeurs `data-cmd`, les `data-*` lus par les tests ; titre, menu, écran d'importation.
+5. **iOS** : pas d'attribut `accept` sur les champs de fichier (`acceptAttr` dans `ui/import-screen.ts`).
+6. Jamais de ROM ni de données extraites dans le dépôt ; jamais la branche `rom-dumps`.
+7. Pas de nouvelle dépendance lourde ; pas de pull request ; pas de push sur `production`.
+8. Si le moteur, l'IA ou `packages/online` changent : **redéployer les fonctions edge**.
+
+## Lots (ordre), consignes communes et critères d'acceptation
+
+Consignes communes à chaque lot : d'abord les bugs, puis la structure, puis le style ; comportement
+visible inchangé ; pas de renommage d'export public sans mettre à jour tous les appelants du dépôt
+(`grep -rn` sur tout le monorepo) ; commentaires en anglais, précis, sans paraphrase du code ; aucune
+dépendance ajoutée ; `npm run typecheck` et les tests du paquet verts ; rapport : changements et raisons,
+points vus non corrigés, résultats des vérifications.
+
+| Lot | Périmètre | Vérifications propres |
+| --- | --- | --- |
+| A | `packages/engine` | tests du paquet ; étalon `replay.ts` identique |
+| B | `packages/rom` | tests du paquet avec ROMs ; étalon `extract.ts` identique (sinon version du lecteur) |
+| C | `packages/online` + `supabase/` (fonctions edge, migrations) | tests du paquet ; `npm run build:functions` ; nouvelle migration seulement si nécessaire |
+| D | `packages/ai` (après A) | tests du paquet ; étalon `replay.ts` identique |
+| E | `apps/web` rendu et audio (`render/`, `audio/`, `brand/`) | typecheck, tests web |
+| F | `apps/web` interface et démarrage (`ui/` sauf éditeur, `main.ts`, `settings.ts`, `game/`, `rom/`, `online/`, `input/`) | typecheck, tests web, essai Playwright |
+| G | `apps/web` éditeur (`editor/`, `ui/editor-ui.ts`, `render/editor-board.ts`) | typecheck, tests web |
+| H | Fin : suite complète, builds, essai en vrai, documentation | `npm test`, `npm run build`, `build:single`, `build:functions`, Playwright |
+
+Critères d'acceptation d'un lot : typecheck et tests verts ; étalons identiques (A, B, D) ; diff relu par
+l'orchestrateur (régressions, hors périmètre, choix discutables) ; un commit par lot, poussé.
+
+## Risques
+
+- Une « simplification » du moteur ou de l'IA qui change l'ordre des tirages ou un arrondi : couverte par
+  les étalons et les tests de rejeu, mais seulement sur les positions jouées ; relecture attentive des
+  diffs de `combat.ts`, `game.ts`, `powers.ts`, `ai.ts`.
+- Une refonte de `main.ts` qui casse l'historique du navigateur ou les points d'accroche Playwright :
+  essai en vrai en fin de session.
+- Les agents travaillent dans des copies (worktrees) : conflits à l'intégration limités par des périmètres
+  disjoints.
+
+## Bugs trouvés et corrigés
+
+(rempli au fil des lots : gravité, fichier, description, correction)
+
+## Refactorisations
+
+(rempli au fil des lots)
+
+## Sécurité
+
+(rempli au fil des lots)
+
+## Mesures
+
+(aucune optimisation revendiquée sans mesure avant/après)
+
+## Reste à faire
+
+(rempli en fin de session)
