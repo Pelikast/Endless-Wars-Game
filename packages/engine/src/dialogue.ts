@@ -1,5 +1,8 @@
 import type { CoDef } from './co.js';
+import { shownHp } from './combat.js';
 import type { UnitTypeId } from './ids.js';
+import { canUsePower } from './powers.js';
+import type { Ruleset } from './rules.js';
 import type { GameState, MapDef } from './state.js';
 
 /**
@@ -23,6 +26,14 @@ export interface MapDialogue {
  * - `capture`: when one of a player's units starts capturing a property.
  * - `endTurn`: when a player chooses End while some of their units have not acted yet.
  * - `end`: when the game ends and `winner`'s team won (absent: whoever won).
+ * State scenes, looked at when a turn starts and after each of a player's actions (`onTurn`: only
+ * when the turn starts), `player` being whose turn it is:
+ * - `meter`: player `of`'s CO Power Meter (absent: the player's) has some charge; with `full`
+ *   true, a CO Power can be used; false, charged but not enough for it;
+ * - `power`: player `of`'s CO Power (or Super CO Power) is on;
+ * - `fuel`: all of the player's units are out of fuel; with `half`, one of them (of that type) has
+ *   half its fuel or less;
+ * - `hurt`: one of the player's units (of that type) has lost HP.
  */
 export type DialogueWhen =
   | { type: 'start' }
@@ -31,7 +42,14 @@ export type DialogueWhen =
   | { type: 'build'; unit?: UnitTypeId; day?: number; player?: number }
   | { type: 'capture'; day?: number; player?: number }
   | { type: 'endTurn'; day?: number; player?: number }
+  | { type: 'meter'; full?: boolean; of?: number; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'power'; of?: number; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'fuel'; unit?: UnitTypeId; half?: boolean; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'hurt'; unit?: UnitTypeId; day?: number; player?: number; onTurn?: boolean }
   | { type: 'end'; winner?: number };
+
+/** Moments looked at from the game state (`DialogueMoment` `state`). */
+export const STATE_MOMENTS: readonly DialogueWhen['type'][] = ['meter', 'power', 'fuel', 'hurt'];
 
 export interface DialogueLine {
   /** Portrait: a CO id ("awds:rachel", "aw2:nell") or an army's soldier ("soldier:blackHole"). */
@@ -95,7 +113,25 @@ export type DialogueMoment =
   | { type: 'build'; unit: UnitTypeId; day: number; player: number }
   | { type: 'capture'; day: number; player: number }
   | { type: 'endTurn'; day: number; player: number }
+  /** A turn started (`turnStart`) or `player` acted: the state scenes are looked at. */
+  | { type: 'state'; day: number; player: number; turnStart: boolean; rules: Ruleset }
   | { type: 'end'; winnerTeam: number | null };
+
+function stateHolds(s: GameState, w: DialogueWhen, m: Extract<DialogueMoment, { type: 'state' }>): boolean {
+  if (w.type === 'meter' || w.type === 'power') {
+    const of = w.of ?? m.player;
+    const p = s.players[of];
+    if (!p) return false;
+    if (w.type === 'power') return p.powerState !== 'none';
+    const ready = canUsePower(s, m.rules, of, 'power');
+    return w.full === true ? ready : w.full === false ? p.charge > 0 && !ready && p.powerState === 'none' : p.charge > 0;
+  }
+  const units = s.units.filter((u) => u.owner === m.player);
+  if (w.type === 'fuel' && w.half) return units.some((u) => (!w.unit || u.type === w.unit) && u.fuel <= (m.rules.units[u.type]?.fuel ?? 0) / 2);
+  if (w.type === 'fuel') return units.length > 0 && units.every((u) => u.fuel <= 0);
+  if (w.type === 'hurt') return units.some((u) => (!w.unit || u.type === w.unit) && shownHp(u.hp) < 10);
+  return false;
+}
 
 /**
  * Indices of the map's scenes due at a moment, in order, skipping those in `played` that do not
@@ -108,7 +144,14 @@ export function dueDialogues(map: MapDef, s: GameState, m: DialogueMoment, playe
     const w = d.when;
     let hit = false;
     if (w.type === 'start') hit = m.type === 'start';
-    else if (w.type !== 'end' && m.type === w.type && 'day' in m) {
+    else if (STATE_MOMENTS.includes(w.type) && w.type !== 'end') {
+      hit =
+        m.type === 'state' &&
+        (m.turnStart || !('onTurn' in w && w.onTurn)) &&
+        (w.day === undefined || w.day === m.day) &&
+        (w.player === undefined || w.player === m.player) &&
+        stateHolds(s, w, m);
+    } else if (w.type !== 'end' && m.type === w.type && 'day' in m) {
       const unit = 'unit' in w ? w.unit : undefined;
       hit = (w.day === undefined || w.day === m.day) && (w.player === undefined || w.player === m.player) && (unit === undefined || ('unit' in m && unit === m.unit));
     } else if (w.type === 'end' && m.type === 'end') {

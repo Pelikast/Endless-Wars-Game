@@ -93,4 +93,36 @@ describe('mission dialogue', () => {
     expect(dueDialogues(own, g, { type: 'turn', day: 5, player: 1 })).toEqual([]);
     expect(parseMapFile(JSON.stringify(own)).dialogues).toEqual(own.dialogues);
   });
+
+  it('looks at the game state for meter, power, fuel and hurt scenes', () => {
+    const st = map([
+      { when: { type: 'meter', full: true, of: 0, onTurn: true }, lines: [{ face: 'aw2:nell', text: 'Full!' }] },
+      { when: { type: 'meter', full: false, of: 0 }, lines: [{ face: 'aw2:nell', text: 'Charging.' }] },
+      { when: { type: 'power', of: 0, player: 1 }, lines: [{ face: 'aw2:flak', text: 'A power?!' }] },
+      { when: { type: 'fuel' }, lines: [{ face: 'aw2:nell', text: 'No fuel.' }] },
+      { when: { type: 'fuel', unit: 'infantry', half: true }, lines: [{ face: 'aw2:nell', text: 'Low.' }] },
+      { when: { type: 'hurt', unit: 'infantry', player: 0 }, lines: [{ face: 'aw2:nell', text: 'Ouch.' }] },
+    ]);
+    const rules = resolveRuleset({ base: 'aw2' }, GAME_RULES);
+    const g = createGame(st, rules, 1);
+    const at = (player: number, turnStart = false) => dueDialogues(st, g, { type: 'state', day: 1, player, turnStart, rules });
+    expect(at(0, true)).toEqual([]);
+    g.players[0]!.charge = 1;
+    expect(at(0)).toEqual([1]);
+    g.players[0]!.charge = 1e6;
+    expect(at(0)).toEqual([]);
+    expect(at(0, true)).toEqual([0]);
+    g.players[0]!.powerState = 'power';
+    expect(at(1)).toEqual([2]);
+    const inf = g.units.find((u) => u.owner === 0)!;
+    inf.fuel = rules.units.infantry!.fuel / 2;
+    expect(at(0)).toEqual([4]);
+    inf.fuel = 0;
+    inf.hp = 91;
+    expect(at(0)).toEqual([3, 4]);
+    inf.hp = 90;
+    expect(at(0)).toEqual([3, 4, 5]);
+    expect(at(1)).toEqual([2]);
+    expect(parseMapFile(JSON.stringify(st)).dialogues).toEqual(st.dialogues);
+  });
 });

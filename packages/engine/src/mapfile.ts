@@ -214,6 +214,14 @@ function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapD
     const unit = UNIT_TYPES.includes(wh.unit as UnitTypeId) ? { unit: wh.unit as UnitTypeId } : {};
     when = { type: 'build', ...unit, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
   } else if (wh.type === 'capture' || wh.type === 'endTurn') when = { type: wh.type, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  else if (wh.type === 'meter' || wh.type === 'power' || wh.type === 'fuel' || wh.type === 'hurt') {
+    const at = { ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player), ...(wh.onTurn === true ? { onTurn: true } : {}) };
+    const of = isInt(wh.of, 0, nPlayers - 1) ? { of: wh.of } : {};
+    if (wh.type === 'meter') when = { type: 'meter', ...(typeof wh.full === 'boolean' ? { full: wh.full } : {}), ...of, ...at };
+    else if (wh.type === 'power') when = { type: 'power', ...of, ...at };
+    else if (wh.type === 'hurt') when = { type: 'hurt', ...(UNIT_TYPES.includes(wh.unit as UnitTypeId) ? { unit: wh.unit as UnitTypeId } : {}), ...at };
+    else when = { type: 'fuel', ...(UNIT_TYPES.includes(wh.unit as UnitTypeId) ? { unit: wh.unit as UnitTypeId } : {}), ...(wh.half === true ? { half: true } : {}), ...at };
+  }
   else if (wh.type === 'end') when = { type: 'end', ...(isInt(wh.winner, 0, nPlayers - 1) ? { winner: wh.winner } : {}) };
   else return null;
   const lines: DialogueLine[] = [];

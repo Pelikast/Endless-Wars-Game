@@ -1,4 +1,4 @@
-import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
+import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
 import { DS_COS } from './ds.js';
 import { scriptGroups, scriptWinner, readScript, type Cond, type DsCode, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
@@ -57,6 +57,16 @@ const K_FLAG_CLEAR = 9;
 const K_TEST_TRUE = 15;
 const K_TEST_FALSE = 18;
 const NO_DAY = 0xffff;
+/**
+ * Test functions of the state scenes (overlay 1, US ROM): all the turn's player's units out of
+ * fuel (0x02350708), one of their Stealths (unit 12) at half its fuel or less (0x02351174; the
+ * selected unit for 0x02351268).
+ */
+const DS_STATE_TESTS: Record<number, DialogueWhen> = {
+  0x02350708: { type: 'fuel' },
+  0x02351174: { type: 'fuel', unit: 'stealth', half: true },
+  0x02351268: { type: 'fuel', unit: 'stealth', half: true },
+};
 const NO_FLAG = 0xff;
 const CURRENT = 5;
 const SOLDIER_FIRST = 28;
@@ -222,6 +232,16 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
     const other = players.findIndex((_, i) => team(i) !== team(0));
     return other >= 0 ? { type: 'end', winner: other } : null;
   }
+  // A state test (with the turn's player and day): looked at as the game goes.
+  const fns = tests.filter((c) => base(c) === K_TEST_TRUE || base(c) === K_TEST_FALSE);
+  if ((LIST_TURN.includes(list) || list === LIST_ACTION) && fns.length === 1 && base(fns[0]!) === K_TEST_TRUE && DS_STATE_TESTS[fns[0]!.ptr]) {
+    const days = tests.filter((c) => base(c) === K_DAY);
+    if (days.length + 1 !== tests.length || days.length > 1) return null;
+    const d = days[0];
+    const at = d && d.day !== NO_DAY ? { day: d.day } : {};
+    const who = d && d.param > 0 && d.param <= players.length ? { player: d.param - 1 } : {};
+    return { ...DS_STATE_TESTS[fns[0]!.ptr]!, ...at, ...who, ...(list !== LIST_ACTION ? { onTurn: true } : {}) } as DialogueWhen;
+  }
   const events = tests.filter((c) => base(c) === K_EVENT);
   // Events also test functions (true or false) we do not read: the event is what matters.
   if (list === LIST_EVENT) tests = tests.filter((c) => base(c) !== K_EVENT && base(c) !== K_TEST_TRUE && base(c) !== K_TEST_FALSE);
@@ -275,11 +295,12 @@ export function readDsDialogues(
       res.unplaced++;
       continue;
     }
-    // The same scene under two tests we do not tell apart: once is enough.
-    const key = JSON.stringify([when, lines]);
+    // The same scene under two tests we do not tell apart: once is enough (a state scene both at
+    // the turn start and after actions: the first one).
+    const key = STATE_MOMENTS.includes(when.type) ? JSON.stringify([when.type, lines.map((l) => l.text)]) : JSON.stringify([when, lines]);
     if (seen.has(key)) continue;
     seen.add(key);
-    const anyDay = when.type !== 'start' && when.type !== 'end' && when.day === undefined;
+    const anyDay = when.type !== 'start' && when.type !== 'end' && !STATE_MOMENTS.includes(when.type) && when.day === undefined;
     res.dialogues.push({ when, lines, ...(anyDay && rec.param === NO_FLAG ? { repeat: true } : {}), rom: true });
   }
   return res;

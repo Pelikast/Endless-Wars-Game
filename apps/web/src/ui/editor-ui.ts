@@ -1,5 +1,6 @@
 import {
   DIALOGUE_LIMITS,
+  STATE_MOMENTS,
   FACINGS,
   GAME_RULES,
   GAMES,
@@ -72,7 +73,7 @@ import { esc, focusNav, hex, setHtml } from './dom.js';
 import { objectiveLines } from './objectives.js';
 
 export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'talk' | 'rules' | 'issues' | null;
-const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'build', 'capture', 'endTurn', 'end'];
+const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'build', 'capture', 'endTurn', 'meter', 'power', 'fuel', 'hurt', 'end'];
 type RulesTab = 'general' | 'units' | 'damage' | 'terrains' | 'moves' | 'cos';
 const RULES_TABS: RulesTab[] = ['general', 'units', 'damage', 'terrains', 'moves', 'cos'];
 
@@ -538,7 +539,9 @@ export class EditorUI {
 
   private momentLabel(w: DialogueWhen): string {
     const parts = [t(`editor.talk.moments.${w.type}`)];
-    if ((w.type === 'select' || w.type === 'build') && w.unit) parts.push(unitName(w.unit));
+    if ((w.type === 'select' || w.type === 'build' || w.type === 'fuel' || w.type === 'hurt') && w.unit) parts.push(unitName(w.unit));
+    if (w.type === 'meter' && w.full !== undefined) parts.push(t(w.full ? 'editor.talk.meterFull' : 'editor.talk.meterCharging'));
+    if ((w.type === 'meter' || w.type === 'power') && w.of !== undefined) parts.push(`${t('editor.talk.of')} ${armyName(this.ed.map.players[w.of]?.army ?? '')}`);
     if (w.type !== 'start' && w.type !== 'end' && w.day !== undefined) parts.push(`${t('editor.day')} ${w.day}`);
     if (w.type !== 'start' && w.type !== 'end' && w.player !== undefined) parts.push(armyName(this.ed.map.players[w.player]?.army ?? ''));
     if (w.type === 'end' && w.winner !== undefined) parts.push(t('editor.talk.winnerIs', { army: armyName(this.ed.map.players[w.winner]?.army ?? '') }));
@@ -585,15 +588,28 @@ export class EditorUI {
     const playerOpts = (cur: number | undefined, none: string) =>
       opt('', none, cur === undefined) + m.players.map((p, k) => opt(k, armyName(p.army), cur === k)).join('');
     let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select data-talk="${i}" data-tf="type">${MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
-    if (w.type === 'select' || w.type === 'build') {
+    if (w.type === 'meter') {
+      const v = w.full === undefined ? '' : String(w.full);
+      params += `<label class="ed-field">${esc(t('editor.talk.moments.meter'))} <select data-talk="${i}" data-tf="full">${opt('', t('editor.talk.meterAny'), v === '')}${opt('true', t('editor.talk.meterFull'), v === 'true')}${opt('false', t('editor.talk.meterCharging'), v === 'false')}</select></label>`;
+    }
+    if (w.type === 'meter' || w.type === 'power') {
+      params += `<label class="ed-field">${esc(t('editor.talk.of'))} <select data-talk="${i}" data-tf="of">${playerOpts(w.of, t('editor.talk.ofTurn'))}</select></label>`;
+    }
+    if (w.type === 'fuel') params += `<label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="half" ${w.half ? 'checked' : ''}> ${esc(t('editor.talk.half'))}</label>`;
+    if (w.type === 'select' || w.type === 'build' || w.type === 'hurt' || (w.type === 'fuel' && w.half)) {
       const units = Object.keys(this.ed.rules().units) as UnitTypeId[];
-      const any = w.type === 'build' ? opt('', t('editor.talk.anyUnit'), !w.unit) : '';
+      const any = w.type !== 'select' ? opt('', t('editor.talk.anyUnit'), !w.unit) : '';
       params += `<label class="ed-field">${esc(t('info.unit'))} <select data-talk="${i}" data-tf="unit">${any}${units.map((u) => opt(u, unitName(u), w.unit === u)).join('')}</select></label>`;
     }
     if (w.type !== 'start' && w.type !== 'end') {
       params += `<label class="ed-field">${esc(t('editor.day'))} <input type="number" data-talk="${i}" data-tf="day" min="1" max="99" value="${w.day ?? ''}" placeholder="${esc(t('editor.talk.anyDay'))}"></label>
         <label class="ed-field">${esc(t(w.type === 'turn' ? 'editor.turnOf' : 'editor.forPlayer'))} <select data-talk="${i}" data-tf="player">${playerOpts(w.player, t('editor.talk.anyPlayer'))}</select></label>
         <label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="repeat" ${d.repeat ? 'checked' : ''}> ${esc(t('editor.talk.repeat'))}</label>`;
+    }
+    if (STATE_MOMENTS.includes(w.type)) {
+      const on = (w as { onTurn?: boolean }).onTurn;
+      params += `<label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="onTurn" ${on ? 'checked' : ''}> ${esc(t('editor.talk.onTurn'))}</label>
+        <p class="small">${esc(t('editor.talk.stateHint'))}</p>`;
     }
     if (w.type === 'end') params += `<label class="ed-field">${esc(t('editor.talk.winner'))} <select data-talk="${i}" data-tf="winner">${playerOpts(w.winner, t('editor.talk.anyWinner'))}</select></label>`;
     const total = m.dialogues!.reduce((n, x) => n + x.lines.length, 0);
@@ -1350,7 +1366,25 @@ export class EditorUI {
           if ((el as HTMLInputElement).checked) sc.repeat = true;
           else delete sc.repeat;
         } else if (d.tf === 'unit' && w.type === 'select') w.unit = el.value as UnitTypeId;
-        else if (d.tf === 'unit' && w.type === 'build') {
+        else if (d.tf === 'full' && w.type === 'meter') {
+          if (el.value) w.full = el.value === 'true';
+          else delete w.full;
+        } else if (d.tf === 'of' && (w.type === 'meter' || w.type === 'power')) {
+          if (v === null || Number.isNaN(v)) delete w.of;
+          else w.of = v;
+        } else if ((d.tf === 'half' || d.tf === 'onTurn') && (w.type === 'meter' || w.type === 'power' || w.type === 'fuel' || w.type === 'hurt')) {
+          const on = (el as HTMLInputElement).checked;
+          if (d.tf === 'half' && w.type === 'fuel') {
+            if (on) w.half = true;
+            else {
+              delete w.half;
+              delete w.unit;
+            }
+          } else if (d.tf === 'onTurn') {
+            if (on) w.onTurn = true;
+            else delete w.onTurn;
+          } else return false;
+        } else if (d.tf === 'unit' && (w.type === 'build' || w.type === 'hurt' || w.type === 'fuel')) {
           if (el.value) w.unit = el.value as UnitTypeId;
           else delete w.unit;
         } else if ((d.tf === 'day' || d.tf === 'player') && w.type !== 'start' && w.type !== 'end') {

@@ -1,4 +1,4 @@
-import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
+import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
 import { lz77Size, lz77, type GbaRom } from './bytes.js';
 import type { BattleFace } from './battle.js';
 import { ARMIES, COS, UNITS } from './gba.js';
@@ -250,6 +250,39 @@ const EVENT_CAPTURE = 24;
 const EVENT_END_WITH_IDLE_UNITS = 41;
 const LIST_END_OF_GAME = 5;
 const OP_WIN = 0x40;
+/** Test types of the lists: function `ptr` says true (5) / false (6). */
+const TEST_TRUE = 5;
+const TEST_FALSE = 6;
+
+/**
+ * AW2 (US) test functions of the state scenes: all the turn's player's units out of fuel
+ * (0x08045924: none with fuel left), one of them hurt (0x080459E4: shown HP under 10; 0x08045A78:
+ * two Battle Copters or more, one hurt), player 1's CO Power usable (0x08074598 → 0x0804423C:
+ * meter at the CO Power's cost), player 1's meter not empty (0x080745A8), player 1's CO Power on
+ * (0x08045B18: power state 1).
+ */
+const AW2_STATE_TESTS: Record<number, DialogueWhen> = {
+  0x08045925: { type: 'fuel' },
+  0x080459e5: { type: 'hurt' },
+  0x08045a79: { type: 'hurt', unit: 'bCopter' },
+  0x08074599: { type: 'meter', full: true, of: 0 },
+  0x080745a9: { type: 'meter', of: 0 },
+  0x08045b19: { type: 'power', of: 0 },
+};
+
+/** The state moment of a scene's function tests (and its player and day), or null. */
+function stateWhen(fns: { type: number; ptr: number }[], at: { day?: number; player?: number }, onTurn: boolean): DialogueWhen | null {
+  const yes = fns.filter((f) => f.type === TEST_TRUE).map((f) => AW2_STATE_TESTS[f.ptr]);
+  const no = fns.filter((f) => f.type === TEST_FALSE).map((f) => AW2_STATE_TESTS[f.ptr]);
+  if (yes.length !== 1 || !yes[0] || no.length > 1 || no.some((w) => !w)) return null;
+  let w = yes[0];
+  if (no.length) {
+    // "Meter not empty, CO Power not usable yet": charging.
+    if (!(w.type === 'meter' && w.full === undefined && no[0]!.type === 'meter' && no[0]!.full)) return null;
+    w = { ...w, full: false };
+  }
+  return { ...w, ...at, ...(onTurn ? { onTurn: true } : {}) } as DialogueWhen;
+}
 
 /** The player a script makes win (`0x40 n`), or null. */
 function winnerOf(rom: GbaRom, script: number): number | null {
@@ -279,8 +312,9 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
   const seen = new Set<string>();
   const add = (when: DialogueWhen, script: number, repeat = false) => {
     const lines = readGbaDialogue(rom, script, o);
-    // The same scene under tests we leave out (type 2): once is enough.
-    const key = JSON.stringify([when, lines]);
+    // The same scene under tests we leave out (type 2): once is enough. A state scene both at
+    // the turn start and after actions: the first one.
+    const key = STATE_MOMENTS.includes(when.type) ? JSON.stringify([when.type, lines.map((l) => l.text)]) : JSON.stringify([when, lines]);
     if (seen.has(key)) return;
     seen.add(key);
     if (lines.length) res.dialogues.push({ when, lines, ...(repeat ? { repeat: true } : {}), rom: true });
@@ -309,7 +343,10 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
       const who = day && day.arg >= 1 && day.arg <= players.length ? { player: day.arg - 1 } : {};
       const once = rec.arg !== 0xff;
       let when: DialogueWhen | null = null;
-      if (LIST_TURN.includes(list) && days.length === 1 && tests.length === 1) when = { type: 'turn', ...at2, ...who };
+      const fns = tests.filter((c) => c.type === TEST_TRUE || c.type === TEST_FALSE);
+      if ((LIST_TURN.includes(list) || list === LIST_ACTION) && fns.length && days.length <= 1 && days.length + fns.length === tests.length) {
+        when = stateWhen(fns, { ...at2, ...who }, list !== LIST_ACTION);
+      } else if (LIST_TURN.includes(list) && days.length === 1 && tests.length === 1) when = { type: 'turn', ...at2, ...who };
       else if (list === LIST_SELECT && units.length === 1 && days.length + units.length === tests.length && days.length <= 1) {
         const unit = UNITS[units[0]!.arg];
         if (unit) when = { type: 'select', unit, ...at2, ...who };
@@ -337,7 +374,8 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
         res.unplaced++;
         continue;
       }
-      const anyDay = when.type !== 'end' && when.day === undefined;
+      // State scenes play once (looked at after every action).
+      const anyDay = when.type !== 'end' && when.type !== 'start' && !STATE_MOMENTS.includes(when.type) && when.day === undefined;
       add(when, rec.ptr, anyDay && !once);
     }
   }

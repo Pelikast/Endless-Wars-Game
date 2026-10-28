@@ -114,7 +114,10 @@ class GameScreen {
       onAction: (events) => {
         this.board.onEvents(events);
         for (const e of events) {
-          if (e.type === 'turn') this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
+          if (e.type === 'turn') {
+            this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
+            this.talk.moment(session.state, { type: 'state', day: e.day, player: e.player, turnStart: true, rules: session.rules });
+          }
           if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
           // A person's own actions (the computer's play no scene).
           const s = session.state;
@@ -124,6 +127,10 @@ class GameScreen {
             const u = s.units.find((x) => x.id === e.unit);
             if (u) this.talk.moment(s, { type: 'build', unit: u.type, day: s.day, player: u.owner });
           }
+        }
+        const s = session.state;
+        if (!events.some((e) => e.type === 'gameOver') && !session.setup.ai?.[s.current] && !events.some((e) => e.type === 'turn')) {
+          this.talk.moment(s, { type: 'state', day: s.day, player: s.current, turnStart: false, rules: session.rules });
         }
         const shown = this.queueBattles(events, before);
         // The battle screen plays the shots and explosions of the battles it shows.
@@ -178,6 +185,7 @@ class GameScreen {
     else {
       this.talk.moment(session.state, { type: 'start' });
       this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
+      this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
     }
     this.detachPointer = attachPointer(app.canvas, this.camera, this.ctrl);
     this.ui.render();

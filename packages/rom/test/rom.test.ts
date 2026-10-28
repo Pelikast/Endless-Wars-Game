@@ -191,6 +191,8 @@ describe('readRom', () => {
     const powers = war.find((d) => d.when.type === 'turn' && d.when.day === 1 && d.when.player === 0)!;
     expect(powers.lines.slice(1).map((l) => l.if)).toEqual([[{ player: 0, cos: ['awds:jake'] }], [{ player: 0, cos: ['awds:rachel'] }], [{ player: 0, cos: ['awds:max'] }]]);
     expect(war.find((d) => d.when.type === 'turn' && d.when.player === 1)!.lines[1]).toMatchObject({ face: 'soldier:blackHole', right: true });
+    const omens = campaign.find((m) => m.name === 'Omens and Signs')!.map.dialogues!.filter((d) => d.when.type === 'fuel');
+    expect(omens.map((d) => d.when)).toEqual([{ type: 'fuel', unit: 'stealth', half: true, player: 0, onTurn: true }]);
   });
 
   it.skipIf(!aw2)('reads the AW2 dialogue and its portraits', () => {
@@ -215,6 +217,14 @@ describe('readRom', () => {
       ['aw2:grit', [{ player: 0, cos: ['aw2:grit'] }]],
       ['aw2:colin', [{ player: 0, cos: ['aw2:colin'] }]],
     ]);
+    // Scenes on the game state: the CO Power Meter, a CO Power on, fuel, a hurt unit.
+    const flak = campaign.find((m) => m.name === 'Flak Attack' && !m.hard)!.map.dialogues!;
+    expect(flak.filter((d) => d.when.type === 'meter').map((d) => [d.when, d.lines[0]!.text.replace(/\s+/g, ' ')])).toEqual([
+      [{ type: 'meter', of: 0, full: false, player: 0, onTurn: true }, 'Max! Are you OK?'],
+      [{ type: 'meter', full: true, of: 0, player: 0, onTurn: true }, 'Max! Your CO Power Meter is full!'],
+    ]);
+    expect(campaign.find((m) => m.name === "Andy's Time" && !m.hard)!.map.dialogues!.find((d) => d.when.type === 'power')!.when).toEqual({ type: 'power', of: 0, player: 1, onTurn: true });
+    expect(campaign.find((m) => m.name === 'Orange Dawn' && !m.hard)!.map.dialogues!.find((d) => d.when.type === 'hurt')!.when).toEqual({ type: 'hurt', unit: 'bCopter', player: 0, onTurn: true });
     // Op 0x41's songs play at their line, from the sound kit.
     const songs = new Set(all.flatMap((d) => d.lines).filter((l) => l.song !== undefined).map((l) => (expect(l.songOf).toBe('aw2'), l.song!)));
     expect([...songs].sort()).toEqual([220, 402, 409, 411, 413, 420, 421, 422, 423]);
