@@ -42,6 +42,7 @@ const AIR_GROUND = 100;
 /** Where a large flying figure's drawing is centred, and the widest it may be (it is shrunk to fit). */
 const AIR_CENTRE = 66;
 const SINGLE_WIDTH = 116;
+const MIN_FIT = 0.85;
 /** How far an attacker that advances moves towards the middle before firing. */
 const ADVANCE = 16;
 /** Bottom of the backdrop, and rows of floor below it down to the panel's bottom. */
@@ -273,15 +274,18 @@ export class BattleScene {
         top = Math.min(top, t);
         bottom = Math.max(bottom, b);
       });
-      if (far - near <= SINGLE_WIDTH || !Number.isFinite(near)) break;
-      // Too wide for its half: a large figure is shrunk, five figures stand closer together.
-      if (side.unit.single) side.fit = SINGLE_WIDTH / (far - near);
+      if (far - near <= SINGLE_WIDTH || !Number.isFinite(near) || side.fit < 1) break;
+      // Too wide for its half: a large figure is shrunk (not under 85 %: it may overflow outwards),
+      // five figures stand closer together.
+      if (side.unit.single) side.fit = Math.max(MIN_FIT, SINGLE_WIDTH / (far - near));
       else side.spread = Math.max(0.4, side.spread - (far - near - SINGLE_WIDTH) / 64);
       top = Infinity;
       bottom = -Infinity;
     }
     if (!Number.isFinite(near)) return;
-    side.offset = 64 - (near + far) / 2 + (this.advances(side) ? ADVANCE : 0);
+    // Centred in its half; one wider than its half keeps its front near the middle and runs off the outer edge.
+    const centred = 64 - (near + far) / 2;
+    side.offset = (far - near > 124 ? Math.min(centred, 4 - near) : centred) + (this.advances(side) ? ADVANCE : 0);
     if (side.unit.single && battleAir(side.spec.type)) side.lift = AIR_CENTRE - (AIR_GROUND + (top + bottom) / 2);
   }
 
