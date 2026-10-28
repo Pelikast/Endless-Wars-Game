@@ -37,7 +37,8 @@ const DEPTH_Y = 0.42;
 /** Perspective: figures shrink with depth (z from -80, far, to 80, near). */
 const depthScale = (z: number) => 1 + z / 260;
 /** Gap kept between the figures and the middle of the screen. */
-const MARGIN = 6;
+/** Air units fly: their figures stand this far up, over a sky with the land far below. */
+const AIR_GROUND = 100;
 /** Bottom of the backdrop, and rows of floor below it down to the panel's bottom. */
 const HORIZON = 76;
 const FLOOR_ROWS = 160 - HORIZON;
@@ -148,6 +149,8 @@ interface Side {
   flash: number;
   shake: number;
   impact: number;
+  /** Added to every figure's distance from the middle so the formation is centred in its half. */
+  offset: number;
 }
 
 const figuresFor = (u: BattleUnit, hp: number) => (hp <= 0 ? 0 : u.single ? 1 : Math.ceil(shownHp(hp) / 2));
@@ -229,9 +232,34 @@ export class BattleScene {
       fell: false,
       blast: null,
     }));
-    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1 };
+    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0 };
     for (const f of figures) this.pose(side, f, 'idle');
+    side.offset = this.centre(side);
     return side;
+  }
+
+  /**
+   * Distance to add so the drawings of the whole formation (all five places, idle frames) are
+   * centred in their half of the screen, a little towards the outside to leave room to advance.
+   */
+  private centre(side: Side): number {
+    let near = Infinity;
+    let far = -Infinity;
+    for (const [x, , z] of side.unit.cells) {
+      const scale = side.unit.single ? side.unit.scale : depthScale(z);
+      for (const l of side.layers) {
+        const sp = l.sprites[side.spec.army] ?? l.sprites[0];
+        const sprite = sp === null || sp === undefined ? null : this.kit.sprites[sp];
+        const frame = (sprite?.scripts[l.idle]?.[0] ?? 0) >> 8;
+        const cellsOf = sprite?.frames[frame];
+        if (!cellsOf?.length) continue;
+        const [left, , right] = battleFrameBounds(cellsOf);
+        const d = x * (side.unit.single ? 1 : 0.85);
+        near = Math.min(near, d + left * scale);
+        far = Math.max(far, d + right * scale);
+      }
+    }
+    return Number.isFinite(near) ? 64 + 6 - (near + far) / 2 : 6;
   }
 
   private pose(side: Side, f: Figure, pose: Pose): void {
@@ -598,7 +626,9 @@ export class BattleScene {
     const flashing = side.flash > 0 && (side.flash >> 1) % 2 === 1;
     for (const f of figs) {
       const scale = side.unit.single ? side.unit.scale : depthScale(f.z);
-      const [sx, sy] = this.place(i, f.x - f.dx, f.y + (air ? Math.sin((this.t + f.x) / 18) * 2 : 0), f.z, side.unit.single);
+      // Flying figures drift up and down, each at its own pace.
+      const bob = air ? Math.sin((this.t + f.x * 7 + f.z) / 16) * 3 : 0;
+      const [sx, sy] = this.place(i, f.x - f.dx, f.y + bob, f.z, side.unit.single);
       this.ctx.globalAlpha = Math.max(0, Math.min(1, f.fade));
       f.scripts.forEach((s, li) => {
         const layer = side.layers[li]!;
@@ -646,7 +676,9 @@ export class BattleScene {
    */
   private background(i: 0 | 1, side: Side): HTMLCanvasElement {
     const sea = groundKey(side.spec) === 'sea';
-    const shift = sea ? this.t >> 2 : 0;
+    const air = battleAir(side.spec.type);
+    // The sea rolls; under flying units the land far below passes by.
+    const shift = air ? this.t >> 1 : sea ? this.t >> 2 : 0;
     const cached = this.grounds[i];
     if (cached && this.groundAt[i] === shift) return cached;
     const c = cached ?? document.createElement('canvas');
@@ -655,7 +687,8 @@ export class BattleScene {
     const g = this.kit.grounds[groundKey(side.spec)] ?? this.kit.grounds.plain;
     const img = new ImageData(128, 160);
     const d = img.data;
-    const horizon = HORIZON;
+    // In the air the land is only a strip far below, at the bottom of the panel.
+    const horizon = air ? 160 : HORIZON;
     const sky = (y: number): [number, number, number] => {
       const k = Math.min(1, y / horizon);
       return [93 + k * 98, 156 + k * 70, 232 + k * 16];
@@ -669,7 +702,8 @@ export class BattleScene {
         let col: [number, number, number] = sky(y);
         if (g && y >= horizon - 64 && y < horizon) {
           // The backdrop runs on across both panels, as one strip.
-          const v = texel(g.back, 128, (x + i * 128) & 127, y - (horizon - 64));
+          const u = air ? (i === 0 ? x - shift : x + shift) : x + i * 128;
+          const v = texel(g.back, 128, u & 127, y - (horizon - 64));
           if (v) col = rgb(g.backPalette[v] ?? 0);
         } else if (g && y >= horizon) {
           const dy = y - horizon + 1;
@@ -693,9 +727,10 @@ export class BattleScene {
 
   /** Screen point of a figure's foot: x away from the middle, y up (negative), z towards the viewer. */
   private place(i: 0 | 1, x: number, y: number, z: number, single: boolean): [number, number] {
-    const air = battleAir(this.sides[i].spec.type);
-    const d = MARGIN + x * (single ? 1 : 0.85);
-    return [128 + (i === 0 ? -d : d), GROUND + z * DEPTH_Y + y - (air ? 40 : 0)];
+    const side = this.sides[i];
+    const air = battleAir(side.spec.type);
+    const d = side.offset + x * (single ? 1 : 0.85);
+    return [128 + (i === 0 ? -d : d), (air ? AIR_GROUND + z * DEPTH_Y * 0.7 : GROUND + z * DEPTH_Y) + y];
   }
 
   private drawHud(open: number): void {
