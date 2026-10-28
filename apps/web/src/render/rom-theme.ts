@@ -54,10 +54,11 @@ export function romTheme(kit: ArtKit): BoardTheme {
   };
 
   /** Dual Strike's drawing of a structure, standing on the bottom of its footprint. */
+  const structures = kit.structures;
   const structureArt =
-    kit.structures &&
+    structures &&
     ((st: StructureState, size: number): Sprite | null => {
-      const all = kit.structures!;
+      const all = structures;
       const d = st.destroyed ? (st.width > 1 ? all.destroyed : undefined) : (all[`${st.type}:${st.facing}`] ?? all[st.type]);
       if (!d) return null;
       const [first, palette, w, h] = d;

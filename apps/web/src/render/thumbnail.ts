@@ -11,7 +11,7 @@ const cache = new WeakMap<MapDef, string>();
 
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-export function mapThumbnail(map: MapDef): string {
+function mapThumbnail(map: MapDef): string {
   const hit = cache.get(map);
   if (hit !== undefined) return hit;
   // About 120 pixels on the long side, at least 2 per tile.
