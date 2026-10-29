@@ -4,6 +4,7 @@ import type { Editor } from '../../editor/editor.js';
 import type { SavedMap } from '../../editor/store.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel, unitName } from '../../names.js';
+import { mapArmies } from '../../game/setup-draft.js';
 import { esc } from '../dom.js';
 import { toolsHtml } from './bars.js';
 import { intOrNull, type EditorView } from './view.js';
@@ -114,12 +115,13 @@ function coOptions(ed: Editor, current: string | undefined, dsOnly: boolean, non
 export function playersHtml(view: EditorView): string {
   const ed = view.ed;
   const m = ed.map;
+  const ai = mapArmies(m);
   const cards = m.players
     .map((p, i) => {
       const armies = ARMIES.map((a) => `<option value="${a}" ${p.army === a ? 'selected' : ''}>${esc(armyName(a))}</option>`).join('');
       const teams = Array.from({ length: 4 }, (_, k) => `<option value="${k}" ${(p.team ?? i) === k ? 'selected' : ''}>${esc(t('editor.team', { n: k + 1 }))}</option>`).join('');
       const who = (['human', 'computer'] as const)
-        .map((k) => `<button class="chip${!!p.ai === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
+        .map((k) => `<button class="chip${ai[i] === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
         .join('');
       return `<section class="player" style="--army:${view.color(i)}"><b>${esc(t('home.player', { n: i + 1 }))}</b>
         <label class="ed-field">${esc(t('editor.army'))} <select data-player="${i}" data-pf="army">${armies}</select></label>

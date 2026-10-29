@@ -46,6 +46,20 @@ function withDefaultCos(d: SetupDraft): SetupDraft {
 }
 
 /**
+ * Who the computer plays when a map is picked: every army but the first,
+ * whatever the map file says (the player switches them in the setup window),
+ * except the other armies the player commands in the original mission.
+ */
+export function computerArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
+  return map.players.map((_, k) => k > 0 && !humans.includes(k));
+}
+
+/** Who the computer plays as the map itself says (the editor's test games), every army but the first where it says nothing. */
+export function mapArmies(map: Pick<MapDef, 'players'>): boolean[] {
+  return map.players.map((p, k) => p.ai ?? k > 0);
+}
+
+/**
  * A fresh draft for a map: `ai` tells who the computer plays, `levels` keeps
  * the difficulties chosen for the previous map.
  */

@@ -73,6 +73,15 @@ export class Music {
       if (ctx.state !== 'running') void ctx.resume();
     };
     for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, unlock, { capture: true, passive: true });
+    // Out of sight (another app, the home screen, a locked phone), the game is silent: iOS would
+    // otherwise go on playing "playback" sound in the background. Back in sight, the sound goes on
+    // where it stopped (or at the next touch, if the browser wants a gesture for that).
+    document.addEventListener('visibilitychange', () => {
+      const ctx = this.out?.ctx;
+      if (!ctx) return;
+      if (document.hidden) void ctx.suspend();
+      else if (ctx.state !== 'running') void ctx.resume();
+    });
   }
 
   async load(): Promise<void> {

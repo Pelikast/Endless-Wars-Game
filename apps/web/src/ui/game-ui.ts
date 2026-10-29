@@ -49,7 +49,7 @@ interface GameUiHooks {
  */
 export class GameUI {
   modal: Modal = null;
-  private els: Record<'hud' | 'card' | 'panel' | 'overlay' | 'modal' | 'toast', HTMLElement>;
+  private els: Record<'hud' | 'card' | 'scrim' | 'panel' | 'overlay' | 'modal' | 'toast', HTMLElement>;
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** Line under the result of a ranked game (sent, checked, rank). */
   private result: string | null = null;
@@ -66,10 +66,11 @@ export class GameUI {
     private theme: BoardTheme,
     private hooks: GameUiHooks,
   ) {
-    root.innerHTML = `<header class="hud"></header><div class="card"></div><div class="panel"></div><div class="overlay"></div><div class="modal"></div><div class="toast"></div>`;
-    const [hud, card, panel, overlay, modal, toast] = [...root.children] as HTMLElement[];
-    if (!hud || !card || !panel || !overlay || !modal || !toast) throw new Error('game interface not built');
-    this.els = { hud, card, panel, overlay, modal, toast };
+    // The scrim lies under an open menu and over the rest: a touch anywhere else closes the menu.
+    root.innerHTML = `<header class="hud"></header><div class="card"></div><div class="scrim" data-cmd="cancel" hidden></div><div class="panel"></div><div class="overlay"></div><div class="modal"></div><div class="toast"></div>`;
+    const [hud, card, scrim, panel, overlay, modal, toast] = [...root.children] as HTMLElement[];
+    if (!hud || !card || !scrim || !panel || !overlay || !modal || !toast) throw new Error('game interface not built');
+    this.els = { hud, card, scrim, panel, overlay, modal, toast };
     root.addEventListener('click', this.onClick);
   }
 
@@ -224,6 +225,7 @@ export class GameUI {
   private renderPanel(): void {
     const ctrl = this.ctrl;
     const m = ctrl.mode;
+    this.els.scrim.hidden = m.kind !== 'menu';
     if (m.kind === 'menu') {
       const menu = m.menu;
       const title = menu.kind === 'build' ? t('menu.buy') : menu.kind === 'unloadPick' ? t('menu.unloadWhich') : menu.kind === 'main' ? t('menu.title') : '';

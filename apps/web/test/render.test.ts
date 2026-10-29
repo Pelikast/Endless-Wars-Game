@@ -8,6 +8,7 @@ import { brighten, putRgb } from '../src/render/battle/pictures.js';
 import { backgroundShift, groundKey, skyKey } from '../src/render/battle/background.js';
 import { otherSide, type BattleSideSpec, type BattleSpec } from '../src/render/battle/spec.js';
 import { effectKinds } from '../src/audio/effects.js';
+import { FADE_MS, showOnScreen, startFade, stepFade, veilOf } from '../src/render/fade.js';
 
 const side = (over: Partial<BattleSideSpec> = {}): BattleSideSpec => ({ type: 'tank', army: 0, hpBefore: 100, hpAfter: 100, terrain: 'plain', secondary: false, tileArmy: -1, ...over });
 
@@ -93,5 +94,28 @@ describe('sound effects of an action', () => {
     const fired = (structure: number) => [{ type: 'structureFired', structure, tiles: [], hits: [] }] as GameEvent[];
     expect([...effectKinds(fired(2), {} as Ruleset, new Map())]).toEqual([]);
     expect([...effectKinds([{ type: 'structureDestroyed', structure: 1 }], {} as Ruleset, new Map())]).toEqual(['structureDestroyed']);
+  });
+});
+
+describe('fade through black around a battle', () => {
+  it('darkens the map, shows the battle until it ends, darkens again and brings the map back, in 16 steps', () => {
+    let f = startFade();
+    expect([veilOf(f), showOnScreen(f)]).toEqual([0, false]);
+    f = stepFade(f, FADE_MS / 2, false);
+    expect([f.stage, veilOf(f), showOnScreen(f)]).toEqual(['darken', 0.5, false]);
+    f = stepFade(f, FADE_MS / 2, false);
+    expect([f.stage, veilOf(f), showOnScreen(f)]).toEqual(['reveal', 1, true]);
+    expect(veilOf(stepFade(f, FADE_MS / 3, false)) * 16 % 1).toBe(0);
+    f = stepFade(f, FADE_MS, false);
+    expect([f.stage, veilOf(f)]).toEqual(['play', 0]);
+    // The battle goes on as long as it lasts.
+    expect(stepFade(f, 10_000, false)).toEqual(f);
+    f = stepFade(f, 16, true);
+    expect([f.stage, veilOf(f), showOnScreen(f)]).toEqual(['close', 0, true]);
+    f = stepFade(f, FADE_MS, true);
+    expect([f.stage, veilOf(f), showOnScreen(f)]).toEqual(['back', 1, false]);
+    f = stepFade(f, FADE_MS, true);
+    expect([f.stage, veilOf(f)]).toEqual(['done', 0]);
+    expect(stepFade(f, 100, true)).toEqual(f);
   });
 });

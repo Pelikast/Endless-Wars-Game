@@ -65,31 +65,3 @@ describe('options', () => {
     }
   });
 });
-
-describe('title field', () => {
-  it('is mostly plains, with two armies on ground they can stand on, one on each bank', async () => {
-    const { titleField } = await import('../src/brand/title-field.js');
-    for (const seed of [1, 7, 12345, 2 ** 30]) {
-      const f = titleField(seed);
-      expect(f.tiles.length).toBe(f.width * f.height);
-      expect(f.width).toBeGreaterThanOrEqual(32);
-      expect(f.height).toBeGreaterThanOrEqual(32);
-      const plains = f.tiles.filter((t) => t.terrain === 'plain').length;
-      expect(plains / f.tiles.length).toBeGreaterThan(0.6);
-      expect(f.tiles.some((t) => t.terrain === 'sea')).toBe(false);
-      for (const army of [0, 1]) expect(f.units.filter((u) => u.owner === army).length).toBeGreaterThanOrEqual(12);
-      const cells = new Set<number>();
-      for (const u of f.units) {
-        const t = f.tiles[u.y * f.width + u.x]!.terrain;
-        const foot = u.type === 'infantry' || u.type === 'mech';
-        expect(['plain', 'road', 'wood', ...(foot ? ['mountain'] : [])], `${u.type} on ${t}`).toContain(t);
-        cells.add(u.y * f.width + u.x);
-        // Orange Star on the river's left bank, Blue Moon on its right.
-        const river = f.tiles.findIndex((tile, i) => Math.floor(i / f.width) === u.y && (tile.terrain === 'river' || tile.terrain === 'bridge'));
-        expect(u.owner === 0 ? u.x < river % f.width : u.x > river % f.width).toBe(true);
-      }
-      expect(cells.size).toBe(f.units.length);
-    }
-    expect(titleField(3)).toEqual(titleField(3));
-  });
-});

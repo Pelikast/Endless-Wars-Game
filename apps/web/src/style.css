@@ -24,7 +24,11 @@ body {
 #app { position: fixed; inset: 0; }
 #stage { position: absolute; inset: 0; touch-action: none; }
 #stage canvas { display: block; touch-action: none; }
-#stage canvas.battle-scene { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); cursor: pointer; }
+/* A battle between two fades through black: the map darkens, the battle shows on black, then the map comes back. */
+#stage .faded-show { position: absolute; inset: 0; z-index: 8; cursor: pointer; touch-action: none; }
+#stage .faded-show.dark { background: #000; }
+#stage .faded-show > .veil { position: absolute; inset: 0; background: #000; pointer-events: none; }
+#stage canvas.battle-scene { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; }
 /* A CO's power: the cut-in screen at a whole scale, centred; beyond it the map under the fade, or the fade's colour. */
 #stage .power-scene { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; cursor: pointer; touch-action: none; }
 #stage .power-scene canvas { image-rendering: pixelated; }
@@ -106,6 +110,7 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .card span { color: var(--muted); font-size: 13px; }
 
 /* ---- Menus ---- */
+.scrim { position: absolute; inset: 0; z-index: 7; pointer-events: auto; touch-action: none; }
 .panel { position: absolute; z-index: 7; right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); max-height: 80%; }
 .menu { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; min-width: 210px; box-shadow: 0 8px 30px #0009; display: flex; flex-direction: column; max-height: 80vh; }
 .menu h2 { font-size: 15px; margin: 4px 6px 8px; color: var(--muted); }

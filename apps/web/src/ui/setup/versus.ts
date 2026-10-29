@@ -1,7 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import type { SceneSource } from '../../brand/title-scene.js';
 import type { SavedMap } from '../../editor/store.js';
-import { draftFor } from '../../game/setup-draft.js';
+import { computerArmies, draftFor } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { DEMO_MAPS } from '../../maps/index.js';
 import { esc } from '../dom.js';
@@ -95,9 +95,8 @@ export class VersusScreen extends PickScreen {
     const e = this.entries()[i];
     if (!e) return;
     this.versus.sound('ui:confirm');
-    const ai = e.map.players.map((p, k) => (e.stored ? (p.ai ?? k > 0) : k > 0));
     const opts: SheetOptions = { title: e.name, notes: '', withBase: true, actions: ['rules', 'editMap', 'play'], playable: true };
-    this.openSetup(draftFor(e.mapId, e.map, ai), opts, this.versus, (d) => this.versus.edit(d.map, e.stored));
+    this.openSetup(draftFor(e.mapId, e.map, computerArmies(e.map)), opts, this.versus, (d) => this.versus.edit(d.map, e.stored));
   }
 
   protected back(): void {

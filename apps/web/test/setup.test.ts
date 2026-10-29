@@ -3,10 +3,11 @@ import type { MapDef } from '@awm/engine';
 import type { RomMission } from '@awm/rom';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { campaignGames, missionsOf, seriesOf } from '../src/game/campaign-list.js';
-import { coChoices, draftFor, gameSetup, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
+import { coChoices, computerArmies, draftFor, mapArmies, gameSetup, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { firstInView } from '../src/ui/widgets/list.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
+import { pickTitleMap } from '../src/brand/title-maps.js';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const island = DEMO_MAPS.island;
@@ -129,5 +130,27 @@ describe('console list and pick screens', () => {
     expect(minimapTile({ width: 30, height: 20 }, { w: 120, h: 90 })).toBe(4);
     expect(minimapTile({ width: 50, height: 50 }, { w: 40, h: 40 })).toBe(1);
     expect(minimapTile({ width: 5, height: 5 }, { w: 200, h: 200 })).toBe(6);
+  });
+});
+
+describe('title map', () => {
+  it("picks one of the main ROM's normal campaign maps, else any of its missions", () => {
+    // A map of its own for each mission, to tell which one was picked.
+    const list = [mission('aw1', 'campaign', 1), mission('aw1', 'campaign', 2, true), mission('aw1', 'versus', 3), mission('aw2', 'warRoom', 4), mission('aw1', 'campaign', 5)].map((m) => ({ ...m, map: { ...m.map } }));
+    const picked = (game: RomMission['game']) => new Set([0, 0.3, 0.6, 0.99].map((r) => list.find((m) => m.map === pickTitleMap(list, game, () => r))?.id));
+    expect(picked('aw1')).toEqual(new Set(['aw1:1', 'aw1:5']));
+    expect(picked('aw2')).toEqual(new Set(['aw2:4']));
+    expect(picked('awds')).toEqual(new Set([undefined]));
+  });
+});
+
+describe('who plays', () => {
+  it('gives every army but the first to the computer when a map is picked, whatever the map says', () => {
+    const map = { players: [{ army: 'orangeStar', ai: true }, { army: 'blueMoon', ai: false }, { army: 'yellowComet' }] };
+    expect(computerArmies(map)).toEqual([false, true, true]);
+    // A mission where the player commands a second army too (AW1's The Final Battle!).
+    expect(computerArmies(map, [1])).toEqual([false, false, true]);
+    // The editor's test games follow the map, with the same default where it says nothing.
+    expect(mapArmies(map)).toEqual([true, false, true]);
   });
 });

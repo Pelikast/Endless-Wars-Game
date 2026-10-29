@@ -26,6 +26,7 @@ import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { dayShow } from './day-show.js';
+import { FadedShow } from './fade-show.js';
 import { playBlasts } from './map-blasts.js';
 import { playLabels } from './map-labels.js';
 import { playShots } from './map-shots.js';
@@ -59,9 +60,8 @@ export class GameScreen {
   private aiPending: number | null = null;
   private aiAnswer: { id: number; action: Action } | null = null;
   private worker: Worker | null = null;
-  /** Battles waiting for the board to finish moving (with the units they show), and the units of the one on screen. */
+  /** Battles waiting for the board to finish moving, with the units they show. */
   private battles: { spec: BattleSpec; units: number[] }[] = [];
-  private fighting: number[] = [];
   /** Power cut-ins and captures to show after the battles, made when their turn comes. */
   private shows: (() => Show | null)[] = [];
   private scene: Show | null = null;
@@ -308,8 +308,8 @@ export class GameScreen {
     if (!this.scene && !this.board.busy) {
       const kit = app.battleKit;
       const battle = kit ? this.battles.shift() : undefined;
-      this.fighting = battle?.units ?? [];
-      this.scene = kit && battle ? new BattleScene(kit, battle.spec, (seq) => music.effectSeq(seq, true)) : (this.shows.shift()?.() ?? null);
+      // The fighters' hit points and losses show on the map while the screen is black, before it comes back.
+      this.scene = kit && battle ? new FadedShow(new BattleScene(kit, battle.spec, (seq) => music.effectSeq(seq, true)), () => this.board.release(battle.units)) : (this.shows.shift()?.() ?? null);
       this.scene?.el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.scene?.skip();
@@ -322,8 +322,6 @@ export class GameScreen {
       this.scene.el.remove();
       this.scene.ended?.();
       this.scene = null;
-      this.board.release(this.fighting);
-      this.fighting = [];
     }
   }
 

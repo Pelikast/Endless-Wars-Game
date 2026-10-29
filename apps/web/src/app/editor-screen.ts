@@ -4,6 +4,7 @@ import { MapFileError, mapFileName, mapFileText, mapIssues, parseMapFile } from 
 import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId, putMap } from '../editor/store.js';
 import type { GameSetup } from '../game/session.js';
+import { mapArmies } from '../game/setup-draft.js';
 import { t } from '../i18n/index.js';
 import { attachPointer } from '../input/pointer.js';
 import { Camera } from '../render/camera.js';
@@ -169,7 +170,7 @@ export class EditorScreen {
       base: m.rules.base,
       cos: m.players.map((p) => p.co ?? null),
       tagCos: m.players.map((p) => p.tagCo ?? null),
-      ai: m.players.map((p) => !!p.ai),
+      ai: mapArmies(m),
       seed: (Math.random() * 2 ** 31) | 0,
     }, { id: this.mapId, map: structuredClone(m) });
   }

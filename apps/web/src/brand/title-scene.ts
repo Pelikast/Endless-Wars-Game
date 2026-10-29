@@ -1,16 +1,13 @@
 import { ARMY_ORDER, armyPalette, backdropRgba, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, type ArtKit, type Backdrop } from '@awm/rom';
 import type { TerrainId } from '@awm/engine';
 import { UI } from './pixels.js';
-import type { FieldMap } from './title-field.js';
+import type { FieldMap } from './title-maps.js';
 
 /** Dual Strike's menu wallpaper has the game's caption from this line down: only the picture above is shown. */
 const CAPTION = 128;
 
-/** What the scene is drawn from: the main ROM's menu wallpaper, else our countryside in its graphics, else our night grid. */
+/** What the scene is drawn from: Dual Strike's menu wallpaper, a campaign map of the main ROM in its graphics, else our night grid. */
 export type SceneSource = { kind: 'backdrop'; backdrop: Backdrop } | { kind: 'map'; art: ArtKit; map: FieldMap } | { kind: 'none' };
-
-/** Where the interesting part of a picture is, in its pixels: [start, end) on each axis. */
-type Span2 = { x: [number, number]; y: [number, number] };
 
 const PROPERTIES = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed', 'comTower']);
 
@@ -26,51 +23,55 @@ function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
 /** One scratch canvas per drawing size, for `put`. */
 const scratch = new Map<string, [HTMLCanvasElement, CanvasRenderingContext2D]>();
 
-/** Draws w x h RGBA pixels at (x, y), transparent pixels letting what is below show. */
-const put = (ctx: CanvasRenderingContext2D, px: Uint8ClampedArray, x: number, y: number, w = 16, h = 16) => {
+/**
+ * Draws w x h RGBA pixels at (x, y), transparent pixels letting what is
+ * below show; `size` scales them to a square (Dual Strike's 32-pixel units
+ * on 16-pixel tiles, as the board draws them), `mirrored` turns them round.
+ */
+const put = (ctx: CanvasRenderingContext2D, px: Uint8ClampedArray, x: number, y: number, w = 16, h = 16, size?: number, mirrored = false) => {
   const key = `${w}x${h}`;
   let s = scratch.get(key);
   if (!s) scratch.set(key, (s = canvasOf(w, h)));
   // putImageData replaces every pixel of the scratch canvas, so nothing of the last drawing remains.
   s[1].putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
-  ctx.drawImage(s[0], x, y);
+  const [dw, dh] = size ? [size, size] : [w, h];
+  if (!mirrored) return ctx.drawImage(s[0], x, y, dw, dh);
+  ctx.setTransform(-1, 0, 0, 1, x + dw, y);
+  ctx.drawImage(s[0], 0, 0, dw, dh);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 };
 
-/** The map is set in open sea at least this many tiles each way: enough to fill any screen, upright or wide. */
-const MIN_TILES = 32;
+/** Pixels above the map where its first row's tall drawings (mountains, buildings) reach. */
+const OVERHANG = 16;
 
 /**
- * A map of the game drawn with its own graphics at one pixel per pixel, set
- * in open sea (so its coasts get their beaches and the picture is larger than
- * any screen): the terrain blocks the game would pick, buildings in their
- * armies' colours, and the units placed on it (three frames each, for their
- * idle animation).
+ * A map of the game drawn with its own graphics at one pixel per pixel, as
+ * one piece of a mosaic: its terrain blocks are the ones the game would pick
+ * if copies of the map surrounded it, so copies laid side by side join
+ * without a seam. Buildings in their armies' colours and the units placed on
+ * it (three frames each, for their idle animation; turned as on the board).
+ * The canvases start `OVERHANG` pixels above the map.
  */
-function drawMap(art: ArtKit, map: FieldMap): { ground: HTMLCanvasElement; units: HTMLCanvasElement[]; focus: Span2 } {
-  const cols = Math.max(map.width, MIN_TILES);
-  const rows = Math.max(map.height, MIN_TILES);
-  const dx = Math.floor((cols - map.width) / 2);
-  const dy = Math.floor((rows - map.height) / 2);
-  const W = cols * 16;
-  const H = rows * 16;
+function drawMap(art: ArtKit, map: FieldMap): { ground: HTMLCanvasElement; units: HTMLCanvasElement[] } {
+  const { width: w, height: h } = map;
+  const W = w * 16;
+  const H = h * 16 + OVERHANG;
   const [ground, g] = canvasOf(W, H);
-  const tileOf = (i: number) => {
-    const x = (i % cols) - dx;
-    const y = Math.floor(i / cols) - dy;
-    return x < 0 || y < 0 || x >= map.width || y >= map.height ? undefined : map.tiles[y * map.width + x];
-  };
-  const ids = terrainBlocks(art, cols, rows, (i) => tileOf(i)?.terrain ?? 'sea');
+  const tileOf = (i: number) => map.tiles[i];
+  // The middle copy of a 3 x 3 mosaic: each edge sees the opposite edge as its neighbour.
+  const mosaic = terrainBlocks(art, w * 3, h * 3, (i) => tileOf((Math.floor(i / (w * 3)) % h) * w + ((i % (w * 3)) % w))?.terrain ?? 'plain');
+  const ids = Array.from({ length: w * h }, (_, i) => mosaic[(Math.floor(i / w) + h) * w * 3 + (i % w) + w]!);
   const blocks = new Map<number, Uint8ClampedArray>();
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i]!;
     if (!blocks.has(id)) blocks.set(id, blockPixels(art, id));
-    put(g, blocks.get(id)!, (i % cols) * 16, Math.floor(i / cols) * 16);
+    put(g, blocks.get(id)!, (i % w) * 16, Math.floor(i / w) * 16 + OVERHANG);
   }
   const armyOf = (owner: number | null | undefined) => (owner === null || owner === undefined ? -1 : ARMY_ORDER.indexOf(map.players[owner]?.army ?? ''));
   // Row by row, so tall drawings overlap the row above as in the game.
   for (let i = 0; i < ids.length; i++) {
-    const x = (i % cols) * 16;
-    const y = Math.floor(i / cols) * 16;
+    const x = (i % w) * 16;
+    const y = Math.floor(i / w) * 16 + OVERHANG;
     const tall = art.tall?.[ids[i]!];
     if (tall) put(g, tallPixels(art, tall[0], tall[1]), x, y - 16, 16, 32);
     const tile = tileOf(i);
@@ -86,21 +87,20 @@ function drawMap(art: ArtKit, map: FieldMap): { ground: HTMLCanvasElement; units
     const first = terrain === 'hq' ? (art.buildings[`hq:${map.players[tile.owner ?? 0]?.army}`] ?? art.buildings['hq:orangeStar']) : art.buildings[terrain === 'comTower' ? 'city' : terrain];
     if (first !== undefined) put(g, buildingPixels(art, first, armyPalette(art, terrain === 'silo' || terrain === 'siloUsed' ? -1 : a)), x, y);
   }
-  // Units only at the game's own size (Dual Strike's 32-pixel sprites would need scaling).
+  const size = art.unitSize ?? 16;
   const units: HTMLCanvasElement[] = [];
-  if ((art.unitSize ?? 16) === 16) {
-    for (let f = 0; f < 3; f++) {
-      const [c, u] = canvasOf(W, H);
-      for (const p of map.units) {
-        const a = armyOf(p.owner);
-        const n = art.units[p.type]?.[a];
-        if (n === undefined || a < 0) continue;
-        put(u, spritePixels(art, n + (art.frames[f] ?? 0), armyPalette(art, a)), (p.x + dx) * 16, (p.y + dy) * 16);
-      }
-      units.push(c);
+  for (let f = 0; f < 3; f++) {
+    const [c, u] = canvasOf(W, H);
+    for (const p of map.units) {
+      const a = armyOf(p.owner);
+      const n = art.units[p.type]?.[a];
+      if (n === undefined || a < 0) continue;
+      // The games turn the sheets of the first and third players round (Map3d_DrawUnit, sub_0802B91C).
+      put(u, spritePixels(art, n + (art.frames[f] ?? 0), armyPalette(art, a)), p.x * 16, p.y * 16 + OVERHANG, size, size, 16, p.owner % 2 === 0);
     }
+    units.push(c);
   }
-  return { ground, units, focus: { x: [dx * 16, (dx + map.width) * 16], y: [dy * 16, (dy + map.height) * 16] } };
+  return { ground, units };
 }
 
 /**
@@ -149,16 +149,9 @@ function pingPong(t: number, span: number, speed: number): number {
   return p <= span ? p : 2 * span - p;
 }
 
-/**
- * Where a `view`-pixel window starts on a `size`-pixel picture at `t` ms:
- * back and forth over the `focus` span (centred on it when it is smaller
- * than the window), never past the picture's edges.
- */
-function pan(t: number, focus: [number, number], size: number, view: number, speed: number): number {
-  const clamp = (v: number) => Math.min(size - view, Math.max(0, v));
-  const lo = clamp(focus[0]);
-  const hi = clamp(focus[1] - view);
-  return hi > lo ? lo + pingPong(t, hi - lo, speed) : clamp(Math.floor((focus[0] + focus[1] - view) / 2));
+/** Where a `view`-pixel window starts on a `size`-pixel picture at `t` ms: back and forth over it. */
+function pan(t: number, size: number, view: number, speed: number): number {
+  return pingPong(t, size - view, speed);
 }
 
 /** Offsets of the copies of a `size`-pixel picture covering `span` pixels, scrolled at `speed` pixels a second. */
@@ -181,8 +174,8 @@ export class TitleScene {
   /** Clouds drifting right; `y` is a fraction of the picture's height, so they spread over any screen. */
   private clouds: { c: HTMLCanvasElement; s: HTMLCanvasElement; x: number; y: number; speed: number }[] = [];
   private grid: CanvasPattern | null = null;
-  /** The map within its sea: panning stays over it. */
-  private focus: Span2 | null = null;
+  /** Pixels at the top of `ground` (and `units`) above the picture itself. */
+  private top = 0;
 
   /** Logical size of the screen and height of the plate at its bottom, set by `resize`. */
   private w = 1;
@@ -210,7 +203,7 @@ export class TitleScene {
       const m = drawMap(source.art, source.map);
       this.ground = m.ground;
       this.units = m.units;
-      this.focus = m.focus;
+      this.top = OVERHANG;
       this.clouds = [0, 1, 2].map((k) => {
         const c = cloud(48 + k * 16, 20 + k * 4, 7 + k * 31);
         return { c, s: shadowOf(c), x: k * 110, y: 0.05 + k * 0.27, speed: 5 + k * 2 };
@@ -243,17 +236,16 @@ export class TitleScene {
     const time = still ? 0 : Math.max(0, t);
     if (this.ground) {
       const g = this.ground;
-      // Larger than the screen: panned back and forth over the map. Smaller (Dual Strike's wallpaper on a
-      // phone held upright): scrolled endlessly, the picture repeated, so it always fills the screen.
-      const xs = g.width > w ? [-pan(time, this.focus?.x ?? [0, g.width], g.width, w, 6)] : tiles(time, g.width, w, 6);
-      const ys = g.height > view ? [-pan(time, this.focus?.y ?? [0, g.height], g.height, view, 3)] : tiles(time, g.height, h, 3);
-      // The units' idle animation: frames 0, 1, 2, 1, 220 ms each.
+      const size = g.height - this.top;
+      // Larger than the screen: panned back and forth. Smaller (most maps, Dual Strike's wallpaper on a
+      // phone held upright): scrolled endlessly, the picture repeated as a mosaic, so it fills the screen.
+      const xs = g.width > w ? [-pan(time, g.width, w, 6)] : tiles(time, g.width, w, 6);
+      const ys = size > view ? [-pan(time, size, view, 3)] : tiles(time, size, h, 3);
+      // Top to bottom, so the copy below covers the last row of the one above with its tall drawings.
+      for (const oy of ys) for (const ox of xs) ctx.drawImage(g, ox, oy - this.top);
+      // The units' idle animation, over all the ground: frames 0, 1, 2, 1, 220 ms each.
       const units = this.units[[0, 1, 2, 1][Math.floor(time / 220) % 4]!];
-      for (const oy of ys)
-        for (const ox of xs) {
-          ctx.drawImage(g, ox, oy);
-          if (units) ctx.drawImage(units, ox, oy);
-        }
+      if (units) for (const oy of ys) for (const ox of xs) ctx.drawImage(units, ox, oy - this.top);
     }
     for (const cl of this.clouds) {
       const span = w + cl.c.width + 40;

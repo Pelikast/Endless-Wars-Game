@@ -6,14 +6,15 @@
 import type { AiLevel } from '@awm/ai';
 import type { GameId, MapDef } from '@awm/engine';
 import { rankedSetup, type PublishedMap } from '@awm/online';
-import { titleField } from '../brand/title-field.js';
+import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
+import { computerArmies } from '../game/setup-draft.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
-import { loadUi } from '../rom/store.js';
+import { loadMissions, loadUi } from '../rom/store.js';
 import { loadGame, saveGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
@@ -92,7 +93,7 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
         base: m.map.rules.base,
         cos: m.map.players.map((p) => p.co ?? null),
         tagCos: m.map.players.map((p) => p.tagCo ?? null),
-        ai: m.map.players.map((p, i) => p.ai ?? i > 0),
+        ai: computerArmies(m.map),
         seed: randomSeed(),
       });
     },
@@ -151,14 +152,17 @@ export function showImport(): void {
   screen.render();
 }
 
-/** What the title shows behind the logo: the main ROM's menu wallpaper, else our countryside in its graphics, else our grid. */
-async function titleSource(game: GameId | null): Promise<SceneSource> {
-  if (!game) return { kind: 'none' };
-  const ui = await loadUi(game);
-  if (ui?.backdrop) return { kind: 'backdrop', backdrop: ui.backdrop };
+/** One of the main ROM's campaign maps in its graphics, picked at random, else our grid. */
+async function mapSource(game: GameId | null): Promise<SceneSource> {
   const art = app.artKits.find((k) => k.game === game);
-  // Another countryside at each start.
-  return art ? { kind: 'map', art, map: titleField((Math.random() * 2 ** 31) | 0) } : { kind: 'none' };
+  const map = art && game ? pickTitleMap(await loadMissions(), game, Math.random) : null;
+  return art && map ? { kind: 'map', art, map } : { kind: 'none' };
+}
+
+/** What the title shows behind the logo: Dual Strike's own menu wallpaper, else the menus' campaign map. */
+async function titleSource(game: GameId | null): Promise<SceneSource | null> {
+  const ui = game ? await loadUi(game) : null;
+  return ui?.backdrop ? { kind: 'backdrop', backdrop: ui.backdrop } : ((await menuScene())?.source ?? null);
 }
 
 /** The title screen, dressed by the main ROM; any key, button or touch goes on to the menu. */
@@ -169,7 +173,7 @@ export async function showTitle(): Promise<void> {
   const game = mainRom();
   const source = await titleSource(game);
   // Another screen opened while the scene was read.
-  if (nav !== app.nav) return;
+  if (nav !== app.nav || !source) return;
   closeScreens();
   enter('title', follow);
   showPages();
@@ -226,14 +230,15 @@ function resumeGame(): boolean {
 }
 
 /**
- * The moving scene of the menus, read once per main ROM; null when another
- * screen opened while it was read.
+ * The moving scene of the menus (and of the title, but on Dual Strike), a
+ * campaign map picked once per main ROM; null when another screen opened
+ * while it was read.
  */
 async function menuScene(): Promise<{ platform: 'gba' | 'nds'; source: SceneSource } | null> {
   const nav = app.nav;
   const game = mainRom();
   if (app.menuSource?.game !== game) {
-    const source = await titleSource(game);
+    const source = await mapSource(game);
     if (nav !== app.nav) return null;
     app.menuSource = { game, source };
   }
