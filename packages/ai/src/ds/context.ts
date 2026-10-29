@@ -3,6 +3,7 @@ import {
   fuelRate,
   isProperty,
   movePoints,
+  powerIndex,
   sameTeam,
   tileIndex,
   unitStats,
@@ -14,7 +15,8 @@ import {
   type UnitStats,
 } from '@awm/engine';
 import { destinations, type Moves, type View } from '../options.js';
-import { profileFor, roll, staysHome, unitOrder, unitProfile, type Profile, type UnitProfile } from './profile.js';
+import { POWER_ROLL, profileFor, rollsFar, unitOrder, unitProfile, type Profile, type UnitProfile } from './profile.js';
+import { gameSeed, turnSeed, turnStream, unitStream, type DsRng } from './random.js';
 
 /** What one Dual Strike style decision knows: the turn (AiTurnState) and the acting unit. */
 
@@ -36,12 +38,26 @@ export interface Turn {
   ownSea: boolean;
   /** Per enemy unit id: the tiles its direct fire reaches, for every actor of the decision. */
   enemyFire: Map<number, Set<number>>;
+  /** The game's seed (a unit's lifelong draws) and the turn's (every other draw), see random.ts. */
+  game: number;
+  seed: number;
+  /** gAiTurnState->roll as the power checks and purchases find it: the last queued unit's. */
+  lastRoll: number;
+  /** Own foot soldiers that search far (unk_0c_4), by id, worked out once per decision. */
+  footRange: Map<number, boolean> | null;
 }
 
 export interface Threat {
   /** Biggest direct hit and sum of indirect fire per tile, in internal HP (u8). */
   max: Uint8Array;
   sum: Uint8Array;
+}
+
+/** What the last attack estimate simulated (MAP_STATE->combatants, read again by some pickers). */
+export interface Simulation {
+  /** HP lost by the attacker (counterattack) and by the defender. */
+  attLost: number;
+  defLost: number;
 }
 
 interface StepFlags {
@@ -61,13 +77,23 @@ export interface Actor {
   st: UnitStats;
   prof: UnitProfile;
   order: number;
-  stayHome: boolean;
+  /** MapUnit.unk_0c_4: searches the whole x10 range rather than x4 (AiUnit_GetSearchMovement). */
+  roamsFar: boolean;
   moves: Moves;
   /** Movement this turn, capped by fuel (gAiTurnState->unk_05). */
   usable: number;
   threat: Threat;
-  /** The unit's draw for the original's tie-breaks (gAiTurnState->roll). */
+  /** The unit's stream: its roll, then the luck of its attack estimates. */
+  rng: DsRng;
+  /** The unit's roll for the original's tie-breaks (gAiTurnState->roll, 0-99 or 157-255). */
   roll: number;
+  /**
+   * FindAttackTile's tie-break: the original takes the frame counter's
+   * parity, fixed while one unit decides; here a bit of the unit's roll draw.
+   */
+  laterOnTies: boolean;
+  /** The last attack estimate's battle. */
+  sim: Simulation | null;
   step: StepFlags;
 }
 
@@ -97,11 +123,49 @@ export function newTurn(s: GameState, rules: Ruleset): Turn {
   const ownSea =
     s.tiles.some((t) => t.owner === me && t.terrain === 'port') ||
     s.units.some((u) => u.owner === me && unitStats(rules, u.type).unitClass === 'navy');
+  const game = gameSeed(s);
+  const seed = turnSeed(s, game);
+  const draws = turnStream(seed);
+  const limits = draws.range(0, 100);
+  const bold = p.powerState !== 'none' || p.tagHalf === 'back';
   return {
-    s, rules, me, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, p.powerState !== 'none' || p.tagHalf === 'back'), claims: new Int16Array(s.width * s.height),
-    stayed: new Set(), escorted: new Set(), ownSea, enemyFire: new Map(),
+    s, rules, me, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, bold ? POWER_ROLL : limits), claims: new Int16Array(s.width * s.height),
+    stayed: new Set(), escorted: new Set(), ownSea, enemyFire: new Map(), game, seed, lastRoll: draws.roll(), footRange: null,
   };
 }
+
+/**
+ * Which own foot soldiers search far (AiBuild_BuyAtSite): the first ones fill
+ * the far quota, the next the near one, the rest roll like other units. The
+ * original fixes it at purchase; here the living soldiers are counted in id
+ * (purchase) order, so a death can shift a later soldier's range.
+ */
+function footRanges(t: Turn): Map<number, boolean> {
+  const [nearQuota = 0, farQuota = 0] = t.profile.flags;
+  const out = new Map<number, boolean>();
+  let far = 0;
+  let near = 0;
+  for (const u of [...t.s.units].sort((x, y) => x.id - y.id)) {
+    if (u.owner !== t.me || unitStats(t.rules, u.type).unitClass !== 'foot') continue;
+    let roams: boolean;
+    if (far < farQuota) roams = true;
+    else if (near < nearQuota) roams = false;
+    else roams = rollsFar(t.profile, u, t.game);
+    if (roams) far++;
+    else near++;
+    out.set(u.id, roams);
+  }
+  return out;
+}
+
+/** MapUnit.unk_0c_4: foot soldiers by quota, unarmed units always far, others by their roll. */
+function roamsFar(t: Turn, u: Unit, st: UnitStats): boolean {
+  if (st.unitClass === 'foot') return (t.footRange ??= footRanges(t)).get(u.id) ?? true;
+  return st.maxRange === 0 || rollsFar(t.profile, u, t.game);
+}
+
+/** The standing order of a unit (drawn once for its life, see profile.ts). */
+export const orderOf = (t: Turn, u: Unit) => unitOrder(t.profile, t.rules, u, t.game);
 
 /** Movement this turn: the unit's move points capped by its fuel (Unit_GetUsableMovement). */
 export function usableMovement(s: GameState, rules: Ruleset, u: Unit): number {
@@ -111,13 +175,20 @@ export function usableMovement(s: GameState, rules: Ruleset, u: Unit): number {
 
 const NO_THREAT = (n: number): Threat => ({ max: new Uint8Array(n), sum: new Uint8Array(n) });
 
-/** AiTurn_RunQueue's per-unit setup: profile row, reach, draw, cleared step flags; threat maps start empty. */
-export function newActor(t: Turn, u: Unit): Actor {
+/**
+ * AiTurn_RunQueue's per-unit setup for a unit taken by phase `phase`:
+ * profile row, reach, its stream and roll, cleared step flags; threat maps
+ * start empty.
+ */
+export function newActor(t: Turn, u: Unit, phase = 0): Actor {
   const { s, rules, profile } = t;
+  const st = unitStats(rules, u.type);
+  const rng = unitStream(t.seed, phase, powerIndex(s.players[t.me]!.powerState), u.id);
+  const roll = rng.roll();
   return {
-    t, u, st: unitStats(rules, u.type), prof: unitProfile(profile, u.type), order: unitOrder(profile, u), stayHome: staysHome(profile, u),
+    t, u, st, prof: unitProfile(profile, u.type), order: orderOf(t, u), roamsFar: roamsFar(t, u, st),
     moves: destinations(s, rules, u, t.view), usable: usableMovement(s, rules, u), threat: NO_THREAT(s.tiles.length),
-    roll: roll(s.day, u.id), step: { noAdjust: false, ignoreTerrain: false, attackDone: false, servicing: false },
+    rng, roll, laterOnTies: ((rng.state >>> 16) & 1) === 0, sim: null, step: { noAdjust: false, ignoreTerrain: false, attackDone: false, servicing: false },
   };
 }
 

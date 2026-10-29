@@ -31,6 +31,16 @@ describe('Dual Strike AI turn', () => {
     expect(play(3, 300).log).toEqual(play(3, 300).log);
   });
 
+  it('draws its own numbers: another game plays other moves, the game generator stays put', () => {
+    const openings = new Set(Array.from({ length: 8 }, (_, i) => play(i + 1, 12).log.join()));
+    expect(openings.size).toBeGreaterThan(1);
+    const rules = resolveRuleset(FIELD.rules, GAME_RULES);
+    const s = createGame(FIELD, rules, 5);
+    const rng = [...s.rng];
+    dsNextAction(s, rules);
+    expect(s.rng).toEqual(rng);
+  });
+
   it('plays a capture under way before anything else', () => {
     const rules = resolveRuleset(FIELD.rules, GAME_RULES);
     const s = createGame(FIELD, rules, 1);

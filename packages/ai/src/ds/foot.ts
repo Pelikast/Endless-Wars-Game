@@ -3,7 +3,7 @@ import { firstOf, takeable, tileOf, visibleEnemies, type Actor, type Outcome, ty
 import { openSides, pickDirectAttack, planAttack, teammateOutdamages } from './attack.js';
 import { attackFrom, perform } from './perform.js';
 import { fillOverTurns } from './range.js';
-import { attackScore, captureEndsNextTurn, HEAVY_HIT, simulate } from './score.js';
+import { attackScore, captureEndsNextTurn, HEAVY_HIT } from './score.js';
 import { service } from './service.js';
 import { headFor, searchMove } from './targets.js';
 import { buildThreat } from './threat.js';
@@ -108,10 +108,11 @@ function pickAttackTarget(a: Actor): Outcome {
     const score = attackScore(a, pos, e);
     if (!score || score < bestScore) continue;
     if (a.u.type === 'infantry' && unitStats(a.t.rules, e.type).unitClass !== 'foot') {
-      const sim = simulate(a, pos, e);
+      // The estimate's battle: a chip on a vehicle is not worth an infantry's turn.
+      const sim = a.sim;
       if (sim && sim.defLost < e.hp && sim.defLost < 15) continue;
     }
-    if (teammateOutdamages(a, pos, e) && openSides(a, at).length < 2) continue;
+    if (teammateOutdamages(a, e) && openSides(a, at).length < 2) continue;
     best = [pos, e];
     bestScore = score;
   }

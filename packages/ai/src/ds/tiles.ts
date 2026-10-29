@@ -56,16 +56,18 @@ function scoreAttackFrom(a: Actor, idx: number): number {
 }
 
 /**
- * FindAttackTile: the best of the target's four sides to strike from. The
- * original breaks ties on the frame counter's parity; here the first side
- * (up, left, right, down) keeps them. -1 when no side will do.
+ * FindAttackTile: the best of the target's four sides to strike from (up,
+ * left, right, down). On ties the original keeps the first side on an odd
+ * frame and takes the later one on an even frame; the unit's tie bit stands
+ * for the frame (Actor.laterOnTies). -1 when no side will do.
  */
 export function findAttackTile(a: Actor, target: number): number {
   let best = -1;
   let bestScore = -1;
   for (const n of neighbours(a.t, target)) {
     const score = scoreAttackFrom(a, n);
-    if (score > bestScore) {
+    if (score < 0) continue;
+    if (score > bestScore || (score === bestScore && a.laterOnTies)) {
       best = n;
       bestScore = score;
     }

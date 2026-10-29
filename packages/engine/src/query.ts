@@ -211,3 +211,32 @@ export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: nu
     badLuck: rules.general.luck !== undefined ? 0 : block.badLuck ?? 0,
   };
 }
+
+/** Both sides of a unit attack, as the board sets them up before any luck is drawn. */
+export interface BattleSides {
+  attacker: Combatant;
+  defender: Combatant;
+  /** Weapons used: the attacker's, and the defender's answer (null: no counterattack). */
+  weapon: 'primary' | 'secondary';
+  back: 'primary' | 'secondary' | null;
+  canCounter: boolean;
+  /** Counter Break (Sonja): the defender strikes first. */
+  defenderFirst: boolean;
+}
+
+/** The sides of `attacker` (already on its firing tile) striking `target`; null when it has no weapon for it. */
+export function battleSides(s: GameState, rules: Ruleset, attacker: Unit, target: Unit): BattleSides | null {
+  const w = pickWeapon(rules, attacker, target, firepowerBonus(s, rules, attacker));
+  if (!w) return null;
+  const dist = Math.abs(attacker.x - target.x) + Math.abs(attacker.y - target.y);
+  const back = dist === 1 ? pickWeapon(rules, target, attacker, firepowerBonus(s, rules, target)) : null;
+  const canCounter = !!back && unitStats(rules, target.type).minRange === 1;
+  return {
+    attacker: combatantFor(s, rules, attacker, w.chart, target.type),
+    defender: combatantFor(s, rules, target, back?.chart ?? 0, attacker.type),
+    weapon: w.weapon,
+    back: canCounter && back ? back.weapon : null,
+    canCounter,
+    defenderFirst: hasSkill(s, target.owner, 'counterFirst'),
+  };
+}

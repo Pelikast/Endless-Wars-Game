@@ -2,7 +2,7 @@ import { sameTeam, unitStats, type Unit } from '@awm/engine';
 import { canRepairAt, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
 import { attackFrom, bestIndirectTarget, perform } from './perform.js';
 import { fillMoves, manhattan, neighbours } from './range.js';
-import { attackScore, bestBaseDamage, bestDamage, COST_VALUE, HEAVY_HIT, NO_CHIP, simulate, TANK_VALUE } from './score.js';
+import { attackScore, bestBaseDamage, bestDamage, COST_VALUE, HEAVY_HIT, NO_CHIP, TANK_VALUE } from './score.js';
 import { findAttackTile, moveToSafestTile, occupant, reachCost } from './tiles.js';
 
 /**
@@ -35,12 +35,13 @@ function strongAllyInReach(a: Actor, pos: number, target: Unit): boolean {
 /**
  * AiUnit_TeammateOutdamages: our hit leaves the target standing with less
  * than 30 HP lost, and a stronger own direct unit within 4 tiles has yet to
- * act (it should take the side).
+ * act (it should take the side). Reads the battle of the estimate just made
+ * against that target.
  */
-export function teammateOutdamages(a: Actor, pos: number, target: Unit): boolean {
+export function teammateOutdamages(a: Actor, target: Unit): boolean {
   const { s, rules } = a.t;
   if (a.st.unitClass === 'plane' || a.st.unitClass === 'copter') return false;
-  const sim = simulate(a, pos, target);
+  const sim = a.sim;
   if (!sim || sim.defLost >= target.hp || sim.defLost >= 30) return false;
   const ours = a.u.hp * bestDamage(a.t, a.u, target) + 2000;
   const at = target.y * s.width + target.x;
@@ -80,7 +81,7 @@ export function pickDirectAttack(a: Actor, extra = 0): Outcome {
     const exposed = a.threat.sum[pos]! >= a.prof.sumLimit || (a.threat.max[pos]! >= a.prof.maxLimit && unarmed(a, e) && !e.cargo.length);
     const rating = attackScore(a, pos, e, flags | (exposed && !strongAllyInReach(a, pos, e) ? COST_VALUE : 0));
     if (!rating || rating < bestScore) continue;
-    if (teammateOutdamages(a, pos, e)) {
+    if (teammateOutdamages(a, e)) {
       const sides = openSides(a, at);
       if (sides.length <= 1) {
         if (sides.includes(own)) holdsLastSide = true;

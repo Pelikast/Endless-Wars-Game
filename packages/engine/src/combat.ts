@@ -76,7 +76,7 @@ interface Prepared {
   damageNoLuck: number;
 }
 
-function prepare(game: GameId, c: Combatant, isCounter: boolean, rng: RngState | null): Prepared {
+function prepare(game: GameId, c: Combatant, isCounter: boolean, luck: LuckDraw | null): Prepared {
   const hp = shownHp(c.hp);
   let defense: number;
   let damage: number;
@@ -102,16 +102,23 @@ function prepare(game: GameId, c: Combatant, isCounter: boolean, rng: RngState |
   }
   if (damage < 0) damage = 0;
   const damageNoLuck = damage;
-  if (damage !== 0 && rng) {
-    damage += luckRoll(c, rng);
+  if (damage !== 0 && luck) {
+    damage += luckRoll(c, luck);
     if (damage < 0) damage = 0;
   }
   return { defense, damage, damageNoLuck };
 }
 
-function luckRoll(c: Combatant, rng: RngState): number {
-  const good = rollMod(rng, Math.max(1, c.goodLuck));
-  const bad = c.badLuck > 0 ? rollMod(rng, c.badLuck) : 0;
+/**
+ * One luck draw in [0, range) for the games' `random % range`. The battle
+ * takes it as a function so the computer player's estimate can draw from its
+ * own generator (packages/ai/src/ds/random.ts) without touching the game's.
+ */
+export type LuckDraw = (range: number) => number;
+
+function luckRoll(c: Combatant, luck: LuckDraw): number {
+  const good = luck(Math.max(1, c.goodLuck));
+  const bad = c.badLuck > 0 ? luck(c.badLuck) : 0;
   return good - bad - (c.luckPenalty ?? 0);
 }
 
@@ -130,9 +137,9 @@ function aw1Base(a: Combatant, d: Combatant, isCounter: boolean): number {
 /** AW1 terrain: shown HP x stars x10 / 10, in percent of the damage stopped. */
 const aw1Terrain = (c: Combatant) => Math.trunc((shownHp(c.hp) * c.terrainDefense10) / 10);
 
-function aw1Battle(attacker: Combatant, defender: Combatant, canCounter: boolean, rng: RngState): BattleResult {
+function aw1Battle(attacker: Combatant, defender: Combatant, canCounter: boolean, luck: LuckDraw): BattleResult {
   let damage = Math.trunc((shownHp(attacker.hp) * aw1Base(attacker, defender, false)) / 10);
-  if (damage !== 0) damage = Math.max(0, damage + luckRoll(attacker, rng));
+  if (damage !== 0) damage = Math.max(0, damage + luckRoll(attacker, luck));
   const defenderHpLost = pct(100 - aw1Terrain(defender), damage);
   const defenderHp = Math.max(0, defender.hp - defenderHpLost);
   let attackerHpLost = 0;
@@ -187,10 +194,22 @@ export function resolveBattle(
   rng: RngState,
   defenderFirst = false,
 ): BattleResult {
+  return resolveBattleWith(game, attacker, defender, canCounter, (range) => rollMod(rng, range), defenderFirst);
+}
+
+/** resolveBattle with the luck drawn from any generator, in the same order (attacker good, bad, defender good, bad). */
+export function resolveBattleWith(
+  game: GameId,
+  attacker: Combatant,
+  defender: Combatant,
+  canCounter: boolean,
+  luck: LuckDraw,
+  defenderFirst = false,
+): BattleResult {
   if (game === 'aw1') {
-    if (!(defenderFirst && canCounter)) return aw1Battle(attacker, defender, canCounter, rng);
+    if (!(defenderFirst && canCounter)) return aw1Battle(attacker, defender, canCounter, luck);
     // AW1 has no Counter Break: a mixed ruleset swaps the roles instead.
-    const r = aw1Battle(defender, attacker, true, rng);
+    const r = aw1Battle(defender, attacker, true, luck);
     return {
       defenderHp: r.attackerHp,
       attackerHp: r.defenderHp,
@@ -199,8 +218,8 @@ export function resolveBattle(
       countered: true,
     };
   }
-  const a = prepare(game, attacker, false, rng);
-  const d = canCounter && defender.chart > 0 ? prepare(game, defender, true, rng) : null;
+  const a = prepare(game, attacker, false, luck);
+  const d = canCounter && defender.chart > 0 ? prepare(game, defender, true, luck) : null;
   // The side not dealing damage still gets its defense computed.
   const defenderDefense = d ? d.defense : prepare(game, { ...defender, chart: 0 }, true, null).defense;
 

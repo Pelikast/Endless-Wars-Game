@@ -1,14 +1,17 @@
-import { captureAmount, firepowerBonus, pickWeapon, sameTeam, shownHp, tileIndex, unitStats, type Ruleset, type Unit, type UnitTypeId } from '@awm/engine';
-import { forecast } from '../options.js';
-import { canRepairAt, usableMovement, type Actor, type Turn } from './context.js';
+import { battleSides, captureAmount, firepowerBonus, pickWeapon, resolveBattleWith, sameTeam, shownHp, tileIndex, unitStats, type Ruleset, type Unit, type UnitTypeId } from '@awm/engine';
+import { movedTo } from '../options.js';
+import { canRepairAt, usableMovement, type Actor, type Simulation, type Turn } from './context.js';
+import { signedMod } from './random.js';
 import { manhattan } from './range.js';
 
 /**
  * AiAttack_Score (combat/ai_attack_score.c): what an attack is worth, in
  * funds / 10 of HP destroyed on each side with the counterattack, times
- * multipliers for the kind of target. 0 means "do not attack". The original
- * rolls luck inside its estimate; Endless Wars uses the engine's forecast
- * (no luck), so the same board always gets the same score.
+ * multipliers for the kind of target. 0 means "do not attack". Like the
+ * original, the estimate is one battle with real luck, drawn from the acting
+ * unit's stream (random.ts) with the DS divider's signed remainder
+ * (Combatant_CalcDamage: `HwMod32(Rng_Next(), luck)`), so a draw can also
+ * take luck away.
  */
 
 /** AiAttack_Score's flag bits. */
@@ -33,18 +36,22 @@ export function bestDamage(t: Turn, u: Unit, target: Unit): number {
 
 const costDiv10 = (rules: Ruleset, type: UnitTypeId) => Math.trunc(unitStats(rules, type).cost / 10);
 
-interface Simulation {
-  /** HP lost by the attacker (counterattack) and by the defender. */
-  attLost: number;
-  defLost: number;
-}
-
-/** Combat_SimulateBattle from `pos`: the engine's forecast, both strikes. Null without a weapon. */
-export function simulate(a: Actor, pos: number, def: Unit): Simulation | null {
+/**
+ * Combat_SimulateBattle from `pos`: both strikes with luck, attacker good and
+ * bad then defender good and bad (none for a side dealing no damage). Kept
+ * on the actor: some pickers read the last estimate's battle again
+ * (MAP_STATE->combatants). Null without a weapon.
+ */
+function simulate(a: Actor, pos: number, def: Unit): Simulation | null {
   const { s, rules } = a.t;
-  const f = forecast(s, rules, a.u, pos % s.width, Math.floor(pos / s.width), def);
-  if (!f) return null;
-  return { defLost: Math.min(def.hp, f.damage), attLost: Math.min(a.u.hp, f.counter ?? 0) };
+  const at = movedTo(a.u, pos % s.width, Math.floor(pos / s.width));
+  const sides = battleSides(s, rules, at, def);
+  a.sim = null;
+  if (!sides) return null;
+  const luck = (range: number) => signedMod(a.rng.next(), range);
+  const r = resolveBattleWith(rules.base, sides.attacker, sides.defender, sides.canCounter, luck, sides.defenderFirst);
+  a.sim = { defLost: def.hp - r.defenderHp, attLost: a.u.hp - r.attackerHp };
+  return a.sim;
 }
 
 /** Unit_CaptureEndsNextTurn: the unit's next capture takes the property. */

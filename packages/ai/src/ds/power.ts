@@ -1,13 +1,13 @@
 import { canUsePower, canUseTagPower, isProperty, powerCost, tagPartnerCost, type Action } from '@awm/engine';
-import { roll } from './profile.js';
 import { visibleEnemies, type Turn } from './context.js';
 
 /**
  * AiPlayer_TryUsePower (ai_power.c) and the CO hooks (ai_power_check.c):
  * the Super Power as soon as it is ready and the CO's hook agrees, the CO
  * Power only while the meter is not too close to the Super and the draw
- * allows it. Checked three times a turn; the draw is a fixed hash of the day
- * and the check (the original reuses the last unit's random roll).
+ * allows it. Checked three times a turn, against the roll of the last unit
+ * a phase took (the original never draws for these checks: the first one
+ * reads a roll left from before, the turn stream's here).
  */
 
 const CO_POWER = 1;
@@ -73,7 +73,7 @@ export function tryUsePower(t: Turn, check: PowerCheck): Action | null {
   const p = s.players[me]!;
   if (!p.co || p.powerState !== 'none') return null;
   const [pctSolo = 0, rollSolo = 0, pctTag = 0, rollTag = 0, tagChargePct = 0, tagRoll = 0] = t.profile.power;
-  const draw = roll(s.day, me, check.index);
+  const draw = t.lastRoll;
   const partner = p.tag;
   const partnerReady = !!partner && partner.charge >= tagPartnerCost(s, rules, me) && tagPartnerCost(s, rules, me) > 0;
   if (partner && canUseTagPower(s, rules, me)) return hookAllows(t, check, SUPER) ? { type: 'tagPower' } : null;

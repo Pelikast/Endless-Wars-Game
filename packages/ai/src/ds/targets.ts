@@ -19,7 +19,7 @@ export function searchMove(a: Actor): number {
   const c = a.st.unitClass;
   const ground = c === 'foot' || c === 'directVehicle' || c === 'indirectVehicle';
   if (!a.t.ownSea || !ground) return WHOLE_MAP;
-  const factor = a.t.profile.flags[a.stayHome ? 7 : 6] ?? 4;
+  const factor = a.t.profile.flags[a.roamsFar ? 7 : 6] ?? 4;
   return Math.min(WHOLE_MAP, (c === 'foot' ? 4 : a.usable) * factor);
 }
 

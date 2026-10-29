@@ -4,10 +4,9 @@ import { context } from '../context.js';
 import { LEVELS } from '../levels.js';
 import { bestBuild } from '../build.js';
 import { fogSafe, optionsFor, pick } from '../moves.js';
-import { newActor, newTurn, STAY, takeable, type Actor, type Outcome, type Plan, type Turn } from './context.js';
+import { newActor, newTurn, orderOf, STAY, takeable, type Actor, type Outcome, type Plan, type Turn } from './context.js';
 import { captureSiteFor, continueCapture, moveAndAttack, moveAndCapture } from './foot.js';
 import { tryUsePower } from './power.js';
-import { unitOrder } from './profile.js';
 import { actByOrder, actByOrderFog, fireInPlace, moveIndirect } from './units.js';
 
 /**
@@ -59,9 +58,9 @@ const maxRange = (t: Turn, u: Unit) => attackRange(t.s, t.rules, u)[1];
 /** QueueDirectUnits: escorts (order 4) wait for the foot soldiers, unless they stand on a property to take. */
 function directNotEscort(t: Turn, u: Unit): boolean {
   if (!is('direct')(t, u)) return false;
-  return unitOrder(t.profile, u) !== 4 || takeable(t, u.y * t.s.width + u.x);
+  return orderOf(t, u) !== 4 || takeable(t, u.y * t.s.width + u.x);
 }
-const escort = (t: Turn, u: Unit) => is('direct')(t, u) && unitOrder(t.profile, u) === 4;
+const escort = (t: Turn, u: Unit) => is('direct')(t, u) && orderOf(t, u) === 4;
 
 const capturing = (t: Turn, u: Unit) => is('foot')(t, u) && u.capture > 0;
 const clearEscorts = (t: Turn) => t.escorted.clear();
@@ -166,7 +165,8 @@ function runPhases(t: Turn): Action | null {
       if (power) return power;
     } else {
       for (const u of queue(t, phase)) {
-        const a = newActor(t, u);
+        const a = newActor(t, u, phase.index);
+        t.lastRoll = a.roll;
         const o = phase.act(a);
         if (o && o !== STAY) return toAction(t, a, o);
       }
