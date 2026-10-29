@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_RULES, type Unit } from '@awm/engine';
+import { GAME_RULES, resolveRuleset, type Unit } from '@awm/engine';
 import { POWER_ROLL, profileFor, unitOrder, unitProfile } from '../../src/ds/profile.js';
 
 const sonja = (game: 'aw1' | 'awds') => GAME_RULES[game].cos.sonja ?? null;
 const unit = (id: number, type: Unit['type']): Unit => ({ id, type, owner: 0, x: 0, y: 0, hp: 100, fuel: 99, ammo: 9, done: false, dived: false, capture: 0, cargo: [], carriedBy: null, paralysed: false });
-const rules = GAME_RULES.awds;
+const rules = resolveRuleset({ base: 'awds' }, GAME_RULES);
 
 describe('Dual Strike AI profiles', () => {
   it('spreads the danger limits with the turn roll (AiProfile_Randomise)', () => {

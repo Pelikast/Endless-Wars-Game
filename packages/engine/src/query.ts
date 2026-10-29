@@ -2,7 +2,7 @@ import { NO_CO_BLOCK, powerIndex, type CoBlock, type CombatRole, type CoSkill, t
 import type { Combatant } from './combat.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import type { Ruleset, UnitStats } from './rules.js';
-import { tileIndex, type GameState, type Unit } from './state.js';
+import { tileIndex, type GameState, type Player, type Unit } from './state.js';
 
 /**
  * Derived values (firepower, defense, movement, range...) following Dual
@@ -239,4 +239,17 @@ export function battleSides(s: GameState, rules: Ruleset, attacker: Unit, target
     canCounter,
     defenderFirst: hasSkill(s, target.owner, 'counterFirst'),
   };
+}
+
+const INCOME_TERRAINS: ReadonlySet<TerrainId> = new Set(['city', 'base', 'airport', 'port', 'hq']);
+
+/** Funds a player earns at the start of a day from its properties. */
+export function playerIncome(s: GameState, rules: Ruleset, p: Player): number {
+  let total = 0;
+  for (const t of s.tiles) {
+    if (t.owner !== p.index) continue;
+    const base = rules.terrains[t.terrain]?.income ?? (INCOME_TERRAINS.has(t.terrain) ? s.fundsPerProperty : 0);
+    if (base > 0) total += base + (hasSkill(s, p.index, 'fundsPerProperty') ? 100 : 0);
+  }
+  return total;
 }

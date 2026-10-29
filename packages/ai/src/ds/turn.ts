@@ -1,10 +1,9 @@
 import { attackRange, movePoints, pathTo, unitStats, visionRange, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { readyUnits } from '../options.js';
 import { context } from '../context.js';
-import { LEVELS } from '../levels.js';
-import { bestBuild } from '../build.js';
 import { fogSafe, optionsFor, pick } from '../moves.js';
 import { newActor, newTurn, orderOf, STAY, takeable, type Actor, type Outcome, type Plan, type Turn } from './context.js';
+import { purchase } from './build.js';
 import { captureSiteFor, continueCapture, moveAndAttack, moveAndCapture } from './foot.js';
 import { tryUsePower } from './power.js';
 import { actByOrder, actByOrderFog, fireInPlace, moveIndirect } from './units.js';
@@ -18,9 +17,9 @@ import { actByOrder, actByOrderFog, fireInPlace, moveIndirect } from './units.js
  * action a unit decides. Units that choose to stay are taken again by the
  * later phases, as in the original.
  *
- * Not yet ported (step 2c): Ooziums, Black Bombs, Black Boats, transports,
- * the tag swap of AiTurn_RunPowerStep and the purchases (today's build.ts);
- * the units with no routine here play the greedy heuristic of moves.ts.
+ * Not yet ported: Ooziums, Black Bombs, Black Boats, transports and the tag
+ * swap of AiTurn_RunPowerStep; the units with no routine here play the
+ * greedy heuristic of moves.ts.
  */
 
 type Kind = 'foot' | 'direct' | 'indirect' | 'other';
@@ -132,7 +131,7 @@ function reclaim(t: Turn): void {
     }
     if (u.hp < 61) continue;
     const site = captureSiteFor(newActor(t, u), false);
-    if (site !== null) t.claims[site]!++;
+    if (site !== null) t.claims[site.idx]!++;
   }
 }
 
@@ -187,22 +186,11 @@ function otherUnits(s: GameState, rules: Ruleset): Action | null {
   return fogSafe(s, rules, { type: 'move', unit: others[0]!.id, path: [], then: { type: 'wait' } });
 }
 
-/** Today's purchases (build.ts) with no random draw, until step 2c ports AiTurn_RunEndActions. */
-function purchase(s: GameState, rules: Ruleset): Action | null {
-  const c = { ...context(s, rules, LEVELS.normal), rand: () => 0 };
-  for (let i = 0; i < s.tiles.length; i++) {
-    if (s.tiles[i]!.owner !== s.current) continue;
-    const build = bestBuild(c, i % s.width, Math.floor(i / s.width));
-    if (build) return build;
-  }
-  return null;
-}
-
 /** The next action of the Dual Strike style computer player (the "normal" level). */
 export function dsNextAction(s: GameState, rules: Ruleset): Action {
   const t = newTurn(s, rules);
   reclaim(t);
-  const action = runPhases(t) ?? otherUnits(s, rules) ?? purchase(s, rules);
+  const action = runPhases(t) ?? otherUnits(s, rules) ?? purchase(t);
   if (action) return action;
   // Front half of a tag power done: the partner takes over with every unit ready.
   return s.players[s.current]!.tagHalf === 'front' ? { type: 'swap' } : { type: 'endTurn' };

@@ -122,7 +122,7 @@ describe('AI levels', () => {
         "extreme": "145eb117915584a1",
         "hard": "2a10a28b0f6bb10f",
         "impossible": "6aba9c54dd270303",
-        "normal": "bca5c1a923c50d93",
+        "normal": "6235b718607c27fb",
       }
     `);
   });

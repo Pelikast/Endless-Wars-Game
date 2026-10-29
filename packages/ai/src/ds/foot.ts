@@ -1,5 +1,5 @@
 import { captureAmount, sameTeam, shownHp, unitStats, type TerrainId, type Unit } from '@awm/engine';
-import { firstOf, takeable, tileOf, visibleEnemies, type Actor, type Outcome, type Plan, type Turn } from './context.js';
+import { firstOf, newActor, takeable, tileOf, visibleEnemies, type Actor, type Outcome, type Plan, type Turn } from './context.js';
 import { openSides, pickDirectAttack, planAttack, teammateOutdamages } from './attack.js';
 import { attackFrom, perform } from './perform.js';
 import { fillOverTurns } from './range.js';
@@ -139,9 +139,10 @@ function joinCapturingUnit(a: Actor, loose: boolean): Outcome {
 /**
  * AiFoot_HeadForCaptureSite's choice: the property fewest turns away (the
  * big ones count half a turn less), the longer walk on ties, later on full
- * ties; claimed sites are left to others unless `allowClaimed`.
+ * ties; claimed sites are left to others unless `allowClaimed`. The score is
+ * twice the turns, less one for a big one.
  */
-export function captureSiteFor(a: Actor, allowClaimed: boolean): number | null {
+export function captureSiteFor(a: Actor, allowClaimed: boolean): { idx: number; score: number } | null {
   const { s } = a.t;
   const map = fillOverTurns(a.t, a.u, a.usable, searchMove(a));
   let best: number | null = null;
@@ -155,15 +156,29 @@ export function captureSiteFor(a: Actor, allowClaimed: boolean): number | null {
     bestScore = score;
     bestRange = map.cost[idx]!;
   }
-  return best;
+  return best === null ? null : { idx: best, score: bestScore };
 }
 
 /** AiFoot_HeadForCaptureSite: claim the site (healthy units only) and walk toward it. */
 function headForCaptureSite(a: Actor): Outcome {
   const site = captureSiteFor(a, a.step.attackDone);
   if (site === null) return null;
-  if (a.u.hp >= 61) claim(a, site);
-  return moveTowardTile(a, site);
+  if (a.u.hp >= 61) claim(a, site.idx);
+  return moveTowardTile(a, site.idx);
+}
+
+/**
+ * MapUnit.transportWanted as AiFoot_HeadForCaptureSite leaves it, for the
+ * purchases: 1 (an APC) when the site to take is more than two turns away,
+ * 2 (a T-Copter or a boat) when there is none; hurt soldiers ask for
+ * nothing. The original keeps it from the soldier's move; without memory it
+ * is worked out again.
+ */
+export function footTransportWish(t: Turn, u: Unit): number {
+  if (u.carriedBy !== null || u.hp < 61) return 0;
+  const site = captureSiteFor(newActor(t, u), true);
+  if (!site) return 2;
+  return site.score >> 1 > 2 ? 1 : 0;
 }
 
 /**

@@ -1,9 +1,9 @@
 import { shownHp } from './combat.js';
 import type { GameEvent } from './game.js';
-import type { PlayerIndex, TerrainId } from './ids.js';
+import type { PlayerIndex } from './ids.js';
 import { eventDue } from './objectives.js';
 import { checkHoldOut } from './outcome.js';
-import { hasSkill, repairShownHp, unitCost, unitStats } from './query.js';
+import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { inBounds, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
@@ -12,7 +12,6 @@ import { isAdjacent, loadCargo, removeUnit, resupply, spawnUnit } from './units.
 /** Turn changes: the next player's turn start (fuel, income, repairs, structures, scripted events). */
 
 /** Properties that earn `fundsPerProperty` when the ruleset gives the terrain no income of its own. */
-const INCOME_TERRAINS: ReadonlySet<TerrainId> = new Set(['city', 'base', 'airport', 'port', 'hq']);
 
 /** Player_EndPower: the front CO back to day-to-day. */
 export function endPower(p: Player): void {
@@ -48,7 +47,7 @@ export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): vo
 
   const own = s.units.filter((u) => u.owner === p.index);
   burnFuel(s, rules, p, own, events);
-  p.funds += income(s, rules, p);
+  p.funds += playerIncome(s, rules, p);
   repairOnProperties(s, rules, p);
   supplyFromTransports(s, rules, p);
   for (const u of own) {
@@ -75,16 +74,6 @@ function burnFuel(s: GameState, rules: Ruleset, p: Player, own: Unit[], events: 
       if (!onRepairTile(s, rules, u)) removeUnit(s, u, events, true);
     }
   }
-}
-
-function income(s: GameState, rules: Ruleset, p: Player): number {
-  let total = 0;
-  for (const t of s.tiles) {
-    if (t.owner !== p.index) continue;
-    const base = rules.terrains[t.terrain]?.income ?? (INCOME_TERRAINS.has(t.terrain) ? s.fundsPerProperty : 0);
-    if (base > 0) total += base + (hasSkill(s, p.index, 'fundsPerProperty') ? 100 : 0);
-  }
-  return total;
 }
 
 /** Repairs (paid per shown HP, as far as funds go) and resupply on owned properties. */

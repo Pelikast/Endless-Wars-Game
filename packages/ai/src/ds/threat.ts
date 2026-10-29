@@ -1,5 +1,5 @@
 import { canSeeUnit, hasSkill, reachableTiles, repairShownHp, structureDangerTiles, tileIndex, unitStats, type Unit } from '@awm/engine';
-import { canRepairAt, usableMovement, type Actor, type Turn } from './context.js';
+import { canRepairAt, usableMovement, type Actor, type Threat, type Turn } from './context.js';
 import { manhattan, ringAround } from './range.js';
 import { bestBaseDamage } from './score.js';
 
@@ -13,7 +13,7 @@ import { bestBaseDamage } from './score.js';
  */
 
 /** Ai_RatedBaseDamage: chart damage, Fighter on Fighter x1.5, Anti-Air on Fighter x2. */
-function ratedDamage(t: Turn, enemy: Unit, actor: Unit): number {
+function ratedDamage(t: Turn, enemy: Unit, actor: Pick<Unit, 'type' | 'dived'>): number {
   const d = bestBaseDamage(t.rules, enemy.type, actor);
   if (actor.type === 'fighter' && enemy.type === 'fighter') return Math.trunc((d * 3) / 2);
   if (actor.type === 'fighter' && enemy.type === 'antiAir') return d * 2;
@@ -41,14 +41,13 @@ function directFire(t: Turn, enemy: Unit): Set<number> {
 }
 
 /** Expected damage in internal HP: rated damage scaled by the enemy's HP after its repair (capped). */
-function threatOf(a: Actor, enemy: Unit, damage: number): number {
-  const { t } = a;
+function threatOf(t: Turn, enemy: Unit, damage: number): number {
   let hp = enemy.hp;
   if (canRepairAt(t, enemy, tileIndex(t.s, enemy.x, enemy.y))) hp += repairShownHp(t.s, t.rules, enemy.owner) * 10;
   return Math.min(255, Math.trunc((damage * Math.min(100, hp)) / 100));
 }
 
-function addIndirect(a: Actor, enemy: Unit, threat: number): void {
+function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number): void {
   const { s, rules } = a.t;
   const st = unitStats(rules, enemy.type);
   for (let y = enemy.y - st.maxRange; y <= enemy.y + st.maxRange; y++) {
@@ -73,7 +72,7 @@ export function buildThreat(a: Actor): void {
     if (s.players[enemy.owner]!.team === t.view.team) continue;
     const damage = ratedDamage(t, enemy, u);
     if (damage < 25 || !withinReach(a, enemy)) continue;
-    const threat = threatOf(a, enemy, damage);
+    const threat = threatOf(t, enemy, damage);
     if (unitStats(rules, enemy.type).minRange > 1) {
       addIndirect(a, enemy, threat);
       continue;
@@ -90,3 +89,36 @@ export const danger = (a: Actor, idx: number) => a.threat.max[idx]! + 2 * a.thre
 
 /** AiTile_IsSafeStop's threat part: both maps under the profile's limits. */
 export const underLimits = (a: Actor, idx: number) => a.threat.max[idx]! < a.prof.maxLimit && a.threat.sum[idx]! < a.prof.sumLimit;
+
+/**
+ * The threat maps of the purchases, with no acting unit
+ * (AiEndActions_BuildThreatMaps against an Anti-Air, Ai_BuildFighterThreatMaps
+ * against a Fighter): every enemy the team sees, skipping the direct ones the
+ * new unit would crush; direct fire keeps the biggest hit for an Anti-Air and
+ * adds up for a Fighter. Black Bombs use the Anti-Air maps
+ * (func_0209b2b0 rates against the bomb; not ported).
+ */
+export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
+  const { s, rules } = t;
+  const a = { t, threat: { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) } };
+  const counterFirst = hasSkill(s, t.me, 'counterFirst');
+  const target = { type: versus, dived: false };
+  for (const enemy of s.units) {
+    if (enemy.carriedBy !== null || enemy.paralysed || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
+    if (s.players[enemy.owner]!.team === t.view.team) continue;
+    const damage = ratedDamage(t, enemy, target);
+    if (damage < 25) continue;
+    const direct = unitStats(rules, enemy.type).minRange <= 1;
+    const crushed = bestBaseDamage(rules, versus, enemy);
+    if (versus === 'fighter' ? crushed >= 50 : direct && crushed >= 50) continue;
+    const threat = threatOf(t, enemy, damage);
+    if (!direct) {
+      addIndirect(a, enemy, threat);
+      continue;
+    }
+    if (versus === 'antiAir' && counterFirst && crushed >= 45) continue;
+    for (const i of directFire(t, enemy)) a.threat.max[i] = versus === 'fighter' ? Math.min(255, a.threat.max[i]! + threat) : Math.max(a.threat.max[i]!, threat);
+  }
+  for (const [i, damage] of structureDangerTiles(s, rules, t.view.team)) a.threat.sum[i] = Math.min(255, a.threat.sum[i]! + damage);
+  return a.threat;
+}
