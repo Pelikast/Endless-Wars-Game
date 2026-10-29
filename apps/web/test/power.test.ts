@@ -5,7 +5,8 @@ import { Session } from '../src/game/session.js';
 import { powerTiles, takesUnit } from '../src/game/power-targets.js';
 import { cutinAt, ease, totalFrames } from '../src/render/power/timeline.js';
 import { letterLayout } from '../src/render/power/pictures.js';
-import { effectFrame } from '../src/render/power-effects.js';
+import { POWER_STEPS } from '../src/render/power-effects.js';
+import { stepAt } from '../src/render/tile-effects.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ      abcdefghijklmnopqrstuvwxyz      ';
 
@@ -64,8 +65,9 @@ describe('power cut-in timeline (Dual Strike)', () => {
 
 describe('power effect on the map', () => {
   it('steps through its 8 frames like TileSpriteTask_Animate', () => {
-    expect([0, 2, 3, 12, 13, 14, 19].map(effectFrame)).toEqual([0, 0, 1, 4, 4, 5, 7]);
-    expect(effectFrame(20)).toBe(-1);
+    expect([0, 2, 3, 12, 13, 14, 19].map((f) => stepAt(POWER_STEPS, f))).toEqual([0, 0, 1, 4, 4, 5, 7]);
+    expect(stepAt(POWER_STEPS, 20)).toBe(-1);
+    expect(stepAt(POWER_STEPS, -1)).toBe(-1);
   });
 
   it('plays on the units the filter takes, then on the enemies the power hurt', () => {

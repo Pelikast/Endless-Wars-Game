@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { NdsRom } from '../src/nds.js';
 import { BATTLE_GROUNDS, BATTLE_SKIES, battleFrameBounds, paintBattleFrame, readDsBattle } from '../src/battle.js';
 import { readDsSound, Sdat } from '../src/sound.js';
+import { destroyEffect } from '../src/dsexplode.js';
 import { renderSequence } from '../src/sseq.js';
 import { UNITS } from '../src/gba.js';
 
@@ -174,5 +175,23 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     // The jump: 13 frames (CaptureShake_Start's child waits as long), then animation 3, the salute.
     expect(c.soldier.animations[1]!.reduce((n, [f]) => n + f, 0)).toBe(13);
     expect(c.soldier.cells[c.soldier.animations[3]![0]![1]]!.tile).toBe(0x18);
+  });
+
+  it('reads the explosions played on the map: effect by unit type, graphics, colours and frames', () => {
+    const x = kit!.explosions!;
+    // UnitStats byte 0x1d: foot soldiers and most vehicles share effect 0, air units 12-17, ships 18-23.
+    expect(x.units).toMatchObject({ infantry: 0, tank: 5, megatank: 8, fighter: 12, bCopter: 16, lander: 18, carrier: 23, oozium: 24 });
+    expect(x.effects).toHaveLength(36);
+    expect(x.sets).toHaveLength(8);
+    expect(x.effects[0]!.set).toBe(x.effects[27]!.set);
+    expect(x.effects[31]!.set).toBe(x.effects[35]!.set);
+    expect(x.effects[31]!.palette).not.toEqual(x.effects[35]!.palette);
+    // The default blast: 9 frames of one 32x32 object, 35 frames in all, rising from the tile.
+    const blast = x.sets[x.effects[0]!.set]!;
+    expect(blast.frames.map(([, c]) => c)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(blast.frames.reduce((n, [f]) => n + f, 0)).toBe(35);
+    expect(blast.cells[0]).toEqual([{ x: -16, y: -32, w: 32, h: 32, tile: 0, hflip: false, vflip: false }]);
+    expect(destroyEffect(x, 'oozium', 2)).toBe(33);
+    expect(destroyEffect(x, 'bomber', 2)).toBe(13);
   });
 });

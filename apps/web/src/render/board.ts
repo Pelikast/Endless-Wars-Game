@@ -5,7 +5,7 @@ import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
 import { facesRight, restingHeading } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
-import { PowerEffects } from './power-effects.js';
+import { TileEffects, type TileAnimation } from './tile-effects.js';
 import { UnitWalks } from './unit-walks.js';
 
 /** Shade over a tile hidden by fog, and the same shade as a tint for standing drawings. */
@@ -46,8 +46,11 @@ export class BoardView {
   private views = new Map<number, Container>();
   private lastPos = new Map<number, Tile>();
   private walks: UnitWalks;
-  /** The effect a CO's power plays on the units it touches. */
-  readonly powerEffects = new PowerEffects();
+  /** Animations on tiles: a CO's power on the units it touches, explosions. */
+  readonly effects = new TileEffects();
+  /** Explosions waiting for the moves to end, and the destroyed units shown until then. */
+  private blasts: { anim: TileAnimation; tile: Tile; unit: Container | null }[] = [];
+  private ghosts = new Container();
   private fx: Fx[] = [];
   private clock = 0;
   /** Tiles the dialogue line on screen points at (an arrow bobs above each). */
@@ -62,7 +65,7 @@ export class BoardView {
       const unit = unitById(this.ctrl.session.state, id);
       return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
     });
-    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.walks.layer, this.powerEffects.layer, this.fog, this.cursorG, this.fxLayer);
+    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.cursorG, this.fxLayer);
   }
 
   /** Called with the engine's events right after an action is played. */
@@ -90,6 +93,19 @@ export class BoardView {
         }
       }
     }
+  }
+
+  /**
+   * Plays an explosion on `tile` once the units have stopped moving (the attack comes after the
+   * move); `unit`, destroyed by the action, stays drawn there until then.
+   */
+  blast(anim: TileAnimation, tile: Tile, unit: Unit | null): void {
+    let view: Container | null = null;
+    if (unit && this.size) {
+      view = this.ghosts.addChild(this.theme.unit(unit, this.lookOf(unit), this.size));
+      view.position.set(tile[0] * this.size, tile[1] * this.size);
+    }
+    this.blasts.push({ anim, tile, unit: view });
   }
 
   frame(dt: number): void {
@@ -235,7 +251,11 @@ export class BoardView {
     const size = this.size;
     const m = this.ctrl.mode;
     const sel = m.kind === 'selected' ? unitById(this.ctrl.session.state, m.unit) : undefined;
-    this.powerEffects.step(dt, size);
+    if (this.blasts.length && !this.walks.busy) {
+      for (const b of this.blasts) this.effects.play(b.anim, b.tile, 0, b.unit);
+      this.blasts = [];
+    }
+    this.effects.step(dt, size);
     this.walks.step(dt, size, this.views, sel ? { id: sel.id, heading: restingHeading(sel.owner), at: [sel.x, sel.y] } : null);
     for (const f of this.fx) {
       f.t += dt;
@@ -260,7 +280,7 @@ export class BoardView {
 
   /** True while something moves on the board (inputs can wait for it). */
   get busy(): boolean {
-    return this.walks.busy || this.powerEffects.busy;
+    return this.walks.busy || this.effects.busy || this.blasts.length > 0;
   }
 }
 

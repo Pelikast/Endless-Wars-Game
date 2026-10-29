@@ -1,4 +1,5 @@
 import { u16s, type GbaRom } from './bytes.js';
+import { readSpriteFile } from './dsanim.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /**
@@ -57,13 +58,6 @@ const FRAME_BYTES = 0x100;
 const TEXT_BYTES = 96 * 32;
 const ARMY_COLOURS = 6;
 
-/** OBJ sizes by shape (square, wide, tall) and size bits, in pixels. */
-const OBJ_SIZES: [number, number][][] = [
-  [[8, 8], [16, 16], [32, 32], [64, 64]],
-  [[16, 8], [32, 8], [32, 16], [64, 32]],
-  [[8, 16], [8, 32], [16, 32], [32, 64]],
-];
-
 export function readDsCapture(nds: NdsRom): CaptureKit | undefined {
   const a = nds.arm9();
   const ov = nds.overlay(0);
@@ -98,38 +92,20 @@ export function readDsCapture(nds: NdsRom): CaptureKit | undefined {
   };
 }
 
-/**
- * Halfword 0: offset of the cell set table, halfword 1: of the animation table; both tables
- * hold halfword offsets from their own start and end where the first thing they point at begins.
- * A cell set is a count then 6-byte OAM entries; an animation is (frames, cell set) halfword
- * pairs, frames 0 starting a command.
- */
+/** An animation file as the capture uses it: the first object of each cell set, steps up to the first command. */
 function readAnimation(rom: GbaRom, addr: number): SpriteAnimation | null {
-  const at = addr - rom.base;
-  const h = (o: number) => rom.u16(at + o);
-  const cellTable = h(0);
-  const animTable = h(2);
-  const cellCount = (animTable - cellTable) >> 1;
-  const animCount = (cellTable + h(cellTable) - animTable) >> 1;
-  if (at < 0 || at >= rom.size || cellCount < 1 || cellCount > 64 || animCount < 1 || animCount > 64) return null;
-  const cells: SpriteCell[] = [];
-  for (let c = 0; c < cellCount; c++) {
-    const set = cellTable + h(cellTable + c * 2);
-    if (h(set) < 1) return null;
-    const [attr0, attr1, attr2] = [h(set + 2), h(set + 4), h(set + 6)];
-    const size = OBJ_SIZES[attr0 >> 14]?.[attr1 >> 14];
-    if (!size) return null;
-    cells.push({ x: ((attr1 & 0x1ff) << 23) >> 23, y: ((attr0 & 0xff) << 24) >> 24, w: size[0], h: size[1], tile: attr2 & 0x3ff });
-  }
+  const file = readSpriteFile(rom, addr);
+  if (!file || file.sets.some((set) => !set.length)) return null;
+  const cells = file.sets.map((set) => {
+    const { x, y, w, h, tile } = set[0]!;
+    return { x, y, w, h, tile };
+  });
   const animations: [number, number][][] = [];
-  for (let n = 0; n < animCount; n++) {
-    const steps: [number, number][] = [];
-    for (let o = animTable + h(animTable + n * 2); steps.length < 64 && h(o); o += 4) {
-      if (h(o + 2) >= cellCount) return null;
-      steps.push([h(o), h(o + 2)]);
-    }
-    if (!steps.length) return null;
-    animations.push(steps);
+  for (const steps of file.animations) {
+    const end = steps.findIndex(([duration]) => !duration);
+    const shown = end < 0 ? steps : steps.slice(0, end);
+    if (!shown.length) return null;
+    animations.push(shown);
   }
   return { cells, animations };
 }

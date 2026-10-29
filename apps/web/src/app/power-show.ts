@@ -1,11 +1,11 @@
 import type { DialogueLine, GameEvent, Unit } from '@awm/engine';
 import { ARMY_ORDER, DS_COS, type PowerKit } from '@awm/rom';
-import type { Texture } from 'pixi.js';
 import { powerTiles } from '../game/power-targets.js';
 import type { Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import type { BoardView } from '../render/board.js';
-import { effectTextures } from '../render/power-effects.js';
+import { playPowerEffect, powerAnimation } from '../render/power-effects.js';
+import type { TileAnimation } from '../render/tile-effects.js';
 import { PowerScene } from '../render/power-scene.js';
 import { drawnPictures, romPictures } from '../render/power/pictures.js';
 import { portraitSource } from '../ui/dialogue-box.js';
@@ -13,7 +13,7 @@ import { app } from './context.js';
 import type { Show } from './show.js';
 
 /** Effect frames by "effect:colour", made once. */
-const textures = new Map<string, Texture[]>();
+const animations = new Map<string, TileAnimation>();
 
 /**
  * The cut-in of a power that just went off, made when its turn to show comes: Dual Strike's
@@ -40,19 +40,19 @@ export function powerShow(e: Extract<GameEvent, { type: 'power' }>, session: Ses
   const frames = effectFrames(kit, effect.effect, effect.colour);
   const tiles = powerTiles(before, s, session.rules, e.player, co.effects[which].targets);
   scene.ended = () => {
-    if (frames && tiles.length) board.powerEffects.play(frames, tiles);
+    if (frames) playPowerEffect(board.effects, frames, tiles);
   };
   return scene;
 }
 
-function effectFrames(kit: PowerKit, effect: number, colour: number): Texture[] | null {
+function effectFrames(kit: PowerKit, effect: number, colour: number): TileAnimation | null {
   const key = `${effect}:${colour}`;
   const tiles = kit.effects[effect];
   const palette = kit.effectPalettes[colour];
   if (!tiles || !palette) return null;
-  let frames = textures.get(key);
-  if (!frames) textures.set(key, (frames = effectTextures(tiles, palette)));
-  return frames;
+  let anim = animations.get(key);
+  if (!anim) animations.set(key, (anim = powerAnimation(tiles, palette)));
+  return anim;
 }
 
 /**

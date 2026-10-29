@@ -22,6 +22,7 @@ import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
+import { playBlasts } from './map-blasts.js';
 import { powerQuote, powerShow } from './power-show.js';
 import type { Show } from './show.js';
 
@@ -162,6 +163,7 @@ export class GameScreen {
       if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));
     }
     const shown = this.queueBattles(events, this.before);
+    playBlasts(this.board, session, events, before, tiles, shown);
     // The battle screen plays the shots and explosions of the battles it shows.
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
     music.effectsFor(quiet, session.state, session.rules, this.unitTypes);
