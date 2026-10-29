@@ -1,4 +1,5 @@
 import {
+  aiOrderHasTarget,
   GAME_RULES,
   isProperty,
   resolveRuleset,
@@ -14,7 +15,9 @@ import {
   type TerrainId,
   type UnitTypeId,
 } from '@awm/engine';
-import { boardUnit, clearArea, copyArea, eraseAt, normArea, pasteArea, type Area, type Clip, fillArea, paintTile, placeStructure, placeUnit, structureAt, unitAt, unloadCargo } from './doc.js';
+import { clearArea, copyArea, normArea, pasteArea, type Area, type Clip } from './area.js';
+import { boardUnit, eraseAt, fillArea, paintTile, placeStructure, placeUnit, structureAt, unitAt, unloadCargo } from './doc.js';
+import { setOrder, setTarget } from './unit-ai.js';
 
 export type Tool = 'terrain' | 'unit' | 'structure' | 'erase' | 'select';
 export const TOOLS: Tool[] = ['terrain', 'unit', 'structure', 'erase', 'select'];
@@ -24,8 +27,8 @@ export const BRUSH_TERRAINS: TerrainId[] = TERRAINS.filter((t) => t !== 'structu
 
 const HISTORY = 100;
 
-/** What a tap on the board does besides painting: pick tiles for an objective. */
-export type Pick = { kind: 'objective'; index: number } | null;
+/** What a tap on the board does besides painting: pick tiles for an objective, or the target of the unit on (x, y) (orders 8-10). */
+export type Pick = { kind: 'objective'; index: number } | { kind: 'aiTarget'; x: number; y: number } | null;
 
 /**
  * Map editor state and commands, without graphics. Inputs (touch, mouse,
@@ -107,7 +110,8 @@ export class Editor {
   private fitToMap(): void {
     const m = this.map;
     if (this.layer !== null && !m.events?.[this.layer]) this.layer = null;
-    if (this.pick && !m.objectives?.[this.pick.index]) this.pick = null;
+    if (this.pick?.kind === 'objective' && !m.objectives?.[this.pick.index]) this.pick = null;
+    if (this.pick?.kind === 'aiTarget' && !aiOrderHasTarget(unitAt(m, this.pick.x, this.pick.y, this.layer)?.aiOrder)) this.pick = null;
     if (this.owner !== null && !m.players[this.owner]) this.owner = this.terrain === 'hq' ? 0 : null;
     if (!m.players[this.unitOwner]) this.unitOwner = 0;
     if (this.structureOwner !== null && !m.players[this.structureOwner]) this.structureOwner = null;
@@ -214,8 +218,12 @@ export class Editor {
   /** Applies the current tool (or the objective pick) to a tile. */
   tap(x: number, y: number): void {
     this.cursor = [x, y];
-    if (this.pick) {
+    if (this.pick?.kind === 'objective') {
       this.pickTile(this.pick.index, x, y);
+      return;
+    }
+    if (this.pick?.kind === 'aiTarget') {
+      this.pickAiTarget(this.pick.x, this.pick.y, x, y);
       return;
     }
     if (this.tool === 'select') {
@@ -278,18 +286,50 @@ export class Editor {
     if (!did) this.touch();
   }
 
+  /** The unit on (ux, uy) heads for the tapped tile; then the cursor goes back to the unit. */
+  private pickAiTarget(ux: number, uy: number, x: number, y: number): void {
+    this.pick = null;
+    this.cursor = [ux, uy];
+    const did = this.edit((m) => {
+      const u = unitAt(m, ux, uy, this.layer);
+      return !!u && setTarget(u, x, y);
+    });
+    if (!did) this.touch();
+  }
+
+  /** The standing order of the unit under the cursor (null: the computer draws one). */
+  setUnitOrder(order: number | null): void {
+    const [x, y] = this.cursor;
+    this.edit((m) => {
+      const u = unitAt(m, x, y, this.layer);
+      return !!u && setOrder(u, order, x, y);
+    });
+  }
+
+  /** Starts picking the target of the unit under the cursor (orders 8-10). */
+  startAiTargetPick(): void {
+    const [x, y] = this.cursor;
+    if (!aiOrderHasTarget(unitAt(this.map, x, y, this.layer)?.aiOrder)) return;
+    this.pick = { kind: 'aiTarget', x, y };
+    this.touch();
+  }
+
   /** Removes an objective; picking goes on with the same objective (now one place up), or stops when it was this one. */
   removeObjective(index: number): boolean {
     return this.edit((m) => {
       if (!m.objectives?.[index]) return false;
       m.objectives.splice(index, 1);
       if (!m.objectives.length) delete m.objectives;
-      if (this.pick && this.pick.index >= index) this.pick = this.pick.index === index ? null : { ...this.pick, index: this.pick.index - 1 };
+      if (this.pick?.kind === 'objective' && this.pick.index >= index) this.pick = this.pick.index === index ? null : { ...this.pick, index: this.pick.index - 1 };
     });
   }
 
-  /** Tiles the picked objective uses (drawn highlighted). */
+  /** Tiles the pick uses (drawn highlighted): the objective's, or the unit's current target. */
   pickedTiles(): [number, number][] {
+    if (this.pick?.kind === 'aiTarget') {
+      const target = unitAt(this.map, this.pick.x, this.pick.y, this.layer)?.aiTarget;
+      return target ? [[target.x, target.y]] : [];
+    }
     const o: Objective | undefined = this.pick ? this.map.objectives?.[this.pick.index] : undefined;
     if (!o) return [];
     if (o.type === 'reach') return [[o.x, o.y]];

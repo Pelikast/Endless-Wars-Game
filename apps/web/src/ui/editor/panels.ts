@@ -1,4 +1,4 @@
-import { LANDSCAPES, WEATHERS, type MapDef, type MapIssue } from '@awm/engine';
+import { AI_PROFILE_SET_COUNT, LANDSCAPES, WEATHERS, type MapDef, type MapIssue } from '@awm/engine';
 import { ARMIES, MAX_SIZE, MIN_SIZE } from '../../editor/doc.js';
 import type { Editor } from '../../editor/editor.js';
 import type { SavedMap } from '../../editor/store.js';
@@ -51,13 +51,13 @@ export function fileHtml(ed: Editor, saved: SavedMap[], status: string, accept: 
 }
 
 /** Map fields edited by number or text inputs (`data-map`). */
-export type MapField = 'name' | 'startingFunds' | 'fundsPerProperty' | 'dayLimit' | 'captureLimit';
+export type MapField = 'name' | 'startingFunds' | 'fundsPerProperty' | 'dayLimit' | 'captureLimit' | 'aiProfileSet';
 
 function numberField(field: MapField, value: number | undefined, label: string, lo: number, hi: number, placeholder = ''): string {
   return `<label class="ed-field">${esc(label)} <input type="number" data-map="${field}" min="${lo}" max="${hi}" value="${value ?? ''}" placeholder="${esc(placeholder)}"></label>`;
 }
 
-/** Map panel: name, size, transforms, symmetry, fog, weather, landscape, funds, victory limits. */
+/** Map panel: name, size, transforms, symmetry, fog, weather, landscape, funds, victory limits, the computer's profile set. */
 export function mapHtml(ed: Editor): string {
   const m = ed.map;
   const weather = WEATHERS.map(
@@ -86,7 +86,10 @@ export function mapHtml(ed: Editor): string {
     <h3>${esc(t('editor.victory'))}</h3>
     <div class="row">${numberField('dayLimit', m.dayLimit, t('editor.dayLimit'), 0, 99, '—')}
     ${numberField('captureLimit', m.captureLimit, t('editor.captureLimit'), 0, 99, '—')}</div>
-    <p class="small">${esc(t('editor.victoryHint'))}</p>`;
+    <p class="small">${esc(t('editor.victoryHint'))}</p>
+    <h3>${esc(t('home.computer'))}</h3>
+    <div class="row">${numberField('aiProfileSet', m.aiProfileSet, t('editor.aiProfileSet'), 0, AI_PROFILE_SET_COUNT - 1, '1')}</div>
+    <p class="small">${esc(t('editor.aiProfileSetHint'))}</p>`;
 }
 
 /** Sets a map field from its input: empty (or no limit, for the victory limits) removes it. */
@@ -96,8 +99,9 @@ export function setMapField(m: MapDef, field: MapField, value: string): void {
     return;
   }
   const v = intOrNull(value);
+  const max = field === 'aiProfileSet' ? AI_PROFILE_SET_COUNT - 1 : 999990;
   if (v === null || Number.isNaN(v) || (v <= 0 && (field === 'dayLimit' || field === 'captureLimit'))) delete m[field];
-  else m[field] = Math.max(0, Math.min(999990, v));
+  else m[field] = Math.max(0, Math.min(max, v));
 }
 
 /** CO options: the map's game first, then the others; `dsOnly` for tag partners. */

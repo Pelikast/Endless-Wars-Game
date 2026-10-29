@@ -325,6 +325,9 @@ export class EditorUI {
       case 'unload':
         ed.unload(Number(id));
         return 'done';
+      case 'aiTarget':
+        ed.startAiTargetPick();
+        return 'done';
     }
     return null;
   }
@@ -457,10 +460,14 @@ export class EditorUI {
         ed.pick = { kind: 'objective', index: num };
         this.close();
         return 'done';
-      case 'endPick':
+      case 'endPick': {
+        // Back to the goals panel after picking an objective's tiles; a unit's target needs no panel.
+        const objective = ed.pick?.kind === 'objective';
         ed.pick = null;
+        if (!objective) return 'touch';
         this.open('goals');
         return 'done';
+      }
       case 'addEvent':
         ed.edit((m) => {
           (m.events ??= []).push({ day: 2, player: 0, kind: 'reinforcements' });
@@ -501,6 +508,7 @@ export class EditorUI {
     }
     const value = el.value;
     if (d.set === 'unitHp') ed.unitHp = Number(value);
+    else if (d.set === 'unitOrder') ed.setUnitOrder(value === '' ? null : Number(value));
     else if (d.map) {
       const field = d.map as MapField;
       ed.edit((m) => setMapField(m, field, value));

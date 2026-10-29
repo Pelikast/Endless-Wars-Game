@@ -1,4 +1,4 @@
-import { FACINGS, isProperty, STRUCTURE_TYPES, type MapIssue } from '@awm/engine';
+import { AI_ORDER_COUNT, aiOrderHasTarget, FACINGS, isProperty, STRUCTURE_TYPES, type MapIssue, type MapUnitPlacement } from '@awm/engine';
 import { unitAt } from '../../editor/doc.js';
 import { BRUSH_TERRAINS, TOOLS, type Editor } from '../../editor/editor.js';
 import { t } from '../../i18n/index.js';
@@ -26,6 +26,7 @@ export function topBarHtml(ed: Editor, issues: MapIssue[]): string {
 
 /** Banner under the top bar while picking objective tiles or placing an event's units. */
 export function bannerHtml(ed: Editor): string {
+  if (ed.pick?.kind === 'aiTarget') return `<div><span>${esc(t('editor.pickAiTarget'))}</span><button class="primary" data-cmd="endPick">${esc(t('editor.done'))}</button></div>`;
   if (ed.pick) {
     const o = ed.map.objectives?.[ed.pick.index];
     const key = o?.type === 'protectUnit' ? 'editor.pickUnit' : o?.type === 'capture' ? 'editor.pickTiles' : 'editor.pickTile';
@@ -36,6 +37,20 @@ export function bannerHtml(ed: Editor): string {
     return `<div><span>${esc(t('editor.layer', { day: e?.day ?? 0, army: armyName(ed.map.players[e?.player ?? 0]?.army ?? '') }))}</span><button class="primary" data-cmd="endLayer">${esc(t('editor.done'))}</button></div>`;
   }
   return '';
+}
+
+/**
+ * The standing order of a placed unit (Dual Strike's AI orders 0-10, "auto":
+ * drawn by the computer), and for orders 8-10 the button that picks its target.
+ */
+function orderField(u: MapUnitPlacement): string {
+  const orders = [`<option value="" ${u.aiOrder === undefined ? 'selected' : ''}>${esc(t('editor.aiOrders.auto'))}</option>`]
+    .concat(Array.from({ length: AI_ORDER_COUNT }, (_, i) => `<option value="${i}" ${u.aiOrder === i ? 'selected' : ''}>${esc(t(`editor.aiOrders.o${i}`))}</option>`))
+    .join('');
+  const target = aiOrderHasTarget(u.aiOrder)
+    ? `<button class="chip" data-cmd="aiTarget">${esc(t('editor.aiTarget', { x: (u.aiTarget?.x ?? u.x) + 1, y: (u.aiTarget?.y ?? u.y) + 1 }))}</button>`
+    : '';
+  return `<label class="ed-field">${esc(t('editor.aiOrder'))} <select data-set="unitOrder">${orders}</select></label>${target}`;
 }
 
 /** Tools and the brush of the current tool (bottom bar, also in the gamepad menu). */
@@ -61,8 +76,9 @@ export function toolsHtml(view: EditorView): string {
       .map((n) => `<option value="${n * 10}" ${ed.unitHp === n * 10 ? 'selected' : ''}>${n}</option>`)
       .join('');
     options = `${ownerChips(view, 'unitOwner', ed.unitOwner, false)}<label class="ed-field">${esc(t('info.hp'))} <select data-set="unitHp">${hp}</select></label>`;
-    // The transport under the cursor: what is aboard, tap to take it out.
+    // The unit under the cursor: its standing order for the computer, and what is aboard a transport (tap to take it out).
     const tr = unitAt(ed.map, ed.cursor[0], ed.cursor[1], ed.layer);
+    if (tr) options += orderField(tr);
     if (tr && ed.rules().units[tr.type]?.carries) {
       const aboard = (tr.cargo ?? []).map(
         (c, i) => `<button class="chip" data-cmd="unload" data-id="${i}" title="${esc(t('editor.unload'))}">${esc(unitName(c.type))} ${Math.ceil((c.hp ?? 100) / 10)} ×</button>`,
