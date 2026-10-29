@@ -21,7 +21,7 @@ sur la rapidité d'exécution ; on ne les contourne pas « pour aller vite ».
   `game/` et `editor/` sont de la logique sans DOM, testée ; `ui/` produit du HTML par fonctions pures
   (un écran = un module, sous-dossiers par écran comme `ui/editor/`) ; `main.ts` ne fait que câbler.
   Toute nouvelle fonctionnalité va dans un module dédié ; **un fichier > ≈ 600 lignes ou une fonction
-  > ≈ 80 lignes se découpe** (exemples : `engine/turn.ts`, `engine/attack.ts`, `ai/goals.ts`,
+  > ≈ 80 lignes se découpe** (exemples : `engine/turn.ts`, `engine/attack.ts`, `ai/ds/`,
   `rom/gbaart.ts`, `render/battle/`, `ui/editor/`). On ne regrossit jamais un fichier qui vient d'être découpé.
 - **Pas de duplication** : chercher l'aide existante avant d'écrire (`grep -rn`) ; deux occurrences = on
   factorise, avec un résultat prouvé identique.
