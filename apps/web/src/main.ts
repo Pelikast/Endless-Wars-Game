@@ -7,6 +7,7 @@ import { Application } from 'pixi.js';
 import { applyStartSettings } from './app/apply-settings.js';
 import { app, dom, music } from './app/context.js';
 import { followHistory } from './app/history.js';
+import { pinPage } from './app/page-pin.js';
 import { pickBattle, pickTheme, refreshRoms, romBoot, updateStaleRoms } from './app/roms.js';
 import { keyTarget, openFromHistory, showHome, showImport, showTitle } from './app/screens.js';
 import { GamepadInput } from './input/gamepad.js';
@@ -17,6 +18,7 @@ import './style.css';
 
 void pickBattle();
 applyStartSettings();
+pinPage();
 window.awmMusic = music;
 followHistory(openFromHistory);
 

@@ -6,14 +6,14 @@
 import type { AiLevel } from '@awm/ai';
 import type { GameId, MapDef } from '@awm/engine';
 import { rankedSetup, type PublishedMap } from '@awm/online';
-import { titleMap } from '../brand/title-map.js';
+import { titleField } from '../brand/title-field.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
-import { loadMissions, loadUi } from '../rom/store.js';
+import { loadUi } from '../rom/store.js';
 import { loadGame, saveGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
@@ -151,14 +151,14 @@ export function showImport(): void {
   screen.render();
 }
 
-/** What the title shows behind the logo: the main ROM's menu wallpaper, else one of its maps, else our grid. */
+/** What the title shows behind the logo: the main ROM's menu wallpaper, else our countryside in its graphics, else our grid. */
 async function titleSource(game: GameId | null): Promise<SceneSource> {
   if (!game) return { kind: 'none' };
   const ui = await loadUi(game);
   if (ui?.backdrop) return { kind: 'backdrop', backdrop: ui.backdrop };
   const art = app.artKits.find((k) => k.game === game);
-  const map = art && titleMap(await loadMissions(), game);
-  return art && map ? { kind: 'map', art, map } : { kind: 'none' };
+  // Another countryside at each start.
+  return art ? { kind: 'map', art, map: titleField((Math.random() * 2 ** 31) | 0) } : { kind: 'none' };
 }
 
 /** The title screen, dressed by the main ROM; any key, button or touch goes on to the menu. */
@@ -378,7 +378,8 @@ export const keyTarget: KeyTarget = {
     const screen = title ?? importing ?? menu ?? campaign ?? versus ?? maps ?? options ?? credits ?? onlineScreen;
     if (screen) return screen.key(key);
     if (editor) return editor.ui.key(key);
-    return !game || game.battleKey(key) || game.ui.modalKey(key);
+    // A window opened from the top bar takes the keys, even over a dialogue.
+    return !game || (game.ui.modal ? game.ui.modalKey(key) : game.battleKey(key) || game.ui.modalKey(key));
   },
   zoom: (f) => {
     const cam = app.screens.editor?.camera ?? app.screens.game?.camera;

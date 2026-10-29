@@ -44,15 +44,26 @@ describe('gamepad', () => {
 });
 
 describe('camera', () => {
-  it('keeps tiles a whole number of device pixels and zooms around the pointer', () => {
+  it('starts on whole device pixels and zooms around the pointer', () => {
     const cam = new Camera(2.625, 20, 20);
     cam.resize(400, 800, 2.625);
     cam.fit();
     expect(Number.isInteger(cam.tileDev)).toBe(true);
     const before = cam.screenToTile(200, 400);
     cam.zoomAt(1.7, 200, 400);
-    expect(Number.isInteger(cam.tileDev)).toBe(true);
     expect(cam.screenToTile(200, 400)).toEqual(before);
     expect(Math.round(cam.x * 2.625)).toBeCloseTo(cam.x * 2.625, 6);
+  });
+
+  it('follows a pinch without steps and draws at the nearest sharp size', () => {
+    // A Dual Strike theme: tiles drawn at multiples of 32 device pixels.
+    const cam = new Camera(3, 30, 30, 32);
+    cam.resize(393, 852, 3);
+    cam.fit();
+    const start = cam.tileDev;
+    cam.zoomAt(1.05, 196, 426);
+    expect(cam.tileDev).toBeCloseTo(start * 1.05, 6);
+    expect((cam.drawTile * 3) % 32).toBe(0);
+    expect(Math.abs(cam.drawTile * 3 - cam.tileDev)).toBeLessThanOrEqual(16);
   });
 });

@@ -1,16 +1,16 @@
 /**
- * Camera over the board, in CSS pixels. Tiles are a whole number of device
- * pixels wide and the offset snaps to device pixels, so edges stay sharp
- * (pixel-perfect sprites later on).
+ * Camera over the board, in CSS pixels. The zoom is free (a pinch follows the
+ * fingers exactly); the board is drawn at the nearest allowed tile size
+ * (`drawTile`: a whole multiple of the theme's pixels in device pixels, so
+ * the sprites stay sharp) and scaled by the small rest. The offset snaps to
+ * device pixels.
  */
 export class Camera {
   /** Screen position (CSS px) of the map's top-left corner. */
   x = 0;
   y = 0;
-  /** Device pixels per tile. */
+  /** Device pixels per tile (any value: the zoom is free). */
   tileDev = 48;
-  /** Size the zoom aims at, between two allowed sizes. */
-  private want = 48;
   viewW = 1;
   viewH = 1;
   /** Screen space covered by the interface at the top and bottom. */
@@ -36,6 +36,11 @@ export class Camera {
     return this.tileDev / this.dpr;
   }
 
+  /** CSS pixels per tile the board is drawn at: the allowed size nearest to the zoom. */
+  get drawTile(): number {
+    return this.snap(this.tileDev) / this.dpr;
+  }
+
   get minTileDev(): number {
     return this.snap(16 * this.dpr, 1);
   }
@@ -49,7 +54,7 @@ export class Camera {
     const cy = (this.viewH / 2 - this.y) / this.tile;
     const css = this.tile;
     this.dpr = dpr;
-    this.tileDev = this.snap(css * dpr);
+    this.tileDev = Math.min(this.maxTileDev, Math.max(this.minTileDev, css * dpr));
     this.viewW = w;
     this.viewH = h;
     this.x = w / 2 - cx * this.tile;
@@ -77,10 +82,7 @@ export class Camera {
   zoomAt(factor: number, sx: number, sy: number): void {
     const wx = (sx - this.x) / this.tile;
     const wy = (sy - this.y) / this.tile;
-    // Pixel art: the wanted size moves smoothly (pinch), the drawn one by whole steps.
-    if (Math.abs(this.want - this.tileDev) >= this.step) this.want = this.tileDev;
-    this.want = Math.min(this.maxTileDev, Math.max(this.minTileDev, this.want * factor));
-    const dev = this.snap(this.want);
+    const dev = Math.min(this.maxTileDev, Math.max(this.minTileDev, this.tileDev * factor));
     if (dev === this.tileDev) return;
     this.tileDev = dev;
     this.x = sx - wx * this.tile;

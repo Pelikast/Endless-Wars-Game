@@ -57,6 +57,9 @@ export class BoardView {
   /** What waits for the moves to end: explosions (with the destroyed units shown until then), shots. */
   private afterMoves: (() => void)[] = [];
   private ghosts = new Container();
+  /** HP shown instead of the state's while a fight waits to be shown, and the units it destroyed. */
+  private heldHp = new Map<number, number>();
+  private kept = new Map<number, Container>();
   /** Frames left of a screen shake and its amplitude in game pixels (`ScreenShake_Start`), of a white flash (`ScreenFlash_Start`). */
   private shaking = { frames: 0, amplitude: 0 };
   private flashing = 0;
@@ -82,25 +85,59 @@ export class BoardView {
     this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.weather.layer, this.flashG, this.cursorG, this.fxLayer);
   }
 
-  /** Called with the engine's events right after an action is played. */
-  onEvents(events: GameEvent[]): void {
+  /**
+   * Called with the engine's events right after an action is played. A fight's units keep the HP
+   * they had (`before`) until it is shown: the battle screen's for those in `shown` (released by
+   * `release`), the attacker reaching its target for the others, whose numbers pop up then.
+   */
+  onEvents(events: GameEvent[], before: ReadonlyMap<number, Unit>, shown: ReadonlySet<number>): void {
     for (const e of events) {
       if (e.type === 'moved' && e.path.length) {
         const from = this.lastPos.get(e.unit);
         if (from) this.walks.start(e.unit, [from, ...e.path]);
       } else if (e.type === 'battle') {
         const s = this.ctrl.session.state;
+        const ids = [e.attacker, e.defender];
+        for (const id of ids) {
+          const u = before.get(id);
+          if (u && unitById(s, id)) this.heldHp.set(id, u.hp);
+        }
+        this.unitsKey = '';
+        if (shown.has(e.attacker)) continue;
         const def = unitById(s, e.defender);
         const atk = unitById(s, e.attacker);
         // A destroyed defender is gone from the state: its number shows where it stood.
         const defPos: Tile | undefined = def ? [def.x, def.y] : this.lastPos.get(e.defender);
-        if (defPos) this.fx.push({ x: defPos[0], y: defPos[1], text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
-        if (atk && e.countered) this.fx.push({ x: atk.x, y: atk.y, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
+        this.whenStill(() => {
+          this.release(ids);
+          if (defPos) this.fx.push({ x: defPos[0], y: defPos[1], text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
+          if (atk && e.countered) this.fx.push({ x: atk.x, y: atk.y, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
+        });
       } else if (e.type === 'structureHit') {
         const st = this.ctrl.session.state.structures.find((o) => o.id === e.structure);
-        if (st) this.fx.push({ x: st.x + Math.floor(st.width / 2), y: st.y + st.height - 1, text: `${shownHp(e.hp)}`, t: 0, view: null });
+        if (st) this.whenStill(() => this.fx.push({ x: st.x + Math.floor(st.width / 2), y: st.y + st.height - 1, text: `${shownHp(e.hp)}`, t: 0, view: null }));
       }
       // A structure's shots show their numbers when they land (`playShots`).
+    }
+  }
+
+  /**
+   * Keeps `unit`, destroyed in a fight the battle screen shows, drawn at `tile` as it was until
+   * `release` (the screen shows its end).
+   */
+  keepDrawn(unit: Unit, tile: Tile): void {
+    if (!this.size || unitById(this.ctrl.session.state, unit.id)) return;
+    const view = this.ghosts.addChild(this.theme.unit(unit, this.lookOf(unit), this.size));
+    view.position.set(tile[0] * this.size, tile[1] * this.size);
+    this.kept.set(unit.id, view);
+  }
+
+  /** The fight of these units has been shown: their HP and fate show on the board. */
+  release(ids: readonly number[]): void {
+    for (const id of ids) {
+      if (this.heldHp.delete(id)) this.unitsKey = '';
+      this.kept.get(id)?.destroy({ children: true });
+      this.kept.delete(id);
     }
   }
 
@@ -144,7 +181,7 @@ export class BoardView {
 
   frame(dt: number): void {
     this.clock += dt;
-    const size = this.camera.tile;
+    const size = this.camera.drawTile;
     const ctrl = this.ctrl;
     const s = ctrl.session.state;
     const logLen = ctrl.session.log.length;
@@ -175,6 +212,7 @@ export class BoardView {
     this.drawCursor();
     this.drawFlash();
     const shake = this.shaking.frames > 0 ? this.shaking.amplitude * (size / 16) : 0;
+    this.root.scale.set(this.camera.tile / size);
     this.root.position.set(this.camera.x + (shake ? Math.round((Math.random() * 2 - 1) * shake) : 0), this.camera.y + (shake ? Math.round((Math.random() * 2 - 1) * shake) : 0));
   }
 
@@ -227,7 +265,7 @@ export class BoardView {
     const tile = tileAt(s, u.x, u.y);
     return {
       army: s.players[u.owner]?.army ?? '',
-      shownHp: shownHp(u.hp),
+      shownHp: shownHp(this.heldHp.get(u.id) ?? u.hp),
       done: u.done && u.owner === s.current,
       dived: u.dived,
       capturing: u.capture > 0 && tile.capturePoints < this.ctrl.session.rules.general.capturePoints,

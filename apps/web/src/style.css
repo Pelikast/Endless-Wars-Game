@@ -24,17 +24,19 @@ body {
 #app { position: fixed; inset: 0; }
 #stage { position: absolute; inset: 0; touch-action: none; }
 #stage canvas { display: block; touch-action: none; }
-#stage canvas.battle-scene { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); cursor: pointer; }
+#stage canvas.battle-scene { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); cursor: pointer; }
 /* A CO's power: the cut-in screen at a whole scale, centred; beyond it the map under the fade, or the fade's colour. */
-#stage .power-scene { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; cursor: pointer; touch-action: none; }
+#stage .power-scene { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; cursor: pointer; touch-action: none; }
 #stage .power-scene canvas { image-rendering: pixelated; }
 /* The day banner: over the map, which stays visible around and under it; a tap skips it. */
-#stage .day-scene { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; cursor: pointer; touch-action: none; }
+/* Over the map between the top bar and the tile card (GameScreen.layout sets the insets). */
+#stage .day-scene { position: absolute; inset: var(--map-top, 0px) 0 var(--map-bottom, 0px); z-index: 8; display: grid; place-items: center; cursor: pointer; touch-action: none; }
 #stage .day-scene canvas { image-rendering: pixelated; }
 /* A capture: drawn at the property over the map, which stays visible; a tap anywhere skips it. */
-#stage .capture-scene { position: absolute; inset: 0; z-index: 5; cursor: pointer; touch-action: none; }
+#stage .capture-scene { position: absolute; inset: 0; z-index: 8; cursor: pointer; touch-action: none; }
 #stage .capture-scene canvas { position: absolute; image-rendering: pixelated; }
-/* Mission dialogue: the whole screen takes the taps; the window sits at the bottom. */
+/* Mission dialogue: the whole screen takes the taps (but the top bar and the windows it opens, above it
+   at z-index 7); the window sits at the bottom. Battle and other scenes cover everything (z-index 8). */
 #stage .dialogue, #ui .dialogue.ed-preview { pointer-events: auto; position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; padding: 0 8px calc(12px + env(safe-area-inset-bottom)); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialogue-box { position: relative; display: flex; gap: 12px; align-items: flex-start; width: min(100%, 720px); padding: 10px 12px; background: var(--panel); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
 .dialogue.right .dialogue-box { flex-direction: row-reverse; }
@@ -50,6 +52,7 @@ body {
 .dialogue.right .dialogue-skip { right: auto; left: 0; }
 @media (min-width: 600px) { .dialogue-face, .dialogue-face canvas { width: 144px; height: 144px; } .dialogue-text { font-size: 19px; } }
 #ui { position: absolute; inset: 0; pointer-events: none; }
+#ui > .modal { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
 #home { position: absolute; inset: 0; overflow: auto; }
 [hidden] { display: none !important; }
 
@@ -72,7 +75,7 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 
 /* ---- Top bar ---- */
 .hud {
-  pointer-events: auto; position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px;
+  pointer-events: auto; position: absolute; z-index: 7; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px;
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
   background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap;
 }
@@ -103,7 +106,7 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .card span { color: var(--muted); font-size: 13px; }
 
 /* ---- Menus ---- */
-.panel { position: absolute; right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); max-height: 80%; }
+.panel { position: absolute; z-index: 7; right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); max-height: 80%; }
 .menu { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; min-width: 210px; box-shadow: 0 8px 30px #0009; display: flex; flex-direction: column; max-height: 80vh; }
 .menu h2 { font-size: 15px; margin: 4px 6px 8px; color: var(--muted); }
 .menu .items { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
@@ -243,8 +246,11 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 #ui .dialogue.ed-preview { background: #0006; }
 
 /* ---- Console-style screens (import screen; title and menus later). Pixel art drawn in code
-   (brand/pixels.ts), scaled by whole numbers (--s); font Tiny5 (SIL OFL 1.1, fonts/OFL-Tiny5.txt). */
+   (brand/pixels.ts), scaled by whole numbers (--s). Text in Chakra Petch (SIL OFL 1.1, fonts/OFL-ChakraPetch.txt):
+   its cut corners keep the console look while reading easily (the owner found Tiny5 too pixelated to read,
+   29/10/2026); Tiny5 (fonts/OFL-Tiny5.txt) stays for the words drawn pixel by pixel in the canvases. */
 @font-face { font-family: 'Tiny5'; font-display: block; src: url('./fonts/tiny5-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-weight: 500; font-display: block; src: url('./fonts/chakra-petch-latin-500-normal.woff2') format('woff2'); }
 .ew {
   --ew-ink: #181830; --ew-night: #202848; --ew-plate: #283860; --ew-paper: #f0f0e0; --ew-text: #c8d0e8;
   --ew-dim: #98a8c8; --ew-brass: #f8d048; --ew-ok: #88d048; --ew-red: #f87858;
@@ -252,8 +258,7 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
   min-height: 100%; display: flex; justify-content: center;
   padding: max(calc(var(--u) * 8), env(safe-area-inset-top)) max(calc(var(--u) * 8), env(safe-area-inset-right)) max(calc(var(--u) * 16), env(safe-area-inset-bottom)) max(calc(var(--u) * 8), env(safe-area-inset-left));
   background: var(--ew-night) var(--ew-bg) 0 0 / calc(var(--u) * 32) repeat; image-rendering: pixelated;
-  font-family: 'Tiny5', monospace; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 12); color: var(--ew-text);
-  -webkit-font-smoothing: none; -moz-osx-font-smoothing: grayscale; font-smooth: never;
+  font-family: 'Chakra Petch', system-ui, sans-serif; font-weight: 500; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 12); color: var(--ew-text);
 }
 .ew-col { width: 100%; max-width: calc(var(--u) * 232); display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
 .ew-logo { display: flex; justify-content: center; padding: calc(var(--u) * 8) 0 calc(var(--u) * 4); min-height: calc(var(--u) * 48); }
@@ -311,7 +316,7 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 }
 
 /* ---- Title screen and main menu: one console screen covering the whole window at a whole number of
-   device pixels per pixel (--k: CSS size of one logical pixel; ui/viewport.ts). Text is real text in Tiny5. */
+   device pixels per pixel (--k: CSS size of one logical pixel; ui/viewport.ts). Text is real text in Chakra Petch. */
 .ew-title { position: fixed; inset: 0; padding: 0; overflow: hidden; cursor: pointer; outline: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .ew-screen { position: absolute; font-size: calc(var(--k) * 8); line-height: calc(var(--k) * 8); }
 .ew-safe {
@@ -451,7 +456,8 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-list .ew-item.off { color: #8890b8; }
 .ew-list .ew-action { color: var(--ew-paper); }
 .ew-list .ew-num, .ew-list .ew-count { flex: none; color: var(--ew-dim); }
-.ew-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A line tall enough for the descenders the ellipsis box would cut (the screen's lines are 8 pixels). */
+.ew-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: calc(var(--k) * 12); }
 .ew-flag { flex: none; color: var(--ew-red); }
 .ew-box.more-up::before, .ew-box.more-down::after {
   content: ''; position: absolute; z-index: 1; right: 0; width: calc(var(--k) * 8); height: calc(var(--k) * 7); pointer-events: none;

@@ -65,10 +65,14 @@ export class Music {
   private sounding = new Map<number, AudioBufferSourceNode>();
 
   constructor() {
-    // Browsers start audio only after a gesture: resume on the first one.
-    const unlock = () => void this.out?.ctx.resume();
-    addEventListener('pointerdown', unlock);
-    addEventListener('keydown', unlock);
+    // Browsers start audio only inside a gesture, and a finger's `pointerdown` is not one (HTML's
+    // activation-triggering events: a lifted finger, a click, a key). The context is made then
+    // if need be (made later, it would start suspended), and resumed after iOS suspends it.
+    const unlock = () => {
+      const { ctx } = this.audio();
+      if (ctx.state !== 'running') void ctx.resume();
+    };
+    for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, unlock, { capture: true, passive: true });
   }
 
   async load(): Promise<void> {
@@ -317,6 +321,10 @@ export class Music {
 
   private audio(): { ctx: AudioContext; music: GainNode; sfx: GainNode } {
     if (!this.out) {
+      // iOS puts the page's sound in the "ambient" category, silenced by the ring/silent switch;
+      // a game's sound is "playback", like a video's (Safari 16.4+).
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
       const ctx = new AudioContext();
       const music = ctx.createGain();
       music.gain.value = this.volume;

@@ -11,6 +11,7 @@ const GAMES = ['Advance Wars (Game Boy Advance, 2001)', 'Advance Wars 2: Black H
 
 /** Work of others this game stands on, with its licence. */
 const THANKS: [string, string][] = [
+  ['Chakra Petch', 'The Chakra Petch Project Authors · SIL Open Font License 1.1'],
   ['Tiny5', 'The Tiny5 Project Authors · SIL Open Font License 1.1'],
   ['sturmds', 'advance-wars-dual-strike-decomp · CC0'],
   ['aw2bhr', 'npiriou · décompilation AW2'],

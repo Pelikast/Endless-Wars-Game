@@ -34,7 +34,7 @@ export class EditorBoard {
 
   frame(dt: number): void {
     this.clock += dt;
-    const size = this.camera.tile;
+    const size = this.camera.drawTile;
     const ed = this.ed;
     const key = `${size}|${ed.mapVersion}|${ed.layer}`;
     if (key !== this.key) {
@@ -51,6 +51,7 @@ export class EditorBoard {
     g.clear();
     const [w, h] = ed.brushSize();
     drawCursor(g, ed.cursor[0], ed.cursor[1], w, h, size, this.clock);
+    this.root.scale.set(this.camera.tile / size);
     this.root.position.set(this.camera.x, this.camera.y);
   }
 

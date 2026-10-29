@@ -21,7 +21,8 @@ Endless Wars doit ressembler à un jeu de console portable (GBA, DS), sans rien 
 - Résolution logique : 240×160 pour un habillage GBA, 256×192 pour un habillage DS (un écran). Les écrans en DOM suivent une grille de 8 px logiques.
 - **Mise à l'échelle entière uniquement** : facteur = plus grand entier qui tient dans la fenêtre (au moins 1), le reste en marge sobre (couleur de fond du thème, ou cadre de 8 px). Jamais de ×1,5.
 - `image-rendering: pixelated` sur les canvas et les images ; `ctx.imageSmoothingEnabled = false` ; positions et tailles arrondies au pixel logique (`Math.round` après la mise à l'échelle, pas avant) ; aucun `transform: scale()` non entier sur du pixel art ; pas de `filter: blur` ni d'ombres CSS floues sur les éléments pixel.
-- Les textes en DOM restent du vrai texte (accessibilité, traduction) : taille en multiples de la taille native de la police (8, 16, 24 px pour une police de 8 px), `-webkit-font-smoothing: none` si possible, interlignage aligné sur la grille.
+- Les textes en DOM restent du vrai texte (accessibilité, traduction) : taille en multiples de 8 px logiques, interlignage aligné sur la grille, lignes assez hautes pour les jambages (g, p) quand une boîte coupe son contenu.
+- Exception voulue par le propriétaire (29/10/2026) : le **zoom de la carte en partie et dans l'éditeur est libre** (pincement sans paliers) ; le plateau est dessiné à la taille nette la plus proche puis mis à l'échelle du petit reste.
 - Penser aux écrans à haute densité : le facteur se calcule en pixels physiques (`devicePixelRatio`), pour que chaque pixel logique couvre un nombre entier de pixels de l'écran.
 
 ## 3. Couleur
@@ -55,7 +56,7 @@ Endless Wars doit ressembler à un jeu de console portable (GBA, DS), sans rien 
 - **Cadres en 9 tranches** : 4 coins, 4 bords et un centre, en tuiles de 8×8 répétées (jamais étirées de façon non entière). Taille d'une fenêtre = multiple de 8 px logiques. Bord épais (2 à 3 px visibles), coins arrondis par paliers, léger biseau intérieur, ombre portée nette. Les cadres extraits de la ROM principale se découpent de la même façon.
 - **Curseur** : main ou flèche de 8 à 16 px qui oscille de 1 à 2 px (2 à 4 images, environ 4 images/s). L'élément choisi est mis en valeur sans changer de taille : fond plus clair, bordure, texte qui change de couleur.
 - **Focus clavier visible** : le curseur sert d'indicateur de focus (avec un aria-current ou un focus réel sur un vrai bouton).
-- **Police** : celle du jeu principal si elle est extraite de la ROM, sinon une police pixel libre embarquée couvrant tous les accents de fr, en, es, de, it, pt (é è ê à ç ñ ü ö ä ß ò ù õ ã, guillemets « » et ¿ ¡). Prévoir des textes jusqu'à 40 % plus longs (allemand) : retour à la ligne, défilement, jamais de texte coupé ni réduit.
+- **Police** (décision du propriétaire du 29/10/2026 : Tiny5 trop pixel, peu lisible) : le texte en DOM est en **Chakra Petch** (OFL, graisse 500), compromis entre le pixel et une police moderne sobre ; une police pixel (Tiny5) ne sert plus qu'aux mots dessinés pixel par pixel dans les toiles. Toute police reste libre et embarquée couvrant tous les accents de fr, en, es, de, it, pt (é è ê à ç ñ ü ö ä ß ò ù õ ã, guillemets « » et ¿ ¡). Prévoir des textes jusqu'à 40 % plus longs (allemand) : retour à la ligne, défilement, jamais de texte coupé ni réduit.
 - Texte qui s'écrit, texte qui clignote : par paliers (`steps()`), pas de fondu.
 
 ## 7. Animation et mouvement

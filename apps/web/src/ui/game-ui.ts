@@ -55,6 +55,8 @@ export class GameUI {
   private result: string | null = null;
   private mission: MissionResult | null = null;
   private num = new Intl.NumberFormat(language());
+  /** The game is over and its last fight and scenes have been shown: the victory screen shows. */
+  private ended = false;
   /** Destroyed: a late result (ranked game sent) must not draw any more. */
   private closed = false;
 
@@ -95,6 +97,16 @@ export class GameUI {
   /** The rank, scores and record of the mission just won. */
   setMission(m: MissionResult | null): void {
     this.mission = m;
+    this.render();
+  }
+
+  get endShown(): boolean {
+    return this.ended;
+  }
+
+  /** Shows the victory screen (the game itself ended earlier, before its last fight was shown). */
+  showEnd(): void {
+    this.ended = true;
     this.render();
   }
 
@@ -303,7 +315,7 @@ export class GameUI {
         <h1>${esc(t('turn.title', { day: s.day }))}</h1><p class="army">${esc(t('turn.player', { army: armyName(p.army) }))}</p>
         ${this.objectivesHtml(p.team)}
         <p class="small">${esc(t('turn.tap'))}</p></div></div>`;
-    } else if (m.kind === 'gameOver') {
+    } else if (m.kind === 'gameOver' && this.ended) {
       const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
       // Against the computer, the lone human sees Victory or Defeat.
       const humans = s.players.filter((p) => !p.ai);
@@ -319,7 +331,7 @@ export class GameUI {
     } else if (ctrl.info) {
       html = this.infoHtml(ctrl.info[0], ctrl.info[1]);
     }
-    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus();
+    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
 
   private infoHtml(x: number, y: number): string {
@@ -362,7 +374,7 @@ export class GameUI {
     // The button that had the focus keeps it when the sheet is drawn again (a setting changed).
     const buttons = () => [...this.els.modal.querySelectorAll<HTMLElement>('button')];
     const at = buttons().indexOf(document.activeElement as HTMLElement);
-    if (setHtml(this.els.modal, html) && html) (buttons()[Math.max(0, at)] ?? buttons()[0])?.focus();
+    if (setHtml(this.els.modal, html) && html) (buttons()[Math.max(0, at)] ?? buttons()[0])?.focus({ preventScroll: true });
   }
 
   /** The mission's objectives for `team` (nothing on a map without any, unless `always`). */

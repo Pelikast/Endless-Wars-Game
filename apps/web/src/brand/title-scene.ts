@@ -1,12 +1,13 @@
 import { ARMY_ORDER, armyPalette, backdropRgba, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, type ArtKit, type Backdrop } from '@awm/rom';
-import type { MapDef, TerrainId } from '@awm/engine';
+import type { TerrainId } from '@awm/engine';
 import { UI } from './pixels.js';
+import type { FieldMap } from './title-field.js';
 
 /** Dual Strike's menu wallpaper has the game's caption from this line down: only the picture above is shown. */
 const CAPTION = 128;
 
-/** What the scene is drawn from: the main ROM's menu wallpaper, else one of its maps with its graphics, else our night grid. */
-export type SceneSource = { kind: 'backdrop'; backdrop: Backdrop } | { kind: 'map'; art: ArtKit; map: MapDef } | { kind: 'none' };
+/** What the scene is drawn from: the main ROM's menu wallpaper, else our countryside in its graphics, else our night grid. */
+export type SceneSource = { kind: 'backdrop'; backdrop: Backdrop } | { kind: 'map'; art: ArtKit; map: FieldMap } | { kind: 'none' };
 
 /** Where the interesting part of a picture is, in its pixels: [start, end) on each axis. */
 type Span2 = { x: [number, number]; y: [number, number] };
@@ -45,7 +46,7 @@ const MIN_TILES = 32;
  * armies' colours, and the units placed on it (three frames each, for their
  * idle animation).
  */
-function drawMap(art: ArtKit, map: MapDef): { ground: HTMLCanvasElement; units: HTMLCanvasElement[]; focus: Span2 } {
+function drawMap(art: ArtKit, map: FieldMap): { ground: HTMLCanvasElement; units: HTMLCanvasElement[]; focus: Span2 } {
   const cols = Math.max(map.width, MIN_TILES);
   const rows = Math.max(map.height, MIN_TILES);
   const dx = Math.floor((cols - map.width) / 2);

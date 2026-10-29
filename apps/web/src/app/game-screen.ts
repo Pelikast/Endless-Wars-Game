@@ -59,8 +59,9 @@ export class GameScreen {
   private aiPending: number | null = null;
   private aiAnswer: { id: number; action: Action } | null = null;
   private worker: Worker | null = null;
-  /** Battles and power cut-ins waiting for the board to finish moving, and the one on screen. */
-  private battles: BattleSpec[] = [];
+  /** Battles waiting for the board to finish moving (with the units they show), and the units of the one on screen. */
+  private battles: { spec: BattleSpec; units: number[] }[] = [];
+  private fighting: number[] = [];
   /** Power cut-ins and captures to show after the battles, made when their turn comes. */
   private shows: (() => Show | null)[] = [];
   private scene: Show | null = null;
@@ -121,7 +122,8 @@ export class GameScreen {
     // The CO's theme on its turns, power themes, the result at the end.
     const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
     const tune = () => {
-      if (!this.box) music.play(music.forGame(session.state, humans, session.rules.choice.base));
+      // The result's music waits for its screen, after the last fight and scenes.
+      if (!this.box && (this.ctrl.mode.kind !== 'gameOver' || this.ui.endShown)) music.play(music.forGame(session.state, humans, session.rules.choice.base));
     };
     this.tune = tune;
     this.unsubscribe = this.ctrl.subscribe(() => {
@@ -158,9 +160,10 @@ export class GameScreen {
   /** An action was played: board, dialogue scenes, battle screens, sounds, the save (and a ranked game sent at the end). */
   private acted(events: GameEvent[]): void {
     const session = this.ctrl.session;
-    this.board.onEvents(events);
-    this.sceneMoments(events);
     const before = new Map(this.before);
+    const shown = this.queueBattles(events, before);
+    this.board.onEvents(events, before, shown);
+    this.sceneMoments(events);
     for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, d.wait);
     const tiles = this.tilesBefore;
     for (const e of events) {
@@ -174,7 +177,6 @@ export class GameScreen {
       const tile = tiles[e.y * session.state.width + e.x];
       if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));
     }
-    const shown = this.queueBattles(events, this.before);
     const action = session.log.at(-1);
     // A Black Bomb going off shows its blast, not the explosion of a destroyed unit.
     if (action?.type === 'move' && action.then.type === 'explode') shown.add(action.unit);
@@ -286,7 +288,9 @@ export class GameScreen {
       const left = ax < def.x || (ax === def.x && ay < def.y) ? 0 : 1;
       const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered, ...(this.ctrl.session.setup.map.landscape ? { landscape: this.ctrl.session.setup.map.landscape } : {}) };
       if (!BattleScene.canShow(kit, spec)) continue;
-      this.battles.push(spec);
+      this.battles.push({ spec, units: [e.attacker, e.defender] });
+      this.board.keepDrawn(atk, [ax, ay]);
+      this.board.keepDrawn(def, [def.x, def.y]);
       // Rendered while the board finishes the move, so the first shots are on time.
       for (const sd of spec.sides) {
         const snd = kit.units[sd.type]?.sounds;
@@ -304,7 +308,8 @@ export class GameScreen {
     if (!this.scene && !this.board.busy) {
       const kit = app.battleKit;
       const battle = kit ? this.battles.shift() : undefined;
-      this.scene = kit && battle ? new BattleScene(kit, battle, (seq) => music.effectSeq(seq, true)) : (this.shows.shift()?.() ?? null);
+      this.fighting = battle?.units ?? [];
+      this.scene = kit && battle ? new BattleScene(kit, battle.spec, (seq) => music.effectSeq(seq, true)) : (this.shows.shift()?.() ?? null);
       this.scene?.el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.scene?.skip();
@@ -317,12 +322,14 @@ export class GameScreen {
       this.scene.el.remove();
       this.scene.ended?.();
       this.scene = null;
+      this.board.release(this.fighting);
+      this.fighting = [];
     }
   }
 
-  /** A key while the battle screen shows skips it; the dialogue window takes every key. */
+  /** A key while the battle screen shows skips it; the dialogue window takes every key but the game menu's, opened over it. */
   battleKey(key: string): boolean {
-    if (this.box) return this.box.key(key);
+    if (this.box && this.ctrl.mode.kind !== 'menu') return this.box.key(key);
     if (!this.scene) return false;
     this.scene.skip();
     return true;
@@ -404,6 +411,8 @@ export class GameScreen {
     const { top, bottom } = this.ui.insets();
     this.camera.insetTop = top;
     this.camera.insetBottom = bottom;
+    dom.stage.style.setProperty('--map-top', `${top}px`);
+    dom.stage.style.setProperty('--map-bottom', `${bottom}px`);
     this.camera.resize(dom.stage.clientWidth, dom.stage.clientHeight, window.devicePixelRatio || 1);
     if (!this.fitted) {
       this.camera.fit();
@@ -419,6 +428,10 @@ export class GameScreen {
     this.board.frame(dt);
     this.runShows(dt);
     this.runDialogue(dt);
+    if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {
+      this.ui.showEnd();
+      this.tune();
+    }
     if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.shows.length && !this.talking) {
       this.aiWait += dt;
       this.think();

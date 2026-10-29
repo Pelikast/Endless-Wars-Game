@@ -66,11 +66,12 @@ export class WeatherLayer {
       stepBirds(this.birds, mapW, mapH);
     }
     const scale = size / TILE;
-    // Map pixels the camera shows.
-    const left = Math.max(0, Math.floor(-camera.x / scale));
-    const top = Math.max(0, Math.floor((camera.insetTop - camera.y) / scale));
-    const right = Math.min(mapW * TILE, Math.ceil((camera.viewW - camera.x) / scale));
-    const bottom = Math.min(mapH * TILE, Math.ceil((camera.viewH - camera.insetBottom - camera.y) / scale));
+    // Map pixels the camera shows (on screen a tile is `camera.tile` wide, the board being scaled to it).
+    const shown = camera.tile / TILE;
+    const left = Math.max(0, Math.floor(-camera.x / shown));
+    const top = Math.max(0, Math.floor((camera.insetTop - camera.y) / shown));
+    const right = Math.min(mapW * TILE, Math.ceil((camera.viewW - camera.x) / shown));
+    const bottom = Math.min(mapH * TILE, Math.ceil((camera.viewH - camera.insetBottom - camera.y) / shown));
     this.drawParticles(left, top, right, bottom, scale);
     this.drawBirds(weather === 'clear' && (landscape ?? 'normal') === 'normal', mapW, mapH, scale);
   }

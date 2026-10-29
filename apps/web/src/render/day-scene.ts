@@ -1,10 +1,16 @@
 import { dayAt, dayFrames, type DayFrame } from './day/timeline.js';
 import type { DayPictures } from './day/pictures.js';
-import { H, W } from './power/pictures.js';
+import { H as SCREEN_H, W } from './power/pictures.js';
 import { fitScreen } from './screen-fit.js';
 
 const FRAME_MS = 1000 / 60;
 const BAND = 256;
+/**
+ * The game's 192-line screen cuts the disc at its top and bottom; over our larger map the cut
+ * would show as hard edges, so the canvas is the disc's full height with the screen in its middle.
+ */
+const H = BAND;
+const TOP = (H - SCREEN_H) / 2;
 
 /**
  * The "DAY N" banner at the start of a turn, over the map, which stays visible under it
@@ -63,8 +69,8 @@ export class DayScene {
     // The layer wraps round horizontally; above and below the disc its rows are cleared (`DayBanner_RefreshLayer`).
     const x = -(((sx % BAND) + BAND) % BAND);
     g.globalAlpha = f.alpha;
-    g.drawImage(this.pictures.band, x, -sy);
-    g.drawImage(this.pictures.band, x + BAND, -sy);
+    g.drawImage(this.pictures.band, x, TOP - sy);
+    g.drawImage(this.pictures.band, x + BAND, TOP - sy);
     g.globalAlpha = 1;
     this.pictures.sprites.forEach((s, i) => {
       const scale = f.sprites[i];
@@ -73,7 +79,7 @@ export class DayScene {
       // Affine sprites scale about their centre.
       const dw = Math.max(1, Math.round(w * scale[0]));
       const dh = Math.max(1, Math.round(h * scale[1]));
-      g.drawImage(s.image, Math.round(s.x + (w - dw) / 2), Math.round(s.y + (h - dh) / 2), dw, dh);
+      g.drawImage(s.image, Math.round(s.x + (w - dw) / 2), TOP + Math.round(s.y + (h - dh) / 2), dw, dh);
     });
   }
 }
