@@ -5,9 +5,11 @@
 // GAME awds | aw2 | aw1; GROUP campaign | hard (the campaign's hard missions) | training | warRoom;
 // MISSIONS=awds:3,awds:7 (ids, instead of the group); SEEDS (games per mission); PLAYER (the robot's AI
 // level); DAYS (the day cap, in multiples of the mission's par: 4 = speed falls to 0); VERBOSE=1 (a line
-// per day: units, properties, funds, the computer's actions); OUT=file (the table, also printed); LOGS=folder
-// (each won game's setup and actions, `<mission>-<robot>-<seed>.json`, to replay a proven rank).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// per day: units, properties, funds, the computer's actions); OUT=file (the table, written row by row, also printed); LOGS=folder
+// (each won game's setup and actions, `<mission>-<robot>-<seed>.json`, to replay a proven rank); ALLIES=1 (the robot
+// also commands the allied armies whose CO the player picks, `coChoice`; the client gives them to the computer, and
+// the player may take them in the setup window).
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { it } from 'vitest';
@@ -60,8 +62,15 @@ function dayLine(session: Session, kinds: Map<string, number>): string {
   return `  day ${s.day}: ${armies.join(' | ')} | computer: ${[...kinds].map(([k, v]) => `${k}:${v}`).join(' ')}`;
 }
 
+/** The armies the robot commands besides the first: the mission's other human slots, and with ALLIES its allies whose CO the player picks. */
+function robotArmies(m: RomMission): number[] {
+  const team = m.map.players[0]?.team;
+  const allies = process.env.ALLIES ? m.coChoice.filter((i) => m.map.players[i]?.team === team) : [];
+  return [...(m.humans ?? []), ...allies];
+}
+
 function play(m: RomMission, seed: number): GameResult {
-  const draft = draftFor(m.id, m.map, computerArmies(m.map, m.humans), m.game);
+  const draft = draftFor(m.id, m.map, computerArmies(m.map, robotArmies(m)), m.game);
   const session = new Session(gameSetup(draft, seed));
   const s = () => session.state;
   const par = m.rank?.par ?? 1;
@@ -122,14 +131,19 @@ function row(m: RomMission, games: GameResult[]): string {
 it.skipIf(!existsSync(rom) || !process.env.RANKS)('ranks', () => {
   const missions = picked(readRom(new Uint8Array(readFileSync(rom))).missions).sort((a, b) => a.index - b.index);
   const lines = [
-    `${GAME} ${process.env.MISSIONS ?? GROUP}, robot ${PLAYER}, ${SEEDS} seed(s), cap ${DAYS} × par`,
+    `${GAME} ${process.env.MISSIONS ?? GROUP}, robot ${PLAYER}${process.env.ALLIES ? ' (and the allies)' : ''}, ${SEEDS} seed(s), cap ${DAYS} × par`,
     '',
     '| Mission | Nom | Par | Meilleur jour | Pertes | Meilleur rang | Rang par graine (total, jour, vitesse/puissance/technique) | Temps (robot par coup) |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
+  // Row by row, so a long run that is stopped keeps what it measured.
+  const out = (line: string) => process.env.OUT && appendFileSync(process.env.OUT, line + '\n');
+  if (process.env.OUT) writeFileSync(process.env.OUT, lines.join('\n') + '\n');
   for (const m of missions) {
     if (!m.playable) {
-      lines.push(`| ${m.id} | ${m.name} | ${m.rank?.par} | — | — | — | not playable yet | — |`);
+      const line = `| ${m.id} | ${m.name} | ${m.rank?.par} | — | — | — | not playable yet | — |`;
+      lines.push(line);
+      out(line);
       continue;
     }
     const games: GameResult[] = [];
@@ -137,9 +151,9 @@ it.skipIf(!existsSync(rom) || !process.env.RANKS)('ranks', () => {
       if (process.env.VERBOSE) console.log(`${m.id} ${m.name} seed ${seed}`);
       games.push(play(m, seed));
     }
-    lines.push(row(m, games));
-    console.log(lines[lines.length - 1]);
+    const line = row(m, games);
+    lines.push(line);
+    out(line);
   }
   console.log(lines.join('\n'));
-  if (process.env.OUT) writeFileSync(process.env.OUT, lines.join('\n') + '\n');
 }, 36_000_000);
