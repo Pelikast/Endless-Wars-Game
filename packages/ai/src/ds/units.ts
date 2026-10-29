@@ -1,11 +1,9 @@
-import { unitStats } from '@awm/engine';
-import { clearThreat, firstOf, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
+import { clearThreat, firstOf, tileOf, type Actor, type Outcome } from './context.js';
 import { perform } from './perform.js';
 import { attackAdjacent, pickDirectAttack, planAttack } from './attack.js';
-import { fillMoves, manhattan } from './range.js';
 import { HEAVY_HIT } from './score.js';
 import { REPAIR, service, serviceWanted } from './service.js';
-import { enemyHasHq, headFor, orderSite, searchMove } from './targets.js';
+import { enemyHasHq, escortSite, hasHq, headFor, orderSite } from './targets.js';
 import { buildThreat } from './threat.js';
 import { moveTowardTile, retreatToRepair, waitInPlace } from './tiles.js';
 import { headForObjectTarget } from './objects.js';
@@ -28,36 +26,12 @@ const serve = (a: Actor): Step => () => service(a, tryAttackBeforeRepair);
 const seekSupply = (a: Actor): Step => () => service(a, tryAttackBeforeRepair, true);
 
 /** AiUnit_RetreatTowardSite: hurt, onto a repair tile leaning toward the order's site. */
-const retreat = (a: Actor): Step => () => retreatToRepair(a, orderSite(a));
+const retreat = (a: Actor): Step => () => retreatToRepair(a, () => orderSite(a));
 
-/**
- * AiTransport_PickFootUnit for an escort (order 4): the own foot soldier
- * cheapest to reach, one escort each; soldiers with no enemy within 5 tiles
- * count as far away. Later soldier on ties.
- */
+/** AiTransport_PickFootUnit then AiUnit_MoveTowardTile: an escort walks to its soldier. */
 function escortFootUnit(a: Actor): Outcome {
-  const { t } = a;
-  const { s, rules } = t;
-  const cost = fillMoves(t, a.u, tileOf(a), searchMove(a), false);
-  const enemies = visibleEnemies(t);
-  let best: number | null = null;
-  let bestScore = Infinity;
-  let bestId = -1;
-  for (const u of s.units) {
-    if (u.owner !== t.me || u.carriedBy !== null || unitStats(rules, u.type).unitClass !== 'foot' || t.escorted.has(u.id)) continue;
-    const at = u.y * s.width + u.x;
-    if (cost[at]! < 0) continue;
-    const lonely = !enemies.some((e) => manhattan(t, at, e.y * s.width + e.x) <= 5);
-    const score = cost[at]! + (lonely ? 512 : 0);
-    if (score <= bestScore) {
-      best = at;
-      bestScore = score;
-      bestId = u.id;
-    }
-  }
-  if (best === null) return null;
-  t.escorted.add(bestId);
-  return moveTowardTile(a, best);
+  const at = escortSite(a);
+  return at === null ? null : moveTowardTile(a, at);
 }
 
 /** AiUnit_ActOrder7: hold the position, a wait on the unit's own tile (which AiUnit_AdjustAction may still turn into a safe hit on a neighbour). */
@@ -97,7 +71,7 @@ function orderSteps(a: Actor, attackStep: Step): Step[] {
     case 5:
       return [...head, go('ownProperty'), object, go('enemy'), sea, go('enemyProperty'), wait];
     case 6:
-      if (a.t.s.tiles.some((tile) => tile.terrain === 'hq' && tile.owner === a.t.me)) return [...head, go('ownHq'), sea, object, wait];
+      if (hasHq(a.t)) return [...head, go('ownHq'), sea, object, wait];
       return [...head, go('ownProperty'), object, go('enemy'), sea, go('enemyProperty'), wait];
   }
   return [...head, go('enemy'), sea, object, go('enemyProperty'), go('enemyHq'), wait];

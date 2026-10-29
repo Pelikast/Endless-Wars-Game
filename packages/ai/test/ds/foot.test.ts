@@ -30,4 +30,11 @@ describe('Dual Strike AI foot soldiers', () => {
     b.s.units[1]!.capture = 5;
     expect(moveAndCapture(b.actor(1))).toEqual({ dest: idx(b, 2, 0), then: { type: 'join' } });
   });
+
+  it('favours the tile its map aims it at as if it were 4 tiles away', () => {
+    const b = board(['. C- . C-', '. . . .'], [['infantry', 0, 0, 0], ['tank', 1, 3, 1]]);
+    expect(moveAndCapture(b.actor(1))).toEqual({ dest: idx(b, 3, 0), then: { type: 'capture' } });
+    b.s.units[0]!.aiTarget = { x: 1, y: 0 };
+    expect(moveAndCapture(b.actor(1))).toEqual({ dest: idx(b, 1, 0), then: { type: 'capture' } });
+  });
 });

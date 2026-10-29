@@ -1,5 +1,5 @@
 import { canUsePower, canUseTagPower, isProperty, powerCost, tagPartnerCost, type Action } from '@awm/engine';
-import { visibleEnemies, type Turn } from './context.js';
+import { frontCoIs, visibleEnemies, type Turn } from './context.js';
 
 /**
  * AiPlayer_TryUsePower (ai_power.c) and the CO hooks (ai_power_check.c):
@@ -77,7 +77,7 @@ export function tryUsePower(t: Turn, check: PowerCheck): Action | null {
   const partner = p.tag;
   const partnerReady = !!partner && partner.charge >= tagPartnerCost(s, rules, me) && tagPartnerCost(s, rules, me) > 0;
   if (partner && canUseTagPower(s, rules, me)) return hookAllows(t, check, SUPER) ? { type: 'tagPower' } : null;
-  if (p.co.id.endsWith(':colin') && canUsePower(s, rules, me, 'power') && hookAllows(t, check, CO_POWER)) return { type: 'power', which: 'power' };
+  if (frontCoIs(t, 'colin') && canUsePower(s, rules, me, 'power') && hookAllows(t, check, CO_POWER)) return { type: 'power', which: 'power' };
   if (canUsePower(s, rules, me, 'superPower')) {
     if (partner) {
       // Saving for a tag: wait while the partner's meter is filling.

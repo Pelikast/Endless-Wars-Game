@@ -1,5 +1,4 @@
-import { pathTo, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
-import { fogSafe } from '../moves.js';
+import { pathTo, unitAt, walkPath, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type Plan, type Turn } from './context.js';
 import { purchase } from './build.js';
 import { captureSiteFor } from './capture.js';
@@ -60,6 +59,20 @@ function checkPassed(t: Turn, when: PowerPhase['power']): boolean {
     if (when === 'first') return kind !== 'oozium';
     return kind === 'direct' || kind === 'transport' || kind === 'sea' || (kind === 'foot' && u.capture === 0);
   });
+}
+
+/**
+ * What a move becomes when fog hides a unit in its way: one that walks into
+ * a hidden enemy is stopped there by the engine, and cargo cannot land on a
+ * hidden unit (the engine refuses the drop); either way the unit has found
+ * the enemy and only waits.
+ */
+function fogSafe(s: GameState, rules: Ruleset, a: Action): Action {
+  if (a.type !== 'move' || a.then.type === 'wait') return a;
+  const u = s.units.find((o) => o.id === a.unit);
+  if (!u) return a;
+  const blocked = walkPath(s, rules, u, a.path).trapped || (a.then.type === 'unload' && a.then.drops.some((d) => (unitAt(s, d.x, d.y)?.id ?? u.id) !== u.id));
+  return blocked ? { ...a, then: { type: 'wait' } } : a;
 }
 
 function toAction(t: Turn, a: Actor, plan: Plan): Action {

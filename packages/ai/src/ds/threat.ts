@@ -1,5 +1,19 @@
-import { canSeeUnit, hasSkill, reachableTiles, repairShownHp, structureDangerTiles, tileIndex, unitStats, type Unit } from '@awm/engine';
-import { canRepairAt, usableMovement, type Actor, type Threat, type Turn } from './context.js';
+import {
+  attackRange,
+  canSeeUnit,
+  canUsePower,
+  canUseTagPower,
+  hasSkill,
+  reachableTiles,
+  repairShownHp,
+  structureDangerTiles,
+  tileIndex,
+  unitStats,
+  type Unit,
+  type UnitTypeId,
+} from '@awm/engine';
+import { canRepairAt, frontCoIs, usableMovement, type Actor, type Threat, type Turn } from './context.js';
+import { attackKind, isAir, isFootType } from './kinds.js';
 import { manhattan, ringAround } from './range.js';
 import { bestBaseDamage } from './score.js';
 
@@ -47,7 +61,7 @@ function threatOf(t: Turn, enemy: Unit, damage: number): number {
   return Math.min(255, Math.trunc((damage * Math.min(100, hp)) / 100));
 }
 
-function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number): void {
+function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number, ground: Uint8Array | null = null): void {
   const { s, rules } = a.t;
   const st = unitStats(rules, enemy.type);
   for (let y = enemy.y - st.maxRange; y <= enemy.y + st.maxRange; y++) {
@@ -56,28 +70,37 @@ function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number
       if (x < 0 || y < 0 || x >= s.width || y >= s.height || d < st.minRange || d > st.maxRange) continue;
       const i = tileIndex(s, x, y);
       a.threat.sum[i] = Math.min(255, a.threat.sum[i]! + threat);
+      if (ground) ground[i] = 1;
     }
   }
 }
 
 /**
- * Ai_UnitUsesThreatMaps: a Strike army ignores danger (every map stays empty).
- * The original also skips the maps during the front half of a tag power and
- * for Eagle's non-foot units while his Super is ready early in the turn; not
- * ported yet.
+ * Ai_UnitUsesThreatMaps: no danger at all for a Strike army and during the
+ * front half of a tag power; nor for Eagle's units but foot soldiers while
+ * his Super (both Supers with a partner) is ready early in the turn, before
+ * phase 32 in fog or rain and 27 otherwise: Lightning Strike will let them
+ * move again. Purchases come after every phase.
  */
-const usesThreatMaps = (t: Turn) => t.behaviour !== 'strike';
+function usesThreatMaps(t: Turn, type: UnitTypeId, phase: number): boolean {
+  const p = t.s.players[t.me]!;
+  if (t.behaviour === 'strike' || p.tagHalf === 'front') return false;
+  if (!frontCoIs(t, 'eagle') || isFootType(type) || phase >= (t.fog ? 32 : 27)) return true;
+  return !(p.tag ? canUseTagPower(t.s, t.rules, t.me) : canUsePower(t.s, t.rules, t.me, 'superPower'));
+}
 
 /**
  * Ai_AddEnemyThreat for every visible enemy unit, then the structures' fire
  * (Ai_AddObjectThreat). An Assault army's direct and unarmed units ignore
- * the enemy's direct attackers.
+ * the enemy's direct attackers. `ground`, when given, marks every tile a
+ * land or sea enemy threatens (MapTiles.rangeScratch of the Black Bomb's
+ * maps, AiBlackBomb_AddEnemyThreat).
  */
-export function buildThreat(a: Actor): void {
+function addEnemyThreat(a: Actor, ground: Uint8Array | null): void {
   const { t, u } = a;
   const { s, rules } = t;
   a.threat = { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) };
-  if (!usesThreatMaps(t)) return;
+  if (!usesThreatMaps(t, u.type, a.phase)) return;
   const actorDirect = a.st.minRange === 1;
   const skipDirect = t.behaviour === 'assault' && a.st.minRange <= 1;
   const counterFirst = actorDirect && hasSkill(s, t.me, 'counterFirst');
@@ -87,15 +110,65 @@ export function buildThreat(a: Actor): void {
     const damage = ratedDamage(t, enemy, u);
     if (damage < 25 || !withinReach(a, enemy)) continue;
     const threat = threatOf(t, enemy, damage);
+    const covers = ground && !isAir(rules, enemy.type) ? ground : null;
     if (unitStats(rules, enemy.type).minRange > 1) {
-      addIndirect(a, enemy, threat);
+      addIndirect(a, enemy, threat, covers);
       continue;
     }
     // A unit that strikes first leaves alone the direct enemies it would crush (CounterFirst).
     if (skipDirect || (counterFirst && bestBaseDamage(rules, u.type, enemy) * u.hp >= 4500)) continue;
-    for (const i of directFire(t, enemy)) a.threat.max[i] = Math.max(a.threat.max[i]!, threat);
+    for (const i of directFire(t, enemy)) {
+      a.threat.max[i] = Math.max(a.threat.max[i]!, threat);
+      if (covers) covers[i] = 1;
+    }
   }
   for (const [i, damage] of structureDangerTiles(s, rules, t.view.team)) a.threat.sum[i] = Math.min(255, a.threat.sum[i]! + damage);
+}
+
+/** Ai_BuildThreatMaps for the acting unit. */
+export const buildThreat = (a: Actor) => addEnemyThreat(a, null);
+
+/**
+ * Ai_ClearThreatInAntiAirCover: no danger where an own healthy, loaded unit
+ * that hurts a Fighter covers the air and no land or sea enemy reaches. A
+ * direct unit covers its reach, an indirect one the ring of its range less
+ * one; the inner bound comes from the acting unit's type (a quirk of the
+ * original, kept).
+ */
+function clearAntiAirCover(a: Actor, ground: Uint8Array): void {
+  const { t } = a;
+  const { s, rules } = t;
+  const clear = (i: number) => {
+    if (ground[i]) return;
+    a.threat.max[i] = 0;
+    a.threat.sum[i] = 0;
+  };
+  for (const u of s.units) {
+    if (u.owner !== t.me || u.carriedBy !== null || u.hp < 61 || u.ammo === 0 || bestBaseDamage(rules, u.type, FIGHTER) === 0) continue;
+    if (attackKind(rules, u.type) === 'direct') {
+      for (const i of reachableTiles(s, rules, u).keys()) clear(i);
+      continue;
+    }
+    const range = attackRange(s, rules, u)[1];
+    for (let y = Math.max(0, u.y - range - 1); y <= Math.min(s.height - 1, u.y + range - 1); y++) {
+      for (let x = Math.max(0, u.x - range - 1); x <= Math.min(s.width - 1, u.x + range - 1); x++) {
+        const d = Math.abs(x - u.x) + Math.abs(y - u.y);
+        if (d >= a.st.minRange + 1 && d <= range - 1) clear(tileIndex(s, x, y));
+      }
+    }
+  }
+}
+
+const FIGHTER = { type: 'fighter', dived: false } as const;
+
+/**
+ * The Black Bomb's maps (func_0209b2b0): the enemies' threat, then, unless
+ * the army plays Defense, none under its own anti-air cover.
+ */
+export function buildBombThreat(a: Actor): void {
+  const ground = new Uint8Array(a.t.s.tiles.length);
+  addEnemyThreat(a, ground);
+  if (a.t.behaviour !== 'defense') clearAntiAirCover(a, ground);
 }
 
 /** threatMax + 2 x threatSum, the danger every tile picker minimises. */
@@ -116,7 +189,7 @@ export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
   const { s, rules } = t;
   const a = { t, threat: { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) } };
   // Ai_AddEnemyThreatToFighter asks Ai_UnitUsesThreatMaps; AiEndActions_AddEnemyThreat (Anti-Air) does not.
-  if (versus === 'fighter' && !usesThreatMaps(t)) return a.threat;
+  if (versus === 'fighter' && !usesThreatMaps(t, 'fighter', Infinity)) return a.threat;
   const counterFirst = hasSkill(s, t.me, 'counterFirst');
   const target = { type: versus, dived: false };
   for (const enemy of s.units) {

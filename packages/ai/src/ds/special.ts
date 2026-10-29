@@ -3,7 +3,7 @@ import { STAY, tileOf, visibleEnemies, type Actor, type Outcome } from './contex
 import { attackKind } from './kinds.js';
 import { perform } from './perform.js';
 import { fillMoves, manhattan, neighbours, ringAround, WHOLE_MAP } from './range.js';
-import { buildThreat } from './threat.js';
+import { buildBombThreat, buildThreat } from './threat.js';
 import { moveTowardTile, occupant, reachable, reachCost } from './tiles.js';
 
 /**
@@ -52,7 +52,7 @@ export function explodeBlackBomb(a: Actor): Outcome {
  * of a bomb per HP, else toward the nearest enemy.
  */
 export function moveBlackBomb(a: Actor): Outcome {
-  buildThreat(a);
+  buildBombThreat(a);
   const { s } = a.t;
   const own = tileOf(a);
   const reach = new Set(reachable(a));

@@ -1,5 +1,5 @@
 import { attackRange, canUsePower, movePoints, unitStats, visionRange, type Ruleset, type Unit } from '@awm/engine';
-import { orderOf, takeable, type Actor, type Outcome, type Turn } from './context.js';
+import { frontCoIs, orderOf, takeable, type Actor, type Outcome, type Turn } from './context.js';
 import { continueCapture, moveAndAttack, moveAndCapture } from './foot.js';
 import { actBlackBoat, actSeaTransport } from './sea.js';
 import { actOozium, explodeBlackBomb, moveBlackBomb } from './special.js';
@@ -66,10 +66,7 @@ const capturing = (t: Turn, u: Unit) => is('foot')(t, u) && u.capture > 0;
 const emptyTransport = (t: Turn, u: Unit) => is('transport')(t, u) && !u.cargo.length;
 const loadedTransport = (t: Turn, u: Unit) => is('transport')(t, u) && u.cargo.length > 0;
 /** QueueBlackBombsForEagle: Eagle in front with his Super ready (his bombs move before the Lightning Strike). */
-const eagleBomb = (t: Turn, u: Unit) => {
-  const p = t.s.players[t.me]!;
-  return is('blackBomb')(t, u) && !!p.co?.id.endsWith(':eagle') && canUsePower(t.s, t.rules, t.me, 'superPower');
-};
+const eagleBomb = (t: Turn, u: Unit) => is('blackBomb')(t, u) && frontCoIs(t, 'eagle') && canUsePower(t.s, t.rules, t.me, 'superPower');
 const clearEscorts = (t: Turn) => t.escorted.clear();
 const blackBoat = (_: Turn, u: Unit) => u.type === 'blackBoat';
 /** AiQueue_SortBlackBoats: the freest boats first. */

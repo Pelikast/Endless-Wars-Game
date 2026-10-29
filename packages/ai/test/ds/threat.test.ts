@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { danger, underLimits } from '../../src/ds/threat.js';
+import { newActor, newTurn } from '../../src/ds/context.js';
+import { buildBombThreat, buildThreat, danger, underLimits } from '../../src/ds/threat.js';
 import { board, idx } from './setup.js';
 
 describe('Dual Strike AI threat maps', () => {
@@ -25,5 +26,44 @@ describe('Dual Strike AI threat maps', () => {
     const a = b.actor(1);
     expect(a.threat.max[idx(b, 1, 0)]).toBeGreaterThan(0);
     expect(underLimits(a, idx(b, 1, 0))).toBe(true);
+  });
+
+  it("ignores danger for Eagle's vehicles while his Super is ready early in the turn, and in a tag power's front half", () => {
+    const b = board(['. . . . . .'], [['tank', 0, 0, 0], ['infantry', 0, 1, 0], ['tank', 1, 5, 0]], {
+      players: [{ army: 'orangeStar', co: 'awds:eagle', ai: true }, { army: 'blueMoon', ai: true }],
+    });
+    b.s.players[0]!.charge = 99999;
+    const threatAt = (id: number, phase: number) => {
+      const a = newActor(newTurn(b.s, b.rules), b.s.units.find((u) => u.id === id)!, phase);
+      buildThreat(a);
+      return a.threat.max[idx(b, 4, 0)];
+    };
+    expect(threatAt(1, 10)).toBe(0);
+    expect(threatAt(1, 27)).toBeGreaterThan(0);
+    expect(threatAt(2, 10)).toBeGreaterThan(0);
+    b.s.players[0]!.charge = 0;
+    expect(threatAt(1, 10)).toBeGreaterThan(0);
+    b.s.players[0]!.tagHalf = 'front';
+    expect(threatAt(1, 27)).toBe(0);
+  });
+
+  it("clears a Black Bomb's danger under its own anti-air cover, except where a ground enemy reaches, unless it defends", () => {
+    const b = board(['. . . . . . . . . . . .', '. . . . . . . . . . . .'], [
+      ['blackBomb', 0, 0, 0],
+      ['antiAir', 0, 0, 1],
+      ['fighter', 1, 11, 0],
+      ['missiles', 1, 11, 1],
+    ]);
+    const bomb = (behaviour: 'general' | 'defense') => {
+      const a = newActor(newTurn(b.s, b.rules, behaviour), b.s.units.find((u) => u.id === 1)!, 30);
+      buildBombThreat(a);
+      return a.threat;
+    };
+    // (2, 0): in the Anti-Air's reach, out of the Missiles' range (3-5 from x = 11).
+    expect(bomb('general').max[idx(b, 2, 0)]).toBe(0);
+    expect(bomb('defense').max[idx(b, 2, 0)]).toBeGreaterThan(0);
+    // (7, 0): the Missiles reach it, so the cover does not count.
+    expect(bomb('general').sum[idx(b, 7, 0)]).toBeGreaterThan(0);
+    expect(bomb('general').max[idx(b, 7, 0)]).toBeGreaterThan(0);
   });
 });

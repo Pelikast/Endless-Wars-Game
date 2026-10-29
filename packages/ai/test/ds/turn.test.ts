@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset } from '@awm/engine';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
 import { dsNextAction } from '../../src/ds/turn.js';
 import { map } from '../maps.js';
+import river from '../../../../apps/web/src/maps/river.json';
 
 const FIELD = map(
   ['. . . F C- . . . . .', '. H0 b0 . = . M . C- .', '. C0 . . = . . F . .', 'F . . M = = = = . F', '. . F . . . . = . .', '. . C- . F . . = C1 .', '. C- . . M . . b1 H1 .'],
@@ -49,5 +50,15 @@ describe('Dual Strike AI turn', () => {
     inf.y = 0;
     inf.capture = 10;
     expect(dsNextAction(s, rules)).toMatchObject({ unit: inf.id, then: { type: 'capture' } });
+  });
+
+  it('waits instead of dropping cargo onto a unit fog hides (the engine refuses the drop)', () => {
+    // River in fog, General against Defense: on day 13 a T-Copter meant to drop its soldier on a hidden enemy.
+    const m = { ...(river as unknown as MapDef) };
+    m.players = m.players.map((p) => ({ ...p, co: 'awds:andy', ai: true }));
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    for (let n = 0; n < 3000 && s.winnerTeam === null && s.day <= 14; n++) applyAction(s, rules, dsNextAction(s, rules, s.current === 0 ? 'general' : 'defense'));
+    expect(s.day > 14 || s.winnerTeam !== null).toBe(true);
   });
 });

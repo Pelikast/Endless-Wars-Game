@@ -1,4 +1,4 @@
-import { captureAmount, sameTeam, shownHp, unitStats, type TerrainId, type Unit } from '@awm/engine';
+import { captureAmount, sameTeam, shownHp, tileIndex, unitStats, type TerrainId, type Unit } from '@awm/engine';
 import { firstOf, takeable, tileOf, visibleEnemies, type Actor, type Outcome, type Plan, type Turn } from './context.js';
 import { openSides, pickDirectAttack, planAttack, teammateOutdamages } from './attack.js';
 import { boardTransport, captureTarget, claimsLandmass } from './board.js';
@@ -40,8 +40,8 @@ function capture(a: Actor, idx: number): Plan {
 }
 
 /**
- * AiFoot_PickCaptureTarget: a property in reach, the farthest walk plus the
- * kind's bonus (higher wins); ties to the safer tile, then the unit's draw
+ * AiFoot_PickCaptureTarget: a property in reach, the farthest walk (4 for
+ * the unit's target) plus the kind's bonus (higher wins); ties to the safer tile, then the unit's draw
  * keeps the earlier or takes the later. Silos are scored apart (later on
  * ties) and fired first when one beats the best property and its blast is
  * worth it. A unit that needs 5 turns or more only looks at silos.
@@ -57,7 +57,9 @@ function pickCaptureTarget(a: Actor): Outcome {
   for (const idx of reachable(a)) {
     const terrain = a.t.s.tiles[idx]!.terrain;
     if (occupant(a, idx) || (siloOnly && terrain !== 'silo') || !captureTarget(a.t, idx)) continue;
-    const score = reachCost(a, idx) + (SITE_BONUS[terrain] ?? 0);
+    // The tile the unit already heads for counts as 4 tiles away; Endless Wars keeps only its map's target (orders 8-10).
+    const target = a.u.aiTarget && tileIndex(a.t.s, a.u.aiTarget.x, a.u.aiTarget.y) === idx;
+    const score = (target ? 4 : reachCost(a, idx)) + (SITE_BONUS[terrain] ?? 0);
     if (terrain === 'silo') {
       if (siloScore <= score) {
         silo = idx;

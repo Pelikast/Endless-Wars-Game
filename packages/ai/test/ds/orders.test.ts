@@ -3,6 +3,7 @@ import { createGame, GAME_RULES, resolveRuleset, type Action, type GameState, ty
 import { pickDirectAttack } from '../../src/ds/attack.js';
 import { newActor, newTurn, type AiBehaviour } from '../../src/ds/context.js';
 import { COST_VALUE, attackScore } from '../../src/ds/score.js';
+import { orderSite } from '../../src/ds/targets.js';
 import { buildThreat } from '../../src/ds/threat.js';
 import { dsNextAction } from '../../src/ds/turn.js';
 import { map } from '../maps.js';
@@ -113,5 +114,21 @@ describe('Dual Strike AI behaviours (Player.aiBehaviour)', () => {
     const { s, rules } = game(rows, units);
     expect(dsNextAction(s, rules, 'general')).toMatchObject({ then: { type: 'attack' } });
     expect(dsNextAction(s, rules, 'defense')).toMatchObject({ then: { type: 'attack' } });
+  });
+
+  it("leans a retreat toward its order's fallback site: the enemy without an enemy HQ, an own property without an HQ", () => {
+    const rows = ['. . . . . . . . . .', 'C0 . . . . . . . . .'];
+    const units: [UnitTypeId, number, number, number][] = [['tank', 0, 5, 0], ['infantry', 1, 9, 0], ['infantry', 1, 1, 0]];
+    const site = (order: number) => {
+      const { s, rules } = game(rows, units, { aiOrder: order });
+      const a = newActor(newTurn(s, rules), s.units[0]!);
+      buildThreat(a);
+      return orderSite(a);
+    };
+    // Order 2 with no enemy HQ chases the nearest enemy it hurts (the later one on equal cost).
+    expect([9, 1]).toContain(site(2) % 10);
+    expect(site(2)).not.toBe(5);
+    // Order 6 with no own HQ defends the own city an enemy walks near.
+    expect(site(6)).toBe(10);
   });
 });

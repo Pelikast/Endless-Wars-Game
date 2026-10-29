@@ -87,6 +87,8 @@ interface StepFlags {
 export interface Actor {
   t: Turn;
   u: Unit;
+  /** The phase that took the unit (gAiTurnState->phase): Eagle's danger rule reads it. */
+  phase: number;
   st: UnitStats;
   prof: UnitProfile;
   order: number;
@@ -215,7 +217,7 @@ export function newActor(t: Turn, u: Unit, phase = 0): Actor {
   const rng = unitStream(t.seed, phase, powerIndex(s.players[t.me]!.powerState), u.id);
   const roll = rng.roll();
   return {
-    t, u, st, prof: unitProfile(profile, u.type), order: orderOf(t, u), roamsFar: roamsFar(t, u, st),
+    t, u, phase, st, prof: unitProfile(profile, u.type), order: orderOf(t, u), roamsFar: roamsFar(t, u, st),
     moves: destinations(s, rules, u, t.view), usable: usableMovement(s, rules, u), threat: NO_THREAT(s.tiles.length),
     rng, roll, laterOnTies: ((rng.state >>> 16) & 1) === 0, sim: null, step: { noAdjust: false, ignoreTerrain: false, attackDone: false, servicing: false },
   };
@@ -225,6 +227,9 @@ export function newActor(t: Turn, u: Unit, phase = 0): Actor {
 export function clearThreat(a: Actor): void {
   a.threat = NO_THREAT(a.t.s.tiles.length);
 }
+
+/** The front CO is Dual Strike's `id` (CoId); an AW1 or AW2 CO of the same name counts, as its profile does. */
+export const frontCoIs = (t: Turn, id: string) => t.s.players[t.me]!.co?.id === id;
 
 export const tileOf = (a: Actor) => tileIndex(a.t.s, a.u.x, a.u.y);
 export const isEnemy = (t: Turn, u: Unit) => !sameTeam(t.s, u.owner, t.me);

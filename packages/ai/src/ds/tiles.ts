@@ -222,9 +222,10 @@ function needsService(a: Actor): boolean {
  * dangerous repair property reachable this turn, then the nearest (to the
  * unit, or to its order's site); later wins ties.
  */
-export function retreatToRepair(a: Actor, site?: number): Outcome {
+export function retreatToRepair(a: Actor, site?: () => number): Outcome {
   if (!needsService(a)) return null;
-  const toSite = site === undefined ? null : fillMoves(a.t, a.u, site, WHOLE_MAP, false);
+  // The order's site is only looked for once the unit needs repairs (an escort's search claims its soldier).
+  const toSite = site === undefined ? null : fillMoves(a.t, a.u, site(), WHOLE_MAP, false);
   let best = -1;
   let key = [Infinity, Infinity];
   for (const idx of reachable(a)) {

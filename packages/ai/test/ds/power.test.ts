@@ -16,4 +16,12 @@ describe('Dual Strike AI powers', () => {
     const b = board(['. .'], [['tank', 0, 0, 0]]);
     expect(tryUsePower(b.t, { index: 2, first: true, last: false })).toBeNull();
   });
+
+  it('knows Colin by his id: with a factory he spends his CO Power before his Super', () => {
+    const b = board(['b0 . . .'], [['tank', 0, 0, 0], ['tank', 1, 3, 0]], {
+      players: [{ army: 'orangeStar', co: 'awds:colin', ai: true }, { army: 'blueMoon', ai: true }],
+    });
+    b.s.players[0]!.charge = 100000;
+    expect(tryUsePower(b.t, { index: 2, first: true, last: false })).toEqual({ type: 'power', which: 'power' });
+  });
 });

@@ -1,6 +1,7 @@
 import { attackRange, inBounds, isProperty, sameTeam, tileIndex, unitStats, type Unit } from '@awm/engine';
+import { isFootType, isSea } from './kinds.js';
 import { roamsFar, takeable, tileOf, usableMovement, visibleEnemies, type Actor, type Outcome, type Turn } from './context.js';
-import { fillMoves, WHOLE_MAP } from './range.js';
+import { fillMoves, manhattan, WHOLE_MAP } from './range.js';
 import { bestDamage } from './score.js';
 import { moveTowardTile } from './tiles.js';
 
@@ -230,11 +231,76 @@ export function headFor(a: Actor, kind: Destination): Outcome {
 /** Whether some enemy army still has an HQ (func_0209dd7c). */
 export const enemyHasHq = (t: Turn) => t.s.tiles.some((tile) => tile.terrain === 'hq' && tile.owner !== null && !sameTeam(t.s, tile.owner, t.me));
 
-/** AiUnit_PickOrderSite's search per order (order 7: the unit's own tile; 4, the escorted soldier, is not ported). */
-const ORDER_SITES: (Destination | null)[] = ['enemy', 'enemy', 'enemyHq', 'captureSite', null, 'ownProperty', 'ownHq', null, 'mapTargetFiring', 'mapTarget', 'mapTargetFiring'];
+/**
+ * AiTransport_PickFootUnit for an escort (order 4): the own foot soldier
+ * cheapest to reach, one escort each; soldiers with no enemy within 5 tiles
+ * count as far away. Later soldier on ties. Never for a ship. The soldier is
+ * claimed (gAiTransportsSentToUnit) even when the caller only wanted a site.
+ */
+export function escortSite(a: Actor): number | null {
+  const { t } = a;
+  const { s, rules } = t;
+  if (isSea(rules, a.u.type)) return null;
+  const cost = fillMoves(t, a.u, tileOf(a), searchMove(a), false);
+  const enemies = visibleEnemies(t);
+  let best: number | null = null;
+  let bestScore = Infinity;
+  let bestId = -1;
+  for (const u of s.units) {
+    if (u.owner !== t.me || u.carriedBy !== null || !isFootType(u.type) || t.escorted.has(u.id)) continue;
+    const at = u.y * s.width + u.x;
+    if (cost[at]! < 0) continue;
+    const lonely = !enemies.some((e) => manhattan(t, at, e.y * s.width + e.x) <= 5);
+    const score = cost[at]! + (lonely ? 512 : 0);
+    if (score <= bestScore) {
+      best = at;
+      bestScore = score;
+      bestId = u.id;
+    }
+  }
+  if (best !== null) t.escorted.add(bestId);
+  return best;
+}
 
-/** AiUnit_PickOrderSite: the site of the unit's order, where its retreats lean (its own tile if none). */
+/** The own HQ, if the army still has one (Player_HasHq). */
+export const hasHq = (t: Turn) => t.s.tiles.some((tile) => tile.terrain === 'hq' && tile.owner === t.me);
+
+/**
+ * AiUnit_PickOrderSite: the site of the unit's order, where its retreats
+ * lean (its own tile if none): an HQ rush without an enemy HQ and an HQ
+ * guard without an HQ fall back as their routines do.
+ */
 export function orderSite(a: Actor): number {
-  const kind = ORDER_SITES[a.order] ?? null;
-  return (kind && destination(a, kind)) ?? tileOf(a);
+  const { t } = a;
+  let site: number | null;
+  switch (a.order) {
+    case 2:
+      site = destination(a, enemyHasHq(t) ? 'enemyHq' : 'enemy');
+      break;
+    case 3:
+      site = destination(a, 'captureSite');
+      break;
+    case 4:
+      site = escortSite(a);
+      break;
+    case 5:
+      site = destination(a, 'ownProperty');
+      break;
+    case 6:
+      site = destination(a, hasHq(t) ? 'ownHq' : 'ownProperty');
+      break;
+    case 7:
+      site = null;
+      break;
+    case 8:
+    case 10:
+      site = destination(a, 'mapTargetFiring');
+      break;
+    case 9:
+      site = destination(a, 'mapTarget');
+      break;
+    default:
+      site = destination(a, 'enemy');
+  }
+  return site ?? tileOf(a);
 }
