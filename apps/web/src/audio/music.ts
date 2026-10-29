@@ -227,8 +227,8 @@ export class Music {
   }
 
   /** The effects of a game action's events; `types` are the unit types before the action. */
-  effectsFor(events: GameEvent[], s: GameState, rules: Ruleset, types: Map<number, UnitTypeId>): void {
-    for (const k of effectKinds(events, s, rules, types)) this.effect(k);
+  effectsFor(events: GameEvent[], rules: Ruleset, types: Map<number, UnitTypeId>): void {
+    for (const k of effectKinds(events, rules, types)) this.effect(k);
   }
 
   /** A named song (`menu`, `editor`, `victory`...). */

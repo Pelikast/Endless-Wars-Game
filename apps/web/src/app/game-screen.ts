@@ -1,6 +1,6 @@
 import type { Application } from 'pixi.js';
 import type { AiLevel } from '@awm/ai';
-import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type TileState, type Unit, type UnitTypeId } from '@awm/engine';
+import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type TileState, type Unit, type UnitTypeId, type Weather } from '@awm/engine';
 import type { PublishedMap } from '@awm/online';
 import { ARMY_ORDER, DS_COS } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
@@ -8,6 +8,7 @@ import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
 import { DialogueDirector } from '../game/dialogues.js';
 import { unitLabels } from '../game/service.js';
+import { mapShots } from '../game/shots.js';
 import { drops } from '../game/unloads.js';
 import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
@@ -27,6 +28,7 @@ import { captureShow } from './capture-show.js';
 import { dayShow } from './day-show.js';
 import { playBlasts } from './map-blasts.js';
 import { playLabels } from './map-labels.js';
+import { playShots } from './map-shots.js';
 import { powerQuote, powerShow } from './power-show.js';
 import type { Show } from './show.js';
 
@@ -72,6 +74,8 @@ export class GameScreen {
   /** Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon. */
   private unitTypes = new Map<number, UnitTypeId>();
   private before = new Map<number, Unit>();
+  /** The weather before each action: a change plays its sound (`WeatherTask_PlaySound`). */
+  private weatherBefore: Weather = 'clear';
   /** The tiles before each action: a capture shows the points and owner it started from. */
   private tilesBefore: TileState[] = [];
 
@@ -100,7 +104,7 @@ export class GameScreen {
     this.ctrl.onSound = (use) => music.effect(use);
     const s = session.state;
     this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height, app.theme.pixelSize ?? 1);
-    this.board = new BoardView(app.theme, this.camera, this.ctrl);
+    this.board = new BoardView(app.theme, this.camera, this.ctrl, app.battleKit?.weather);
     pixi.stage.addChild(this.board.root);
     this.ui = new GameUI(dom.ui, this.ctrl, app.theme, {
       settingsHtml: () => optionsSheetHtml(app.settings),
@@ -141,6 +145,7 @@ export class GameScreen {
   }
 
   private noteUnits(session: Session): void {
+    this.weatherBefore = session.state.weather;
     this.unitTypes.clear();
     this.before.clear();
     for (const u of session.state.units) {
@@ -170,8 +175,19 @@ export class GameScreen {
       if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));
     }
     const shown = this.queueBattles(events, this.before);
+    const action = session.log.at(-1);
+    // A Black Bomb going off shows its blast, not the explosion of a destroyed unit.
+    if (action?.type === 'move' && action.then.type === 'explode') shown.add(action.unit);
     playBlasts(this.board, session, events, before, tiles, shown);
     // After the battles and the day banner: the board's effects hold the next show back while they play.
+    const shots = mapShots(action, events, session.state, before, session.view());
+    if (shots.length) {
+      this.shows.push(() => {
+        playShots(this.board, this.camera, shots, (use) => music.effect(use));
+        return null;
+      });
+    }
+    if (session.state.weather !== this.weatherBefore) music.effect(`weather:${session.state.weather}`);
     const labels = unitLabels(events, session.state, before, session.view());
     if (labels.length)
       this.shows.push(() => {
@@ -180,7 +196,7 @@ export class GameScreen {
       });
     // The battle screen plays the shots and explosions of the battles it shows.
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
-    music.effectsFor(quiet, session.state, session.rules, this.unitTypes);
+    music.effectsFor(quiet, session.rules, this.unitTypes);
     const over = events.some((e) => e.type === 'gameOver');
     const ranked = this.ranked;
     saveGame(over ? null : { setup: session.setup, log: session.log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });

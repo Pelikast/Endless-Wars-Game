@@ -195,6 +195,38 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(destroyEffect(x, 'bomber', 2)).toBe(13);
   });
 
+  it('reads the shots on the map: silo missile, cannon flashes and impacts, eruption and rocks, bomb blast', () => {
+    const sh = kit!.shots!;
+    // The launch flash plays once, the missile loops while it rises and falls, the blast lasts 54 frames.
+    expect(sh.silo.animations.map((a) => a.reduce((n, [f]) => n + f, 0))).toEqual([42, 4, 4, 54]);
+    expect(sh.silo.palettes).toHaveLength(1);
+    // Cannons: a flash and an impact per facing (down and up; the Minicannon turns left and right too), two palette rows.
+    expect(sh.blackCannon.animations).toHaveLength(4);
+    expect(sh.minicannon.animations).toHaveLength(8);
+    expect(sh.blackCannon.palettes).toHaveLength(2);
+    expect(sh.eruption.animations[0]!.reduce((n, [f]) => n + f, 0)).toBe(112);
+    expect(sh.rock.animations.map((a) => a.length)).toEqual([10, 6]);
+    expect(sh.bomb.animations[0]).toHaveLength(18);
+    expect(sh.bomb.cells[2]).toHaveLength(11);
+  });
+
+  it('reads the weather: particle sprites and speeds, the birds of clear skies', () => {
+    const w = kit!.weather!;
+    expect(w.palette).toHaveLength(16);
+    expect(w.speeds).toHaveLength(16);
+    expect(w.speeds[0]).toEqual([192, 224, 0]);
+    expect(w.speeds[15]![2]).toBe(2);
+    // Rain: a drop, then two streaks; snow: a big flake then two small ones; sand: one 32x32 cloud.
+    expect(w.particles.rain.frames.map((o) => `${o.w}x${o.h}:${o.tile}`)).toEqual(['8x8:2', '8x16:0', '8x16:0']);
+    expect(w.particles.snow.frames.map((o) => `${o.w}x${o.h}:${o.tile}`)).toEqual(['16x16:3', '8x8:1', '8x8:2']);
+    expect(w.particles.sandstorm.frames.map((o) => `${o.w}x${o.h}`)).toEqual(['32x32']);
+    expect(w.particles.rain.frames[0]!.palette).toBe(1);
+    // Four birds flapping (four 8x16 frames) that glide for 75 frames, flying up and right.
+    expect(w.birds.cells).toHaveLength(4);
+    expect(w.birds.animation).toEqual([[8, 0], [6, 1], [8, 2], [10, 3], [75, 2]]);
+    expect(w.birdSpeeds).toEqual([[48, -80], [96, -32], [64, -112], [128, -32]]);
+  });
+
   it('reads the day banner: discs, army colours, word and digits', () => {
     const d = kit!.day!;
     expect(d.bands.map((b) => b.length)).toEqual([256 * 256, 256 * 256]);

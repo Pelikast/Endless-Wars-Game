@@ -13,6 +13,26 @@ export interface TileAnimation {
   readonly origin: readonly [number, number];
   /** Scale about the origin on each frame from the start, the last one held (none: 1). */
   readonly zoom?: readonly number[];
+  /** Game pixels the pictures move from the tile on each frame from the start, the last one held (a missile rising or falling). */
+  readonly offsets?: readonly (readonly [number, number])[];
+}
+
+/** Frames an animation lasts. */
+export const lengthOf = (steps: TileAnimation['steps']) => steps.reduce((n, [frames]) => n + frames, 0);
+
+/** `steps` repeated until they cover `frames` frames (the last one cut short): a looping animation played for a while. */
+export function loopedSteps(steps: TileAnimation['steps'], frames: number): [number, number][] {
+  const out: [number, number][] = [];
+  const cycle = lengthOf(steps);
+  if (!cycle) return out;
+  for (let left = frames; left > 0; ) {
+    for (const [n, picture] of steps) {
+      if (left <= 0) break;
+      out.push([Math.min(n, left), picture]);
+      left -= n;
+    }
+  }
+  return out;
 }
 
 /** The picture an animation shows `frame` frames after it starts, or -1 once it is over (nothing is held). */
@@ -26,7 +46,6 @@ export function stepAt(steps: TileAnimation['steps'], frame: number): number {
   return -1;
 }
 
-const lengthOf = (steps: TileAnimation['steps']) => steps.reduce((n, [frames]) => n + frames, 0);
 
 interface Playing {
   anim: TileAnimation;
@@ -72,7 +91,8 @@ export class TileEffects {
       p.view.width = texture.width * px;
       p.view.height = texture.height * px;
       const [ox, oy] = p.anim.origin;
-      p.view.position.set(Math.round((p.tile[0] + 0.5) * size - ox * px), Math.round((p.tile[1] + 1) * size - oy * px));
+      const [dx, dy] = p.anim.offsets?.[Math.min(frame, p.anim.offsets.length - 1)] ?? [0, 0];
+      p.view.position.set(Math.round((p.tile[0] + 0.5) * size + dx * scale - ox * px), Math.round((p.tile[1] + 1) * size + dy * scale - oy * px));
     }
     this.playing = this.playing.filter((p) => {
       if (this.clock - p.start < lengthOf(p.anim.steps)) return true;

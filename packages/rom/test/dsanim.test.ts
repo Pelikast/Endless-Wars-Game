@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GbaRom } from '../src/bytes.js';
-import { animationFrames, readSpriteFile } from '../src/dsanim.js';
+import { animationFrames, objectFromOam, readSpriteFile } from '../src/dsanim.js';
 
 /**
  * A file at 0x02000000: cell set table at byte 4 (sets at bytes 10 and 18: one flipped 16x16
@@ -21,6 +21,11 @@ describe('Dual Strike sprite animation files', () => {
     const f = readSpriteFile(file([4, 0, 0, 0]), 0x02000000);
     expect(f?.sets).toEqual([[{ x: -4, y: -8, w: 16, h: 16, tile: 5, hflip: true, vflip: false }], []]);
     expect(f?.animations).toEqual([[[4, 0], [0, 0]]]);
+  });
+
+  it("keeps an object's palette row when attribute 2 names one, and refuses the shape the hardware has not", () => {
+    expect(objectFromOam(0x4000, 0x8000, 0x1005)).toEqual({ x: 0, y: 0, w: 32, h: 16, tile: 5, hflip: false, vflip: false, palette: 1 });
+    expect(objectFromOam(0xc000, 0, 0)).toBeNull();
   });
 
   it('refuses a step showing a cell set that does not exist', () => {

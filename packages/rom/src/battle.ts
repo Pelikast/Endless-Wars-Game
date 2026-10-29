@@ -7,6 +7,8 @@ import { readDsExplosions, type ExplosionKit } from './dsexplode.js';
 import { readDsDay, type DayKit } from './dsday.js';
 import { readDsLabels, type LabelKit } from './dslabels.js';
 import { readDsPowers, type PowerKit } from './dspower.js';
+import { readDsShots, type ShotKit } from './dsshots.js';
+import { readDsWeather, type WeatherKit } from './dsweather.js';
 import { arcSeqId } from './sound.js';
 
 /**
@@ -56,6 +58,10 @@ export interface BattleKit {
   capture?: CaptureKit;
   /** The effects played on map tiles (explosions); absent from kits read before. */
   explosions?: ExplosionKit;
+  /** The silo's missile, the structures' shots, the Black Bomb's blast; absent from kits read before. */
+  shots?: ShotKit;
+  /** Rain, snow, sand and the clear sky's birds over the map; absent from kits read before. */
+  weather?: WeatherKit;
   /** The "DAY N" banner of each turn; absent from kits read before. */
   day?: DayKit;
   /** The labels popped up at a unit (trap, supply, repair); absent from kits read before. */
@@ -220,7 +226,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 8;
+export const BATTLE_VERSION = 9;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
@@ -504,6 +510,8 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     powers: readDsPowers(nds, coRow),
     capture: readDsCapture(nds),
     explosions: readDsExplosions(nds),
+    shots: readDsShots(nds),
+    weather: readDsWeather(nds),
     day: readDsDay(nds),
     labels: readDsLabels(nds),
   };

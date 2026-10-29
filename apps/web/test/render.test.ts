@@ -89,10 +89,9 @@ describe('battle screen helpers', () => {
 });
 
 describe('sound effects of an action', () => {
-  it("finds a firing structure by its id (the volcano's own sound)", () => {
-    const s = { structures: [{ id: 1, type: 'minicannon' }, { id: 2, type: 'volcano' }], tiles: [], width: 1 } as unknown as GameState;
+  it("leaves a structure's shots to the shot show, and sounds its destruction", () => {
     const fired = (structure: number) => [{ type: 'structureFired', structure, tiles: [], hits: [] }] as GameEvent[];
-    expect([...effectKinds(fired(2), s, {} as Ruleset, new Map())]).toEqual(['volcano']);
-    expect([...effectKinds(fired(1), s, {} as Ruleset, new Map())]).toEqual(['minicannon']);
+    expect([...effectKinds(fired(2), {} as Ruleset, new Map())]).toEqual([]);
+    expect([...effectKinds([{ type: 'structureDestroyed', structure: 1 }], {} as Ruleset, new Map())]).toEqual(['structureDestroyed']);
   });
 });

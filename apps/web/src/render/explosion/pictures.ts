@@ -46,8 +46,8 @@ function romAnimation(kit: ExplosionKit, effect: number): TileAnimation | null {
   return anim;
 }
 
-/** Ours: fire, or spray when a ship sinks. */
-function drawnAnimation(sea: boolean): TileAnimation {
+/** Ours: fire, or spray when a ship sinks (the shots' impacts reuse it). */
+export function drawnAnimation(sea: boolean): TileAnimation {
   const key = sea ? 'water' : 'fire';
   let anim = drawnAnimations.get(key);
   if (!anim) {

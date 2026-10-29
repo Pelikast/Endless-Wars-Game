@@ -20,14 +20,20 @@ export function texture(canvas: HTMLCanvasElement): Texture {
   return t;
 }
 
-/** One cell set drawn like the OAM in the `box` of `cellBounds`: the first object on top, flips applied. */
-export function cellCanvas(objects: readonly SpriteObject[], tiles: Uint8Array, palette: Uint16Array, box: ReturnType<typeof cellBounds>): HTMLCanvasElement {
+/**
+ * One cell set drawn like the OAM in the `box` of `cellBounds`: the first object on top, flips
+ * applied; `palette` is one row, or the rows each object picks by its own `palette` (the first otherwise).
+ */
+export function cellCanvas(objects: readonly SpriteObject[], tiles: Uint8Array, palette: Uint16Array | readonly Uint16Array[], box: ReturnType<typeof cellBounds>): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = box.w;
   c.height = box.h;
   const g = c.getContext('2d')!;
+  const rows = palette instanceof Uint16Array ? [palette] : palette;
   for (const o of [...objects].reverse()) {
-    const picture = tilePicture(tiles.subarray(o.tile * 32), o.w / 8, o.h / 8, palette);
+    const colours = rows[o.palette ?? 0] ?? rows[0];
+    if (!colours) continue;
+    const picture = tilePicture(tiles.subarray(o.tile * 32), o.w / 8, o.h / 8, colours);
     g.save();
     g.translate(o.x - box.x + (o.hflip ? o.w : 0), o.y - box.y + (o.vflip ? o.h : 0));
     g.scale(o.hflip ? -1 : 1, o.vflip ? -1 : 1);

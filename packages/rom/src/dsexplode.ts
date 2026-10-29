@@ -1,8 +1,8 @@
 import type { UnitTypeId } from '@awm/engine';
-import { u16s, type GbaRom } from './bytes.js';
-import { animationFrames, readSpriteFile, tileBytesUsed, type SpriteObject } from './dsanim.js';
+import { u16s } from './bytes.js';
+import { readSpriteSheet, type SpriteObject } from './dsanim.js';
 import { UNITS } from './gba.js';
-import { lz77File, type NdsRom } from './nds.js';
+import type { NdsRom } from './nds.js';
 
 /**
  * The effects Dual Strike plays on a map tile (sturmds `TileEffectTask_Create`): a unit's
@@ -52,14 +52,15 @@ const SETS: { tiles: string; anim: number; speed?: number; effects: [number[], s
 ];
 
 export function readDsExplosions(nds: NdsRom): ExplosionKit | undefined {
-  const a = nds.arm9();
   const ov = nds.overlay(0);
   if (!ov) return undefined;
   const sets: ExplosionSet[] = [];
   const effects: ExplosionKit['effects'] = [];
   for (const def of SETS) {
-    const set = readSet(nds, a, def.tiles, def.anim, def.speed);
-    if (!set) return undefined;
+    const sheet = readSpriteSheet(nds, def.anim, def.tiles, [], def.speed);
+    const frames = sheet?.animations[0];
+    if (!sheet || !frames) return undefined;
+    const set: ExplosionSet = { tiles: sheet.tiles, cells: sheet.cells, frames };
     for (const [ids, colours] of def.effects) {
       const raw = nds.file(`bmap/${colours}`);
       if (!raw || raw.length < 32) return undefined;
@@ -79,15 +80,6 @@ export function readDsExplosions(nds: NdsRom): ExplosionKit | undefined {
   return { units, effects, sets };
 }
 
-function readSet(nds: NdsRom, a: GbaRom, name: string, anim: number, speed?: number): ExplosionSet | null {
-  const raw = nds.file(`bmap/${name}`);
-  const tiles = raw && lz77File(raw);
-  const file = readSpriteFile(a, anim);
-  if (!tiles || !file) return null;
-  const frames = animationFrames(file, 0, speed);
-  if (!frames.length || tileBytesUsed(file.sets) > tiles.length) return null;
-  return { tiles, cells: file.sets, frames };
-}
 
 /** The effect a unit plays when destroyed: its type's, or the army's for the Oozium's (`army`: `ARMY_ORDER` index). */
 export function destroyEffect(kit: ExplosionKit, type: UnitTypeId, army: number): number {

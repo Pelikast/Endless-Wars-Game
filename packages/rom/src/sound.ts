@@ -45,7 +45,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 7;
+export const SOUND_VERSION = 8;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -143,10 +143,14 @@ const EFFECTS: Record<string, string> = {
   // The end of the day's service count (ServiceCostPopup_CountDown).
   'money:stop': 'SE_MONEY_CNT_STOP01',
   power: 'SE_BREAK01',
+  // The shots on the map (CannonShotTask_PlayMuzzleFlash and _PlayImpact play 170 and 169 for both cannons).
   cannon: 'SE_BLACK_CANON_SHOT1',
+  'cannon:hit': 'SE_BLACK_CANON_HIT1',
   minicannon: 'SE_MINI_CANON_SHOT1',
   volcano: 'SE_VOLCANISM1',
+  'volcano:rock': 'SE_VOLCANIC_ROCK_HIT1',
   missile: 'SE_MISSILE_SHOT1',
+  'missile:hit': 'SE_MISSILE_HIT1',
   structureDestroyed: 'SE_BLACK_CANNON_DESTROY',
   'weather:clear': 'SE_WEATHER_SUN',
   'weather:rain': 'SE_WEATHER_RAIN',

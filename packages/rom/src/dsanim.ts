@@ -1,6 +1,7 @@
-import type { GbaRom } from './bytes.js';
+import { u16s, type GbaRom } from './bytes.js';
+import { lz77File, type NdsRom } from './nds.js';
 
-/** One OAM object of a cell set: where it sits from the sprite's position, its size, first tile and flips. */
+/** One OAM object of a cell set: where it sits from the sprite's position, its size, first tile, flips and palette row. */
 export interface SpriteObject {
   x: number;
   y: number;
@@ -9,6 +10,22 @@ export interface SpriteObject {
   tile: number;
   hflip: boolean;
   vflip: boolean;
+  /** Attribute 2's palette (0-15), added to the sprite's own when the file uses several; absent in kits read before (0). */
+  palette?: number;
+}
+
+/**
+ * A sprite animation file with its graphics, as the map's tasks load them (`SpriteAnimTask_Start`
+ * with a `/bmap` tile file and one or more 16-colour palettes): the shots, the weather's birds.
+ */
+export interface SpriteSheet {
+  /** 4-bit OBJ tiles (1D). */
+  tiles: Uint8Array;
+  /** Palettes the objects pick by their `palette`, the first for those without one. */
+  palettes: Uint16Array[];
+  cells: SpriteObject[][];
+  /** (frames, cell set) of each animation until it stops. */
+  animations: [number, number][][];
 }
 
 /** A sprite animation file of the main module (SPRITE_ANIM_HALFWORD_FILE), as stored. */
@@ -57,18 +74,9 @@ export function readSpriteFile(rom: GbaRom, addr: number): SpriteFile | null {
     if (count > MAX_OBJECTS) return null;
     const objects: SpriteObject[] = [];
     for (let k = 0; k < count; k++) {
-      const [attr0, attr1, attr2] = [h(set + 2 + k * 6), h(set + 4 + k * 6), h(set + 6 + k * 6)];
-      const size = OBJ_SIZES[attr0 >> 14]?.[attr1 >> 14];
-      if (!size) return null;
-      objects.push({
-        x: ((attr1 & 0x1ff) << 23) >> 23,
-        y: ((attr0 & 0xff) << 24) >> 24,
-        w: size[0],
-        h: size[1],
-        tile: attr2 & 0x3ff,
-        hflip: !!(attr1 & 0x1000),
-        vflip: !!(attr1 & 0x2000),
-      });
+      const o = objectFromOam(h(set + 2 + k * 6), h(set + 4 + k * 6), h(set + 6 + k * 6));
+      if (!o) return null;
+      objects.push(o);
     }
     sets.push(objects);
   }
@@ -84,6 +92,44 @@ export function readSpriteFile(rom: GbaRom, addr: number): SpriteFile | null {
     animations.push(steps);
   }
   return { sets, animations };
+}
+
+/** One object from OAM attributes 0-2 (null for a size the hardware has not: shape 3). */
+export function objectFromOam(attr0: number, attr1: number, attr2: number): SpriteObject | null {
+  const size = OBJ_SIZES[attr0 >> 14]?.[attr1 >> 14];
+  if (!size) return null;
+  const o: SpriteObject = {
+    x: ((attr1 & 0x1ff) << 23) >> 23,
+    y: ((attr0 & 0xff) << 24) >> 24,
+    w: size[0],
+    h: size[1],
+    tile: attr2 & 0x3ff,
+    hflip: !!(attr1 & 0x1000),
+    vflip: !!(attr1 & 0x2000),
+  };
+  if (attr2 >> 12) o.palette = attr2 >> 12;
+  return o;
+}
+
+/**
+ * The animation file at `anim` with the LZ77 tiles of `/bmap/<tiles>` and the 16 colours of each
+ * `/bmap/<palette>` file (32 bytes each; a longer file holds the next rows too), every animation
+ * played at `speed`. Null when a file is missing, short of the tiles the cells use, or an animation is empty.
+ */
+export function readSpriteSheet(nds: NdsRom, anim: number, tiles: string, palettes: string[], speed?: number): SpriteSheet | null {
+  const raw = nds.file(`bmap/${tiles}`);
+  const bytes = raw && lz77File(raw);
+  const file = readSpriteFile(nds.arm9(), anim);
+  if (!bytes || !file || tileBytesUsed(file.sets) > bytes.length) return null;
+  const rows: Uint16Array[] = [];
+  for (const name of palettes) {
+    const colours = nds.file(`bmap/${name}`);
+    if (!colours || colours.length < 32) return null;
+    for (let o = 0; o + 32 <= colours.length; o += 32) rows.push(u16s(colours, o, 16));
+  }
+  const animations = file.animations.map((_, i) => animationFrames(file, i, speed));
+  if (animations.some((steps) => !steps.length)) return null;
+  return { tiles: bytes, palettes: rows, cells: file.sets, animations };
 }
 
 /**

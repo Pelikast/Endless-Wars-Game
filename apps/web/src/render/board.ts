@@ -5,14 +5,18 @@ import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
 import { facesRight, restingHeading } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
+import { Cues } from './cues.js';
 import { TileEffects, type TileAnimation } from './tile-effects.js';
 import { UnitWalks } from './unit-walks.js';
+import { WeatherLayer } from './weather.js';
+import type { WeatherKit } from '@awm/rom';
 
 /** Shade over a tile hidden by fog, and the same shade as a tint for standing drawings. */
 const FOG_ALPHA = 0.38;
 const FOG_TINT = 0x9e9e9e;
 
 const FX_MS = 900;
+const FRAME_MS = 1000 / 60;
 
 interface Fx {
   x: number;
@@ -48,9 +52,17 @@ export class BoardView {
   private walks: UnitWalks;
   /** Animations on tiles: a CO's power on the units it touches, explosions. */
   readonly effects = new TileEffects();
-  /** Explosions waiting for the moves to end, and the destroyed units shown until then. */
-  private blasts: { anim: TileAnimation; tile: Tile; unit: Container | null }[] = [];
+  /** Timed steps of the sequences played on the board (shots): camera moves, sounds, shakes. */
+  readonly cues = new Cues();
+  /** What waits for the moves to end: explosions (with the destroyed units shown until then), shots. */
+  private afterMoves: (() => void)[] = [];
   private ghosts = new Container();
+  /** Frames left of a screen shake and its amplitude in game pixels (`ScreenShake_Start`), of a white flash (`ScreenFlash_Start`). */
+  private shaking = { frames: 0, amplitude: 0 };
+  private flashing = 0;
+  private flashG = new Graphics();
+  /** Rain, snow, sand and the clear sky's birds over the map. */
+  private weather: WeatherLayer;
   private fx: Fx[] = [];
   private clock = 0;
   /** Tiles the dialogue line on screen points at (an arrow bobs above each). */
@@ -60,12 +72,14 @@ export class BoardView {
     private theme: BoardTheme,
     private camera: Camera,
     private ctrl: Controller,
+    weatherKit?: WeatherKit,
   ) {
+    this.weather = new WeatherLayer(weatherKit);
     this.walks = new UnitWalks((id, heading, size) => {
       const unit = unitById(this.ctrl.session.state, id);
       return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
     });
-    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.cursorG, this.fxLayer);
+    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.weather.layer, this.flashG, this.cursorG, this.fxLayer);
   }
 
   /** Called with the engine's events right after an action is played. */
@@ -85,14 +99,29 @@ export class BoardView {
       } else if (e.type === 'structureHit') {
         const st = this.ctrl.session.state.structures.find((o) => o.id === e.structure);
         if (st) this.fx.push({ x: st.x + Math.floor(st.width / 2), y: st.y + st.height - 1, text: `${shownHp(e.hp)}`, t: 0, view: null });
-      } else if (e.type === 'structureFired') {
-        const s = this.ctrl.session.state;
-        for (const h of e.hits) {
-          const u = unitById(s, h.unit);
-          if (u) this.fx.push({ x: u.x, y: u.y, text: `${shownHp(h.hp)}`, t: 0, view: null });
-        }
       }
+      // A structure's shots show their numbers when they land (`playShots`).
     }
+  }
+
+  /** Pops the HP left at a tile, as a shot lands there. */
+  popHp(tile: Tile, hp: number): void {
+    this.fx.push({ x: tile[0], y: tile[1], text: `${shownHp(hp)}`, t: 0, view: null });
+  }
+
+  /** Runs `run` once the units have stopped moving (the attack, the launch come after the move). */
+  whenStill(run: () => void): void {
+    this.afterMoves.push(run);
+  }
+
+  /** Shakes the board for `frames` frames, `amplitude` game pixels either way (`ScreenShake_Start`). */
+  shake(frames: number, amplitude: number): void {
+    this.shaking = { frames, amplitude };
+  }
+
+  /** Whites the board out for `frames` frames (`ScreenFlash_Start`). */
+  flash(frames: number): void {
+    this.flashing = frames;
   }
 
   /** A unit steps out of its transport (`from`) after `wait` tiles' time. */
@@ -110,7 +139,7 @@ export class BoardView {
       view = this.ghosts.addChild(this.theme.unit(unit, this.lookOf(unit), this.size));
       view.position.set(tile[0] * this.size, tile[1] * this.size);
     }
-    this.blasts.push({ anim, tile, unit: view });
+    this.whenStill(() => this.effects.play(anim, tile, 0, view));
   }
 
   frame(dt: number): void {
@@ -142,8 +171,19 @@ export class BoardView {
       this.drawOverlay();
     }
     this.animate(dt);
+    this.weather.update(dt, s.weather, this.camera, s.width, s.height, size, ctrl.session.setup.map.landscape);
     this.drawCursor();
-    this.root.position.set(this.camera.x, this.camera.y);
+    this.drawFlash();
+    const shake = this.shaking.frames > 0 ? this.shaking.amplitude * (size / 16) : 0;
+    this.root.position.set(this.camera.x + (shake ? Math.round((Math.random() * 2 - 1) * shake) : 0), this.camera.y + (shake ? Math.round((Math.random() * 2 - 1) * shake) : 0));
+  }
+
+  private drawFlash(): void {
+    const g = this.flashG;
+    g.clear();
+    if (this.flashing <= 0) return;
+    const s = this.ctrl.session.state;
+    g.rect(0, 0, s.width * this.size, s.height * this.size).fill({ color: 0xffffff, alpha: 0.75 });
   }
 
   private buildUnits(): void {
@@ -256,11 +296,16 @@ export class BoardView {
     const size = this.size;
     const m = this.ctrl.mode;
     const sel = m.kind === 'selected' ? unitById(this.ctrl.session.state, m.unit) : undefined;
-    if (this.blasts.length && !this.walks.busy) {
-      for (const b of this.blasts) this.effects.play(b.anim, b.tile, 0, b.unit);
-      this.blasts = [];
+    if (this.afterMoves.length && !this.walks.busy) {
+      const due = this.afterMoves;
+      this.afterMoves = [];
+      for (const run of due) run();
     }
+    this.cues.step(dt);
     this.effects.step(dt, size);
+    const frames = dt / FRAME_MS;
+    if (this.shaking.frames > 0) this.shaking.frames -= frames;
+    if (this.flashing > 0) this.flashing -= frames;
     this.walks.step(dt, size, this.views, sel ? { id: sel.id, heading: restingHeading(sel.owner), at: [sel.x, sel.y] } : null);
     for (const f of this.fx) {
       f.t += dt;
@@ -285,7 +330,7 @@ export class BoardView {
 
   /** True while something moves on the board (inputs can wait for it). */
   get busy(): boolean {
-    return this.walks.busy || this.effects.busy || this.blasts.length > 0;
+    return this.walks.busy || this.effects.busy || this.cues.busy || this.afterMoves.length > 0;
   }
 }
 

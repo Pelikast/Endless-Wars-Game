@@ -1,11 +1,11 @@
-import { unitStats, type GameEvent, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
+import { unitStats, type GameEvent, type Ruleset, type UnitTypeId } from '@awm/engine';
 
 /**
  * The sound effects of a game action's events (`SoundKit.effects` uses: `move:foot`,
- * `explode:vehicle`, `turn`...), each once. `s` is the state after the action, `types` the unit
- * types before it (destroyed units are gone from `s`).
+ * `explode:vehicle`, `turn`...), each once; `types` holds the unit types before the action
+ * (destroyed units are gone from the state).
  */
-export function effectKinds(events: GameEvent[], s: GameState, rules: Ruleset, types: Map<number, UnitTypeId>): Set<string> {
+export function effectKinds(events: GameEvent[], rules: Ruleset, types: Map<number, UnitTypeId>): Set<string> {
   const kinds = new Set<string>();
   for (const e of events) {
     if (e.type === 'moved' && e.path.length) {
@@ -17,10 +17,8 @@ export function effectKinds(events: GameEvent[], s: GameState, rules: Ruleset, t
       if (type) kinds.add(`explode:${explodeSound(rules, type)}`);
     } else if (e.type === 'turn') kinds.add('turn');
     else if (e.type === 'power') kinds.add('power');
-    else if (e.type === 'structureFired') {
-      const st = s.structures.find((o) => o.id === e.structure);
-      kinds.add(st?.type === 'volcano' ? 'volcano' : st?.type === 'minicannon' ? 'minicannon' : 'cannon');
-    } else if (e.type === 'structureDestroyed') kinds.add('structureDestroyed');
+    // A structure's shots make their sounds as they show (`playShots`).
+    else if (e.type === 'structureDestroyed') kinds.add('structureDestroyed');
   }
   return kinds;
 }
