@@ -67,7 +67,7 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
    `window.awmOnline`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
    `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`. On ne les renomme pas.
 6. **iOS** : pas d'attribut `accept` sur les champs de fichier (`acceptAttr`).
-7. **Jamais** de ROM, de données extraites (hors chiffres de règles `packages/engine/data`) ni de la
+7. **Jamais** de ROM, de données extraites (hors chiffres de règles `packages/engine/data` et `packages/ai/data`) ni de la
    branche `rom-dumps` dans une branche de travail. Pas de pull request, pas de push sur `production`
    sans demande du propriétaire.
 8. **Pas de nouvelle dépendance** sans raison solide écrite dans `docs/PLAN.md` ; jamais de SDK lourd là
