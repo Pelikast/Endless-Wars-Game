@@ -25,6 +25,16 @@ const map: MapDef = {
 const s = createGame(map, resolveRuleset(map.rules, GAME_RULES), 1);
 
 describe('dialogue director', () => {
+  it('queues a CO power quote unless dialogue is off', () => {
+    const on = new DialogueDirector(map);
+    on.say([{ face: 'awds:andy', text: 'Pass me my wrench!' }]);
+    expect(on.line?.text).toBe('Pass me my wrench!');
+    expect(on.next()).toBe(false);
+    const off = new DialogueDirector(map, () => false);
+    off.say([{ face: 'awds:andy', text: 'Hi' }]);
+    expect(off.active).toBe(false);
+  });
+
   it('queues the scenes of each moment and shows them line by line', () => {
     const d = new DialogueDirector(map);
     expect(d.moment(s, { type: 'start' })).toBe(true);

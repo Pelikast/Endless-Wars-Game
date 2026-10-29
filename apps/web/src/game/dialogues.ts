@@ -45,6 +45,11 @@ export class DialogueDirector {
     return queued;
   }
 
+  /** Queues lines that are not the map's (a CO's words when a power goes off), unless dialogue is off. */
+  say(lines: DialogueLine[]): void {
+    if (lines.length && this.shown()) this.scenes.push(lines);
+  }
+
   get active(): boolean {
     return this.scenes.length > 0;
   }

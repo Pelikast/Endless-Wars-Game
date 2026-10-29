@@ -22,7 +22,7 @@ import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
-import { powerShow } from './power-show.js';
+import { powerQuote, powerShow } from './power-show.js';
 import type { Show } from './show.js';
 
 /** What a game on screen asks of the rest of the app. */
@@ -152,7 +152,11 @@ export class GameScreen {
     const before = new Map(this.before);
     const tiles = this.tilesBefore;
     for (const e of events) {
-      if (e.type === 'power') this.shows.push(() => powerShow(e, session, before, this.board));
+      if (e.type === 'power') {
+        this.shows.push(() => powerShow(e, session, before, this.board));
+        const quote = powerQuote(e, session);
+        if (quote) this.talk.say([quote]);
+      }
       if (e.type !== 'capturing' && e.type !== 'captured') continue;
       const tile = tiles[e.y * session.state.width + e.x];
       if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));

@@ -1,4 +1,4 @@
-import type { GameEvent, Unit } from '@awm/engine';
+import type { DialogueLine, GameEvent, Unit } from '@awm/engine';
 import { ARMY_ORDER, DS_COS, type PowerKit } from '@awm/rom';
 import type { Texture } from 'pixi.js';
 import { powerTiles } from '../game/power-targets.js';
@@ -53,4 +53,17 @@ function effectFrames(kit: PowerKit, effect: number, colour: number): Texture[] 
   let frames = textures.get(key);
   if (!frames) textures.set(key, (frames = effectTextures(tiles, palette)));
   return frames;
+}
+
+/**
+ * What the CO says when the power goes off (`CoQuote_StartRandom`: one of the CO's lines at
+ * random), for a CO that Dual Strike's kit has; shown in the dialogue window after the cut-in.
+ */
+export function powerQuote(e: Extract<GameEvent, { type: 'power' }>, session: Session): DialogueLine | null {
+  const p = session.state.players[e.player];
+  if (!p?.co || e.which === 'none') return null;
+  const name = p.co.id.split(':').pop() ?? '';
+  const quotes = app.battleKit?.powers?.cos[(DS_COS as readonly (string | null)[]).indexOf(name)]?.quotes ?? [];
+  const text = quotes[Math.floor(Math.random() * quotes.length)];
+  return text ? { face: `${p.co.game}:${name}`, text, right: p.army === 'blackHole' } : null;
 }
