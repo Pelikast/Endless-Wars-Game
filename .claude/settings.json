@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git push origin claude/confident-maxwell-76h7z8:production)",
+      "Bash(bash scripts/deploy-functions.sh:*)",
+      "mcp__claude-code-remote__create_session"
+    ]
+  }
+}
