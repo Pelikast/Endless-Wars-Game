@@ -91,7 +91,7 @@ export interface Player {
   charge: number;
   powerState: PowerState;
   powerUses: number;
-  /** Firepower / defense set by the active power's calcBonus (PowerDefaultBonus: 10 / 10). */
+  /** Firepower / defense set by the active power's calcBonus (PowerDefaultBonus: 10 / 10, AW2 0 / 10). */
   powerFirepower: number;
   powerDefense: number;
   ai: boolean;

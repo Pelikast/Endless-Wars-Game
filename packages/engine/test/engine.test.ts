@@ -40,12 +40,12 @@ describe('combat formulas', () => {
     for (const g of ['aw1', 'aw2', 'awds'] as const) expect(forecastDamage(g, plain(), plain())).toBe(49);
   });
 
-  it('applies firepower before the chart minimum in Dual Strike only', () => {
+  it('applies the chart minimum after all firepower in Dual Strike, after the unit row in AW2', () => {
     const weak = { ...plain(100, 1), firepowerBonus: -50 };
     expect(forecastDamage('awds', weak, plain())).toBe(0); // min 1 base, then 0.9 -> 0
     expect(forecastDamage('aw2', weak, plain())).toBe(0);
-    const t = { ...plain(100, 1), firepowerBonus: -10 };
-    // DS: base max(1, floor(0.9)) = 1 -> 1 * 90 / 100 = 0. AW2: floor(90 * 1 / 100) = 0.
+    // Army-wide -10: DS max(1, floor(0.9)) = 1. AW2: row max(1, 1) = 1, then floor(90 * 1 / 100) = 0.
+    const t = { ...plain(100, 1), firepowerBonus: -10, globalFirepower: -10 };
     expect(forecastDamage('awds', t, { ...plain(), terrainDefense10: 0 })).toBe(1);
     expect(forecastDamage('aw2', t, { ...plain(), terrainDefense10: 0 })).toBe(0);
   });

@@ -1,10 +1,10 @@
-import { objectTarget, resolveBattle, shownHp } from './combat.js';
+import { objectHpLost, resolveBattle, shownHp } from './combat.js';
 import { fail } from './errors.js';
 import { canSeeUnit, visibleTiles } from './fog.js';
 import type { GameEvent } from './game.js';
 import { defeat, routed } from './outcome.js';
 import { addBattleCharge } from './powers.js';
-import { attackRange, combatantFor, firepowerBonus, hasSkill, pickWeapon, sameTeam, unitStats } from './query.js';
+import { activeBlock, attackRange, combatantFor, firepowerBonus, hasSkill, pickWeapon, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { inBounds, tileAt, unitAt, type GameState, type Unit } from './state.js';
 import { seamWeapon, structureAt, structureWeapon, type StructureState } from './structures.js';
@@ -29,22 +29,18 @@ export function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: nu
   const w = pickWeapon(rules, u, target, firepowerBonus(s, rules, u)) ?? fail('cannot attack that unit');
   const back = dist === 1 ? pickWeapon(rules, target, u, firepowerBonus(s, rules, target)) : null;
   const canCounter = !!back && unitStats(rules, target.type).minRange === 1;
-  const first = canCounter && hasSkill(s, target.owner, 'counterFirst');
   const atk = combatantFor(s, rules, u, w.chart, target.type);
   const def = combatantFor(s, rules, target, back?.chart ?? 0, u.type);
   // Counter Break (Sonja): the defender strikes first, the attacker answers.
-  const r = first ? resolveBattle(rules.base, def, atk, true, s.rng) : resolveBattle(rules.base, atk, def, canCounter, s.rng);
-  const attackerHp = first ? r.defenderHp : r.attackerHp;
-  const defenderHp = first ? r.attackerHp : r.defenderHp;
-  const countered = first || r.countered;
+  const first = hasSkill(s, target.owner, 'counterFirst');
+  const { attackerHp, defenderHp, countered } = resolveBattle(rules.base, atk, def, canCounter, s.rng, first);
   if (w.weapon === 'primary') u.ammo--;
   if (countered && back?.weapon === 'primary') target.ammo--;
   const lostDef = shownHp(target.hp) - shownHp(defenderHp);
   const lostAtk = shownHp(u.hp) - shownHp(attackerHp);
   addBattleCharge(s, rules, u, lostAtk, target, lostDef);
-  if (hasSkill(s, u.owner, 'damageToFunds')) {
-    s.players[u.owner]!.funds += Math.floor((lostDef * unitStats(rules, target.type).cost) / 10 / 2);
-  }
+  payWarBonds(s, rules, u, target, lostDef);
+  payWarBonds(s, rules, target, u, lostAtk);
   s.stats.damageDealt[u.owner]! += lostDef;
   s.stats.damageDealt[target.owner]! += lostAtk;
   u.hp = attackerHp;
@@ -58,28 +54,35 @@ export function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: nu
   }
 }
 
+/**
+ * Sasha's War Bonds. DS Combat_RecordDamage runs DamageToFunds for both sides,
+ * so a counter pays too: half the value of the shown HP `victim` lost, at its
+ * owner's prices (Unit_GetValuePerHp: cost / 10 scaled by the CO's cost change).
+ */
+function payWarBonds(s: GameState, rules: Ruleset, earner: Unit, victim: Unit, shownLost: number): void {
+  if (shownLost <= 0 || !hasSkill(s, earner.owner, 'damageToFunds')) return;
+  const perHp = Math.floor(unitStats(rules, victim.type).cost / 10);
+  const value = Math.floor((perHp * (100 + (activeBlock(s, victim.owner).costPercent ?? 0))) / 100);
+  s.players[earner.owner]!.funds += Math.floor((value * shownLost * 50) / 100);
+}
+
 /** A pipe seam becomes a broken seam at 0 HP. Unlike a structure hit, this emits no event. */
 function attackSeam(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): void {
   const t = inBounds(s, x, y) ? tileAt(s, x, y) : fail('out of the map');
   if (t.terrain !== 'pipeSeam') fail('nothing to attack');
   const weapon = seamWeapon(rules, u) ?? fail('cannot attack the seam');
-  const atk = combatantFor(s, rules, u, weapon.chart, u.type);
-  const r = resolveBattle(rules.base, atk, objectTarget(atk, t.hp), false, s.rng);
+  const lost = objectHpLost(rules.base, combatantFor(s, rules, u, weapon.chart, u.type));
   if (weapon.weapon === 'primary') u.ammo--;
-  t.hp = r.defenderHp;
-  if (t.hp <= 0) {
-    t.terrain = 'brokenSeam';
-    t.hp = 0;
-  }
+  t.hp = Math.max(0, t.hp - lost);
+  if (t.hp === 0) t.terrain = 'brokenSeam';
 }
 
 function attackStructure(s: GameState, rules: Ruleset, u: Unit, st: StructureState, events: GameEvent[]): void {
   if (st.owner !== null && sameTeam(s, st.owner, u.owner)) fail('cannot attack an allied structure');
   const w = structureWeapon(rules, u, st) ?? fail('cannot attack that structure');
-  const atk = combatantFor(s, rules, u, w.chart, u.type);
-  const r = resolveBattle(rules.base, atk, objectTarget(atk, st.hp), false, s.rng);
+  const lost = objectHpLost(rules.base, combatantFor(s, rules, u, w.chart, u.type));
   if (w.weapon === 'primary') u.ammo--;
-  st.hp = Math.max(0, r.defenderHp);
+  st.hp = Math.max(0, st.hp - lost);
   events.push({ type: 'structureHit', structure: st.id, attacker: u.id, hp: st.hp });
   if (st.hp > 0) return;
   st.destroyed = true;

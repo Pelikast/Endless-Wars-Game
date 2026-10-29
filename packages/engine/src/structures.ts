@@ -1,4 +1,4 @@
-import { forecastDamage, objectTarget, shownHp } from './combat.js';
+import { objectHpLost, shownHp } from './combat.js';
 import { canSeeUnit, visibleTiles } from './fog.js';
 import type { PlayerIndex } from './ids.js';
 import { combatantFor, sameTeam, unitStats } from './query.js';
@@ -335,10 +335,9 @@ export function structureDangerTiles(s: GameState, rules: Ruleset, team: number)
   return out;
 }
 
-/** Expected HP a unit standing on its current tile takes off the structure (no luck). */
+/** HP a unit standing on its current tile takes off the structure (no luck, as in the games). */
 export function forecastStructureDamage(s: GameState, rules: Ruleset, u: Unit, st: StructureState): number {
   const w = structureWeapon(rules, u, st);
   if (!w) return 0;
-  const atk = combatantFor(s, rules, u, w.chart, u.type);
-  return Math.min(st.hp, forecastDamage(rules.base, atk, objectTarget(atk, st.hp)));
+  return Math.min(st.hp, objectHpLost(rules.base, combatantFor(s, rules, u, w.chart, u.type)));
 }

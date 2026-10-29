@@ -12,7 +12,10 @@ import { rollMod, type RngState } from './rng.js';
  * - awds: Combatant_CalcDamage, ScaleChartDamage, Combatant_TakeHit,
  *   Combat_StrikeAndCounter in the Dual Strike decompilation (copied in
  *   docs/research/awds/).
- * - aw2: sub_08024C58 / sub_08024DDC / sub_08024E60 in the AW2 decompilation.
+ * - aw2: sub_08024C58 / sub_08024DDC / sub_08024E60 / sub_08024F20 in the AW2
+ *   decompilation (aw2bhr): the chart is first scaled by the CO's unit row
+ *   (sub_08043070, at least 1), then by the counter bonus, Lash's terrain
+ *   firepower and the army-wide bonus together.
  * - aw1: from the AW1 disassembly (no symbols): base 0x08022BD0, hit
  *   0x0802329C, counter 0x080234A0, forecast 0x08023524. Unlike AW2, the CO's
  *   unit row and army-wide values are two multipliers, the target's
@@ -47,19 +50,24 @@ export interface Combatant {
   luckPenalty?: number;
   /**
    * The army-wide part of firepowerBonus / defenseBonus (CO block, power,
-   * towers). AW1 applies it as a second multiplier after the unit row.
+   * towers). AW1 (both) and AW2 (firepower) apply it as a second multiplier
+   * after the unit row.
    */
   globalFirepower?: number;
   globalDefense?: number;
 }
 
 /**
- * A pipe seam or map object as the target of `attacker`: plain defense 100 (no
- * terrain stars, no CO) and no weapon to strike back with. The other fields
- * are the attacker's own and unused (the target never rolls luck).
+ * HP a pipe seam or map object loses to `attacker`. The target has plain
+ * defense 100 (no terrain stars, no CO) and no weapon; the hit is the damage
+ * before luck scaled by the attacker's shown HP: DS Combat_CalcDamageToTarget
+ * (ActingUnit_AttackObject / ActingUnit_AttackTile subtract damageNoLuck),
+ * AW2 sub_080251D8 (sub_08041820 / sub_0804189C subtract it). AW1 has neither
+ * seams nor objects; a custom map takes the same no-luck hit.
  */
-export function objectTarget(attacker: Combatant, hp: number): Combatant {
-  return { ...attacker, hp, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 };
+export function objectHpLost(game: GameId, attacker: Combatant): number {
+  const target = { ...attacker, hp: 100, chart: 0, defenseBonus: 0, globalDefense: 0, terrainDefense10: 0 };
+  return forecastDamage(game, attacker, target);
 }
 
 interface Prepared {
@@ -83,11 +91,14 @@ function prepare(game: GameId, c: Combatant, isCounter: boolean, rng: RngState |
     }
     damage = Math.floor((base * (100 + (isCounter ? c.counterBonus : 0))) / 100);
   } else {
-    // aw2 (and aw1 for now): terrain first, no cap; firepower and counter
-    // bonus summed, then applied once to the raw chart value, no minimum.
+    // aw2: terrain first, no cap. sub_08043070 scales the chart by the CO's
+    // unit row, at least 1; sub_08024C58 then applies the counter bonus and
+    // the army-wide part (Lash's terrain, Colin's Power of Money) together,
+    // with no minimum.
     defense = Math.floor((hp * c.terrainDefense10) / 10) + 100 + c.defenseBonus;
-    const firepower = 100 + c.firepowerBonus + (isCounter ? c.counterBonus : 0);
-    damage = Math.floor((firepower * c.chart) / 100);
+    const global = c.globalFirepower ?? 0;
+    const row = c.chart > 0 ? Math.max(1, Math.floor((c.chart * (100 + c.firepowerBonus - global)) / 100)) : 0;
+    damage = Math.floor(((100 + global + (isCounter ? c.counterBonus : 0)) * row) / 100);
   }
   if (damage < 0) damage = 0;
   const damageNoLuck = damage;
@@ -161,9 +172,12 @@ export interface BattleResult {
 
 /**
  * Resolves one attack and its counterattack. Luck is rolled for both sides
- * before any hit, as the games do. `canCounter` is false when the defender
- * cannot strike back (indirect, no usable weapon for that target, attacked
- * from a distance...); a defender destroyed by the first strike never counters.
+ * before any hit, attacker first, as the games do. `canCounter` is false when
+ * the defender cannot strike back (indirect, no usable weapon for that target,
+ * attacked from a distance...); a side destroyed by the first strike never
+ * strikes back. `defenderFirst` (Sonja's Counter Break) only swaps the order:
+ * DS Combat_SimulateBattle and AW2 sub_08024F20 keep the counter bonus on the
+ * defender's strike and the luck rolls in the same order.
  */
 export function resolveBattle(
   game: GameId,
@@ -171,18 +185,36 @@ export function resolveBattle(
   defender: Combatant,
   canCounter: boolean,
   rng: RngState,
+  defenderFirst = false,
 ): BattleResult {
-  if (game === 'aw1') return aw1Battle(attacker, defender, canCounter, rng);
+  if (game === 'aw1') {
+    if (!(defenderFirst && canCounter)) return aw1Battle(attacker, defender, canCounter, rng);
+    // AW1 has no Counter Break: a mixed ruleset swaps the roles instead.
+    const r = aw1Battle(defender, attacker, true, rng);
+    return {
+      defenderHp: r.attackerHp,
+      attackerHp: r.defenderHp,
+      defenderHpLost: r.attackerHpLost,
+      attackerHpLost: r.defenderHpLost,
+      countered: true,
+    };
+  }
   const a = prepare(game, attacker, false, rng);
-  const d = canCounter ? prepare(game, defender, true, rng) : null;
+  const d = canCounter && defender.chart > 0 ? prepare(game, defender, true, rng) : null;
   // The side not dealing damage still gets its defense computed.
   const defenderDefense = d ? d.defense : prepare(game, { ...defender, chart: 0 }, true, null).defense;
 
+  if (d && defenderFirst) {
+    const attackerHpLost = hpLost(d.damage, defender.hp, a.defense);
+    const attackerHp = Math.max(0, attacker.hp - attackerHpLost);
+    const defenderHpLost = attackerHp > 0 ? hpLost(a.damage, attackerHp, defenderDefense) : 0;
+    return { defenderHp: Math.max(0, defender.hp - defenderHpLost), attackerHp, defenderHpLost, attackerHpLost, countered: true };
+  }
   const defenderHpLost = hpLost(a.damage, attacker.hp, defenderDefense);
   const defenderHp = Math.max(0, defender.hp - defenderHpLost);
   let attackerHpLost = 0;
   let countered = false;
-  if (d && defenderHp > 0 && defender.chart > 0) {
+  if (d && defenderHp > 0) {
     countered = true;
     attackerHpLost = hpLost(d.damage, defenderHp, a.defense);
   }

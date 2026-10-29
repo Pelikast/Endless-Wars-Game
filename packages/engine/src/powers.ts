@@ -224,20 +224,24 @@ export function activateEffects(
   spawn: Spawn,
 ): void {
   const p = s.players[owner]!;
+  // DS PowerDefaultBonus: +10 firepower and defense. AW2's power routine
+  // (sub_08044534; sub_08044560 for Colin) sets the defense only: its
+  // firepower comes from the CO's unit rows alone.
+  const flat = rules.base === 'aw2' ? 0 : 10;
   switch (block.calcBonus) {
     case 'MoneyMultiplier':
-      p.powerFirepower = 10 + Math.floor(p.funds / 300);
+      p.powerFirepower = flat + Math.floor(p.funds / 300);
       p.powerDefense = 10;
       break;
     case 'UrbanMultiplier': {
       const urban = s.tiles.filter((t) => t.owner === owner && PROPERTY_TERRAINS.has(t.terrain)).length;
-      p.powerFirepower = 10 + urban * 3;
+      p.powerFirepower = flat + urban * 3;
       p.powerDefense = 10;
       break;
     }
     case 'PowerDefaultBonus':
     case undefined:
-      p.powerFirepower = block.calcBonus ? 10 : 0;
+      p.powerFirepower = block.calcBonus ? flat : 0;
       p.powerDefense = block.calcBonus ? 10 : 0;
       break;
   }

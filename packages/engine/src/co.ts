@@ -93,7 +93,7 @@ export interface CoBlock {
   affects?: string;
   /**
    * Firepower/defense set while the power runs. PowerDefaultBonus gives +10
-   * to both; Colin's MoneyMultiplier and Kindle's UrbanMultiplier differ.
+   * to both (AW2: defense only); Colin's MoneyMultiplier and Kindle's UrbanMultiplier differ.
    */
   calcBonus?: string;
 }
