@@ -8,6 +8,7 @@ import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
 import { DialogueDirector } from '../game/dialogues.js';
 import { unitLabels } from '../game/service.js';
+import { drops } from '../game/unloads.js';
 import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { attachPointer } from '../input/pointer.js';
@@ -155,6 +156,7 @@ export class GameScreen {
     this.board.onEvents(events);
     this.sceneMoments(events);
     const before = new Map(this.before);
+    for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, d.wait);
     const tiles = this.tilesBefore;
     for (const e of events) {
       if (e.type === 'turn') this.queueDay();

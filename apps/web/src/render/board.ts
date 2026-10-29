@@ -95,6 +95,11 @@ export class BoardView {
     }
   }
 
+  /** A unit steps out of its transport (`from`) after `wait` tiles' time. */
+  dropOff(unit: number, path: Tile[], wait: number): void {
+    this.walks.start(unit, path, wait);
+  }
+
   /**
    * Plays an explosion on `tile` once the units have stopped moving (the attack comes after the
    * move); `unit`, destroyed by the action, stays drawn there until then.

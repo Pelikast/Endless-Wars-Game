@@ -43,9 +43,10 @@ export class UnitWalks {
   /** `draw` makes the walking drawing of a unit, or null when there is none. */
   constructor(private draw: (id: number, heading: WalkHeading, size: number) => Container | null) {}
 
-  start(id: number, points: Tile[]): void {
+  /** Walks unit `id` along `points` after `delay` tiles' time, hidden until then (a unit dropped once its transport arrives). */
+  start(id: number, points: Tile[], delay = 0): void {
     this.drop(this.walks.get(id)?.walker ?? null);
-    this.walks.set(id, { points, t: 0, walker: null });
+    this.walks.set(id, { points, t: -delay * MOVE_MS_PER_TILE, walker: null });
   }
 
   /** True while a unit is on its way. */
@@ -60,8 +61,12 @@ export class UnitWalks {
   step(dt: number, size: number, views: ReadonlyMap<number, Container>, selected: { id: number; heading: WalkHeading; at: Tile } | null): void {
     for (const [id, w] of this.walks) {
       w.t += dt;
-      const p = pathPoint(w.points, w.t);
       const view = views.get(id);
+      if (w.t < 0) {
+        if (view) view.visible = false;
+        continue;
+      }
+      const p = pathPoint(w.points, w.t);
       if (p.done || !view) {
         this.drop(w.walker);
         w.walker = null;

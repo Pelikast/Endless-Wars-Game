@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { facesRight, headingOf, restingHeading } from '../src/render/heading.js';
 import { pathPoint } from '../src/render/unit-walks.js';
 import { impactDelay } from '../src/render/battle/timing.js';
+import type { GameEvent } from '@awm/engine';
+import { DEMO_MAPS } from '../src/maps/index.js';
+import { Session } from '../src/game/session.js';
+import { drops } from '../src/game/unloads.js';
 
 describe('unit facing and walking', () => {
   it('turns round the units of the first and third players, as the games do', () => {
@@ -33,5 +37,19 @@ describe('battle screen: shot to hit', () => {
     expect(impactDelay('artillery', 3, false)).toBe(160);
     expect(impactDelay('mech', 1, true)).toBe(120);
     expect(impactDelay('sub', 1, true)).toBe(120);
+  });
+});
+
+describe('units dropped by a transport', () => {
+  it('step out from the transport once it has moved', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const s = session.state;
+    const [apc, inf] = s.units;
+    const before = new Map(s.units.map((u) => [u.id, { ...u }]));
+    before.set(inf!.id, { ...inf!, carriedBy: apc!.id });
+    const moved: GameEvent = { type: 'moved', unit: apc!.id, path: [[apc!.x, apc!.y + 1], [apc!.x, apc!.y]], trapped: false };
+    expect(drops([moved], s, before)).toEqual([{ unit: inf!.id, path: [[apc!.x, apc!.y], [inf!.x, inf!.y]], wait: 2 }]);
+    // Still aboard, or never aboard: nothing.
+    expect(drops([moved], s, new Map(s.units.map((u) => [u.id, { ...u }])))).toEqual([]);
   });
 });
