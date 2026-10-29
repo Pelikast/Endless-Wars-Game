@@ -207,6 +207,17 @@ export const en = {
     again: 'Play again',
     home: 'Back to menu',
   },
+  score: {
+    speed: 'Speed',
+    power: 'Power',
+    technique: 'Technique',
+    total: 'Total',
+    rank: 'Rank',
+    rankOf: 'Rank {rank}',
+    record: 'Record: rank {rank}, {score} points',
+    newRecord: 'New record!',
+    par: 'Full speed score within {n} day(s)',
+  },
   rules: {
     title: 'Rules of this map',
     exact: 'This map uses the exact rules of {game}.',

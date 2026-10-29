@@ -76,15 +76,35 @@ export interface RomMission {
   issues: MissionIssue[];
   /** False when the engine cannot finish this mission yet (see `objectiveMissing`). */
   playable: boolean;
+  /** How the game ranks a victory (campaign, training, War Room); absent: no rank. */
+  rank?: RankRule;
   /** `ROM_READER_VERSION` of the reader that extracted it. */
   reader?: number;
+}
+
+/**
+ * What the game's end-of-battle score needs from the mission (speed, power,
+ * technique; see docs/research/README.md, "Rang").
+ */
+export interface RankRule {
+  /** Days at or under which speed scores 100 (it falls to 0 at four times as many). */
+  par: number;
+  /** AW1: power scores 100 whatever the battle (Special Intel, Advance Campaign). */
+  fullPower?: boolean;
+  /** AW1 Advance Campaign: technique scores 100. */
+  fullTechnique?: boolean;
+}
+
+/** A mission's `rank` field: only for the groups the games rank, and with a par day. */
+export function withRank(g: MissionGroup, par: number, extra: Omit<RankRule, 'par'> = {}): Pick<RomMission, 'rank'> {
+  return (g === 'campaign' || g === 'training' || g === 'warRoom') && par > 0 ? { rank: { par, ...extra } } : {};
 }
 
 /**
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 9;
+export const ROM_READER_VERSION = 10;
 
 export interface RomInfo {
   game: GameId;

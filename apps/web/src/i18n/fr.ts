@@ -208,6 +208,17 @@ export const fr: Messages = {
     again: 'Rejouer',
     home: 'Retour au menu',
   },
+  score: {
+    speed: 'Vitesse',
+    power: 'Puissance',
+    technique: 'Technique',
+    total: 'Total',
+    rank: 'Rang',
+    rankOf: 'Rang {rank}',
+    record: 'Record : rang {rank}, {score} points',
+    newRecord: 'Nouveau record !',
+    par: 'Vitesse maximale en {n} jour(s) ou moins',
+  },
   rules: {
     title: 'Règles de cette carte',
     exact: 'Cette carte utilise les règles exactes de {game}.',

@@ -209,6 +209,17 @@ export const de: Messages = {
     again: 'Nochmal spielen',
     home: 'Zurück zum Menü',
   },
+  score: {
+    speed: 'Tempo',
+    power: 'Stärke',
+    technique: 'Technik',
+    total: 'Gesamt',
+    rank: 'Rang',
+    rankOf: 'Rang {rank}',
+    record: 'Rekord: Rang {rank}, {score} Punkte',
+    newRecord: 'Neuer Rekord!',
+    par: 'Volles Tempo in höchstens {n} Tag(en)',
+  },
   rules: {
     title: 'Regeln dieser Karte',
     exact: 'Diese Karte nutzt die Originalregeln von {game}.',

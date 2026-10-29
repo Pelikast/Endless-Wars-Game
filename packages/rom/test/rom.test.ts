@@ -255,6 +255,21 @@ describe('readRom', () => {
     expect([p.nell!.moods.length, p.andy!.moods.length, p.sturm!.moods.length]).toEqual([5, 5, 3]);
   });
 
+  it.skipIf(!aw1 || !aw2 || !ds)('reads what the rank needs: par days, AW1 Advance Campaign and Special Intel', () => {
+    const rank = (info: RomInfo | null, name: string, hard = false) => info!.missions.find((m) => m.name === name && m.hard === hard)?.rank;
+    expect(rank(aw2, 'Cleanup')).toEqual({ par: 8 });
+    expect(rank(aw2, 'Toy Box', true)).toEqual({ par: 27 });
+    expect(rank(ds, "Jake's Trial")).toEqual({ par: 7 });
+    expect(rank(ds, "Jake's Trial", true)).toEqual({ par: 15 });
+    expect(rank(aw1, "It's War!")).toEqual({ par: 8 });
+    // The Advance Campaign's own par table (0x080248E2); power and technique count as 100 there.
+    expect(rank(aw1, "It's War!", true)).toEqual({ par: 5, fullPower: true, fullTechnique: true });
+    expect(rank(aw1, 'Special Intel')).toEqual({ par: 3, fullPower: true });
+    expect(rank(aw1, 'Spann Island')).toEqual({ par: 10 });
+    // Versus maps have no rank.
+    expect(aw2!.missions.filter((m) => m.group === 'versus').every((m) => !m.rank)).toBe(true);
+  });
+
   it.skipIf(!ds)('finds the overlay and files through the header when a hack moves them', () => {
     const src = dsBytes!;
     const v = new DataView(src.buffer, src.byteOffset, src.byteLength);

@@ -2,6 +2,7 @@ import { detectLanguage, LANGUAGES, type Lang } from './i18n/index.js';
 import type { Action, GameId } from '@awm/engine';
 import type { GameSetup } from './game/session.js';
 import type { RankedGame } from './online/client.js';
+import { localJson } from './storage.js';
 
 /** Frame-rate caps offered in the settings; 0 is uncapped. */
 export const FPS_CHOICES = [30, 60, 120, 144, 0] as const;
@@ -40,24 +41,8 @@ export interface Settings {
 const KEY = 'awm.settings';
 const SAVE_KEY = 'awm.save';
 
-// Storage can be missing or throw (private mode, blocked site data): the game must still run.
-function read<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: unknown): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Not saved; nothing else to do.
-  }
-}
+const settingsStore = localJson<unknown>(KEY);
+const saveStore = localJson<Partial<SavedGame>>(SAVE_KEY);
 
 /** A stored value that is one of `choices`, else the default. */
 const oneOf = <T>(choices: readonly T[], v: unknown, fallback: T): T => (choices.includes(v as T) ? (v as T) : fallback);
@@ -67,7 +52,7 @@ const keyOf = <K extends string>(table: Record<K, unknown>, v: unknown, fallback
 const flag = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 
 export function loadSettings(): Settings {
-  const raw = read<unknown>(KEY);
+  const raw = settingsStore.load();
   const saved: Partial<Record<keyof Settings, unknown>> = raw && typeof raw === 'object' ? raw : {};
   const langs = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : [];
   return {
@@ -86,7 +71,7 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings): void {
-  write(KEY, s);
+  settingsStore.save(s);
 }
 
 /** A saved game is its setup and its actions: replaying them rebuilds it exactly. */
@@ -95,12 +80,14 @@ interface SavedGame {
   log: Action[];
   /** Ranked online game: sent for checking when it ends. */
   ranked?: RankedGame;
+  /** When the game began (ms since 1970), for the mission's time record; absent in older saves. */
+  startedAt?: number;
 }
 
 /** The saved game, or null when there is none or it is not a game (damaged storage). */
 export function loadGame(): SavedGame | null {
-  const g = read<Partial<SavedGame>>(SAVE_KEY);
+  const g = saveStore.load();
   return g && typeof g === 'object' && g.setup && typeof g.setup === 'object' && Array.isArray(g.log) ? (g as SavedGame) : null;
 }
 
-export const saveGame = (g: SavedGame | null) => write(SAVE_KEY, g);
+export const saveGame = (g: SavedGame | null) => saveStore.save(g);

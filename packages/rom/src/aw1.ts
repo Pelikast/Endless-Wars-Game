@@ -2,7 +2,7 @@ import type { MapDef } from '@awm/engine';
 import { longestRun, lz77, lz77Size, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { hardTest, readAw1Dialogues } from './gbadialogue.js';
-import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
+import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
  * Advance Wars 1 map table (0x082873EC in the US ROM, 0x3C bytes per entry).
@@ -18,6 +18,8 @@ const F = {
   name: 0x18,
   players: 0x1c,
   category: 0x1e,
+  /** Speed par days (0x080248BC, the speed score). */
+  par: 0x20,
   cos: 0x30,
   armies: 0x34,
   teams: 0x38,
@@ -35,6 +37,40 @@ const OP_CONTROL = 0x1f;
 const FOG_FUNC = [0x01, 0x49, 0x01, 0x20, 0x48, 0x73, 0x70, 0x47];
 /** `ldr r0,=settings; adds r0,#0x31; movs r1,#N; strb r1,[r0]; bx lr`: N properties win. */
 const GOAL_FUNC = [null, 0x48, 0x31, 0x30, null, 0x21, 0x01, 0x70, 0x70, 0x47];
+
+/**
+ * In the speed score (0x080248BC), the Advance Campaign's par: `ldr r1,=table; adds r0,r3,#0;
+ * subs r0,#first; adds r0,r0,r1; ldrb r4,[r0]`, one byte per map from map `first` (It's War!).
+ */
+const ADVANCE_PAR_TAIL = [0x40, 0x18, 0x04, 0x78];
+const ADVANCE_PAR = [null, 0x49, 0x18, 0x1c, null, 0x38, ...ADVANCE_PAR_TAIL];
+/** In the power score that follows (0x08024944): `ldrb r1,[r0,#2]; cmp r1,#map; beq`, the map whose power is 100. */
+const FULL_POWER = [0x81, 0x78, null, 0x29, null, 0xd0];
+
+/** The score's map-dependent parts: the Advance Campaign's par per map index, the map whose power is 100. */
+interface ScoreCode {
+  advancePar: (map: number) => number;
+  fullPowerMap: number | null;
+}
+
+function findScoreCode(rom: GbaRom): ScoreCode {
+  const none: ScoreCode = { advancePar: () => 0, fullPowerMap: null };
+  const lead = ADVANCE_PAR.length - ADVANCE_PAR_TAIL.length;
+  for (let i = rom.find(ADVANCE_PAR_TAIL); i !== -1; i = rom.find(ADVANCE_PAR_TAIL, i + 1)) {
+    const at = i - lead;
+    if (at < 0 || !matchesAt(rom, at, ADVANCE_PAR)) continue;
+    const table = rom.ptrAt(((at + 4) & ~3) + rom.u8(at) * 4);
+    if (table === null) return none;
+    const first = rom.u8(at + 4);
+    let power = -1;
+    for (let p = at; p < at + 0x80 && power === -1; p += 2) if (matchesAt(rom, p, FULL_POWER)) power = p;
+    return {
+      advancePar: (map) => (map >= first && map < first + 0x40 ? rom.u8(table + map - first) : 0),
+      fullPowerMap: power === -1 ? null : rom.u8(power + 2),
+    };
+  }
+  return none;
+}
 
 function isEntry(rom: GbaRom, off: number): boolean {
   const name = rom.ptrAt(off + F.name);
@@ -72,10 +108,11 @@ interface SetupScript {
   coLists: number[][];
 }
 
-function matches(rom: GbaRom, fn: number, pattern: (number | null)[]): boolean {
-  const at = rom.off(fn & ~1);
+function matchesAt(rom: GbaRom, at: number, pattern: (number | null)[]): boolean {
   return pattern.every((b, i) => b === null || rom.u8(at + i) === b);
 }
+
+const matches = (rom: GbaRom, fn: number, pattern: (number | null)[]) => matchesAt(rom, rom.off(fn & ~1), pattern);
 
 /** Unit lists of a table of pointers to unit lists (empty when `off` is not one). */
 function listTable(rom: GbaRom, off: number): number[] {
@@ -134,6 +171,17 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
 }
 
 /**
+ * The rank rule of map `map` (the game's index: the table's empty entry 0 is not in the run).
+ * The Advance Campaign (0x0201226C+0x21) takes its par from its own table and gives 100 to
+ * power and technique; one training map gives 100 to power (no enemy builds anything there).
+ */
+function rankOf(rom: GbaRom, e: number, g: MissionGroup, map: number, hard: boolean, score: ScoreCode): Pick<RomMission, 'rank'> {
+  const advance = hard && g === 'campaign' ? score.advancePar(map) : 0;
+  if (advance) return withRank(g, advance, { fullPower: true, fullTechnique: true });
+  return withRank(g, rom.u16(e + F.par), map === score.fullPowerMap ? { fullPower: true } : {});
+}
+
+/**
  * `tileTable` is the ROM's tile id -> terrain table (`findTileTable`); `onMap` sees each map's raw
  * tile ids (the graphics reader learns the autotiling from them).
  */
@@ -142,6 +190,7 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW1 map table not found');
   const missions: RomMission[] = [];
   const entries = [...Array(table.count).keys()].map((i) => table.start + i * STRIDE);
+  const score = findScoreCode(rom);
   const hardFn = hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup)));
   for (let i = 0; i < table.count; i++) {
     const e = table.start + i * STRIDE;
@@ -216,6 +265,7 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
         structures,
         issues,
         playable: true,
+        ...rankOf(rom, e, g, i + 1, hard, score),
       });
     }
   }

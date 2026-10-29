@@ -4,7 +4,7 @@ import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
-import { RomError, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
+import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
  * Advance Wars 2 map table (0x085C77A0 in the US ROM, 0x5C bytes per entry,
@@ -20,6 +20,8 @@ const F = {
   fog: 0x17,
   players: 0x18,
   category: 0x1a,
+  /** Speed par days, normal then hard (sub_080263A4). */
+  par: 0x20,
   dayLimit: 0x24,
   maps: 0x2c,
   units: 0x34,
@@ -230,5 +232,6 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     structures,
     issues,
     playable: true,
+    ...withRank(g, rom.u16(e + F.par + (hard ? 2 : 0))),
   };
 }

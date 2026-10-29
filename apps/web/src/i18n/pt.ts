@@ -209,6 +209,17 @@ export const pt: Messages = {
     again: 'Jogar outra vez',
     home: 'Voltar ao menu',
   },
+  score: {
+    speed: 'Velocidade',
+    power: 'Poder',
+    technique: 'Técnica',
+    total: 'Total',
+    rank: 'Nota',
+    rankOf: 'Nota {rank}',
+    record: 'Recorde: nota {rank}, {score} pontos',
+    newRecord: 'Novo recorde!',
+    par: 'Velocidade máxima em {n} dia(s) ou menos',
+  },
   rules: {
     title: 'Regras deste mapa',
     exact: 'Este mapa usa as regras originais de {game}.',

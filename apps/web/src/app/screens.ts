@@ -111,8 +111,8 @@ async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): P
   const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, [co]);
   const ranked: RankedGame = { ticket, startedAt: Date.now() };
   app.onlineReturn = { id: m.id, level };
-  saveGame({ setup, log: [], ranked });
-  openSession(new Session(setup), ranked);
+  saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
+  openSession(new Session(setup), ranked, ranked.startedAt);
 }
 
 /** Opens the editor on a map (a copy is edited; `id` keeps saving to the same stored map). */
@@ -221,7 +221,7 @@ function resumeGame(): boolean {
     console.error('saved game not replayed', e);
     return false;
   }
-  openSession(session, saved.ranked ?? null);
+  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now());
   return true;
 }
 
@@ -328,11 +328,12 @@ async function showCredits(): Promise<void> {
 
 function startGame(setup: GameSetup): void {
   const session = new Session(setup);
-  saveGame({ setup, log: [] });
-  openSession(session);
+  const startedAt = Date.now();
+  saveGame({ setup, log: [], startedAt });
+  openSession(session, null, startedAt);
 }
 
-function openSession(session: Session, ranked: RankedGame | null = null): void {
+function openSession(session: Session, ranked: RankedGame | null, startedAt: number): void {
   closeScreens();
   enter('game');
   showBoard();
@@ -344,7 +345,7 @@ function openSession(session: Session, ranked: RankedGame | null = null): void {
       const next = applySettingsClick(app.settings, el);
       if (next) applySettings(next);
     },
-  });
+  }, startedAt);
   app.screens.game = game;
   window.awm = game;
 }

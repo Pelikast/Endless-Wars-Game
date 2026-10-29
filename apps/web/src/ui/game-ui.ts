@@ -22,6 +22,7 @@ import { language, t } from '../i18n/index.js';
 import { armyName, coName, terrainName, unitName } from '../names.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex, setHtml } from './dom.js';
+import { gameEndHtml, type MissionResult } from './mission-result.js';
 import { objectiveLines } from './objectives.js';
 import { summarizeRules } from './rules-text.js';
 
@@ -52,6 +53,7 @@ export class GameUI {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   /** Line under the result of a ranked game (sent, checked, rank). */
   private result: string | null = null;
+  private mission: MissionResult | null = null;
   private num = new Intl.NumberFormat(language());
   /** Destroyed: a late result (ranked game sent) must not draw any more. */
   private closed = false;
@@ -87,6 +89,12 @@ export class GameUI {
 
   setResult(text: string | null): void {
     this.result = text;
+    this.render();
+  }
+
+  /** The rank, scores and record of the mission just won. */
+  setMission(m: MissionResult | null): void {
+    this.mission = m;
     this.render();
   }
 
@@ -300,13 +308,14 @@ export class GameUI {
       // Against the computer, the lone human sees Victory or Defeat.
       const humans = s.players.filter((p) => !p.ai);
       const lost = winner && humans.length === 1 && humans[0]?.team !== winner.team;
-      html = `<div class="screen victory" style="--army:${winner ? this.color(winner.index) : '#888'}"><div class="box">
-        <h1>${esc(!winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'))}</h1>
-        ${winner ? `<p class="army">${esc(t('victory.winner', { army: armyName(winner.army) }))}</p>` : ''}
-        <p>${esc(t('victory.days', { n: s.day }))}</p>
-        ${this.result ? `<p class="status" role="status">${esc(this.result)}</p>` : ''}
-        <div class="row"><button class="primary" data-cmd="replay">${esc(t('victory.again'))}</button><button data-cmd="quit">${esc(t('victory.home'))}</button></div>
-      </div></div>`;
+      html = gameEndHtml({
+        title: !winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'),
+        winner: winner ? t('victory.winner', { army: armyName(winner.army) }) : null,
+        color: winner ? this.color(winner.index) : '#888',
+        days: s.day,
+        mission: lost ? null : this.mission,
+        status: this.result,
+      });
     } else if (ctrl.info) {
       html = this.infoHtml(ctrl.info[0], ctrl.info[1]);
     }

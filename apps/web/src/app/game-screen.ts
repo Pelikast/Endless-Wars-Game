@@ -20,6 +20,7 @@ import { GameUI } from '../ui/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
+import { finishMission } from './mission-end.js';
 
 /** What a game on screen asks of the rest of the app. */
 export interface GameScreenHooks {
@@ -67,6 +68,8 @@ export class GameScreen {
     session: Session,
     readonly ranked: RankedGame | null,
     hooks: GameScreenHooks,
+    /** When the game began (ms since 1970): the mission record's time. */
+    private startedAt: number,
   ) {
     this.noteUnits(session);
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
@@ -144,8 +147,19 @@ export class GameScreen {
     music.effectsFor(quiet, session.state, session.rules, this.unitTypes);
     const over = events.some((e) => e.type === 'gameOver');
     const ranked = this.ranked;
-    saveGame(over ? null : { setup: session.setup, log: session.log, ...(ranked ? { ranked } : {}) });
+    saveGame(over ? null : { setup: session.setup, log: session.log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });
     if (over && ranked) void this.submit(ranked);
+    if (over && !ranked) void this.rank();
+  }
+
+  /** A mission's rank and record at its end (stays on this device). */
+  private async rank(): Promise<void> {
+    try {
+      this.ui.setMission(await finishMission(this.ctrl.session, this.startedAt, new Date()));
+    } catch (e) {
+      // The victory screen stays without its rank; the game itself is over and saved.
+      console.error('mission not ranked', e);
+    }
   }
 
   /** The dialogue moments of an action's events (a person's own actions only, beyond turns and the end). */

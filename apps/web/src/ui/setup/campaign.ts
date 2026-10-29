@@ -5,10 +5,12 @@ import { campaignGames, missionsOf, seriesOf, type Series } from '../../game/cam
 import { draftFor } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName } from '../../names.js';
+import { loadRecords } from '../../records.js';
 import { loadKits, loadMissions, saveMissions } from '../../rom/store.js';
 import { esc } from '../dom.js';
 import { acceptAttr } from '../import-screen.js';
 import { objectiveLines } from '../objectives.js';
+import { rankHtml, recordLines } from '../rank.js';
 import type { Hint } from '../page.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
@@ -55,6 +57,8 @@ export class CampaignScreen extends PickScreen {
   private group: MissionGroup = 'campaign';
   private hard = false;
   private status = '';
+  /** Best results on this device, read when the screen opens (a game won since then reopens it). */
+  private records = loadRecords();
 
   constructor(
     root: HTMLElement,
@@ -124,10 +128,14 @@ export class CampaignScreen extends PickScreen {
 
   protected rows(): ListRow[] {
     if (this.level === 'missions') {
-      return this.shown().map((m, i) => ({
-        html: `<span class="ew-num">${String(i + 1).padStart(2, '0')}</span><span class="ew-name">${esc(m.name)}</span>${warns(m) || !m.playable ? '<span class="ew-flag">!</span>' : ''}`,
-        cls: `mapcard${m.playable ? '' : ' off'}`,
-      }));
+      return this.shown().map((m, i) => {
+        const rec = this.records[m.id];
+        const flag = warns(m) || !m.playable ? '<span class="ew-flag">!</span>' : '';
+        return {
+          html: `<span class="ew-num">${String(i + 1).padStart(2, '0')}</span><span class="ew-name">${esc(m.name)}</span>${flag}${rec ? rankHtml(rec.rank) : ''}`,
+          cls: `mapcard${m.playable ? '' : ' off'}`,
+        };
+      });
     }
     const series = this.series().map((s) => ({
       html: `<span class="ew-name">${esc(t(`rom.groups.${s.group}`))}</span><span class="ew-count">${s.count}</span>`,
@@ -141,7 +149,9 @@ export class CampaignScreen extends PickScreen {
       const m = this.shown()[i];
       if (!m) return '';
       const marks = [m.hard ? t('rom.hard') : '', m.map.fog ? t('home.fog') : '', m.playable ? '' : t('rom.notPlayable')].filter(Boolean);
-      return mapPreviewHtml(m.map, { name: m.name, sub: m.chapter ? armyName(m.chapter) : undefined, marks }, box, color);
+      const rec = this.records[m.id];
+      const lines = rec ? recordLines(rec) : m.rank ? [t('score.par', { n: m.rank.par })] : [];
+      return mapPreviewHtml(m.map, { name: m.name, sub: m.chapter ? armyName(m.chapter) : undefined, marks, lines }, box, color);
     }
     const s = this.series()[i];
     const first = s && this.game ? missionsOf(this.missions, this.game, s.group, false)[0] : undefined;

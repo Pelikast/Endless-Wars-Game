@@ -5,7 +5,7 @@ import { ARMIES, mapTileIds, UNITS, validArmies } from './gba.js';
 import { readDsScript, type DsCode } from './dsscript.js';
 import { readDsDialogues } from './dsdialogue.js';
 import { lz77File, type NdsRom } from './nds.js';
-import { RomError, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
+import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
 
 /**
  * Dual Strike map header table (Ov000_gMapHeaders, ov000 0x022dbd28 in the US
@@ -24,6 +24,8 @@ const F = {
   fog: 0x1c,
   players: 0x24,
   mapCase: 0x26,
+  /** Speed par days, normal then hard (BattleScore_Speed). */
+  par: 0x2c,
   dayLimit: 0x30,
   propertyGoal: 0x34,
   /** Countdown (state) and interval (startState) of the cannons (Map_DrawSpecialTerrain). */
@@ -375,5 +377,6 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     structures,
     issues,
     playable: true,
+    ...withRank(g, ov.u16(e + F.par + (hard ? 2 : 0))),
   };
 }
