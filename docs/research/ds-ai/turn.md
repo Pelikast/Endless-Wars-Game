@@ -443,7 +443,9 @@ multipliers, [8] site radius, [9] build-limit mask, [10],[11] day thresholds in 
 * DEFENSE: foot units skip AttackCapturingUnit + PickAttackTarget in their routines
   (`AiFoot_*`, ai_unit_act.c); `AiAttack_Score` with COST_VALUE returns 0 (no risky
   attacks); object attacks only from safe tiles; `Ai_ClearThreatInAntiAirCover` NOT run
-  (others clear threat under own AA cover).
+  (it only ever runs on the Black Bomb's maps, func_0209b2b0, called by `AiBlackBomb_Act`
+  and by end-of-turn step 8 when `Ai_WantsBlackBomb`: the other behaviours clear the bomb's
+  threat under their own AA cover where no land or sea enemy reaches).
 * ASSAULT: in threat maps, direct and unarmed acting units ignore enemy direct attackers.
 * STRIKE: `Ai_UnitUsesThreatMaps` FALSE (no threat at all); AI_ATTACK_NO_CHIP filter off;
   no damage quartering for big own hp loss; Oozium attacks allowed (score 1).

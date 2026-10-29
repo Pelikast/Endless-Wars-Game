@@ -97,7 +97,7 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
   qu'avec un code connu du client. Une exception inattendue n'est jamais avalée sans commentaire qui
   dit pourquoi.
 - **Performance** : aucune optimisation sans mesure avant/après notée dans le commit ou `docs/PLAN.md`.
-  Les chemins chauds connus : `render/board.ts` (chaque image), `ai.ts` (chaque coup), les
+  Les chemins chauds connus : `render/board.ts` (chaque image), `ai/ds/` et `ai/search.ts` (chaque coup), les
   synthétiseurs `sseq.ts`/`m4a.ts`, `art.ts` (importation). Pas d'allocation par image dans le rendu.
 - **Tests** : tout bug corrigé a un test qui le reproduit (qui échouait avant) ; toute fonction pure
   nouvelle a un test ; les tests ROM utilisent `roms/` et se sautent sans. Les tests restent rapides
@@ -126,7 +126,7 @@ Selon le périmètre touché, en plus :
 Les étalons (`scripts/golden/*.ts`) hachent les parties IA contre IA et le résultat de `readRom` ; leurs
 références sont dans `scripts/golden/reference/` (texte, sans donnée de ROM). Commande :
 `npm run -s golden:replay > /tmp/replay.txt && diff scripts/golden/reference/replay.txt /tmp/replay.txt`
-(idem `golden:extract` / `extract.txt`). Rejeu ≈ 10 min, extraction ≈ 5 s.
+(idem `golden:extract` / `extract.txt`). Rejeu ≈ 15 min (les niveaux qui cherchent), extraction ≈ 5 s.
 
 ## 5. Méthode pour toute demande du propriétaire
 
