@@ -21,6 +21,16 @@ describe('Dual Strike AI threat maps', () => {
     expect(underLimits(a, idx(b, 0, 0))).toBe(false);
   });
 
+  it('marks the tiles next to a visible enemy Oozium it can enter as deadly (Ai_AddOoziumThreat), for an Assault army too', () => {
+    const b = board(['. . . . . .', '. . . ~ . .'], [['tank', 0, 0, 0], ['oozium', 1, 3, 0]]);
+    const a = b.actor(1);
+    expect([a.threat.sum[idx(b, 2, 0)], a.threat.sum[idx(b, 4, 0)], a.threat.sum[idx(b, 3, 1)], a.threat.sum[idx(b, 1, 0)]]).toEqual([255, 255, 0, 0]);
+    expect(underLimits(a, idx(b, 2, 0))).toBe(false);
+    const assault = newActor(newTurn(b.s, b.rules, 'assault'), b.s.units[0]!);
+    buildThreat(assault);
+    expect(assault.threat.sum[idx(b, 2, 0)]).toBe(255);
+  });
+
   it('never puts foot soldiers in danger', () => {
     const b = board(['. . .'], [['infantry', 0, 0, 0], ['tank', 1, 2, 0]]);
     const a = b.actor(1);

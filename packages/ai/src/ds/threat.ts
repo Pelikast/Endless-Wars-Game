@@ -4,6 +4,7 @@ import {
   canUsePower,
   canUseTagPower,
   hasSkill,
+  moveCost,
   reachableTiles,
   repairShownHp,
   structureDangerTiles,
@@ -14,7 +15,7 @@ import {
 } from '@awm/engine';
 import { canRepairAt, frontCoIs, usableMovement, type Actor, type Threat, type Turn } from './context.js';
 import { attackKind, isAir, isFootType } from './kinds.js';
-import { manhattan, ringAround } from './range.js';
+import { manhattan, neighbours, ringAround } from './range.js';
 import { bestBaseDamage } from './score.js';
 
 /**
@@ -59,6 +60,21 @@ function threatOf(t: Turn, enemy: Unit, damage: number): number {
   let hp = enemy.hp;
   if (canRepairAt(t, enemy, tileIndex(t.s, enemy.x, enemy.y))) hp += repairShownHp(t.s, t.rules, enemy.owner) * 10;
   return Math.min(255, Math.trunc((damage * Math.min(100, hp)) / 100));
+}
+
+/**
+ * Ai_AddOoziumThreat: the tiles next to an enemy Oozium the team sees, those
+ * an Oozium can enter (UnitType_CanEnterTerrain: the terrain alone), are
+ * deadly: threatSum 255. Every threat map builder calls it for each enemy
+ * unit before any other check, so it holds whatever the acting unit and
+ * the Assault army's leave of direct attackers.
+ */
+function addOoziumThreat(t: Turn, threat: Threat, enemy: Unit): void {
+  if (enemy.type !== 'oozium') return;
+  const moveType = unitStats(t.rules, 'oozium').moveType;
+  for (const i of neighbours(t, tileIndex(t.s, enemy.x, enemy.y))) {
+    if (moveCost(t.rules, undefined, 'clear', moveType, t.s.tiles[i]!.terrain) > 0) threat.sum[i] = 255;
+  }
 }
 
 function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number, ground: Uint8Array | null = null): void {
@@ -107,6 +123,7 @@ function addEnemyThreat(a: Actor, ground: Uint8Array | null): void {
   for (const enemy of s.units) {
     if (enemy.carriedBy !== null || enemy.paralysed || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
     if (s.players[enemy.owner]!.team === t.view.team) continue;
+    addOoziumThreat(t, a.threat, enemy);
     const damage = ratedDamage(t, enemy, u);
     if (damage < 25 || !withinReach(a, enemy)) continue;
     const threat = threatOf(t, enemy, damage);
@@ -195,6 +212,7 @@ export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
   for (const enemy of s.units) {
     if (enemy.carriedBy !== null || enemy.paralysed || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
     if (s.players[enemy.owner]!.team === t.view.team) continue;
+    addOoziumThreat(t, a.threat, enemy);
     const damage = ratedDamage(t, enemy, target);
     if (damage < 25) continue;
     const direct = unitStats(rules, enemy.type).minRange <= 1;
