@@ -1,15 +1,16 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { canSeeUnit, shownHp, unitById, type GameEvent } from '@awm/engine';
+import { canSeeUnit, shownHp, tileAt, unitById, type GameEvent, type Unit } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
-import { terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
+import { facesRight, restingHeading } from './heading.js';
+import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
+import { UnitWalks } from './unit-walks.js';
 
 /** Shade over a tile hidden by fog, and the same shade as a tint for standing drawings. */
 const FOG_ALPHA = 0.38;
 const FOG_TINT = 0x9e9e9e;
 
-const MOVE_MS_PER_TILE = 70;
 const FX_MS = 900;
 
 interface Fx {
@@ -43,7 +44,7 @@ export class BoardView {
   private overlayVersion = -1;
   private views = new Map<number, Container>();
   private lastPos = new Map<number, Tile>();
-  private anims = new Map<number, { points: Tile[]; t: number }>();
+  private walks: UnitWalks;
   private fx: Fx[] = [];
   private clock = 0;
   /** Tiles the dialogue line on screen points at (an arrow bobs above each). */
@@ -54,7 +55,11 @@ export class BoardView {
     private camera: Camera,
     private ctrl: Controller,
   ) {
-    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.fog, this.cursorG, this.fxLayer);
+    this.walks = new UnitWalks((id, heading, size) => {
+      const unit = unitById(this.ctrl.session.state, id);
+      return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
+    });
+    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.walks.layer, this.fog, this.cursorG, this.fxLayer);
   }
 
   /** Called with the engine's events right after an action is played. */
@@ -62,7 +67,7 @@ export class BoardView {
     for (const e of events) {
       if (e.type === 'moved' && e.path.length) {
         const from = this.lastPos.get(e.unit);
-        if (from) this.anims.set(e.unit, { points: [from, ...e.path], t: 0 });
+        if (from) this.walks.start(e.unit, [from, ...e.path]);
       } else if (e.type === 'battle') {
         const s = this.ctrl.session.state;
         const def = unitById(s, e.defender);
@@ -143,16 +148,7 @@ export class BoardView {
     const sorted = [...s.units].sort((a, b) => a.y - b.y);
     for (const u of sorted) {
       if (u.carriedBy !== null || !canSeeUnit(s, view.vis, view.team, u)) continue;
-      const tile = s.tiles[u.y * s.width + u.x]!;
-      const look = {
-        army: s.players[u.owner]!.army,
-        shownHp: shownHp(u.hp),
-        done: u.done && u.owner === s.current,
-        dived: u.dived,
-        capturing: u.capture > 0 && tile.capturePoints < ctrl.session.rules.general.capturePoints,
-        loaded: u.cargo.length > 0,
-      };
-      const c = this.theme.unit(u, look, size);
+      const c = this.theme.unit(u, this.lookOf(u), size);
       const at: Tile = ghost && ghost.unit.id === u.id ? [ghost.x, ghost.y] : [u.x, u.y];
       c.position.set(at[0] * size, at[1] * size);
       this.units.addChild(c);
@@ -160,6 +156,20 @@ export class BoardView {
     }
     this.lastPos.clear();
     for (const u of s.units) this.lastPos.set(u.id, [u.x, u.y]);
+  }
+
+  private lookOf(u: Unit): UnitLook {
+    const s = this.ctrl.session.state;
+    const tile = tileAt(s, u.x, u.y);
+    return {
+      army: s.players[u.owner]?.army ?? '',
+      shownHp: shownHp(u.hp),
+      done: u.done && u.owner === s.current,
+      dived: u.dived,
+      capturing: u.capture > 0 && tile.capturePoints < this.ctrl.session.rules.general.capturePoints,
+      loaded: u.cargo.length > 0,
+      faceRight: facesRight(u.owner),
+    };
   }
 
   private drawOverlay(): void {
@@ -220,20 +230,9 @@ export class BoardView {
 
   private animate(dt: number): void {
     const size = this.size;
-    for (const [id, a] of this.anims) {
-      const view = this.views.get(id);
-      a.t += dt;
-      const segs = a.points.length - 1;
-      const pos = Math.min(segs, a.t / MOVE_MS_PER_TILE);
-      if (view) {
-        const i = Math.min(segs - 1, Math.floor(pos));
-        const f = pos - i;
-        const [ax, ay] = a.points[i]!;
-        const [bx, by] = a.points[i + 1]!;
-        view.position.set(Math.round((ax + (bx - ax) * f) * size), Math.round((ay + (by - ay) * f) * size));
-      }
-      if (pos >= segs) this.anims.delete(id);
-    }
+    const m = this.ctrl.mode;
+    const sel = m.kind === 'selected' ? unitById(this.ctrl.session.state, m.unit) : undefined;
+    this.walks.step(dt, size, this.views, sel ? { id: sel.id, heading: restingHeading(sel.owner), at: [sel.x, sel.y] } : null);
     for (const f of this.fx) {
       f.t += dt;
       if (f.t < 0) continue;
@@ -257,7 +256,7 @@ export class BoardView {
 
   /** True while something moves on the board (inputs can wait for it). */
   get busy(): boolean {
-    return this.anims.size > 0;
+    return this.walks.busy;
   }
 }
 

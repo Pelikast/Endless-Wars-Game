@@ -77,9 +77,31 @@ export interface ArtKit {
    * mood (Dual Strike's are in its `BattleKit`).
    */
   portraits?: Record<string, BattleFace>;
+  /** Dual Strike: the walking drawings of the units on the move (`readDsWalk`). */
+  walk?: UnitWalk;
 }
 
-export const ART_VERSION = 2;
+/** One step of a walking cycle: frame in `UnitWalk.tiles` counted from the unit's first, mirrored, length in 1/60 s. */
+export type WalkStep = [frame: number, mirrored: boolean, ticks: number];
+
+/** Headings of the walking cycles, in the order of the games' direction numbers (sturmds UnitShowTask frames 0-3). */
+export const WALK_HEADINGS = ['left', 'right', 'down', 'up'] as const;
+export type WalkHeading = (typeof WALK_HEADINGS)[number];
+
+/**
+ * Map units on the move: square frames of `size` pixels (8x8 4bpp tiles in rows, coloured by the army
+ * palettes), centred on the tile and standing on its bottom, drawn at `unitSize` pixels per tile.
+ */
+export interface UnitWalk {
+  size: number;
+  tiles: Uint8Array;
+  /** First frame per unit type, one per army (`ARMY_ORDER`). */
+  units: Partial<Record<UnitTypeId, number[]>>;
+  /** Looping cycle per unit type and heading (`WALK_HEADINGS` order). */
+  cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
+}
+
+export const ART_VERSION = 3;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];
@@ -242,6 +264,18 @@ export function spritePixels(kit: ArtKit, n: number, pal: ArrayLike<number>): Ui
   const side = size / 8;
   const out = new Uint8ClampedArray(size * size * 4);
   for (let q = 0; q < side * side; q++) putTile(out, kit.unitTiles, n * side * side + q, pal, 0, (q % side) * 8, Math.floor(q / side) * 8, false, false, true, size);
+  return out;
+}
+
+/** RGBA pixels (`walk.size` square) of walking frame `frame`, mirrored or not (colour 0 transparent). */
+export function walkPixels(walk: UnitWalk, frame: number, pal: ArrayLike<number>, mirrored: boolean): Uint8ClampedArray {
+  const size = walk.size;
+  const side = size / 8;
+  const out = new Uint8ClampedArray(size * size * 4);
+  for (let q = 0; q < side * side; q++) {
+    const col = q % side;
+    putTile(out, walk.tiles, frame * side * side + q, pal, 0, (mirrored ? side - 1 - col : col) * 8, Math.floor(q / side) * 8, mirrored, false, true, size);
+  }
   return out;
 }
 

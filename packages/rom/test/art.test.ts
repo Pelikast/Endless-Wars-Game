@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette } from '../src/index.js';
+import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, walkPixels } from '../src/index.js';
 import { decodeDsTiles, readDs } from '../src/ds.js';
 import { lz77File, NdsRom } from '../src/nds.js';
 import { readAw1 } from '../src/aw1.js';
@@ -120,6 +120,32 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
     expect(Object.keys(a.tall!).length).toBeGreaterThan(5);
     expect(alpha(tallPixels(a, a.tallBuildings!['hq:blueMoon']![0], a.tallBuildings!['hq:blueMoon']![1] + 2))).toBeGreaterThan(150);
     expect(a.tallBuildings!.city).toBeDefined();
+  });
+
+  it('finds the walking drawings: left, right (left mirrored), down and up for every unit but the Oozium', () => {
+    const walk = art!.walk!;
+    expect(walk.size).toBe(64);
+    const frames = walk.tiles.length / (64 * 32);
+    expect(Object.keys(walk.units).sort()).toEqual(Object.keys(art!.units).filter((t) => t !== 'oozium').sort());
+    for (const [type, cycles] of Object.entries(walk.cycles)) {
+      expect(cycles!.length).toBe(4);
+      const firsts = walk.units[type as keyof typeof walk.units]!;
+      for (const [heading, steps] of cycles!.entries()) {
+        expect(steps.length).toBeGreaterThan(1);
+        for (const [f, mirrored, ticks] of steps) {
+          expect(mirrored).toBe(heading === 1);
+          expect(ticks).toBeGreaterThan(0);
+          for (const first of firsts) expect(first + f).toBeLessThan(frames);
+        }
+      }
+    }
+    // Infantry differ by army; a tank is the same drawing in every army's colours.
+    expect(new Set(walk.units.infantry).size).toBe(5);
+    expect(new Set(walk.units.tank).size).toBe(1);
+    const left = walkPixels(walk, walk.units.tank![0]!, armyPalette(art!, 0), false);
+    const right = walkPixels(walk, walk.units.tank![0]!, armyPalette(art!, 0), true);
+    expect(alpha(left)).toBeGreaterThan(300);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) expect(right[(y * 64 + x) * 4 + 3]).toBe(left[(y * 64 + 63 - x) * 4 + 3]);
   });
 
   it('draws each map terrain with blocks of the same terrain', () => {

@@ -4,6 +4,7 @@ import { readAw2 } from './aw2.js';
 import { readGbaPortraits } from './gbadialogue.js';
 import { ART_VERSION, type ArtKit } from './art.js';
 import { readDsArt } from './dsart.js';
+import { readDsWalk } from './dswalk.js';
 import { readAw1Art, readAw2Art } from './gbaart.js';
 import { readDs } from './ds.js';
 import { BATTLE_VERSION, readDsBattle, type BattleKit } from './battle.js';
@@ -150,6 +151,8 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
       onStep('art');
       try {
         art = tiles ? readDsArt(nds, tiles, maps) : null;
+        const walk = art && readDsWalk(nds);
+        if (art && walk) art.walk = walk;
       } catch {
         // Graphics are optional: the game falls back to the built-in theme.
       }

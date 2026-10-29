@@ -4,6 +4,7 @@ import { previewState } from '../editor/doc.js';
 import type { Editor } from '../editor/editor.js';
 import { drawCursor } from './board.js';
 import type { Camera } from './camera.js';
+import { facesRight } from './heading.js';
 import type { BoardTheme } from './theme.js';
 
 /**
@@ -64,7 +65,7 @@ export class EditorBoard {
     for (const c of this.units.removeChildren()) c.destroy({ children: true });
     const draw = (list: typeof s.units, alpha: number) => {
       for (const u of list.filter((x) => x.carriedBy === null).sort((a, b) => a.y - b.y)) {
-        const c = this.theme.unit(u, { army: armies[u.owner] ?? '', shownHp: shownHp(u.hp), done: false, dived: false, capturing: false, loaded: u.cargo.length > 0 }, size);
+        const c = this.theme.unit(u, { army: armies[u.owner] ?? '', shownHp: shownHp(u.hp), done: false, dived: false, capturing: false, loaded: u.cargo.length > 0, faceRight: facesRight(u.owner) }, size);
         c.position.set(u.x * size, u.y * size);
         c.alpha = alpha;
         this.units.addChild(c);

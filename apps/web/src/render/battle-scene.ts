@@ -7,6 +7,7 @@ import { ARMY_COLOURS, brighten, faceBack, tilePicture } from './battle/pictures
 import { Script } from './battle/script.js';
 import { AIR_GROUND, DEPTH_Y, depthScale, FLOOR_ROWS, GROUND, H, HORIZON, W } from './battle/screen.js';
 import { otherSide, type BattleSideSpec, type BattleSpec } from './battle/spec.js';
+import { impactDelay } from './battle/timing.js';
 
 export type { BattleSideSpec, BattleSpec } from './battle/spec.js';
 export { tilePicture } from './battle/pictures.js';
@@ -357,8 +358,8 @@ export class BattleScene {
     this.effects = this.effects.filter((e) => e.script.end !== 'ff' && e.script.end !== 'fe' && ++e.age < 120);
   }
 
-  /** When the shot lands, from the start of the fire phase. */
-  private impactAt = 40;
+  /** When the shot lands, from the start of the fire phase (`impactDelay`). */
+  private impactAt = 50;
 
   private startFire(phase: 'fire' | 'counter' = 'fire'): void {
     const side = this.sides[this.shooter];
@@ -398,23 +399,8 @@ export class BattleScene {
         });
       }
     });
-    // The shot lands at the first fire marker (cue 0x1C) or sound cue of the scripts, plus its flight.
-    const probe = side.figures[0]?.scripts[0];
-    let at = 40;
-    if (probe) {
-      let n = 0;
-      for (const e of probe.entries) {
-        if ((e & 0xff00) === 0xfc00) {
-          const c = e & 0xff;
-          if (c === 0x1c || c === 0x20 || (c >= 0x25 && c <= 0x29)) {
-            at = n + 14;
-            break;
-          }
-        } else if (e < 0xfc00) n += (e & 0xff) + 1;
-        else break;
-      }
-    }
-    this.impactAt = Math.min(at, 160);
+    const w = side.spec.secondary ? 1 : 0;
+    this.impactAt = impactDelay(side.spec.type, side.unit.gun[w] ?? 1, !!side.unit.shots[w]);
     const looping = side.layers.length && side.figures[0]?.scripts.every((s) => s.loops);
     // Large figures fire through effect sprites we do not draw: a flash and the sound mark the shot.
     if (looping) {
@@ -453,7 +439,8 @@ export class BattleScene {
           vy: shot.direction[1],
           ax: shot.turn[0],
           ay: shot.turn[1],
-          delay: i * 4,
+          // One hit per shooter, 5 frames apart like their shots (the profiles' key offsets).
+          delay: i * 5,
           age: 0,
           target: { x: tx, y: ty, hx: Math.sign(shot.turn[0] || shot.direction[0]), hy: Math.sign(shot.turn[1] || shot.direction[1]), arrive: sparkle },
         });

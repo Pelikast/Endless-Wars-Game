@@ -1,5 +1,5 @@
 import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, type ArtKit } from '@awm/rom';
+import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, walkPixels, WALK_HEADINGS, type ArtKit } from '@awm/rom';
 import type { StructureState, TerrainId, Weather } from '@awm/engine';
 import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
 
@@ -164,9 +164,37 @@ export function romTheme(kit: ArtKit): BoardTheme {
         sp = anim;
       }
       sp.scale.set(size / unitSize);
+      if (look.faceRight) {
+        sp.scale.x = -sp.scale.x;
+        sp.x = size;
+      }
       c.addChild(sp);
       if (look.dived) c.alpha = 0.55;
       drawBadges(c, look, size);
+      return c;
+    },
+
+    walker(unit, look, heading, size) {
+      const walk = kit.walk;
+      const a = armyIndex(look.army);
+      const first = walk?.units[unit.type]?.[a];
+      const cycle = walk?.cycles[unit.type]?.[WALK_HEADINGS.indexOf(heading)];
+      if (!walk || first === undefined || !cycle) return null;
+      const pal = armyPalette(kit, a);
+      const anim = new AnimatedSprite(
+        cycle.map(([f, mirrored, ticks]) => ({
+          texture: tex(`w:${first + f}:${a}:${mirrored}`, () => walkPixels(walk, first + f, pal, mirrored), walk.size, walk.size),
+          time: (ticks * 1000) / 60,
+        })),
+      );
+      const scale = size / unitSize;
+      anim.scale.set(scale);
+      // Centred on the tile and standing on its bottom, as UnitShowTask_PlaceSprite puts it.
+      anim.position.set(Math.round((size - walk.size * scale) / 2), Math.round(size - walk.size * scale));
+      anim.play();
+      const c = new Container();
+      c.addChild(anim);
+      if (look.dived) c.alpha = 0.55;
       return c;
     },
   };

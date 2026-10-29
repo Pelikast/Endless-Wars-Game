@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
+import type { WalkHeading } from '@awm/rom';
 import { shownHp, type GameState, type StructureState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 
 /**
@@ -13,6 +14,8 @@ export interface UnitLook {
   dived: boolean;
   capturing: boolean;
   loaded: boolean;
+  /** Mirrored to look right (`facesRight`): the drawings face left. */
+  faceRight: boolean;
 }
 
 export interface BoardTheme {
@@ -20,6 +23,11 @@ export interface BoardTheme {
   terrain(state: GameState, armies: string[], size: number): Container;
   /** One unit, drawn in a size x size box at (0, 0). */
   unit(unit: Unit, look: UnitLook, size: number): Container;
+  /**
+   * A unit walking towards `heading`, drawn in a size x size box at (0, 0) (it may reach
+   * outside), or null when the theme has no walking drawings for it: the unit then slides.
+   */
+  walker?(unit: Unit, look: UnitLook, heading: WalkHeading, size: number): Container | null;
   /** Army colour, also used by the interface. */
   armyColor(army: string): number;
   /** Pixel-art theme: tiles are drawn at a whole multiple of this many source pixels (16). */

@@ -31,7 +31,7 @@ function textureTiles(px: Uint8Array, width: number, height: number): Uint8Array
 }
 
 /** Cuts every `w`x`h` image of a texture file into tiles. */
-function textureImages(px: Uint8Array, w: number, h: number): Uint8Array {
+export function textureImages(px: Uint8Array, w: number, h: number): Uint8Array {
   const size = (w * h) / 2;
   const n = Math.floor(px.length / size);
   const out = new Uint8Array(n * size);

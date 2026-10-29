@@ -1,0 +1,117 @@
+import { Container } from 'pixi.js';
+import type { Tile } from '@awm/ai';
+import type { WalkHeading } from '@awm/rom';
+import { headingOf } from './heading.js';
+
+const MOVE_MS_PER_TILE = 70;
+
+/** A walking drawing on the board, made for one heading at one tile size. */
+interface Walker {
+  heading: WalkHeading;
+  size: number;
+  view: Container | null;
+}
+
+interface Walk {
+  points: Tile[];
+  t: number;
+  walker: Walker | null;
+}
+
+/** Position and heading at `t` ms along a path of neighbouring tiles. */
+export function pathPoint(points: readonly Tile[], t: number): { x: number; y: number; heading: WalkHeading; done: boolean } {
+  const segs = points.length - 1;
+  const pos = Math.max(0, Math.min(segs, t / MOVE_MS_PER_TILE));
+  const i = Math.max(0, Math.min(segs - 1, Math.floor(pos)));
+  const f = pos - i;
+  const [ax, ay] = points[i] ?? [0, 0];
+  const [bx, by] = points[i + 1] ?? [ax, ay];
+  return { x: ax + (bx - ax) * f, y: ay + (by - ay) * f, heading: headingOf(bx - ax, by - ay), done: pos >= segs };
+}
+
+/**
+ * Units moving along their paths: each one walks with the theme's drawing for the heading of the
+ * step it is on (Dual Strike's UnitShowTask frames), or its resting view slides when the theme has
+ * none (the GBA games move the resting drawing). The selected unit marches on the spot, as the
+ * show task Dual Strike makes on selection does (map_cursor_select_tile).
+ */
+export class UnitWalks {
+  readonly layer = new Container();
+  private walks = new Map<number, Walk>();
+  private marching: { id: number; walker: Walker } | null = null;
+
+  /** `draw` makes the walking drawing of a unit, or null when there is none. */
+  constructor(private draw: (id: number, heading: WalkHeading, size: number) => Container | null) {}
+
+  start(id: number, points: Tile[]): void {
+    this.drop(this.walks.get(id)?.walker ?? null);
+    this.walks.set(id, { points, t: 0, walker: null });
+  }
+
+  /** True while a unit is on its way. */
+  get busy(): boolean {
+    return this.walks.size > 0;
+  }
+
+  /**
+   * Moves the walking units by `dt` ms. `views` are the resting views of the units drawn on the
+   * board (a unit without one is hidden, and stays so); a view is hidden while its walker shows.
+   */
+  step(dt: number, size: number, views: ReadonlyMap<number, Container>, selected: { id: number; heading: WalkHeading; at: Tile } | null): void {
+    for (const [id, w] of this.walks) {
+      w.t += dt;
+      const p = pathPoint(w.points, w.t);
+      const view = views.get(id);
+      if (p.done || !view) {
+        this.drop(w.walker);
+        w.walker = null;
+        if (view) view.visible = true;
+        if (p.done) this.walks.delete(id);
+        if (view) view.position.set(Math.round(p.x * size), Math.round(p.y * size));
+        continue;
+      }
+      w.walker = this.walker(id, p.heading, size, w.walker);
+      this.place(w.walker, view, p.x * size, p.y * size);
+    }
+    const march = selected && !this.walks.has(selected.id) ? selected : null;
+    const view = march && views.get(march.id);
+    if (!march || !view) {
+      if (this.marching) this.show(views.get(this.marching.id));
+      this.drop(this.marching?.walker ?? null);
+      this.marching = null;
+      return;
+    }
+    if (this.marching && this.marching.id !== march.id) {
+      this.show(views.get(this.marching.id));
+      this.drop(this.marching.walker);
+      this.marching = null;
+    }
+    const walker = this.walker(march.id, march.heading, size, this.marching?.walker ?? null);
+    this.marching = { id: march.id, walker };
+    this.place(walker, view, march.at[0] * size, march.at[1] * size);
+  }
+
+  /** The walker for a heading and size, made anew when they changed. */
+  private walker(id: number, heading: WalkHeading, size: number, old: Walker | null): Walker {
+    if (old && old.heading === heading && old.size === size) return old;
+    this.drop(old);
+    const view = this.draw(id, heading, size);
+    if (view) this.layer.addChild(view);
+    return { heading, size, view };
+  }
+
+  /** Puts the walker at (x, y) pixels, hiding the resting view; without a walker the view slides there. */
+  private place(walker: Walker, view: Container, x: number, y: number): void {
+    const target = walker.view ?? view;
+    view.visible = !walker.view;
+    target.position.set(Math.round(x), Math.round(y));
+  }
+
+  private show(view: Container | undefined): void {
+    if (view) view.visible = true;
+  }
+
+  private drop(walker: Walker | null): void {
+    walker?.view?.destroy({ children: true });
+  }
+}
