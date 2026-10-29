@@ -14,8 +14,9 @@ import { rollMod } from './rng.js';
  * the shown HP its units lost times UnitStats.chargePerHp, plus half of what
  * it made the other side lose. The meter stops at the Super CO Power cost and
  * does not fill while a power is on.
- * AW2 counts funds instead (cost / 10 per shown HP, 9000 per star, same
- * growth): to verify against its code.
+ * AW2 (sub_0804419C, sub_08042C9C, sub_080440E0) counts funds instead:
+ * 9000 per star with the same growth, each unit worth its CO-modified cost / 10
+ * per shown HP (Kanbei +20 %, Colin -20 %, Hachi -10 %, -50 % in his powers).
  * AW1 (0x0802CED8, 0x0801BF3C, 0x0801BFEC): the CO's cost in funds
  * (CoDef.powerCharge) with the same growth; a battle gives each side its own
  * loss plus a quarter of the other side's, each unit worth (cost / 10) x the
@@ -69,7 +70,9 @@ export function canUseTagPower(s: GameState, rules: Ruleset, owner: PlayerIndex)
 function chargePerHp(s: GameState, rules: Ruleset, unit: Unit): number {
   const st = unitStats(rules, unit.type);
   const base = rules.base === 'awds' && st.chargePerHp ? st.chargePerHp : Math.floor(st.cost / 10);
-  const percent = 100 + (activeBlock(s, unit.owner).chargePercent ?? 0);
+  const block = activeBlock(s, unit.owner);
+  // AW2 has no charge rate of its own: sub_08042C9C reuses the cost offset (CO block +0x14).
+  const percent = 100 + ((rules.base === 'aw2' ? block.costPercent : block.chargePercent) ?? 0);
   return Math.floor((base * percent) / 100);
 }
 

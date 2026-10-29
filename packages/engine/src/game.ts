@@ -214,13 +214,17 @@ function doBuild(s: GameState, rules: Ruleset, x: number, y: number, type: UnitT
   events.push({ type: 'built', unit: u.id });
 }
 
-/** ActivatePower: the front CO's power (charge checked by the caller). */
+/**
+ * ActivatePower: the front CO's power (charge checked by the caller). The use
+ * is counted before the cost is taken (DS CountPowerUse then SpendPowerCharge,
+ * AW2 sub_0804438C), so what stays on the meter pays the next, dearer stars.
+ */
 function startPower(s: GameState, rules: Ruleset, which: Exclude<PowerState, 'none'>, events: GameEvent[]): void {
   const p = currentPlayer(s);
   const co = p.co ?? fail('no CO');
+  p.powerUses++;
   p.charge = Math.max(0, p.charge - powerCost(s, rules, p.index, which));
   p.powerState = which;
-  p.powerUses++;
   events.push({ type: 'power', player: p.index, which, ...(p.tagHalf ? { tag: true } : {}) });
   activateEffects(s, rules, p.index, co.blocks[powerIndex(which)], (t, x, y) => spawnUnit(s, rules, t, p.index, x, y));
 }
