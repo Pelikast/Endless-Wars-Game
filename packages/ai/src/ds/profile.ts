@@ -5,8 +5,9 @@ import { lifeStream } from './random.js';
 /**
  * The computer player's profile (AiProfile_BuildForPlayer, AiProfile_Build):
  * per unit type the danger limits, the service thresholds and the weights of
- * the standing orders, per CO the power settings. Numbers read from Dual
- * Strike (packages/ai/scripts/ds-profiles.ts, docs/research/ds-ai/build.md § 2).
+ * the standing orders, per CO the power settings, per map the purchase
+ * settings. Numbers read from Dual Strike's 42 profile sets, 41 mods and 34
+ * templates (packages/ai/scripts/ds-profiles.ts, docs/research/ds-ai/build.md § 2).
  * The draws come from random.ts: the limits' roll once a turn, a unit's
  * order and its search range once for its life.
  */
@@ -38,26 +39,25 @@ export interface Profile {
   units: Partial<Record<UnitTypeId, UnitProfile>>;
 }
 
-type Template = (typeof data.templates)[keyof typeof data.templates];
-type Mods = { build: number; stayHome: number };
+/** A template's row for a unit type: [base1, spread1, base2, spread2, fuel %, repair HP, order weights 0-6]. */
+type Template = { hook: string; power: number[]; units: number[][] };
 
 /** AiProfile_Randomise(base, spread, roll): signed division, clamped to 1-255. */
-function limit([base, spread]: number[], draw: number): number {
-  const b = base ?? 0;
-  const sp = spread ?? 0;
-  return Math.min(255, Math.max(1, b + Math.trunc((sp * draw) / 100) - (sp >> 1)));
+function limit(base = 0, spread = 0, draw: number): number {
+  return Math.min(255, Math.max(1, base + Math.trunc((spread * draw) / 100) - (spread >> 1)));
 }
 
-function build(template: Template, draw: number): Profile {
+/** AiProfile_Build(modsId, templateId) for a roll of the danger limits. */
+function build(modsId: number, templateId: number, draw: number): Profile {
+  const template: Template = data.templates[templateId] ?? data.templates[0]!;
+  const mods = data.mods[modsId] ?? data.mods[0]!;
   const units: Partial<Record<UnitTypeId, UnitProfile>> = {};
-  for (const [type, u] of Object.entries(template.units)) {
-    const mods: Mods | undefined = (data.mods.units as Record<string, Mods>)[type];
-    units[type as UnitTypeId] = {
-      maxLimit: limit(u.maxLimit, draw), sumLimit: limit(u.sumLimit, draw), fuel: u.fuel, repair: u.repair, orders: u.orders,
-      build: mods?.build ?? 0, localChance: mods?.stayHome ?? 0,
-    };
-  }
-  return { hook: template.hook as PowerHook, power: template.power, flags: data.mods.flags, units };
+  data.units.forEach((type, k) => {
+    const [b1, s1, b2, s2, fuel = 0, repair = 0, ...orders] = template.units[k] ?? [];
+    const [buildPct = 0, localChance = 0] = mods.units[k] ?? [];
+    units[type as UnitTypeId] = { maxLimit: limit(b1, s1, draw), sumLimit: limit(b2, s2, draw), fuel, repair, orders, build: buildPct, localChance };
+  });
+  return { hook: template.hook as PowerHook, power: template.power, flags: mods.flags, units };
 }
 
 const cache = new Map<string, Profile>();
@@ -65,19 +65,29 @@ const cache = new Map<string, Profile>();
 /** AiProfile_Build's roll for the danger limits is Rng_Range(0, 100) of the turn; 100 once a power runs (AiProfile_RerollThreatLimits) or in the back half of a tag turn. */
 export const POWER_ROLL = 100;
 
+/** A CO's index in Dual Strike's CoId order; AW1 and AW2 COs take the Dual Strike CO of the same name, others 0 (no CO). */
+function coIndex(co: CoDef | null): number {
+  const index = co ? data.cos.indexOf(co.id.slice(co.id.indexOf(':') + 1)) : 0;
+  return Math.max(0, index);
+}
+
 /**
- * The profile of a CO (the front CO of a pair) for a roll of its danger
- * limits; AW1 and AW2 COs take the Dual Strike CO of the same name, others
- * template 0.
+ * AiProfile_BuildForPlayer: the profile of a CO (the front CO of a pair) on a
+ * map of profile set `set` (MapHeader.unk_41: 0 or absent plays set 1) for a
+ * roll of its danger limits. The set gives the mods and a template per CO.
+ * The original takes the set's first template when CO effects are off, and
+ * set 1's template of the CO for a human's army in the campaign (the second
+ * screen's computer ally): Endless Wars has neither, a player without a CO
+ * reads the set's first template like the original's CO 0.
  */
-export function profileFor(co: CoDef | null, draw: number): Profile {
-  const name = co ? co.id.slice(co.id.indexOf(':') + 1) : 'none';
-  const key = `${name}|${draw}`;
+export function profileFor(co: CoDef | null, set: number | undefined, draw: number): Profile {
+  const row = (set ? data.sets[set] : undefined) ?? data.sets[1]!;
+  const [modsId = 0, ...templates] = row;
+  const templateId = templates[coIndex(co)] ?? templates[0] ?? 0;
+  const key = `${modsId}|${templateId}|${draw}`;
   let p = cache.get(key);
   if (!p) {
-    const id = (data.templateOf as Record<string, number>)[name] ?? data.templateOf.none;
-    const template = (data.templates as Record<string, Template>)[String(id)] ?? data.templates['0'];
-    p = build(template, draw);
+    p = build(modsId, templateId, draw);
     cache.set(key, p);
   }
   return p;
@@ -94,8 +104,8 @@ export function unitProfile(p: Profile, type: UnitTypeId): UnitProfile {
  * AiBuild_RollOrder: the unit's standing order 0-6, drawn by weight with an
  * unsigned remainder kept in a u8; ships and types with a negative first
  * weight get order 0 without a draw. Drawn from the unit's own stream, so a
- * placed unit (the three games' maps carry no order) and a bought one keep
- * theirs for life. The original also leaves out order 6 when an own base is
+ * placed unit its map gives no order (context.ts, orderOf) and a bought one
+ * keep theirs for life. The original also leaves out order 6 when an own base is
  * near the HQ and no enemy is: that depends on the board at purchase, which
  * a stateless player cannot see again, so it is not applied.
  */

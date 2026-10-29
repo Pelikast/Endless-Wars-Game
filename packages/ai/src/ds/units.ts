@@ -1,6 +1,7 @@
 import { unitStats } from '@awm/engine';
 import { clearThreat, firstOf, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
-import { pickDirectAttack, planAttack } from './attack.js';
+import { perform } from './perform.js';
+import { attackAdjacent, pickDirectAttack, planAttack } from './attack.js';
 import { fillMoves, manhattan } from './range.js';
 import { HEAVY_HIT } from './score.js';
 import { REPAIR, service, serviceWanted } from './service.js';
@@ -59,7 +60,15 @@ function escortFootUnit(a: Actor): Outcome {
   return moveTowardTile(a, best);
 }
 
-/** The steps after the attack for each order (orders 7-10 come only from mission scripts the three games do not give). */
+/** AiUnit_ActOrder7: hold the position, a wait on the unit's own tile (which AiUnit_AdjustAction may still turn into a safe hit on a neighbour). */
+const hold = (a: Actor): Step => () => perform(a, tileOf(a), { type: 'wait' });
+
+/**
+ * The steps of each order (AiUnit_ActOrder0-10; AiIndirect_MoveOrder0-10 with
+ * the attack only in fog or rain). Orders 7-10 come from the maps
+ * (Map_PlacePredeployedUnits): 7 holds, 8 and 10 go within fire of the map's
+ * target, 9 onto it; 10 ignores danger like 1.
+ */
 function orderSteps(a: Actor, attackStep: Step): Step[] {
   const go = (kind: Parameters<typeof headFor>[1]): Step => () => headFor(a, kind);
   const wait: Step = () => waitInPlace(a);
@@ -67,6 +76,15 @@ function orderSteps(a: Actor, attackStep: Step): Step[] {
   const sea: Step = () => seekSeaTransport(a);
   const object: Step = () => headForObjectTarget(a);
   switch (a.order) {
+    case 7:
+      // AiIndirect_MoveOrder7 fires first in fog or rain; AiUnit_ActOrder7 goes straight to the wait.
+      return a.st.minRange > 1 ? [attackStep, hold(a)] : [hold(a)];
+    case 8:
+      return [...head, go('mapTargetFiring'), sea, object, wait];
+    case 9:
+      return [...head, go('mapTarget'), sea, object, wait];
+    case 10:
+      return [clear(a), seekSupply(a), attackStep, go('mapTargetFiring'), sea, object, wait];
     case 1:
       return [clear(a), seekSupply(a), attackStep, go('enemy'), sea, object, go('enemyProperty'), go('enemyHq'), wait];
     case 2:
@@ -90,16 +108,17 @@ export function actByOrder(a: Actor): Outcome {
   return firstOf(orderSteps(a, () => planAttack(a)));
 }
 
-/** AiUnit_ActByOrderFog (fog, first direct phase): attack only. */
+/** AiUnit_ActByOrderFog (fog, first direct phase): attack only; a unit holding its position only hits a neighbour (AiFogDirect_ActOrder7). */
 export function actByOrderFog(a: Actor): Outcome {
   if (serviceWanted(a) === REPAIR) a.step.noAdjust = true;
+  if (a.order === 7) return firstOf([clear(a), () => attackAdjacent(a)]);
   return firstOf([build(a), serve(a), () => planAttack(a)]);
 }
 
-/** AiUnit_ActByOrderGroup: an indirect unit fires from where it stands. */
+/** AiUnit_ActByOrderGroup: an indirect unit fires from where it stands; orders 1, 7 and 10 ignore danger. */
 export function fireInPlace(a: Actor): Outcome {
   a.step.noAdjust = serviceWanted(a) !== REPAIR;
-  if (a.order === 1) return firstOf([clear(a), () => planAttack(a)]);
+  if ([1, 7, 10].includes(a.order)) return firstOf([clear(a), () => planAttack(a)]);
   return firstOf([build(a), serve(a), () => planAttack(a)]);
 }
 

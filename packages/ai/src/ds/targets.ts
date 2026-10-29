@@ -169,7 +169,26 @@ function enemyProperty(a: Actor, s: Search): number | null {
   return cheapest(s, tilesWhere(t, (i) => isProperty(t.s.tiles[i]!.terrain) && t.s.tiles[i]!.owner !== null && !ownTile(t, i)));
 }
 
-type Destination = 'enemy' | 'enemyHq' | 'captureSite' | 'ownProperty' | 'ownHq' | 'enemyProperty';
+/** The tile its map gives the unit (orders 8-10), or null. */
+function mapTarget(a: Actor): number | null {
+  const target = a.u.aiTarget;
+  return target && inBounds(a.t.s, target.x, target.y) ? tileIndex(a.t.s, target.x, target.y) : null;
+}
+
+/** func_020a9f9c (orders 8, 10): the map's target when the search reaches it or a weapon ring of it, then AiUnit_FindFiringTile. */
+function mapTargetFiring(a: Actor, s: Search): number | null {
+  const target = mapTarget(a);
+  return target === null || s.marked[target]! < 0 ? null : firingTile(a, target, s);
+}
+
+/** Ai_FindReachableAiTarget (order 9): the map's target when the unit can walk there at all (whole map, nothing blocks). */
+function mapTargetReachable(a: Actor): number | null {
+  const target = mapTarget(a);
+  if (target === null) return null;
+  return fillMoves(a.t, a.u, tileOf(a), WHOLE_MAP, false)[target]! >= 0 ? target : null;
+}
+
+type Destination = 'enemy' | 'enemyHq' | 'captureSite' | 'ownProperty' | 'ownHq' | 'enemyProperty' | 'mapTarget' | 'mapTargetFiring';
 
 const FINDERS: Record<Destination, (a: Actor, s: Search) => number | null> = {
   enemy: enemyTarget,
@@ -178,6 +197,8 @@ const FINDERS: Record<Destination, (a: Actor, s: Search) => number | null> = {
   ownProperty: ownPropertyUnderThreat,
   ownHq: (a) => ownHq(a),
   enemyProperty,
+  mapTarget: (a) => mapTargetReachable(a),
+  mapTargetFiring,
 };
 
 const searches = new WeakMap<Actor, Search>();
@@ -209,8 +230,11 @@ export function headFor(a: Actor, kind: Destination): Outcome {
 /** Whether some enemy army still has an HQ (func_0209dd7c). */
 export const enemyHasHq = (t: Turn) => t.s.tiles.some((tile) => tile.terrain === 'hq' && tile.owner !== null && !sameTeam(t.s, tile.owner, t.me));
 
+/** AiUnit_PickOrderSite's search per order (order 7: the unit's own tile; 4, the escorted soldier, is not ported). */
+const ORDER_SITES: (Destination | null)[] = ['enemy', 'enemy', 'enemyHq', 'captureSite', null, 'ownProperty', 'ownHq', null, 'mapTargetFiring', 'mapTarget', 'mapTargetFiring'];
+
 /** AiUnit_PickOrderSite: the site of the unit's order, where its retreats lean (its own tile if none). */
 export function orderSite(a: Actor): number {
-  const kind: Destination | null = [0, 1].includes(a.order) ? 'enemy' : a.order === 2 ? 'enemyHq' : a.order === 3 ? 'captureSite' : a.order === 5 ? 'ownProperty' : a.order === 6 ? 'ownHq' : null;
+  const kind = ORDER_SITES[a.order] ?? null;
   return (kind && destination(a, kind)) ?? tileOf(a);
 }

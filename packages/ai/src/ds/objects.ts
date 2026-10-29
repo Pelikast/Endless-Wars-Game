@@ -3,6 +3,7 @@ import { tileOf, type Actor, type Outcome, type Turn } from './context.js';
 import { perform } from './perform.js';
 import { fillMoves, neighbours, ringAround, WHOLE_MAP } from './range.js';
 import { firingTileFor } from './targets.js';
+import { underLimits } from './threat.js';
 import { canEndMoveAt, findAttackTile, moveTowardTile, occupant, reachable } from './tiles.js';
 
 /**
@@ -42,9 +43,13 @@ function better(rating: number, hp: number, bestHp: number): boolean {
   return bestHp >= hp;
 }
 
+/** A Defense army strikes an object it does not destroy only from a tile under its danger limits. */
+const tooRisky = (a: Actor, rating: number, hp: number, pos: number) => a.t.behaviour === 'defense' && rating < hp && !underLimits(a, pos);
+
 /**
  * The direct unit's object strike (action 5 of AiUnit_PickDirectAttack),
- * taken only when no unit is worth a hit. The original's General-behaviour
+ * taken only when no unit is worth a hit; a Defense army's vehicles keep to
+ * safe tiles when the hit does not destroy it. The original's General
  * check counts the sides around the best unit target found so far, of which
  * there is none whenever this strike is taken: it never applies.
  */
@@ -58,7 +63,7 @@ export function pickObjectAttack(a: Actor): Outcome {
     const rating = Math.trunc((o.chart * a.u.hp) / 100);
     if ((rating < o.hp && rating < 10) || !better(rating, o.hp, bestHp)) continue;
     const pos = findAttackTile(a, idx);
-    if (pos < 0 || !canEndMoveAt(a, pos)) continue;
+    if (pos < 0 || (a.st.unitClass !== 'foot' && tooRisky(a, rating, o.hp, pos)) || !canEndMoveAt(a, pos)) continue;
     best = [pos, idx];
     bestHp = o.hp;
   }
@@ -67,7 +72,22 @@ export function pickObjectAttack(a: Actor): Outcome {
   return { dest: best[0], then: { type: 'attack', x: best[1] % w, y: Math.floor(best[1] / w) } };
 }
 
-/** Ai_PlanIndirectAttack's object strike from the unit's own tile. */
+/** AiUnit_AttackAdjacent's object strike: on a neighbour, from the unit's own tile, with no 10 HP floor. */
+export function pickAdjacentObject(a: Actor): Outcome {
+  const own = tileOf(a);
+  let best = -1;
+  let bestHp = 255;
+  for (const idx of neighbours(a.t, own)) {
+    const o = objectAt(a, idx);
+    if (!o || !o.chart || !better(Math.trunc((o.chart * a.u.hp) / 100), o.hp, bestHp)) continue;
+    best = idx;
+    bestHp = o.hp;
+  }
+  const w = a.t.s.width;
+  return best < 0 ? null : { dest: own, then: { type: 'attack', x: best % w, y: Math.floor(best / w) } };
+}
+
+/** Ai_PlanIndirectAttack's object strike from the unit's own tile (a Defense army's only from a safe one when it does not destroy it). */
 export function pickIndirectObject(a: Actor): Outcome {
   const { s, rules } = a.t;
   const [minR, maxR] = attackRange(s, rules, a.u);
@@ -80,7 +100,7 @@ export function pickIndirectObject(a: Actor): Outcome {
     const o = objectAt(a, idx);
     if (!o || !o.chart) continue;
     const rating = Math.trunc((o.chart * a.u.hp) / 100);
-    if ((rating < o.hp && rating < 10) || !better(rating, o.hp, bestHp) || !canEndMoveAt(a, own)) continue;
+    if ((rating < o.hp && rating < 10) || !better(rating, o.hp, bestHp) || tooRisky(a, rating, o.hp, own) || !canEndMoveAt(a, own)) continue;
     best = idx;
     bestHp = o.hp;
   }

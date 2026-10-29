@@ -1,6 +1,6 @@
 import { pathTo, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { fogSafe } from '../moves.js';
-import { newActor, newTurn, STAY, type Actor, type Plan, type Turn } from './context.js';
+import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type Plan, type Turn } from './context.js';
 import { purchase } from './build.js';
 import { captureSiteFor } from './capture.js';
 import { CLEAR, FOG, kindOf, type PowerPhase, type UnitPhase } from './phases.js';
@@ -86,9 +86,13 @@ function runPhases(t: Turn): Action | null {
   return null;
 }
 
-/** The next action of the Dual Strike style computer player (the "normal" level). */
-export function dsNextAction(s: GameState, rules: Ruleset): Action {
-  const t = newTurn(s, rules);
+/**
+ * The next action of the Dual Strike style computer player: the "normal"
+ * level plays General, the behaviour Dual Strike gives the computer's armies;
+ * other levels may pick another (Player.aiBehaviour).
+ */
+export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general'): Action {
+  const t = newTurn(s, rules, behaviour);
   reclaim(t);
   const action = runPhases(t) ?? purchase(t);
   if (action) return action;

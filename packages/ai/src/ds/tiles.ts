@@ -97,6 +97,8 @@ function readyOwnWithin(a: Actor, idx: number, range: number, types: (u: Unit) =
  */
 export function canEndMoveAt(a: Actor, idx: number): boolean {
   const { s, rules } = a.t;
+  // AI_ORDER_ANY_TILE: a unit holding its position may stand anywhere.
+  if (a.order === 7) return true;
   if (occupant(a, idx)) return false;
   const tile = s.tiles[idx]!;
   if (!isProperty(tile.terrain)) return true;

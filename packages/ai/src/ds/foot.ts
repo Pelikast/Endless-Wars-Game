@@ -182,13 +182,16 @@ const build = (a: Actor) => () => (buildThreat(a), null);
 const tryAttackBeforeRepair = (a: Actor) => pickDirectAttack(a, HEAVY_HIT);
 const strongCapturer = (a: Actor) => () => (capturePoints(a) >= 20 ? pickCaptureTarget(a) : null);
 
+/** A Defense army's soldiers never strike first: they skip their own attack steps (AiFoot_*). */
+const unlessDefense = (a: Actor, step: () => Outcome) => () => (a.t.behaviour === 'defense' ? null : step());
+
 /** Steps 1-7, shared by AiFoot_MoveAndCapture and AiFoot_MoveAndAttack. */
 function captureSteps(a: Actor): (() => Outcome)[] {
   return [
     build(a),
     strongCapturer(a),
-    () => attackCapturingUnit(a),
-    () => pickAttackTarget(a),
+    unlessDefense(a, () => attackCapturingUnit(a)),
+    unlessDefense(a, () => pickAttackTarget(a)),
     () => (a.u.hp <= 60 ? joinCapturingUnit(a, false) : null),
     () => service(a, tryAttackBeforeRepair),
     () => pickCaptureTarget(a),
@@ -198,7 +201,7 @@ function captureSteps(a: Actor): (() => Outcome)[] {
 
 /** AiFoot_ContinueCapture (phase 3): soldiers already capturing. */
 export function continueCapture(a: Actor): Outcome {
-  return firstOf([build(a), strongCapturer(a), () => attackCapturingUnit(a), () => keepCapturing(a)]);
+  return firstOf([build(a), strongCapturer(a), unlessDefense(a, () => attackCapturingUnit(a)), () => keepCapturing(a)]);
 }
 
 /** AiFoot_MoveAndCapture (phase 9): captures and fights only; the rest waits for the later phases. */

@@ -60,12 +60,26 @@ function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number
   }
 }
 
-/** Ai_AddEnemyThreat for every visible enemy unit, then the structures' fire (Ai_AddObjectThreat). */
+/**
+ * Ai_UnitUsesThreatMaps: a Strike army ignores danger (every map stays empty).
+ * The original also skips the maps during the front half of a tag power and
+ * for Eagle's non-foot units while his Super is ready early in the turn; not
+ * ported yet.
+ */
+const usesThreatMaps = (t: Turn) => t.behaviour !== 'strike';
+
+/**
+ * Ai_AddEnemyThreat for every visible enemy unit, then the structures' fire
+ * (Ai_AddObjectThreat). An Assault army's direct and unarmed units ignore
+ * the enemy's direct attackers.
+ */
 export function buildThreat(a: Actor): void {
   const { t, u } = a;
   const { s, rules } = t;
   a.threat = { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) };
+  if (!usesThreatMaps(t)) return;
   const actorDirect = a.st.minRange === 1;
+  const skipDirect = t.behaviour === 'assault' && a.st.minRange <= 1;
   const counterFirst = actorDirect && hasSkill(s, t.me, 'counterFirst');
   for (const enemy of s.units) {
     if (enemy.carriedBy !== null || enemy.paralysed || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
@@ -78,7 +92,7 @@ export function buildThreat(a: Actor): void {
       continue;
     }
     // A unit that strikes first leaves alone the direct enemies it would crush (CounterFirst).
-    if (counterFirst && bestBaseDamage(rules, u.type, enemy) * u.hp >= 4500) continue;
+    if (skipDirect || (counterFirst && bestBaseDamage(rules, u.type, enemy) * u.hp >= 4500)) continue;
     for (const i of directFire(t, enemy)) a.threat.max[i] = Math.max(a.threat.max[i]!, threat);
   }
   for (const [i, damage] of structureDangerTiles(s, rules, t.view.team)) a.threat.sum[i] = Math.min(255, a.threat.sum[i]! + damage);
@@ -101,6 +115,8 @@ export const underLimits = (a: Actor, idx: number) => a.threat.max[idx]! < a.pro
 export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
   const { s, rules } = t;
   const a = { t, threat: { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) } };
+  // Ai_AddEnemyThreatToFighter asks Ai_UnitUsesThreatMaps; AiEndActions_AddEnemyThreat (Anti-Air) does not.
+  if (versus === 'fighter' && !usesThreatMaps(t)) return a.threat;
   const counterFirst = hasSkill(s, t.me, 'counterFirst');
   const target = { type: versus, dived: false };
   for (const enemy of s.units) {

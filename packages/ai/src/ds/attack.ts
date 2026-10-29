@@ -1,7 +1,7 @@
 import { sameTeam, unitStats, type Unit } from '@awm/engine';
 import { canRepairAt, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
-import { pickIndirectObject, pickObjectAttack } from './objects.js';
-import { attackFrom, bestIndirectTarget, perform } from './perform.js';
+import { pickAdjacentObject, pickIndirectObject, pickObjectAttack } from './objects.js';
+import { attackFrom, bestIndirectTarget, enemyAt, perform } from './perform.js';
 import { fillMoves, manhattan, neighbours } from './range.js';
 import { attackScore, bestBaseDamage, bestDamage, COST_VALUE, HEAVY_HIT, NO_CHIP, TANK_VALUE } from './score.js';
 import { findAttackTile, moveToSafestTile, occupant, reachCost } from './tiles.js';
@@ -99,20 +99,46 @@ export function pickDirectAttack(a: Actor, extra = 0): Outcome {
 }
 
 /**
- * Ai_PlanIndirectAttack: fire from the current tile. On an own base a
- * healthy unit only fires at a Tank's worth (it should leave the base to
- * production), on a factory or when hurt away from repairs only a heavy hit.
+ * Ai_PlanIndirectAttack's flags: on an own base a healthy unit only fires at
+ * a Tank's worth (it should leave the base to production), on a factory or
+ * when hurt away from repairs only a heavy hit; a unit holding its position
+ * (order 7) skips these checks.
  */
-function planIndirectAttack(a: Actor): Outcome {
+function indirectFlags(a: Actor, own: number): number {
   const { s } = a.t;
-  const own = tileOf(a);
   const tile = s.tiles[own]!;
   const ownTeam = tile.owner !== null && sameTeam(s, tile.owner, a.t.me);
-  let flags = 0;
-  if (tile.terrain === 'base' && ownTeam && a.u.hp > 80) flags = TANK_VALUE;
-  else if ((ownTeam && ['base', 'airport', 'port'].includes(tile.terrain)) || (a.st.unitClass !== 'navy' && a.u.hp <= 70 && !canRepairAt(a.t, a.u, own))) flags = HEAVY_HIT;
-  const target = bestIndirectTarget(a, flags, false);
+  if (a.order === 7) return 0;
+  if (tile.terrain === 'base' && ownTeam && a.u.hp > 80) return TANK_VALUE;
+  if ((ownTeam && ['base', 'airport', 'port'].includes(tile.terrain)) || (a.st.unitClass !== 'navy' && a.u.hp <= 70 && !canRepairAt(a.t, a.u, own))) return HEAVY_HIT;
+  return 0;
+}
+
+/** Ai_PlanIndirectAttack: fire from the current tile. */
+function planIndirectAttack(a: Actor): Outcome {
+  const own = tileOf(a);
+  const target = bestIndirectTarget(a, indirectFlags(a, own), false);
   return target ? perform(a, own, { type: 'attack', x: target.x, y: target.y }) : pickIndirectObject(a);
+}
+
+/**
+ * AiUnit_AttackAdjacent (fog, order 7): the best hit on a neighbour from the
+ * unit's own tile, the later one on ties, with no danger or "last side"
+ * check; else the object or seam next to it with the least HP.
+ */
+export function attackAdjacent(a: Actor): Outcome {
+  const own = tileOf(a);
+  let best: Unit | null = null;
+  let bestScore = 0;
+  for (const n of neighbours(a.t, own)) {
+    const e = enemyAt(a, n);
+    if (!e) continue;
+    const rating = attackScore(a, own, e);
+    if (!rating || rating < bestScore) continue;
+    best = e;
+    bestScore = rating;
+  }
+  return best ? attackFrom(own, best) : pickAdjacentObject(a);
 }
 
 /** AiUnit_PlanAttack: by the unit's kind of attack. */

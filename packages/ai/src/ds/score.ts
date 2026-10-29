@@ -78,25 +78,34 @@ function rejected(a: Actor, def: Unit, sim: Simulation, damage: number, flags: n
     if (!armed(rules, def)) return true;
     const ref = costDiv10(rules, a.u.type) >= costDiv10(rules, 'mdTank') ? 'mdTank' : 'tank';
     if (damage < Math.trunc((costDiv10(rules, ref) * 40) / 100) || (survives && sim.defLost < 20)) return true;
+    // A Defense army takes no risky trade at all.
+    if (a.t.behaviour === 'defense') return true;
   }
-  if (flags & NO_CHIP && def.type !== 'sub') {
+  if (flags & NO_CHIP && def.type !== 'sub' && a.t.behaviour !== 'strike') {
     if (survives && sim.defLost < 20) return true;
     if (!armed(rules, def) && unitStats(rules, def.type).unitClass === 'navy') return true;
   }
   return false;
 }
 
-/** Step B 10: a chip or a costly trade is worth a quarter (a half against a Megatank). */
+/** Step B 10: a chip or a costly trade is worth a quarter (a half against a Megatank); a Strike army does not mind the cost. */
 function discounted(a: Actor, def: Unit, sim: Simulation, damage: number): number {
   const survives = sim.defLost < def.hp;
+  const costly = sim.attLost >= 70 && a.t.behaviour !== 'strike';
   if (def.type !== 'megatank') {
     if (survives && sim.defLost <= 10) damage >>= 2;
-    if (sim.attLost >= 70) damage >>= 2;
+    if (costly) damage >>= 2;
     return damage;
   }
   if (survives && sim.defLost <= 10 && canRepairAt(a.t, def, tileIndex(a.t.s, def.x, def.y))) damage >>= 2;
-  if (sim.defLost <= 10 && sim.attLost >= 70) damage >>= 1;
+  if (sim.defLost <= 10 && costly) damage >>= 1;
   return damage;
+}
+
+/** An Oozium is shot when the hit kills it, by indirect units and foot soldiers, and by anyone in a Strike army (-1, a refusal, otherwise). */
+function oozeScore(a: Actor, def: Unit, sim: Simulation): number {
+  if (sim.defLost >= def.hp) return 0xffff;
+  return a.st.minRange > 1 || a.st.unitClass === 'foot' || a.t.behaviour === 'strike' ? 1 : 0;
 }
 
 /** AiAttack_CountTeamUnitsInReach: own-team units the defender could strike next turn (air counts double). */
@@ -170,7 +179,7 @@ export function attackScore(a: Actor, pos: number, def: Unit, flags = 0): number
   const emergency = def.capture > 0 && s.tiles[at]!.terrain === 'hq' && !enemyTile(t, at) && captureEndsNextTurn(t, def);
   if (!emergency) {
     if (rejected(a, def, sim, damage, flags)) return 0;
-    if (def.type === 'oozium') return sim.defLost >= def.hp ? 0xffff : a.st.minRange > 1 || a.st.unitClass === 'foot' ? 1 : 0;
+    if (def.type === 'oozium') return oozeScore(a, def, sim);
     damage = discounted(a, def, sim, damage);
   }
   if ((a.u.type === 'fighter' && def.type === 'fighter') || (a.u.type === 'bomber' && (def.type === 'cruiser' || def.type === 'antiAir'))) {

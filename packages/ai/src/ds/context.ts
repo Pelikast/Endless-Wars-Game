@@ -20,10 +20,19 @@ import { gameSeed, turnSeed, turnStream, unitStream, type DsRng } from './random
 
 /** What one Dual Strike style decision knows: the turn (AiTurnState) and the acting unit. */
 
+/**
+ * Player.aiBehaviour (AI_BEHAVIOUR_STRIKE 0 ... DEFENSE 3). Dual Strike sets
+ * it from a menu, not from the map (Players_ApplyBattleSetup: General for the
+ * computer's armies unless the player picked another tactic in the versus
+ * setup); Endless Wars lets the level choose it.
+ */
+export type AiBehaviour = 'strike' | 'assault' | 'general' | 'defense';
+
 export interface Turn {
   s: GameState;
   rules: Ruleset;
   me: number;
+  behaviour: AiBehaviour;
   view: View;
   /** Fog or rain: the phase table and some routines change (AiTurn_RunPhase). */
   fog: boolean;
@@ -120,7 +129,19 @@ export function firstOf(steps: (() => Outcome)[]): Outcome {
   return null;
 }
 
-export function newTurn(s: GameState, rules: Ruleset): Turn {
+/**
+ * AiProfile_Build's roll of the danger limits: Defense always the most
+ * careful (0), Assault the boldest (100), as are a running power and the back
+ * half of a tag power; otherwise the turn's draw (drawn in every case, as the
+ * original does).
+ */
+function limitsRoll(p: GameState['players'][number], behaviour: AiBehaviour, draw: number): number {
+  if (behaviour === 'defense') return 0;
+  if (behaviour === 'assault' || p.powerState !== 'none' || p.tagHalf === 'back') return POWER_ROLL;
+  return draw;
+}
+
+export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general'): Turn {
   const me = s.current;
   const p = s.players[me]!;
   const view: View = { team: p.team, vis: visibleTiles(s, rules, p.team) };
@@ -130,10 +151,9 @@ export function newTurn(s: GameState, rules: Ruleset): Turn {
   const game = gameSeed(s);
   const seed = turnSeed(s, game);
   const draws = turnStream(seed);
-  const limits = draws.range(0, 100);
-  const bold = p.powerState !== 'none' || p.tagHalf === 'back';
+  const limits = limitsRoll(p, behaviour, draws.range(0, 100));
   return {
-    s, rules, me, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, bold ? POWER_ROLL : limits), claims: new Int16Array(s.width * s.height),
+    s, rules, me, behaviour, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, s.aiProfileSet, limits), claims: new Int16Array(s.width * s.height),
     stayed: new Set(), escorted: new Set(), ownSea, enemyFire: new Map(), game, seed, lastRoll: draws.roll(), footRange: null,
     wishes: new Map(), finishers: new Map(),
   };
@@ -141,7 +161,9 @@ export function newTurn(s: GameState, rules: Ruleset): Turn {
 
 /**
  * Which own foot soldiers search far (AiBuild_BuyAtSite): the first ones fill
- * the far quota, the next the near one, the rest roll like other units. The
+ * the far quota, the next the near one, the rest roll like other units; a
+ * soldier its map sets (unk_0c_4 of Map_PlacePredeployedUnits) keeps its own
+ * and counts toward the quotas, as Ai_CountFootUnitsByUnk0c4 counts it. The
  * original fixes it at purchase; here the living soldiers are counted in id
  * (purchase) order, so a death can shift a later soldier's range.
  */
@@ -153,7 +175,8 @@ function footRanges(t: Turn): Map<number, boolean> {
   for (const u of [...t.s.units].sort((x, y) => x.id - y.id)) {
     if (u.owner !== t.me || unitStats(t.rules, u.type).unitClass !== 'foot') continue;
     let roams: boolean;
-    if (far < farQuota) roams = true;
+    if (u.aiRoamsFar !== undefined) roams = u.aiRoamsFar;
+    else if (far < farQuota) roams = true;
     else if (near < nearQuota) roams = false;
     else roams = rollsFar(t.profile, u, t.game);
     if (roams) far++;
@@ -163,14 +186,15 @@ function footRanges(t: Turn): Map<number, boolean> {
   return out;
 }
 
-/** MapUnit.unk_0c_4: foot soldiers by quota, unarmed units always far, others by their roll. */
+/** MapUnit.unk_0c_4: as the map sets it, else foot soldiers by quota, unarmed units always far, others by their roll. */
 export function roamsFar(t: Turn, u: Unit, st: UnitStats): boolean {
   if (st.unitClass === 'foot') return (t.footRange ??= footRanges(t)).get(u.id) ?? true;
+  if (u.aiRoamsFar !== undefined) return u.aiRoamsFar;
   return st.maxRange === 0 || rollsFar(t.profile, u, t.game);
 }
 
-/** The standing order of a unit (drawn once for its life, see profile.ts). */
-export const orderOf = (t: Turn, u: Unit) => unitOrder(t.profile, t.rules, u, t.game);
+/** The standing order of a unit: its map's (Map_PlacePredeployedUnits), else drawn once for its life (profile.ts). */
+export const orderOf = (t: Turn, u: Unit) => u.aiOrder ?? unitOrder(t.profile, t.rules, u, t.game);
 
 /** Movement this turn: the unit's move points capped by its fuel (Unit_GetUsableMovement). */
 export function usableMovement(s: GameState, rules: Ruleset, u: Unit): number {
