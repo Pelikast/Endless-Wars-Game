@@ -18,21 +18,21 @@ aw1:0:Bean Island seed=42 impossible: n=120 day=6 winner=null actions=25fb7c12c4
 aw1:0:Bean Island seed=3 easy: n=200 day=8 winner=null actions=d0e1145bdf564c41 state=7451a578f52be45a
 aw1:0:Bean Island seed=11 extreme: n=120 day=6 winner=null actions=ba6b96329cf00d21 state=be00735e96abc7d1
 aw1:0:Bean Island seed=5 normal: n=200 day=8 winner=null actions=2f5f50c8860f6b70 state=6794771186c33ac3
-aw1:7:Deer Harbor seed=1 hard: n=200 day=10 winner=null actions=74d98ff1ba2e67a2 state=ea90e67001146cad
-aw1:7:Deer Harbor seed=42 impossible: n=120 day=7 winner=null actions=03cc077f98996e4a state=9fcaf993ba07b25c
+aw1:7:Deer Harbor seed=1 hard: n=200 day=10 winner=null actions=695c9155aecd41bb state=f06d80e6523004b7
+aw1:7:Deer Harbor seed=42 impossible: n=120 day=7 winner=null actions=7288e399a36661c7 state=be9e818fc8ba3c80
 aw1:7:Deer Harbor seed=3 easy: n=200 day=10 winner=null actions=4d8c6b9583b39d48 state=1f751f9565895922
 aw1:7:Deer Harbor seed=11 extreme: n=120 day=7 winner=null actions=9908fc4cf95d876e state=eec6ae798602b62c
-aw1:7:Deer Harbor seed=5 normal: n=200 day=9 winner=null actions=a9bcf2a59a574808 state=f24a5ecc52feab78
-aw1:20:Star Islands seed=1 hard: n=200 day=9 winner=null actions=13808610db7e2765 state=96c985dc5b523b1f
-aw1:20:Star Islands seed=42 impossible: n=120 day=7 winner=null actions=b34e3f186497c281 state=d32318c564e5b55a
+aw1:7:Deer Harbor seed=5 normal: n=200 day=9 winner=null actions=2ef74ef4f11cc391 state=5e7f049b9b92fb64
+aw1:20:Star Islands seed=1 hard: n=200 day=9 winner=null actions=902337c69713a24a state=45ed134a86fbfa5c
+aw1:20:Star Islands seed=42 impossible: n=120 day=7 winner=null actions=9dbe33b068813fce state=3b2ee6d5124e6dc1
 aw1:20:Star Islands seed=3 easy: n=200 day=12 winner=null actions=36bf102cfa8574d9 state=95f6349f6de674bd
-aw1:20:Star Islands seed=11 extreme: n=120 day=7 winner=null actions=25d57a653780fcf7 state=3c34939d48d3b14e
-aw1:20:Star Islands seed=5 normal: n=200 day=10 winner=null actions=e14b1be0e3f32093 state=555a806049a927fb
-aw1:60:Channel City seed=1 hard: n=200 day=10 winner=null actions=1229f585e03e64ac state=8e929df46a7a4247
+aw1:20:Star Islands seed=11 extreme: n=120 day=7 winner=null actions=d25b89e6470c18c3 state=9da79af3adfc6c50
+aw1:20:Star Islands seed=5 normal: n=200 day=10 winner=null actions=dbe57afd46781ba2 state=25910587f6991e01
+aw1:60:Channel City seed=1 hard: n=200 day=9 winner=null actions=931e9a230f2b9b77 state=86690b27ae735940
 aw1:60:Channel City seed=42 impossible: n=120 day=7 winner=null actions=26859605b9de6669 state=26dc3ecda6f693bc
 aw1:60:Channel City seed=3 easy: n=200 day=9 winner=null actions=3baf75c0128994c8 state=a922f9c6355c4da5
 aw1:60:Channel City seed=11 extreme: n=120 day=7 winner=null actions=da716081193df634 state=e18b47975969da63
-aw1:60:Channel City seed=5 normal: n=200 day=9 winner=null actions=2ea297a315b526d3 state=36a2045a85c95c95
+aw1:60:Channel City seed=5 normal: n=200 day=9 winner=null actions=e1a5bb534c3a1d0d state=debb9e0fc54d4374
 aw1:100:Land's End seed=1 hard: n=178 day=8 winner=2 actions=a47300cc42a0d36d state=b799768eeeb6b2c6
 aw1:100:Land's End seed=42 impossible: n=120 day=6 winner=null actions=19062f489b06bc31 state=dfd71ef051f33b62
 aw1:100:Land's End seed=3 easy: n=200 day=8 winner=null actions=fcea82ce4bb4879d state=3f2eceb78fb16f30
@@ -40,9 +40,9 @@ aw1:100:Land's End seed=11 extreme: n=120 day=6 winner=null actions=5385b59f36a0
 aw1:100:Land's End seed=5 normal: n=200 day=8 winner=null actions=2746a6ad1b50d5c5 state=1939e791f8bc797e
 aw1:150:History Lesson! seed=1 hard: n=200 day=13 winner=null actions=476788b2bc21c5b2 state=ad2b3e6639f767ac
 aw1:150:History Lesson! seed=42 impossible: n=120 day=6 winner=null actions=3195eac4d335a8c3 state=9bd7406dd3148938
-aw1:150:History Lesson! seed=3 easy: n=181 day=11 winner=2 actions=7c38afe332c50590 state=c78bc8f8fb0dadaa
+aw1:150:History Lesson! seed=3 easy: n=200 day=11 winner=null actions=bcb524d367cca838 state=339dbfd899b7e08c
 aw1:150:History Lesson! seed=11 extreme: n=120 day=6 winner=null actions=c2476baf1273d4d4 state=c2727d20590734f3
-aw1:150:History Lesson! seed=5 normal: n=200 day=12 winner=null actions=15471bdd6f0aa1f0 state=a5024bfefb60b53d
+aw1:150:History Lesson! seed=5 normal: n=200 day=11 winner=null actions=7fd435fcaf0c61cb state=36b256f690c39993
 aw2:2:Triangles seed=1 hard: n=200 day=10 winner=null actions=8928c495d1bbce44 state=46a7d30dd593f264
 aw2:2:Triangles seed=42 impossible: n=120 day=7 winner=null actions=efb94687ba050dde state=da9602cb4c7590bd
 aw2:2:Triangles seed=3 easy: n=200 day=11 winner=null actions=4c238856bba07256 state=bf1c1075904faff1
@@ -83,24 +83,24 @@ awds:15:Shark Strait seed=42 impossible: n=120 day=4 winner=null actions=c557833
 awds:15:Shark Strait seed=3 easy: n=200 day=6 winner=null actions=184a3efdc607052f state=efb7e27aaee669be
 awds:15:Shark Strait seed=11 extreme: n=120 day=4 winner=null actions=d4900550d52afa27 state=9a9bf281398d999a
 awds:15:Shark Strait seed=5 normal: n=200 day=6 winner=null actions=ca326e5912e418b7 state=c0f73aaede257360
-awds:28:Ruby Keys seed=1 hard: n=200 day=9 winner=null actions=ee2c6a0eb904e875 state=ede95557ad8276d6
+awds:28:Ruby Keys seed=1 hard: n=200 day=9 winner=null actions=4ee35d92f7e81a4d state=5de8aa7b058005ac
 awds:28:Ruby Keys seed=42 impossible: n=120 day=6 winner=null actions=d52438699f339380 state=0c0de99b531c2232
 awds:28:Ruby Keys seed=3 easy: n=200 day=9 winner=null actions=dfef117a0ac04928 state=cd06e751844e3ce3
 awds:28:Ruby Keys seed=11 extreme: n=120 day=6 winner=null actions=f61b0089b0278009 state=2d09103d4ffc9bf7
 awds:28:Ruby Keys seed=5 normal: n=200 day=9 winner=null actions=76c4d9b64574675c state=47abd36903f27bec
-awds:50:Rapid Ferry seed=1 hard: n=152 day=15 winner=1 actions=eb03cfef851cc07d state=53cc9ec07e631ed1
-awds:50:Rapid Ferry seed=42 impossible: n=120 day=9 winner=null actions=5abcb2f44adbb595 state=831b21e857e3a622
-awds:50:Rapid Ferry seed=3 easy: n=169 day=12 winner=2 actions=d38cff7b51e1d8fc state=eb62225c566bf08a
-awds:50:Rapid Ferry seed=11 extreme: n=120 day=7 winner=null actions=a65ef265bb22a3b2 state=33b827ab7c78484a
-awds:50:Rapid Ferry seed=5 normal: n=169 day=21 winner=null actions=005b5e73e2b7bc1f state=8b8be1efd361b7c2
-awds:110:Patriot Cove seed=1 hard: n=200 day=6 winner=null actions=cd6adf2b4c43f18e state=dc988172af59307f
-awds:110:Patriot Cove seed=42 impossible: n=120 day=4 winner=null actions=b1b35764c4c6c0b7 state=b57297fd9c41ec9d
+awds:50:Rapid Ferry seed=1 hard: n=183 day=21 winner=null actions=224b3eb2b90e0d14 state=10d1e64a5988d217
+awds:50:Rapid Ferry seed=42 impossible: n=94 day=5 winner=1 actions=2766c22ac88850ce state=81548e3f1d0432e5
+awds:50:Rapid Ferry seed=3 easy: n=83 day=4 winner=1 actions=d3fa9f6008eb51bd state=7478fb3f7d93ff05
+awds:50:Rapid Ferry seed=11 extreme: n=80 day=4 winner=1 actions=469bbff46ddad6a8 state=e40e8ef10a8679f3
+awds:50:Rapid Ferry seed=5 normal: n=105 day=5 winner=1 actions=e52aaff233314a99 state=3c731f2752f024a6
+awds:110:Patriot Cove seed=1 hard: n=200 day=5 winner=null actions=1c50cece1e6ef001 state=14544ba0463cdcc4
+awds:110:Patriot Cove seed=42 impossible: n=120 day=4 winner=null actions=bb14abebadfee3cc state=1c4c638a4c5f1eec
 awds:110:Patriot Cove seed=3 easy: n=200 day=7 winner=null actions=ada980d52abbbc34 state=b46422ed8ac854ce
-awds:110:Patriot Cove seed=11 extreme: n=120 day=4 winner=null actions=3d31c4bbd92f0f67 state=fe3ec97205dd6368
-awds:110:Patriot Cove seed=5 normal: n=200 day=6 winner=null actions=9a06d207b96549bc state=184e584c87c2c3de
+awds:110:Patriot Cove seed=11 extreme: n=120 day=4 winner=null actions=67d98fb757a1589d state=918ab07e4b8685e6
+awds:110:Patriot Cove seed=5 normal: n=200 day=6 winner=null actions=c011543c53512060 state=9621de5f6bf16047
 awds:140:Duo Falls seed=1 hard: n=200 day=8 winner=null actions=e1a7745533d9987c state=ca3845a62e5fb910
 awds:140:Duo Falls seed=42 impossible: n=120 day=6 winner=null actions=1b6326f43a70a403 state=b4984bd1dbac5a74
 awds:140:Duo Falls seed=3 easy: n=200 day=9 winner=null actions=23cb7c79bc13e3ff state=b10fd59e47986369
 awds:140:Duo Falls seed=11 extreme: n=120 day=6 winner=null actions=ef6f659fa360519b state=76e6174261c5af4c
 awds:140:Duo Falls seed=5 normal: n=200 day=8 winner=null actions=06ac0ece2325f659 state=0b63f93e63d4e308
-TOTAL actions 17080
+TOTAL actions 16914

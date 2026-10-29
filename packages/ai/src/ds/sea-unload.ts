@@ -137,7 +137,10 @@ function unloadSides(a: Actor, idx: number, cargo: Unit[]): number {
 /**
  * AiSeaTransport_ScoreUnloadTiles: for each group of shores the boat
  * reaches, the cargo's walk from its first shore is tested; a pass scores
- * every shore of that walk (the highest score stays). 0 where none passed.
+ * every shore of that walk (the highest score stays). Pass or fail, the
+ * walk's shores are then struck from the boat's reach (both branches clear
+ * the shores of `rangeMap`, still the cargo's walk there), so the next
+ * group is tried. 0 where none passed.
  */
 function scoreShores(a: Actor, first: Unit, routine: Routine): Uint16Array {
   const { t } = a;
@@ -151,12 +154,13 @@ function scoreShores(a: Actor, first: Unit, routine: Routine): Uint16Array {
     const l: Landing = { t, walk, first };
     const pass = routine.test(l);
     const score = pass ? routine.score(l) & 0xff : 0;
-    const strike = pass ? walk : boat;
-    strike.forEach((c, i) => {
+    walk.forEach((c, i) => {
       if (c < 0 || !isShore(t, i)) return;
       if (pass && scores[i]! < score) scores[i] = score;
       boat[i] = -1;
     });
+    // The walk starts on the shore; struck anyway so the loop always ends.
+    boat[shore] = -1;
   }
 }
 
