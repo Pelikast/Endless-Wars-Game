@@ -10,7 +10,7 @@ import { rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '..
 import { esc, hex } from '../dom.js';
 import { rulesBodyHtml } from '../game-ui.js';
 import { hintsHtml } from '../page.js';
-import { markScroll } from '../widgets/list.js';
+import { keepInView, markScroll } from '../widgets/list.js';
 import { pickerHtml } from '../widgets/parts.js';
 
 type SheetAction = 'rules' | 'editMap' | 'play';
@@ -66,13 +66,6 @@ function valueLabel(row: SetupRow, v: string): string {
     case 'tag':
       return v ? coLabel(v) : t('home.noTag');
   }
-}
-
-/** Scrolls `box` (never its ancestors) so that `el` shows. */
-function keepInView(box: HTMLElement, el: HTMLElement): void {
-  const top = el.offsetTop - box.offsetTop;
-  if (top < box.scrollTop) box.scrollTop = top;
-  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight;
 }
 
 /** Keys: ↑ ↓ choose a line, ← → change its value, A presses a button, B closes (the rules first). */

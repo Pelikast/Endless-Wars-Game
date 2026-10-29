@@ -135,7 +135,6 @@ export const es: Messages = {
     pickRepair: 'Elige una unidad para reparar',
     pickLaunch: 'Elige dónde lanzar el misil',
     trapped: '¡Emboscada!',
-    confirmAgain: 'Toca de nuevo para confirmar',
   },
   forecast: {
     title: 'Previsión de daños',
@@ -635,8 +634,10 @@ export const es: Messages = {
   },
   online: {
     title: 'En línea',
-    home: 'Menú',
-    back: 'Volver',
+    tabs: { maps: 'Mapas', account: 'Cuenta' },
+    sortBy: 'Orden',
+    name: 'Nombre',
+    searchRow: 'Buscar un mapa…',
     loading: 'Cargando…',
     localOnly: 'Todavía no hay ningún servidor configurado: los mapas publicados, las notas y las puntuaciones se quedan en este dispositivo.',
     signIn: 'Iniciar sesión',

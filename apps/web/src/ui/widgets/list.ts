@@ -25,6 +25,13 @@ export function markScroll(box: HTMLElement): void {
   win?.classList.toggle('more-down', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
 }
 
+/** Scrolls `box` (never its ancestors) so that `el` shows. */
+export function keepInView(box: HTMLElement, el: HTMLElement): void {
+  const top = el.offsetTop - box.offsetTop;
+  if (top < box.scrollTop) box.scrollTop = top;
+  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight;
+}
+
 /** One row: its inner html (already escaped) and extra classes. */
 export interface ListRow {
   html: string;

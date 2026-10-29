@@ -133,7 +133,6 @@ export const en = {
     pickRepair: 'Choose a unit to repair',
     pickLaunch: 'Choose where to launch the missile',
     trapped: 'Trapped!',
-    confirmAgain: 'Tap again to confirm',
   },
   forecast: {
     title: 'Damage forecast',
@@ -633,8 +632,10 @@ export const en = {
   },
   online: {
     title: 'Online',
-    home: 'Menu',
-    back: 'Back',
+    tabs: { maps: 'Maps', account: 'Account' },
+    sortBy: 'Sort',
+    name: 'Name',
+    searchRow: 'Find a map…',
     loading: 'Loading…',
     localOnly: 'No server is set up yet: published maps, marks and scores stay on this device.',
     signIn: 'Sign in',

@@ -15,7 +15,7 @@ import type { CampaignScreen } from '../ui/setup/campaign.js';
 import type { VersusScreen } from '../ui/setup/versus.js';
 import type { ImportScreen } from '../ui/import-screen.js';
 import type { MainMenu } from '../ui/main-menu.js';
-import type { OnlineScreen } from '../ui/online-ui.js';
+import type { OnlineScreen } from '../ui/online/screen.js';
 import type { OptionsScreen } from '../ui/options-screen.js';
 import type { TitleScreen } from '../ui/title-screen.js';
 import type { EditorScreen } from './editor-screen.js';

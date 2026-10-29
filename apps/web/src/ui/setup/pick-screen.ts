@@ -18,6 +18,15 @@ export interface ScreenHooks {
   back(): void;
 }
 
+/** A window opened over the list and the preview (a game's setup, a form): it takes the keys and its own clicks. */
+interface ScreenWindow {
+  key(key: string): boolean;
+  /** The hints for the plate while it is open. */
+  hints(): string;
+  owns(el: HTMLElement): boolean;
+  destroy(): void;
+}
+
 /** The screens that start a game (campaign, free battle). */
 export interface PickHooks extends ScreenHooks {
   start(setup: GameSetup): void;
@@ -34,9 +43,11 @@ export interface PickHooks extends ScreenHooks {
  */
 export abstract class PickScreen extends ConsoleScreen {
   protected readonly list: CursorList;
-  protected sheet: SetupSheet | null = null;
+  protected sheet: ScreenWindow | null = null;
   private choice: ChoiceBox | null = null;
   protected previewBox: Box = { x: 0, y: 0, w: 0, h: 0 };
+  /** Where the windows opened over the list go. */
+  protected sheetBox: Box = { x: 0, y: 0, w: 0, h: 0 };
 
   constructor(root: HTMLElement, platform: 'gba' | 'nds', source: SceneSource, cls: string, protected hooks: ScreenHooks) {
     super(
@@ -90,10 +101,8 @@ export abstract class PickScreen extends ConsoleScreen {
 
   /** Opens the setup window on a draft; Play starts the game with a new seed. */
   protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks, editMap?: (d: SetupDraft) => void): void {
-    const el = this.part('.ew-setup');
-    el.hidden = false;
     const { hooks } = this;
-    this.sheet = new SetupSheet(el, draft, opts, {
+    this.openWindow((el) => new SetupSheet(el, draft, opts, {
       play: (d) => game.start(gameSetup(d, (Math.random() * 2 ** 31) | 0)),
       editMap,
       close: () => {
@@ -103,7 +112,15 @@ export abstract class PickScreen extends ConsoleScreen {
       sound: hooks.sound,
       armyColor: game.armyColor,
       changed: () => this.showHints(),
-    });
+    }));
+  }
+
+  /** Opens a window over the list and the preview (`make` fills the window's element). */
+  protected openWindow(make: (el: HTMLElement) => ScreenWindow): void {
+    this.sheet?.destroy();
+    const el = this.part('.ew-setup');
+    el.hidden = false;
+    this.sheet = make(el);
     this.showHints();
   }
 
@@ -191,7 +208,7 @@ export abstract class PickScreen extends ConsoleScreen {
     markScroll(this.part('.ew-pbody'));
   }
 
-  private showHints(): void {
+  protected showHints(): void {
     this.part('.ew-band').innerHTML = (this.choice ?? this.sheet)?.hints() ?? hintsHtml(this.hints());
   }
 
@@ -218,6 +235,7 @@ export abstract class PickScreen extends ConsoleScreen {
     place(this.part('.ew-band'), { bottom: insets.bottom, 'padding-left': 6 + insets.left });
     this.el.classList.toggle('tall', l.tall);
     this.previewBox = l.preview;
+    this.sheetBox = l.sheet;
     this.showPreview(this.list.index);
     this.list.scrollTo();
     this.showTab();

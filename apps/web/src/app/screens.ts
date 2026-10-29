@@ -22,7 +22,7 @@ import { MapsScreen } from '../ui/setup/maps.js';
 import { VersusScreen } from '../ui/setup/versus.js';
 import { ImportScreen } from '../ui/import-screen.js';
 import { MainMenu } from '../ui/main-menu.js';
-import { OnlineScreen } from '../ui/online-ui.js';
+import { OnlineScreen } from '../ui/online/screen.js';
 import { OptionsScreen } from '../ui/options-screen.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
 import { TitleScreen } from '../ui/title-screen.js';
@@ -67,19 +67,22 @@ function leaveGame(): void {
   const mapPage = app.onlineReturn;
   app.onlineReturn = null;
   if (back) openEditor(back.map, back.id);
-  else if (mapPage) void showOnline(false).openMap(mapPage.id, mapPage.level);
+  else if (mapPage) void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level));
   else void showHome();
 }
 
-/** The online screens (maps shared by players, sign-in, publishing). */
-function showOnline(list = true): OnlineScreen {
+/** The online screen (maps shared by players, sign-in, publishing); null when another screen opened meanwhile. */
+async function showOnline(list = true): Promise<OnlineScreen | null> {
+  const follow = followingHistory();
+  const scene = await menuScene();
+  if (!scene) return null;
   closeScreens();
-  enter('online');
+  enter('online', follow);
   app.editorReturn = null;
   showPages();
   music.playSong('menu');
-  const screen = new OnlineScreen(dom.home, online(), {
-    back: () => void showHome(),
+  const screen = new OnlineScreen(dom.home, scene.platform, scene.source, online(), {
+    ...screenHooks(),
     playRanked,
     playFree: (m) => {
       app.onlineReturn = { id: m.id };
@@ -98,7 +101,6 @@ function showOnline(list = true): OnlineScreen {
   });
   app.screens.online = screen;
   window.awmOnline = screen;
-  screen.render();
   if (list) void screen.browse();
   return screen;
 }
@@ -120,7 +122,7 @@ function openEditor(map: MapDef, id = newMapId()): void {
   showBoard();
   const editor = new EditorScreen(pixi(), structuredClone(map), id, {
     quit: () => void showHome(),
-    publish: (m, localId) => showOnline(false).publish(m, localId, publishedId(localId)),
+    publish: (m, localId) => void showOnline(false).then((screen) => screen?.publish(m, localId, publishedId(localId))),
     test: (setup, back) => {
       app.editorReturn = back;
       startGame(setup);
@@ -196,7 +198,7 @@ export async function showHome(): Promise<void> {
         else if (e === 'campaign') void showCampaign();
         else if (e === 'versus') void showVersus();
         else if (e === 'editor') void showMaps();
-        else if (e === 'online') showOnline();
+        else if (e === 'online') void showOnline();
         else if (e === 'options') void showOptions();
         else void showCredits();
       },
@@ -351,7 +353,7 @@ function openSession(session: Session, ranked: RankedGame | null = null): void {
 export function openFromHistory(next: Screen): void {
   if (next === 'title' || next === 'import') void showTitle();
   else if (next === 'game' && resumeGame()) return;
-  else if (next === 'online') showOnline();
+  else if (next === 'online') void showOnline();
   else if (next === 'campaign') void showCampaign();
   else if (next === 'versus') void showVersus();
   else if (next === 'maps') void showMaps();

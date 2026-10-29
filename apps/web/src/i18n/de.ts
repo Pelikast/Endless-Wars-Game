@@ -135,7 +135,6 @@ export const de: Messages = {
     pickRepair: 'Wähle eine Einheit zum Reparieren',
     pickLaunch: 'Wähle, wohin die Rakete fliegt',
     trapped: 'Hinterhalt!',
-    confirmAgain: 'Zum Bestätigen erneut tippen',
   },
   forecast: {
     title: 'Schadensprognose',
@@ -635,8 +634,10 @@ export const de: Messages = {
   },
   online: {
     title: 'Online',
-    home: 'Menü',
-    back: 'Zurück',
+    tabs: { maps: 'Karten', account: 'Konto' },
+    sortBy: 'Sortierung',
+    name: 'Name',
+    searchRow: 'Karte suchen …',
     loading: 'Wird geladen…',
     localOnly: 'Noch ist kein Server eingerichtet: Veröffentlichte Karten, Bewertungen und Ergebnisse bleiben auf diesem Gerät.',
     signIn: 'Anmelden',

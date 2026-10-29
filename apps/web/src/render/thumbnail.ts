@@ -2,7 +2,7 @@ import { PROPERTY_TERRAINS, type MapDef } from '@awm/engine';
 import { ARMY_COLORS, TERRAIN_COLORS } from './theme.js';
 
 /**
- * Small picture of a map for lists (my maps, demo maps, online map page):
+ * Small picture of a map for the console screens' previews and pages:
  * one block of pixels per tile in the built-in theme's colours, owned
  * properties in their army's colour, units as a dot. Plain 2D canvas, cached
  * per map object.
@@ -11,9 +11,8 @@ const cache = new WeakMap<MapDef, Map<number, string>>();
 
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-/** About 120 pixels on the long side, at least 2 per tile; `tile` asks for that many pixels per tile. */
-function mapThumbnail(map: MapDef, tile?: number): string {
-  const px = tile ?? Math.max(2, Math.floor(120 / Math.max(map.width, map.height, 1)));
+/** The map at `px` image pixels per tile (cached). */
+function mapThumbnail(map: MapDef, px: number): string {
   const sizes = cache.get(map) ?? new Map<number, string>();
   cache.set(map, sizes);
   const hit = sizes.get(px);
@@ -42,12 +41,6 @@ function mapThumbnail(map: MapDef, tile?: number): string {
   const url = canvas.toDataURL('image/png');
   sizes.set(px, url);
   return url;
-}
-
-/** `<img>` markup for a card. */
-export function thumbnailHtml(map: MapDef): string {
-  const url = mapThumbnail(map);
-  return url ? `<img class="thumb" src="${url}" alt="" width="${map.width}" height="${map.height}">` : '';
 }
 
 /** The map at `tile` logical pixels per tile, one image pixel per logical pixel (console screens). */

@@ -134,7 +134,6 @@ export const fr: Messages = {
     pickRepair: 'Choisis l’unité à réparer',
     pickLaunch: 'Choisis où lancer le missile',
     trapped: 'Piégé !',
-    confirmAgain: 'Touche à nouveau pour confirmer',
   },
   forecast: {
     title: 'Prévision des dégâts',
@@ -641,8 +640,10 @@ export const fr: Messages = {
   },
   online: {
     title: 'En ligne',
-    home: 'Menu',
-    back: 'Retour',
+    tabs: { maps: 'Cartes', account: 'Compte' },
+    sortBy: 'Tri',
+    name: 'Nom',
+    searchRow: 'Chercher une carte…',
     loading: 'Chargement…',
     localOnly: 'Aucun serveur n’est encore configuré : les cartes publiées, les notes et les scores restent sur cet appareil.',
     signIn: 'Se connecter',

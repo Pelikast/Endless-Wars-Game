@@ -17,7 +17,7 @@ import { Camera } from '../render/camera.js';
 import { AI_SPEEDS, saveGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game-ui.js';
-import { onlineErrorText } from '../ui/online-ui.js';
+import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
 
