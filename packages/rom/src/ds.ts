@@ -1,5 +1,5 @@
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
-import { LANDSCAPES, type MapDef, type MapTile, type MapUnitPlacement, type TerrainId, type Weather } from '@awm/engine';
+import { AI_PROFILE_SET_COUNT, aiOrderHasTarget, LANDSCAPES, type MapCargo, type MapDef, type MapTile, type MapUnitPlacement, type TerrainId, type UnitAi, type Weather } from '@awm/engine';
 import { longestRun, lz77, lz77Size, type GbaRom } from './bytes.js';
 import { ARMIES, mapTileIds, UNITS, validArmies } from './gba.js';
 import { readDsScript, type DsCode } from './dsscript.js';
@@ -31,6 +31,8 @@ const F = {
   /** Countdown (state) and interval (startState) of the cannons (Map_DrawSpecialTerrain). */
   structureCountdown: 0x28,
   structureInterval: 0x2a,
+  /** AI profile set (MapHeader.unk_41, AiProfile_BuildForPlayer). */
+  aiProfileSet: 0x41,
   maps: 0x44,
   units: 0x4c,
   cos: 0x54,
@@ -240,15 +242,34 @@ export function decodeDsTiles(ids: Uint16Array, w: number, table: Uint8Array, pl
   return { tiles, structures };
 }
 
+/** Orders 0-10 fit the 4-bit MapUnit.aiOrder; a romhack's larger byte is left out. */
+const AI_ORDERS = 11;
+
 /**
- * Pre-deployed units, 13-byte rows: `FE slot` starts an army, `FF` ends the
- * list; otherwise x, y, type, flags, HP, ammo, fuel, cargo[2], AI order...
+ * A row's computer-player settings as Map_PlacePredeployedUnits sets them:
+ * aiOrder, the target tile for orders 8-10 only (others get none), and
+ * `unk_0c_4 = row.unk_0a` (searches far). Every row of the US ROM has
+ * unk_0a = 1.
+ */
+function rowAi(ov: GbaRom, off: number, w: number, h: number): UnitAi {
+  const order = ov.u8(off + 9);
+  if (order >= AI_ORDERS) return {};
+  const x = ov.u8(off + 11);
+  const y = ov.u8(off + 12);
+  const target = aiOrderHasTarget(order) && x < w && y < h ? { aiTarget: { x, y } } : {};
+  return { aiOrder: order, ...target, aiRoamsFar: ov.u8(off + 10) !== 0 };
+}
+
+/**
+ * Pre-deployed units, 13-byte rows (PredeployedUnit): `FE slot` starts an
+ * army, `FF` ends the list; otherwise x, y, type, flags, HP, ammo, fuel,
+ * cargo[2], AI order, unk_0a, AI target x, y.
  * Carried units (flag 0x08) sit on their transport's tile and are loaded in it.
  * Returns the units and how many carried units found no transport.
  */
 function readUnits(ov: GbaRom, off: number, players: number, w: number, h: number) {
   const units: MapUnitPlacement[] = [];
-  const aboard: MapUnitPlacement[] = [];
+  const aboard: { owner: number; x: number; y: number; cargo: MapCargo }[] = [];
   let slot = 0;
   for (let i = 0; i < 600 && off + 13 <= ov.size; i++, off += 13) {
     const x = ov.u8(off);
@@ -261,15 +282,16 @@ function readUnits(ov: GbaRom, off: number, players: number, w: number, h: numbe
     const type = UNITS[ov.u8(off + 2)];
     const hp = ov.u8(off + 4);
     if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
-    const u: MapUnitPlacement = { type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}) };
+    const cargo: MapCargo = { type, ...(hp > 0 && hp < 100 ? { hp } : {}), ...rowAi(ov, off, w, h) };
     // MAP_UNIT_CARRIED: inside the transport on the same tile.
-    (ov.u8(off + 3) & 0x08 ? aboard : units).push(u);
+    if (ov.u8(off + 3) & 0x08) aboard.push({ owner: slot - 1, x, y, cargo });
+    else units.push({ owner: slot - 1, x, y, ...cargo });
   }
   let carried = 0;
   for (const c of aboard) {
     const tr = units.find((t) => t.x === c.x && t.y === c.y && t.owner === c.owner);
     if (!tr) carried++;
-    else (tr.cargo ??= []).push({ type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}) });
+    else (tr.cargo ??= []).push(c.cargo);
   }
   return { units, carried };
 }
@@ -363,6 +385,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     ...(script?.objectives.length ? { objectives: script.objectives } : {}),
     ...(script?.events.length ? { events: script.events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
+    ...(ov.u8(e + F.aiProfileSet) < AI_PROFILE_SET_COUNT ? { aiProfileSet: ov.u8(e + F.aiProfileSet) } : {}),
   };
   return {
     id: `awds:${id}${hard ? ':hard' : ''}`,

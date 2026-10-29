@@ -7,7 +7,7 @@ import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './qu
 import type { Ruleset } from './rules.js';
 import { inBounds, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
-import { isAdjacent, loadCargo, removeUnit, resupply, spawnUnit } from './units.js';
+import { isAdjacent, removeUnit, resupply, spawnPlacement } from './units.js';
 
 /** Turn changes: the next player's turn start (fuel, income, repairs, structures, scripted events). */
 
@@ -133,10 +133,7 @@ function runEvents(s: GameState, rules: Ruleset, player: PlayerIndex, events: Ga
       const to = s.players[p.owner];
       // As in the games, a unit whose tile is taken is not deployed.
       if (!to || to.defeated || !inBounds(s, p.x, p.y) || unitAt(s, p.x, p.y)) continue;
-      const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
-      if (p.hp !== undefined) u.hp = p.hp;
-      loadCargo(s, rules, u, p.cargo);
-      deployed.push(u.id);
+      deployed.push(spawnPlacement(s, rules, p).unit.id);
       owner = p.owner;
     }
     if (deployed.length) events.push({ type: 'deployed', player: owner, units: deployed, kind: e.kind ?? 'reinforcements' });

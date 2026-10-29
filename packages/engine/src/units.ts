@@ -2,7 +2,7 @@ import type { GameEvent } from './game.js';
 import type { PlayerIndex, UnitTypeId } from './ids.js';
 import { unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
-import { unitById, type GameState, type MapCargo, type Unit } from './state.js';
+import { unitById, type GameState, type MapCargo, type MapUnitPlacement, type Unit, type UnitAi } from './state.js';
 
 /**
  * Unit creation, removal and resupply, shared by the actions, the turn start
@@ -40,17 +40,33 @@ export function cargoFits(rules: Ruleset, transport: UnitTypeId, cargo: readonly
   return !!c && cargo.length <= c.capacity && cargo.every((x) => c.types.includes(x.type) && !!rules.units[x.type]);
 }
 
+/** Gives a unit its map's HP and computer-player settings (only those the map sets: the others stay absent). */
+function applyPlacement(u: Unit, p: MapCargo): void {
+  if (p.hp !== undefined) u.hp = p.hp;
+  const ai: UnitAi = p;
+  if (ai.aiOrder !== undefined) u.aiOrder = ai.aiOrder;
+  if (ai.aiTarget) u.aiTarget = { x: ai.aiTarget.x, y: ai.aiTarget.y };
+  if (ai.aiRoamsFar !== undefined) u.aiRoamsFar = ai.aiRoamsFar;
+}
+
 /** Spawns a placement's cargo inside its transport; false (nothing loaded) when it does not fit. */
-export function loadCargo(s: GameState, rules: Ruleset, tr: Unit, cargo: readonly MapCargo[] | undefined): boolean {
+function loadCargo(s: GameState, rules: Ruleset, tr: Unit, cargo: readonly MapCargo[] | undefined): boolean {
   if (!cargo?.length) return true;
   if (!cargoFits(rules, tr.type, cargo)) return false;
   for (const c of cargo) {
     const u = spawnUnit(s, rules, c.type, tr.owner, tr.x, tr.y);
-    if (c.hp !== undefined) u.hp = c.hp;
+    applyPlacement(u, c);
     u.carriedBy = tr.id;
     tr.cargo.push(u.id);
   }
   return true;
+}
+
+/** Spawns a unit the map places (at the start or by an event) with its cargo; `loaded` is false when the cargo cannot board. */
+export function spawnPlacement(s: GameState, rules: Ruleset, p: MapUnitPlacement): { unit: Unit; loaded: boolean } {
+  const unit = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
+  applyPlacement(unit, p);
+  return { unit, loaded: loadCargo(s, rules, unit, p.cargo) };
 }
 
 /** Takes a unit off the board, its cargo first; `countLoss` adds them to the owner's units lost. */

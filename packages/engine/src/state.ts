@@ -13,7 +13,26 @@ export interface MapTile {
   owner?: PlayerIndex | null;
 }
 
-export interface MapUnitPlacement {
+/**
+ * Dual Strike's computer-player settings of a unit placed by its map
+ * (Map_PlacePredeployedUnits): the standing order (MapUnit.aiOrder, 0-10),
+ * the tile orders 8-10 head for (aiTarget) and MapUnit.unk_0c_4, which makes
+ * the unit search ten times its move rather than four. No rule reads them;
+ * when one is absent the computer player draws it as for a unit it bought.
+ */
+export interface UnitAi {
+  aiOrder?: number;
+  aiTarget?: { x: number; y: number };
+  aiRoamsFar?: boolean;
+}
+
+/** Standing orders 0-10 (docs/research/ds-ai/turn.md § 4.1); 8-10 head for `aiTarget`. */
+export const AI_ORDER_COUNT = 11;
+export const aiOrderHasTarget = (order: number | undefined) => order !== undefined && order >= 8 && order <= 10;
+/** Dual Strike's profile sets (data_02161b8c); 0 plays set 1, as AiProfile_BuildForPlayer does. */
+export const AI_PROFILE_SET_COUNT = 42;
+
+export interface MapUnitPlacement extends UnitAi {
   type: UnitTypeId;
   owner: PlayerIndex;
   x: number;
@@ -24,7 +43,7 @@ export interface MapUnitPlacement {
   cargo?: MapCargo[];
 }
 
-export interface MapCargo {
+export interface MapCargo extends UnitAi {
   type: UnitTypeId;
   hp?: number;
 }
@@ -58,9 +77,11 @@ export interface MapDef {
   events?: MapEvent[];
   /** Mission dialogue (presentation only, see dialogue.ts). */
   dialogues?: MapDialogue[];
+  /** Dual Strike's AI profile set (MapHeader.unk_41, 0-41): threat limits, order weights and purchase settings of the computer player; set 1 when absent. */
+  aiProfileSet?: number;
 }
 
-export interface Unit {
+export interface Unit extends UnitAi {
   id: number;
   type: UnitTypeId;
   owner: PlayerIndex;
@@ -143,6 +164,8 @@ export interface GameState {
   objectiveUnits: (number | null)[];
   /** Running stats used by leaderboards. */
   stats: { unitsLost: number[]; unitsBuilt: number[]; damageDealt: number[] };
+  /** The map's AI profile set (MapDef.aiProfileSet); no rule reads it. */
+  aiProfileSet?: number;
 }
 
 export function tileIndex(s: { width: number }, x: number, y: number): number {

@@ -12,7 +12,7 @@ import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, startTurn } from './turn.js';
 import { inBounds, isProperty, tileAt, unitAt, unitById, type GameState, type MapDef, type Player, type TileState, type Unit } from './state.js';
-import { isAdjacent, loadCargo, removeUnit, resupply, spawnUnit } from './units.js';
+import { isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit } from './units.js';
 
 export { ActionError } from './errors.js';
 export { cargoFits } from './units.js';
@@ -132,11 +132,11 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     if (st.x < 0 || st.y < 0 || st.x + st.width > s.width || st.y + st.height > s.height) fail('structure out of the map');
     if (st.owner !== null && !s.players[st.owner]) fail('structure owner is not a player');
   }
+  if (map.aiProfileSet !== undefined) s.aiProfileSet = map.aiProfileSet;
   const placed = map.units.map((p) => {
-    const u = spawnUnit(s, rules, p.type, p.owner, p.x, p.y);
-    if (p.hp !== undefined) u.hp = p.hp;
-    loadCargo(s, rules, u, p.cargo) || fail('cargo cannot board');
-    return u.id;
+    const { unit, loaded } = spawnPlacement(s, rules, p);
+    if (!loaded) fail('cargo cannot board');
+    return unit.id;
   });
   for (const o of s.objectives) {
     if (!s.players[o.player]) fail('objective player is not a player');

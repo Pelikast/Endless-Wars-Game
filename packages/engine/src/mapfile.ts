@@ -1,5 +1,5 @@
 import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type TerrainId, type UnitTypeId } from './ids.js';
-import { isProperty, type MapDef, type MapUnitPlacement } from './state.js';
+import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, type MapDef, type MapUnitPlacement, type UnitAi } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { validateCustomRules } from './custom.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDialogue } from './dialogue.js';
@@ -89,6 +89,29 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
 
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
+/**
+ * A placed unit's computer-player settings, checked (null when one is
+ * malformed); the target is kept for orders 8-10 only, as
+ * Map_PlacePredeployedUnits does.
+ */
+function unitAi(u: UnitAi, w: number, h: number): UnitAi | null {
+  const out: UnitAi = {};
+  if (u.aiOrder !== undefined) {
+    if (!isInt(u.aiOrder, 0, AI_ORDER_COUNT - 1)) return null;
+    out.aiOrder = u.aiOrder;
+  }
+  if (u.aiTarget !== undefined) {
+    const target = tileOf(u.aiTarget, w, h);
+    if (!target) return null;
+    if (aiOrderHasTarget(u.aiOrder)) out.aiTarget = target;
+  }
+  if (u.aiRoamsFar !== undefined) {
+    if (typeof u.aiRoamsFar !== 'boolean') return null;
+    out.aiRoamsFar = u.aiRoamsFar;
+  }
+  return out;
+}
+
 /** Reads a map file (JSON `MapDef`), keeping only known fields; throws MapFileError when it is not a usable map. */
 export function parseMapFile(text: string): MapDef {
   let raw: unknown;
@@ -117,11 +140,12 @@ export function parseMapFile(text: string): MapDef {
     if (!u || !UNIT_TYPES.includes(u.type) || !isInt(u.x, 0, w - 1) || !isInt(u.y, 0, h - 1) || !isInt(u.owner, 0, nPlayers - 1)) bad('units');
     if (u.hp !== undefined && !isInt(u.hp, 1, 100)) bad('units');
     if (u.cargo !== undefined && (!Array.isArray(u.cargo) || u.cargo.length > MAX_CARGO)) bad('units');
+    const ai = unitAi(u, w, h) ?? bad('units');
     const cargo = (u.cargo ?? []).map((c) => {
       if (!c || !UNIT_TYPES.includes(c.type) || (c.hp !== undefined && !isInt(c.hp, 1, 100))) bad('units');
-      return { type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}) };
+      return { type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}), ...(unitAi(c, w, h) ?? bad('units')) };
     });
-    return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}), ...(cargo.length ? { cargo } : {}) };
+    return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}), ...ai, ...(cargo.length ? { cargo } : {}) };
   };
   if (!Array.isArray(r.units)) bad('units');
   const rules = r.rules;
@@ -191,6 +215,7 @@ export function parseMapFile(text: string): MapDef {
         ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
       }));
   }
+  if (isInt(r.aiProfileSet, 0, AI_PROFILE_SET_COUNT - 1)) map.aiProfileSet = r.aiProfileSet;
   if (Array.isArray(r.dialogues)) {
     const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, nPlayers, w, h)).filter((d): d is MapDialogue => d !== null);
     if (scenes.length) map.dialogues = scenes;

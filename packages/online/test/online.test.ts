@@ -55,6 +55,16 @@ describe('server checks', () => {
     expect(checkPublish({ ...duel(), rules: { base: 'aw2', custom: { general: { luck: 'nonsense' } } } })).toMatchObject({ ok: false, reason: 'file.rules' });
   });
 
+  it("publishes a map's computer-player settings (rule numbers, not assets)", () => {
+    const m = duel();
+    m.units[2] = { ...m.units[2]!, aiOrder: 8, aiTarget: { x: 4, y: 0 }, aiRoamsFar: true };
+    const checked = checkPublish({ ...m, aiProfileSet: 38 });
+    expect(checked.ok && checked.value.units[2]).toEqual(m.units[2]);
+    expect(checked.ok && checked.value.aiProfileSet).toBe(38);
+    m.units[2] = { ...m.units[2]!, aiOrder: 12 };
+    expect(checkPublish(m)).toMatchObject({ ok: false, reason: 'file.units' });
+  });
+
   it('replays a ranked game and scores it', () => {
     const { actions, state } = playRanked(duel(), 5, 'normal');
     expect(state.winnerTeam).toBe(0);

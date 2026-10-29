@@ -161,6 +161,29 @@ describe('readRom', () => {
     expect(loaded.filter((l) => l.name === 'Pincer Strike' && l.u.type === 'apc' && l.u.cargo![0]!.type === 'infantry').length).toBe(2);
   });
 
+  it.skipIf(!ds)("reads the computer player's settings: profile sets, orders and targets (Map_PlacePredeployedUnits)", () => {
+    const byId = (id: string) => ds!.missions.find((m) => m.id === id)!.map;
+    // Victory or Death!: profile set 10, seven guns told to fire from their own tile (order 8), a Fighter guarding its own (9).
+    const vod = byId('awds:232');
+    expect(vod.aiProfileSet).toBe(10);
+    const guards = vod.units.filter((u) => u.aiOrder === 8);
+    expect(guards.map((u) => u.type).sort()).toEqual(['antiAir', 'antiAir', 'antiAir', 'artillery', 'artillery', 'missiles', 'missiles']);
+    expect(guards.every((u) => u.aiTarget?.x === u.x && u.aiTarget.y === u.y)).toBe(true);
+    expect(vod.units.filter((u) => u.aiOrder === 9)).toMatchObject([{ type: 'fighter', owner: 1, aiTarget: { x: 22, y: 6 } }]);
+    // Tag Battle: the Piperunner holds its position (order 7, no target).
+    expect(byId('awds:231').units.find((u) => u.type === 'piperunner')).toMatchObject({ x: 4, y: 7, aiOrder: 7, aiRoamsFar: true });
+    expect(byId('awds:231').units.find((u) => u.type === 'piperunner')!.aiTarget).toBeUndefined();
+    // Every placed unit, carried ones too, has an order and searches far (unk_0a = 1 in every row).
+    const all = ds!.missions.flatMap((m) => m.map.units.flatMap((u) => [u, ...(u.cargo ?? [])]));
+    expect(all.every((u) => u.aiOrder !== undefined && u.aiOrder <= 10 && u.aiRoamsFar === true)).toBe(true);
+    expect(all.every((u) => (u.aiTarget !== undefined) === (u.aiOrder! >= 8))).toBe(true);
+    // Campaign maps have their own set (2-34); versus maps 0 (set 1) or 38 (no APCs).
+    const campaignSets = ds!.missions.filter((m) => m.group === 'campaign').map((m) => m.map.aiProfileSet!);
+    expect(Math.min(...campaignSets)).toBe(2);
+    expect(Math.max(...campaignSets)).toBe(34);
+    expect(new Set(ds!.missions.filter((m) => m.group === 'versus').map((m) => m.map.aiProfileSet))).toEqual(new Set([0, 38, 39]));
+  });
+
   it.skipIf(!ds)('reads the campaign dialogue: briefings, turns, units, victory and defeat, CO variants', () => {
     const campaign = ds!.missions.filter((m) => m.group === 'campaign' && !m.hard);
     expect(campaign.every((m) => m.map.dialogues?.length)).toBe(true);
