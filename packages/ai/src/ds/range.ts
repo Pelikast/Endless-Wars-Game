@@ -1,5 +1,4 @@
-import { inBounds, sameTeam, tileIndex, tileMoveCost, type Unit } from '@awm/engine';
-import { visibleUnitAt } from '../options.js';
+import { canSeeUnit, inBounds, sameTeam, tileIndex, tileMoveCost, type Unit } from '@awm/engine';
 import { type Turn } from './context.js';
 
 /**
@@ -19,6 +18,45 @@ const DIRS: readonly [number, number][] = [
 ];
 
 /**
+ * The cost of entering each tile for `mover`'s owner and type, worked out
+ * once per decision: the floods ask for it on every edge, and a turn's
+ * replay floods the map many times (measured with the visible units below:
+ * an Impossible turn on Dual Strike's map 15 went from ~975 to ~545 ms a
+ * move, see docs/PLAN.md).
+ */
+function moveCosts(t: Turn, mover: Unit): Int16Array {
+  const key = `${mover.owner}:${mover.type}`;
+  let costs = t.moveCosts.get(key);
+  if (!costs) {
+    const { s } = t;
+    costs = new Int16Array(s.width * s.height);
+    for (let i = 0; i < costs.length; i++) costs[i] = tileMoveCost(s, t.rules, mover, i % s.width, Math.floor(i / s.width));
+    t.moveCosts.set(key, costs);
+  }
+  return costs;
+}
+
+/** The unit the team sees on each tile, indexed once per decision (visibleUnitAt for every tile). */
+function seenUnits(t: Turn): (Unit | undefined)[] {
+  if (!t.seen) {
+    const seen: (Unit | undefined)[] = new Array(t.s.width * t.s.height);
+    for (const u of t.s.units) {
+      const i = tileIndex(t.s, u.x, u.y);
+      if (u.carriedBy === null && seen[i] === undefined) seen[i] = u;
+    }
+    for (let i = 0; i < seen.length; i++) if (seen[i] && !canSeeUnit(t.s, t.view.vis, t.view.team, seen[i]!)) seen[i] = undefined;
+    t.seen = seen;
+  }
+  return t.seen;
+}
+
+/** An enemy of `mover` the team sees on the tile: it stops the walk. */
+function blocks(t: Turn, mover: Unit, idx: number): boolean {
+  const o = seenUnits(t)[idx];
+  return !!o && o.id !== mover.id && !sameTeam(t.s, o.owner, mover.owner);
+}
+
+/**
  * RangeMap_FillMoves(x, y, type, cap, block): cost for `mover` to walk from
  * `origin` to every tile. With `block`, enemy units the team sees stop the
  * walk (the original's arg4 = 1; the AI does not see through fog here).
@@ -26,6 +64,7 @@ const DIRS: readonly [number, number][] = [
 export function fillMoves(t: Turn, mover: Unit, origin: number, cap: number, block: boolean): Int16Array {
   const { s } = t;
   const out = new Int16Array(s.width * s.height).fill(-1);
+  const costs = moveCosts(t, mover);
   out[origin] = 0;
   const buckets: number[][] = [[origin]];
   for (let c = 0; c < buckets.length; c++) {
@@ -37,14 +76,11 @@ export function fillMoves(t: Turn, mover: Unit, origin: number, cap: number, blo
         const nx = x + dx;
         const ny = y + dy;
         if (!inBounds(s, nx, ny)) continue;
-        const step = tileMoveCost(s, t.rules, mover, nx, ny);
-        if (step <= 0 || c + step > cap) continue;
         const n = tileIndex(s, nx, ny);
+        const step = costs[n]!;
+        if (step <= 0 || c + step > cap) continue;
         if (out[n]! >= 0 && out[n]! <= c + step) continue;
-        if (block) {
-          const o = visibleUnitAt(s, t.view, nx, ny, mover.id);
-          if (o && !sameTeam(s, o.owner, mover.owner)) continue;
-        }
+        if (block && blocks(t, mover, n)) continue;
         out[n] = c + step;
         (buckets[c + step] ??= []).push(n);
       }
@@ -70,6 +106,7 @@ export function fillOverTurns(t: Turn, mover: Unit, move: number, cap: number): 
   const turns = new Int16Array(n).fill(-1);
   const cost = new Int16Array(n).fill(-1);
   const origin = tileIndex(s, mover.x, mover.y);
+  const costs = moveCosts(t, mover);
   turns[origin] = 0;
   cost[origin] = 0;
   const buckets: number[][] = [[origin]];
@@ -82,7 +119,8 @@ export function fillOverTurns(t: Turn, mover: Unit, move: number, cap: number): 
         const nx = x + dx;
         const ny = y + dy;
         if (!inBounds(s, nx, ny)) continue;
-        const step = tileMoveCost(s, t.rules, mover, nx, ny);
+        const k = tileIndex(s, nx, ny);
+        const step = costs[k]!;
         if (step <= 0 || step > move) continue;
         let turn = Math.max(1, turns[idx]!);
         let next = c + step;
@@ -92,10 +130,8 @@ export function fillOverTurns(t: Turn, mover: Unit, move: number, cap: number): 
           turn++;
         }
         if (next > cap) continue;
-        const k = tileIndex(s, nx, ny);
         if (cost[k]! >= 0 && cost[k]! <= next) continue;
-        const o = visibleUnitAt(s, t.view, nx, ny, mover.id);
-        if (o && !sameTeam(s, o.owner, mover.owner)) continue;
+        if (blocks(t, mover, k)) continue;
         cost[k] = next;
         turns[k] = turn;
         (buckets[next] ??= []).push(k);

@@ -1,5 +1,5 @@
 import { pathTo, unitAt, walkPath, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
-import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type Plan, type Turn } from './context.js';
+import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type DsOptions, type Plan, type Turn } from './context.js';
 import { purchase } from './build.js';
 import { captureSiteFor } from './capture.js';
 import { CLEAR, FOG, kindOf, type PowerPhase, type UnitPhase } from './phases.js';
@@ -84,7 +84,7 @@ function runPhases(t: Turn): Action | null {
   for (const phase of t.fog ? FOG : CLEAR) {
     if ('once' in phase) phase.once(t);
     else if ('power' in phase) {
-      if (checkPassed(t, phase.power)) continue;
+      if (t.options.noPowers || checkPassed(t, phase.power)) continue;
       const power = tryUsePower(t, { index: phase.index, first: phase.power === 'first', last: phase.power === 'last' });
       if (power) return power;
     } else {
@@ -100,12 +100,12 @@ function runPhases(t: Turn): Action | null {
 }
 
 /**
- * The next action of the Dual Strike style computer player: the "normal"
- * level plays General, the behaviour Dual Strike gives the computer's armies;
- * other levels may pick another (Player.aiBehaviour).
+ * The next action of the Dual Strike style computer player under a
+ * behaviour (Player.aiBehaviour; General is the one Dual Strike gives the
+ * computer's armies, the normal level) and a level's options (levels.ts).
  */
-export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general'): Action {
-  const t = newTurn(s, rules, behaviour);
+export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: DsOptions = {}): Action {
+  const t = newTurn(s, rules, behaviour, options);
   reclaim(t);
   const action = runPhases(t) ?? purchase(t);
   if (action) return action;

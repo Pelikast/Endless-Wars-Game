@@ -31,12 +31,15 @@ function playRanked(map: MapDef, seed: number, level: AiLevel) {
   const setup = rankedSetup('m', map, seed, level, [null]);
   let { rules, state } = startGame(setup);
   const actions: Action[] = [];
+  /** Indices of the computer's own actions. */
+  const computer: number[] = [];
   for (let n = 0; n < 2000 && state.winnerTeam === null; n++) {
+    if (state.current !== 0) computer.push(n);
     const r = playAction(state, rules, nextAiAction(state, rules, state.current === 0 ? 'hard' : level));
     state = r.state;
     actions.push(r.action);
   }
-  return { actions, state };
+  return { actions, state, computer };
 }
 
 describe('server checks', () => {
@@ -73,28 +76,29 @@ describe('server checks', () => {
   });
 
   it('refuses a weakened computer, illegal actions, another seed and unfinished games', () => {
-    const { actions } = playRanked(duel(), 5, 'normal');
-    // Same actions, but claimed against a stronger computer: its moves differ or the game does.
-    const tamperedAi = [...actions];
+    // A city next to the computer's soldier, so that it has a move to make.
+    const withCity = duel();
+    withCity.tiles[4] = { terrain: 'city' };
+    const { actions, computer } = playRanked(withCity, 5, 'normal');
     expect(actions.length).toBeGreaterThan(3);
-    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: actions.slice(0, -1) })).toMatchObject({ ok: false });
-    const firstAi = actions.findIndex((_, i) => i > 0 && actions[i - 1]!.type === 'endTurn');
+    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: actions.slice(0, -1) })).toMatchObject({ ok: false });
+    const firstAi = computer.find((i) => actions[i]!.type !== 'endTurn') ?? -1;
     expect(firstAi).toBeGreaterThan(0);
     // The computer's first move replaced by an immediate End turn (a weakened opponent).
-    const bad = [...tamperedAi];
+    const bad = [...actions];
     bad[firstAi] = { type: 'endTurn' };
-    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: bad.slice(0, firstAi + 1) })).toMatchObject({ ok: false, reason: 'aiMismatch' });
+    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: bad.slice(0, firstAi + 1) })).toMatchObject({ ok: false, reason: 'aiMismatch' });
     const illegal: Action[] = [{ type: 'move', unit: 1, path: [[0, 4], [5, 0]], then: { type: 'wait' } }];
-    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
-    expect(verifyRun('m', duel(), 5, 'normal', { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
-    expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
+    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
+    expect(verifyRun('m', withCity, 5, 'normal', { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
+    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
     // Malformed actions and CO names are refused with a reason, never thrown (the server must always answer).
     for (const a of [{ type: 'move' }, { type: 'move', unit: 1, path: 5, then: { type: 'attack' } }]) {
-      expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], actions: [a as never] })).toMatchObject({ ok: false, reason: 'illegal' });
+      expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: [a as never] })).toMatchObject({ ok: false, reason: 'illegal' });
     }
     for (const co of ['constructor', '__proto__', 'toString']) {
-      expect(verifyRun('m', duel(), 5, 'normal', { cos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
-      expect(verifyRun('m', duel(), 5, 'normal', { cos: [null], tagCos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
+      expect(verifyRun('m', withCity, 5, 'normal', { cos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
+      expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], tagCos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
     }
   });
 

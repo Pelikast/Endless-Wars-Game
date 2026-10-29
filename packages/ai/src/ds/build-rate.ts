@@ -64,10 +64,11 @@ function scaleByReach(t: Turn, score: number, type: UnitTypeId): number {
   return out;
 }
 
-/** AiProfile_AllowsBuild: in the game and not banned, never a Piperunner or Oozium, allowed by the profile. */
+/** AiProfile_AllowsBuild: in the game and not banned, never a Piperunner or Oozium, allowed by the profile (and the level's price cap). */
 function allowsBuild(t: Turn, type: UnitTypeId): boolean {
   if (!t.rules.units[type] || (t.rules.choice.bannedUnits ?? []).includes(type)) return false;
   if (type === 'piperunner' || type === 'oozium') return false;
+  if (unitCost(t.s, t.rules, t.me, type) > (t.options.maxBuyCost ?? Infinity)) return false;
   return unitProfile(t.profile, type).build !== 0;
 }
 

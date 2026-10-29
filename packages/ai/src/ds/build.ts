@@ -310,15 +310,17 @@ export function purchase(t: Turn): Action | null {
   const p = start(t);
   const { day } = t.s;
   const firstDay = day === 1 || p.units === 0;
+  const plain = t.options.plainBuys;
   const steps: (() => Ride | null)[] = [
-    () => antiAir(p),
-    () => (day === 1 && p.units === 0 ? null : siteAction(p)),
-    () => (firstDay ? null : fighter(p)),
-    () => (firstDay ? null : cruiser(p, true)),
-    () => (firstDay ? null : cruiser(p, false)),
+    () => (plain ? null : antiAir(p)),
+    () => (plain || (day === 1 && p.units === 0) ? null : siteAction(p)),
+    () => (plain || firstDay ? null : fighter(p)),
+    () => (plain || firstDay ? null : cruiser(p, true)),
+    () => (plain || firstDay ? null : cruiser(p, false)),
     () => footUnit(p),
     () => (rateFootDistances(p), null),
     () => {
+      if (plain) return null;
       p.foot = ownFoot(t);
       const ride = buyTransport(p);
       if (!ride) scorePiperunnerNeed(p.b);

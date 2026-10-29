@@ -45,4 +45,16 @@ describe('Dual Strike AI purchases', () => {
     expect(buy?.type).toBe('build');
     expect(['blackBomb', 'piperunner']).not.toContain(buy?.type === 'build' ? buy.unitType : '');
   });
+
+  it("Easy's purchases: no pressure answer (plain buys), nothing above its price cap", () => {
+    const b = board(['b0 . . . H1', '. . . . .'], [['tank', 1, 2, 0], ['infantry', 0, 4, 1]], { startingFunds: 30000 });
+    b.s.day = 2;
+    b.t.options = { plainBuys: true, maxBuyCost: 9000 };
+    const buy = purchase(b.t);
+    // The site action would answer the tank with a dear unit; the general pick stays under the cap.
+    expect(buy).toMatchObject({ type: 'build', x: 0, y: 0 });
+    expect(b.rules.units[buy?.type === 'build' ? buy.unitType : 'megatank']!.cost).toBeLessThanOrEqual(9000);
+    const scores = weighTypes(weighing(b), new Map(), new Map([['tank', 100]]));
+    expect([...scores.keys()].every((type) => b.rules.units[type]!.cost <= 9000)).toBe(true);
+  });
 });

@@ -28,11 +28,27 @@ import { gameSeed, turnSeed, turnStream, unitStream, type DsRng } from './random
  */
 export type AiBehaviour = 'strike' | 'assault' | 'general' | 'defense';
 
+/**
+ * What a level sets besides the behaviour (levels.ts): Easy's handicaps, each
+ * one of Dual Strike's own steps left out; and the seed of a search's playout.
+ */
+export interface DsOptions {
+  /** The game's seed, for a copy whose generator is not the game's own (a search's playout draws its own luck, search.ts). */
+  game?: number;
+  /** No power checks (AiPlayer_TryUsePower never runs). */
+  noPowers?: boolean;
+  /** Purchases only by the infantry step and the general pick (AiTurn_RunEndActions steps 6 and 9). */
+  plainBuys?: boolean;
+  /** Dearest unit the general pick may buy, in funds (as if the profile denied the dearer ones, AiProfile_AllowsBuild). */
+  maxBuyCost?: number;
+}
+
 export interface Turn {
   s: GameState;
   rules: Ruleset;
   me: number;
   behaviour: AiBehaviour;
+  options: DsOptions;
   view: View;
   /** Fog or rain: the phase table and some routines change (AiTurn_RunPhase). */
   fog: boolean;
@@ -47,6 +63,9 @@ export interface Turn {
   ownSea: boolean;
   /** Per enemy unit id: the tiles its direct fire reaches, for every actor of the decision. */
   enemyFire: Map<number, Set<number>>;
+  /** The floods' caches (range.ts): move cost per tile by owner and type, the unit the team sees on each tile. */
+  moveCosts: Map<string, Int16Array>;
+  seen: (Unit | undefined)[] | null;
   /** The game's seed (a unit's lifelong draws) and the turn's (every other draw), see random.ts. */
   game: number;
   seed: number;
@@ -143,20 +162,20 @@ function limitsRoll(p: GameState['players'][number], behaviour: AiBehaviour, dra
   return draw;
 }
 
-export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general'): Turn {
+export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: DsOptions = {}): Turn {
   const me = s.current;
   const p = s.players[me]!;
   const view: View = { team: p.team, vis: visibleTiles(s, rules, p.team) };
   const ownSea =
     s.tiles.some((t) => t.owner === me && t.terrain === 'port') ||
     s.units.some((u) => u.owner === me && unitStats(rules, u.type).unitClass === 'navy');
-  const game = gameSeed(s);
+  const game = options.game ?? gameSeed(s);
   const seed = turnSeed(s, game);
   const draws = turnStream(seed);
   const limits = limitsRoll(p, behaviour, draws.range(0, 100));
   return {
-    s, rules, me, behaviour, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, s.aiProfileSet, limits), claims: new Int16Array(s.width * s.height),
-    stayed: new Set(), escorted: new Set(), ownSea, enemyFire: new Map(), game, seed, lastRoll: draws.roll(), footRange: null,
+    s, rules, me, behaviour, options, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, s.aiProfileSet, limits), claims: new Int16Array(s.width * s.height),
+    stayed: new Set(), escorted: new Set(), ownSea, enemyFire: new Map(), moveCosts: new Map(), seen: null, game, seed, lastRoll: draws.roll(), footRange: null,
     wishes: new Map(), finishers: new Map(),
   };
 }

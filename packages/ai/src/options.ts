@@ -61,7 +61,7 @@ const DIRS: readonly Tile[] = [
   [-1, 0],
 ];
 
-export const dist = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by);
+const dist = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) + Math.abs(ay - by);
 
 /** The unit as if it stood on (x, y): what the engine sees once the move is done. */
 export function movedTo(u: Unit, x: number, y: number): Unit {
@@ -74,7 +74,7 @@ export function visibleUnitAt(s: GameState, view: View, x: number, y: number, ex
   return u && canSeeUnit(s, view.vis, view.team, u) ? u : undefined;
 }
 
-export function canJoin(u: Unit, o: Unit): boolean {
+function canJoin(u: Unit, o: Unit): boolean {
   return o.owner === u.owner && o.type === u.type && shownHp(o.hp) < 10 && !o.cargo.length && !u.cargo.length;
 }
 
@@ -83,7 +83,7 @@ function canEngulf(s: GameState, u: Unit, o: Unit): boolean {
   return u.type === 'oozium' && !sameTeam(s, o.owner, u.owner);
 }
 
-export function canBoard(rules: Ruleset, u: Unit, tr: Unit): boolean {
+function canBoard(rules: Ruleset, u: Unit, tr: Unit): boolean {
   const c = unitStats(rules, tr.type).carries;
   return tr.owner === u.owner && !!c && c.types.includes(u.type) && tr.cargo.length < c.capacity;
 }
@@ -211,7 +211,7 @@ export function threatTiles(s: GameState, rules: Ruleset, u: Unit, from: Iterabl
   return out;
 }
 
-export interface Forecast {
+interface Forecast {
   /** Damage in percent of a full unit, no luck. */
   damage: number;
   /** Counterattack after that hit, or null when the target cannot answer (or dies). */
@@ -234,7 +234,7 @@ export function forecast(s: GameState, rules: Ruleset, u: Unit, x: number, y: nu
   return { damage, counter };
 }
 
-export interface BuildOption {
+interface BuildOption {
   type: UnitTypeId;
   cost: number;
   affordable: boolean;

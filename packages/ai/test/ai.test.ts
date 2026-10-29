@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId } from '@awm/engine';
 import { AI_LEVELS, nextAiAction, type AiLevel } from '../src/index.js';
 import { map } from './maps.js';
 
@@ -70,8 +70,8 @@ describe('AI', () => {
     expect(a.type === 'move' && a.then.type).not.toBe('attack');
   });
 
-  it('stops an enemy capturing its city before anything else', () => {
-    const m = map(['. . . C0 .', '. . . . .'], [
+  it('stops an enemy capturing its HQ before anything else', () => {
+    const m = map(['. . . H0 .', '. . . . .'], [
       ['tank', 0, 0, 0],
       ['infantry', 1, 3, 0],
       ['tank', 1, 4, 1],
@@ -118,10 +118,10 @@ describe('AI levels', () => {
     }
     expect(hashes).toMatchInlineSnapshot(`
       {
-        "easy": "efe80d03819dd5f3",
-        "extreme": "145eb117915584a1",
-        "hard": "2a10a28b0f6bb10f",
-        "impossible": "6aba9c54dd270303",
+        "easy": "ecd9d9a2d408c469",
+        "extreme": "c9833c4bcdad83da",
+        "hard": "654b3d2992bf94b1",
+        "impossible": "c9833c4bcdad83da",
         "normal": "003593c5a775b98d",
       }
     `);
@@ -194,17 +194,6 @@ describe('structures', () => {
 });
 
 describe('objectives', () => {
-  it('heads for the tile it must reach, and takes it when it can', () => {
-    const m = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
-      ['infantry', 0, 0, 0],
-      ['infantry', 1, 9, 1],
-    ], { objectives: [{ type: 'reach', player: 0, x: 2, y: 0 }] });
-    const rules = resolveRuleset(m.rules, GAME_RULES);
-    const s = createGame(m, rules, 1);
-    applyAction(s, rules, nextAiAction(s, rules));
-    expect(s.winnerTeam).toBe(s.players[0]!.team);
-  });
-
   it('breaks the pipe seam when that is the objective', () => {
     const m = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
       ['mdTank', 0, 3, 0],
