@@ -57,6 +57,19 @@ describe('mission score (the games’ formulas)', () => {
     s.winnerTeam = s.players[1]!.team;
     expect(missionScore({ ...base, game: 'awds' })).toEqual({ speed: 0, power: 0, technique: 0, total: 0, rank: 'C' });
   });
+
+  it('AW1 Troop Orders (training, par 3, 2 infantry each): S only on day 3, day 4 gives 945 (docs/research/ranks.md)', () => {
+    const s = new Session(setup()).state;
+    s.winnerTeam = s.players[0]!.team;
+    const tally: BattleTally = { built: [2, 2], lost: [0, 2], bestTurnKills: [1, 0] };
+    const score = (day: number) => missionScore({ game: 'aw1', group: 'training', rule: { par: 3 }, state: { ...s, day }, tally, player: 0 });
+    expect([3, 4, 5, 6].map((d) => [score(d).total, score(d).rank])).toEqual([
+      [999, 'S'],
+      [945, 'A'],
+      [890, 'A'],
+      [835, 'B'],
+    ]);
+  });
 });
 
 describe('mission records', () => {
