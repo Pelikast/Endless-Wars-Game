@@ -1,20 +1,22 @@
 import { captureAmount, sameTeam, shownHp, unitStats, type TerrainId, type Unit } from '@awm/engine';
-import { firstOf, newActor, takeable, tileOf, visibleEnemies, type Actor, type Outcome, type Plan, type Turn } from './context.js';
+import { firstOf, takeable, tileOf, visibleEnemies, type Actor, type Outcome, type Plan, type Turn } from './context.js';
 import { openSides, pickDirectAttack, planAttack, teammateOutdamages } from './attack.js';
+import { boardTransport, captureTarget, claimsLandmass } from './board.js';
+import { captureSiteFor, MAJOR } from './capture.js';
+import { launchFrom, siloInReach } from './silo.js';
+import { WHOLE_MAP } from './range.js';
+import { seekSeaTransport } from './sea.js';
 import { attackFrom, perform } from './perform.js';
-import { fillOverTurns } from './range.js';
 import { attackScore, captureEndsNextTurn, HEAVY_HIT } from './score.js';
 import { service } from './service.js';
-import { headFor, searchMove } from './targets.js';
+import { headFor } from './targets.js';
 import { buildThreat } from './threat.js';
-import { findAttackTile, moveTowardTile, occupant, reachable, reachCost, retreatToRepair } from './tiles.js';
-import { waitInPlace } from './units.js';
+import { findAttackTile, moveTowardTile, occupant, reachable, reachCost, retreatToRepair, waitInPlace } from './tiles.js';
 
 /**
  * Infantry and Mech (ai_foot.c): take what can be taken, shoot whoever is
- * about to take ours, merge into capturers, then walk to the nearest
- * property. Silos (Strike_FindBestSite) and transports come with step 2c, so
- * silos are not sites here.
+ * about to take ours, merge into capturers, fire a silo, then walk to the
+ * nearest property or silo, riding a transport when it is far.
  */
 
 /** Unit_CapturePoints: what one capture takes off the property. */
@@ -28,10 +30,7 @@ function captureTurnsLeft(a: Actor): number {
 }
 
 /** AiFoot_PickCaptureTarget's bonus by kind of property. */
-const SITE_BONUS: Partial<Record<TerrainId, number>> = { hq: 25, base: 20, airport: 10, port: 5, comTower: 5 };
-
-/** Terrain_IsHqBaseAirportPortOrTower. */
-const MAJOR: readonly TerrainId[] = ['hq', 'base', 'airport', 'port', 'comTower'];
+const SITE_BONUS: Partial<Record<TerrainId, number>> = { hq: 25, base: 20, silo: 15, airport: 10, port: 5, comTower: 5 };
 
 const claim = (a: Actor, idx: number) => a.t.claims[idx]!++;
 
@@ -43,17 +42,29 @@ function capture(a: Actor, idx: number): Plan {
 /**
  * AiFoot_PickCaptureTarget: a property in reach, the farthest walk plus the
  * kind's bonus (higher wins); ties to the safer tile, then the unit's draw
- * keeps the earlier or takes the later. A unit that needs 5 turns or more
- * starts no capture.
+ * keeps the earlier or takes the later. Silos are scored apart (later on
+ * ties) and fired first when one beats the best property and its blast is
+ * worth it. A unit that needs 5 turns or more only looks at silos.
  */
 function pickCaptureTarget(a: Actor): Outcome {
-  if (!a.st.captures || captureTurnsLeft(a) >= 5) return null;
+  if (!a.st.captures) return null;
+  const siloOnly = captureTurnsLeft(a) >= 5;
   let best = -1;
   let bestScore = -1;
   let bestThreat = 0x7fff;
+  let silo = -1;
+  let siloScore = -1;
   for (const idx of reachable(a)) {
-    if (occupant(a, idx) || !takeable(a.t, idx)) continue;
-    const score = reachCost(a, idx) + (SITE_BONUS[a.t.s.tiles[idx]!.terrain] ?? 0);
+    const terrain = a.t.s.tiles[idx]!.terrain;
+    if (occupant(a, idx) || (siloOnly && terrain !== 'silo') || !captureTarget(a.t, idx)) continue;
+    const score = reachCost(a, idx) + (SITE_BONUS[terrain] ?? 0);
+    if (terrain === 'silo') {
+      if (siloScore <= score) {
+        silo = idx;
+        siloScore = score;
+      }
+      continue;
+    }
     if (bestScore > score) continue;
     const threat = a.threat.max[idx]! + a.threat.sum[idx]!;
     if (score === bestScore && (bestThreat < threat || (bestThreat === threat && a.roll < 50))) continue;
@@ -61,7 +72,8 @@ function pickCaptureTarget(a: Actor): Outcome {
     bestScore = score;
     bestThreat = threat;
   }
-  return best < 0 ? null : capture(a, best);
+  const fired = siloScore > bestScore ? launchFrom(a, silo) : null;
+  return fired ?? (best < 0 ? null : capture(a, best));
 }
 
 /** AiFoot_KeepCapturing: go on with the capture under way. */
@@ -116,7 +128,10 @@ function pickAttackTarget(a: Actor): Outcome {
     best = [pos, e];
     bestScore = score;
   }
-  return best ? attackFrom(best[0], best[1]) : null;
+  // A silo in reach (the nearest) is fired first when its blast is worth it.
+  const silo = siloInReach(a, (c, b) => c < b, WHOLE_MAP);
+  const fired = silo >= 0 ? launchFrom(a, silo) : null;
+  return fired ?? (best ? attackFrom(best[0], best[1]) : null);
 }
 
 /**
@@ -137,48 +152,20 @@ function joinCapturingUnit(a: Actor, loose: boolean): Outcome {
 }
 
 /**
- * AiFoot_HeadForCaptureSite's choice: the property fewest turns away (the
- * big ones count half a turn less), the longer walk on ties, later on full
- * ties; claimed sites are left to others unless `allowClaimed`. The score is
- * twice the turns, less one for a big one.
+ * AiFoot_HeadForCaptureSite: claim the site (healthy units only) and walk
+ * toward it, or ride when it is more than two turns away; with no site at
+ * all, board whatever transport is in reach.
  */
-export function captureSiteFor(a: Actor, allowClaimed: boolean): { idx: number; score: number } | null {
-  const { s } = a.t;
-  const map = fillOverTurns(a.t, a.u, a.usable, searchMove(a));
-  let best: number | null = null;
-  let bestScore = 0x7fff;
-  let bestRange = -1;
-  for (let idx = 0; idx < map.turns.length; idx++) {
-    if (map.turns[idx]! < 0 || !takeable(a.t, idx) || (!allowClaimed && a.t.claims[idx]! !== 0)) continue;
-    const score = 2 * map.turns[idx]! - (MAJOR.includes(s.tiles[idx]!.terrain) ? 1 : 0);
-    if (score > bestScore || (score === bestScore && bestRange > map.cost[idx]!)) continue;
-    best = idx;
-    bestScore = score;
-    bestRange = map.cost[idx]!;
-  }
-  return best === null ? null : { idx: best, score: bestScore };
-}
-
-/** AiFoot_HeadForCaptureSite: claim the site (healthy units only) and walk toward it. */
 function headForCaptureSite(a: Actor): Outcome {
   const site = captureSiteFor(a, a.step.attackDone);
-  if (site === null) return null;
-  if (a.u.hp >= 61) claim(a, site.idx);
+  const healthy = a.u.hp >= 61;
+  if (site === null) return healthy ? boardTransport(a, null) : null;
+  if (healthy) claim(a, site.idx);
+  if (site.score >> 1 > 2 && healthy && !claimsLandmass(a.t, a.u)) {
+    const ride = boardTransport(a, site.score >> 1);
+    if (ride) return ride;
+  }
   return moveTowardTile(a, site.idx);
-}
-
-/**
- * MapUnit.transportWanted as AiFoot_HeadForCaptureSite leaves it, for the
- * purchases: 1 (an APC) when the site to take is more than two turns away,
- * 2 (a T-Copter or a boat) when there is none; hurt soldiers ask for
- * nothing. The original keeps it from the soldier's move; without memory it
- * is worked out again.
- */
-export function footTransportWish(t: Turn, u: Unit): number {
-  if (u.carriedBy !== null || u.hp < 61) return 0;
-  const site = captureSiteFor(newActor(t, u), true);
-  if (!site) return 2;
-  return site.score >> 1 > 2 ? 1 : 0;
 }
 
 /**
@@ -227,6 +214,7 @@ export function moveAndAttack(a: Actor): Outcome {
     () => joinCapturingUnit(a, true),
     () => (a.u.hp <= 60 ? retreatToRepair(a) : null),
     () => headForCaptureSite(a),
+    () => seekSeaTransport(a),
     () => {
       a.step.attackDone = true;
       return headForCaptureSite(a);

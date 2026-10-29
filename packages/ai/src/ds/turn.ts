@@ -1,12 +1,10 @@
-import { attackRange, movePoints, pathTo, unitStats, visionRange, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
-import { readyUnits } from '../options.js';
-import { context } from '../context.js';
-import { fogSafe, optionsFor, pick } from '../moves.js';
-import { newActor, newTurn, orderOf, STAY, takeable, type Actor, type Outcome, type Plan, type Turn } from './context.js';
+import { pathTo, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { fogSafe } from '../moves.js';
+import { newActor, newTurn, STAY, type Actor, type Plan, type Turn } from './context.js';
 import { purchase } from './build.js';
-import { captureSiteFor, continueCapture, moveAndAttack, moveAndCapture } from './foot.js';
-import { tryUsePower } from './power.js';
-import { actByOrder, actByOrderFog, fireInPlace, moveIndirect } from './units.js';
+import { captureSiteFor } from './capture.js';
+import { CLEAR, FOG, kindOf, type PowerPhase, type UnitPhase } from './phases.js';
+import { tryUsePower, wantsTagSwap } from './power.js';
 
 /**
  * The Dual Strike computer player's turn (ai_turn_state.c, ai_turn_run.c,
@@ -17,95 +15,8 @@ import { actByOrder, actByOrderFog, fireInPlace, moveIndirect } from './units.js
  * action a unit decides. Units that choose to stay are taken again by the
  * later phases, as in the original.
  *
- * Not yet ported: Ooziums, Black Bombs, Black Boats, transports and the tag
- * swap of AiTurn_RunPowerStep; the units with no routine here play the
- * greedy heuristic of moves.ts.
+ * The phase tables are in phases.ts.
  */
-
-type Kind = 'foot' | 'direct' | 'indirect' | 'other';
-
-function kindOf(rules: Ruleset, u: Unit): Kind {
-  const st = unitStats(rules, u.type);
-  if (st.unitClass === 'foot') return 'foot';
-  if (st.maxRange === 0 || u.type === 'blackBomb' || u.type === 'oozium') return 'other';
-  return st.minRange > 1 ? 'indirect' : 'direct';
-}
-
-interface UnitPhase {
-  /** Table index (gAiUnitPhases / gAiUnitPhasesFog). */
-  index: number;
-  take: (t: Turn, u: Unit) => boolean;
-  /** Sort key and direction (stable: equal keys keep slot order). */
-  key?: (t: Turn, u: Unit) => number;
-  descending?: boolean;
-  act: (a: Actor) => Outcome;
-}
-
-interface PowerPhase {
-  index: number;
-  power: 'first' | 'middle' | 'last';
-}
-
-type Phase = UnitPhase | PowerPhase | { index: number; once: (t: Turn) => void };
-
-const is = (kind: Kind) => (t: Turn, u: Unit) => kindOf(t.rules, u) === kind;
-const hp = (_: Turn, u: Unit) => u.hp * 2;
-const movement = (t: Turn, u: Unit) => movePoints(t.s, t.rules, u);
-const vision = (t: Turn, u: Unit) => visionRange(t.s, t.rules, u);
-const maxRange = (t: Turn, u: Unit) => attackRange(t.s, t.rules, u)[1];
-
-/** QueueDirectUnits: escorts (order 4) wait for the foot soldiers, unless they stand on a property to take. */
-function directNotEscort(t: Turn, u: Unit): boolean {
-  if (!is('direct')(t, u)) return false;
-  return orderOf(t, u) !== 4 || takeable(t, u.y * t.s.width + u.x);
-}
-const escort = (t: Turn, u: Unit) => is('direct')(t, u) && orderOf(t, u) === 4;
-
-const capturing = (t: Turn, u: Unit) => is('foot')(t, u) && u.capture > 0;
-const clearEscorts = (t: Turn) => t.escorted.clear();
-
-/** gAiUnitPhases without the entries of units not ported yet. */
-const CLEAR: Phase[] = [
-  { index: 2, power: 'first' },
-  { index: 3, take: capturing, act: continueCapture },
-  { index: 7, take: is('indirect'), key: maxRange, act: fireInPlace },
-  { index: 8, power: 'middle' },
-  { index: 9, take: is('foot'), key: hp, descending: true, act: moveAndCapture },
-  { index: 10, take: directNotEscort, key: movement, act: actByOrder },
-  { index: 11, take: directNotEscort, key: movement, act: actByOrder },
-  { index: 12, once: clearEscorts },
-  { index: 13, take: is('foot'), key: hp, descending: true, act: moveAndAttack },
-  { index: 14, take: escort, key: movement, act: actByOrder },
-  { index: 21, take: is('indirect'), key: movement, descending: true, act: moveIndirect },
-  { index: 24, take: is('foot'), key: hp, descending: true, act: moveAndAttack },
-  { index: 26, power: 'last' },
-  { index: 27, take: is('direct'), key: movement, act: actByOrder },
-  { index: 28, take: is('indirect'), key: movement, descending: true, act: moveIndirect },
-];
-
-/** gAiUnitPhasesFog: direct units attack first by vision, everyone gets more passes. */
-const FOG: Phase[] = [
-  { index: 2, power: 'first' },
-  { index: 3, take: capturing, act: continueCapture },
-  { index: 7, take: is('indirect'), key: maxRange, act: fireInPlace },
-  { index: 8, power: 'middle' },
-  { index: 9, take: is('foot'), key: hp, descending: true, act: moveAndCapture },
-  { index: 10, take: is('direct'), key: vision, descending: true, act: actByOrderFog },
-  { index: 11, take: directNotEscort, key: vision, act: actByOrder },
-  { index: 12, take: directNotEscort, key: vision, act: actByOrder },
-  { index: 13, once: clearEscorts },
-  { index: 14, take: is('foot'), key: hp, descending: true, act: moveAndAttack },
-  { index: 15, take: escort, key: vision, act: actByOrder },
-  { index: 22, take: is('indirect'), key: movement, descending: true, act: moveIndirect },
-  { index: 26, take: is('indirect'), key: maxRange, act: fireInPlace },
-  { index: 27, take: is('direct'), key: vision, act: actByOrder },
-  { index: 28, take: is('indirect'), key: movement, descending: true, act: moveIndirect },
-  { index: 29, take: is('foot'), key: hp, descending: true, act: moveAndCapture },
-  { index: 31, power: 'last' },
-  { index: 32, take: is('direct'), key: vision, act: actByOrder },
-  { index: 33, take: is('indirect'), key: movement, descending: true, act: moveIndirect },
-  { index: 34, take: is('foot'), key: hp, descending: true, act: moveAndAttack },
-];
 
 /** The phase's queue: own ready units in slot order, then the stable sort (AiQueue_Sort*). */
 function queue(t: Turn, phase: UnitPhase): Unit[] {
@@ -137,16 +48,17 @@ function reclaim(t: Turn): void {
 
 /**
  * Whether a power check is already behind us: the first one once any unit
- * has acted, the middle one once a unit of the later phases has (a direct
- * unit, or a foot soldier that moved without starting a capture).
+ * but an Oozium has acted, the middle one once a unit of the later phases
+ * has (a direct unit, a transport, or a foot soldier that moved without
+ * starting a capture).
  */
 function checkPassed(t: Turn, when: PowerPhase['power']): boolean {
   if (when === 'last') return false;
   return t.s.units.some((u) => {
     if (u.owner !== t.me || !u.done) return false;
-    if (when === 'first') return true;
     const kind = kindOf(t.rules, u);
-    return kind === 'direct' || (kind === 'foot' && u.capture === 0);
+    if (when === 'first') return kind !== 'oozium';
+    return kind === 'direct' || kind === 'transport' || kind === 'sea' || (kind === 'foot' && u.capture === 0);
   });
 }
 
@@ -174,24 +86,13 @@ function runPhases(t: Turn): Action | null {
   return null;
 }
 
-/** Units with no Dual Strike routine yet (transports, Black Bombs, Ooziums): the greedy heuristic's move. */
-function otherUnits(s: GameState, rules: Ruleset): Action | null {
-  const others = readyUnits(s).filter((u) => kindOf(rules, u) === 'other');
-  if (!others.length) return null;
-  const c = context(s, rules);
-  for (const u of others) {
-    const choice = pick(c, optionsFor(c, u));
-    if (choice) return fogSafe(s, rules, choice.action);
-  }
-  return fogSafe(s, rules, { type: 'move', unit: others[0]!.id, path: [], then: { type: 'wait' } });
-}
-
 /** The next action of the Dual Strike style computer player (the "normal" level). */
 export function dsNextAction(s: GameState, rules: Ruleset): Action {
   const t = newTurn(s, rules);
   reclaim(t);
-  const action = runPhases(t) ?? otherUnits(s, rules) ?? purchase(t);
+  const action = runPhases(t) ?? purchase(t);
   if (action) return action;
-  // Front half of a tag power done: the partner takes over with every unit ready.
-  return s.players[s.current]!.tagHalf === 'front' ? { type: 'swap' } : { type: 'endTurn' };
+  // AiTurn_RunPowerStep: after the front half of a tag power the partner takes over with every unit ready;
+  // otherwise the pair may swap, which ends the turn.
+  return s.players[s.current]!.tagHalf === 'front' || wantsTagSwap(t) ? { type: 'swap' } : { type: 'endTurn' };
 }

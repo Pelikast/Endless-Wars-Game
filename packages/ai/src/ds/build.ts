@@ -78,7 +78,7 @@ function start(t: Turn): Purchase & { factories: number } {
     b, any: d.any, own: d.own, factories: d.factories, antiAir: 'none', units, reserve: Math.max(1000, (reserve * 3) >> 1), income: playerIncome(s, rules, p), saving: 0, skips: 2,
     threat: fieldThreat(t, 'antiAir'), rng: buildStream(t.seed, s.stats.unitsBuilt[t.me] ?? 0),
     funds: p.funds, cost: (type) => unitCost(s, rules, t.me, type), available: (type) => !!rules.units[type] && !banned.has(type),
-    foot: 0, wishes: new Map(),
+    foot: 0,
   };
 }
 

@@ -36,7 +36,7 @@ const GROUPS: { members: UnitTypeId[]; rep: UnitTypeId }[] = [
 const TRANSPORTS = 7;
 
 /** AiBuild_PickAntiAir's answer to enemy aircraft (gAiTurnState domains: SEA 4, AIR 2). */
-export type AntiAir = 'none' | 'aa' | 'cruiser' | 'aaMore' | 'cruiserMore';
+type AntiAir = 'none' | 'aa' | 'cruiser' | 'aaMore' | 'cruiserMore';
 export const AIR = 2;
 export const SEA = 4;
 
@@ -50,7 +50,7 @@ export interface Weighing {
 }
 
 /** Ai_BestDamage(type, target): chart damage with the player's firepower, either weapon (`dived` for Ai_BestDamageVsDived). */
-export function typeDamage(t: Turn, attacker: UnitTypeId, target: UnitTypeId, dived = false): number {
+function typeDamage(t: Turn, attacker: UnitTypeId, target: UnitTypeId, dived = false): number {
   const u = phantom(t.s.width, attacker, 0, t.me);
   return bestDamage(t, u, { ...phantom(t.s.width, target, 0, t.me), dived });
 }
@@ -65,7 +65,7 @@ function scaleByReach(t: Turn, score: number, type: UnitTypeId): number {
 }
 
 /** AiProfile_AllowsBuild: in the game and not banned, never a Piperunner or Oozium, allowed by the profile. */
-export function allowsBuild(t: Turn, type: UnitTypeId): boolean {
+function allowsBuild(t: Turn, type: UnitTypeId): boolean {
   if (!t.rules.units[type] || (t.rules.choice.bannedUnits ?? []).includes(type)) return false;
   if (type === 'piperunner' || type === 'oozium') return false;
   return unitProfile(t.profile, type).build !== 0;

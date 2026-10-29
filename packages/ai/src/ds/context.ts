@@ -45,6 +45,10 @@ export interface Turn {
   lastRoll: number;
   /** Own foot soldiers that search far (unk_0c_4), by id, worked out once per decision. */
   footRange: Map<number, boolean> | null;
+  /** MapUnit.transportWanted (1: an APC, 2: a T-Copter or boat) as this decision has worked it out, by unit id. */
+  wishes: Map<number, number>;
+  /** Foot soldiers finishing a capture this turn that still want a ride, and the site each claimed (unk_0c_5, aiTarget). */
+  finishers: Map<number, number>;
 }
 
 export interface Threat {
@@ -131,6 +135,7 @@ export function newTurn(s: GameState, rules: Ruleset): Turn {
   return {
     s, rules, me, view, fog: s.fog || s.weather === 'rain', profile: profileFor(p.co, bold ? POWER_ROLL : limits), claims: new Int16Array(s.width * s.height),
     stayed: new Set(), escorted: new Set(), ownSea, enemyFire: new Map(), game, seed, lastRoll: draws.roll(), footRange: null,
+    wishes: new Map(), finishers: new Map(),
   };
 }
 
@@ -159,7 +164,7 @@ function footRanges(t: Turn): Map<number, boolean> {
 }
 
 /** MapUnit.unk_0c_4: foot soldiers by quota, unarmed units always far, others by their roll. */
-function roamsFar(t: Turn, u: Unit, st: UnitStats): boolean {
+export function roamsFar(t: Turn, u: Unit, st: UnitStats): boolean {
   if (st.unitClass === 'foot') return (t.footRange ??= footRanges(t)).get(u.id) ?? true;
   return st.maxRange === 0 || rollsFar(t.profile, u, t.game);
 }

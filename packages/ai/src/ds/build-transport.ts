@@ -1,6 +1,6 @@
-import { inBounds, movePoints, tileMoveCost, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
+import { inBounds, movePoints, tileMoveCost, unitStats, type UnitTypeId } from '@awm/engine';
 import { takeable, type Turn } from './context.js';
-import { footTransportWish } from './foot.js';
+import { wishOf } from './capture.js';
 import { attackKind, isFootType, isGround, isSea, phantom } from './kinds.js';
 import { WHOLE_MAP } from './range.js';
 import { pickFirst, pickForBuild, pickForLander, pickNearestFoot } from './site-pick.js';
@@ -27,17 +27,6 @@ export interface RideContext {
   available: (type: UnitTypeId) => boolean;
   /** Own foot soldiers (unk_08, Ai_CountUnitsOfAiClass(1)). */
   foot: number;
-  wishes: Map<number, number>;
-}
-
-/** MapUnit.transportWanted of an own unit (worked out once per purchase). */
-export function wishOf(c: Pick<RideContext, 'b' | 'wishes'>, u: Unit): number {
-  let w = c.wishes.get(u.id);
-  if (w === undefined) {
-    w = isFootType(u.type) ? footTransportWish(c.b.t, u) : 0;
-    c.wishes.set(u.id, w);
-  }
-  return w;
 }
 
 const canPay = (c: RideContext, type: UnitTypeId) => c.available(type) && c.cost(type) <= c.funds;
@@ -177,7 +166,7 @@ function countAtPort(c: RideContext, site: Site, landOnly: boolean): PortCount {
     }
     if (u.owner !== t.me) continue;
     if (land) {
-      const waiting = wishOf(c, u) === 2;
+      const waiting = wishOf(c.b.t, u) === 2;
       if (waiting && isFootType(u.type)) n.footWaiting++;
       else if (waiting) n.otherWaiting++;
       else if (isFootType(u.type)) n.footIdle++;
@@ -189,7 +178,7 @@ function countAtPort(c: RideContext, site: Site, landOnly: boolean): PortCount {
   return n;
 }
 
-const waitingOwn = (c: RideContext, foot: boolean) => c.b.t.s.units.filter((u) => u.owner === c.b.t.me && isFootType(u.type) === foot && wishOf(c, u) === 2).length;
+const waitingOwn = (c: RideContext, foot: boolean) => c.b.t.s.units.filter((u) => u.owner === c.b.t.me && isFootType(u.type) === foot && wishOf(c.b.t, u) === 2).length;
 
 /** AiTurn_TryBuildLander (profile bit 8): first near a port with vehicles to carry, else four waiting units per empty Lander. */
 function lander(c: RideContext): Ride | null {
@@ -279,7 +268,7 @@ export function rateFootDistances(c: RideContext): void {
       const u = b.at[idx];
       if (walk[idx]! < 0 || !u || u.owner !== t.me) continue;
       if (isFootType(u.type)) site.nearFoot = Math.min(site.nearFoot, walk[idx]!);
-      if (fits.has(u.type) && wishOf(c, u) === 2) site.nearWaiting = Math.min(site.nearWaiting, walk[idx]!);
+      if (fits.has(u.type) && wishOf(c.b.t, u) === 2) site.nearWaiting = Math.min(site.nearWaiting, walk[idx]!);
     }
   }
 }

@@ -1,18 +1,20 @@
 import { unitStats } from '@awm/engine';
-import { clearThreat, firstOf, STAY, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
+import { clearThreat, firstOf, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
 import { pickDirectAttack, planAttack } from './attack.js';
 import { fillMoves, manhattan } from './range.js';
 import { HEAVY_HIT } from './score.js';
 import { REPAIR, service, serviceWanted } from './service.js';
 import { enemyHasHq, headFor, orderSite, searchMove } from './targets.js';
 import { buildThreat } from './threat.js';
-import { moveToSafestTile, moveTowardTile, retreatToRepair } from './tiles.js';
+import { moveTowardTile, retreatToRepair, waitInPlace } from './tiles.js';
+import { headForObjectTarget } from './objects.js';
+import { seekSeaTransport } from './sea.js';
 
 /**
  * The routines of direct and indirect units by standing order
  * (ai_unit_act.c, AiUnit_ActByOrder and its indirect and fog variants). Each
- * is a priority list: the first step that decides wins. The steps for sea
- * transports, map objects and two-map battles come with step 2c.
+ * is a priority list: the first step that decides wins. Two-map battles
+ * (AiUnit_MoveToOtherMap) do not exist in Endless Wars.
  */
 
 type Step = () => Outcome;
@@ -26,15 +28,6 @@ const seekSupply = (a: Actor): Step => () => service(a, tryAttackBeforeRepair, t
 
 /** AiUnit_RetreatTowardSite: hurt, onto a repair tile leaning toward the order's site. */
 const retreat = (a: Actor): Step => () => retreatToRepair(a, orderSite(a));
-
-/** AiUnit_WaitInPlace: a repair tile in reach, else the safest tile, else stay. */
-export function waitInPlace(a: Actor): Outcome {
-  a.step.ignoreTerrain = true;
-  const o = retreatToRepair(a) ?? moveToSafestTile(a);
-  if (o) return o;
-  a.t.stayed.add(a.u.id);
-  return STAY;
-}
 
 /**
  * AiTransport_PickFootUnit for an escort (order 4): the own foot soldier
@@ -71,23 +64,25 @@ function orderSteps(a: Actor, attackStep: Step): Step[] {
   const go = (kind: Parameters<typeof headFor>[1]): Step => () => headFor(a, kind);
   const wait: Step = () => waitInPlace(a);
   const head = [build(a), serve(a), attackStep, retreat(a)];
+  const sea: Step = () => seekSeaTransport(a);
+  const object: Step = () => headForObjectTarget(a);
   switch (a.order) {
     case 1:
-      return [clear(a), seekSupply(a), attackStep, go('enemy'), go('enemyProperty'), go('enemyHq'), wait];
+      return [clear(a), seekSupply(a), attackStep, go('enemy'), sea, object, go('enemyProperty'), go('enemyHq'), wait];
     case 2:
-      if (enemyHasHq(a.t)) return [...head, go('enemyHq'), go('enemyProperty'), go('enemy'), wait];
+      if (enemyHasHq(a.t)) return [...head, go('enemyHq'), sea, object, go('enemyProperty'), go('enemy'), wait];
       break;
     case 3:
-      return [...head, go('captureSite'), go('enemyProperty'), go('enemy'), wait];
+      return [...head, go('captureSite'), sea, object, go('enemyProperty'), go('enemy'), wait];
     case 4:
-      return [...head, () => escortFootUnit(a), go('enemy'), go('enemyProperty'), wait];
+      return [...head, () => escortFootUnit(a), sea, object, go('enemy'), go('enemyProperty'), wait];
     case 5:
-      return [...head, go('ownProperty'), go('enemy'), go('enemyProperty'), wait];
+      return [...head, go('ownProperty'), object, go('enemy'), sea, go('enemyProperty'), wait];
     case 6:
-      if (a.t.s.tiles.some((tile) => tile.terrain === 'hq' && tile.owner === a.t.me)) return [...head, go('ownHq'), wait];
-      return [...head, go('ownProperty'), go('enemy'), go('enemyProperty'), wait];
+      if (a.t.s.tiles.some((tile) => tile.terrain === 'hq' && tile.owner === a.t.me)) return [...head, go('ownHq'), sea, object, wait];
+      return [...head, go('ownProperty'), object, go('enemy'), sea, go('enemyProperty'), wait];
   }
-  return [...head, go('enemy'), go('enemyProperty'), go('enemyHq'), wait];
+  return [...head, go('enemy'), sea, object, go('enemyProperty'), go('enemyHq'), wait];
 }
 
 /** AiUnit_ActByOrder: a direct unit's turn. */

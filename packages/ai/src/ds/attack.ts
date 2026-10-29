@@ -1,5 +1,6 @@
 import { sameTeam, unitStats, type Unit } from '@awm/engine';
 import { canRepairAt, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
+import { pickIndirectObject, pickObjectAttack } from './objects.js';
 import { attackFrom, bestIndirectTarget, perform } from './perform.js';
 import { fillMoves, manhattan, neighbours } from './range.js';
 import { attackScore, bestBaseDamage, bestDamage, COST_VALUE, HEAVY_HIT, NO_CHIP, TANK_VALUE } from './score.js';
@@ -92,6 +93,8 @@ export function pickDirectAttack(a: Actor, extra = 0): Outcome {
     bestScore = rating;
   }
   if (best) return attackFrom(best[0], best[1]);
+  const object = pickObjectAttack(a);
+  if (object) return object;
   return holdsLastSide ? moveToSafestTile(a) : null;
 }
 
@@ -109,7 +112,7 @@ function planIndirectAttack(a: Actor): Outcome {
   if (tile.terrain === 'base' && ownTeam && a.u.hp > 80) flags = TANK_VALUE;
   else if ((ownTeam && ['base', 'airport', 'port'].includes(tile.terrain)) || (a.st.unitClass !== 'navy' && a.u.hp <= 70 && !canRepairAt(a.t, a.u, own))) flags = HEAVY_HIT;
   const target = bestIndirectTarget(a, flags, false);
-  return target ? perform(a, own, { type: 'attack', x: target.x, y: target.y }) : null;
+  return target ? perform(a, own, { type: 'attack', x: target.x, y: target.y }) : pickIndirectObject(a);
 }
 
 /** AiUnit_PlanAttack: by the unit's kind of attack. */

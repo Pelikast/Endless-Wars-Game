@@ -13,7 +13,7 @@ import { fillMoves, manhattan, ringAround, WHOLE_MAP } from './range.js';
 export type SiteType = 'base' | 'airport' | 'port';
 
 /** AiSite.kind: free, used this turn, nothing found there, rejected for the type tried. */
-export const FREE = 127;
+const FREE = 127;
 export const SKIPPED = 0xfd;
 export const NOTHING = 0xfe;
 export const REJECTED = 0xff;
@@ -36,7 +36,7 @@ export interface Site {
   score: number;
 }
 
-export interface SiteGroup {
+interface SiteGroup {
   /** +2 per enemy that can hurt, -1 per own armed unit on the land. */
   threat: number;
   /** No free infantry for this land (one is there, an enemy vehicle is, or nothing is left to take). */
@@ -57,7 +57,7 @@ export interface Board {
   groups: SiteGroup[];
 }
 
-export function boardOf(t: Turn): Omit<Board, 'sites' | 'groups'> {
+function boardOf(t: Turn): Omit<Board, 'sites' | 'groups'> {
   const { s } = t;
   const at: (Unit | undefined)[] = new Array(s.tiles.length);
   for (const u of s.units) {
@@ -185,7 +185,7 @@ export const wantsSeaTransport = (t: Turn) => ((t.profile.flags[9] ?? 0) & 0xc) 
 export const countOwn = (t: Turn, type: Unit['type']) => t.s.units.filter((u) => u.owner === t.me && u.type === type).length;
 
 /** factoryDomainsOwn & SEA: the player owns a port. */
-export const ownsPort = (t: Turn) => t.s.tiles.some((tile) => tile.owner === t.me && tile.terrain === 'port');
+const ownsPort = (t: Turn) => t.s.tiles.some((tile) => tile.owner === t.me && tile.terrain === 'port');
 
 /** AiSite_RateLandmass's flag: the land touches a port or shoal a boat could use. */
 export const SEA_ROUTE = 0x100;

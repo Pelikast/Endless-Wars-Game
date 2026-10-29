@@ -1,6 +1,6 @@
 import { hasSkill, isProperty, sameTeam, terrainDefense10, unitStats, type TerrainId, type Unit } from '@awm/engine';
 import { visibleUnitAt } from '../options.js';
-import { canRepairAt, tileOf, type Actor, type Outcome } from './context.js';
+import { canRepairAt, STAY, tileOf, type Actor, type Outcome } from './context.js';
 import { enemyAt, perform } from './perform.js';
 import { fillMoves, manhattan, neighbours, WHOLE_MAP } from './range.js';
 import { danger, underLimits } from './threat.js';
@@ -59,12 +59,14 @@ function scoreAttackFrom(a: Actor, idx: number): number {
  * FindAttackTile: the best of the target's four sides to strike from (up,
  * left, right, down). On ties the original keeps the first side on an odd
  * frame and takes the later one on an even frame; the unit's tie bit stands
- * for the frame (Actor.laterOnTies). -1 when no side will do.
+ * for the frame (Actor.laterOnTies). With `stop` (AiUnit_FindStandTileNextTo)
+ * the side must also be one the transport may stop on. -1 when no side will do.
  */
-export function findAttackTile(a: Actor, target: number): number {
+export function findAttackTile(a: Actor, target: number, stop?: (idx: number) => boolean): number {
   let best = -1;
   let bestScore = -1;
   for (const n of neighbours(a.t, target)) {
+    if (stop && !stop(n)) continue;
     const score = scoreAttackFrom(a, n);
     if (score < 0) continue;
     if (score > bestScore || (score === bestScore && a.laterOnTies)) {
@@ -93,7 +95,7 @@ function readyOwnWithin(a: Actor, idx: number, range: number, types: (u: Unit) =
  * Ai_CanEndMoveAt: free tiles only; leave other armies' properties to nearby
  * foot soldiers, keep own factories free for building (unless servicing).
  */
-function canEndMoveAt(a: Actor, idx: number): boolean {
+export function canEndMoveAt(a: Actor, idx: number): boolean {
   const { s, rules } = a.t;
   if (occupant(a, idx)) return false;
   const tile = s.tiles[idx]!;
@@ -119,13 +121,22 @@ const sameMoveGroup = (a: Actor, u: Unit) => {
 };
 
 /**
- * Ai_IsTileNeededByAlly (b): the tile is the last free side the actor could
- * reach around an enemy, and a stronger own direct unit nearby has yet to
- * strike: do not block it.
+ * Ai_IsTileNeededByAlly: (a) with a sea domain, a teammate waiting for a
+ * boat stands on a shore next to the tile; (b) the tile is the last free
+ * side the actor could reach around an enemy, and a stronger own direct unit
+ * nearby has yet to strike: do not block it.
  */
 export function neededByAlly(a: Actor, idx: number): boolean {
   const { s, rules } = a.t;
   const own = tileOf(a);
+  if (a.t.ownSea) {
+    const waiting = neighbours(a.t, idx).some((n) => {
+      const u = occupant(a, n);
+      const terrain = s.tiles[n]!.terrain;
+      return !!u && (terrain === 'shoal' || terrain === 'port') && s.players[u.owner]!.team === a.t.view.team && a.t.wishes.get(u.id) === 2;
+    });
+    if (waiting) return true;
+  }
   for (const e of neighbours(a.t, idx)) {
     const enemy = enemyAt(a, e);
     if (!enemy) continue;
@@ -223,4 +234,13 @@ export function retreatToRepair(a: Actor, site?: number): Outcome {
     key = k;
   }
   return best < 0 ? null : perform(a, best, { type: 'wait' });
+}
+
+/** AiUnit_WaitInPlace: a repair tile in reach, else the safest tile, else stay. */
+export function waitInPlace(a: Actor): Outcome {
+  a.step.ignoreTerrain = true;
+  const o = retreatToRepair(a) ?? moveToSafestTile(a);
+  if (o) return o;
+  a.t.stayed.add(a.u.id);
+  return STAY;
 }

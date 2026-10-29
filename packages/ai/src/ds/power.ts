@@ -94,3 +94,42 @@ export function tryUsePower(t: Turn, check: PowerCheck): Action | null {
   if (draw >= (partner ? rollTag : rollSolo)) return null;
   return hookAllows(t, check, CO_POWER) ? { type: 'power', which: 'power' } : null;
 }
+
+/** AiCo_TagRank: which CO of a pair the AI would rather have in front when their meters tie. */
+function tagRank(t: Turn, id: string): number {
+  const factory = ownsFactory(t);
+  switch (id.slice(id.indexOf(':') + 1)) {
+    case 'kanbei':
+      return factory ? 0 : 2;
+    case 'max':
+      return 1;
+    case 'sonja':
+      return t.fog ? 3 : 2;
+    case 'sami':
+      return 4;
+    case 'grit':
+      return 5;
+    case 'hachi':
+      return factory ? 6 : 2;
+    case 'colin':
+      return factory ? 7 : 2;
+    default:
+      return 2;
+  }
+}
+
+/**
+ * AiTurn_RunPowerStep with no tag power running (AiCo_FrontCloserToSuper):
+ * swap the pair, which ends the turn, when the front CO is nearer its Super
+ * than the partner (on a tie, or both meters empty, by rank). The original
+ * reads literally so: it hands the front to the CO farther from its Super.
+ */
+export function wantsTagSwap(t: Turn): boolean {
+  const { s, rules, me } = t;
+  const p = s.players[me]!;
+  if (!p.co || !p.tag || p.powerState !== 'none' || p.tagHalf !== null) return false;
+  const front = powerCost(s, rules, me, 'superPower') - p.charge;
+  const back = tagPartnerCost(s, rules, me) - p.tag.charge;
+  if (front === back || (p.charge === 0 && p.tag.charge === 0)) return tagRank(t, p.co.id) < tagRank(t, p.tag.co.id);
+  return front < back;
+}

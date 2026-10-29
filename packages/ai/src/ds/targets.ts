@@ -1,5 +1,5 @@
-import { attackRange, inBounds, isProperty, sameTeam, tileIndex, type Unit } from '@awm/engine';
-import { takeable, tileOf, visibleEnemies, type Actor, type Outcome, type Turn } from './context.js';
+import { attackRange, inBounds, isProperty, sameTeam, tileIndex, unitStats, type Unit } from '@awm/engine';
+import { roamsFar, takeable, tileOf, usableMovement, visibleEnemies, type Actor, type Outcome, type Turn } from './context.js';
 import { fillMoves, WHOLE_MAP } from './range.js';
 import { bestDamage } from './score.js';
 import { moveTowardTile } from './tiles.js';
@@ -15,13 +15,16 @@ import { moveTowardTile } from './tiles.js';
  * AiActingUnit_GetSearchMovement: the whole map, except for ground units of
  * an army with ships or ports, which look a few turns around them.
  */
-export function searchMove(a: Actor): number {
-  const c = a.st.unitClass;
+export function searchMoveOf(t: Turn, u: Unit): number {
+  const st = unitStats(t.rules, u.type);
+  const c = st.unitClass;
   const ground = c === 'foot' || c === 'directVehicle' || c === 'indirectVehicle';
-  if (!a.t.ownSea || !ground) return WHOLE_MAP;
-  const factor = a.t.profile.flags[a.roamsFar ? 7 : 6] ?? 4;
-  return Math.min(WHOLE_MAP, (c === 'foot' ? 4 : a.usable) * factor);
+  if (!t.ownSea || !ground) return WHOLE_MAP;
+  const factor = t.profile.flags[roamsFar(t, u, st) ? 7 : 6] ?? 4;
+  return Math.min(WHOLE_MAP, (c === 'foot' ? 4 : usableMovement(t.s, t.rules, u)) * factor);
 }
+
+export const searchMove = (a: Actor) => searchMoveOf(a.t, a.u);
 
 /** The search flood from the unit (no blocking), plus the rings its weapons reach (AiActingUnit_MarkAttackRange). */
 interface Search {
@@ -179,11 +182,23 @@ const FINDERS: Record<Destination, (a: Actor, s: Search) => number | null> = {
 
 const searches = new WeakMap<Actor, Search>();
 
-/** The destination of a kind, or null (the search is shared by the steps of one routine). */
-export function destination(a: Actor, kind: Destination): number | null {
-  const s = (searches.get(a) ?? searches.set(a, search(a)).get(a))!;
-  return FINDERS[kind](a, s);
+/** The search of an actor, shared by the steps of one routine. */
+function searchOf(a: Actor): Search {
+  let s = searches.get(a);
+  if (!s) {
+    s = search(a);
+    searches.set(a, s);
+  }
+  return s;
 }
+
+/** The destination of a kind, or null. */
+export function destination(a: Actor, kind: Destination): number | null {
+  return FINDERS[kind](a, searchOf(a));
+}
+
+/** AiUnit_FindFiringTile for any target tile (map objects). */
+export const firingTileFor = (a: Actor, target: number) => firingTile(a, target, searchOf(a));
 
 /** A step that walks toward a destination of `kind` (AiUnit_MoveToEnemyTarget, func_020aac28...). */
 export function headFor(a: Actor, kind: Destination): Outcome {
