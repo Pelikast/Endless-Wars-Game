@@ -25,6 +25,9 @@ body {
 #stage { position: absolute; inset: 0; touch-action: none; }
 #stage canvas { display: block; touch-action: none; }
 #stage canvas.battle-scene { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); cursor: pointer; }
+/* A CO's power: the cut-in screen at a whole scale, centred; beyond it the map under the fade, or the fade's colour. */
+#stage .power-scene { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; cursor: pointer; touch-action: none; }
+#stage .power-scene canvas { image-rendering: pixelated; }
 /* Mission dialogue: the whole screen takes the taps; the window sits at the bottom. */
 #stage .dialogue, #ui .dialogue.ed-preview { pointer-events: auto; position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; padding: 0 8px calc(12px + env(safe-area-inset-bottom)); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialogue-box { position: relative; display: flex; gap: 12px; align-items: flex-start; width: min(100%, 720px); padding: 10px 12px; background: var(--panel); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }

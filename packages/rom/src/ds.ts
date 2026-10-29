@@ -116,7 +116,7 @@ function findTable(ov: GbaRom): { start: number; count: number } | null {
  * down; Text_Get takes the first bank at or below an id and indexes its
  * strings with the low 24 bits.
  */
-function findTextBanks(ov: GbaRom): [number, number][] {
+export function findTextBanks(ov: GbaRom): [number, number][] {
   let best: [number, number][] = [];
   for (let off = 0; off + 16 <= ov.size; off += 4) {
     const banks: [number, number][] = [];
@@ -146,7 +146,7 @@ function text(ov: GbaRom, banks: [number, number][], id: number): string {
 }
 
 /** A dialogue text: its line breaks (0x0D) as "\n", page breaks (0x0F) as "\f". */
-function dialogueText(ov: GbaRom, banks: [number, number][], id: number): string | null {
+export function dialogueText(ov: GbaRom, banks: [number, number][], id: number): string | null {
   const at = textAt(ov, banks, id);
   if (at === null) return null;
   let s = '';

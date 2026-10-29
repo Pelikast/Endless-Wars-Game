@@ -140,4 +140,23 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
       expect(r.left.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeGreaterThan(0.05);
     }
   });
+
+  it('reads what a power shows: backdrop, letters, each CO picture, names, lines and map effects', () => {
+    const p = kit!.powers!;
+    expect(p.backdrop.allied).toHaveLength(256 * 192);
+    expect(p.backdrop.palettes).toHaveLength(5);
+    expect(p.font.glyphs.filter((g) => g)).toHaveLength(64);
+    expect(p.cos).toHaveLength(28);
+    const andy = p.cos[2]!;
+    expect(andy.names).toEqual(['Hyper Repair', 'Hyper Upgrade']);
+    expect(andy.quotes).toContain('Pass me my wrench!');
+    expect(andy.picture).toHaveLength(0x3600);
+    expect(andy.blackHole).toBe(false);
+    expect(p.cos[15]!.blackHole).toBe(true);
+    expect(andy.effects[0]).toEqual({ effect: 6, colour: 1, targets: 'all' });
+    expect([3, 5, 6, 9].map((co) => p.cos[co]!.effects[0].targets)).toEqual(['direct', 'foot', 'indirect', 'nonFootWaited']);
+    expect(p.effects.map((e) => e?.length ?? 0)).toEqual([0, 4096, 4096, 4096, 4096, 4096, 4096, 4096, 0]);
+    expect(p.effectPalettes.every((c) => c?.length === 16)).toBe(true);
+    expect(p.superLayers!.burst.some((v) => v >= 16)).toBe(true);
+  });
 });

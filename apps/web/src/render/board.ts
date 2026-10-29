@@ -5,6 +5,7 @@ import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
 import { facesRight, restingHeading } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
+import { PowerEffects } from './power-effects.js';
 import { UnitWalks } from './unit-walks.js';
 
 /** Shade over a tile hidden by fog, and the same shade as a tint for standing drawings. */
@@ -45,6 +46,8 @@ export class BoardView {
   private views = new Map<number, Container>();
   private lastPos = new Map<number, Tile>();
   private walks: UnitWalks;
+  /** The effect a CO's power plays on the units it touches. */
+  readonly powerEffects = new PowerEffects();
   private fx: Fx[] = [];
   private clock = 0;
   /** Tiles the dialogue line on screen points at (an arrow bobs above each). */
@@ -59,7 +62,7 @@ export class BoardView {
       const unit = unitById(this.ctrl.session.state, id);
       return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
     });
-    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.walks.layer, this.fog, this.cursorG, this.fxLayer);
+    this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.walks.layer, this.powerEffects.layer, this.fog, this.cursorG, this.fxLayer);
   }
 
   /** Called with the engine's events right after an action is played. */
@@ -232,6 +235,7 @@ export class BoardView {
     const size = this.size;
     const m = this.ctrl.mode;
     const sel = m.kind === 'selected' ? unitById(this.ctrl.session.state, m.unit) : undefined;
+    this.powerEffects.step(dt, size);
     this.walks.step(dt, size, this.views, sel ? { id: sel.id, heading: restingHeading(sel.owner), at: [sel.x, sel.y] } : null);
     for (const f of this.fx) {
       f.t += dt;
@@ -256,7 +260,7 @@ export class BoardView {
 
   /** True while something moves on the board (inputs can wait for it). */
   get busy(): boolean {
-    return this.walks.busy;
+    return this.walks.busy || this.powerEffects.busy;
   }
 }
 

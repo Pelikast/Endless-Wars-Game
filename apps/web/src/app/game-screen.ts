@@ -21,6 +21,7 @@ import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
+import { powerShow, type Show } from './power-show.js';
 
 /** What a game on screen asks of the rest of the app. */
 export interface GameScreenHooks {
@@ -49,9 +50,10 @@ export class GameScreen {
   private aiPending: number | null = null;
   private aiAnswer: { id: number; action: Action } | null = null;
   private worker: Worker | null = null;
-  /** Battles waiting for the board to finish moving, and the one on screen. */
+  /** Battles and power cut-ins waiting for the board to finish moving, and the one on screen. */
   private battles: BattleSpec[] = [];
-  private scene: BattleScene | null = null;
+  private powers: (() => Show | null)[] = [];
+  private scene: Show | null = null;
   /** Mission dialogue: the scenes due, and the window while one shows. */
   private talk: DialogueDirector;
   private box: DialogueBox | null = null;
@@ -141,6 +143,8 @@ export class GameScreen {
     const session = this.ctrl.session;
     this.board.onEvents(events);
     this.sceneMoments(events);
+    const before = new Map(this.before);
+    for (const e of events) if (e.type === 'power') this.powers.push(() => powerShow(e, session, before, this.board));
     const shown = this.queueBattles(events, this.before);
     // The battle screen plays the shots and explosions of the battles it shows.
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
@@ -234,22 +238,23 @@ export class GameScreen {
     return shown;
   }
 
-  /** Starts the next battle screen once the board has stopped moving; plays the one on screen. */
-  private runBattles(dt: number): void {
-    const next = this.battles[0];
-    if (!this.scene && next && !this.board.busy && app.battleKit) {
-      this.battles.shift();
-      this.scene = new BattleScene(app.battleKit, next, (seq) => music.effectSeq(seq, true));
-      this.scene.el.addEventListener('pointerdown', (ev) => {
+  /** Starts the next battle screen or power cut-in once the board has stopped moving; plays the one on screen. */
+  private runShows(dt: number): void {
+    if (!this.scene && !this.board.busy) {
+      const kit = app.battleKit;
+      const battle = kit ? this.battles.shift() : undefined;
+      this.scene = kit && battle ? new BattleScene(kit, battle, (seq) => music.effectSeq(seq, true)) : (this.powers.shift()?.() ?? null);
+      this.scene?.el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.scene?.skip();
       });
-      dom.stage.appendChild(this.scene.el);
+      if (this.scene) dom.stage.appendChild(this.scene.el);
     }
     if (!this.scene) return;
     this.scene.update(dt);
     if (this.scene.done) {
       this.scene.el.remove();
+      this.scene.ended?.();
       this.scene = null;
     }
   }
@@ -276,7 +281,7 @@ export class GameScreen {
   /** Shows the dialogue line by line once the board and the battle screen are done. */
   private runDialogue(dt: number): void {
     if (!this.box) {
-      if (!this.talk.active || this.scene || this.battles.length || this.board.busy) return;
+      if (!this.talk.active || this.scene || this.battles.length || this.powers.length || this.board.busy) return;
       this.box = new DialogueBox(portraitSource(app.artKits, app.battleKit?.portraits ?? null), {
         next: () => (this.talk.next() ? this.showLine() : this.closeDialogue()),
         skip: () => (this.talk.skip() ? this.showLine() : this.closeDialogue()),
@@ -351,9 +356,9 @@ export class GameScreen {
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
-    this.runBattles(dt);
+    this.runShows(dt);
     this.runDialogue(dt);
-    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.talking) {
+    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.powers.length && !this.talking) {
       this.aiWait += dt;
       this.think();
       const pause = AI_SPEEDS[app.settings.aiSpeed];
