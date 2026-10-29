@@ -104,3 +104,8 @@ export function animationFrames(file: SpriteFile, animation: number, speed = 0x1
   }
   return frames;
 }
+
+/** Bytes of 4-bit tiles the cell sets draw from (OBJ 1D: an object's tiles follow its first). */
+export function tileBytesUsed(sets: readonly (readonly SpriteObject[])[]): number {
+  return Math.max(0, ...sets.flat().map((o) => o.tile * 32 + (o.w * o.h) / 2));
+}

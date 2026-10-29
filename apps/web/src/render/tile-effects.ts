@@ -11,6 +11,8 @@ export interface TileAnimation {
   readonly steps: readonly (readonly [number, number])[];
   /** The game pixel of the pictures drawn at the tile's bottom centre (`TileEffectTask_Update`: x * 16 + 8, y * 16 + 16). */
   readonly origin: readonly [number, number];
+  /** Scale about the origin on each frame from the start, the last one held (none: 1). */
+  readonly zoom?: readonly number[];
 }
 
 /** The picture an animation shows `frame` frames after it starts, or -1 once it is over (nothing is held). */
@@ -33,6 +35,7 @@ interface Playing {
   view: Sprite | null;
   /** Shown until the animation starts (a destroyed unit until its explosion). */
   until: Container | null;
+  ended?: () => void;
 }
 
 /** Animations on map tiles (power effects, explosions), each from its own start, on the board's clock. */
@@ -41,10 +44,13 @@ export class TileEffects {
   private playing: Playing[] = [];
   private clock = 0;
 
-  /** Plays `anim` on `tile`, `delay` frames from now; `until` shows on the board before it starts. */
-  play(anim: TileAnimation, tile: Tile, delay = 0, until: Container | null = null): void {
+  /**
+   * Plays `anim` on `tile`, `delay` frames from now; `until` shows on the board before it
+   * starts, `ended` runs when it is over.
+   */
+  play(anim: TileAnimation, tile: Tile, delay = 0, until: Container | null = null, ended?: () => void): void {
     if (until) this.layer.addChild(until);
-    this.playing.push({ anim, tile, start: this.clock + delay, view: null, until });
+    this.playing.push({ anim, tile, start: this.clock + delay, view: null, until, ...(ended ? { ended } : {}) });
   }
 
   step(dtMs: number, size: number): void {
@@ -61,14 +67,17 @@ export class TileEffects {
       p.view ??= this.layer.addChild(new Sprite());
       const texture = p.anim.textures[picture] ?? Texture.EMPTY;
       p.view.texture = texture;
-      p.view.width = texture.width * scale;
-      p.view.height = texture.height * scale;
+      const zoom = p.anim.zoom ? (p.anim.zoom[Math.min(frame, p.anim.zoom.length - 1)] ?? 1) : 1;
+      const px = scale * zoom;
+      p.view.width = texture.width * px;
+      p.view.height = texture.height * px;
       const [ox, oy] = p.anim.origin;
-      p.view.position.set(Math.round((p.tile[0] + 0.5) * size - ox * scale), Math.round((p.tile[1] + 1) * size - oy * scale));
+      p.view.position.set(Math.round((p.tile[0] + 0.5) * size - ox * px), Math.round((p.tile[1] + 1) * size - oy * px));
     }
     this.playing = this.playing.filter((p) => {
       if (this.clock - p.start < lengthOf(p.anim.steps)) return true;
       p.view?.destroy();
+      p.ended?.();
       return false;
     });
   }

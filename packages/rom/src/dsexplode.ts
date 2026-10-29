@@ -1,6 +1,6 @@
 import type { UnitTypeId } from '@awm/engine';
 import { u16s, type GbaRom } from './bytes.js';
-import { animationFrames, readSpriteFile, type SpriteObject } from './dsanim.js';
+import { animationFrames, readSpriteFile, tileBytesUsed, type SpriteObject } from './dsanim.js';
 import { UNITS } from './gba.js';
 import { lz77File, type NdsRom } from './nds.js';
 
@@ -85,8 +85,7 @@ function readSet(nds: NdsRom, a: GbaRom, name: string, anim: number, speed?: num
   const file = readSpriteFile(a, anim);
   if (!tiles || !file) return null;
   const frames = animationFrames(file, 0, speed);
-  const used = Math.max(...file.sets.flat().map((o) => (o.tile * 32 + (o.w * o.h) / 2)));
-  if (!frames.length || used > tiles.length) return null;
+  if (!frames.length || tileBytesUsed(file.sets) > tiles.length) return null;
   return { tiles, cells: file.sets, frames };
 }
 

@@ -204,4 +204,14 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(d.palettes).toHaveLength(5);
     expect(d.sprites).toHaveLength(13 * 16 * 32);
   });
+
+  it('reads the labels popped up at a unit: trap, supply and repair, pointing either way', () => {
+    const l = kit!.labels!;
+    expect(l.animations).toHaveLength(6);
+    // The trap shakes for 18 frames; supply and repair hold one 64x32 picture.
+    expect(l.animations[0]!.reduce((n, [f]) => n + f, 0)).toBe(18);
+    const supply = l.cells[l.animations[2]![0]![1]]!;
+    expect(supply).toEqual([{ x: 3, y: -24, w: 64, h: 32, tile: 64, hflip: false, vflip: false }]);
+    expect(l.cells[l.animations[3]![0]![1]]![0]!.x).toBe(-67);
+  });
 });

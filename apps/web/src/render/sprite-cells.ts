@@ -1,0 +1,38 @@
+import { Texture } from 'pixi.js';
+import type { SpriteObject } from '@awm/rom';
+import { tilePicture } from './battle/pictures.js';
+
+/** Dual Strike's OBJ sprites drawn from their cell sets (`readSpriteFile`), for the board's tile effects. */
+
+/** The box around every object of every cell set, from the sprite's position, so all frames line up. */
+export function cellBounds(cells: readonly (readonly SpriteObject[])[]): { x: number; y: number; w: number; h: number } {
+  const all = cells.flat();
+  if (!all.length) return { x: 0, y: 0, w: 1, h: 1 };
+  const x = Math.min(...all.map((o) => o.x));
+  const y = Math.min(...all.map((o) => o.y));
+  return { x, y, w: Math.max(...all.map((o) => o.x + o.w)) - x, h: Math.max(...all.map((o) => o.y + o.h)) - y };
+}
+
+/** A canvas as a texture that scales by whole pixels. */
+export function texture(canvas: HTMLCanvasElement): Texture {
+  const t = Texture.from(canvas);
+  t.source.scaleMode = 'nearest';
+  return t;
+}
+
+/** One cell set drawn like the OAM in the `box` of `cellBounds`: the first object on top, flips applied. */
+export function cellCanvas(objects: readonly SpriteObject[], tiles: Uint8Array, palette: Uint16Array, box: ReturnType<typeof cellBounds>): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = box.w;
+  c.height = box.h;
+  const g = c.getContext('2d')!;
+  for (const o of [...objects].reverse()) {
+    const picture = tilePicture(tiles.subarray(o.tile * 32), o.w / 8, o.h / 8, palette);
+    g.save();
+    g.translate(o.x - box.x + (o.hflip ? o.w : 0), o.y - box.y + (o.vflip ? o.h : 0));
+    g.scale(o.hflip ? -1 : 1, o.vflip ? -1 : 1);
+    g.drawImage(picture, 0, 0);
+    g.restore();
+  }
+  return c;
+}

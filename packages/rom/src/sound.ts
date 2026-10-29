@@ -45,7 +45,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 6;
+export const SOUND_VERSION = 7;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -140,6 +140,8 @@ const EFFECTS: Record<string, string> = {
   'capture:ally': 'SE_VOICE_OCCUPATION_ALLY',
   'capture:enemy': 'SE_VOICE_OCCUPATION_ENEMY',
   turn: 'SE_TURN',
+  // The end of the day's service count (ServiceCostPopup_CountDown).
+  'money:stop': 'SE_MONEY_CNT_STOP01',
   power: 'SE_BREAK01',
   cannon: 'SE_BLACK_CANON_SHOT1',
   minicannon: 'SE_MINI_CANON_SHOT1',

@@ -23,6 +23,7 @@ export * from './battle.js';
 export type { CaptureKit, SpriteAnimation, SpriteCell } from './dscapture.js';
 export type { SpriteObject } from './dsanim.js';
 export { DAY_BAND_SIZE, type DayKit } from './dsday.js';
+export type { LabelKit } from './dslabels.js';
 export { destroyEffect, type ExplosionKit, type ExplosionSet } from './dsexplode.js';
 export type { PowerCo, PowerEffect, PowerKit, PowerTargets } from './dspower.js';
 export * from './ui.js';

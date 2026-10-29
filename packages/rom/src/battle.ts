@@ -5,6 +5,7 @@ import { lz77File, type NdsRom } from './nds.js';
 import { readDsCapture, type CaptureKit } from './dscapture.js';
 import { readDsExplosions, type ExplosionKit } from './dsexplode.js';
 import { readDsDay, type DayKit } from './dsday.js';
+import { readDsLabels, type LabelKit } from './dslabels.js';
 import { readDsPowers, type PowerKit } from './dspower.js';
 import { arcSeqId } from './sound.js';
 
@@ -57,6 +58,8 @@ export interface BattleKit {
   explosions?: ExplosionKit;
   /** The "DAY N" banner of each turn; absent from kits read before. */
   day?: DayKit;
+  /** The labels popped up at a unit (trap, supply, repair); absent from kits read before. */
+  labels?: LabelKit;
 }
 
 /**
@@ -217,7 +220,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 7;
+export const BATTLE_VERSION = 8;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
@@ -502,6 +505,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     capture: readDsCapture(nds),
     explosions: readDsExplosions(nds),
     day: readDsDay(nds),
+    labels: readDsLabels(nds),
   };
 }
 

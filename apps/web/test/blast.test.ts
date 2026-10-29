@@ -4,7 +4,7 @@ import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { mapBlasts } from '../src/game/blasts.js';
 import { blastRows, DRAWN_SIZE, DRAWN_STEPS } from '../src/render/explosion/drawn.js';
-import { cellBounds } from '../src/render/explosion/pictures.js';
+import { cellBounds } from '../src/render/sprite-cells.js';
 
 function game() {
   const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });

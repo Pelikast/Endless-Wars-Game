@@ -7,6 +7,7 @@ import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
 import { DialogueDirector } from '../game/dialogues.js';
+import { unitLabels } from '../game/service.js';
 import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { attachPointer } from '../input/pointer.js';
@@ -24,6 +25,7 @@ import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { dayShow } from './day-show.js';
 import { playBlasts } from './map-blasts.js';
+import { playLabels } from './map-labels.js';
 import { powerQuote, powerShow } from './power-show.js';
 import type { Show } from './show.js';
 
@@ -167,6 +169,13 @@ export class GameScreen {
     }
     const shown = this.queueBattles(events, this.before);
     playBlasts(this.board, session, events, before, tiles, shown);
+    // After the battles and the day banner: the board's effects hold the next show back while they play.
+    const labels = unitLabels(events, session.state, before, session.view());
+    if (labels.length)
+      this.shows.push(() => {
+        playLabels(this.board, this.camera, labels, (use) => music.effect(use));
+        return null;
+      });
     // The battle screen plays the shots and explosions of the battles it shows.
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
     music.effectsFor(quiet, session.state, session.rules, this.unitTypes);
