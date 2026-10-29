@@ -46,7 +46,7 @@ aw2:22:Portal Bridge seed=1 hard: n=200 day=9 winner=null actions=e0f403e742ced9
 aw2:22:Portal Bridge seed=42 impossible: n=120 day=7 winner=null actions=9fa8ba8de575e65e state=5cd9c348a6e4e05d
 aw2:22:Portal Bridge seed=3 easy: n=200 day=10 winner=null actions=71f4fe99f16bc997 state=e1fb00c017dd61f9
 aw2:22:Portal Bridge seed=11 extreme: n=120 day=7 winner=null actions=8f55eca921fdd80e state=3f66cddc0c3fd4ea
-aw2:45:Bundle City seed=1 hard: n=164 day=11 winner=1 actions=9328eb64a31e579d state=6efef0cf39dae983
+aw2:45:Bundle City seed=1 hard: n=164 day=11 winner=1 actions=7caa2f3bf0c604f3 state=6efef0cf39dae983
 aw2:45:Bundle City seed=42 impossible: n=120 day=6 winner=null actions=56ad9d71d9e2fc0d state=b0f04cf06a31e517
 aw2:45:Bundle City seed=3 easy: n=170 day=15 winner=1 actions=1beba122b732ea58 state=ee223a233de73b6c
 aw2:45:Bundle City seed=11 extreme: n=120 day=6 winner=null actions=3a52fa27058e0930 state=5b8eadcfd9e822c6
@@ -54,7 +54,7 @@ aw2:120:Dire Range seed=1 hard: n=200 day=7 winner=null actions=fc7f8603d3f57ff1
 aw2:120:Dire Range seed=42 impossible: n=120 day=5 winner=null actions=3ea8290808eb1e26 state=90deb0f1c20310cd
 aw2:120:Dire Range seed=3 easy: n=200 day=8 winner=null actions=58a494f28345b4c6 state=5ed8da30fd2cc085
 aw2:120:Dire Range seed=11 extreme: n=120 day=5 winner=null actions=a61050e3bef4cfa4 state=6149f36f5b72d878
-aw2:180:Drake's Dilemma seed=1 hard: n=200 day=3 winner=null actions=086b9d31f40e46c8 state=8eb947e793e1c428
+aw2:180:Drake's Dilemma seed=1 hard: n=200 day=3 winner=null actions=086b9d31f40e46c8 state=8d124aa1e35f9f1e
 aw2:180:Drake's Dilemma seed=42 impossible: n=120 day=2 winner=null actions=a6814dd7aaf1a261 state=1ecf1059aff4a6e6
 aw2:180:Drake's Dilemma seed=3 easy: n=200 day=4 winner=null actions=b787edad3988f755 state=59ad884b89a26826
 aw2:180:Drake's Dilemma seed=11 extreme: n=120 day=2 winner=null actions=518e4e36989568dd state=6293617cec0f196c
