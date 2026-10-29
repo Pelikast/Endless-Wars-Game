@@ -2,6 +2,7 @@ import type { UnitTypeId } from '@awm/engine';
 import { u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 import { lz77File, type NdsRom } from './nds.js';
+import { readDsCapture, type CaptureKit } from './dscapture.js';
 import { readDsPowers, type PowerKit } from './dspower.js';
 import { arcSeqId } from './sound.js';
 
@@ -48,6 +49,8 @@ export interface BattleKit {
   hud?: BattleHud;
   /** What a CO's power shows (cut-in, letters, map effects); absent from kits read before. */
   powers?: PowerKit;
+  /** What a capture shows over the map; absent from kits read before. */
+  capture?: CaptureKit;
 }
 
 /**
@@ -208,7 +211,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 4;
+export const BATTLE_VERSION = 5;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
@@ -490,6 +493,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     portraits: readPortraits(nds, coRow),
     hud: readHud(nds),
     powers: readDsPowers(nds, coRow),
+    capture: readDsCapture(nds),
   };
 }
 

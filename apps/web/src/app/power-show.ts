@@ -10,16 +10,7 @@ import { PowerScene } from '../render/power-scene.js';
 import { drawnPictures, romPictures } from '../render/power/pictures.js';
 import { portraitSource } from '../ui/dialogue-box.js';
 import { app } from './context.js';
-
-/** Something shown over the whole board, one at a time: a battle or a power's cut-in. */
-export interface Show {
-  readonly el: HTMLElement;
-  readonly done: boolean;
-  update(dtMs: number): void;
-  skip(): void;
-  /** Runs once the show is over (a power then plays its effect on the board). */
-  ended?(): void;
-}
+import type { Show } from './show.js';
 
 /** Effect frames by "effect:colour", made once. */
 const textures = new Map<string, Texture[]>();

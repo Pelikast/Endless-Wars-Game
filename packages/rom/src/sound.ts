@@ -45,7 +45,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 5;
+export const SOUND_VERSION = 6;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -132,9 +132,13 @@ const EFFECTS: Record<string, string> = {
   'explode:ship': 'SE_EXPLOSION_SHIP',
   'explode:oozium': 'SE_SLIME_EXPLOSION',
   attack: 'SE_EXPLOSE01',
-  capturing: 'SE_SENRYO',
-  captured: 'SE_SENRYO_STUMP01',
+  // The capture over the map (sturmds CaptureShake_Start, func_020ebfec, Capture_PlayCompleteSound).
+  'capture:jump': 'SE_SENRYO_JUMP01',
+  'capture:count': 'SE_SENRYO_STUMP01',
+  captured: 'SE_SENRYO',
   capturedHq: 'SE_SHUTO_SENRYO1',
+  'capture:ally': 'SE_VOICE_OCCUPATION_ALLY',
+  'capture:enemy': 'SE_VOICE_OCCUPATION_ENEMY',
   turn: 'SE_TURN',
   power: 'SE_BREAK01',
   cannon: 'SE_BLACK_CANON_SHOT1',

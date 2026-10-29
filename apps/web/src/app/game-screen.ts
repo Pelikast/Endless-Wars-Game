@@ -1,6 +1,6 @@
 import type { Application } from 'pixi.js';
 import type { AiLevel } from '@awm/ai';
-import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type Unit, type UnitTypeId } from '@awm/engine';
+import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type TileState, type Unit, type UnitTypeId } from '@awm/engine';
 import type { PublishedMap } from '@awm/online';
 import { ARMY_ORDER, DS_COS } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
@@ -21,7 +21,9 @@ import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
-import { powerShow, type Show } from './power-show.js';
+import { captureShow } from './capture-show.js';
+import { powerShow } from './power-show.js';
+import type { Show } from './show.js';
 
 /** What a game on screen asks of the rest of the app. */
 export interface GameScreenHooks {
@@ -52,7 +54,8 @@ export class GameScreen {
   private worker: Worker | null = null;
   /** Battles and power cut-ins waiting for the board to finish moving, and the one on screen. */
   private battles: BattleSpec[] = [];
-  private powers: (() => Show | null)[] = [];
+  /** Power cut-ins and captures to show after the battles, made when their turn comes. */
+  private shows: (() => Show | null)[] = [];
   private scene: Show | null = null;
   /** Mission dialogue: the scenes due, and the window while one shows. */
   private talk: DialogueDirector;
@@ -64,6 +67,8 @@ export class GameScreen {
   /** Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon. */
   private unitTypes = new Map<number, UnitTypeId>();
   private before = new Map<number, Unit>();
+  /** The tiles before each action: a capture shows the points and owner it started from. */
+  private tilesBefore: TileState[] = [];
 
   constructor(
     private pixi: Application,
@@ -136,6 +141,7 @@ export class GameScreen {
       this.unitTypes.set(u.id, u.type);
       this.before.set(u.id, { ...u });
     }
+    this.tilesBefore = session.state.tiles.map((t) => ({ ...t }));
   }
 
   /** An action was played: board, dialogue scenes, battle screens, sounds, the save (and a ranked game sent at the end). */
@@ -144,7 +150,13 @@ export class GameScreen {
     this.board.onEvents(events);
     this.sceneMoments(events);
     const before = new Map(this.before);
-    for (const e of events) if (e.type === 'power') this.powers.push(() => powerShow(e, session, before, this.board));
+    const tiles = this.tilesBefore;
+    for (const e of events) {
+      if (e.type === 'power') this.shows.push(() => powerShow(e, session, before, this.board));
+      if (e.type !== 'capturing' && e.type !== 'captured') continue;
+      const tile = tiles[e.y * session.state.width + e.x];
+      if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));
+    }
     const shown = this.queueBattles(events, this.before);
     // The battle screen plays the shots and explosions of the battles it shows.
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
@@ -243,7 +255,7 @@ export class GameScreen {
     if (!this.scene && !this.board.busy) {
       const kit = app.battleKit;
       const battle = kit ? this.battles.shift() : undefined;
-      this.scene = kit && battle ? new BattleScene(kit, battle, (seq) => music.effectSeq(seq, true)) : (this.powers.shift()?.() ?? null);
+      this.scene = kit && battle ? new BattleScene(kit, battle, (seq) => music.effectSeq(seq, true)) : (this.shows.shift()?.() ?? null);
       this.scene?.el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.scene?.skip();
@@ -281,7 +293,7 @@ export class GameScreen {
   /** Shows the dialogue line by line once the board and the battle screen are done. */
   private runDialogue(dt: number): void {
     if (!this.box) {
-      if (!this.talk.active || this.scene || this.battles.length || this.powers.length || this.board.busy) return;
+      if (!this.talk.active || this.scene || this.battles.length || this.shows.length || this.board.busy) return;
       this.box = new DialogueBox(portraitSource(app.artKits, app.battleKit?.portraits ?? null), {
         next: () => (this.talk.next() ? this.showLine() : this.closeDialogue()),
         skip: () => (this.talk.skip() ? this.showLine() : this.closeDialogue()),
@@ -358,7 +370,7 @@ export class GameScreen {
     this.board.frame(dt);
     this.runShows(dt);
     this.runDialogue(dt);
-    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.powers.length && !this.talking) {
+    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.shows.length && !this.talking) {
       this.aiWait += dt;
       this.think();
       const pause = AI_SPEEDS[app.settings.aiSpeed];

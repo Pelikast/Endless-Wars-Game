@@ -159,4 +159,20 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(p.effectPalettes.every((c) => c?.length === 16)).toBe(true);
     expect(p.superLayers!.burst.some((v) => v >= 16)).toBe(true);
   });
+
+  it('reads what a capture shows: card, banner, properties, soldiers and their animations', () => {
+    const c = kit!.capture!;
+    expect(c.properties).toHaveLength(10);
+    expect(c.properties.every((p) => p.length === 0x400)).toBe(true);
+    expect(c.soldiers.map((s) => s.length)).toEqual([1024, 1024, 1024, 1024, 1024]);
+    expect(c.palettes).toHaveLength(6);
+    expect(c.text).toHaveLength(96 * 32);
+    // CapturePicture_Draw's sprites: the card 64x64 above the position, the property 32x64, the soldier 16x32.
+    expect(c.card.cells.map(({ x, y, w, h, tile }) => [x, y, w, h, tile])).toEqual([[-32, -64, 64, 64, 0], [-32, -32, 64, 32, 64]]);
+    expect(c.property.cells[0]).toEqual({ x: -16, y: -48, w: 32, h: 64, tile: 0 });
+    expect(c.soldier.cells.map((s) => s.y)).toEqual([-24, -24, -28, -30, -33, -34, -24, -24]);
+    // The jump: 13 frames (CaptureShake_Start's child waits as long), then animation 3, the salute.
+    expect(c.soldier.animations[1]!.reduce((n, [f]) => n + f, 0)).toBe(13);
+    expect(c.soldier.cells[c.soldier.animations[3]![0]![1]]!.tile).toBe(0x18);
+  });
 });

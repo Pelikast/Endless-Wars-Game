@@ -93,6 +93,7 @@ export const pt: Messages = {
     partner: 'Parceiro: {co}',
     fps: '{n} FPS',
     aiTurn: 'O computador está a jogar…',
+    captured: 'Tomado!',
   },
   menu: {
     title: 'Menu',

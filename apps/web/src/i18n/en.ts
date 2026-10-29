@@ -91,6 +91,7 @@ export const en = {
     partner: 'Partner: {co}',
     fps: '{n} FPS',
     aiTurn: 'The computer is playing…',
+    captured: 'Captured!',
   },
   menu: {
     title: 'Menu',

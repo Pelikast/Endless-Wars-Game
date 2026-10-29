@@ -15,9 +15,7 @@ export function effectKinds(events: GameEvent[], s: GameState, rules: Ruleset, t
     else if (e.type === 'destroyed') {
       const type = types.get(e.unit);
       if (type) kinds.add(`explode:${explodeSound(rules, type)}`);
-    } else if (e.type === 'capturing') kinds.add('capturing');
-    else if (e.type === 'captured') kinds.add(s.tiles[e.y * s.width + e.x]?.terrain === 'city' && events.some((x) => x.type === 'defeated') ? 'capturedHq' : 'captured');
-    else if (e.type === 'turn') kinds.add('turn');
+    } else if (e.type === 'turn') kinds.add('turn');
     else if (e.type === 'power') kinds.add('power');
     else if (e.type === 'structureFired') {
       const st = s.structures.find((o) => o.id === e.structure);

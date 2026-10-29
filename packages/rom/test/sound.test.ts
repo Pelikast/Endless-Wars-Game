@@ -27,6 +27,14 @@ describe.skipIf(!existsSync(path))('Dual Strike music', () => {
     }
   });
 
+  it('renders the capture sounds, voices included (sturmds Capture_PlayCompleteSound)', () => {
+    const sdat = new Sdat(kit!.sdat);
+    for (const use of ['capture:jump', 'capture:count', 'captured', 'capturedHq', 'capture:ally', 'capture:enemy']) {
+      const s = renderSequence(sdat, kit!.effects[use]!, 3, 22050)!;
+      expect(s.left.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeGreaterThan(0.1);
+    }
+  });
+
   it('renders a theme with its loop, in range', () => {
     const song = renderSequence(new Sdat(kit!.sdat), kit!.themes.andy!, 240, 22050)!;
     expect(song.loop).not.toBeNull();

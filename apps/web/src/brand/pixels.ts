@@ -20,13 +20,10 @@ export const UI = {
 
 const cache = new Map<string, string>();
 
-/** A data URL from rows of characters, each mapped to a colour ('.' or missing: transparent). */
-function pixelUrl(rows: string[], key: Record<string, string>): string {
-  const id = rows.join('/') + JSON.stringify(key);
-  const hit = cache.get(id);
-  if (hit) return hit;
+/** A canvas from rows of characters, each mapped to a colour ('.' or missing: transparent). */
+export function pixelCanvas(rows: string[], key: Record<string, string>): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = rows[0]!.length;
+  c.width = rows[0]?.length ?? 0;
   c.height = rows.length;
   const ctx = c.getContext('2d')!;
   rows.forEach((r, y) =>
@@ -37,7 +34,15 @@ function pixelUrl(rows: string[], key: Record<string, string>): string {
       ctx.fillRect(x, y, 1, 1);
     }),
   );
-  const url = c.toDataURL();
+  return c;
+}
+
+/** The same as a data URL, made once per drawing. */
+function pixelUrl(rows: string[], key: Record<string, string>): string {
+  const id = rows.join('/') + JSON.stringify(key);
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const url = pixelCanvas(rows, key).toDataURL();
   cache.set(id, url);
   return url;
 }
