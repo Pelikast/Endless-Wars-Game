@@ -97,7 +97,7 @@ export class VersusScreen extends PickScreen {
     this.versus.sound('ui:confirm');
     const ai = e.map.players.map((p, k) => (e.stored ? (p.ai ?? k > 0) : k > 0));
     const opts: SheetOptions = { title: e.name, notes: '', withBase: true, actions: ['rules', 'editMap', 'play'], playable: true };
-    this.openSetup(draftFor(e.mapId, e.map, ai), opts, (d) => this.versus.edit(d.map, e.stored));
+    this.openSetup(draftFor(e.mapId, e.map, ai), opts, this.versus, (d) => this.versus.edit(d.map, e.stored));
   }
 
   protected back(): void {

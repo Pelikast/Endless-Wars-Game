@@ -5,32 +5,40 @@ import { t } from '../../i18n/index.js';
 import { ConsoleScreen } from '../console-screen.js';
 import { esc } from '../dom.js';
 import { hintsHtml, type Hint } from '../page.js';
-import { CursorList, type ListRow } from '../widgets/list.js';
+import { ChoiceBox, type Question } from '../widgets/choice.js';
+import { CursorList, markScroll, type ListRow } from '../widgets/list.js';
 import { boxCss, place, tabsHtml, type Box } from '../widgets/parts.js';
 import type { Fit, Insets } from '../viewport.js';
 import { pickLayout } from './layout.js';
 import { SetupSheet, type SheetOptions } from './sheet.js';
 
-export interface PickHooks {
+/** What every screen of the menu needs from the app. */
+export interface ScreenHooks {
   sound(use: string): void;
-  start(setup: GameSetup): void;
   back(): void;
+}
+
+/** The screens that start a game (campaign, free battle). */
+export interface PickHooks extends ScreenHooks {
+  start(setup: GameSetup): void;
   armyColor(army: string): number;
 }
 
 /**
- * A console screen to pick something to play: tabs along the top (← → or
- * L / R), a list with the cursor, the preview of the chosen entry, and a
- * setup window opened over them. Subclasses say what the tabs, rows and
- * preview are; this class lays them out for any screen and routes the keys
- * and the taps. The back button at the top left is B for fingers.
+ * A console screen to pick something (a mission, a map, a setting): tabs
+ * along the top (← → or L / R; one tab only shows as the screen's title), a
+ * list with the cursor, the preview of the chosen entry, and the windows
+ * opened over them (a game's setup, a question). Subclasses say what the
+ * tabs, rows and preview are; this class lays them out for any screen and
+ * routes the keys and the taps. The back button at the top left is B for fingers.
  */
 export abstract class PickScreen extends ConsoleScreen {
   protected readonly list: CursorList;
   protected sheet: SetupSheet | null = null;
+  private choice: ChoiceBox | null = null;
   protected previewBox: Box = { x: 0, y: 0, w: 0, h: 0 };
 
-  constructor(root: HTMLElement, platform: 'gba' | 'nds', source: SceneSource, cls: string, protected hooks: PickHooks) {
+  constructor(root: HTMLElement, platform: 'gba' | 'nds', source: SceneSource, cls: string, protected hooks: ScreenHooks) {
     super(
       root,
       platform,
@@ -45,9 +53,11 @@ export abstract class PickScreen extends ConsoleScreen {
     const ul = this.part('.ew-list');
     this.list = new CursorList(ul, { select: (i) => this.showPreview(i), open: (i) => this.open(i), sound: hooks.sound });
     this.el.addEventListener('click', this.onClick);
+    // The preview's body is drawn again for each row: its scrolling is caught on the window.
+    this.part('.ew-preview').addEventListener('scroll', (e) => markScroll(e.target as HTMLElement), { capture: true, passive: true });
   }
 
-  /** The tabs and the one on view. */
+  /** The tabs and the one on view (a single tab is the screen's title). */
   protected abstract tabs(): { tabs: { id: string; label: string }[]; current: string };
   protected abstract pickTab(id: string): void;
   /** The list window's title row (html, already escaped). */
@@ -65,30 +75,33 @@ export abstract class PickScreen extends ConsoleScreen {
   protected hints(): Hint[] {
     return ['move', 'ok', 'back', 'tabs'];
   }
+  /** The part of the width the list takes when the screen is wide. */
+  protected listShare = 0.54;
 
   /** Draws the tabs, the title, the rows (cursor on `index`) and the hints again. */
   protected refresh(index: number): void {
     const { tabs, current } = this.tabs();
-    this.part('.ew-tabs').innerHTML = tabs.length > 1 ? tabsHtml(tabs, current) : '';
+    this.part('.ew-tabs').innerHTML = tabs.length > 1 ? tabsHtml(tabs, current) : `<h1 class="ew-toptitle">${esc(tabs[0]?.label ?? '')}</h1>`;
+    this.showTab();
     this.part('.ew-wintitle').innerHTML = this.title();
     this.list.setRows(this.rows(), index);
     this.showHints();
   }
 
   /** Opens the setup window on a draft; Play starts the game with a new seed. */
-  protected openSetup(draft: SetupDraft, opts: SheetOptions, editMap?: (d: SetupDraft) => void): void {
+  protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks, editMap?: (d: SetupDraft) => void): void {
     const el = this.part('.ew-setup');
     el.hidden = false;
     const { hooks } = this;
     this.sheet = new SetupSheet(el, draft, opts, {
-      play: (d) => hooks.start(gameSetup(d, (Math.random() * 2 ** 31) | 0)),
+      play: (d) => game.start(gameSetup(d, (Math.random() * 2 ** 31) | 0)),
       editMap,
       close: () => {
         hooks.sound('ui:close');
         this.closeSheet();
       },
       sound: hooks.sound,
-      armyColor: hooks.armyColor,
+      armyColor: game.armyColor,
       changed: () => this.showHints(),
     });
     this.showHints();
@@ -102,8 +115,30 @@ export abstract class PickScreen extends ConsoleScreen {
     this.list.select(this.list.index, false);
   }
 
+  /** Asks a question in a small window over the screen; `answer` gets the choice (null: cancelled). */
+  protected ask(q: Question, answer: (id: string | null) => void): void {
+    this.choice?.destroy();
+    this.choice = new ChoiceBox(this.screen, q, {
+      pick: (id) => {
+        this.closeChoice();
+        answer(id);
+      },
+      sound: this.hooks.sound,
+    });
+    this.choice.layout(this.view.fit);
+    this.showHints();
+  }
+
+  private closeChoice(): void {
+    this.choice?.destroy();
+    this.choice = null;
+    this.showHints();
+    if (!this.sheet) this.list.select(this.list.index, false);
+  }
+
   key(key: string): boolean {
     if (this.gone) return true;
+    if (this.choice) return this.choice.key(key);
     if (this.sheet) return this.sheet.key(key);
     if (key === 'PageUp' || key === 'PageDown') this.stepTab(key === 'PageDown' ? 1 : -1);
     else if (key === 'ArrowLeft' || key === 'ArrowRight') this.side(key === 'ArrowRight' ? 1 : -1);
@@ -115,6 +150,7 @@ export abstract class PickScreen extends ConsoleScreen {
   }
 
   override destroy(): void {
+    this.choice?.destroy();
     this.sheet?.destroy();
     super.destroy();
   }
@@ -125,9 +161,24 @@ export abstract class PickScreen extends ConsoleScreen {
     return el;
   }
 
+  /** Tabs wider than a phone held upright scroll sideways: the chosen one is kept in view. */
+  private showTab(): void {
+    const row = this.el.querySelector<HTMLElement>('.ew-tabrow');
+    const on = row?.querySelector<HTMLElement>('.ew-tab.on');
+    if (!row || !on) return;
+    const left = on.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft) row.scrollLeft = left;
+    else if (left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + on.offsetWidth - row.clientWidth;
+  }
+
   private stepTab(dir: 1 | -1): void {
     const { tabs, current } = this.tabs();
-    if (tabs.length < 2) return;
+    if (tabs.length < 2) {
+      // No tabs: L / R scroll a long preview (the credits).
+      const body = this.part('.ew-pbody');
+      body.scrollTop += dir * Math.max(8, body.clientHeight - 16);
+      return;
+    }
     const i = tabs.findIndex((tab) => tab.id === current);
     const next = tabs[(i + dir + tabs.length) % tabs.length];
     if (!next) return;
@@ -136,16 +187,17 @@ export abstract class PickScreen extends ConsoleScreen {
   }
 
   private showPreview(i: number): void {
-    this.part('.ew-preview').innerHTML = this.preview(i, this.previewBox);
+    this.part('.ew-preview').innerHTML = `<div class="ew-pbody">${this.preview(i, this.previewBox)}</div>`;
+    markScroll(this.part('.ew-pbody'));
   }
 
   private showHints(): void {
-    this.part('.ew-band').innerHTML = this.sheet ? this.sheet.hints() : hintsHtml(this.hints());
+    this.part('.ew-band').innerHTML = (this.choice ?? this.sheet)?.hints() ?? hintsHtml(this.hints());
   }
 
   private onClick = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
-    if (!el || this.sheet?.owns(el)) return;
+    if (this.choice || !el || this.sheet?.owns(el)) return;
     const cmd = el.dataset.cmd;
     if (cmd === 'back') this.key('Escape');
     else if (cmd === 'tab' && el.dataset.id) {
@@ -158,7 +210,7 @@ export abstract class PickScreen extends ConsoleScreen {
   protected command(_cmd: string, _el: HTMLElement): void {}
 
   protected arrange(fit: Fit, insets: Insets): number {
-    const l = pickLayout(fit, insets);
+    const l = pickLayout(fit, insets, this.listShare);
     place(this.part('.ew-top'), boxCss(l.top));
     place(this.part('.ew-listwin'), boxCss(l.list));
     place(this.part('.ew-preview'), boxCss(l.preview));
@@ -168,6 +220,8 @@ export abstract class PickScreen extends ConsoleScreen {
     this.previewBox = l.preview;
     this.showPreview(this.list.index);
     this.list.scrollTo();
+    this.showTab();
+    this.choice?.layout(fit);
     return l.plate;
   }
 

@@ -17,14 +17,13 @@ import { loadMissions, loadUi } from '../rom/store.js';
 import { loadGame, saveGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
-import { HomeScreen } from '../ui/home.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
+import { MapsScreen } from '../ui/setup/maps.js';
 import { VersusScreen } from '../ui/setup/versus.js';
 import { ImportScreen } from '../ui/import-screen.js';
 import { MainMenu } from '../ui/main-menu.js';
 import { OnlineScreen } from '../ui/online-ui.js';
-import { OptionsScreen } from '../ui/options-ui.js';
-import { romsHtml } from '../ui/roms-ui.js';
+import { OptionsScreen } from '../ui/options-screen.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
 import { TitleScreen } from '../ui/title-screen.js';
 import { applySettings } from './apply-settings.js';
@@ -196,10 +195,10 @@ export async function showHome(): Promise<void> {
         if (e === 'continue') resumeGame();
         else if (e === 'campaign') void showCampaign();
         else if (e === 'versus') void showVersus();
-        else if (e === 'editor') showMaps();
+        else if (e === 'editor') void showMaps();
         else if (e === 'online') showOnline();
-        else if (e === 'options') showOptions();
-        else showCredits();
+        else if (e === 'options') void showOptions();
+        else void showCredits();
       },
       back: () => void showTitle(),
       sound: (use) => music.effect(use),
@@ -241,8 +240,7 @@ async function menuScene(): Promise<{ platform: 'gba' | 'nds'; source: SceneSour
 
 /** What the campaign and free battle screens share: sounds, back to the menu, play, army colours. */
 const pickHooks = () => ({
-  sound: (use: string) => music.effect(use),
-  back: () => void showHome(),
+  ...screenHooks(),
   start: startGame,
   armyColor: (army: string) => app.theme.armyColor(army),
 });
@@ -275,46 +273,54 @@ async function showVersus(): Promise<void> {
   music.playSong('menu');
 }
 
+/** What every screen of the menu shares: sounds, back to the menu. */
+const screenHooks = () => ({ sound: (use: string) => music.effect(use), back: () => void showHome() });
+
 /** The editor's maps: new, edit, delete. */
-function showMaps(): void {
+async function showMaps(): Promise<void> {
+  const follow = followingHistory();
+  const scene = await menuScene();
+  if (!scene) return;
   closeScreens();
-  enter('maps');
+  enter('maps', follow);
   app.editorReturn = null;
   showPages();
-  const page = new HomeScreen(dom.home, {
+  app.screens.maps = new MapsScreen(dom.home, scene.platform, scene.source, {
+    ...screenHooks(),
     edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
     myMaps: listMaps,
     removeMap: deleteMap,
-    back: () => void showHome(),
+    armyColor: (army) => app.theme.armyColor(army),
   });
-  app.screens.setup = page;
-  page.render();
   music.playSong('menu');
 }
 
-function showOptions(): void {
+async function showOptions(): Promise<void> {
+  const follow = followingHistory();
+  const scene = await menuScene();
+  if (!scene) return;
   closeScreens();
-  enter('options');
+  enter('options', follow);
   showPages();
-  app.screens.options = new OptionsScreen(dom.home, {
+  app.screens.options = new OptionsScreen(dom.home, scene.platform, scene.source, {
+    ...screenHooks(),
     settings: () => app.settings,
     change: applySettings,
-    romsHtml: () => romsHtml(romsView()),
-    romCommand: (el) => {
-      if (el.dataset.cmd) void romCommand(el.dataset.cmd, el.dataset.id as GameId, showImport);
-    },
-    addRoms: (files) => void addRoms(files),
-    back: () => void showHome(),
-    sound: (use) => music.effect(use),
+    roms: romsView,
+    romCommand: (cmd: string, game: GameId) => void romCommand(cmd, game, showImport),
+    addRoms: (files: File[]) => void addRoms(files),
   });
   music.playSong('menu');
 }
 
-function showCredits(): void {
+async function showCredits(): Promise<void> {
+  const follow = followingHistory();
+  const scene = await menuScene();
+  if (!scene) return;
   closeScreens();
-  enter('credits');
+  enter('credits', follow);
   showPages();
-  app.screens.credits = new CreditsScreen(dom.home, () => void showHome());
+  app.screens.credits = new CreditsScreen(dom.home, scene.platform, scene.source, screenHooks());
   music.playSong('menu');
 }
 
@@ -348,9 +354,9 @@ export function openFromHistory(next: Screen): void {
   else if (next === 'online') showOnline();
   else if (next === 'campaign') void showCampaign();
   else if (next === 'versus') void showVersus();
-  else if (next === 'maps') showMaps();
-  else if (next === 'options') showOptions();
-  else if (next === 'credits') showCredits();
+  else if (next === 'maps') void showMaps();
+  else if (next === 'options') void showOptions();
+  else if (next === 'credits') void showCredits();
   else void showHome();
 }
 
@@ -365,8 +371,8 @@ export const keyTarget: KeyTarget = {
   },
   anyButton: () => !!app.screens.title?.key('Enter'),
   modalKey: (key) => {
-    const { title, import: importing, menu, campaign, versus, setup, options, credits, online: onlineScreen, editor, game } = app.screens;
-    const screen = title ?? importing ?? menu ?? campaign ?? versus ?? setup ?? options ?? credits ?? onlineScreen;
+    const { title, import: importing, menu, campaign, versus, maps, options, credits, online: onlineScreen, editor, game } = app.screens;
+    const screen = title ?? importing ?? menu ?? campaign ?? versus ?? maps ?? options ?? credits ?? onlineScreen;
     if (screen) return screen.key(key);
     if (editor) return editor.ui.key(key);
     return !game || game.battleKey(key) || game.ui.modalKey(key);

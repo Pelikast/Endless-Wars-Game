@@ -33,6 +33,7 @@ export const pt: Messages = {
     editMap: 'Modificar no editor',
     noMyMaps: 'Os mapas que crias no editor ficam neste dispositivo e aparecem aqui.',
     demoMaps: 'Mapas de demonstração',
+    newMapAbout: 'Um mapa vazio de 20×14 casas para desenhar: terreno, edifícios, unidades, exércitos, regras e diálogos.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} missões', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil' },
   mainMenu: {
@@ -41,7 +42,7 @@ export const pt: Messages = {
     previous: 'Valor anterior',
     next: 'Valor seguinte',
     keys: { enter: 'Enter', escape: 'Esc', page: 'Pág' },
-    hints: { move: 'Escolher', change: 'Mudar', ok: 'Confirmar', back: 'Voltar', tabs: 'Aba' },
+    hints: { move: 'Escolher', change: 'Mudar', ok: 'Confirmar', back: 'Voltar', tabs: 'Aba', scroll: 'Deslocar' },
     about: {
       continue: 'Retomar o jogo guardado onde parou.',
       campaign: 'Jogar as missões dos teus jogos, uma a uma.',
@@ -312,6 +313,8 @@ export const pt: Messages = {
     dialogue: 'Diálogos das missões',
     dialogueHint: 'Cenas das missões lidas dos jogos (briefings, turnos, vitória e derrota). Não: a partida continua sem elas.',
     sfx: 'Efeitos sonoros',
+    tabs: { sound: 'Som', display: 'Ecrã', game: 'Jogo' },
+    about: { music: 'Volume da música dos menus e das partidas.', sfx: 'Volume dos efeitos: cursor, unidades, combates, interface.', art: 'Gráficos dos mapas e unidades: os de uma das suas ROMs ou os nossos desenhos («Integrados»).', aiSpeed: 'Velocidade com que o computador joga as suas unidades.', fps: 'Limite de imagens por segundo dos mapas; mais baixo, a bateria dura mais.', showFps: 'Mostra as imagens por segundo durante uma partida.', lang: 'Língua dos textos do jogo.' },
     arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
     close: 'Fechar',
   },

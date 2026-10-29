@@ -1,4 +1,5 @@
 /** A console list: 16-pixel rows, the brass cursor, scrolled to keep the chosen row in view. */
+import { esc } from '../dom.js';
 
 /** Height of a row in logical pixels (32 CSS pixels or more on phones: a comfortable finger). */
 export const ROW = 16;
@@ -28,6 +29,8 @@ export function markScroll(box: HTMLElement): void {
 export interface ListRow {
   html: string;
   cls?: string;
+  /** `data-cmd` of the row's button, for rows the tests look for (`newMap`). */
+  cmd?: string;
 }
 
 /**
@@ -59,7 +62,7 @@ export class CursorList {
     this.first = 0;
     this.ul.scrollTop = 0;
     this.ul.innerHTML =
-      rows.map((r, i) => `<li><button class="ew-item ${r.cls ?? ''}" role="option" data-i="${i}">${r.html}</button></li>`).join('') +
+      rows.map((r, i) => `<li><button class="ew-item ${r.cls ?? ''}" role="option" data-i="${i}"${r.cmd ? ` data-cmd="${esc(r.cmd)}"` : ''}>${r.html}</button></li>`).join('') +
       '<i class="ew-cursor" aria-hidden="true"></i>';
     this.select(Math.max(0, Math.min(rows.length - 1, index)), false);
   }
@@ -117,6 +120,12 @@ export class CursorList {
   private onClick = (e: MouseEvent) => {
     const i = this.rowOf(e);
     if (i === null) return;
+    // A button drawn inside the row (the arrows of a value) is the screen's: the row is only chosen.
+    const inner = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
+    if (inner && !inner.dataset.i) {
+      this.select(i, true, false);
+      return;
+    }
     if (this.touch && i !== this.index) this.select(i, true, false);
     else {
       this.select(i, false, false);

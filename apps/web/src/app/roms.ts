@@ -61,11 +61,11 @@ export function kitsChanged(): Promise<void> {
 function renderRomScreens(): void {
   app.screens.campaign?.render();
   app.screens.versus?.render();
-  app.screens.setup?.render();
+  app.screens.maps?.render();
   app.screens.options?.render();
 }
 
-/** Options > ROMs buttons; `noGameLeft` opens the import screen when the last ROM was removed. */
+/** Options > ROMs commands (removing is asked first by the screen); `noGameLeft` opens the import screen when the last ROM was removed. */
 export async function romCommand(cmd: string, game: GameId, noGameLeft: () => void): Promise<void> {
   const name = t(`gamesShort.${game}`);
   try {
@@ -73,7 +73,6 @@ export async function romCommand(cmd: string, game: GameId, noGameLeft: () => vo
       app.settings = { ...app.settings, mainRom: game };
       saveSettings(app.settings);
     } else if (cmd === 'romRemove') {
-      if (!confirm(t('roms.confirmRemove', { game: name }))) return;
       await forgetRom(game);
       await clearGame(game);
       app.roms.missing = app.roms.missing.filter((g) => g !== game);

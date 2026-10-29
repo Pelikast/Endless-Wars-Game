@@ -390,45 +390,29 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-arr.d { background-image: var(--ew-cursor-d); }
 @media (prefers-reduced-motion: reduce) { .ew-cursor { animation: none; } }
 
-/* ---- Pages opened from the main menu (campaign, free battle, maps, options, credits): the
-   import screen's console style (--u), a title plate with the back button, hints at the bottom. */
+/* ---- The settings window during a game: the import screen's console style (--u). */
 .ew-page { flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(var(--u) * 8); }
 .ew-page > * { width: 100%; max-width: calc(var(--u) * 320); box-sizing: border-box; }
-.ew-page-top { display: flex; align-items: center; gap: calc(var(--u) * 8); }
-.ew-page-top h1 { margin: 0; font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); color: var(--ew-paper); font-weight: normal; }
 .ew-back {
   width: calc(var(--u) * 24); height: calc(var(--u) * 24); min-width: 44px; min-height: 44px; padding: 0; border-radius: 0; background: none; flex: none;
   border: calc(var(--u) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch; display: grid; place-items: center;
 }
 .ew-back:hover, .ew-back:focus-visible { border-image-source: var(--ew-frame-hi); outline: var(--u) solid var(--ew-brass); outline-offset: calc(var(--u) * -3); }
 .ew-page-body { border: calc(var(--u) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch; padding: calc(var(--u) * 4); }
-.ew-hints { margin: 0; display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4) calc(var(--u) * 12); color: var(--ew-dim); }
-@media (pointer: coarse) and (hover: none) { .ew-hints, .ew-band { visibility: hidden; } }
-/* Inside pages: headings, lists, the old setup controls (chips, cards, selects) in the console style. */
+@media (pointer: coarse) and (hover: none) { .ew-band { visibility: hidden; } }
 .ew-page h2 { margin: calc(var(--u) * 8) 0 calc(var(--u) * 4); font: inherit; color: var(--ew-dim); font-weight: normal; text-transform: none; letter-spacing: 0; font-size: calc(var(--u) * 8); }
-.ew-page-body > :first-child, .ew-page-body .inner > :first-child { margin-top: 0; }
 .ew-page ul { margin: 0; padding-left: calc(var(--u) * 8); }
 .ew-page p { margin: calc(var(--u) * 4) 0; }
-.ew-page .inner { max-width: none; }
-.ew-page.home .hint, .ew-page .ew-dim { color: var(--ew-dim); font-size: inherit; }
-.ew-page .row { margin-top: calc(var(--u) * 6); gap: calc(var(--u) * 4); }
-.ew-page .chips { gap: calc(var(--u) * 4); }
+.ew-page .ew-dim { color: var(--ew-dim); font-size: inherit; }
 .ew-page button, .ew-page select {
   font: inherit; color: var(--ew-text); background: var(--ew-ink); border: 0; border-radius: 0; min-height: max(32px, calc(var(--u) * 16));
   padding: 0 calc(var(--u) * 6); box-shadow: inset 0 0 0 var(--u) #384070, inset var(--u) var(--u) 0 calc(var(--u) * 1) #303868;
 }
 .ew-page button:hover:not(:disabled) { background: #283058; }
 .ew-page button:focus-visible, .ew-page select:focus-visible, .ew-opt:focus-visible { outline: var(--u) solid var(--ew-brass); outline-offset: 0; }
-.ew-page .chip.on { color: var(--ew-ink); background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -2) 0 #b06020; font-weight: normal; }
-.ew-page .mapcard.on { color: var(--ew-brass); background: #384878; box-shadow: inset 0 0 0 var(--u) var(--ew-brass); }
 .ew-page button.primary { color: var(--ew-ink); background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -2) 0 #b06020; font-weight: normal; }
 .ew-page button.primary:hover:not(:disabled) { background: #f8e078; }
 .ew-page button:disabled { color: #586898; background: var(--ew-ink); box-shadow: none; opacity: 1; }
-.ew-page .mapcard { border-radius: 0; text-align: left; padding: calc(var(--u) * 4) calc(var(--u) * 6); border: 0; gap: calc(var(--u) * 2); }
-.ew-page .mapcard span { font-size: inherit; color: var(--ew-dim); }
-.ew-page .badge { border-radius: 0; font-size: inherit; font-weight: normal; padding: 0 calc(var(--u) * 2); }
-.ew-page .warnings, .ew-page .objectives { border-radius: 0; padding: calc(var(--u) * 4); }
-.ew-page.home .ew-page-body { padding-bottom: calc(var(--u) * 8); }
 
 /* Options: one line per setting, the value between two arrows. */
 .ew-opts { display: grid; gap: var(--u); }
@@ -439,11 +423,6 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-opt output { min-width: calc(var(--u) * 48); text-align: center; color: var(--ew-brass); }
 .ew-page .ew-step { min-height: 0; min-width: 0; width: calc(var(--u) * 12); height: calc(var(--u) * 12); padding: 0; background: none; box-shadow: none; display: grid; place-items: center; }
 .ew-page .ew-step:hover { background: none; filter: brightness(1.2); }
-.ew-roms { margin-top: calc(var(--u) * 8); }
-.ew-roms h3 { margin: 0 0 calc(var(--u) * 4); font: inherit; color: var(--ew-paper); font-weight: normal; }
-.ew-roms .romrow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(var(--u) * 4); padding: calc(var(--u) * 4) 0; border-top: var(--u) solid #384070; }
-.ew-roms .hint { color: var(--ew-dim); }
-.ew-notice { color: var(--ew-paper); }
 @media (pointer: coarse) { .ew-page .ew-step { width: max(32px, calc(var(--u) * 16)); height: max(32px, calc(var(--u) * 16)); } }
 @media (prefers-reduced-motion: reduce) { .ew-opt:focus::before { animation: none; } }
 
@@ -462,22 +441,18 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 /* Landscape: the phrase may take two lines; the footer goes to the hints' place, only where the hints are hidden (touch). */
 .ew-menufoot.low { display: none; }
 @media (pointer: coarse) and (hover: none) { .ew-menufoot.low { display: flex; } }
-/* Map cards in the pages: a grid of equal cards (two across on phones), thumbnails in a box of fixed height, centred. */
-.ew-page .maps { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 72), 1fr)); gap: calc(var(--u) * 4); }
-.ew-page .mapcard { min-height: 0; min-width: 0; overflow-wrap: anywhere; }
-.ew-page .mapcard .thumb { align-self: center; height: calc(var(--u) * 40); max-height: none; width: auto; max-width: 100%; object-fit: contain; border-radius: 0; margin-bottom: calc(var(--u) * 2); }
-.ew-page.ew-options .ew-opt output, .ew-sheet .ew-opt output { min-width: calc(var(--u) * 40); }
-.ew-page .player { border-radius: 0; background: var(--ew-ink); border: 0; border-left: calc(var(--u) * 4) solid var(--army); box-shadow: inset 0 0 0 var(--u) #384070; padding: calc(var(--u) * 4) calc(var(--u) * 6); }
-.ew-page .player b { font-weight: normal; color: var(--ew-paper); }
+.ew-sheet .ew-opt output { min-width: calc(var(--u) * 40); }
 
-/* ---- Campaign and free battle (ui/setup/): console screens of windows in nine slices (--k: CSS size of
+/* ---- The screens of the menu (ui/setup/pick-screen.ts: campaign, free battle, editor, options, credits): console screens of windows in nine slices (--k: CSS size of
    one logical pixel). Tabs along the top, a list of 16-pixel rows with the cursor, the preview, the setup window. */
 .ew-box { color: var(--ew-text); }
 .ew-pickscreen { cursor: default; }
 .ew-pickscreen button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; min-height: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
 .ew-top { position: absolute; display: flex; gap: calc(var(--k) * 2); }
 .ew-tabs { display: flex; flex: 1; min-width: 0; gap: calc(var(--k) * 2); }
-.ew-tabrow { display: flex; flex: 1; min-width: 0; gap: calc(var(--k) * 2); overflow: hidden; }
+.ew-tabrow { display: flex; flex: 1; min-width: 0; gap: calc(var(--k) * 2); overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
+.ew-tabrow::-webkit-scrollbar { display: none; }
+.tall .ew-tab { padding: 0 calc(var(--k) * 5); }
 .ew-pickscreen .ew-back, .ew-tab {
   height: calc(var(--k) * 16); padding: 0 calc(var(--k) * 4); flex: none; display: inline-grid; place-items: center; cursor: pointer;
   color: var(--ew-text); background: var(--ew-ink); box-shadow: inset 0 calc(var(--k) * -1) 0 #384070, inset 0 var(--k) 0 #303868;
@@ -513,6 +488,9 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-setup.more-down::after { bottom: calc(var(--k) * 18); }
 .ew-pickscreen .ew-band { gap: calc(var(--k) * 5); }
 .ew-preview { display: flex; flex-direction: column; overflow: hidden; }
+.ew-pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
+.ew-pbody::-webkit-scrollbar { display: none; }
+.ew-preview.more-up::before { top: 0; }
 .ew-mini { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .ew-minimap { display: block; image-rendering: pixelated; box-shadow: 0 0 0 var(--k) var(--ew-ink); }
 .ew-preview p { margin: 0; }
@@ -548,3 +526,26 @@ button.talk-pick.on { outline: 3px solid var(--accent); }
 .ew-rules .badge { border-radius: 0; font-size: inherit; font-weight: normal; padding: 0 calc(var(--k) * 2); }
 .ew-warn { margin: calc(var(--k) * 4) 0 0; color: var(--ew-red); }
 @media (prefers-reduced-motion: reduce) { .ew-pick.on::before { animation: none; } }
+/* Pick screens with one tab: the screen's name on the top plate. Rows of settings: the value between two arrows. */
+.ew-toptitle { margin: 0; height: calc(var(--k) * 16); display: flex; align-items: center; padding: 0 calc(var(--k) * 8); font: inherit; font-weight: normal; color: var(--ew-paper); white-space: nowrap; background: var(--ew-ink); box-shadow: inset 0 calc(var(--k) * -1) 0 #384070, inset 0 var(--k) 0 #303868; }
+.ew-list .ew-setting .ew-pickval { margin-left: auto; }
+.ew-list .ew-setting output { min-width: calc(var(--k) * 40); text-align: center; color: var(--ew-brass); white-space: nowrap; }
+.ew-list .ew-step { width: calc(var(--k) * 10); height: calc(var(--k) * 16); display: grid; place-items: center; cursor: pointer; }
+.ew-box .ew-dim, .ew-box .ew-dim b { color: var(--ew-dim); }
+.ew-box .ew-ptext + .ew-ptext { margin-top: calc(var(--k) * 4); }
+.ew-preview .ew-ptext { overflow: visible; flex: none; }
+.ew-preview .ew-pname:first-child { margin-top: 0 !important; }
+.ew-plist { margin: 0 0 calc(var(--k) * 4); padding: 0; list-style: none; line-height: calc(var(--k) * 12); color: var(--ew-paper); }
+.ew-plist b { font-weight: normal; }
+.ew-status { color: var(--ew-brass) !important; }
+/* A question over the screen (widgets/choice.ts): the screen dimmed by a flat colour, the window centred in whole tiles. */
+.ew-modal { position: absolute; inset: 0; z-index: 3; background: rgb(24 24 48 / 0.5); }
+.ew-choice { display: flex; flex-direction: column; }
+.ew-ctext { margin: 0 0 calc(var(--k) * 4); color: var(--ew-paper); line-height: calc(var(--k) * 12); overflow-y: auto; }
+.ew-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--k) * 4); margin-top: auto; }
+.ew-choice .ew-cmd { font: inherit; color: var(--ew-text); border: 0; border-radius: 0; margin: 0; min-height: 0; -webkit-tap-highlight-color: transparent; }
+.ew-choice .ew-cmd:focus-visible { outline: var(--k) solid var(--ew-brass); outline-offset: calc(var(--k) * -1); }
+/* The page's button hover (grey) does not belong on console screens: a lighter ink, brass for the brass buttons. */
+.ew-pickscreen .ew-item:hover:not(.on) { background: none; }
+.ew-pickscreen .ew-back:hover, .ew-pickscreen .ew-tab:hover:not(.on), .ew-pickscreen .ew-cmd:hover:not(.primary) { background: #283058; }
+.ew-pickscreen .ew-tab.on:hover, .ew-pickscreen .ew-cmd.primary:hover { background: #f8e078; }

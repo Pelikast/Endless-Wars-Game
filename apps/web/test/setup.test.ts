@@ -116,6 +116,15 @@ describe('console list and pick screens', () => {
     expect(pickLayout(fitScreen(240, 160, 1, SHORT_SIDE.gba), none).list.h).toBe(112);
   });
 
+  it('gives a wider list to the screens that ask for it (options), in whole tiles', () => {
+    const fit = fitScreen(1280, 800, 1, SHORT_SIDE.gba);
+    const normal = pickLayout(fit, none);
+    const wide = pickLayout(fit, none, 0.66);
+    expect(wide.list.w % 8).toBe(0);
+    expect(wide.list.w).toBeGreaterThan(normal.list.w);
+    expect(wide.preview.x).toBe(wide.list.x + wide.list.w + 2);
+  });
+
   it('sizes the minimap on whole pixels per tile', () => {
     expect(minimapTile({ width: 30, height: 20 }, { w: 120, h: 90 })).toBe(4);
     expect(minimapTile({ width: 50, height: 50 }, { w: 40, h: 40 })).toBe(1);

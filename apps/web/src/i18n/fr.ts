@@ -32,6 +32,7 @@ export const fr: Messages = {
     editMap: 'Modifier dans l’éditeur',
     noMyMaps: 'Les cartes faites dans l’éditeur sont gardées sur cet appareil et listées ici.',
     demoMaps: 'Cartes de démo',
+    newMapAbout: 'Une carte vide de 20×14 cases à dessiner : terrain, bâtiments, unités, armées, règles et dialogues.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile' },
   mainMenu: {
@@ -40,7 +41,7 @@ export const fr: Messages = {
     previous: 'Valeur précédente',
     next: 'Valeur suivante',
     keys: { enter: 'Entrée', escape: 'Échap', page: 'Pg' },
-    hints: { move: 'Choisir', change: 'Changer', ok: 'Valider', back: 'Retour', tabs: 'Onglet' },
+    hints: { move: 'Choisir', change: 'Changer', ok: 'Valider', back: 'Retour', tabs: 'Onglet', scroll: 'Défiler' },
     about: {
       continue: 'Reprendre la partie sauvegardée là où elle s’est arrêtée.',
       campaign: 'Jouer les missions de vos jeux, une à une.',
@@ -318,6 +319,8 @@ export const fr: Messages = {
     dialogue: 'Dialogues des missions',
     dialogueHint: 'Scènes des missions lues dans les jeux (briefings, tours, victoire et défaite). Non : la partie continue sans elles.',
     sfx: 'Bruitages',
+    tabs: { sound: 'Son', display: 'Affichage', game: 'Jeu' },
+    about: { music: 'Volume de la musique des menus et des parties.', sfx: 'Volume des bruitages : curseur, unités, combats, interface.', art: 'Graphismes des cartes et des unités : ceux d’une de vos ROMs, ou nos propres dessins (« Intégrés »).', aiSpeed: 'Vitesse à laquelle l’ordinateur joue ses unités.', fps: 'Limite d’images par seconde des cartes ; plus bas, la batterie dure plus longtemps.', showFps: 'Montre le nombre d’images par seconde pendant une partie.', lang: 'Langue des textes du jeu.' },
     arts: { auto: 'Automatique', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Intégrés' },
     close: 'Fermer',
   },

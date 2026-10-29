@@ -1,8 +1,10 @@
+import type { SceneSource } from '../brand/title-scene.js';
 import { t } from '../i18n/index.js';
-import { esc, focusNav } from './dom.js';
-import { consoleStyle } from './console.js';
-import { pageHtml } from './page.js';
+import { esc } from './dom.js';
+import type { Hint } from './page.js';
+import { PickScreen, type ScreenHooks } from './setup/pick-screen.js';
 import { APP_VERSION } from './title-screen.js';
+import type { ListRow } from './widgets/list.js';
 
 /** The original games, named here only (the rest of the interface says AW1, AW2, DS). */
 const GAMES = ['Advance Wars (Game Boy Advance, 2001)', 'Advance Wars 2: Black Hole Rising (Game Boy Advance, 2003)', 'Advance Wars: Dual Strike (Nintendo DS, 2005)'];
@@ -15,44 +17,62 @@ const THANKS: [string, string][] = [
   ['PixiJS', 'MIT'],
 ];
 
+type Section = 'about' | 'games' | 'thanks';
+const SECTIONS: Section[] = ['about', 'games', 'thanks'];
+
+const list = (items: string[]) => `<ul class="ew-plist">${items.join('')}</ul>`;
+
 /**
  * Credits: the one screen that names the original games, their makers and
- * the notice that this is an unofficial fan game.
+ * the notice that this is an unofficial fan game. Three rows (this game, the
+ * original games, thanks), the text of the chosen one in the preview, which
+ * L / R scroll when it is long.
  */
-export class CreditsScreen {
-  private el: HTMLElement;
-
+export class CreditsScreen extends PickScreen {
   constructor(
     root: HTMLElement,
-    private back: () => void,
+    platform: 'gba' | 'nds',
+    source: SceneSource,
+    private credits: ScreenHooks,
   ) {
-    root.innerHTML = '';
-    this.el = document.createElement('div');
-    this.el.className = 'ew ew-page ew-credits';
-    this.el.setAttribute('style', consoleStyle());
-    const thanks = THANKS.map(([a, b]) => `<li><b>${esc(a)}</b> <span class="ew-dim">${esc(b)}</span></li>`).join('');
-    this.el.innerHTML = pageHtml(
-      t('mainMenu.entries.credits'),
-      `<p class="ew-intro">Endless Wars v${esc(APP_VERSION)}</p>
-      <p class="ew-notice">${esc(t('credits.notice'))}</p>
-      <h2>${esc(t('credits.games'))}</h2><ul>${GAMES.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
-      <p class="ew-dim">${esc(t('credits.trademarks'))}</p>
-      <h2>${esc(t('credits.thanks'))}</h2><ul>${thanks}</ul>
-      <p class="ew-dim">${esc(t('credits.made'))}</p>`,
-      ['back'],
-    );
-    root.appendChild(this.el);
-    this.el.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-cmd="back"]')) this.back();
-    });
-    this.el.querySelector<HTMLElement>('.ew-back')?.focus();
+    super(root, platform, source, 'ew-credits', credits);
+    this.refresh(0);
+    this.begin();
   }
 
-  key(key: string): boolean {
-    return focusNav(this.el, key, this.back) || true;
+  protected tabs() {
+    return { tabs: [{ id: 'credits', label: t('mainMenu.entries.credits') }], current: 'credits' };
   }
 
-  destroy(): void {
-    this.el.remove();
+  protected pickTab(): void {}
+
+  protected title(): string {
+    return esc(t('mainMenu.entries.credits'));
+  }
+
+  protected rows(): ListRow[] {
+    const label: Record<Section, string> = { about: `Endless Wars v${APP_VERSION}`, games: t('credits.games'), thanks: t('credits.thanks') };
+    return SECTIONS.map((s) => ({ html: `<span class="ew-name">${esc(label[s])}</span>` }));
+  }
+
+  protected preview(i: number): string {
+    switch (SECTIONS[i]) {
+      case 'games':
+        return `${list(GAMES.map((g) => `<li>${esc(g)}</li>`))}<p class="ew-ptext ew-dim">${esc(t('credits.trademarks'))}</p>`;
+      case 'thanks':
+        return list(THANKS.map(([a, b]) => `<li><b>${esc(a)}</b> <span class="ew-dim">${esc(b)}</span></li>`));
+      default:
+        return `<p class="ew-ptext">${esc(t('credits.notice'))}</p><p class="ew-ptext ew-dim">${esc(t('credits.made'))}</p>`;
+    }
+  }
+
+  protected hints(): Hint[] {
+    return ['move', 'back', 'scroll'];
+  }
+
+  protected open(): void {}
+
+  protected back(): void {
+    this.credits.back();
   }
 }

@@ -33,6 +33,7 @@ export const de: Messages = {
     editMap: 'Im Editor bearbeiten',
     noMyMaps: 'Karten aus dem Editor werden auf diesem Gerät gespeichert und hier aufgelistet.',
     demoMaps: 'Demokarten',
+    newMapAbout: 'Eine leere Karte mit 20×14 Feldern zum Zeichnen: Gelände, Gebäude, Einheiten, Armeen, Regeln und Dialoge.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} Missionen', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer' },
   mainMenu: {
@@ -41,7 +42,7 @@ export const de: Messages = {
     previous: 'Vorheriger Wert',
     next: 'Nächster Wert',
     keys: { enter: 'Eingabe', escape: 'Esc', page: 'Bild' },
-    hints: { move: 'Wählen', change: 'Ändern', ok: 'Bestätigen', back: 'Zurück', tabs: 'Reiter' },
+    hints: { move: 'Wählen', change: 'Ändern', ok: 'Bestätigen', back: 'Zurück', tabs: 'Reiter', scroll: 'Blättern' },
     about: {
       continue: 'Das gespeicherte Spiel dort fortsetzen, wo es aufgehört hat.',
       campaign: 'Die Missionen deiner Spiele nacheinander spielen.',
@@ -312,6 +313,8 @@ export const de: Messages = {
     dialogue: 'Missionsdialoge',
     dialogueHint: 'Szenen der Missionen aus den Spielen (Einsatzbesprechung, Runden, Sieg und Niederlage). Aus: das Spiel läuft ohne sie weiter.',
     sfx: 'Soundeffekte',
+    tabs: { sound: 'Ton', display: 'Anzeige', game: 'Spiel' },
+    about: { music: 'Lautstärke der Musik in Menüs und Partien.', sfx: 'Lautstärke der Geräusche: Cursor, Einheiten, Kämpfe, Oberfläche.', art: 'Grafik der Karten und Einheiten: die einer deiner ROMs oder unsere eigenen Zeichnungen („Eingebaut“).', aiSpeed: 'Wie schnell der Computer seine Einheiten zieht.', fps: 'Bildratenbegrenzung der Karten; niedriger schont den Akku.', showFps: 'Zeigt die Bildrate während einer Partie.', lang: 'Sprache der Spieltexte.' },
     arts: { auto: 'Automatisch', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Eingebaut' },
     close: 'Schließen',
   },

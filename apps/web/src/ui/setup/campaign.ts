@@ -186,7 +186,7 @@ export class CampaignScreen extends PickScreen {
     const team = m.map.players[0]?.team ?? 1;
     const goals = m.map.objectives?.length || m.map.events?.length || m.map.captureLimit ? objectiveLines(m.map, team) : [];
     const notes = notesHtml(t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
-    this.openSetup(draft, { title: m.name, notes, withBase: false, actions: ['rules', 'play'], playable: m.playable });
+    this.openSetup(draft, { title: m.name, notes, withBase: false, actions: ['rules', 'play'], playable: m.playable }, this.campaign);
   }
 
   protected back(): void {
