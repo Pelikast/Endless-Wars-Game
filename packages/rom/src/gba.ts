@@ -127,6 +127,19 @@ export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array
 }
 
 /**
+ * AW2's AI mode of a placed unit (byte 9 of its record, the unit's +0x0b,
+ * sub_080196F4) as a Dual Strike order. sub_0805B3F4 and sub_0805BF3C run
+ * the mode's routine from the tables at 0x08576890 and 0x085768B8: modes 1
+ * and 7 march on an enemy HQ (sub_0805AD90, sub_0805B4D8 finds an HQ the
+ * army's team does not own), Dual Strike's order 2. Modes 2-6 aim at areas
+ * weighed by enemy foot soldiers, enemy properties or own units (sub_0805BE10,
+ * sub_0805BE54, sub_0805BEA0), which no Dual Strike order matches: those
+ * units draw an order like bought ones, as do mode 0 (the type's default)
+ * and every AW1 unit (the byte is always 0 there).
+ */
+const AI_MODE_ORDERS: Partial<Record<number, number>> = { 1: 2, 7: 2 };
+
+/**
  * Reads a unit list: 12-byte records, `FE slot` starts an army section,
  * `FF` ends the list; otherwise x, y, unit type, -, HP (0-100), ammo, fuel, -, -, AI mode.
  */
@@ -145,7 +158,8 @@ export function readUnits(rom: GbaRom, off: number, players: number, w: number, 
     const type = UNITS[rom.u8(off + 2)];
     const hp = rom.u8(off + 4);
     if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
-    units.push({ type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}) });
+    const order = AI_MODE_ORDERS[rom.u8(off + 9)];
+    units.push({ type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}), ...(order !== undefined ? { aiOrder: order } : {}) });
   }
   return units;
 }

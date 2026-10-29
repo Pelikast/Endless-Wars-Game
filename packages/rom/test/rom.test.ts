@@ -220,6 +220,17 @@ describe('readRom', () => {
     expect(omens.map((d) => d.when)).toEqual([{ type: 'fuel', unit: 'stealth', half: true, player: 0, onTurn: true }]);
   });
 
+  it.skipIf(!aw2 || !aw1)("reads AW2's HQ-rush AI mode as Dual Strike's order 2; AW1 maps carry no mode", () => {
+    const foul = aw2!.missions.find((m) => m.name === 'Foul Play' && !m.hard)!.map;
+    // Mode 1 (sub_0805AD90: march on the enemy HQ): the five soldiers by Black Hole's HQ.
+    expect(foul.units.filter((u) => u.aiOrder === 2).map((u) => u.type).sort()).toEqual(['infantry', 'infantry', 'mech', 'mech', 'mech']);
+    // Other modes have no Dual Strike order: drawn by the computer.
+    const all = aw2!.missions.flatMap((m) => m.map.units);
+    expect(all.every((u) => u.aiOrder === undefined || u.aiOrder === 2)).toBe(true);
+    expect(all.some((u) => u.aiOrder === undefined)).toBe(true);
+    expect(aw1!.missions.some((m) => m.map.units.some((u) => u.aiOrder !== undefined))).toBe(false);
+  });
+
   it.skipIf(!aw2)('reads the AW2 dialogue and its portraits', () => {
     const campaign = aw2!.missions.filter((m) => m.group === 'campaign');
     expect(campaign.every((m) => m.map.dialogues?.length)).toBe(true);

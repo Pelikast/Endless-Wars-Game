@@ -448,7 +448,12 @@ multipliers, [8] site radius, [9] build-limit mask, [10],[11] day thresholds in 
 * STRIKE: `Ai_UnitUsesThreatMaps` FALSE (no threat at all); AI_ATTACK_NO_CHIP filter off;
   no damage quartering for big own hp loss; Oozium attacks allowed (score 1).
 * GENERAL: object-attack filter on threatSum (above).
-* Action 27 (scripted) changes a player's behaviour in both map states.
+* Initial value (Players_ApplyBattleSetup): never from the map or a script. Campaign: the
+  map's last slot GENERAL, the others gPlayRecords.campaignAiBehaviour (the player's tactic for
+  the computer ally on the other screen, Menu_CycleAiBehaviour); War Room: slot 1 the player's
+  choice, others GENERAL; versus: the setup screen's setting (unk_2e2, GENERAL by default).
+  Action 27 is that menu's change sent to the other consoles in link play (UnitAction_Send),
+  not a script command.
 
 ## 5. Claims, capture marks, end-of-turn
 
