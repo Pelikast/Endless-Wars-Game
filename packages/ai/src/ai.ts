@@ -18,6 +18,7 @@ import { context, cost, danger, mapFireOf, PROPERTY_VALUE, threatsOf } from './c
 import { distanceField, goals } from './goals.js';
 import { fogSafe, optionsFor, pick, type Choice } from './moves.js';
 import { bestBuild } from './build.js';
+import { dsNextAction } from './ds/turn.js';
 
 /**
  * A heuristic AI in the spirit of the games' own: every unit weighs each
@@ -37,7 +38,7 @@ import { bestBuild } from './build.js';
  * Modules: levels.ts (difficulty), context.ts (what a decision knows),
  * goals.ts (where units head), moves.ts (scored options of a unit),
  * build.ts (deployments); this file plays turns: the searches and the
- * entry point.
+ * entry point. ds/ is the normal level, a port of Dual Strike's own AI.
  */
 
 export { AI_LEVELS, LEVELS } from './levels.js';
@@ -138,8 +139,11 @@ function quickTurn(s: GameState, rules: Ruleset): void {
 /**
  * The next action for the player whose turn it is: a power, a unit's move,
  * a deployment, and finally End turn. Call it again after applying each one.
+ * The normal level is Dual Strike's own computer player (ds/turn.ts); the
+ * others are this file's heuristic.
  */
 export function nextAiAction(s: GameState, rules: Ruleset, level: AiLevel = 'hard'): Action {
+  if (level === 'normal') return dsNextAction(s, rules);
   return decide(s, rules, LEVELS[level]);
 }
 

@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { tryUsePower } from '../../src/ds/power.js';
+import { board } from './setup.js';
+
+describe('Dual Strike AI powers', () => {
+  it('uses the Super Power at the first check only, for a CO with that hook', () => {
+    const b = board(['. . . .'], [['tank', 0, 0, 0], ['tank', 1, 3, 0]], {
+      players: [{ army: 'orangeStar', co: 'awds:max', ai: true }, { army: 'blueMoon', ai: true }],
+    });
+    b.s.players[0]!.charge = 100000;
+    expect(tryUsePower(b.t, { index: 2, first: true, last: false })).toEqual({ type: 'power', which: 'superPower' });
+    expect(tryUsePower(b.t, { index: 26, first: false, last: true })).toBeNull();
+  });
+
+  it('never wastes a CO without a hook (no CO)', () => {
+    const b = board(['. .'], [['tank', 0, 0, 0]]);
+    expect(tryUsePower(b.t, { index: 2, first: true, last: false })).toBeNull();
+  });
+});

@@ -2,25 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { AI_LEVELS, nextAiAction, type AiLevel } from '../src/index.js';
-
-const T: Record<string, TerrainId> = { '.': 'plain', F: 'wood', M: 'mountain', '=': 'road', '~': 'sea', C: 'city', b: 'base', H: 'hq', A: 'airport', P: 'port' };
-
-/** Map from ASCII: one terrain letter per tile, followed by an owner digit or '-' for properties. */
-function map(rows: string[], units: [UnitTypeId, number, number, number][], extra: Partial<MapDef> = {}): MapDef {
-  const tiles = rows.flatMap((r) => r.split(' ').map((c) => ({ terrain: T[c[0]!]!, ...(c.length > 1 ? { owner: c[1] === '-' ? null : Number(c[1]) } : {}) })));
-  return {
-    formatVersion: 1,
-    name: 'test',
-    width: rows[0]!.split(' ').length,
-    height: rows.length,
-    tiles,
-    units: units.map(([type, owner, x, y]) => ({ type, owner, x, y })),
-    players: [{ army: 'orangeStar', ai: true }, { army: 'blueMoon', ai: true }],
-    rules: { base: 'awds' },
-    startingFunds: 5000,
-    ...extra,
-  };
-}
+import { map } from './maps.js';
 
 const ISLAND = map(
   [
@@ -140,7 +122,7 @@ describe('AI levels', () => {
         "extreme": "145eb117915584a1",
         "hard": "2a10a28b0f6bb10f",
         "impossible": "6aba9c54dd270303",
-        "normal": "05485b1cf7054193",
+        "normal": "75c11a575a318a8b",
       }
     `);
   });
@@ -275,7 +257,8 @@ describe('joins and transports', () => {
 describe('Dual Strike tag pairs and Oozium', () => {
   it('fires the tag power, then hands over to the partner before ending the turn', () => {
     const m = map(['. . . . . . . . . . . . . . . .'], [['tank', 0, 0, 0], ['tank', 1, 15, 0]], {
-      players: [{ army: 'orangeStar', co: 'awds:andy', tagCo: 'awds:eagle', ai: true }, { army: 'blueMoon', ai: true }],
+      // Max: Dual Strike's AI uses powers at the turn's first check (Andy's hook also wants a hurt unit).
+      players: [{ army: 'orangeStar', co: 'awds:max', tagCo: 'awds:eagle', ai: true }, { army: 'blueMoon', ai: true }],
     });
     const rules = resolveRuleset(m.rules, GAME_RULES);
     const s = createGame(m, rules, 1);
