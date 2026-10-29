@@ -199,7 +199,6 @@ export const de: Messages = {
     title: 'Tag {day}',
     player: '{army} ist am Zug',
     tap: 'Tippe oder drücke A / Eingabe zum Starten',
-    banner: 'Tag {day} — {army}',
   },
   victory: {
     title: 'Sieg!',

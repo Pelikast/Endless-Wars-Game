@@ -197,7 +197,6 @@ export const en = {
     title: 'Day {day}',
     player: '{army}’s turn',
     tap: 'Tap or press A / Enter to start',
-    banner: 'Day {day} — {army}',
   },
   victory: {
     title: 'Victory!',

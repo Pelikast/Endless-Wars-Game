@@ -1,5 +1,6 @@
 import { cutinAt, totalFrames, type CutinFrame, type PowerKind } from './power/timeline.js';
 import { H, W, type CutinPictures } from './power/pictures.js';
+import { fitScreen } from './screen-fit.js';
 
 const FRAME_MS = 1000 / 60;
 /** Where the CO rests (`Sprite_QueueCoPortrait` at x = 184, its picture 144 pixels wide) and the letters' top. */
@@ -45,7 +46,7 @@ export class PowerScene {
 
   update(dtMs: number): void {
     if (this.done) return;
-    this.fit();
+    this.scale = fitScreen(this.el, this.canvas, W, H, this.scale);
     this.acc += dtMs;
     let stepped = false;
     while (this.acc >= FRAME_MS && !this.done) {
@@ -61,16 +62,6 @@ export class PowerScene {
 
   skip(): void {
     this.done = true;
-  }
-
-  /** The largest whole scale of the 256x192 screen that fits the stage, counted in device pixels. */
-  private fit(): void {
-    const dpr = window.devicePixelRatio || 1;
-    const scale = Math.max(1, Math.floor(Math.min((this.el.clientWidth * dpr) / W, (this.el.clientHeight * dpr) / H)));
-    if (scale === this.scale) return;
-    this.scale = scale;
-    this.canvas.style.width = `${(W * scale) / dpr}px`;
-    this.canvas.style.height = `${(H * scale) / dpr}px`;
   }
 
   private draw(): void {

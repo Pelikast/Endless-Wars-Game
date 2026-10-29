@@ -198,7 +198,6 @@ export const fr: Messages = {
     title: 'Jour {day}',
     player: 'Au tour de {army}',
     tap: 'Touche l’écran ou appuie sur A / Entrée pour commencer',
-    banner: 'Jour {day} — {army}',
   },
   victory: {
     title: 'Victoire !',

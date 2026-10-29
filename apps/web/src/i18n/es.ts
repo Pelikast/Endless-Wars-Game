@@ -199,7 +199,6 @@ export const es: Messages = {
     title: 'Día {day}',
     player: 'Turno de {army}',
     tap: 'Toca o pulsa A / Intro para empezar',
-    banner: 'Día {day} — {army}',
   },
   victory: {
     title: '¡Victoria!',

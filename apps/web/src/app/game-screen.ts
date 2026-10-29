@@ -22,6 +22,7 @@ import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
+import { dayShow } from './day-show.js';
 import { playBlasts } from './map-blasts.js';
 import { powerQuote, powerShow } from './power-show.js';
 import type { Show } from './show.js';
@@ -130,6 +131,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
     }
+    this.queueDay();
     this.detachPointer = attachPointer(pixi.canvas, this.camera, this.ctrl);
     this.ui.render();
     this.layout();
@@ -153,6 +155,7 @@ export class GameScreen {
     const before = new Map(this.before);
     const tiles = this.tilesBefore;
     for (const e of events) {
+      if (e.type === 'turn') this.queueDay();
       if (e.type === 'power') {
         this.shows.push(() => powerShow(e, session, before, this.board));
         const quote = powerQuote(e, session);
@@ -172,6 +175,19 @@ export class GameScreen {
     saveGame(over ? null : { setup: session.setup, log: session.log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });
     if (over && ranked) void this.submit(ranked);
     if (over && !ranked) void this.rank();
+  }
+
+  /**
+   * The day banner of the turn that starts (`DayBanner_*`: every player's turn), made when its
+   * turn comes so it shows the new day. Not between two humans sharing the device (their own
+   * screen says the day), nor for the computer when it plays without pause.
+   */
+  private queueDay(): void {
+    this.shows.push(() => {
+      const kind = this.ctrl.mode.kind;
+      if (kind === 'turnStart' || kind === 'gameOver' || (kind === 'ai' && AI_SPEEDS[app.settings.aiSpeed] === 0)) return null;
+      return dayShow(this.ctrl.session);
+    });
   }
 
   /** A mission's rank and record at its end (stays on this device). */

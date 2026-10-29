@@ -199,7 +199,6 @@ export const pt: Messages = {
     title: 'Dia {day}',
     player: 'Turno de {army}',
     tap: 'Toca ou carrega em A / Enter para começar',
-    banner: 'Dia {day} — {army}',
   },
   victory: {
     title: 'Vitória!',

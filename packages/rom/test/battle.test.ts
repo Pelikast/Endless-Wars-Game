@@ -194,4 +194,14 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(destroyEffect(x, 'oozium', 2)).toBe(33);
     expect(destroyEffect(x, 'bomber', 2)).toBe(13);
   });
+
+  it('reads the day banner: discs, army colours, word and digits', () => {
+    const d = kit!.day!;
+    expect(d.bands.map((b) => b.length)).toEqual([256 * 256, 256 * 256]);
+    // The disc fills the middle and leaves the corners clear.
+    expect(d.bands[0][128 * 256 + 128]).not.toBe(0);
+    expect(d.bands[0][0]).toBe(0);
+    expect(d.palettes).toHaveLength(5);
+    expect(d.sprites).toHaveLength(13 * 16 * 32);
+  });
 });

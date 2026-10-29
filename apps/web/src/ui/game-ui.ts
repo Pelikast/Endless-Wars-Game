@@ -381,7 +381,6 @@ export class GameUI {
     const who = playerAt(s, this.ctrl.toastPlayer ?? s.current);
     this.ctrl.toastPlayer = null;
     this.els.toast.textContent = t(key, { day: s.day, army: armyName(who.army) });
-    this.els.toast.classList.toggle('info', key === 'turn.banner');
     this.els.toast.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1600);

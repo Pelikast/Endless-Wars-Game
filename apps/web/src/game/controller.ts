@@ -113,8 +113,8 @@ export class Controller {
   }
 
   /**
-   * Start of a turn: the computer plays at once; a human gets the "day N"
-   * screen, which also hides the board between two humans sharing the device.
+   * Start of a turn: the computer plays at once; between two humans sharing the
+   * device, the "day N" screen hides the board (the game screen shows the day banner otherwise).
    */
   private beginTurn(): void {
     if (this.session.isAi()) {
@@ -125,8 +125,6 @@ export class Controller {
       this.mode = { kind: 'idle' };
       this.cursor = this.homeTile();
       this.follow = true;
-      // A scripted arrival at the start of this turn says so instead of the day banner.
-      if (!this.toast) this.toast = 'turn.banner';
     }
   }
 

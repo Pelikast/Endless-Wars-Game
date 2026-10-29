@@ -28,6 +28,9 @@ body {
 /* A CO's power: the cut-in screen at a whole scale, centred; beyond it the map under the fade, or the fade's colour. */
 #stage .power-scene { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; cursor: pointer; touch-action: none; }
 #stage .power-scene canvas { image-rendering: pixelated; }
+/* The day banner: over the map, which stays visible around and under it; a tap skips it. */
+#stage .day-scene { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; cursor: pointer; touch-action: none; }
+#stage .day-scene canvas { image-rendering: pixelated; }
 /* A capture: drawn at the property over the map, which stays visible; a tap anywhere skips it. */
 #stage .capture-scene { position: absolute; inset: 0; z-index: 5; cursor: pointer; touch-action: none; }
 #stage .capture-scene canvas { position: absolute; image-rendering: pixelated; }
@@ -141,7 +144,6 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip.on { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 700; }
 .toast { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.9); background: var(--danger); color: #fff; font-weight: 800; font-size: 22px; padding: 10px 22px; border-radius: 12px; opacity: 0; transition: 0.2s; pointer-events: none; }
-.toast.info { background: var(--panel-solid); border: 1px solid var(--line); }
 .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
 .player { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: #20242e; border-radius: var(--radius); border-left: 6px solid var(--army); }
