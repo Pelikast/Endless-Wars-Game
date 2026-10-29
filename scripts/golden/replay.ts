@@ -27,7 +27,7 @@ for (const [file, game] of [['AdvanceWars1.gba', 'aw1'], ['AdvanceWars2.gba', 'a
 
 let total = 0;
 for (const { name, map } of maps) {
-  for (const [seed, level, cap] of [[1, 'hard', 200], [42, 'impossible', 120], [3, 'easy', 200], [11, 'extreme', 120]] as [number, AiLevel, number][]) {
+  for (const [seed, level, cap] of [[1, 'hard', 200], [42, 'impossible', 120], [3, 'easy', 200], [11, 'extreme', 120], [5, 'normal', 200]] as [number, AiLevel, number][]) {
     const setup: GameSetup = {
       mapId: name, map, base: map.rules.base,
       cos: map.players.map((p) => p.co ?? null), tagCos: map.players.map((p) => p.tagCo ?? null),

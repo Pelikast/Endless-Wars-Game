@@ -41,16 +41,14 @@ slot 0 of each 64 block is never used). All scans over the map are row-major
 * RNG: `Rng_Next`: `f = 4s+2; s = f*(f+1) >> 2` (u32). `AiTurn_Start` reseeds
   `Rng_SetState(Rng_Next() + MainLoop_GetFrameCount())` -> not reproducible in the original;
   a fan engine should seed deterministically here.
-* **Signed-modulo quirk (faithfulness!).** `HwMod32` is the DS divider in signed 32/32
-  mode and `Rng_Next` is declared `int` at these call sites, so for states >= 2^31 the
-  remainder is in -99..0. `gAiTurnState->roll` is `u8`, so roll takes values 0..99 (state
-  < 2^31) or 157..255/0 (state >= 2^31): roughly half of all rolls are >= 157. Effects:
-  `roll < 50` is true ~25 %, not 50 %; `roll >= unk_05` / `roll > unk_07` usually block.
-  Same in `AiTurn_TryBuildFootUnit` (`u32 roll = HwMod32(...)` -> negative becomes huge)
-  and in `Rng_Range(min,max) = min + HwMod32((s32)Rng_NextMixed(), max-min+1)`
-  (`Rng_NextMixed`: v = Rng_Next(); v += (v&2)>>1; state = v), so `Rng_Range(0,100)` gives
-  -100..100. `AiBuild_RollOrder` uses an unsigned `%` (no quirk). Decide whether to
-  reproduce; it materially changes probabilities.
+* **Signed modulo: no effect (corrected in session 44, step 1).** `HwMod32` is the DS
+  divider in signed 32/32 mode and `Rng_Next` is declared `int` at these call sites, so a
+  state of 2^31 or more would leave a remainder in -99..0. But `Rng_Next` ends with
+  `>> 2` on a 32-bit product (ARM: `MUL r0, r2, r0` then `MOV r0, r0, LSR #2` at
+  0x02004484/88 in the ROM), so every value it returns is below 2^30: the remainder is
+  never negative, `roll` is a plain 0..99, `Rng_Range(0,100)` gives 0..100 and the combat
+  luck `HwMod32(Rng_Next(), luck)` is never negative. (The earlier reading, "half the rolls
+  are 157 or more", was wrong.) `AiBuild_RollOrder` uses an unsigned `%`.
 
 ## 1. Turn state machine and phase tables
 
@@ -266,7 +264,7 @@ AttackAdjacent. Sets NO_ADJUST when serviceWanted==2.
 ### 2.4 Rolls and other randomness (all uses found)
 | where | value | decides |
 |---|---|---|
-| `AiTurn_RunQueue`, `Ai_SwitchActingUnit` | roll = (u8)(Rng%100 signed) per acting unit | below |
+| `AiTurn_RunQueue`, `Ai_SwitchActingUnit` | roll = (u8)(Rng%100) per acting unit (0-99, see § 0) | below |
 | `AiFoot_PickCaptureTarget` | roll < 50 | on equal score and equal threat: keep earlier tile; else later tile replaces |
 | `AiOozium_MoveToTarget` (target and step tile) | roll <25 / <50 / <75 / else | tie-break direction among equal (dist, value): <25 prefers smallest y then smallest x; <50 largest x then smallest y; <75 smallest x then largest y; else largest y then largest x (each `continue` keeps incumbent) |
 | `AiPlayer_TryUsePower` | roll > profile.unk_07 blocks Super (with partner); roll >= profile.unk_05 blocks CO Power | § 3 (roll is stale: last unit's roll) |
@@ -316,7 +314,7 @@ P = current player, hook = `gAiProfile->unk_00` (function pointer from template;
 Profile power bytes (from template): no partner: unk_04 = tpl[4], unk_05 = tpl[5];
 with partner: unk_04 = tpl[6], unk_05 = tpl[7]; always unk_06 = tpl[8], unk_07 = tpl[9].
 Roll = `gAiTurnState->roll` of the last unit that acted before this check (never re-rolled
-for once-entries; at index 2 usually last turn's value). Subject to the u8 quirk.
+for once-entries; at index 2 usually last turn's value).
 
 ### 3.3 Hooks (hook(1) = CO Power, hook(2) = Super/Tag). "phase3" = `AiTurn_IsPhase3`
 (phase == 3, i.e. the first check of the turn, before any unit except Ooziums moved).
@@ -498,7 +496,6 @@ Bomb want + `AiSite_ScorePiperunnerNeed`; 9 `func_02091904`; then state 5.
 Built units: aiOrder = RollOrder, service/transport/target reset, unk_0c_4 as § 2.4.
 
 ## Unclear / to verify
-* Whether to reproduce the signed-modulo roll bias (it is genuine ROM behaviour).
 * Purpose of `AiCo_FrontCloserToSuper` swap direction; `func_020fa6f8` callback owner.
 * `HandleUnitAtTarget` queue rewrite after a longjmp.
 * Site counters unk_04/unk_05 never incremented -> order 3 cap always passes when
