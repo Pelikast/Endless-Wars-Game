@@ -200,26 +200,31 @@ function blockEdges(grid: Grid, w: number, h: number): Int8Array {
   return edges;
 }
 
+/** How many pixels around a pixel the decisions read: a picture given with this much of its surroundings joins them seamlessly. */
+export const UPSCALE_REACH = 2;
+
 /**
  * The picture `src` (RGBA, w x h) magnified `n` times. Pixels with no edge across a corner are
  * plain n x n squares of their colour; cut corners take the colour across the edge on the area
- * the line leaves to it.
+ * the line leaves to it. With `inset`, `src` holds that many pixels of the picture's
+ * surroundings on each side (a map tile with the edges of its neighbours): they guide the edges
+ * and only the picture inside is magnified.
  */
-export function upscale(src: ArrayLike<number>, w: number, h: number, n: UpscaleFactor): Uint8ClampedArray {
+export function upscale(src: ArrayLike<number>, w: number, h: number, n: UpscaleFactor, inset = 0): Uint8ClampedArray {
   const grid = new Grid(src, w, h);
   const edges = blockEdges(grid, w, h);
   const shapes = cornerMasks(n);
   const s = grid.stride;
-  const ow = w * n;
-  const out = new Uint8ClampedArray(ow * h * n * 4);
+  const ow = (w - 2 * inset) * n;
+  const out = new Uint8ClampedArray(ow * (h - 2 * inset) * n * 4);
   const px = new Float64Array(4);
   // Corners in a fixed order (top-left, top-right, bottom-left, bottom-right).
   const cornerX = [-1, 1, -1, 1];
   const cornerY = [-1, -1, 1, 1];
   const shape = new Int8Array(4);
   const across = new Int32Array(4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
+  for (let y = inset; y < h - inset; y++) {
+    for (let x = inset; x < w - inset; x++) {
       const e = (y + 2) * s + x + 2;
       let any = false;
       for (let ci = 0; ci < 4; ci++) {
@@ -244,7 +249,7 @@ export function upscale(src: ArrayLike<number>, w: number, h: number, n: Upscale
             const from = across[ci]! * 4;
             for (let c = 0; c < 4; c++) px[c] = px[c]! + (grid.rgba[from + c]! - px[c]!) * t;
           }
-          const o = ((y * n + j) * ow + x * n + i) * 4;
+          const o = (((y - inset) * n + j) * ow + (x - inset) * n + i) * 4;
           const a = px[3]!;
           // Back to straight alpha: a plain pixel gets its own whole colour back.
           out[o] = a > 0 ? Math.round((px[0]! * 255) / a) : 0;

@@ -53,8 +53,9 @@ export class GameScreen {
   readonly camera: Camera;
   readonly board: BoardView;
   readonly ui: GameUI;
-  /** HD: the diorama effects around the board. */
+  /** HD: the diorama effects around the board, and the board's place on screen they are fitted to. */
   private dressing: BoardDressing;
+  private boardRect = { x: 0, y: 0, w: 0, h: 0 };
   private detachPointer: () => void;
   private unsubscribe: () => void;
   private fitted = false;
@@ -438,7 +439,14 @@ export class GameScreen {
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
-    this.dressing.update(this.ctrl.session.state.weather, this.camera.viewW, this.camera.viewH);
+    const s = this.ctrl.session.state;
+    const cam = this.camera;
+    const r = this.boardRect;
+    r.x = cam.x;
+    r.y = cam.y;
+    r.w = s.width * cam.tile;
+    r.h = s.height * cam.tile;
+    this.dressing.update(s.weather, cam.viewW, cam.viewH, r);
     this.runShows(dt);
     this.runDialogue(dt);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {

@@ -41,6 +41,8 @@ export interface Pixels {
   pixels: Uint8ClampedArray;
   width: number;
   height: number;
+  /** HD: the pixels hold this many of the picture's surroundings on each side (see `upscale`); the texture is the inside. */
+  inset?: number;
 }
 
 function canvasOf({ pixels, width, height }: Pixels): HTMLCanvasElement {
@@ -66,9 +68,10 @@ function pixelsOf(canvas: HTMLCanvasElement): Pixels {
   return { pixels: g.getImageData(0, 0, width, height).data, width, height };
 }
 
-/** The picture enlarged `factor` times (HD), as a canvas `factor` times larger. */
+/** The picture (without its surroundings) enlarged `factor` times (HD), as a canvas `factor` times larger. */
 function enlarged(picture: Pixels, n: UpscaleFactor): HTMLCanvasElement {
-  return canvasOf({ pixels: upscale(picture.pixels, picture.width, picture.height, n), width: picture.width * n, height: picture.height * n });
+  const inset = picture.inset ?? 0;
+  return canvasOf({ pixels: upscale(picture.pixels, picture.width, picture.height, n, inset), width: (picture.width - 2 * inset) * n, height: (picture.height - 2 * inset) * n });
 }
 
 /** A game picture as a texture of its size in game pixels, drawn in the current mode. */

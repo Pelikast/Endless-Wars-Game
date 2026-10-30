@@ -43,8 +43,9 @@ export class BoardDressing {
     this.stage.addChildAt(this.diorama.overlay, this.stage.getChildIndex(this.board.root) + 1);
   }
 
-  update(weather: Weather, viewW: number, viewH: number): void {
-    this.diorama?.update(weather, viewW, viewH);
+  /** Each frame, with the board's place on screen (CSS pixels). */
+  update(weather: Weather, viewW: number, viewH: number, board: { x: number; y: number; w: number; h: number }): void {
+    this.diorama?.update(weather, viewW, viewH, board);
   }
 
   destroy(): void {

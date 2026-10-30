@@ -130,6 +130,13 @@ describe('pixel-art upscaler', () => {
     }
   });
 
+  it('magnifies only the inside of a picture given with its surroundings, exactly as the whole', () => {
+    const { px, w, h } = picture(['.#o#r.', 'r#oo.#', 'oo#r#o', '#.r.o#', 'o#r#.r', '#oo#r.']);
+    const whole = upscale(px, w, h, 4);
+    const inside = upscale(px, w, h, 4, 2);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) expect([...inside.subarray((y * 8 + x) * 4, (y * 8 + x) * 4 + 4)]).toEqual([...whole.subarray(((y + 8) * 24 + x + 8) * 4, ((y + 8) * 24 + x + 8) * 4 + 4)]);
+  });
+
   it('is deterministic', () => {
     const { px, w, h } = picture(['.#o#r', 'r#oo.', 'oo#r#', '#.r.o']);
     expect(upscale(px, w, h, 4)).toEqual(upscale(px, w, h, 4));

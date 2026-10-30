@@ -1,14 +1,16 @@
 // Real play-through of the single-file build: import the three ROMs, title, menu, campaign, play a few
 // moves, open the editor. Captures screenshots and fails on any console error.
 // Usage: npm run build:single -w apps/web; (cd apps/web/dist-single && python3 -m http.server 8765 &)
-//        node scripts/e2e/run.cjs http://127.0.0.1:8765 /tmp/e2e   (screenshots go there, never in the repo)
+//        node scripts/e2e/run.cjs http://127.0.0.1:8765 /tmp/e2e [hd]   (screenshots go there, never in the repo;
+//        `hd`: the same play-through with the HD graphics, `?dev=hd`)
 const { chromium } = require('playwright');
 const path = require('node:path');
 const fs = require('node:fs');
 const ROOT = path.resolve(__dirname, '..', '..');
 const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f) => path.join(ROOT, 'roms', f));
 (async () => {
-  const [base, out] = process.argv.slice(2);
+  const [base, out, mode] = process.argv.slice(2);
+  const query = mode === 'hd' ? '?dev=hd' : '';
   fs.mkdirSync(out, { recursive: true });
   const errors = [];
   const browser = await chromium.launch();
@@ -19,7 +21,7 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   const shot = (n) => page.screenshot({ path: path.join(out, n + '.png') });
   const t0 = Date.now();
   const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s}`);
-  await page.goto(`${base}/awm.html`);
+  await page.goto(`${base}/awm.html${query}`);
   await page.waitForSelector('.romfile', { state: 'attached', timeout: 30000 });
   log('import screen'); await shot('01-import');
   await page.setInputFiles('.romfile', ROMS);

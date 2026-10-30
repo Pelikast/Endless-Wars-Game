@@ -3,7 +3,7 @@ import type { Weather } from '@awm/engine';
 import { bloomFilter } from './bloom.js';
 import { HD_EFFECTS } from './effects.js';
 import { weatherLight } from './light.js';
-import { tiltShiftFilter } from './tilt-shift.js';
+import { tiltShiftFilter, tiltShiftIdle } from './tilt-shift.js';
 import { Vignette } from './vignette.js';
 
 /**
@@ -25,8 +25,9 @@ export class Diorama {
   private vignette = new Vignette();
   private tilt: Filter | null;
   private bloom: Filter | null;
-  private weather: Weather | null = null;
-  private size = { w: 0, h: 0 };
+  /** What the light and vignette were last fitted to: weather, then view and board sizes (no allocation per frame). */
+  private litWeather: Weather | null = null;
+  private litPlace = new Float64Array(6);
   private area = new Rectangle();
 
   /** `world`: the board (lit and tilt-shifted); `glowing`: its layer of tile effects (bloom). */
@@ -62,8 +63,11 @@ export class Diorama {
     }
   }
 
-  /** Each frame: the weather's light, and the effects fitted to the view (w x h CSS pixels). */
-  update(weather: Weather, w: number, h: number): void {
+  /**
+   * Each frame: the weather's light, and the effects fitted to the view (w x h CSS pixels) and
+   * to the board's place in it (`board`, CSS pixels: the light's veil covers the board only).
+   */
+  update(weather: Weather, w: number, h: number, board: { x: number; y: number; w: number; h: number }): void {
     // The tilt-shift's band is measured on the view, whatever part of it the board covers: the
     // filtered area is the view, in the board's own coordinates (it moves and zooms every frame).
     const { x, y } = this.world.position;
@@ -72,14 +76,20 @@ export class Diorama {
     this.area.y = -y / sy;
     this.area.width = w / sx;
     this.area.height = h / sy;
-    const resized = w !== this.size.w || h !== this.size.h;
-    if (weather === this.weather && !resized) return;
-    this.weather = weather;
-    this.size = { w, h };
+    // A board wholly inside the sharp band (a phone held upright) needs no tilt-shift pass.
+    if (this.tilt) this.tilt.enabled = !tiltShiftIdle(board.y / h, (board.y + board.h) / h);
+    const place = this.litPlace;
+    if (weather === this.litWeather && place[0] === w && place[1] === h && place[2] === board.x && place[3] === board.y && place[4] === board.w && place[5] === board.h) return;
+    this.litWeather = weather;
+    place.set([w, h, board.x, board.y, board.w, board.h]);
     const light = weatherLight(weather);
     this.world.tint = HD_EFFECTS.light ? light.tint : 0xffffff;
     this.veil.clear();
-    if (HD_EFFECTS.light && light.veil > 0) this.veil.rect(0, 0, w, h).fill({ color: light.veilColour, alpha: light.veil });
+    if (HD_EFFECTS.light && light.veil > 0) {
+      const x0 = Math.max(0, board.x);
+      const y0 = Math.max(0, board.y);
+      this.veil.rect(x0, y0, Math.min(w, board.x + board.w) - x0, Math.min(h, board.y + board.h) - y0).fill({ color: light.veilColour, alpha: light.veil });
+    }
     this.veil.blendMode = 'add';
     this.vignette.place(w, h);
   }

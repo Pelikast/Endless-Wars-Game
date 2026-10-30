@@ -40,6 +40,9 @@ void main(void)
 }
 `;
 
+/** True when a board from `top` to `bottom` (shares of the view's height) lies wholly in the sharp band. */
+export const tiltShiftIdle = (top: number, bottom: number): boolean => top >= 0.5 - BAND && bottom <= 0.5 + BAND;
+
 /** The filter: `radius` the blur at the very top and bottom in device pixels, `taps` the samples (fewer on small screens). */
 export function tiltShiftFilter(radius: number, taps: number): Filter {
   return new Filter({

@@ -3,7 +3,8 @@ import { ARMY_ORDER, armyPalette, battleAir, blockPixels, buildingPixels, sprite
 import type { StructureState, TerrainId, Weather } from '@awm/engine';
 import { HD_EFFECTS } from './hd/effects.js';
 import { softShadow } from './hd/shadows.js';
-import { hdFactor, pixelTexture } from './hd/textures.js';
+import { hdFactor, pixelTexture, type Pixels } from './hd/textures.js';
+import { UPSCALE_REACH } from '../rom/upscale.js';
 import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
 
 /** Weather palette of the kit: clear, snow, rain (sandstorms keep the clear one). */
@@ -14,7 +15,35 @@ const FRAME_ORDER = [0, 1, 2, 1];
 
 const PROPERTIES = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed']);
 
-const texture = (pixels: Uint8ClampedArray, width = 16, height = 16): Texture => pixelTexture({ pixels, width, height });
+const texture = (pixels: Uint8ClampedArray | Pixels, width = 16, height = 16): Texture =>
+  pixelTexture(pixels instanceof Uint8ClampedArray ? { pixels, width, height } : pixels);
+
+/**
+ * HD: the 16x16 block of map tile `i` with the edges of its neighbours' blocks around it
+ * (`UPSCALE_REACH` pixels; off the map, its own edge repeated), so blocks enlarged one by one
+ * still join seamlessly (a coast, a road, a mountain drawn over two tiles).
+ */
+function blockInContext(block: (id: number) => Uint8ClampedArray, ids: ArrayLike<number>, i: number, mapW: number, mapH: number): Pixels {
+  const r = UPSCALE_REACH;
+  const size = 16 + 2 * r;
+  const out = new Uint8ClampedArray(size * size * 4);
+  const tx = i % mapW;
+  const ty = Math.floor(i / mapW);
+  for (let y = -r; y < 16 + r; y++) {
+    for (let x = -r; x < 16 + r; x++) {
+      const dx = x < 0 ? -1 : x > 15 ? 1 : 0;
+      const dy = y < 0 ? -1 : y > 15 ? 1 : 0;
+      // A neighbour off the map: the pixel at the edge of the tile itself (or of the neighbour along the other axis).
+      const nx = tx + dx >= 0 && tx + dx < mapW ? dx : 0;
+      const ny = ty + dy >= 0 && ty + dy < mapH ? dy : 0;
+      const sx = nx ? (x + 16) % 16 : Math.min(15, Math.max(0, x));
+      const sy = ny ? (y + 16) % 16 : Math.min(15, Math.max(0, y));
+      const src = block(ids[(ty + ny) * mapW + tx + nx]!);
+      out.set(src.subarray((sy * 16 + sx) * 4, (sy * 16 + sx) * 4 + 4), ((y + r) * size + x + r) * 4);
+    }
+  }
+  return { pixels: out, width: size, height: size, inset: r };
+}
 
 /**
  * Theme drawn with the graphics of the player's own ROM (`ArtKit`, kept on the
@@ -24,7 +53,7 @@ const texture = (pixels: Uint8ClampedArray, width = 16, height = 16): Texture =>
  */
 export function romTheme(kit: ArtKit): BoardTheme {
   const cache = new Map<string, Texture>();
-  const tex = (key: string, make: () => Uint8ClampedArray, w = 16, h = 16) => {
+  const tex = (key: string, make: () => Uint8ClampedArray | Pixels, w = 16, h = 16) => {
     let t = cache.get(key);
     if (!t) cache.set(key, (t = texture(make(), w, h)));
     return t;
@@ -83,9 +112,20 @@ export function romTheme(kit: ArtKit): BoardTheme {
       const scale = size / 16;
       const weather = WEATHER[s.weather] ?? 0;
       const ids = terrainBlocks(kit, s.width, s.height, (i) => s.tiles[i]!.terrain);
+      // HD: each block is enlarged with its neighbours' edges (one texture per neighbourhood met).
+      const pixels = new Map<number, Uint8ClampedArray>();
+      const block = (id: number) => pixels.get(id) ?? pixels.set(id, blockPixels(kit, id, weather)).get(id)!;
+      const near = (i: number) => {
+        const [x, y] = [i % s.width, Math.floor(i / s.width)];
+        return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => (x + dx >= 0 && x + dx < s.width && y + dy >= 0 && y + dy < s.height ? ids[i + dy * s.width + dx] : -1))).join(',');
+      };
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i]!;
-        const sp = new Sprite(tex(`t:${id}:${weather}`, () => blockPixels(kit, id, weather)));
+        const sp = new Sprite(
+          hdFactor()
+            ? tex(`t:${weather}:${near(i)}`, () => blockInContext(block, ids, i, s.width, s.height))
+            : tex(`t:${id}:${weather}`, () => blockPixels(kit, id, weather)),
+        );
         sp.scale.set(scale);
         sp.position.set((i % s.width) * size, Math.floor(i / s.width) * size);
         sp.zIndex = -1;
