@@ -167,6 +167,10 @@ describe('readRom', () => {
     expect(byId('awds:242').humans).toEqual([1, 2]);
     expect(byId('awds:240').humans).toEqual([1]);
     expect(byId('awds:224').humans).toBeUndefined();
+    // func_0209dec0: the campaign maps but Dark Ambition keep the computer off the pipe seams.
+    expect(byId('awds:240').map.aiSparesSeams).toBe(true);
+    expect(byId('awds:243').map.aiSparesSeams).toBeUndefined();
+    expect(ds!.missions.filter((m) => m.group === 'versus').some((m) => m.map.aiSparesSeams)).toBe(false);
     // A two-front battle is ranked on its main map only.
     expect(byId('awds:245').rank?.par).toBe(20);
     expect([252, 253, 254, 255, 256].map((n) => byId(`awds:${n}`).rank)).toEqual([undefined, undefined, undefined, undefined, undefined]);
@@ -256,6 +260,8 @@ describe('readRom', () => {
     expect(byName('Final Front').humans).toEqual([1, 2]);
     expect(byName('Great Sea Battle').humans).toEqual([1, 2]);
     expect(aw2!.missions.filter((m) => m.group !== 'campaign').some((m) => m.humans)).toBe(false);
+    // As in Dual Strike's campaign, the computer leaves the pipe seams alone.
+    expect(aw2!.missions.every((m) => !!m.map.aiSparesSeams === (m.group === 'campaign'))).toBe(true);
   });
 
   it.skipIf(!aw2)('reads the AW2 dialogue and its portraits', () => {

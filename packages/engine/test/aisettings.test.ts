@@ -57,6 +57,13 @@ describe('computer-player settings of a map (Map_PlacePredeployedUnits)', () => 
     expect(bad({ aiRoamsFar: 1 })).toThrow(MapFileError);
   });
 
+  it('reads whether the computer spares the pipe seams (DS MapHeader.unk_42 bit 0), on the game state too', () => {
+    const m = parseMapFile(file(map({ aiSparesSeams: true })));
+    expect(m.aiSparesSeams).toBe(true);
+    expect(parseMapFile(file({ ...map(), aiSparesSeams: 1 })).aiSparesSeams).toBeUndefined();
+    expect(createGame(m, resolveRuleset(m.rules, GAME_RULES), 1).aiSparesSeams).toBe(true);
+  });
+
   it('drops a profile set out of range', () => {
     expect(parseMapFile(file(map({ aiProfileSet: 42 }))).aiProfileSet).toBeUndefined();
     expect(parseMapFile(file(map({ aiProfileSet: 0 }))).aiProfileSet).toBe(0);

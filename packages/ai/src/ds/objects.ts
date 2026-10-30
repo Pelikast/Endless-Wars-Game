@@ -12,7 +12,8 @@ import { canEndMoveAt, findAttackTile, moveTowardTile, occupant, reachable } fro
  * a unit with nothing better to hit strikes the object or seam it would
  * destroy, else the weakest one, and walks toward the nearest one when it
  * has nothing else to do. Black Hole's own team leaves the structures alone
- * (Player_TeamHasNoBlackHole); seams are always targets.
+ * (Player_TeamHasNoBlackHole); seams are targets unless the map spares them
+ * (AI_TARGET_FLAGS->attackTiles, func_0209dec0: the campaign maps).
  */
 
 /** AI_TARGET_FLAGS->attackObjects: no Black Hole army on the team. */
@@ -29,7 +30,7 @@ function objectAt(a: Actor, idx: number): { hp: number; chart: number } | null {
     return { hp: st.hp, chart: structureWeapon(rules, a.u, st)?.chart ?? 0 };
   }
   const tile = s.tiles[idx]!;
-  if (tile.terrain !== 'pipeSeam' || !(tile.hp ?? 0) || occupant(a, idx)) return null;
+  if (s.aiSparesSeams || tile.terrain !== 'pipeSeam' || !(tile.hp ?? 0) || occupant(a, idx)) return null;
   return { hp: tile.hp ?? 0, chart: seamWeapon(rules, a.u)?.chart ?? 0 };
 }
 

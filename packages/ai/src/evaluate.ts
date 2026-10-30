@@ -1,6 +1,8 @@
 import {
   isProperty,
+  PIPE_SEAM_HP,
   sameTeam,
+  seamWeapon,
   structureTargetTile,
   structureWeapon,
   tileIndex,
@@ -91,8 +93,17 @@ function objectiveProgress(s: GameState, rules: Ruleset, o: Objective, index: nu
       const guarded = s.units.find((u) => u.id === s.objectiveUnits[index]);
       return guarded ? ((OBJECTIVE / 4) * guarded.hp) / 100 : 0;
     }
+    case 'destroySeams': {
+      const broken = s.tiles.filter((t) => t.terrain === 'brokenSeam').length;
+      const standing = s.tiles.flatMap((t, i) => (t.terrain === 'pipeSeam' ? [i] : []));
+      const total = broken + standing.length;
+      if (!total) return 0;
+      const done = broken + standing.reduce((n, i) => n + 1 - (s.tiles[i]!.hp ?? 0) / PIPE_SEAM_HP, 0);
+      const breakers = side.filter((u) => seamWeapon(rules, u));
+      const pull = standing.length ? Math.min(...standing.map((i) => closest(s, breakers, i % s.width, Math.floor(i / s.width)))) : 0;
+      return (OBJECTIVE * done) / total - PULL * pull;
+    }
     case 'day':
-    case 'destroySeams':
       return 0;
   }
 }

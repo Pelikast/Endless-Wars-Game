@@ -79,6 +79,8 @@ export interface MapDef {
   dialogues?: MapDialogue[];
   /** Dual Strike's AI profile set (MapHeader.unk_41, 0-41): threat limits, order weights and purchase settings of the computer player; set 1 when absent. */
   aiProfileSet?: number;
+  /** The computer never strikes pipe seams here (DS MapHeader.unk_42 bit 0, func_0209dec0: the campaign maps; AW2's campaign likewise). */
+  aiSparesSeams?: boolean;
 }
 
 export interface Unit extends UnitAi {
@@ -166,6 +168,8 @@ export interface GameState {
   stats: { unitsLost: number[]; unitsBuilt: number[]; damageDealt: number[] };
   /** The map's AI profile set (MapDef.aiProfileSet); no rule reads it. */
   aiProfileSet?: number;
+  /** MapDef.aiSparesSeams; no rule reads it. */
+  aiSparesSeams?: boolean;
 }
 
 export function tileIndex(s: { width: number }, x: number, y: number): number {

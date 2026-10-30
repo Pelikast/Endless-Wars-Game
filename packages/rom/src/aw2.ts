@@ -217,6 +217,10 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     ...(objectives.length ? { objectives } : {}),
     ...(events.length ? { events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
+    // Dual Strike flags its campaign maps so that the computer never breaks a pipe seam (MapHeader.unk_42,
+    // func_0209dec0); AW2's seams are the campaign's objectives (Liberation, Factory Blues, The Hunt's End,
+    // Great Sea Battle), which Black Hole does not break for the player: the same for its campaign.
+    ...(g === 'campaign' ? { aiSparesSeams: true } : {}),
   };
   const chapter = ARMIES[rom.u8(e + F.chapter)];
   // sub_080346FC: in the campaign every army but Black Hole is the player's (controller 1), the allies

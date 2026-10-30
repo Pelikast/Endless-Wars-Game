@@ -48,6 +48,18 @@ describe('position value of the searches', () => {
     expect(evaluate(s, r2, 0) - far).toBeCloseTo(4 * 300 + 20000 / 2 + 3000 * 0.6 * 0.5);
   });
 
+  it('counts the HP taken off the pipe seams to break and pulls the units that can hit them', () => {
+    const m4 = map(['H0 . . . . . . H1'], [['mdTank', 0, 1, 0], ['infantry', 1, 7, 0]], { objectives: [{ type: 'destroySeams', player: 0 }] });
+    m4.tiles[5] = { terrain: 'pipeSeam' };
+    const r4 = resolveRuleset(m4.rules, GAME_RULES);
+    const s = createGame(m4, r4, 1);
+    const start = evaluate(s, r4, 0);
+    s.units[0]!.x = 3;
+    expect(evaluate(s, r4, 0) - start).toBeCloseTo(2 * 300);
+    s.tiles[5]!.hp = 33;
+    expect(evaluate(s, r4, 0) - start).toBeCloseTo(2 * 300 + (20000 * 66) / 99);
+  });
+
   it('counts the HP taken off the structures to destroy and pulls the units that can hit them', () => {
     const tiles = ['H0 . . . X X X', '. . . . X X X', '. . . . X X X', '. . . . . . H1'];
     const m3 = map(tiles, [['tank', 0, 0, 1], ['infantry', 1, 6, 3]], {

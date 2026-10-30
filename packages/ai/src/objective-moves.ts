@@ -1,6 +1,7 @@
 import {
   pathTo,
   sameTeam,
+  seamWeapon,
   structureTargetTile,
   structureWeapon,
   tileIndex,
@@ -47,6 +48,10 @@ function goalOf(s: GameState, rules: Ruleset, o: Objective): Goal | null {
       );
       if (!targets.length) return null;
       return { tiles: targets.map(structureTargetTile), can: (u) => targets.some((st) => structureWeapon(rules, u, st) !== null), act: 'attack' };
+    }
+    case 'destroySeams': {
+      const tiles = s.tiles.flatMap((t, i): Tile[] => (t.terrain === 'pipeSeam' ? [[i % s.width, Math.floor(i / s.width)]] : []));
+      return tiles.length ? { tiles, can: (u) => seamWeapon(rules, u) !== null, act: 'attack' } : null;
     }
     case 'reach':
       return { tiles: [[o.x, o.y]], can: () => true, act: 'none' };

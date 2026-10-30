@@ -33,6 +33,8 @@ const F = {
   structureInterval: 0x2a,
   /** AI profile set (MapHeader.unk_41, AiProfile_BuildForPlayer). */
   aiProfileSet: 0x41,
+  /** Bit 0: the computer leaves pipe seams alone (MapHeader.unk_42, func_0209dec0). */
+  aiFlags: 0x42,
   maps: 0x44,
   units: 0x4c,
   cos: 0x54,
@@ -386,6 +388,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     ...(script?.events.length ? { events: script.events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
     ...(ov.u8(e + F.aiProfileSet) < AI_PROFILE_SET_COUNT ? { aiProfileSet: ov.u8(e + F.aiProfileSet) } : {}),
+    ...(ov.u8(e + F.aiFlags) & 1 ? { aiSparesSeams: true } : {}),
   };
   // SetupMapRules: in the campaign the computer plays only the map's last slot; the player commands
   // every other army, the allies too (no campaign script hands one to the computer).

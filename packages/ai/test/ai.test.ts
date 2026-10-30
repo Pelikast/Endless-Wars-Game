@@ -205,6 +205,22 @@ describe('objectives', () => {
     const a = nextAiAction(s, rules);
     expect(a).toMatchObject({ type: 'move', then: { type: 'attack', x: 4, y: 0 } });
   });
+
+  it('leaves the seams alone on a map that spares them (func_0209dec0: the campaign maps)', () => {
+    const m = map(['. . . . . . . . . .', '. . . . . . . . . .'], [
+      ['mdTank', 0, 3, 0],
+      ['infantry', 1, 9, 1],
+    ], { objectives: [{ type: 'destroySeams', player: 0 }], aiSparesSeams: true });
+    m.tiles[4] = { terrain: 'pipeSeam' };
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    expect(nextAiAction(s, rules, 'normal')).not.toMatchObject({ then: { type: 'attack', x: 4, y: 0 } });
+    s.aiSparesSeams = undefined;
+    expect(nextAiAction(s, rules, 'normal')).toMatchObject({ type: 'move', then: { type: 'attack', x: 4, y: 0 } });
+    // The searching levels aim at the objective all the same.
+    s.aiSparesSeams = true;
+    expect(nextAiAction(s, rules, 'hard')).toMatchObject({ type: 'move', then: { type: 'attack', x: 4, y: 0 } });
+  });
 });
 
 describe('joins and transports', () => {

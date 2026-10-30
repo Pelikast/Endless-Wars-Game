@@ -69,7 +69,7 @@ export type GameEvent =
   | StructureEvent;
 
 /** Internal HP of an intact pipe seam. */
-const PIPE_SEAM_HP = 99;
+export const PIPE_SEAM_HP = 99;
 
 /** Factory terrains and the unit classes they build. */
 const FACTORY_CLASSES: Partial<Record<TerrainId, string[]>> = {
@@ -133,6 +133,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     if (st.owner !== null && !s.players[st.owner]) fail('structure owner is not a player');
   }
   if (map.aiProfileSet !== undefined) s.aiProfileSet = map.aiProfileSet;
+  if (map.aiSparesSeams) s.aiSparesSeams = true;
   const placed = map.units.map((p) => {
     const { unit, loaded } = spawnPlacement(s, rules, p);
     if (!loaded) fail('cargo cannot board');

@@ -68,11 +68,11 @@ aw2:120:Dire Range seed=42 impossible: n=120 day=6 winner=null actions=902f87c4a
 aw2:120:Dire Range seed=3 easy: n=200 day=8 winner=null actions=6e3e13fca2ce85c0 state=06ca9a4ba8910cc1
 aw2:120:Dire Range seed=11 extreme: n=120 day=6 winner=null actions=ed9947b649d13e65 state=84ae3cb2caa04740
 aw2:120:Dire Range seed=5 normal: n=200 day=8 winner=null actions=dea0766980c92d2e state=f74856cf50b1f622
-aw2:180:Drake's Dilemma seed=1 hard: n=200 day=4 winner=null actions=63afd56933086bcb state=a871edb7d8a5f520
-aw2:180:Drake's Dilemma seed=42 impossible: n=120 day=3 winner=null actions=0071780415f9eedc state=ecf91c909e7c71c7
-aw2:180:Drake's Dilemma seed=3 easy: n=200 day=4 winner=null actions=5d255157f4200969 state=959225e563fd2e53
-aw2:180:Drake's Dilemma seed=11 extreme: n=120 day=3 winner=null actions=ded04794dec19480 state=1306feb5b052af5e
-aw2:180:Drake's Dilemma seed=5 normal: n=200 day=4 winner=null actions=46e4bec6a87fa3de state=0fb729cffd1a239e
+aw2:180:Drake's Dilemma seed=1 hard: n=200 day=4 winner=null actions=63afd56933086bcb state=038861534e66e77d
+aw2:180:Drake's Dilemma seed=42 impossible: n=120 day=3 winner=null actions=0071780415f9eedc state=bd24f9ef20e13ad0
+aw2:180:Drake's Dilemma seed=3 easy: n=200 day=4 winner=null actions=5d255157f4200969 state=a31ab2f810597df3
+aw2:180:Drake's Dilemma seed=11 extreme: n=120 day=3 winner=null actions=ded04794dec19480 state=984539735b2cb45a
+aw2:180:Drake's Dilemma seed=5 normal: n=200 day=4 winner=null actions=46e4bec6a87fa3de state=439179acfcbb8aa0
 awds:4:Coral Lagoon seed=1 hard: n=200 day=9 winner=null actions=b13ebcd176af3147 state=448a6432d96933aa
 awds:4:Coral Lagoon seed=42 impossible: n=120 day=6 winner=null actions=944b8b0dfdc1db37 state=86b7f8ce807f7504
 awds:4:Coral Lagoon seed=3 easy: n=200 day=8 winner=null actions=23ca140cbc12c5a3 state=cdedc2a89357c6fb

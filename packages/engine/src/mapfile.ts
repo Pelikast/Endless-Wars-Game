@@ -219,6 +219,7 @@ export function parseMapFile(text: string): MapDef {
       }));
   }
   if (isInt(r.aiProfileSet, 0, AI_PROFILE_SET_COUNT - 1)) map.aiProfileSet = r.aiProfileSet;
+  if (r.aiSparesSeams === true) map.aiSparesSeams = true;
   if (Array.isArray(r.dialogues)) {
     const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, nPlayers, w, h)).filter((d): d is MapDialogue => d !== null);
     if (scenes.length) map.dialogues = scenes;

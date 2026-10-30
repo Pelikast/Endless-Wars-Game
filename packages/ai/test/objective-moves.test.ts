@@ -32,6 +32,16 @@ describe('moves straight at the mission objectives (the searching levels)', () =
     expect(move).toMatchObject({ type: 'move', then: { type: 'attack', x: 4, y: 2 } });
   });
 
+  it('fires at a pipe seam to break when one is in range', () => {
+    const m = map(['H0 . . . . . . . . H1'], [['mdTank', 0, 1, 0], ['infantry', 1, 9, 0]], {
+      objectives: [{ type: 'destroySeams', player: 0 }],
+    });
+    m.tiles[6] = { terrain: 'pipeSeam' };
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 1);
+    expect(objectiveMoves(s, rules)).toEqual([{ type: 'move', unit: s.units[0]!.id, path: [[2, 0], [3, 0], [4, 0], [5, 0]], then: { type: 'attack', x: 6, y: 0 } }]);
+  });
+
   it('is a candidate of the search, which stays deterministic', () => {
     const m = map(['H0 . . . . . . C- . H1'], [['infantry', 0, 1, 0], ['infantry', 1, 9, 0]], {
       objectives: [{ type: 'capture', player: 0, tiles: [{ x: 7, y: 0 }] }],
