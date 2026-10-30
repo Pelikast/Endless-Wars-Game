@@ -10,7 +10,7 @@ import { loadKits, loadMissions, saveMissions } from '../../rom/store.js';
 import { esc } from '../dom.js';
 import { acceptAttr } from '../import-screen.js';
 import { objectiveLines } from '../objectives.js';
-import { rankHtml, recordLines } from '../rank.js';
+import { parLines, rankHtml, recordLines } from '../rank.js';
 import type { Hint } from '../page.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
@@ -150,7 +150,7 @@ export class CampaignScreen extends PickScreen {
       if (!m) return '';
       const marks = [m.hard ? t('rom.hard') : '', m.map.fog ? t('home.fog') : '', m.playable ? '' : t('rom.notPlayable')].filter(Boolean);
       const rec = this.records[m.id];
-      const lines = rec ? recordLines(rec) : m.rank ? [t('score.par', { n: m.rank.par })] : [];
+      const lines = rec ? recordLines(rec) : parLines(m);
       return mapPreviewHtml(m.map, { name: m.name, sub: m.chapter ? armyName(m.chapter) : undefined, marks, lines }, box, color);
     }
     const s = this.series()[i];

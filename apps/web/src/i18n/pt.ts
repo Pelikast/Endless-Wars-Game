@@ -219,6 +219,7 @@ export const pt: Messages = {
     record: 'Recorde: nota {rank}, {score} pontos',
     newRecord: 'Novo recorde!',
     par: 'Velocidade máxima em {n} dia(s) ou menos',
+    parAdjusted: 'Velocidade máxima em {n} dia(s) ou menos (jogo: {game})',
   },
   rules: {
     title: 'Regras deste mapa',

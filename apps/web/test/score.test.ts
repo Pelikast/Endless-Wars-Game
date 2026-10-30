@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextAiAction } from '@awm/ai';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session, type GameSetup } from '../src/game/session.js';
-import { missionScore, powerScore, rankOf, speedScore, tallyBattle, techniqueScore, type BattleTally } from '../src/game/mission-score.js';
+import { missionScore, powerScore, rankOf, scoringPlayer, speedScore, tallyBattle, techniqueScore, type BattleTally } from '../src/game/mission-score.js';
+import { PAR_ADJUSTMENTS, rankRule } from '../src/game/rank-adjust.js';
+import { t } from '../src/i18n/index.js';
+import { parLines } from '../src/ui/rank.js';
 import { beats, keepRecord, loadRecords, parseRecords, recordOf, type MissionRecord } from '../src/records.js';
 
 const setup = (): GameSetup => ({ mapId: 'island', map: DEMO_MAPS.island!, base: 'aw2', cos: [null, null], ai: [true, true], seed: 7 });
@@ -58,6 +61,21 @@ describe('mission score (the games’ formulas)', () => {
     expect(missionScore({ ...base, game: 'awds' })).toEqual({ speed: 0, power: 0, technique: 0, total: 0, rank: 'C' });
   });
 
+  it("scores the player DS shows (Player_GetCurrentOrFirstInGame): whose turn it is, else the first in; AW1/AW2 the first army", () => {
+    const s = new Session({ ...setup(), ai: [false, false] }).state;
+    s.players.forEach((p) => (p.team = 1));
+    s.winnerTeam = 1;
+    s.current = 1;
+    expect(scoringPlayer('awds', s)).toBe(1);
+    expect(scoringPlayer('aw2', s)).toBe(0);
+    s.players[1]!.defeated = true;
+    expect(scoringPlayer('awds', s)).toBe(0);
+    // A computer ally whose turn it is is not the person's score.
+    s.players[1]!.defeated = false;
+    s.players[1]!.ai = true;
+    expect(scoringPlayer('awds', s)).toBe(0);
+  });
+
   it('AW1 Troop Orders (training, par 3, 2 infantry each): S only on day 3, day 4 gives 945 (docs/research/ranks.md)', () => {
     const s = new Session(setup()).state;
     s.winnerTeam = s.players[0]!.team;
@@ -97,5 +115,29 @@ describe('mission records', () => {
     expect(parseRecords('[1]')).toEqual({});
     items['awm.records'] = '{';
     expect(loadRecords()).toEqual({});
+  });
+});
+
+describe('pars relaxed by the rank bench (game/rank-adjust.ts)', () => {
+  it('scores with the relaxed par and keeps the game’s elsewhere', () => {
+    const [id, adjusted] = Object.entries(PAR_ADJUSTMENTS)[0]!;
+    expect(rankRule({ id, rank: { par: 1 } })).toEqual({ par: adjusted.par });
+    expect(rankRule({ id: 'awds:224', rank: { par: 7 } })).toEqual({ par: 7 });
+    expect(rankRule({ id, rank: undefined })).toBeUndefined();
+  });
+
+  it('every relaxed par is a whole day count with its reason', () => {
+    for (const [id, a] of Object.entries(PAR_ADJUSTMENTS)) {
+      expect(id).toMatch(/^(awds|aw2|aw1):\d+(:hard)?$/);
+      expect(Number.isInteger(a.par) && a.par > 0).toBe(true);
+      expect(a.why.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('the mission card shows the relaxed par beside the game’s', () => {
+    const [id, adjusted] = Object.entries(PAR_ADJUSTMENTS)[0]!;
+    expect(parLines({ id, rank: { par: 1 } })).toEqual([t('score.parAdjusted', { n: adjusted.par, game: 1 })]);
+    expect(parLines({ id: 'awds:224', rank: { par: 7 } })).toEqual([t('score.par', { n: 7 })]);
+    expect(parLines({ id: 'awds:224' })).toEqual([]);
   });
 });

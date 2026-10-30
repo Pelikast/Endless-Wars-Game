@@ -7,8 +7,8 @@
 // level); DAYS (the day cap, in multiples of the mission's par: 4 = speed falls to 0); VERBOSE=1 (a line
 // per day: units, properties, funds, the computer's actions); OUT=file (the table, written row by row, also printed); LOGS=folder
 // (each won game's setup and actions, `<mission>-<robot>-<seed>.json`, to replay a proven rank); ALLIES=1 (the robot
-// also commands the allied armies whose CO the player picks, `coChoice`; the client gives them to the computer, and
-// the player may take them in the setup window).
+// also commands the allied armies whose CO the player picks, `coChoice`; in Dual Strike's campaign the player
+// commands every allied army already, `RomMission.humans`).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,8 @@ import { nextAiAction, type AiLevel } from '@awm/ai';
 import { readRom, type RomMission } from '@awm/rom';
 import { computerArmies, draftFor, gameSetup } from '../src/game/setup-draft.js';
 import { Session } from '../src/game/session.js';
-import { missionScore, tallyBattle, type MissionScore } from '../src/game/mission-score.js';
+import { missionScore, scoringPlayer, tallyBattle, type MissionScore } from '../src/game/mission-score.js';
+import { rankRule } from '../src/game/rank-adjust.js';
 
 const ROMS: Record<GameId, string> = { awds: 'AdvanceWars3.nds', aw2: 'AdvanceWars2.gba', aw1: 'AdvanceWars1.gba' };
 const GAME = (process.env.GAME ?? 'awds') as GameId;
@@ -111,7 +112,9 @@ function play(m: RomMission, seed: number): GameResult {
   const tally = tallyBattle(session.setup, session.log);
   const team = (i: number) => state.players[i]?.team === me?.team;
   const lost = tally.lost.reduce((n, v, i) => (team(i) && (m.game === 'awds' || i === player) ? n + v : n), 0);
-  const score = outcome === 'won' && m.rank ? missionScore({ game: m.game, group: m.group, rule: m.rank, state, tally, player }) : null;
+  // Scored with the par the client uses: the game's, or the relaxed one (game/rank-adjust.ts).
+  const rule = rankRule(m);
+  const score = outcome === 'won' && rule ? missionScore({ game: m.game, group: m.group, rule, state, tally, player: scoringPlayer(m.game, state) }) : null;
   if (score && process.env.LOGS) writeFileSync(join(process.env.LOGS, `${m.id.replace(/:/g, '-')}-${PLAYER}-${seed}.json`), JSON.stringify({ setup: session.setup, log: session.log }));
   return { seed, outcome, day: state.day, lost, score, robotMs, robotActions, ms: performance.now() - start };
 }

@@ -217,6 +217,7 @@ export const en = {
     record: 'Record: rank {rank}, {score} points',
     newRecord: 'New record!',
     par: 'Full speed score within {n} day(s)',
+    parAdjusted: 'Full speed score within {n} day(s) (game: {game})',
   },
   rules: {
     title: 'Rules of this map',
