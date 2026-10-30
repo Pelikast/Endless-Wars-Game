@@ -8,6 +8,7 @@ import { mapArmies } from '../game/setup-draft.js';
 import { t } from '../i18n/index.js';
 import { attachPointer } from '../input/pointer.js';
 import { Camera } from '../render/camera.js';
+import { hdFactor } from '../render/hd/textures.js';
 import { EditorBoard } from '../render/editor-board.js';
 import { portraitSource } from '../ui/dialogue-box.js';
 import { EditorUI } from '../ui/editor-ui.js';
@@ -49,7 +50,7 @@ export class EditorScreen {
     this.ctrl = new Editor(map);
     this.savedVersion = this.ctrl.mapVersion;
     this.size = `${map.width}x${map.height}`;
-    this.camera = new Camera(window.devicePixelRatio || 1, map.width, map.height, app.theme.pixelSize ?? 1);
+    this.camera = new Camera(window.devicePixelRatio || 1, map.width, map.height, app.theme.pixelSize ?? 1, hdFactor() > 0);
     this.board = new EditorBoard(app.theme, this.camera, this.ctrl);
     pixi.stage.addChild(this.board.root);
     this.ui = new EditorUI(dom.ui, this.ctrl, app.theme, {

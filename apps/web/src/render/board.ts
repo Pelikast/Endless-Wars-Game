@@ -82,7 +82,15 @@ export class BoardView {
       const unit = unitById(this.ctrl.session.state, id);
       return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
     });
+    this.walks.smooth = camera.smooth;
     this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.weather.layer, this.flashG, this.cursorG, this.fxLayer);
+  }
+
+  /** The graphics mode changed during a game: everything is drawn again with `theme`. */
+  restyle(theme: BoardTheme): void {
+    this.theme = theme;
+    this.walks.smooth = this.camera.smooth;
+    this.size = 0;
   }
 
   /**

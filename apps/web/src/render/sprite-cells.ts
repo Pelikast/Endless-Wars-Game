@@ -1,6 +1,7 @@
-import { Texture } from 'pixi.js';
+import type { Texture } from 'pixi.js';
 import type { SpriteObject } from '@awm/rom';
 import { tilePicture } from './battle/pictures.js';
+import { pixelTexture } from './hd/textures.js';
 
 /** Dual Strike's OBJ sprites drawn from their cell sets (`readSpriteFile`), for the board's tile effects. */
 
@@ -13,11 +14,9 @@ export function cellBounds(cells: readonly (readonly SpriteObject[])[]): { x: nu
   return { x, y, w: Math.max(...all.map((o) => o.x + o.w)) - x, h: Math.max(...all.map((o) => o.y + o.h)) - y };
 }
 
-/** A canvas as a texture that scales by whole pixels. */
+/** A canvas as a texture in the graphics mode chosen (classic: scales by whole pixels; HD: enlarged). */
 export function texture(canvas: HTMLCanvasElement): Texture {
-  const t = Texture.from(canvas);
-  t.source.scaleMode = 'nearest';
-  return t;
+  return pixelTexture(canvas);
 }
 
 /**

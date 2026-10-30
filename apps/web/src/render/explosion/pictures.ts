@@ -2,6 +2,7 @@ import { ARMY_ORDER, destroyEffect, type ExplosionKit } from '@awm/rom';
 import type { StructureType } from '@awm/engine';
 import type { BlastCause } from '../../game/blasts.js';
 import { pixelCanvas } from '../../brand/pixels.js';
+import { hdFactor, pictureCache } from '../hd/textures.js';
 import { cellBounds, cellCanvas, texture } from '../sprite-cells.js';
 import type { TileAnimation } from '../tile-effects.js';
 import { BLAST_COLOURS, blastRows, DRAWN_SIZE, DRAWN_STEPS } from './drawn.js';
@@ -23,14 +24,16 @@ export function causeEffect(kit: ExplosionKit, cause: BlastCause): number {
   return cause.destroyed ? (STRUCTURE_EFFECTS[cause.type] ?? BIG_STRUCTURE_EFFECT) : HIT_EFFECT;
 }
 
-const romAnimations = new WeakMap<ExplosionKit, Map<number, TileAnimation>>();
-const drawnAnimations = new Map<string, TileAnimation>();
+const romAnimations = new WeakMap<ExplosionKit, Map<string, TileAnimation>>();
+const drawnAnimations = pictureCache<string, TileAnimation>();
 
 /** Dual Strike's effect `effect` (`MapSpriteTask_LoadKindGraphics`), made once per kit. */
 function romAnimation(kit: ExplosionKit, effect: number): TileAnimation | null {
   let made = romAnimations.get(kit);
   if (!made) romAnimations.set(kit, (made = new Map()));
-  const hit = made.get(effect);
+  // Pictures of each graphics mode (classic, HD) apart.
+  const key = `${hdFactor()}:${effect}`;
+  const hit = made.get(key);
   if (hit) return hit;
   const def = kit.effects[effect];
   const set = def && kit.sets[def.set];
@@ -42,7 +45,7 @@ function romAnimation(kit: ExplosionKit, effect: number): TileAnimation | null {
     // The sprite is drawn at the tile's bottom centre (`TileEffectTask_Update`).
     origin: [-box.x, -box.y],
   };
-  made.set(effect, anim);
+  made.set(key, anim);
   return anim;
 }
 

@@ -3,6 +3,7 @@ import { ARMY_ORDER, DS_COS, type ArtKit, type BattleFace } from '@awm/rom';
 import { t } from '../i18n/index.js';
 import { armyName, coName } from '../names.js';
 import { tilePicture } from '../render/battle-scene.js';
+import { hdCanvas } from '../render/hd/textures.js';
 import { dialoguePages } from '../game/dialogues.js';
 
 /** Characters typed per second. */
@@ -95,7 +96,8 @@ export class DialogueBox {
     this.face.replaceChildren();
     const p = this.portraits(line.face);
     const mood = p && (p.moods[line.mood ?? 0] ?? p.moods[0]);
-    if (p && mood) this.face.appendChild(tilePicture(mood, 6, 6, p.palette, !!line.right));
+    // HD: the portrait enlarged by our upscaler (the box around it stays in pixels).
+    if (p && mood) this.face.appendChild(hdCanvas(tilePicture(mood, 6, 6, p.palette, !!line.right)));
     else this.face.textContent = speakerName(line.face).slice(0, 1);
     this.draw();
   }

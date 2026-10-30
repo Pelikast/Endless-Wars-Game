@@ -2,6 +2,7 @@ import { CANNON_FACING_ANIMATION, ERUPTION_OFFSET, MISSILE_FALL, MISSILE_RISE, M
 import { FACINGS, type Facing } from '@awm/engine';
 import { pixelCanvas } from '../../brand/pixels.js';
 import { drawnAnimation } from '../explosion/pictures.js';
+import { hdFactor, pictureCache } from '../hd/textures.js';
 import { cellBounds, cellCanvas, texture } from '../sprite-cells.js';
 import { loopedSteps, type TileAnimation } from '../tile-effects.js';
 import { DRAWN_COLOURS, FLASH_ROWS, FLASH_STEPS, MISSILE_ROWS, missileDownRows, ROCK_ROWS } from './drawn.js';
@@ -22,7 +23,8 @@ const made = new WeakMap<SpriteSheet, Map<string, TileAnimation>>();
  * y * 16 + 16) or at its centre (the Black Bomb's blast, the landed rock at y * 16 + 8).
  */
 function sheetAnimation(sheet: SpriteSheet, index: number, anchor: Anchor): TileAnimation | null {
-  const key = `${index}:${anchor}`;
+  // Pictures of each graphics mode (classic, HD) apart.
+  const key = `${hdFactor()}:${index}:${anchor}`;
   let cache = made.get(sheet);
   if (!cache) made.set(sheet, (cache = new Map()));
   const hit = cache.get(key);
@@ -48,7 +50,7 @@ const varied = (anim: TileAnimation, steps: TileAnimation['steps'], offsets?: Ti
   ...(offsets ? { offsets } : {}),
 });
 
-const drawnPictures = new Map<string, TileAnimation>();
+const drawnPictures = pictureCache<string, TileAnimation>();
 
 /** One of our own pictures, made once: `rows` frames drawn in the shots' colours, `origin` their anchor pixel. */
 function drawnPicture(key: string, rows: readonly (readonly string[])[], steps: TileAnimation['steps'], origin: readonly [number, number]): TileAnimation {

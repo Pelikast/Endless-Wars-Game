@@ -1,6 +1,9 @@
-import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, walkPixels, WALK_HEADINGS, type ArtKit } from '@awm/rom';
+import { AnimatedSprite, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { ARMY_ORDER, armyPalette, battleAir, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, walkPixels, WALK_HEADINGS, type ArtKit } from '@awm/rom';
 import type { StructureState, TerrainId, Weather } from '@awm/engine';
+import { HD_EFFECTS } from './hd/effects.js';
+import { softShadow } from './hd/shadows.js';
+import { hdFactor, pixelTexture } from './hd/textures.js';
 import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
 
 /** Weather palette of the kit: clear, snow, rain (sandstorms keep the clear one). */
@@ -11,15 +14,7 @@ const FRAME_ORDER = [0, 1, 2, 1];
 
 const PROPERTIES = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed']);
 
-function texture(pixels: Uint8ClampedArray, w = 16, h = 16): Texture {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0);
-  const t = Texture.from(canvas);
-  t.source.scaleMode = 'nearest';
-  return t;
-}
+const texture = (pixels: Uint8ClampedArray, width = 16, height = 16): Texture => pixelTexture({ pixels, width, height });
 
 /**
  * Theme drawn with the graphics of the player's own ROM (`ArtKit`, kept on the
@@ -38,6 +33,8 @@ export function romTheme(kit: ArtKit): BoardTheme {
   /** Dual Strike drawings standing on a tile and reaching into the one above. */
   const tall = ([first, palette]: [number, number]) => tex(`h:${first}:${palette}`, () => tallPixels(kit, first, palette), 16, 32);
   const armyIndex = (army: string | undefined) => (army ? ARMY_ORDER.indexOf(army) : -1);
+  /** HD: soft shadows under units and buildings. */
+  const shadows = hdFactor() > 0 && HD_EFFECTS.shadows;
 
   const building = (terrain: TerrainId, army: string | undefined, weather: number): Texture | null => {
     const a = armyIndex(army);
@@ -72,7 +69,8 @@ export function romTheme(kit: ArtKit): BoardTheme {
   const theme: BoardTheme = {
     armyColor: placeholderTheme.armyColor,
     // Dual Strike units have twice the tiles' resolution: tiles at a multiple of 32 keep both sharp.
-    pixelSize: unitSize,
+    // HD pictures are filtered: any tile size.
+    ...(hdFactor() ? {} : { pixelSize: unitSize }),
 
     terrain(s, armies, size) {
       const layer = new Container();
@@ -128,6 +126,13 @@ export function romTheme(kit: ArtKit): BoardTheme {
         // Standing drawings mix with the mountains row by row; flat ones lie on the ground.
         const standing = t.height > 16;
         sp.zIndex = standing ? Math.floor(i / s.width) : -1;
+        // Added just before its building at the same depth: under it, over the ground and what stands behind.
+        if (shadows) {
+          const shadow = layer.addChild(softShadow(size, 0.95));
+          shadow.position.x += (i % s.width) * size;
+          shadow.position.y += Math.floor(i / s.width) * size;
+          shadow.zIndex = sp.zIndex;
+        }
         layer.addChild(sp);
         if (standing) fog.parts.push([sp, i]);
         if (comTower && towerArt) continue;
@@ -168,6 +173,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
         sp.scale.x = -sp.scale.x;
         sp.x = size;
       }
+      if (shadows) c.addChild(softShadow(size, undefined, battleAir(unit.type) ? 1 : 0));
       c.addChild(sp);
       if (look.dived) c.alpha = 0.55;
       drawBadges(c, look, size);
@@ -193,6 +199,7 @@ export function romTheme(kit: ArtKit): BoardTheme {
       anim.position.set(Math.round((size - walk.size * scale) / 2), Math.round(size - walk.size * scale));
       anim.play();
       const c = new Container();
+      if (shadows) c.addChild(softShadow(size, undefined, battleAir(unit.type) ? 1 : 0));
       c.addChild(anim);
       if (look.dived) c.alpha = 0.55;
       return c;

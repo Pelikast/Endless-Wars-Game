@@ -1,6 +1,6 @@
-import { Texture } from 'pixi.js';
 import type { Tile } from '@awm/ai';
 import { tilePicture } from './battle/pictures.js';
+import { texture } from './sprite-cells.js';
 import type { TileAnimation, TileEffects } from './tile-effects.js';
 
 /** `PowerBonus_ApplyNextUnit`: one more unit every 5 frames. */
@@ -12,11 +12,7 @@ const ORIGIN = [16, 24] as const;
 
 /** The effect's 8 frames (32x32 4-bit tiles in rows of 4, one after the other). */
 export function powerAnimation(tiles: Uint8Array, palette: Uint16Array): TileAnimation {
-  const textures = POWER_STEPS.map((_, i) => {
-    const t = Texture.from(tilePicture(tiles.subarray(i * 512, i * 512 + 512), 4, 4, palette));
-    t.source.scaleMode = 'nearest';
-    return t;
-  });
+  const textures = POWER_STEPS.map((_, i) => texture(tilePicture(tiles.subarray(i * 512, i * 512 + 512), 4, 4, palette)));
   return { textures, steps: POWER_STEPS, origin: ORIGIN };
 }
 

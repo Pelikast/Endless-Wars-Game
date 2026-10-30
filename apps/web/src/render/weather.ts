@@ -3,6 +3,7 @@ import type { Landscape, Weather } from '@awm/engine';
 import type { SpriteObject, WeatherKit } from '@awm/rom';
 import { pixelCanvas } from '../brand/pixels.js';
 import type { Camera } from './camera.js';
+import { hdFactor } from './hd/textures.js';
 import { cellBounds, cellCanvas, texture } from './sprite-cells.js';
 import { stepAt, type TileAnimation } from './tile-effects.js';
 import { DRAWN_COLOURS, DRAWN_PICTURES, DRAWN_SPEEDS } from './weather/drawn.js';
@@ -38,8 +39,9 @@ export class WeatherLayer {
   private birds: Bird[] = [];
   private sprites: Sprite[] = [];
   private birdSprites: Sprite[] = [];
-  private pictures = new Map<Weather, Pictures>();
-  private flight: TileAnimation | null = null;
+  /** By graphics mode (classic, HD) and weather. */
+  private pictures = new Map<string, Pictures>();
+  private flight: { factor: number; anim: TileAnimation } | null = null;
   private flightLength = 0;
   private pending = 0;
   private seeded = { w: 0, h: 0 };
@@ -85,7 +87,8 @@ export class WeatherLayer {
 
   /** The pictures of a weather's particles, made once: the kit's objects or our rows. */
   private picturesOf(weather: Exclude<Weather, 'clear'>): Pictures {
-    const hit = this.pictures.get(weather);
+    const key = `${hdFactor()}:${weather}`;
+    const hit = this.pictures.get(key);
     if (hit) return hit;
     let made: Pictures;
     if (this.kit) {
@@ -98,7 +101,7 @@ export class WeatherLayer {
     } else {
       made = { textures: DRAWN_PICTURES[weather].map((rows) => texture(pixelCanvas([...rows], DRAWN_COLOURS))), origins: DRAWN_PICTURES[weather].map(() => [0, 0]) };
     }
-    this.pictures.set(weather, made);
+    this.pictures.set(key, made);
     return made;
   }
 
@@ -145,17 +148,18 @@ export class WeatherLayer {
 
   /** The birds' flight as a looping animation, made once from the kit. */
   private flightOf(kit: WeatherKit): TileAnimation {
-    if (this.flight) return this.flight;
+    if (this.flight?.factor === hdFactor()) return this.flight.anim;
     const used = [...new Set(kit.birds.animation.map(([, c]) => c))];
     const sets = used.map((c) => kit.birds.cells[c] ?? []);
     const box = cellBounds(sets);
-    this.flight = {
+    const anim: TileAnimation = {
       textures: sets.map((objects) => texture(cellCanvas(objects, kit.birds.tiles, kit.palette, box))),
       steps: kit.birds.animation.map(([n, c]) => [n, used.indexOf(c)]),
       origin: [-box.x, -box.y],
     };
+    this.flight = { factor: hdFactor(), anim };
     this.flightLength = kit.birds.animation.reduce((n, [f]) => n + f, 0);
-    return this.flight;
+    return anim;
   }
 
   private drawBirds(shown: boolean, mapW: number, mapH: number, scale: number): void {
