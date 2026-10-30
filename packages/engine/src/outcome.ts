@@ -4,7 +4,6 @@ import { objectiveMet } from './objectives.js';
 import { sameTeam } from './query.js';
 import type { Ruleset } from './rules.js';
 import { isProperty, unitAt, unitById, type GameState, type Player } from './state.js';
-import { standingStructures } from './structures.js';
 import { removeUnit } from './units.js';
 
 /** How players lose and games end: rout, HQ capture, mission objectives, capture and day limits. */
@@ -16,13 +15,15 @@ function player(s: GameState, index: PlayerIndex): Player {
 }
 
 /**
- * Rout: no unit left. A player without HQ or lab who owns structures fights
- * on through them (AW2 Andy's Time: destroy the Black Cannon).
+ * Rout: no unit left after having had one (DS Player_HasUnitsLeft, AW2 sub_080271CC, both on by default:
+ * DS Map_SetDefaultRules, AW2 sub_08034780). Structures do not keep an army in; an army that has not had
+ * a unit yet is still in (AW2 Andy's Time: Black Hole starts with the Black Cannon only). A unit only
+ * leaves the map destroyed (counted), joined into another or exploded, so an army without units has had
+ * one when it lost or built one.
  */
 export function routed(s: GameState, owner: PlayerIndex): boolean {
   if (s.units.some((x) => x.owner === owner)) return false;
-  const base = s.tiles.some((t) => t.owner === owner && (t.terrain === 'hq' || t.terrain === 'lab'));
-  return base || standingStructures(s, owner).length === 0;
+  return (s.stats.unitsLost[owner] ?? 0) > 0 || (s.stats.unitsBuilt[owner] ?? 0) > 0;
 }
 
 /**

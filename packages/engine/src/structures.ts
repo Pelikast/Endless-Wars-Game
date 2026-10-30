@@ -157,11 +157,6 @@ export function structureAt(s: GameState, x: number, y: number): StructureState 
   });
 }
 
-/** Structures that still count for their owner's rout (attackable and standing). */
-export function standingStructures(s: GameState, owner: PlayerIndex): StructureState[] {
-  return s.structures.filter((st) => st.owner === owner && !st.destroyed && st.maxHp > 0);
-}
-
 /** Chart value of the weapon `u` uses on a structure, or null when it cannot hit it. */
 export function structureWeapon(
   rules: Ruleset,

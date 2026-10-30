@@ -190,11 +190,10 @@ describe('structures: attacked and destroyed', () => {
     expect(s.winnerTeam).toBeNull(); // the owner still has a unit and an HQ
   });
 
-  it('an army with neither units nor HQ loses when its last structure falls', () => {
+  it('an army that has not had a unit yet is not routed when its structure falls (AW2 sub_080271CC)', () => {
     const { s, rules } = setup('aw2', [{ type: 'blackCannon', x: 3, y: 0, facing: 'down', owner: 1 }], [
       { type: 'bomber', owner: 0, x: 4, y: 6 },
     ]);
-    expect(s.players[1]!.defeated).toBe(false);
     const st = s.structures[0]!;
     // Target tile: bottom centre (4, 2).
     expect(structureAt(s, 3, 2)).toBeUndefined();
@@ -204,6 +203,18 @@ describe('structures: attacked and destroyed', () => {
     expect(st.destroyed).toBe(true);
     // Large structures stay as wreckage.
     expect(s.tiles[tileIndex(s, 4, 1)]!.terrain).toBe('structure');
+    // The mission's objective (Andy's Time: destroy the Black Cannon) ends such a battle, not a rout.
+    expect(s.players[1]!.defeated).toBe(false);
+    expect(s.winnerTeam).toBeNull();
+  });
+
+  it('structures do not keep an army in: its last unit gone, it is routed (DS Player_HasUnitsLeft, AW2 sub_080271CC)', () => {
+    const { s, rules } = setup('aw2', [{ type: 'blackCannon', x: 0, y: 6, facing: 'up', owner: 1 }], [
+      { type: 'mdTank', owner: 0, x: 4, y: 4 },
+      { type: 'infantry', owner: 1, x: 4, y: 3, hp: 10 },
+    ]);
+    applyAction(s, rules, { type: 'move', unit: s.units[0]!.id, path: [], then: { type: 'attack', x: 4, y: 3 } });
+    expect(s.structures[0]!.destroyed).toBe(false);
     expect(s.players[1]!.defeated).toBe(true);
     expect(s.winnerTeam).toBe(0);
   });
