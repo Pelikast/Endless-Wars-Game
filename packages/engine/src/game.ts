@@ -5,7 +5,7 @@ import { fail } from './errors.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath } from './movement.js';
 import { checkLimits, defeat, routed } from './outcome.js';
-import { activateEffects, canUsePower, canUseTagPower, powerCost } from './powers.js';
+import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost } from './powers.js';
 import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
@@ -98,7 +98,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
       team: p.team ?? i,
       funds: p.funds ?? map.startingFunds ?? 0,
       co: p.co ? rules.cos[p.co] ?? fail(`unknown CO ${p.co}`) : null,
-      charge: 0,
+      charge: p.powerLocked ? LOCKED_CHARGE : 0,
       powerState: 'none',
       powerUses: 0,
       powerFirepower: 0,

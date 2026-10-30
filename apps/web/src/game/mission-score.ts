@@ -86,9 +86,13 @@ export function techniqueScore(built: number, lost: number, bonus: number): numb
   return Math.max(0, Math.min(100, bonus + 100 - Math.floor((lost * 100) / built)));
 }
 
-/** The rank of a total: AW2 and DS 200 / 250 / 280; AW1 (its weighted total) 250, 450, 650, 850, 950. */
-export function rankOf(game: GameId, total: number): Rank {
-  const steps = game === 'aw1' ? [250, 450, 650, 850, 950] : [-Infinity, -Infinity, 200, 250, 280];
+/**
+ * The rank of a total: AW2 and DS 200 / 250 / 280; AW1 (its weighted total) 250, 450, 650, 850, 950. AW1's
+ * 0x0803978C gives the S only outside game mode 0 (settings+1, set to 0 by Field Training's menu entry,
+ * 0x08038900): its training tops out at A, whose gold icon asks for A on all fourteen maps.
+ */
+export function rankOf(game: GameId, total: number, group: MissionGroup): Rank {
+  const steps = game === 'aw1' ? [250, 450, 650, 850, group === 'training' ? Infinity : 950] : [-Infinity, -Infinity, 200, 250, 280];
   return RANKS[steps.filter((s) => total >= s).length] ?? 'S';
 }
 
@@ -135,5 +139,5 @@ export function missionScore({ game, group, rule, state, tally, player }: ScoreI
   const power = !won ? 0 : rule.fullPower ? 100 : powerScore(tally.bestTurnKills[player] ?? 0, sum(tally.built, enemy));
   const technique = !won ? 0 : rule.fullTechnique ? 100 : techniqueScore(sum(tally.built, mine), sum(tally.lost, mine), bonus);
   const total = Math.min(999, game === 'aw1' ? speed * 5 + power * 2 + technique * 3 : speed + power + technique);
-  return { speed, power, technique, total, rank: rankOf(game, total) };
+  return { speed, power, technique, total, rank: rankOf(game, total, group) };
 }

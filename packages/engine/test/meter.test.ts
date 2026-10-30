@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBattleCharge, applyAction, createGame, GAME_RULES, resolveRuleset, type GameId, type MapDef } from '../src/index.js';
+import { addBattleCharge, applyAction, canUsePower, createGame, parseMapFile, GAME_RULES, resolveRuleset, type GameId, type MapDef } from '../src/index.js';
 
 // Session 40 power meter review: each case reproduces a difference found against the
 // games' code (DS: sturmds decompilation, AW2: aw2bhr decompilation).
@@ -58,5 +58,38 @@ describe('a power counts its use before it takes its cost', () => {
     s.players[0]!.charge = 300;
     applyAction(s, rules, { type: 'power', which: 'power' });
     expect(s.players[0]!.charge).toBe(300 - 3 * 60);
+  });
+});
+
+describe('a locked power meter (AW1 Enigma: Sturm)', () => {
+  // 0x0803804C sets the meter to -1; 0x0801BF3C adds nothing to a negative meter.
+  const map = (powerLocked?: boolean): MapDef => ({
+    formatVersion: 1,
+    name: 'test',
+    width: 5,
+    height: 5,
+    tiles: Array.from({ length: 25 }, () => ({ terrain: 'plain' as const })),
+    units: [
+      { type: 'infantry', owner: 0, x: 0, y: 0 },
+      { type: 'infantry', owner: 1, x: 1, y: 0 },
+    ],
+    players: [{ army: 'orangeStar', co: 'aw1:andy', ...(powerLocked ? { powerLocked } : {}) }, { army: 'blueMoon' }],
+    rules: { base: 'aw1' },
+  });
+  const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
+
+  it('never charges, so the power never comes', () => {
+    for (const locked of [false, true]) {
+      const s = createGame(map(locked), rules, 5);
+      addBattleCharge(s, rules, s.units[0]!, 10, s.units[1]!, 10);
+      expect(s.players[0]!.charge > 0).toBe(!locked);
+    }
+    const s = createGame(map(true), rules, 5);
+    expect(canUsePower(s, rules, 0, 'power')).toBe(false);
+  });
+
+  it('is read from a map file', () => {
+    const file = JSON.stringify({ ...map(true), players: [{ army: 'orangeStar', powerLocked: true }, { army: 'blueMoon', powerLocked: 'yes' }] });
+    expect(parseMapFile(file).players.map((p) => p.powerLocked)).toEqual([true, undefined]);
   });
 });

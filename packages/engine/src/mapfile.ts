@@ -168,6 +168,7 @@ export function parseMapFile(text: string): MapDef {
         ...(typeof p.co === 'string' ? { co: p.co } : {}),
         ...(typeof p.tagCo === 'string' ? { tagCo: p.tagCo } : {}),
         ...(typeof p.ai === 'boolean' ? { ai: p.ai } : {}),
+        ...(p.powerLocked === true ? { powerLocked: true } : {}),
       };
     }),
     rules: {

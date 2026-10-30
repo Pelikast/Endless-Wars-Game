@@ -59,8 +59,11 @@ export interface MapDef {
   units: MapUnitPlacement[];
   /** Black Hole's map objects (cannons, laser, volcano...). Their tiles are `structure` terrain. */
   structures?: MapStructure[];
-  /** `tagCo`: Dual Strike tag partner (back CO), e.g. "awds:eagle". */
-  players: { army: string; team?: number; funds?: number; co?: string; tagCo?: string; ai?: boolean }[];
+  /**
+   * `tagCo`: Dual Strike tag partner (back CO), e.g. "awds:eagle". `powerLocked`: the CO Power Meter never
+   * fills (AW1 Enigma's setup script sets Sturm's to -1, 0x0803804C; 0x0801BF3C adds nothing below 0).
+   */
+  players: { army: string; team?: number; funds?: number; co?: string; tagCo?: string; ai?: boolean; powerLocked?: boolean }[];
   rules: RulesetChoice;
   fog?: boolean;
   weather?: Weather;

@@ -106,6 +106,13 @@ describe('readRom', () => {
     // Property goals and armies the player commands come from the setup scripts.
     expect(campaign.some((m) => m.map.captureLimit)).toBe(true);
     expect(campaign.some((m) => m.map.players.length === 4 && m.humans?.length)).toBe(true);
+    // Enigma's setup script locks Sturm's CO Power Meter (0x0803804C), in both campaigns; no other map does.
+    const locked = info.missions.filter((m) => m.map.players.some((p) => p.powerLocked)).map((m) => `${m.name}${m.hard ? ' (hard)' : ''}`);
+    expect(locked).toEqual(['Enigma', 'Enigma (hard)']);
+    expect(info.missions.find((m) => m.name === 'Enigma')!.map.players.map((p) => p.powerLocked ?? false)).toEqual([false, true]);
+    // Fog that only the Advance Campaign branch of the setup script turns on (0x08037F8D after the 0x1E branch).
+    const fogOnlyHard = info.missions.filter((m) => m.hard && m.map.fog && !info.missions.find((n) => n.id === m.id.replace(':hard', ''))!.map.fog);
+    expect(fogOnlyHard.map((m) => m.id)).toEqual(['aw1:143:hard', 'aw1:153:hard', 'aw1:154:hard', 'aw1:157:hard', 'aw1:160:hard', 'aw1:162:hard']);
     expect(campaign.every((m) => m.playable)).toBe(true);
     // Every army of a campaign map starts with units or properties.
     for (const m of campaign)
@@ -129,6 +136,12 @@ describe('readRom', () => {
     expect(new Set(campaign.map((m) => m.map.landscape ?? 'normal'))).toEqual(new Set(['normal', 'snow', 'desert', 'wasteland']));
     expect(info.missions.filter((m) => m.group === 'campaign' && m.hard).length).toBe(33);
     expect(info.missions.filter((m) => m.group === 'warRoom').length).toBeGreaterThan(40);
+    // Five War Room battles on two maps: the second map (case 8, "… DS") is ranked with its main map only.
+    const fronts = info.missions.filter((m) => m.group === 'warRoom' && m.issues.some((i) => i.type === 'twoFronts'));
+    expect(fronts.map((m) => [m.name, !!m.rank])).toEqual([
+      ['Jelly Island', true], ['Whiplash', true], ['Silo Nation', true], ['Risky Duo', true], ['Helix Peninsula', true],
+      ['Jelly Island DS', false], ['Whiplash DS', false], ['Silo Nation DS', false], ['Risky Duo DS', false], ['Helix DS', false],
+    ]);
     expect(info.missions.filter((m) => m.group === 'versus').length).toBeGreaterThan(100);
     expect(campaign.every((m) => m.map.units.length > 0)).toBe(true);
     expect(campaign.some((m) => m.map.fog)).toBe(true);

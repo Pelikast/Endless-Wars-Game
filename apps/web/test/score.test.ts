@@ -30,8 +30,11 @@ describe('mission score (the games’ formulas)', () => {
   });
 
   it('ranks: AW2 and DS at 200 / 250 / 280, AW1 on its weighted total', () => {
-    expect([0, 199, 200, 249, 250, 279, 280, 300].map((n) => rankOf('aw2', n))).toEqual(['C', 'C', 'B', 'B', 'A', 'A', 'S', 'S']);
-    expect([249, 250, 449, 450, 650, 850, 949, 950].map((n) => rankOf('aw1', n))).toEqual(['E', 'D', 'D', 'C', 'B', 'A', 'A', 'S']);
+    expect([0, 199, 200, 249, 250, 279, 280, 300].map((n) => rankOf('aw2', n, 'campaign'))).toEqual(['C', 'C', 'B', 'B', 'A', 'A', 'S', 'S']);
+    expect([249, 250, 449, 450, 650, 850, 949, 950].map((n) => rankOf('aw1', n, 'campaign'))).toEqual(['E', 'D', 'D', 'C', 'B', 'A', 'A', 'S']);
+    // AW1 0x0803978C: no S in game mode 0, Field Training.
+    expect([949, 950, 999].map((n) => rankOf('aw1', n, 'training'))).toEqual(['A', 'A', 'A']);
+    expect(rankOf('aw1', 950, 'warRoom')).toBe('S');
   });
 
   it('counts the units had, lost and the best turn of kills by replaying the game', () => {
@@ -81,13 +84,13 @@ describe('mission score (the games’ formulas)', () => {
     expect(scoringPlayer('awds', s)).toBe(0);
   });
 
-  it('AW1 Troop Orders (training, par 3, 2 infantry each): S only on day 3, day 4 gives 945 (docs/research/ranks.md)', () => {
+  it('AW1 Troop Orders (training, par 3, 2 infantry each): 999 on day 3, 945 on day 4, A at best (no S in training)', () => {
     const s = new Session(setup()).state;
     s.winnerTeam = s.players[0]!.team;
     const tally: BattleTally = { built: [2, 2], lost: [0, 2], bestTurnKills: [1, 0] };
     const score = (day: number) => missionScore({ game: 'aw1', group: 'training', rule: { par: 3 }, state: { ...s, day }, tally, player: 0 });
     expect([3, 4, 5, 6].map((d) => [score(d).total, score(d).rank])).toEqual([
-      [999, 'S'],
+      [999, 'A'],
       [945, 'A'],
       [890, 'A'],
       [835, 'B'],
@@ -98,7 +101,7 @@ describe('mission score (the games’ formulas)', () => {
 describe('mission records', () => {
   afterEach(() => vi.unstubAllGlobals());
   const rec = (score: number, days: number, timeMs = 1000): MissionRecord =>
-    recordOf({ speed: 100, power: 100, technique: 100, total: score, rank: rankOf('aw2', score) }, days, 1, timeMs, new Date(Date.UTC(2026, 9, 29)));
+    recordOf({ speed: 100, power: 100, technique: 100, total: score, rank: rankOf('aw2', score, 'campaign') }, days, 1, timeMs, new Date(Date.UTC(2026, 9, 29)));
 
   it('a record beats another on score, then days, losses and time', () => {
     expect(beats(rec(260, 9), rec(250, 5))).toBe(true);

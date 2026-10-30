@@ -33,6 +33,13 @@ const OP_CALL = 0x00;
 const OP_END = 0x04;
 /** `a & 0xFF` = player (1-based), `a >> 16` = who plays it: 1 the player, 2 the computer. */
 const OP_CONTROL = 0x1f;
+/** Calls the function `ptr` with the argument `b`. */
+const OP_CALL_ARG = 0x34;
+/**
+ * `push {lr}; lsls r0,#0x18; lsrs r0,#0x18; movs r1,#1; rsbs r1,r1,#0` then the meter setter (0x0801BF24):
+ * player `b`'s CO Power Meter = -1, which never charges again (Enigma: Sturm's).
+ */
+const LOCK_METER_FUNC = [0x00, 0xb5, 0x00, 0x06, 0x00, 0x0e, 0x01, 0x21, 0x49, 0x42];
 /** `ldr r1,=settings; movs r0,#1; strb r0,[r1,#0xd]; bx lr`: the function that turns fog on. */
 const FOG_FUNC = [0x01, 0x49, 0x01, 0x20, 0x48, 0x73, 0x70, 0x47];
 /** `ldr r0,=settings; adds r0,#0x31; movs r1,#N; strb r1,[r0]; bx lr`: N properties win. */
@@ -100,12 +107,16 @@ interface SetupScript {
   /** Unit list of the Advance Campaign branch. */
   hardUnits: number | null;
   fog: boolean;
+  /** Fog turned on in the Advance Campaign branch only (Wings of Victory!, Enigma, Rivals!...). */
+  hardFog: boolean;
   /** Properties a team must hold to win (0: none). */
   propertyGoal: number;
   /** Players (1-based) the script gives to the player. */
   humans: number[];
   /** Tables of unit lists indexed by CO (The Final Battle!: each ally's army depends on its CO). */
   coLists: number[][];
+  /** Players (1-based) whose CO Power Meter the script locks. */
+  lockedMeters: number[];
 }
 
 function matchesAt(rom: GbaRom, at: number, pattern: (number | null)[]): boolean {
@@ -139,10 +150,10 @@ function coListTables(rom: GbaRom, fn: number): number[][] {
 
 /**
  * Walks the setup script along the normal path (gotos followed): first deployment,
- * the Advance Campaign branch's deployment, fog, property goal, who plays each army.
+ * the Advance Campaign branch's deployment and fog, fog, property goal, who plays each army, locked meters.
  */
 function readSetup(rom: GbaRom, start: number | null): SetupScript {
-  const res: SetupScript = { units: null, hardUnits: null, fog: false, propertyGoal: 0, humans: [], coLists: [] };
+  const res: SetupScript = { units: null, hardUnits: null, fog: false, hardFog: false, propertyGoal: 0, humans: [], coLists: [], lockedMeters: [] };
   if (start === null) return res;
   let branch: number | null = null;
   for (let off = start, i = 0; i < 256; off += 16, i++) {
@@ -157,15 +168,15 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
     } else if (op === OP_BRANCH && rom.isPtr(ptr) && branch === null) branch = rom.off(ptr);
     else if (op === OP_DEPLOY && rom.isPtr(ptr) && res.units === null) res.units = rom.off(ptr);
     else if (op === OP_CONTROL && a >>> 16 === 1) res.humans.push(a & 0xff);
+    else if (op === OP_CALL_ARG && rom.isPtr(ptr) && matches(rom, ptr, LOCK_METER_FUNC)) res.lockedMeters.push(rom.u32(off + 12));
     else if (op === OP_GOTO && rom.isPtr(ptr)) off = rom.off(ptr) - 16;
   }
   for (let off = branch ?? 0, i = 0; branch !== null && i < 64; off += 16, i++) {
     const op = rom.u32(off);
-    if (op === OP_DEPLOY && rom.isPtr(rom.u32(off + 4))) {
-      res.hardUnits = rom.off(rom.u32(off + 4));
-      break;
-    }
-    if (op === OP_GOTO) break;
+    const ptr = rom.u32(off + 4);
+    if (op === OP_CALL && rom.isPtr(ptr) && matches(rom, ptr, FOG_FUNC)) res.hardFog = true;
+    else if (op === OP_DEPLOY && rom.isPtr(ptr) && res.hardUnits === null) res.hardUnits = rom.off(ptr);
+    else if (op === OP_GOTO || op === OP_END) break;
   }
   return res;
 }
@@ -218,7 +229,8 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
       coIds.push(coId);
       const co = coId > 0 ? COS[coId] : undefined;
       if (!co) coChoice.push(s);
-      players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}` });
+      const powerLocked = setup.lockedMeters.includes(s + 1);
+      players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}`, ...(powerLocked ? { powerLocked } : {}) });
     }
     // Lists deployed by CO: the player's CO picks the entry, whose `FE slot` header names that player
     // (the other entries fall back on the main list).
@@ -255,7 +267,7 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
           units,
           players,
           rules: { base: 'aw1' },
-          fog: setup.fog,
+          fog: setup.fog || (hard && setup.hardFog),
           // The game's property goal: the first team holding that many properties wins.
           ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
           ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),

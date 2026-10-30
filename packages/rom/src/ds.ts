@@ -87,6 +87,9 @@ const STRUCTURE_CODES: Record<number, [StructureKind | null, boolean?]> = {
 };
 const GRAND_BOLT_WEAK_POINT = 24;
 
+/** The second map of a battle on two maps: case 1 in the campaign, 8 in the War Room. */
+const isSecondFront = (c: number) => c === 1 || c === 8;
+
 function mapCaseGroup(c: number): MissionGroup | null {
   if (c === 0 || c === 1) return 'campaign';
   if (c >= 2 && c <= 6) return 'versus';
@@ -191,13 +194,14 @@ export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: 
     const g = mapCaseGroup(mapCase);
     if (!g || !isEntry(ov, e)) continue;
     const name = text(ov, banks, ov.u32(e + F.name)) || `Map ${id}`;
-    // Campaign missions on two maps: the second map's header says case 1.
+    // Battles on two maps: the second map's header says case 1 (campaign) or 8 (War Room: Jelly Island DS...).
     const second = ov.u16(e + F.variants);
     const twoFronts =
-      mapCase === 1 || (mapCase === 0 && second > 0 && second < table.count && ov.u16(table.start + second * STRIDE + F.mapCase) === 1);
+      isSecondFront(mapCase) ||
+      ((mapCase === 0 || mapCase === 7) && second > 0 && second < table.count && isSecondFront(ov.u16(table.start + second * STRIDE + F.mapCase)));
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
       if (hard && ov.u32(e + F.maps + 4) === 0 && ov.u32(e + F.units + 4) === 0) continue;
-      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: mapCase === 1, onMap, textOf });
+      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: isSecondFront(mapCase), onMap, textOf });
       if (!m) continue;
       if (twoFronts) m.issues.push({ type: 'twoFronts', second: mapCase === 1 });
       missions.push(m);

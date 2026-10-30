@@ -76,10 +76,16 @@ function chargePerHp(s: GameState, rules: Ruleset, unit: Unit): number {
   return Math.floor((base * percent) / 100);
 }
 
-/** Player_AddPowerCharge: the front CO gets `amount`, a tag partner half of it, each capped at its Super cost. */
+/** The meter of a player whose power is locked (`MapDef` players' `powerLocked`): AW1 stores -1 there. */
+export const LOCKED_CHARGE = -1;
+
+/**
+ * Player_AddPowerCharge: the front CO gets `amount`, a tag partner half of it, each capped at its Super cost.
+ * A locked meter stays locked (AW1 0x0801BF3C skips a negative meter).
+ */
 function addCharge(s: GameState, rules: Ruleset, owner: PlayerIndex, amount: number): void {
   const p = s.players[owner]!;
-  if (!p.co || p.powerState !== 'none') return;
+  if (!p.co || p.powerState !== 'none' || p.charge < 0) return;
   const scale = (n: number) => Math.floor((n * rules.general.powerChargePercent) / 100);
   const cap = powerCost(s, rules, owner, p.co.superStars ? 'superPower' : 'power');
   p.charge = Math.min(cap, p.charge + scale(amount));
@@ -282,7 +288,7 @@ export function activateEffects(
     case 'MarketCrash': {
       const percent = Math.min(100, Math.floor(p.funds / 500));
       for (const e of s.players) {
-        if (sameTeam(s, e.index, owner) || !e.co) continue;
+        if (sameTeam(s, e.index, owner) || !e.co || e.charge < 0) continue;
         const cost = Math.floor((powerCost(s, rules, e.index, e.co.superStars ? 'superPower' : 'power') * percent) / 100);
         e.charge = e.charge < cost ? 0 : e.charge - cost;
       }
