@@ -18,9 +18,11 @@ describe('stored data', () => {
   it('reads settings with defaults for anything missing, damaged or inherited', () => {
     storage({});
     const defaults = loadSettings();
-    expect(defaults).toMatchObject({ fps: 60, music: 50, aiSpeed: 'aiSlow', battle: true, mainRom: null });
-    storage({ 'awm.settings': JSON.stringify({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, mainRom: 'aw2' }) });
-    expect(loadSettings()).toMatchObject({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, mainRom: 'aw2' });
+    expect(defaults).toMatchObject({ fps: 60, music: 50, aiSpeed: 'aiSlow', battle: true, mainRom: null, graphics: 'classic' });
+    storage({ 'awm.settings': JSON.stringify({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, mainRom: 'aw2', graphics: 'hd' }) });
+    expect(loadSettings()).toMatchObject({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, mainRom: 'aw2', graphics: 'hd' });
+    storage({ 'awm.settings': JSON.stringify({ graphics: 'ultra' }) });
+    expect(loadSettings().graphics).toBe('classic');
     // "toString" is a key of every object, not an AI speed (its pause would never pass).
     storage({ 'awm.settings': JSON.stringify({ aiSpeed: 'toString', lang: 'constructor', fps: 7, showFps: 'yes' }) });
     expect(loadSettings()).toEqual(defaults);
