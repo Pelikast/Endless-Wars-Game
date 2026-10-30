@@ -22,6 +22,10 @@ Monorepo npm, TypeScript strict (`strict`, `noUncheckedIndexedAccess`), modules 
 Dans `apps/web/src` :
 
 - `render/theme.ts` et `render/rom-theme.ts` sont **les seuls** endroits qui dessinent tuiles et unités.
+- `render/hd/` porte le mode graphique « HD » : `textures.ts` est le **seul** endroit où une image des jeux devient
+  une texture (classique : pixels nets ; HD : agrandie par `rom/upscale.ts`, `resolution` = facteur, mêmes tailles en
+  pixels du jeu pour les appelants) ; un module par effet (`shadows`, `light`, `bloom`, `vignette`, `tilt-shift`),
+  interrupteurs dans `effects.ts`, assemblage autour d'un plateau dans `diorama.ts`. Le mode classique ne doit jamais changer.
 - `game/` (sélection, menus, actions possibles) et `editor/` (document, commandes, annulation) sont de la
   logique **sans graphisme ni DOM**, testée en Node.
 - `ui/` produit du HTML (fonctions « état → html » pures autant que possible) et branche les événements ;
