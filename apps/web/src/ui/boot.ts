@@ -93,10 +93,5 @@ export function mainRomGame(roms: { game: GameId; addedAt: number }[], extracted
 
 /** Test and development switch: `?dev=norom` opens the game without any ROM. */
 export function devBypass(search: string): boolean {
-  return new URLSearchParams(search).getAll('dev').includes('norom');
-}
-
-/** Test switch: `?dev=hd` (alone or with `&dev=norom`) draws in HD for this visit, without changing the stored settings. */
-export function devHd(search: string): boolean {
-  return new URLSearchParams(search).getAll('dev').includes('hd');
+  return new URLSearchParams(search).get('dev') === 'norom';
 }

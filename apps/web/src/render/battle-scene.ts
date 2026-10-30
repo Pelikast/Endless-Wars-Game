@@ -1,19 +1,13 @@
-import { battleAir, battleFrameBounds, type BattleHud, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
+import { battleAir, battleFrameBounds, paintBattleFrame, type BattleHud, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
 import { shownHp } from '@awm/engine';
-import type { Rail } from './battle/background.js';
-import { SideBackdrop } from './battle/backdrop.js';
+import { backgroundShift, paintBackground, type Rail } from './battle/background.js';
 import { moods, NORMAL, pickLine } from './battle/co.js';
-import { BattleFrames, drawPicture, picture, sideSprites, type Picture } from './battle/frames.js';
 import { globeFill, hpFigure, paintPanel } from './battle/panel.js';
 import { ARMY_COLOURS, brighten, faceBack, tilePicture } from './battle/pictures.js';
 import { Script } from './battle/script.js';
 import { AIR_GROUND, DEPTH_Y, depthScale, FLOOR_ROWS, GROUND, H, HORIZON, W } from './battle/screen.js';
 import { otherSide, type BattleSideSpec, type BattleSpec } from './battle/spec.js';
 import { impactDelay } from './battle/timing.js';
-import { paintGlow } from './hd/bloom.js';
-import { HD_EFFECTS } from './hd/effects.js';
-import { hdFactor } from './hd/textures.js';
-import { paintVignette } from './hd/vignette.js';
 
 export type { BattleSideSpec, BattleSpec } from './battle/spec.js';
 export { tilePicture } from './battle/pictures.js';
@@ -23,8 +17,7 @@ export { tilePicture } from './battle/pictures.js';
  * figures (one per 2 HP, or one large figure) play the game's own animation scripts (idle,
  * advance, fire, destroyed) and their cues give the sounds. The choreography around them
  * (who fires when, impacts, flashes) is ours; the game's effect sprites (muzzle flashes,
- * projectiles, sparks, explosions, dust) play their own scripts. Drawn on a 256x192 canvas, the DS top screen, scaled up;
- * in HD the canvas has the pictures' enlargement factor more pixels, with the enlarged pictures, parallax and a vignette.
+ * projectiles, sparks, explosions, dust) play their own scripts. Drawn on a 256x192 canvas, the DS top screen, scaled up.
  */
 
 /** Where a large flying figure's drawing is centred up in the sky, and the widest a formation may be in its half. */
@@ -113,10 +106,7 @@ export class BattleScene {
   readonly el: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly sides: [Side, Side];
-  private readonly frames: BattleFrames;
-  private readonly backdrops: [SideBackdrop, SideBackdrop];
-  /** Canvas pixels per game pixel: 1, or the HD enlargement factor. */
-  private readonly k = hdFactor() || 1;
+  private readonly frames = new Map<string, { c: HTMLCanvasElement; ox: number; oy: number }>();
   /** Per side: the unit's palette and its flash (halfway to white). */
   private readonly palettes: [[Uint16Array, Uint16Array], [Uint16Array, Uint16Array]];
   private t = 0;
@@ -128,7 +118,7 @@ export class BattleScene {
   private effects: Effect[] = [];
   private shots: Shot[] = [];
   /** Per side: faces by mood (start, end), the bubble and line said at the end. */
-  private readonly faces: ({ start: Picture; end: Picture; back: HTMLCanvasElement } | null)[];
+  private readonly faces: ({ start: HTMLCanvasElement; end: HTMLCanvasElement; back: HTMLCanvasElement } | null)[];
   private readonly lines: ({ bubble: HTMLCanvasElement; line: HTMLCanvasElement } | null)[];
   /** Frames of the outro before the panels slide out: longer when a CO has a line. */
   private readonly hold: number;
@@ -140,25 +130,17 @@ export class BattleScene {
     private readonly sound: (seq: number) => void,
   ) {
     this.el = document.createElement('canvas');
-    this.el.width = W * this.k;
-    this.el.height = H * this.k;
-    this.el.className = this.k > 1 ? 'battle-scene hd' : 'battle-scene';
+    this.el.width = W;
+    this.el.height = H;
+    this.el.className = 'battle-scene';
     this.ctx = this.el.getContext('2d')!;
     this.ctx.imageSmoothingEnabled = false;
-    this.frames = new BattleFrames(kit);
     this.palettes = spec.sides.map((s) => {
       const u = kit.units[s.type];
       const p = (u && kit.palettes[u.palettes[s.army] ?? 0]) || new Uint16Array(32);
       return [p, brighten(p)] as [Uint16Array, Uint16Array];
     }) as BattleScene['palettes'];
     this.sides = spec.sides.map((s) => this.makeSide(s)) as [Side, Side];
-    this.backdrops = this.sides.map((side, i) => new SideBackdrop(kit, spec.landscape, side.spec, i as 0 | 1, () => this.rail(side))) as [SideBackdrop, SideBackdrop];
-    // HD: every frame of both sides' drawings, then of their effects, enlarged while the screen opens.
-    if (this.k > 1) {
-      const used = this.sides.map((side, i) => ({ i, ...sideSprites(side.unit, side.spec.army, side.spec.secondary ? 1 : 0) }));
-      for (const { i, own } of used) for (const sp of own) this.frames.preload(sp, this.palettes[i]![0], `${i}`);
-      for (const { fx } of used) for (const sp of fx) this.frames.preload(sp, kit.fxPalette, 'fx');
-    }
     this.shooter = spec.attacker;
     this.faces = spec.sides.map((s, i) => {
       const face = s.co ? kit.faces?.[s.co] : null;
@@ -166,8 +148,7 @@ export class BattleScene {
       const [start, end] = moods(spec, i as 0 | 1);
       const pic = (m: number) => tilePicture(face.moods[m]!, 5, 6, face.palette, i === 1);
       const first = pic(start);
-      const shown = picture(first);
-      return { start: shown, end: start === end ? shown : picture(pic(end)), back: faceBack(first, ARMY_COLOURS[s.army] ?? '#999', i === 1) };
+      return { start: first, end: start === end ? first : pic(end), back: faceBack(first, ARMY_COLOURS[s.army] ?? '#999', i === 1) };
     });
     this.lines = spec.sides.map((s, i) => {
       const end = moods(spec, i as 0 | 1)[1];
@@ -587,12 +568,27 @@ export class BattleScene {
     else if (cue === 0x02) side.shake = 10;
   }
 
+  private sprite(spriteId: number, frame: number, pal: Uint16Array, palKey: string) {
+    const key = `${spriteId}:${frame}:${palKey}`;
+    let hit = this.frames.get(key);
+    if (!hit) {
+      const cells = this.kit.sprites[spriteId]?.frames[frame] ?? [];
+      const [l, t, r, b] = battleFrameBounds(cells);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, r - l);
+      c.height = Math.max(1, b - t);
+      const img = new ImageData(c.width, c.height);
+      paintBattleFrame(this.kit, spriteId, frame, pal, img.data, c.width, -l, -t);
+      c.getContext('2d')!.putImageData(img, 0, 0);
+      hit = { c, ox: -l, oy: -t };
+      this.frames.set(key, hit);
+    }
+    return hit;
+  }
+
   private draw(): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
-    // HD: the enlarged pictures are smoothed; the panels and the HUD (the interface) stay sharp pixels.
-    ctx.imageSmoothingEnabled = this.k > 1;
     ctx.fillStyle = '#101018';
     ctx.fillRect(0, 0, W, H);
     // Panels slide in from the sides, and out at the end.
@@ -609,8 +605,6 @@ export class BattleScene {
       this.drawSide(side, i as 0 | 1);
       ctx.restore();
     });
-    if (this.k > 1 && HD_EFFECTS.vignette) paintVignette(ctx, W, this.kit.hud ? H : 160);
-    ctx.imageSmoothingEnabled = false;
     const hud = this.kit.hud;
     if (hud) this.drawPanels(hud, open);
     else this.drawHud(open);
@@ -621,7 +615,7 @@ export class BattleScene {
     const ctx = this.ctx;
     const air = battleAir(side.spec.type);
     const x0 = i * 128;
-    this.backdrops[i].draw(ctx, this.t, side.figures[0]?.dx ?? 0);
+    ctx.drawImage(this.background(i, side), x0, 0);
     // Figures, back to front; side 0 faces right (drawn mirrored), side 1 faces left.
     const figs = side.figures.filter((f) => !f.gone).sort((p, q) => p.z - q.z);
     const pal = this.palettes[i];
@@ -638,11 +632,11 @@ export class BattleScene {
         if (!s) return;
         const sp = layer.sprites[side.spec.army] ?? layer.sprites[0];
         if (sp === null || sp === undefined) return;
-        const fr = this.frames.get(sp, s.frame, flashing ? pal[1] : pal[0], `${i}${flashing ? 'b' : ''}`);
+        const fr = this.sprite(sp, s.frame, flashing ? pal[1] : pal[0], `${i}${flashing ? 'b' : ''}`);
         ctx.save();
         ctx.translate(Math.round(sx), Math.round(sy));
         ctx.scale(i === 0 ? -scale : scale, scale);
-        drawPicture(ctx, fr.pic, -fr.ox, -fr.oy);
+        ctx.drawImage(fr.c, -fr.ox, -fr.oy);
         ctx.restore();
       });
       this.ctx.globalAlpha = 1;
@@ -650,23 +644,23 @@ export class BattleScene {
     for (const sh of this.shots) {
       if (sh.side !== i || sh.age <= 0) continue;
       const [sx, sy] = this.place(i, sh.x, sh.y, sh.z, side.unit.single);
-      const fr = this.frames.get(sh.sprite, sh.script.frame, this.kit.fxPalette, 'fx');
+      const fr = this.sprite(sh.sprite, sh.script.frame, this.kit.fxPalette, 'fx');
       const scale = depthScale(sh.z);
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
       ctx.scale(i === 0 ? -scale : scale, scale);
-      paintGlow(ctx, this.k, () => drawPicture(ctx, fr.pic, -fr.ox, -fr.oy));
+      ctx.drawImage(fr.c, -fr.ox, -fr.oy);
       ctx.restore();
     }
     for (const e of this.effects) {
       if (e.side !== i || e.delay > 0) continue;
       const [sx, sy] = this.place(i, e.x, e.y, e.z, side.unit.single);
-      const fr = this.frames.get(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
+      const fr = this.sprite(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
       const scale = e.at?.scale ?? depthScale(e.z);
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
       ctx.scale(i === 0 ? -scale : scale, scale);
-      paintGlow(ctx, this.k, () => drawPicture(ctx, fr.pic, (e.at?.ox ?? 0) - fr.ox, (e.at?.oy ?? 0) - fr.oy));
+      ctx.drawImage(fr.c, (e.at?.ox ?? 0) - fr.ox, (e.at?.oy ?? 0) - fr.oy);
       ctx.restore();
     }
     // The CO's line once the fight is over: a bubble under the figures, over them in the air.
@@ -676,6 +670,21 @@ export class BattleScene {
       ctx.drawImage(said.bubble, x0 + 32, y);
       ctx.drawImage(said.line, x0 + 32, y);
     }
+  }
+
+  private grounds: (HTMLCanvasElement | null)[] = [null, null];
+  private groundAt = [-1, -1];
+
+  /** Side `i`'s background, repainted only when it has scrolled (`paintBackground`). */
+  private background(i: 0 | 1, side: Side): HTMLCanvasElement {
+    const shift = backgroundShift(side.spec, this.t);
+    const cached = this.grounds[i];
+    if (cached && this.groundAt[i] === shift) return cached;
+    const c = cached ?? document.createElement('canvas');
+    paintBackground(c, this.kit, this.spec.landscape, side.spec, i, shift, this.rail(side));
+    this.grounds[i] = c;
+    this.groundAt[i] = shift;
+    return c;
   }
 
   /** A Piperunner's rail runs along the floor in depth, under the figure's base (`Battle_DrawSideGround`). */
@@ -697,13 +706,6 @@ export class BattleScene {
     const air = battleAir(side.spec.type);
     const d = side.offset + x * (single ? 1 : side.spread);
     return [128 + (i === 0 ? -d : d), (air ? AIR_GROUND + side.lift + z * DEPTH_Y * 0.7 : GROUND + z * DEPTH_Y) + y];
-  }
-
-  /** A CO's face (a portrait, smoothed in HD) amid the sharp panels. */
-  private drawFace(pic: Picture, x: number, y: number): void {
-    this.ctx.imageSmoothingEnabled = this.k > 1;
-    drawPicture(this.ctx, pic, x, y);
-    this.ctx.imageSmoothingEnabled = false;
   }
 
   /** Per side: the panel drawn for its HP figure and globe, the key it was drawn for. */
@@ -732,7 +734,7 @@ export class BattleScene {
         const fx = (i === 0 ? 0 : 27 * 8) + dx;
         const fy = air ? 18 * 8 : 0;
         ctx.drawImage(face.back, fx, fy);
-        this.drawFace(pic, fx, fy);
+        ctx.drawImage(pic, fx, fy);
       }
       ctx.drawImage(panel, i * 128 + dx, 0);
     });
@@ -766,7 +768,7 @@ export class BattleScene {
         const pic = this.phase === 'outro' ? face.end : face.start;
         const fx = i === 0 ? 0 : W - 40;
         ctx.drawImage(face.back, fx, 144);
-        this.drawFace(pic, fx, 144);
+        ctx.drawImage(pic, fx, 144);
       }
       const x = i === 0 ? (face ? 44 : 8) : 136;
       ctx.fillStyle = ARMY_COLOURS[side.spec.army] ?? '#999';

@@ -19,15 +19,10 @@ export type MusicSource = (typeof MUSIC_SOURCES)[number];
 /** Music volume in percent (the ROMs' music); 0 is off. */
 export const MUSIC_CHOICES = [0, 25, 50, 100] as const;
 export type ArtChoice = (typeof ART_CHOICES)[number];
-/** How the board is drawn: the games' pixels at whole scales, or enlarged and smoothed at the screen's resolution with the diorama effects. */
-export const GRAPHICS_MODES = ['classic', 'hd'] as const;
-export type GraphicsMode = (typeof GRAPHICS_MODES)[number];
 
 export interface Settings {
   fps: number;
   art: ArtChoice;
-  /** Classic by default: the owner switches to HD himself. */
-  graphics: GraphicsMode;
   music: number;
   musicSource: MusicSource;
   /** Sound effects volume in percent (same choices). */
@@ -64,7 +59,6 @@ export function loadSettings(): Settings {
     fps: oneOf<number>(FPS_CHOICES, saved.fps, 60),
     showFps: flag(saved.showFps, false),
     art: oneOf(ART_CHOICES, saved.art, 'auto'),
-    graphics: oneOf(GRAPHICS_MODES, saved.graphics, 'classic'),
     music: oneOf<number>(MUSIC_CHOICES, saved.music, 50),
     musicSource: oneOf(MUSIC_SOURCES, saved.musicSource, 'auto'),
     sfx: oneOf<number>(MUSIC_CHOICES, saved.sfx, 50),

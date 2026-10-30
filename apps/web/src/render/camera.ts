@@ -3,8 +3,7 @@
  * fingers exactly); the board is drawn at the nearest allowed tile size
  * (`drawTile`: a whole multiple of the theme's pixels in device pixels, so
  * the sprites stay sharp) and scaled by the small rest. The offset snaps to
- * device pixels; in HD (`smooth`) the tile size is free and the offset keeps its fractions
- * (the pictures are filtered: scrolling glides below the pixel).
+ * device pixels.
  */
 export class Camera {
   /** Screen position (CSS px) of the map's top-left corner. */
@@ -24,8 +23,6 @@ export class Camera {
     public mapH: number,
     /** Pixel-art themes: tiles are a whole multiple of this many device pixels (crisp scaling). */
     public step = 1,
-    /** HD graphics: no snapping of the offset to device pixels. */
-    public smooth = false,
   ) {}
 
   /** Nearest allowed tile size to `dev`, rounded down, up or to the nearest. */
@@ -110,7 +107,6 @@ export class Camera {
     else this.x = Math.min(margin, Math.max(this.viewW - w - margin, this.x));
     if (h + 2 * margin <= bottom - top) this.y = top + (bottom - top - h) / 2;
     else this.y = Math.min(top + margin, Math.max(bottom - h - margin, this.y));
-    if (this.smooth) return;
     this.x = Math.round(this.x * this.dpr) / this.dpr;
     this.y = Math.round(this.y * this.dpr) / this.dpr;
   }

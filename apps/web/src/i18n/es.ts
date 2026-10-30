@@ -325,10 +325,8 @@ export const es: Messages = {
     dialogueHint: 'Escenas de las misiones leídas de los juegos (instrucciones, turnos, victoria y derrota). No: la partida sigue sin ellas.',
     sfx: 'Efectos de sonido',
     tabs: { sound: 'Sonido', display: 'Pantalla', game: 'Juego' },
-    about: { graphics: 'Clásicos: los píxeles de los juegos, nítidos, a escala entera. HD: los dibujos ampliados y suavizados a la resolución de la pantalla, con sombras, luz y profundidad (más exigente).', music: 'Volumen de la música de los menús y las partidas.', sfx: 'Volumen de los efectos: cursor, unidades, combates, interfaz.', art: 'Gráficos de mapas y unidades: los de una de tus ROMs o nuestros propios dibujos («Integrados»).', aiSpeed: 'Velocidad a la que el ordenador mueve sus unidades.', fps: 'Límite de imágenes por segundo de los mapas; más bajo, la batería dura más.', showFps: 'Muestra las imágenes por segundo durante una partida.', lang: 'Idioma de los textos del juego.' },
+    about: { music: 'Volumen de la música de los menús y las partidas.', sfx: 'Volumen de los efectos: cursor, unidades, combates, interfaz.', art: 'Gráficos de mapas y unidades: los de una de tus ROMs o nuestros propios dibujos («Integrados»).', aiSpeed: 'Velocidad a la que el ordenador mueve sus unidades.', fps: 'Límite de imágenes por segundo de los mapas; más bajo, la batería dura más.', showFps: 'Muestra las imágenes por segundo durante una partida.', lang: 'Idioma de los textos del juego.' },
     arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
-    graphics: 'Gráficos',
-    graphicsModes: { classic: 'Clásicos', hd: 'HD' },
     close: 'Cerrar',
   },
   units: {

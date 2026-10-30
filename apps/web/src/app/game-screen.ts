@@ -17,14 +17,12 @@ import { online, type RankedGame } from '../online/client.js';
 import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
-import { hdFactor } from '../render/hd/textures.js';
 import { AI_SPEEDS, saveGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { app, dom, music } from './context.js';
-import { BoardDressing } from './graphics.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { dayShow } from './day-show.js';
@@ -53,9 +51,6 @@ export class GameScreen {
   readonly camera: Camera;
   readonly board: BoardView;
   readonly ui: GameUI;
-  /** HD: the diorama effects around the board, and the board's place on screen they are fitted to. */
-  private dressing: BoardDressing;
-  private boardRect = { x: 0, y: 0, w: 0, h: 0 };
   private detachPointer: () => void;
   private unsubscribe: () => void;
   private fitted = false;
@@ -109,10 +104,9 @@ export class GameScreen {
     });
     this.ctrl.onSound = (use) => music.effect(use);
     const s = session.state;
-    this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height, app.theme.pixelSize ?? 1, hdFactor() > 0);
+    this.camera = new Camera(window.devicePixelRatio || 1, s.width, s.height, app.theme.pixelSize ?? 1);
     this.board = new BoardView(app.theme, this.camera, this.ctrl, app.battleKit?.weather);
     pixi.stage.addChild(this.board.root);
-    this.dressing = new BoardDressing(pixi.stage, this.board, pixi.renderer);
     this.ui = new GameUI(dom.ui, this.ctrl, app.theme, {
       settingsHtml: () => optionsSheetHtml(app.settings),
       onSettingsClick: (el) => hooks.setting(el),
@@ -424,29 +418,12 @@ export class GameScreen {
     }
   }
 
-  /** The graphics mode changed in Options during the game: the board is drawn again in the new one. */
-  restyle(): void {
-    this.camera.step = app.theme.pixelSize ?? 1;
-    this.camera.smooth = hdFactor() > 0;
-    this.board.restyle(app.theme);
-    this.dressing.restyle();
-    this.layout();
-  }
-
   frame(dt: number): void {
     if (this.ctrl.follow) {
       this.camera.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
-    const s = this.ctrl.session.state;
-    const cam = this.camera;
-    const r = this.boardRect;
-    r.x = cam.x;
-    r.y = cam.y;
-    r.w = s.width * cam.tile;
-    r.h = s.height * cam.tile;
-    this.dressing.update(s.weather, cam.viewW, cam.viewH, r);
     this.runShows(dt);
     this.runDialogue(dt);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {
@@ -495,7 +472,6 @@ export class GameScreen {
     this.detachPointer();
     this.unsubscribe();
     this.ui.destroy();
-    this.dressing.destroy();
     this.pixi.stage.removeChild(this.board.root);
     this.board.root.destroy({ children: true });
   }

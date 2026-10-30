@@ -1,7 +1,6 @@
 import type { LabelKit } from '@awm/rom';
 import { UI } from '../brand/pixels.js';
 import type { LabelKind } from '../game/service.js';
-import { hdFactor, pictureCache } from './hd/textures.js';
 import { cellBounds, cellCanvas, texture } from './sprite-cells.js';
 import type { TileAnimation } from './tile-effects.js';
 
@@ -29,8 +28,7 @@ const made = new WeakMap<LabelKit, Map<string, TileAnimation>>();
 
 /** Dual Strike's label; `left`: the one that points left, for a unit on the right half of the screen. */
 function romLabel(kit: LabelKit, kind: LabelKind, left: boolean): TileAnimation | null {
-  // Pictures of each graphics mode (classic, HD) apart.
-  const key = `${hdFactor()}:${kind}:${left}`;
+  const key = `${kind}:${left}`;
   let cache = made.get(kit);
   if (!cache) made.set(kit, (cache = new Map()));
   const hit = cache.get(key);
@@ -53,7 +51,7 @@ function romLabel(kit: LabelKit, kind: LabelKind, left: boolean): TileAnimation 
   return anim;
 }
 
-const drawn = pictureCache<string, TileAnimation>();
+const drawn = new Map<string, TileAnimation>();
 
 /** Ours: a white plate with the translated word, its point toward the unit (64 pixels wide like the game's). */
 function drawnLabel(kind: LabelKind, text: string, left: boolean): TileAnimation {

@@ -325,10 +325,8 @@ export const it: Messages = {
     dialogueHint: 'Scene delle missioni lette dai giochi (briefing, turni, vittoria e sconfitta). No: la partita continua senza di esse.',
     sfx: 'Effetti sonori',
     tabs: { sound: 'Audio', display: 'Schermo', game: 'Gioco' },
-    about: { graphics: 'Classica: i pixel dei giochi, nitidi, a scala intera. HD: i disegni ingranditi e smussati alla risoluzione dello schermo, con ombre, luce e profondità (più impegnativa).', music: 'Volume della musica di menu e partite.', sfx: 'Volume degli effetti: cursore, unità, combattimenti, interfaccia.', art: 'Grafica di mappe e unità: quella di una delle tue ROM o i nostri disegni («Integrati»).', aiSpeed: 'Velocità con cui il computer muove le sue unità.', fps: 'Limite di fotogrammi al secondo delle mappe; più basso, la batteria dura di più.', showFps: 'Mostra i fotogrammi al secondo durante una partita.', lang: 'Lingua dei testi del gioco.' },
+    about: { music: 'Volume della musica di menu e partite.', sfx: 'Volume degli effetti: cursore, unità, combattimenti, interfaccia.', art: 'Grafica di mappe e unità: quella di una delle tue ROM o i nostri disegni («Integrati»).', aiSpeed: 'Velocità con cui il computer muove le sue unità.', fps: 'Limite di fotogrammi al secondo delle mappe; più basso, la batteria dura di più.', showFps: 'Mostra i fotogrammi al secondo durante una partita.', lang: 'Lingua dei testi del gioco.' },
     arts: { auto: 'Automatica', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrata' },
-    graphics: 'Grafica',
-    graphicsModes: { classic: 'Classica', hd: 'HD' },
     close: 'Chiudi',
   },
   units: {

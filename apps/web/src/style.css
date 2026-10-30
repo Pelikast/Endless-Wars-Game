@@ -29,8 +29,6 @@ body {
 #stage .faded-show.dark { background: #000; }
 #stage .faded-show > .veil { position: absolute; inset: 0; background: #000; pointer-events: none; }
 #stage canvas.battle-scene { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 4 / 3), 1024px); height: auto; image-rendering: pixelated; }
-/* HD graphics: pictures enlarged by our upscaler are smoothed when the page scales them. */
-#stage canvas.battle-scene.hd, .dialogue-face canvas.hd { image-rendering: auto; }
 /* A CO's power: the cut-in screen at a whole scale, centred; beyond it the map under the fade, or the fade's colour. */
 #stage .power-scene { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; cursor: pointer; touch-action: none; }
 #stage .power-scene canvas { image-rendering: pixelated; }

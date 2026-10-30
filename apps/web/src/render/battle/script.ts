@@ -52,8 +52,3 @@ export class Script {
     return this.entries.at(-1) === 0xfd00;
   }
 }
-
-/** The frames a script shows (entries below the 0xFC00 commands), in order, each once. */
-export function scriptFrames(entries: readonly number[]): number[] {
-  return [...new Set(entries.filter((e) => (e & 0xff00) < 0xfc00).map((e) => e >> 8))];
-}

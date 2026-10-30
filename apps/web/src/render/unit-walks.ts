@@ -43,13 +43,6 @@ export class UnitWalks {
   /** `draw` makes the walking drawing of a unit, or null when there is none. */
   constructor(private draw: (id: number, heading: WalkHeading, size: number) => Container | null) {}
 
-  /** HD graphics: units glide between pixels instead of stepping by whole ones. */
-  smooth = false;
-
-  private snap(v: number): number {
-    return this.smooth ? v : Math.round(v);
-  }
-
   /** Walks unit `id` along `points` after `delay` tiles' time, hidden until then (a unit dropped once its transport arrives). */
   start(id: number, points: Tile[], delay = 0): void {
     this.drop(this.walks.get(id)?.walker ?? null);
@@ -79,7 +72,7 @@ export class UnitWalks {
         w.walker = null;
         if (view) view.visible = true;
         if (p.done) this.walks.delete(id);
-        if (view) view.position.set(this.snap(p.x * size), this.snap(p.y * size));
+        if (view) view.position.set(Math.round(p.x * size), Math.round(p.y * size));
         continue;
       }
       w.walker = this.walker(id, p.heading, size, w.walker);
@@ -116,7 +109,7 @@ export class UnitWalks {
   private place(walker: Walker, view: Container, x: number, y: number): void {
     const target = walker.view ?? view;
     view.visible = !walker.view;
-    target.position.set(this.snap(x), this.snap(y));
+    target.position.set(Math.round(x), Math.round(y));
   }
 
   private show(view: Container | undefined): void {

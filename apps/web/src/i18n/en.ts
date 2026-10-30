@@ -323,10 +323,8 @@ export const en = {
     dialogueHint: 'Scenes of the missions read from the games (briefings, turns, victory and defeat). Off: the game goes on without them.',
     sfx: 'Sound effects',
     tabs: { sound: 'Sound', display: 'Display', game: 'Game' },
-    about: { graphics: 'Classic: the games’ own pixels, sharp, at whole scales. HD: the drawings enlarged and smoothed at the screen’s resolution, with shadows, light and depth (more demanding).', music: 'Volume of the music in menus and games.', sfx: 'Volume of the sound effects: cursor, units, battles, interface.', art: 'Graphics of maps and units: those of one of your ROMs, or our own drawings (“Built-in”).', aiSpeed: 'How fast the computer plays its units.', fps: 'Frame rate limit for maps; lower makes the battery last longer.', showFps: 'Shows the frame rate during a game.', lang: 'Language of the game’s texts.' },
+    about: { music: 'Volume of the music in menus and games.', sfx: 'Volume of the sound effects: cursor, units, battles, interface.', art: 'Graphics of maps and units: those of one of your ROMs, or our own drawings (“Built-in”).', aiSpeed: 'How fast the computer plays its units.', fps: 'Frame rate limit for maps; lower makes the battery last longer.', showFps: 'Shows the frame rate during a game.', lang: 'Language of the game’s texts.' },
     arts: { auto: 'Automatic', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Built-in' },
-    graphics: 'Graphics',
-    graphicsModes: { classic: 'Classic', hd: 'HD' },
     close: 'Close',
   },
   units: {
