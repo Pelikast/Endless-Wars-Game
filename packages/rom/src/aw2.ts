@@ -219,6 +219,9 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
   };
   const chapter = ARMIES[rom.u8(e + F.chapter)];
+  // sub_080346FC: in the campaign every army but Black Hole is the player's (controller 1), the allies
+  // too; Black Hole is the computer's (2). No campaign script changes a controller (op 0x1f).
+  const humans = g === 'campaign' ? players.flatMap((p, s) => (s > 0 && p.army !== 'blackHole' ? [s] : [])) : [];
   return {
     id: `aw2:${index}${hard ? ':hard' : ''}`,
     game: 'aw2',
@@ -229,6 +232,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     hard,
     map,
     coChoice,
+    ...(humans.length ? { humans } : {}),
     structures,
     issues,
     playable: true,

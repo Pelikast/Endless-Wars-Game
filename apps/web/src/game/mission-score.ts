@@ -95,17 +95,19 @@ export function rankOf(game: GameId, total: number): Rank {
 /**
  * Whose score the end of a battle shows. Dual Strike (Player_GetCurrentOrFirstInGame): the player whose
  * turn it is when still in the game, else the first one in slot order; the campaign gives the player every
- * army but the last, so on a team of several the one who struck the last blow is scored. AW1 and AW2: the
- * person's first army. Only the person's armies (`ai` false) on the winning side are candidates here.
+ * army but the last, so on a team of several the one who struck the last blow is scored. AW2 (sub_0807A908,
+ * campaign): the first army in slot order still in the game, whose turn it is not mattering; the campaign
+ * gives the player every army but Black Hole's. AW1: the person's first army. Only the person's armies (`ai`
+ * false) on the winning side are candidates here.
  */
 export function scoringPlayer(game: GameId, state: GameState): number {
   const first = state.players.findIndex((p) => !p.ai);
-  if (game !== 'awds') return first;
+  if (game === 'aw1') return first;
   const inGame = (i: number) => {
     const p = state.players[i];
     return p !== undefined && !p.ai && !p.defeated && p.team === state.winnerTeam;
   };
-  if (inGame(state.current)) return state.current;
+  if (game === 'awds' && inGame(state.current)) return state.current;
   const other = state.players.findIndex((_, i) => inGame(i));
   return other >= 0 ? other : first;
 }

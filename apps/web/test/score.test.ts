@@ -61,13 +61,18 @@ describe('mission score (the games’ formulas)', () => {
     expect(missionScore({ ...base, game: 'awds' })).toEqual({ speed: 0, power: 0, technique: 0, total: 0, rank: 'C' });
   });
 
-  it("scores the player DS shows (Player_GetCurrentOrFirstInGame): whose turn it is, else the first in; AW1/AW2 the first army", () => {
+  it("scores the player DS shows (Player_GetCurrentOrFirstInGame): whose turn it is, else the first in; AW2 the first in; AW1 the first army", () => {
     const s = new Session({ ...setup(), ai: [false, false] }).state;
     s.players.forEach((p) => (p.team = 1));
     s.winnerTeam = 1;
     s.current = 1;
     expect(scoringPlayer('awds', s)).toBe(1);
     expect(scoringPlayer('aw2', s)).toBe(0);
+    // AW2 (sub_0807A908): a routed first army leaves the score to the next one in the game.
+    s.players[0]!.defeated = true;
+    expect(scoringPlayer('aw2', s)).toBe(1);
+    expect(scoringPlayer('aw1', s)).toBe(0);
+    s.players[0]!.defeated = false;
     s.players[1]!.defeated = true;
     expect(scoringPlayer('awds', s)).toBe(0);
     // A computer ally whose turn it is is not the person's score.

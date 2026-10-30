@@ -248,6 +248,16 @@ describe('readRom', () => {
     expect(aw1!.missions.some((m) => m.map.units.some((u) => u.aiOrder !== undefined))).toBe(false);
   });
 
+  it.skipIf(!aw2)('gives the player every AW2 campaign army but Black Hole (sub_080346FC)', () => {
+    const byName = (name: string, hard = false) => aw2!.missions.find((m) => m.name === name && m.hard === hard && m.group === 'campaign')!;
+    expect(byName('Cleanup').humans).toBeUndefined();
+    expect(byName('T Minus 15').humans).toEqual([1]);
+    expect(byName("Drake's Dilemma", true).humans).toEqual([1]);
+    expect(byName('Final Front').humans).toEqual([1, 2]);
+    expect(byName('Great Sea Battle').humans).toEqual([1, 2]);
+    expect(aw2!.missions.filter((m) => m.group !== 'campaign').some((m) => m.humans)).toBe(false);
+  });
+
   it.skipIf(!aw2)('reads the AW2 dialogue and its portraits', () => {
     const campaign = aw2!.missions.filter((m) => m.group === 'campaign');
     expect(campaign.every((m) => m.map.dialogues?.length)).toBe(true);
