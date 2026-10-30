@@ -17,6 +17,10 @@ export interface ParAdjustment {
 export const PAR_ADJUSTMENTS: Readonly<Record<string, ParAdjustment>> = {
   'awds:237': { par: 20, why: 'Snow Hunters: no factory, 23 units guard the three Minicannons; best win day 20 (Impossible, seed 2).' },
   'awds:230:hard': { par: 29, why: 'Fog Rolls In (hard): a fogged war of attrition; best win day 29 (Hard seed 1, Impossible seed 1).' },
+  'aw2:147': { par: 10, why: 'Tanks!!!: fog, ten Md Tanks; best win day 10 (Hard seed 3: A 279 at par 8).' },
+  'aw2:147:hard': { par: 10, why: 'Tanks!!! (hard): best win day 10 (Hard seeds 1 and 3: A 271 and 278 at par 7).' },
+  'aw2:153': { par: 24, why: 'Factory Blues: the factory sends units every day while Black Hole spares its seams; best win day 24 (Impossible seed 1: A 266 at par 15).' },
+  'aw2:165': { par: 21, why: 'To the Rescue: four Lasers across a 28 × 28 map; best win day 21 (Hard seeds 1 and 3: A 257 at par 11).' },
 };
 
 /** The rank rule Endless Wars scores a mission with: the game's, its par relaxed when listed above. */

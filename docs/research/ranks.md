@@ -27,12 +27,14 @@ ces mentions :
   propriétés, fonds de chaque armée, actions de l'ordinateur), `OUT` (le tableau, ligne par ligne).
 - **Partie** : comme dans le client (`draftFor` + `computerArmies`) : le joueur a le CO de la mission (ou le CO
   par défaut quand il le choisit, `coChoice`) et **toutes les armées que le jeu lui donne** (`RomMission.humans` :
-  en campagne de DS, toutes sauf le dernier emplacement, `SetupMapRules`) ; l'ennemi est à l'ordinateur en
+  en campagne de DS, toutes sauf le dernier emplacement, `SetupMapRules` ; en campagne d'AW2, toutes sauf Black
+  Hole, `sub_080346FC`) ; l'ennemi est à l'ordinateur en
   **Normal** ; les sièges du joueur sont joués par le **robot** (un niveau de l'IA). Plafond : `DAYS` × par jours
   et 20 000 actions.
 - **Score** : `missionScore` de `apps/web/src/game/mission-score.ts`, règles exactes de chaque jeu (DS : vitesse
   + puissance + technique, bonus de technique 20 en campagne, toute l'équipe comptée, puissance du joueur dont
-  c'est le tour à la fin, `Player_GetCurrentOrFirstInGame` ; S ≥ 280), avec le par du client (`rankRule` : celui
+  c'est le tour à la fin, `Player_GetCurrentOrFirstInGame` ; AW2 : la même somme, mais seules les unités de
+  l'armée notée, la première encore en jeu, `sub_0807A908` ; S ≥ 280), avec le par du client (`rankRule` : celui
   du jeu, ou le par adapté).
 - **Robot** : Difficile sur toute la campagne (2 graines, plafond 3 × par), puis Impossible (2 ou 3 graines)
   sur les missions sans S. Depuis l'étape 4b, la recherche des niveaux Difficile et au-dessus **vise les
@@ -47,12 +49,14 @@ joueur, robot qui vise les objectifs). Cellules : rang, total (jour, vitesse/pui
 jeu ; « lost » = défaite, « cap » = aucun vainqueur au plafond. Remplace le tableau de l'étape 4a (alliés à
 l'ordinateur, robot sans objectifs, seconds fronts classés).
 
-**Résumé** : **S prouvé : 20** (19 au par du jeu, dont 3 seulement par le robot Impossible : Neverending War,
-Lash's Test, Spiral Garden ; **1 au par adapté** : Snow Hunters, par 20 au lieu de 12) ; **à la main : 8**
-(Into the Woods, Muck Amok!, Crystal Calamity, Dark Ambition, Pincer Strike, Ring of Fire, For the Future!,
-Means to an End). Aucune de ces 8 n'a de par à adapter : 4 ne sont jamais gagnées par le robot (Muck Amok!, Dark
-Ambition, Ring of Fire, Means to an End), les 4 autres le sont mais la puissance ou la technique empêchent 280
-même au par de leur meilleur jour.
+**Résumé** (revu à l'étape 4c) : **S prouvé : 19** (au par du jeu, dont 3 seulement par le robot Impossible :
+Neverending War, Lash's Test, Spiral Garden) ; **à la main : 9** (Into the Woods, Snow Hunters, Muck Amok!,
+Crystal Calamity, Dark Ambition, Pincer Strike, Ring of Fire, For the Future!, Means to an End). Snow Hunters
+perd sa preuve à l'étape 4c : son S 295 (par adapté 20) venait de Black Hole qui cassait ses propres jointures
+(infidélité corrigée, voir « Étape 4c ») ; le robot n'y fait plus que B 236 (J20). Son par adapté (20) est gardé,
+**à confirmer par le propriétaire**. 4 missions ne sont jamais gagnées par le robot (Muck Amok!, Dark Ambition,
+Ring of Fire, Means to an End), les 5 autres le sont mais la puissance ou la technique empêchent 280 même au par
+de leur meilleur jour.
 
 | Mission | Nom | Par (jeu) | Meilleur résultat (robot, graine) | Robot Difficile (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -69,7 +73,7 @@ même au par de leur meilleur jour.
 | awds:234 | Lightning Strikes | 16 | S 285 (J16, 100/100/85), Difficile graine 2 | A 259 (J27, 78/97/84) ; S 285 (J16, 100/100/85) |  | **S prouvé** |  |
 | awds:235 | Frozen Fortress | 18 | S 300 (J12, 100/100/100), Difficile graine 1 | S 300 (J12, 100/100/100) ; S 300 (J12, 100/100/100) |  | **S prouvé** | Allié au robot depuis 4b. |
 | awds:236 | Verdant Hills | 14 | S 300 (J11, 100/100/100), Difficile graine 1 | S 300 (J11, 100/100/100) ; S 299 (J11, 100/100/99) |  | **S prouvé** | Allié au robot depuis 4b. |
-| awds:237 | Snow Hunters | 12 | A 273 (J20, 78/100/95), Impossible graine 2 | lost J9 ; lost J12 | B 242 (J26, 62/100/80) ; A 273 (J20, 78/100/95) ; B 212 (J28, 56/100/56) | **S prouvé (par adapté 20)** | Aucune usine ; 23 unités gardent les 3 minicanons à détruire ; le robot les vise (étape 4b) mais doit d'abord user l'armée : meilleure victoire au jour 20 (A 273 au par 12) ; **par adapté 20** → S 295 (Impossible, graine 2, revérifié). |
+| awds:237 | Snow Hunters | 12 | A 273 (J20, 78/100/95), Impossible graine 2 | lost J9 ; lost J12 | B 242 (J26, 62/100/80) ; A 273 (J20, 78/100/95) ; B 212 (J28, 56/100/56) | **à la main** (par adapté 20 gardé) | Aucune usine ; 23 unités gardent les 3 minicanons à détruire ; le robot les vise (étape 4b) mais doit d'abord user l'armée : meilleure victoire au jour 20 (A 273 au par 12) ; **par adapté 20** → S 295 (Impossible, graine 2) à l'étape 4b. **Étape 4c** : ce S venait des 8 coups de Black Hole sur ses jointures (Normal frappait les jointures de campagne, ce que DS ne fait pas) ; corrigé, Impossible (graines 1, 2) : B 236 (J20, 100/71/65), B 223 (J18, 100/78/45) au par adapté. |
 | awds:238 | Omens and Signs | 15 | S 296 (J17, 96/100/100), Difficile graine 1 | S 296 (J17, 96/100/100) ; S 295 (J15, 100/100/95) |  | **S prouvé** |  |
 | awds:239 | Into the Woods | 15 | A 251 (J20, 89/100/62), Impossible graine 1 | lost J17 ; lost J22 | A 251 (J20, 89/100/62) ; B 239 (J18, 94/80/65) ; B 241 (J14, 100/80/61) | **à la main** | Allié Blue Moon commandé par le joueur (DS), donc par le robot : victoires A/B, la **technique** (61-65 : pertes de toute l'équipe) bloque, pas la vitesse ; un par adapté n'y peut rien. |
 | awds:240 | Muck Amok! | 12 | — | cap J37 ; cap J37 | cap J37 ; cap J37 ; cap J37 | **à la main** | Prendre le QG de Koal (14,1), occupé par des Missiles, derrière des tuyaux et 17 Oozium ; seuls 2 Mechs capturent, aucune usine. Le robot (même avec les coups vers l'objectif) perd ses Mechs ou ne les amène jamais : il faudrait les transporter (T-Copter) et casser une jointure. Aucune victoire. |
@@ -91,10 +95,11 @@ Mesuré le 30/10/2026 (étape 4b), mêmes conditions ; robot Difficile (2 graine
 les échecs, sauf les trois cartes les plus lentes (Crystal Calamity, Pincer Strike, For the Future! : 0,3 à 1 s par
 coup en Difficile).
 
-**Résumé** : **S prouvé : 9** (8 au par du jeu : Max Attacks, Reclaim the Skies, Victory or Death!, Black Boats
-Ahoy!, Frozen Fortress, Verdant Hills, Omens and Signs, Healing Touch ; **1 au par adapté** : Fog Rolls In, par
-29 au lieu de 10) ; **robot : 19** (A : Tag Battle, Lightning Strikes, Into the Woods ; B : Lash's Test ; C : For
-the Future!, Means to an End, Spiral Garden ; aucune victoire : 12). La campagne difficile dépasse nettement le
+**Résumé** (revu à l'étape 4c) : **S prouvé : 8** (7 au par du jeu : Max Attacks, Reclaim the Skies, Victory or
+Death!, Black Boats Ahoy!, Frozen Fortress, Verdant Hills, Healing Touch ; **1 au par adapté** : Fog Rolls In, par
+29 au lieu de 10) ; **robot : 20** (A : Tag Battle, Lightning Strikes, Into the Woods ; B : Lash's Test ; C : For
+the Future!, Means to an End, Spiral Garden ; aucune victoire : 13, dont Omens and Signs depuis l'étape 4c : son S
+venait de Black Hole qui cassait ses jointures). La campagne difficile dépasse nettement le
 robot (il perd Jake's Trial, la première mission) : ces 19 missions ne montrent pas un S impossible, seulement la
 limite du robot ; aucune n'a de par adapté (il n'y donnerait pas le S : défaites, ou puissance et technique trop
 basses).
@@ -115,7 +120,7 @@ basses).
 | awds:235:hard | Frozen Fortress | 21 | S 297 (J14, 100/100/97), Impossible graine 2 | B 230 (J21, 100/61/69) ; cap J64 | S 291 (J15, 100/100/91) ; S 297 (J14, 100/100/97) | **S prouvé** | Allié au robot : Difficile B ; Impossible S. |
 | awds:236:hard | Verdant Hills | 16 | S 289 (J13, 100/100/89), Impossible graine 2 | B 246 (J13, 100/85/61) ; B 237 (J14, 100/66/71) | A 264 (J14, 100/100/64) ; S 289 (J13, 100/100/89) | **S prouvé** | Allié au robot : Difficile B ; Impossible S. |
 | awds:237:hard | Snow Hunters | 15 | — | lost J8 ; lost J7 | lost J9 ; lost J6 | robot | Défaites J6-J9 : l'armée (Piperunners, bombardier) écrase le robot avant qu'il atteigne les minicanons. |
-| awds:238:hard | Omens and Signs | 18 | S 289 (J17, 100/100/89), Impossible graine 2 | cap J55 ; cap J55 | cap J55 ; S 289 (J17, 100/100/89) | **S prouvé** | Impossible, une graine sur deux. |
+| awds:238:hard | Omens and Signs | 18 | S 289 (J17, 100/100/89), Impossible graine 2 | cap J55 ; cap J55 | cap J55 ; S 289 (J17, 100/100/89) | robot | Étape 4b : S avec Impossible graine 2, mais Black Hole y frappait ses jointures 13 fois ; corrigé (étape 4c), Impossible graines 1 et 2 : cap J55. |
 | awds:239:hard | Into the Woods | 18 | A 251 (J15, 100/96/55), Impossible graine 2 | lost J9 ; lost J6 | lost J10 ; A 251 (J15, 100/96/55) | robot | A 251 au mieux (technique 55). |
 | awds:240:hard | Muck Amok! | 15 | — | cap J46 ; cap J46 | cap J46 ; cap J46 | robot | Comme en normal : aucune victoire. |
 | awds:241:hard | Healing Touch | 15 | S 295 (J7, 100/100/95), Difficile graine 2 | S 291 (J7, 100/100/91) ; S 295 (J7, 100/100/95) |  | **S prouvé** |  |
@@ -181,6 +186,141 @@ Lesson! ; DS Ruby Keys, Rapid Ferry, Patriot Cove) ; empreintes de `test/ai.test
 edge à redéployer**.
 
 
+## Étape 4c : corrections et revérifications
+
+Trois défauts trouvés par le banc d'AW2, chacun avec son test ; les deux derniers touchent aussi Dual Strike.
+
+1. **Alliés d'AW2 au joueur** (`sub_080346FC`) : en campagne, chaque armée qui n'est pas Black Hole est au joueur
+   (contrôleur 1), les alliés compris ; le lecteur les met dans `RomMission.humans` (version 14). Le score d'AW2 est
+   celui de la première armée encore en jeu (`sub_0807A908`, `scoringPlayer`). Le banc fait jouer les alliés par
+   le robot (T Minus 15, Factory Blues, Sea of Hope, The Hunt's End, Drake's Dilemma, To the Rescue, Great Sea
+   Battle, Hot Pursuit, Final Front).
+2. **Déroute** (DS `Player_HasUnitsLeft`, AW2 `sub_080271CC`) : une armée qui a eu une unité et n'en a plus est en
+   déroute, **même si elle garde des structures** ; le moteur la gardait en jeu tant qu'une structure attaquable
+   tenait (une armée sans QG ni labo). Effet : Andy's Time et Nature Walk (« or defeat all enemy units »)
+   peuvent se gagner en détruisant l'armée ; étalon inchangé.
+3. **Jointures** (`func_0209dec0` → `AI_TARGET_FLAGS->attackTiles`) : l'IA de DS ne frappe jamais une jointure sur
+   une carte dont l'en-tête a le bit 0 de `unk_42` (toutes les cartes de campagne sauf Dark Ambition, et Watery
+   Downs) ; notre portage les frappait partout. Lu dans `MapDef.aiSparesSeams` (version 15) ; posé sur toute la
+   campagne d'AW2 (ses jointures sont l'objectif du joueur ; Black Hole y cassait la sienne au jour 2 de The
+   Hunt's End difficile, au jour 3 de Factory Blues difficile, au jour 5 de Great Sea Battle : victoires sans
+   combat). Les niveaux qui cherchent visent désormais l'objectif « briser les jointures » (`evaluate.ts`,
+   `objective-moves.ts`), comme les autres objectifs. Étalon : mêmes coups, seules les empreintes d'état de
+   Drake's Dilemma changent (le nouveau champ) ; nouvelle référence.
+
+**Revérifié sur Dual Strike** (cartes de campagne à jointures, avec la correction 3) : Omens and Signs (S 300 J12
+×2), Healing Touch (S 281, S 300), Healing Touch difficile (S 295, S 291), Surrounded! (S 293, S 300) gardent leur S
+(Difficile, 2 graines) ; **Snow Hunters** (Impossible : B 236, B 223) et **Omens and Signs difficile** (Impossible :
+cap J55 ×2) le perdent : leurs S de l'étape 4b venaient de Black Hole qui frappait ses jointures (8 et 13 coups,
+vérifié en rejouant la graine avec l'ancien comportement : S 295 et S 289). Muck Amok! et Crystal Calamity
+(déjà « à la main ») ne sont pas remesurées.
+
+## AW2, campagne normale (34 missions)
+
+Mesuré le 30/10/2026 (étape 4c) avec les corrections de l'étape 4c (alliés au joueur, déroute fidèle, jointures
+épargnées par l'ordinateur sur les cartes de campagne). Robot Difficile (3 graines, plafond 3 × par), puis
+Impossible (3 graines ; 2 sur Liberation et Factory Blues, 1 sur Final Front) sur les échecs, sauf les cartes les
+plus lentes (Silo Scramble, Foul Play, Drake's Dilemma, To the Rescue, Hot Pursuit, Final Front : 0,3 à 1,2 s par
+coup en Difficile). Le score d'AW2 est celui de la **première armée encore en jeu** (`sub_0807A908`) : la
+puissance et la technique ne comptent que ses unités, pas celles des alliés.
+
+**Résumé** : **S prouvé : 11** (8 au par du jeu : Cleanup, Orange Dawn, Flak Attack (Impossible), Andy's Time,
+Test of Time, Toy Box, Reclamation, Danger x 9 ; **3 au par adapté** : Tanks!!! 8 → 10, Factory Blues 15 → 24, To
+the Rescue 11 → 21) ; **à la main : 23**, dont 4 gagnées sans S (Liberation A 278, Sensei's Return A 259,
+Two-Week Test B 249, Foul Play C 170 : technique ou puissance) et 19 jamais gagnées par le robot (missions à
+délai : Lash Out, T Minus 15, Neotanks!?, Sea of Hope, Sinking Feeling ; défense : A Mirror Darkly, Duty &
+Honor, Show Stopper ; Great Sea Battle, The Hunt's End, Final Front…). Les journaux examinés (`VERBOSE`, traces
+coup par coup) ne montrent plus de défaut de Normal après les trois corrections ; les échecs sont ceux du robot :
+il ne court pas vers un QG ou un labo à prendre en N jours (Lash Out, Neotanks!?), ne tient pas une case
+(A Mirror Darkly : garer une unité sur son QG suffirait), ne coule pas des cuirassés enfermés (Sinking Feeling :
+il faut d'abord prendre une base ou un aéroport neutre), garde ses fonds (Reclamation difficile).
+
+| Mission | Nom | Par (jeu) | Meilleur résultat (robot, graine) | Robot Difficile (graines 1, 2, 3) | Robot Impossible | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| aw2:138 | Cleanup | 8 | S 300 (J4, 100/100/100), Difficile graine 1 | S 300 (J4) ×3 |  | **S prouvé** |  |
+| aw2:139 | Border Skirmish | 8 | — | cap J25 ×3 | cap J25 ; cap J25 ; lost J14 | **à la main** | Aucune base : après l'échange, le robot ne poursuit pas le dernier APC de Black Hole (ses unités tirent un ordre défensif) et manque d'infanterie pour le QG. |
+| aw2:140 | Orange Dawn | 6 | S 300 (J5), Difficile graine 3 | A 256 (J11) ; S 300 (J6) ; S 300 (J5) |  | **S prouvé** |  |
+| aw2:141 | Flak Attack | 8 | S 284 (J8, 100/100/84), Impossible graine 2 | A 257 (J7, 100/100/57) ; A 257 (J7) ; B 216 (J20) | A 275 (J8) ; S 284 (J8) ; B 238 (J17) | **S prouvé** | Difficile : A (technique 57) ; Impossible : S. |
+| aw2:142 | Lash Out | 7 | — | lost J7 ×3 | lost J7 ×3 | **à la main** | « Capture Lash's HQ within 7 days » : le robot n'amène pas d'infanterie au QG (8,1) à temps (T-Copter, APC). |
+| aw2:143 | Andy's Time | 12 | S 300 (J11), Difficile graine 1 | S 300 (J11) ; S 298 (J13) ; S 300 (J11) |  | **S prouvé** | Déroute fidèle : détruire toutes les unités construites par Black Hole suffit aussi. |
+| aw2:144 | Test of Time | 7 | S 298 (J6, 100/100/98), Difficile graine 2 | lost J7 ; S 298 (J6) ; lost J7 |  | **S prouvé** |  |
+| aw2:145 | Liberation | 17 | A 278 (J14, 100/100/78), Impossible graine 1 | lost J25-27 ×3 | A 278 (J14) ; lost J33 | **à la main** | Casser la jointure (12,1) pendant que l'usine produit ; la **technique** (78) manque, pas la vitesse. Avant l'étape 4c, Black Hole cassait lui-même sa jointure (A 275). |
+| aw2:146 | Toy Box | 20 | S 290 (J21, 99/100/91), Difficile graine 3 | S 286 (J20) ; S 281 (J25) ; S 290 (J21) |  | **S prouvé** |  |
+| aw2:147 | Tanks!!! | 8 | S 287 (J10, 100/100/87) au par adapté, Difficile graine 3 | lost J20 ; A 254 (J12) ; A 279 (J10, 92/100/87) | C 196 ; A 254 ; A 271 (J10) | **S prouvé (par adapté 10)** | Brouillard, 10 Md Tanks ; meilleure victoire au jour 10 (A 279 au par 8, 1 point du S) ; **par adapté 10** → S 287 (revérifié). |
+| aw2:148 | Reclamation | 17 | S 293 (J17), Difficile graine 3 | A 277 (J25) ; S 290 (J20) ; S 293 (J17) |  | **S prouvé** |  |
+| aw2:149 | T Minus 15 | 15 | — | lost J15 ×3 | lost J15 ×3 | **à la main** | Prendre 8 villes autour du silo géant en 15 jours ; le robot n'y arrive pas (Andy, allié au joueur, n'a pas d'infanterie). |
+| aw2:150 | Two-Week Test | 15 | B 249 (J15, 100/100/49), Impossible graine 2 | B 210 ; B 225 ; B 231 (J15, 100/51/80) | B 242 ; B 249 ; B 209 | **à la main** | Tenir 15 jours (victoire au jour 15) : vitesse 100, la puissance ou la technique manquent. |
+| aw2:151 | Nature Walk | 15 | — | lost J22-27 | lost J20-23 | **à la main** | Amener une unité sur son QG à l'autre bout de la carte (brouillard, 3 Black Cannons) ou détruire l'armée (la déroute compte désormais, structures ou non). |
+| aw2:152 | Neotanks!? | 14 | — | lost J15 ×3 | lost J15 ×3 | **à la main** | « Capture the enemy lab or defeat all the enemy forces within 15 days » : le labo (14,1) est à 18 lignes des bases ; le robot ne le vise pas. |
+| aw2:153 | Factory Blues | 15 | S 286 (J24, 100/100/86) au par adapté, Impossible graine 1 | lost J26-27 ×3 | A 266 (J24, 80/100/86) ; lost J23 | **S prouvé (par adapté 24)** | Avant l'étape 4c, Black Hole cassait sa propre jointure au jour 10 (S « gratuit ») ; désormais seule victoire au jour 24 ; **par adapté 24** → S 286 (revérifié). |
+| aw2:154 | Silo Scramble | 19 | — | cap J58 ; lost J53 ; cap J58 |  | **à la main** | Guerre d'usure sans fin (0,3 s par coup ; Impossible non lancé). |
+| aw2:155 | Show Stopper | 23 | — | lost J8 ; lost J5 ; lost J6 | lost J6-7 | **à la main** | Le joueur part sans unité ; 26 unités de Black Hole (13 en modes 3 et 5 d'AW2 : vers les propriétés ennemies) prennent sa base : déroute au jour 5-8. Le robot éparpille ses achats. |
+| aw2:156 | Sensei's Return | 18 | A 259 (J29, 80/100/79), Difficile graine 2 | B 229 (J36) ; A 259 (J29) ; cap J55 | C 185 ; B 216 ; A 250 (J31) | **à la main** | Au par du meilleur jour : 279 (technique 79). |
+| aw2:157 | Duty & Honor | 14 | — | lost J9-10 | lost J9-11 | **à la main** | Protéger 10 villes : Black Hole les prend toutes (condition lue dans la ROM : toutes les 10). |
+| aw2:158 | A Mirror Darkly | 12 | — | lost J5 ×3 | lost J4-5 | **à la main** | 31 unités (mode 1 d'AW2 = ordre 2, marcher sur le QG) atteignent le QG (12,1) au jour 4-5 ; le robot ne bloque pas les routes. |
+| aw2:159 | Foul Play | 12 | C 170 (J32, 45/61/64), Difficile graine 1 | C 170 (J32) ; lost J16 ; lost J14 |  | **à la main** | Avant l'étape 4c : B 227 (J22). Lent (0,4 s par coup). |
+| aw2:160 | Sea of Hope | 18 | — | lost J18 ×3 | lost J18 ×3 | **à la main** | Prendre le labo de Black Hole ou le battre en 18 jours. |
+| aw2:161 | The Hunt's End | 21 | — | lost J46-55 |  | **à la main** | Avant l'étape 4c, Black Hole cassait sa jointure (B 200 au jour 8). 0,6 s par coup : Impossible non lancé. |
+| aw2:162 | Sea Fortress | 8 | — | lost J9-10 | lost J11 ; cap J25 ; lost J12 | **à la main** | Aviation seule contre DCA et Missiles, sans propriété : déroute. |
+| aw2:163 | Drake's Dilemma | 22 | — | cap J67 ; lost J52 ; lost J39 |  | **à la main** | 0,5 s par coup. |
+| aw2:164 | Sinking Feeling | 15 | — | lost J17 ×3 | lost J17 ×3 | **à la main** | Couler 9 cuirassés entourés de ponts en 17 jours : aucun n'est touché (il faut prendre une base ou l'aéroport neutres). |
+| aw2:165 | To the Rescue | 11 | S 287 (J21, 100/96/91) au par adapté, Difficile graine 1 | A 257 (J21, 70/96/91) ; C 186 ; A 257 (J21) |  | **S prouvé (par adapté 21)** | 4 lasers sur 28 × 28 ; meilleure victoire au jour 21 ; **par adapté 21** → S 287 (revérifié). |
+| aw2:166 | Navy Vs. Air | 28 | — | lost J42-58 |  | **à la main** |  |
+| aw2:167 | Rain of Fire | 22 | — | lost J34-52 |  | **à la main** |  |
+| aw2:168 | Danger x 9 | 9 | S 300 (J9), Difficile graine 2 | lost J9 ; S 300 (J9) ; lost J9 |  | **S prouvé** |  |
+| aw2:169 | Great Sea Battle | 25 | — | cap J76 ×3 |  | **à la main** | Briser les jointures sous le feu de 13 canons et de l'usine ; 0,8 s par coup (1 h pour 3 parties). Avant l'étape 4c, Black Hole cassait sa jointure (B 200 au jour 5). |
+| aw2:170 | Hot Pursuit | 21 | — | cap J64 ×3 |  | **à la main** | 1,1 s par coup (83 min pour 3 parties) ; mesuré avant la correction des jointures. |
+| aw2:171 | Final Front | 25 | — | lost J30 (1 graine) |  | **à la main** | Détruire la Deathray en 30 jours ; 0,6 s par coup, une seule graine. |
+
+## AW2, campagne difficile (34 missions)
+
+Mesuré le 30/10/2026 (étape 4c), mêmes conditions ; robot Difficile (3 graines), puis Impossible **une seule
+graine** sur les échecs (réduit pour tenir le temps de calcul), sauf les cartes lentes et les 8 missions
+remplaçantes (172-179, Difficile seul). La campagne difficile d'AW2 (Advance Campaign) dépasse nettement le
+robot : il perd 31 missions sur 34, Impossible compris.
+
+**Résumé** : **S prouvé : 1** (Tanks!!!, **par adapté** 7 → 10) ; **robot : 33** (victoires sans S :
+Reclamation B 206, Orange Dawn C 166 ; aucune victoire : 31). Aucun par adapté de plus : partout ailleurs le
+robot perd ou la puissance et la technique manquent.
+
+| Mission | Nom | Par (jeu) | Robot Difficile (graines 1, 2, 3) | Robot Impossible (graine 1) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw2:146:hard | Toy Box | 27 | lost J18 ; lost J38 ; lost J20 | lost J28 | robot | Le robot garde 5 000 à 11 000 G sans acheter. |
+| aw2:147:hard | Tanks!!! | 7 | S 285 (J10, 100/100/85) ; lost J17 ; S 292 (J10, 100/100/92) au par adapté |  | **S prouvé (par adapté 10)** | Au par du jeu : A 271 et A 278 (J10). |
+| aw2:148:hard | Reclamation | 20 | B 206 (J39, 69/61/76) ; cap J61 ; cap J61 |  | robot | Guerre d'usure ; les deux camps gardent 8 000 à 13 000 G. |
+| aw2:149:hard | T Minus 15 | 12 | lost J15 ×3 | lost J15 | robot |  |
+| aw2:150:hard | Two-Week Test | 15 | lost J11-14 | lost J14 | robot |  |
+| aw2:151:hard | Nature Walk | 14 | lost J11-23 | lost J13 | robot |  |
+| aw2:152:hard | Neotanks!? | 14 | lost J15 ×3 | lost J15 | robot |  |
+| aw2:153:hard | Factory Blues | 21 | lost J7-12 | lost J8 | robot | Avant l'étape 4c : B 200 au jour 3 (Black Hole cassait sa jointure). |
+| aw2:154:hard | Silo Scramble | 18 | lost J43 ; cap J55 ; lost J53 |  | robot | Lent (0,3 s par coup). |
+| aw2:155:hard | Show Stopper | 38 | lost J5-6 | lost J6 | robot |  |
+| aw2:156:hard | Sensei's Return | 27 | lost J25-50 | lost J28 | robot |  |
+| aw2:157:hard | Duty & Honor | 17 | lost J11 ×3 | lost J10 | robot |  |
+| aw2:158:hard | A Mirror Darkly | 9 | lost J4-5 | lost J5 | robot |  |
+| aw2:159:hard | Foul Play | 13 | lost J9-13 |  | robot |  |
+| aw2:160:hard | Sea of Hope | 18 | lost J18 ×3 | lost J18 | robot |  |
+| aw2:161:hard | The Hunt's End | 25 | lost J24-29 | lost J23 | robot | Avant l'étape 4c : B 200 au jour 2 (Black Hole cassait sa jointure). |
+| aw2:162:hard | Sea Fortress | 10 | lost J6-7 | lost J9 | robot |  |
+| aw2:163:hard | Drake's Dilemma | 16 | lost J30 ; cap J49 ; cap J49 |  | robot |  |
+| aw2:164:hard | Sinking Feeling | 15 | lost J17 ×3 | lost J17 | robot |  |
+| aw2:165:hard | To the Rescue | 11 | cap J34 ×3 |  | robot | 0,7 s par coup. |
+| aw2:166:hard | Navy Vs. Air | 28 | lost J36-55 | lost J48 | robot |  |
+| aw2:167:hard | Rain of Fire | 21 | lost J20-23 | lost J19 | robot |  |
+| aw2:168:hard | Danger x 9 | 9 | lost J9 ×3 | lost J9 | robot |  |
+| aw2:169:hard | Great Sea Battle | 21 | non remesuré |  | robot | Arrêté (≈ 1 h de calcul de plus) ; avant l'étape 4c : B 200-230 au jour 5, Black Hole cassait sa jointure. |
+| aw2:170:hard | Hot Pursuit | 20 | cap J61 ; lost J29 ; lost J36 |  | robot | 0,8 s par coup ; mesuré avant la correction des jointures. |
+| aw2:171:hard | Final Front | 30 | lost J30 ×3 |  | robot | Mesuré avant la correction des jointures. |
+| aw2:172:hard | Border Skirmish | 9 | lost J6-9 | lost J6 | robot |  |
+| aw2:173:hard | Orange Dawn | 34 | cap J103 ; C 166 (J97, 39/36/91) ; cap J103 |  | robot | Laser au centre ; 0,4 s par coup. |
+| aw2:174:hard | Andy's Time | 17 | lost J47 ; cap J52 ; cap J52 |  | robot |  |
+| aw2:175:hard | Mountain Ops | 23 | lost J36-54 |  | robot |  |
+| aw2:176:hard | Sea for All | 12 | lost J11-14 |  | robot | Aéroports et ports seulement ; les deux camps n'achètent qu'une unité par jour (étapes d'achat de DS). |
+| aw2:177:hard | POW Rescue | 22 | lost J15-17 |  | robot |  |
+| aw2:178:hard | Test of Time | 7 | lost J5-7 |  | robot |  |
+| aw2:179:hard | Liberation | 15 | lost J13-15 |  | robot |  |
+
+
 ## AW1, entraînement « Troop Orders » (`aw1:115`)
 
 Formule d'AW1 : `5 × vitesse + 2 × puissance + 3 × technique`, S à 950, J = 3. Avec 2 fantassins contre 2,
@@ -198,9 +338,13 @@ jeu du test `packages/ai/test/ds/troop-orders.test.ts` gagne au jour 4 ou 5).
 
 ## Reste à mesurer (prochains agents)
 
-- AW2 campagne normale et difficile, AW1 campagne (et Advance Campaign), entraînements d'AW1, War Room d'AW1,
-  d'AW2 et de DS ;
-- DS : parties à la main des 8 missions « à la main » de la campagne normale ; Impossible sur Crystal Calamity,
+- AW1 campagne (et Advance Campaign), entraînements d'AW1, War Room d'AW1, d'AW2 et de DS ;
+- DS : parties à la main des 9 missions « à la main » de la campagne normale ; Impossible sur Crystal Calamity,
   Pincer Strike et For the Future! difficiles (lents) ;
-- décisions du propriétaire : pars adaptés (Snow Hunters 20, Fog Rolls In difficile 29), seconds fronts sans
-  rang, volcan de Ring of Fire.
+- AW2 : parties à la main des 23 missions « à la main » de la campagne normale (19 jamais gagnées par le robot) ;
+  Impossible sur les cartes lentes (Silo Scramble, Foul Play, The Hunt's End, Drake's Dilemma, Hot Pursuit, Final
+  Front) et sur la campagne difficile (une seule graine faite) ; Great Sea Battle difficile, Hot Pursuit et Final
+  Front difficile après la correction des jointures ;
+- décisions du propriétaire : pars adaptés (Snow Hunters 20 désormais sans preuve, Fog Rolls In difficile 29,
+  AW2 Tanks!!! 10 et difficile 10, Factory Blues 24, To the Rescue 21), seconds fronts sans rang, volcan de Ring of
+  Fire.
