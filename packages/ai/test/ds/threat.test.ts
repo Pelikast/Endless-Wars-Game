@@ -29,6 +29,9 @@ describe('Dual Strike AI threat maps', () => {
     const assault = newActor(newTurn(b.s, b.rules, 'assault'), b.s.units[0]!);
     buildThreat(assault);
     expect(assault.threat.sum[idx(b, 2, 0)]).toBe(255);
+    // A paralysed Oozium (Von Bolt's Ex Machina) still counts: the original checks it before skipping paralysed units.
+    b.s.units[1]!.paralysed = true;
+    expect(b.actor(1).threat.sum[idx(b, 2, 0)]).toBe(255);
   });
 
   it('never puts foot soldiers in danger', () => {

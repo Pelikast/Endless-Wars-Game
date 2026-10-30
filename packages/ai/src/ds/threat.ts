@@ -66,8 +66,9 @@ function threatOf(t: Turn, enemy: Unit, damage: number): number {
  * Ai_AddOoziumThreat: the tiles next to an enemy Oozium the team sees, those
  * an Oozium can enter (UnitType_CanEnterTerrain: the terrain alone), are
  * deadly: threatSum 255. Every threat map builder calls it for each enemy
- * unit before any other check, so it holds whatever the acting unit and
- * the Assault army's leave of direct attackers.
+ * unit before any other check, so it holds for a paralysed Oozium too,
+ * whatever the acting unit, and despite the Assault army's leave of direct
+ * attackers.
  */
 function addOoziumThreat(t: Turn, threat: Threat, enemy: Unit): void {
   if (enemy.type !== 'oozium') return;
@@ -121,9 +122,10 @@ function addEnemyThreat(a: Actor, ground: Uint8Array | null): void {
   const skipDirect = t.behaviour === 'assault' && a.st.minRange <= 1;
   const counterFirst = actorDirect && hasSkill(s, t.me, 'counterFirst');
   for (const enemy of s.units) {
-    if (enemy.carriedBy !== null || enemy.paralysed || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
+    if (enemy.carriedBy !== null || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
     if (s.players[enemy.owner]!.team === t.view.team) continue;
     addOoziumThreat(t, a.threat, enemy);
+    if (enemy.paralysed) continue;
     const damage = ratedDamage(t, enemy, u);
     if (damage < 25 || !withinReach(a, enemy)) continue;
     const threat = threatOf(t, enemy, damage);
@@ -210,9 +212,10 @@ export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
   const counterFirst = hasSkill(s, t.me, 'counterFirst');
   const target = { type: versus, dived: false };
   for (const enemy of s.units) {
-    if (enemy.carriedBy !== null || enemy.paralysed || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
+    if (enemy.carriedBy !== null || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
     if (s.players[enemy.owner]!.team === t.view.team) continue;
     addOoziumThreat(t, a.threat, enemy);
+    if (enemy.paralysed) continue;
     const damage = ratedDamage(t, enemy, target);
     if (damage < 25) continue;
     const direct = unitStats(rules, enemy.type).minRange <= 1;
