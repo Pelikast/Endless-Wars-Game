@@ -323,8 +323,10 @@ export const en = {
     dialogueHint: 'Scenes of the missions read from the games (briefings, turns, victory and defeat). Off: the game goes on without them.',
     sfx: 'Sound effects',
     tabs: { sound: 'Sound', display: 'Display', game: 'Game' },
-    about: { music: 'Volume of the music in menus and games.', sfx: 'Volume of the sound effects: cursor, units, battles, interface.', art: 'Graphics of maps and units: those of one of your ROMs, or our own drawings (“Built-in”).', aiSpeed: 'How fast the computer plays its units.', fps: 'Frame rate limit for maps; lower makes the battery last longer.', showFps: 'Shows the frame rate during a game.', lang: 'Language of the game’s texts.' },
+    about: { board: 'Classic: the map laid flat, in the games’ own pixels. HD-2D (prototype): the same map as a lit 3D diorama (relief, shadows, water, depth of field), the drawings staying sharp pixels; more demanding.', music: 'Volume of the music in menus and games.', sfx: 'Volume of the sound effects: cursor, units, battles, interface.', art: 'Graphics of maps and units: those of one of your ROMs, or our own drawings (“Built-in”).', aiSpeed: 'How fast the computer plays its units.', fps: 'Frame rate limit for maps; lower makes the battery last longer.', showFps: 'Shows the frame rate during a game.', lang: 'Language of the game’s texts.' },
     arts: { auto: 'Automatic', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Built-in' },
+    board: 'Board',
+    boards: { classic: 'Classic', hd2d: 'HD-2D (prototype)' },
     close: 'Close',
   },
   units: {

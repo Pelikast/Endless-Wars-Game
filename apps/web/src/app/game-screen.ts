@@ -12,7 +12,6 @@ import { mapShots } from '../game/shots.js';
 import { drops } from '../game/unloads.js';
 import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
-import { attachPointer } from '../input/pointer.js';
 import { online, type RankedGame } from '../online/client.js';
 import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
 import { BoardView } from '../render/board.js';
@@ -22,6 +21,7 @@ import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
+import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
@@ -51,7 +51,8 @@ export class GameScreen {
   readonly camera: Camera;
   readonly board: BoardView;
   readonly ui: GameUI;
-  private detachPointer: () => void;
+  /** The board on screen, flat or HD-2D, and the inputs on it. */
+  readonly display: BoardDisplay;
   private unsubscribe: () => void;
   private fitted = false;
   /** Time since the computer's last action. */
@@ -141,7 +142,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
     }
     this.queueDay();
-    this.detachPointer = attachPointer(pixi.canvas, this.camera, this.ctrl);
+    this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera);
     this.ui.render();
     this.layout();
   }
@@ -416,6 +417,7 @@ export class GameScreen {
       this.camera.fit();
       this.fitted = true;
     }
+    this.display.resize();
   }
 
   frame(dt: number): void {
@@ -424,6 +426,7 @@ export class GameScreen {
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
+    this.display.frame(dt);
     this.runShows(dt);
     this.runDialogue(dt);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {
@@ -469,7 +472,7 @@ export class GameScreen {
     this.scene?.el.remove();
     this.box?.el.remove();
     this.worker?.terminate();
-    this.detachPointer();
+    this.display.destroy();
     this.unsubscribe();
     this.ui.destroy();
     this.pixi.stage.removeChild(this.board.root);

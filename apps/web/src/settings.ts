@@ -19,10 +19,15 @@ export type MusicSource = (typeof MUSIC_SOURCES)[number];
 /** Music volume in percent (the ROMs' music); 0 is off. */
 export const MUSIC_CHOICES = [0, 25, 50, 100] as const;
 export type ArtChoice = (typeof ART_CHOICES)[number];
+/** How a game's board is drawn: flat in the games' pixels, or the HD-2D prototype (a lit 3D diorama, sharp sprites). */
+export const BOARD_DISPLAYS = ['classic', 'hd2d'] as const;
+export type BoardDisplay = (typeof BOARD_DISPLAYS)[number];
 
 export interface Settings {
   fps: number;
   art: ArtChoice;
+  /** Classic by default: the HD-2D board is a prototype the owner switches on himself. */
+  board: BoardDisplay;
   music: number;
   musicSource: MusicSource;
   /** Sound effects volume in percent (same choices). */
@@ -59,6 +64,7 @@ export function loadSettings(): Settings {
     fps: oneOf<number>(FPS_CHOICES, saved.fps, 60),
     showFps: flag(saved.showFps, false),
     art: oneOf(ART_CHOICES, saved.art, 'auto'),
+    board: oneOf(BOARD_DISPLAYS, saved.board, 'classic'),
     music: oneOf<number>(MUSIC_CHOICES, saved.music, 50),
     musicSource: oneOf(MUSIC_SOURCES, saved.musicSource, 'auto'),
     sfx: oneOf<number>(MUSIC_CHOICES, saved.sfx, 50),

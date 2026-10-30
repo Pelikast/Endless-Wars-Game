@@ -93,5 +93,10 @@ export function mainRomGame(roms: { game: GameId; addedAt: number }[], extracted
 
 /** Test and development switch: `?dev=norom` opens the game without any ROM. */
 export function devBypass(search: string): boolean {
-  return new URLSearchParams(search).get('dev') === 'norom';
+  return new URLSearchParams(search).getAll('dev').includes('norom');
+}
+
+/** Test switch: `?dev=hd2d` (alone or with `&dev=norom`) draws boards in HD-2D for this visit, without changing the stored settings. */
+export function devHd2d(search: string): boolean {
+  return new URLSearchParams(search).getAll('dev').includes('hd2d');
 }

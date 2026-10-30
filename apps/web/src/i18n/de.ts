@@ -325,8 +325,10 @@ export const de: Messages = {
     dialogueHint: 'Szenen der Missionen aus den Spielen (Einsatzbesprechung, Runden, Sieg und Niederlage). Aus: das Spiel läuft ohne sie weiter.',
     sfx: 'Soundeffekte',
     tabs: { sound: 'Ton', display: 'Anzeige', game: 'Spiel' },
-    about: { music: 'Lautstärke der Musik in Menüs und Partien.', sfx: 'Lautstärke der Geräusche: Cursor, Einheiten, Kämpfe, Oberfläche.', art: 'Grafik der Karten und Einheiten: die einer deiner ROMs oder unsere eigenen Zeichnungen („Eingebaut“).', aiSpeed: 'Wie schnell der Computer seine Einheiten zieht.', fps: 'Bildratenbegrenzung der Karten; niedriger schont den Akku.', showFps: 'Zeigt die Bildrate während einer Partie.', lang: 'Sprache der Spieltexte.' },
+    about: { board: 'Klassisch: die Karte flach, in den Pixeln der Spiele. HD-2D (Prototyp): dieselbe Karte als beleuchtetes 3D-Diorama (Relief, Schatten, Wasser, Tiefenschärfe), die Zeichnungen bleiben scharfe Pixel; anspruchsvoller.', music: 'Lautstärke der Musik in Menüs und Partien.', sfx: 'Lautstärke der Geräusche: Cursor, Einheiten, Kämpfe, Oberfläche.', art: 'Grafik der Karten und Einheiten: die einer deiner ROMs oder unsere eigenen Zeichnungen („Eingebaut“).', aiSpeed: 'Wie schnell der Computer seine Einheiten zieht.', fps: 'Bildratenbegrenzung der Karten; niedriger schont den Akku.', showFps: 'Zeigt die Bildrate während einer Partie.', lang: 'Sprache der Spieltexte.' },
     arts: { auto: 'Automatisch', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Eingebaut' },
+    board: 'Spielfeld',
+    boards: { classic: 'Klassisch', hd2d: 'HD-2D (Prototyp)' },
     close: 'Schließen',
   },
   units: {

@@ -24,6 +24,12 @@ describe('stored data', () => {
     // The withdrawn "Graphics: Classic / HD" setting (session 44) may still be stored: read, then ignored.
     storage({ 'awm.settings': JSON.stringify({ fps: 30, graphics: 'hd' }) });
     expect(loadSettings()).toEqual({ ...defaults, fps: 30 });
+    // The board's display: classic unless the HD-2D prototype was chosen.
+    expect(defaults.board).toBe('classic');
+    storage({ 'awm.settings': JSON.stringify({ board: 'hd2d' }) });
+    expect(loadSettings().board).toBe('hd2d');
+    storage({ 'awm.settings': JSON.stringify({ board: 'voxel' }) });
+    expect(loadSettings().board).toBe('classic');
     // "toString" is a key of every object, not an AI speed (its pause would never pass).
     storage({ 'awm.settings': JSON.stringify({ aiSpeed: 'toString', lang: 'constructor', fps: 7, showFps: 'yes' }) });
     expect(loadSettings()).toEqual(defaults);

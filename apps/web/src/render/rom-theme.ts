@@ -1,5 +1,5 @@
 import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, walkPixels, WALK_HEADINGS, type ArtKit } from '@awm/rom';
+import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, rgb555, spritePixels, tallPixels, terrainBlocks, walkPixels, WALK_HEADINGS, type ArtKit } from '@awm/rom';
 import type { StructureState, TerrainId, Weather } from '@awm/engine';
 import { drawBadges, drawPropertyBadge, drawStructures, placeholderTheme, terrainFogs, type BoardTheme, type TerrainFog } from './theme.js';
 
@@ -73,6 +73,8 @@ export function romTheme(kit: ArtKit): BoardTheme {
     armyColor: placeholderTheme.armyColor,
     // Dual Strike units have twice the tiles' resolution: tiles at a multiple of 32 keep both sharp.
     pixelSize: unitSize,
+    // Dual Strike's mountains, woods and buildings paint their shadow on the plain in colour 3, the same in all their palettes.
+    ...(kit.tall ? { drawnShadow: rgb555(kit.bgPalettes[0]?.[3] ?? 0) } : {}),
 
     terrain(s, armies, size) {
       const layer = new Container();

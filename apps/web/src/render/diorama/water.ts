@@ -1,0 +1,110 @@
+import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, Mesh, PlaneGeometry, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three';
+import type { Weather } from '@awm/engine';
+import { SUBDIVISIONS, WATER_LEVEL, type Relief } from './relief.js';
+
+/**
+ * The water's surface over the sunken sea and rivers: see-through where it is shallow (the games'
+ * own water shows below), deeper blue further out, a slow swell, the sky's reflection at grazing
+ * angles, the sun's glints, and foam that runs onto the shores. Its pattern follows the games'
+ * pixel grid (16 per tile), so it stays pixel art up close.
+ */
+const VERTEX = /* glsl */ `
+varying vec3 vWorld;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+
+const FRAGMENT = /* glsl */ `
+uniform float uTime;
+uniform sampler2D uHeights;
+uniform vec2 uGrid;
+uniform vec3 uShallow;
+uniform vec3 uDeep;
+uniform vec3 uSky;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+varying vec3 vWorld;
+void main() {
+  float depth = ${WATER_LEVEL.toFixed(3)} - texture2D(uHeights, (vWorld.xz * ${SUBDIVISIONS.toFixed(1)} + 0.5) / uGrid).r;
+  if (depth <= 0.0) discard;
+  vec2 px = (floor(vWorld.xz * 16.0) + 0.5) / 16.0;
+  float swell = sin(px.x * 1.7 + uTime * 0.9) * cos(px.y * 1.3 - uTime * 0.7);
+  float ripple = sin((px.x + px.y) * 3.1 - uTime * 1.6);
+  vec3 n = normalize(vec3(0.07 * swell + 0.035 * ripple, 1.0, 0.07 * cos(px.x * 1.1 - uTime * 0.8) + 0.035 * ripple));
+  vec3 v = normalize(cameraPosition - vWorld);
+  float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  float deep = smoothstep(0.0, 0.32, depth);
+  vec3 col = mix(uShallow, uDeep, deep);
+  col = mix(col, uSky, 0.12 + 0.55 * fresnel);
+  float glint = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 48.0);
+  col += uSunColor * smoothstep(0.35, 0.8, glint) * 0.3;
+  // Foam: a band along the shore and rings rolling in, cut in the games' pixels.
+  float shore = 1.0 - smoothstep(0.0, 0.03, depth);
+  float rings = step(0.78, fract(depth * 16.0 - uTime * 0.3 + 0.12 * swell)) * (1.0 - smoothstep(0.02, 0.13, depth));
+  float foam = max(step(0.55, shore), rings);
+  col = mix(col, vec3(0.92, 0.95, 1.0), foam * 0.8);
+  float alpha = max(mix(0.12, 0.5, deep) + 0.2 * fresnel, foam * 0.8);
+  gl_FragColor = vec4(col, alpha);
+  #include <colorspace_fragment>
+}`;
+
+const SKIES: Record<Weather, number> = { clear: 0xb8d0f0, rain: 0x7888a0, snow: 0xe0e8f4, sandstorm: 0xd8b888 };
+
+export class Water {
+  readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
+  private heights: DataTexture | null = null;
+
+  constructor() {
+    const material = new ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uHeights: { value: null },
+        uGrid: { value: new Vector2(1, 1) },
+        uShallow: { value: new Color(0x3890c8) },
+        uDeep: { value: new Color(0x1c4c94) },
+        uSky: { value: new Color(SKIES.clear) },
+        uSunDir: { value: new Vector3(-0.55, 1, -0.45).normalize() },
+        uSunColor: { value: new Color(0xfff1d8) },
+      },
+    });
+    this.mesh = new Mesh(new PlaneGeometry(1, 1), material);
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.renderOrder = 1;
+  }
+
+  /** Lays the water over `relief` (a `width` x `height` board). */
+  build(relief: Relief, width: number, height: number): void {
+    this.heights?.dispose();
+    // Half floats: filtered smoothly on every WebGL 2 device (full floats are not, on many phones).
+    const half = new Uint16Array(relief.heights.length);
+    for (let i = 0; i < half.length; i++) half[i] = DataUtils.toHalfFloat(relief.heights[i]!);
+    const t = new DataTexture(half, relief.cols, relief.rows, RedFormat, HalfFloatType);
+    t.magFilter = LinearFilter;
+    t.minFilter = LinearFilter;
+    t.needsUpdate = true;
+    this.heights = t;
+    const u = this.mesh.material.uniforms;
+    u['uHeights']!.value = t;
+    (u['uGrid']!.value as Vector2).set(relief.cols, relief.rows);
+    this.mesh.scale.set(width, height, 1);
+    this.mesh.position.set(width / 2, WATER_LEVEL, height / 2);
+  }
+
+  step(dt: number, weather: Weather): void {
+    const u = this.mesh.material.uniforms;
+    u['uTime']!.value += dt / 1000;
+    (u['uSky']!.value as Color).setHex(SKIES[weather]);
+  }
+
+  dispose(): void {
+    this.heights?.dispose();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}

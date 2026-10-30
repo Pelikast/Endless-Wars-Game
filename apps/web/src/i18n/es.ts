@@ -325,8 +325,10 @@ export const es: Messages = {
     dialogueHint: 'Escenas de las misiones leídas de los juegos (instrucciones, turnos, victoria y derrota). No: la partida sigue sin ellas.',
     sfx: 'Efectos de sonido',
     tabs: { sound: 'Sonido', display: 'Pantalla', game: 'Juego' },
-    about: { music: 'Volumen de la música de los menús y las partidas.', sfx: 'Volumen de los efectos: cursor, unidades, combates, interfaz.', art: 'Gráficos de mapas y unidades: los de una de tus ROMs o nuestros propios dibujos («Integrados»).', aiSpeed: 'Velocidad a la que el ordenador mueve sus unidades.', fps: 'Límite de imágenes por segundo de los mapas; más bajo, la batería dura más.', showFps: 'Muestra las imágenes por segundo durante una partida.', lang: 'Idioma de los textos del juego.' },
+    about: { board: 'Clásico: el mapa plano, con los píxeles de los juegos. HD-2D (prototipo): el mismo mapa como maqueta 3D iluminada (relieve, sombras, agua, profundidad de campo), con los dibujos en píxeles nítidos; más exigente.', music: 'Volumen de la música de los menús y las partidas.', sfx: 'Volumen de los efectos: cursor, unidades, combates, interfaz.', art: 'Gráficos de mapas y unidades: los de una de tus ROMs o nuestros propios dibujos («Integrados»).', aiSpeed: 'Velocidad a la que el ordenador mueve sus unidades.', fps: 'Límite de imágenes por segundo de los mapas; más bajo, la batería dura más.', showFps: 'Muestra las imágenes por segundo durante una partida.', lang: 'Idioma de los textos del juego.' },
     arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
+    board: 'Tablero',
+    boards: { classic: 'Clásico', hd2d: 'HD-2D (prototipo)' },
     close: 'Cerrar',
   },
   units: {

@@ -32,6 +32,11 @@ export interface BoardTheme {
   armyColor(army: string): number;
   /** Pixel-art theme: tiles are drawn at a whole multiple of this many source pixels (16). */
   pixelSize?: number;
+  /**
+   * The colour the theme's standing drawings paint their shadow with on the ground beside them;
+   * a renderer that casts real shadows (the HD-2D diorama) leaves those pixels out.
+   */
+  drawnShadow?: readonly [number, number, number];
 }
 
 /**

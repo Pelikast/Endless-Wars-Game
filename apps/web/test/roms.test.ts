@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { EXTRACT_VERSION, RomError } from '@awm/rom';
-import { bootScreen, devBypass, legacyGames, mainRomGame } from '../src/ui/boot.js';
+import { bootScreen, devBypass, devHd2d, legacyGames, mainRomGame } from '../src/ui/boot.js';
 import { forgetRom, keepRom, listRoms, putRomRecord, readRomBytes } from '../src/rom/files.js';
 import { clearGame, extractedGames, loadArt, loadMissions } from '../src/rom/store.js';
 import { importRom, reextractStale, staleRoms, unpack } from '../src/rom/import.js';
@@ -23,6 +23,11 @@ describe('boot guard', () => {
     expect(legacyGames({ roms: ['aw2'], extracted: ['aw2', 'awds'], bypass: false })).toEqual(['awds']);
     expect(devBypass('?dev=norom')).toBe(true);
     expect(devBypass('?dev=1')).toBe(false);
+    // The HD-2D board for one visit, with or without ROMs.
+    expect(devHd2d('?dev=hd2d')).toBe(true);
+    expect(devHd2d('?dev=norom&dev=hd2d')).toBe(true);
+    expect(devBypass('?dev=norom&dev=hd2d')).toBe(true);
+    expect(devHd2d('?dev=norom')).toBe(false);
   });
 
   it('picks the main ROM: the choice if still there, else the first imported', () => {

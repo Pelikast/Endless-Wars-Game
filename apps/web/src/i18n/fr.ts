@@ -331,8 +331,10 @@ export const fr: Messages = {
     dialogueHint: 'Scènes des missions lues dans les jeux (briefings, tours, victoire et défaite). Non : la partie continue sans elles.',
     sfx: 'Bruitages',
     tabs: { sound: 'Son', display: 'Affichage', game: 'Jeu' },
-    about: { music: 'Volume de la musique des menus et des parties.', sfx: 'Volume des bruitages : curseur, unités, combats, interface.', art: 'Graphismes des cartes et des unités : ceux d’une de vos ROMs, ou nos propres dessins (« Intégrés »).', aiSpeed: 'Vitesse à laquelle l’ordinateur joue ses unités.', fps: 'Limite d’images par seconde des cartes ; plus bas, la batterie dure plus longtemps.', showFps: 'Montre le nombre d’images par seconde pendant une partie.', lang: 'Langue des textes du jeu.' },
+    about: { board: 'Classique : la carte à plat, dans les pixels des jeux. HD-2D (prototype) : la même carte en maquette 3D éclairée (relief, ombres, eau, profondeur de champ), les dessins restant en pixels nets ; plus gourmand.', music: 'Volume de la musique des menus et des parties.', sfx: 'Volume des bruitages : curseur, unités, combats, interface.', art: 'Graphismes des cartes et des unités : ceux d’une de vos ROMs, ou nos propres dessins (« Intégrés »).', aiSpeed: 'Vitesse à laquelle l’ordinateur joue ses unités.', fps: 'Limite d’images par seconde des cartes ; plus bas, la batterie dure plus longtemps.', showFps: 'Montre le nombre d’images par seconde pendant une partie.', lang: 'Langue des textes du jeu.' },
     arts: { auto: 'Automatique', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Intégrés' },
+    board: 'Plateau',
+    boards: { classic: 'Classique', hd2d: 'HD-2D (prototype)' },
     close: 'Fermer',
   },
   units: {

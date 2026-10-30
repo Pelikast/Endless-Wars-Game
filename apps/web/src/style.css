@@ -24,6 +24,8 @@ body {
 #app { position: fixed; inset: 0; }
 #stage { position: absolute; inset: 0; touch-action: none; }
 #stage canvas { display: block; touch-action: none; }
+/* The HD-2D board (prototype) fills the stage, under the interface. */
+#stage canvas.diorama { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* A battle between two fades through black: the map darkens, the battle shows on black, then the map comes back. */
 #stage .faded-show { position: absolute; inset: 0; z-index: 8; cursor: pointer; touch-action: none; }
 #stage .faded-show.dark { background: #000; }

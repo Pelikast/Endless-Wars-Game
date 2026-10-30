@@ -325,8 +325,10 @@ export const pt: Messages = {
     dialogueHint: 'Cenas das missões lidas dos jogos (briefings, turnos, vitória e derrota). Não: a partida continua sem elas.',
     sfx: 'Efeitos sonoros',
     tabs: { sound: 'Som', display: 'Ecrã', game: 'Jogo' },
-    about: { music: 'Volume da música dos menus e das partidas.', sfx: 'Volume dos efeitos: cursor, unidades, combates, interface.', art: 'Gráficos dos mapas e unidades: os de uma das suas ROMs ou os nossos desenhos («Integrados»).', aiSpeed: 'Velocidade com que o computador joga as suas unidades.', fps: 'Limite de imagens por segundo dos mapas; mais baixo, a bateria dura mais.', showFps: 'Mostra as imagens por segundo durante uma partida.', lang: 'Língua dos textos do jogo.' },
+    about: { board: 'Clássico: o mapa plano, com os píxeis dos jogos. HD-2D (protótipo): o mesmo mapa como maquete 3D iluminada (relevo, sombras, água, profundidade de campo), com os desenhos em píxeis nítidos; mais exigente.', music: 'Volume da música dos menus e das partidas.', sfx: 'Volume dos efeitos: cursor, unidades, combates, interface.', art: 'Gráficos dos mapas e unidades: os de uma das suas ROMs ou os nossos desenhos («Integrados»).', aiSpeed: 'Velocidade com que o computador joga as suas unidades.', fps: 'Limite de imagens por segundo dos mapas; mais baixo, a bateria dura mais.', showFps: 'Mostra as imagens por segundo durante uma partida.', lang: 'Língua dos textos do jogo.' },
     arts: { auto: 'Automático', awds: 'DS', aw2: 'AW2', aw1: 'AW1', builtin: 'Integrados' },
+    board: 'Tabuleiro',
+    boards: { classic: 'Clássico', hd2d: 'HD-2D (protótipo)' },
     close: 'Fechar',
   },
   units: {

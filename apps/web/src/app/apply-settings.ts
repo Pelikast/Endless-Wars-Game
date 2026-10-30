@@ -21,6 +21,6 @@ export function applySettings(next: Settings): void {
   music.setEffectsVolume(next.sfx / 100);
   music.setSource(next.musicSource);
   if (!next.showFps) app.screens.game?.ui.setFps(null);
-  // Takes effect on the next board drawn (game or editor).
-  void pickTheme();
+  // Takes effect on the next board drawn (game or editor); a game on screen follows the board's display at once.
+  void pickTheme().then(() => app.screens.game?.display.follow());
 }
