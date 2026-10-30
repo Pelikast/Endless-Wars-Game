@@ -19,7 +19,7 @@ export class Stage {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera();
   /** Where the camera is now, and where it heads (the flat camera's pose with the player's turn). */
-  readonly pose: Pose = { tx: 0, tz: 0, distance: 10, yaw: 0, pitch: 1 };
+  readonly pose: Pose = { tx: 0, tz: 0, distance: 10, yaw: 0, pitch: 1, closer: 1 };
   readonly goal: Pose = { ...this.pose };
   /** The pose shown this frame: with the sway and the shake. */
   private readonly shown: Pose = { ...this.pose };

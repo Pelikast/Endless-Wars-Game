@@ -12,10 +12,17 @@ export const FOV = 30;
 const PITCH = 52;
 export const MAX_YAW = 30;
 /**
- * The diorama is filmed this much closer than the flat board's zoom: the tilted board is
- * foreshortened, so at the same distance it would fill less of the screen.
+ * How much closer than the flat zoom the diorama is filmed: where the board's height limits the
+ * flat board's fit (landscape), closer, as the tilted board is foreshortened; where its width
+ * does (a phone upright), farther, as the near edge is magnified by the perspective.
  */
 const CLOSER = 0.8;
+const FARTHER = 1.2;
+
+export function closerFor(v: FlatView): number {
+  const freeH = v.viewH - v.insetTop - v.insetBottom;
+  return v.viewW / v.mapW < freeH / v.mapH ? FARTHER : CLOSER;
+}
 
 /** The flat board's camera as the diorama reads it (CSS pixels; `x`, `y`: the map's top-left corner). */
 export interface FlatView {
@@ -27,6 +34,9 @@ export interface FlatView {
   viewH: number;
   insetTop: number;
   insetBottom: number;
+  /** The map's size in tiles. */
+  mapW: number;
+  mapH: number;
 }
 
 /** Where the camera looks: a ground point (tiles), its distance, and its turn and tilt (radians). */
@@ -36,6 +46,8 @@ export interface Pose {
   distance: number;
   yaw: number;
   pitch: number;
+  /** How much closer than the flat zoom (`closerFor`). */
+  closer: number;
 }
 
 /** Screen row (CSS px) of the middle of the board's free area, between the interface's bars. */
@@ -45,10 +57,11 @@ const freeMiddle = (v: FlatView) => (v.insetTop + v.viewH - v.insetBottom) / 2;
  * The pose matching the flat view: it looks at the ground point the flat board shows in the
  * middle of its free area, from the distance at which a tile there spans `tile` pixels.
  */
-export function poseFor(v: FlatView, yaw: number, out: Pose = { tx: 0, tz: 0, distance: 0, yaw: 0, pitch: 0 }): Pose {
+export function poseFor(v: FlatView, yaw: number, out: Pose = { tx: 0, tz: 0, distance: 0, yaw: 0, pitch: 0, closer: 1 }): Pose {
+  out.closer = closerFor(v);
   out.tx = (v.viewW / 2 - v.x) / v.tile;
   out.tz = (freeMiddle(v) - v.y) / v.tile;
-  out.distance = (CLOSER * v.viewH) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)) * v.tile);
+  out.distance = (out.closer * v.viewH) / (2 * Math.tan(MathUtils.degToRad(FOV / 2)) * v.tile);
   out.yaw = yaw;
   out.pitch = MathUtils.degToRad(PITCH);
   return out;
@@ -93,8 +106,8 @@ export function tileAt(x: number, z: number, mapW: number, mapH: number): [numbe
  * stretched in depth where the tilted ground is foreshortened, so the ground follows the finger.
  */
 export function panFor(dx: number, dy: number, pose: Pose): [number, number] {
-  const across = dx * CLOSER;
-  const deep = (dy * CLOSER) / Math.sin(pose.pitch);
+  const across = dx * pose.closer;
+  const deep = (dy * pose.closer) / Math.sin(pose.pitch);
   const c = Math.cos(pose.yaw);
   const s = Math.sin(pose.yaw);
   return [across * c + deep * s, -across * s + deep * c];

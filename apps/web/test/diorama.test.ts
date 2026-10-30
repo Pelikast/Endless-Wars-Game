@@ -3,7 +3,7 @@ import { PerspectiveCamera } from 'three';
 import type { TerrainId } from '@awm/engine';
 import { pickQuality } from '../src/render/diorama/quality.js';
 import { buildRelief, heightAt, landLift, SUBDIVISIONS, TILE_PX, WATER_LEVEL } from '../src/render/diorama/relief.js';
-import { groundAt, panFor, placeCamera, poseFor, tileAt, type FlatView } from '../src/render/diorama/rig.js';
+import { closerFor, groundAt, panFor, placeCamera, poseFor, tileAt, type FlatView } from '../src/render/diorama/rig.js';
 
 /** A map from rows of letters: p plain, s sea, m mountain, r road, w wood. */
 function map(rows: string[]): { w: number; h: number; terrains: TerrainId[]; water: Uint8Array } {
@@ -45,7 +45,7 @@ describe('diorama relief', () => {
 });
 
 describe('diorama camera', () => {
-  const view: FlatView = { x: 100, y: 50, tile: 40, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0 };
+  const view: FlatView = { x: 100, y: 50, tile: 40, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, mapW: 20, mapH: 20 };
 
   it('looks at the ground point the flat board shows in the middle', () => {
     const pose = poseFor(view, 0);
@@ -81,6 +81,11 @@ describe('diorama camera', () => {
       expect(moved[0]).toBeCloseTo(before[0], 1);
       expect(moved[1]).toBeCloseTo(before[1], 1);
     }
+  });
+
+  it('films closer where the height of the board limits the fit (the tilt foreshortens it), farther where its width does', () => {
+    expect(closerFor(view)).toBeLessThan(1);
+    expect(closerFor({ ...view, viewW: 393, viewH: 852 })).toBeGreaterThan(1);
   });
 
   it('picks a lighter quality on phones', () => {

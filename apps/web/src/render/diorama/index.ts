@@ -11,6 +11,7 @@ import { Overlay } from './overlay.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
+import { WATER_LEVEL } from './relief.js';
 import { groundAt, panFor, tileAt } from './rig.js';
 import { SpriteMirror } from './sprites.js';
 import { Stage } from './stage.js';
@@ -170,6 +171,7 @@ export class Diorama {
       const lift = this.lift(id);
       m.mirror(c, size, 'unit', lift);
       const u = unitById(this.ctrl.session.state, id);
+      if (u && c.visible && battleSea(u.type)) m.reflect(c, size, WATER_LEVEL - 0.004);
       const hp = u && c.visible ? this.board.look(u).shownHp : 10;
       if (hp < 10) m.extra(c, hpFigure(hp), c.x / size + 0.78, c.y / size + 0.7, 5 / 16, 7 / 16, lift);
     });

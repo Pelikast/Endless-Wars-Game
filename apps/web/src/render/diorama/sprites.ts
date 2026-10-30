@@ -11,10 +11,13 @@ import { textureOf, textureWithout } from './pictures.js';
  */
 
 /** What a drawing is: it decides how far in front of its tile's middle it stands and whether it is lit. */
-type Role = 'standing' | 'unit' | 'effect' | 'mark';
+type Role = 'standing' | 'unit' | 'effect' | 'mark' | 'reflection';
 
 /** How far each kind stands from the bottom of its picture towards the back (tiles), so units show in front of a mountain, effects in front of units. */
-const BACK: Record<Role, number> = { standing: 0.5, unit: 0.38, effect: 0.3, mark: 0.26 };
+const BACK: Record<Role, number> = { standing: 0.5, unit: 0.38, effect: 0.3, mark: 0.26, reflection: 0.38 };
+/** A ship's reflection: its picture upside down under the water, squashed, faint. */
+const REFLECTION_HEIGHT = 0.5;
+const REFLECTION_ALPHA = 0.32;
 
 /** A unit panel's plane: 1 x 1, standing on its bottom middle; lit as if it faced the sky (a sprite is lit evenly, never from behind). */
 const PLANE = (() => {
@@ -49,6 +52,8 @@ const placed: Placed = { x: 0, bottom: 0, width: 0, height: 0 };
 export class SpriteMirror {
   readonly group = new Group();
   private panels = new Map<object, Panel>();
+  /** The key of each reflected picture's reflection. */
+  private readonly reflections = new WeakMap<Sprite, object>();
   private pool = new Map<Role, Panel[]>();
   private stamp = 0;
   /** Effects showing this frame and the newest one's place (for its light and sparks). */
@@ -75,6 +80,21 @@ export class SpriteMirror {
    */
   mirror(c: Container, size: number, role: Role, lift = 0, skipFlat = false): void {
     this.walk(c, 0, 0, 1, 1, 1, 0xffffff, size, role, lift, skipFlat);
+  }
+
+  /** Mirrors a ship's pictures (under `c`) in the water, below `level`. */
+  reflect(c: Container, size: number, level: number): void {
+    for (const child of c.children) {
+      if (!(child instanceof Sprite) || !child.visible) continue;
+      const texture = textureOf(child.texture);
+      if (!texture) continue;
+      this.placeBox(child, c.x + child.x * c.scale.x, c.y + child.y * c.scale.y, c.scale.x * child.scale.x, c.scale.y * child.scale.y, size);
+      let key = this.reflections.get(child);
+      if (!key) this.reflections.set(child, (key = {}));
+      const p = this.panel(key, 'reflection', texture);
+      p.mesh.position.set(placed.x, level, placed.bottom - BACK.reflection);
+      p.mesh.scale.set(c.scale.x * child.scale.x < 0 ? -placed.width : placed.width, -placed.height * REFLECTION_HEIGHT, 1);
+    }
   }
 
   /** A picture of ours (an HP figure) at (x, z) tiles, `height` tall, standing `lift` above the ground. */
@@ -118,15 +138,7 @@ export class SpriteMirror {
   private picture(sp: Sprite, x: number, y: number, sx: number, sy: number, alpha: number, tint: number, size: number, role: Role, lift: number): void {
     const texture = role === 'standing' && this.drawnShadow ? textureWithout(sp.texture, this.drawnShadow) : textureOf(sp.texture);
     if (!texture) return;
-    const { width: w, height: h } = sp.texture.frame;
-    const xa = x + sx * -sp.anchor.x * w;
-    const xb = x + sx * (1 - sp.anchor.x) * w;
-    const top = y + sy * -sp.anchor.y * h;
-    const bottom = y + sy * (1 - sp.anchor.y) * h;
-    placed.x = (xa + xb) / 2 / size;
-    placed.bottom = bottom / size;
-    placed.width = Math.abs(xb - xa) / size;
-    placed.height = (bottom - top) / size;
+    this.placeBox(sp, x, y, sx, sy, size);
     const p = this.panel(sp, role, texture);
     const z = placed.bottom - BACK[role];
     p.mesh.position.set(placed.x, this.stand(placed.x, z) + lift, z);
@@ -148,6 +160,19 @@ export class SpriteMirror {
       p.mesh.material.transparent = see;
       p.mesh.material.needsUpdate = true;
     }
+  }
+
+  /** Sets `placed` for picture `sp` placed at (x, y) board pixels, scaled by (sx, sy), `size` pixels per tile. */
+  private placeBox(sp: Sprite, x: number, y: number, sx: number, sy: number, size: number): void {
+    const { width: w, height: h } = sp.texture.frame;
+    const xa = x + sx * -sp.anchor.x * w;
+    const xb = x + sx * (1 - sp.anchor.x) * w;
+    const top = y + sy * -sp.anchor.y * h;
+    const bottom = y + sy * (1 - sp.anchor.y) * h;
+    placed.x = (xa + xb) / 2 / size;
+    placed.bottom = bottom / size;
+    placed.width = Math.abs(xb - xa) / size;
+    placed.height = (bottom - top) / size;
   }
 
   /** A number popping up on the board (`Text`): our pixel figures, rising from where it started. */
@@ -195,6 +220,13 @@ function makePanel(role: Role): Panel {
   // Effects and marks are their own light; the land's drawings and the units take the sun and the sky.
   const lit = role === 'standing' || role === 'unit';
   const material = lit ? new MeshLambertMaterial({ alphaTest: 0.5, side: DoubleSide }) : new MeshBasicMaterial({ alphaTest: 0.5, side: DoubleSide });
+  // A reflection shows through the water drawn over it.
+  if (role === 'reflection') {
+    material.transparent = true;
+    material.opacity = REFLECTION_ALPHA;
+    material.alphaTest = 0.05;
+    material.depthWrite = false;
+  }
   const mesh = new Mesh(PLANE, material);
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, alphaTest: 0.5, side: DoubleSide });
   mesh.customDepthMaterial = depth;

@@ -82,7 +82,7 @@ export class Particles {
 
   /** Dust at a unit's feet. */
   dust(x: number, y: number, z: number): void {
-    for (let k = 0; k < 2; k++) this.burst(x + (Math.random() - 0.5) * 0.4, y + 0.02, z + (Math.random() - 0.5) * 0.2, [0.78, 0.7, 0.56, 0.75], 0.11, 0.5, 0.25, 0.7);
+    for (let k = 0; k < 3; k++) this.burst(x + (Math.random() - 0.5) * 0.5, y + 0.03, z + (Math.random() - 0.5) * 0.25, [0.86, 0.78, 0.62, 0.85], 0.15, 0.45, 0.35, 0.8);
   }
 
   /** Sparks flying from an impact (bright: the bloom catches them). */
