@@ -6,6 +6,7 @@ import type { Camera } from './camera.js';
 import { facesRight, restingHeading } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
 import { Cues } from './cues.js';
+import { markedPath, tileMarks } from './overlay-marks.js';
 import { TileEffects, type TileAnimation } from './tile-effects.js';
 import { UnitWalks } from './unit-walks.js';
 import { WeatherLayer } from './weather.js';
@@ -17,6 +18,24 @@ const FOG_TINT = 0x9e9e9e;
 
 const FX_MS = 900;
 const FRAME_MS = 1000 / 60;
+
+/** The board's layers as `BoardView.scene` gives them. */
+export interface BoardScene {
+  /** Board pixels per tile the layers are drawn at (0 before the first frame). */
+  tileSize: number;
+  /** The theme's terrain layer: ground blocks (`zIndex` below 0), standing drawings, structures. */
+  terrain: Container;
+  /** Each unit's resting view by id (hidden while its walker shows). */
+  units: ReadonlyMap<number, Container>;
+  /** Each walking (or marching) unit's walker by id. */
+  walkers: ReadonlyMap<number, Container>;
+  /** Units kept drawn until their fight or explosion shows. */
+  ghosts: Container;
+  /** Animations on tiles: explosions, shots, power effects, labels. */
+  effects: Container;
+  /** Hit points popping up (`Text`). */
+  numbers: Container;
+}
 
 interface Fx {
   x: number;
@@ -70,6 +89,9 @@ export class BoardView {
   private clock = 0;
   /** Tiles the dialogue line on screen points at (an arrow bobs above each). */
   marks: readonly { x: number; y: number }[] = [];
+  /** Per tile, the fog's shade over it (0: in sight), and how many times the units were drawn again. */
+  readonly shade: Float32Array;
+  unitsDrawn = 0;
 
   constructor(
     private theme: BoardTheme,
@@ -77,6 +99,7 @@ export class BoardView {
     private ctrl: Controller,
     weatherKit?: WeatherKit,
   ) {
+    this.shade = new Float32Array(ctrl.session.state.tiles.length);
     this.weather = new WeatherLayer(weatherKit);
     this.walks = new UnitWalks((id, heading, size) => {
       const unit = unitById(this.ctrl.session.state, id);
@@ -240,10 +263,12 @@ export class BoardView {
     tf?.ground.clear();
     const onTop = new Set<number>();
     if (tf) for (const st of s.structures) for (let y = st.y; y < st.y + st.height; y++) for (let x = st.x; x < st.x + st.width; x++) onTop.add(y * s.width + x);
+    this.unitsDrawn++;
     for (let i = 0; i < s.tiles.length; i++) {
-      if (!hideAll && view.vis[i]) continue;
+      this.shade[i] = !hideAll && view.vis[i] ? 0 : hideAll ? 0.85 : FOG_ALPHA;
+      if (!this.shade[i]) continue;
       const g = tf && !hideAll && !onTop.has(i) ? tf.ground : this.fog;
-      g.rect((i % s.width) * size, Math.floor(i / s.width) * size, size, size).fill({ color: 0x000000, alpha: hideAll ? 0.85 : FOG_ALPHA });
+      g.rect((i % s.width) * size, Math.floor(i / s.width) * size, size, size).fill({ color: 0x000000, alpha: this.shade[i] });
     }
     if (tf) for (const [part, i] of tf.parts) part.tint = hideAll || view.vis[i] ? 0xffffff : FOG_TINT;
     if (hideAll) return;
@@ -275,43 +300,20 @@ export class BoardView {
   }
 
   private drawOverlay(): void {
-    const ctrl = this.ctrl;
-    const s = ctrl.session.state;
+    const s = this.ctrl.session.state;
     const size = this.size;
     const g = this.overlay;
     g.clear();
-    const fillTile = (idx: number, color: number, alpha: number) =>
-      g.rect((idx % s.width) * size, Math.floor(idx / s.width) * size, size, size).fill({ color, alpha });
-    const m = ctrl.mode;
-    if (m.kind === 'selected' || m.kind === 'inspect') {
-      const own = m.kind === 'selected';
-      for (const i of m.ends) fillTile(i, own ? 0x2f6bff : 0xb050ff, 0.38);
-      for (const i of m.threat) fillTile(i, 0xff3b30, 0.3);
-    } else if (m.kind === 'structure') {
-      for (const i of m.fire) fillTile(i, 0xff3b30, 0.38);
-      for (const i of m.heal) fillTile(i, 0x34c759, 0.35);
-    } else if (m.kind === 'target') {
-      const color = m.purpose === 'attack' || m.purpose === 'launch' ? 0xff3b30 : 0xffcc00;
-      if (m.purpose === 'launch') {
-        const [cx, cy] = ctrl.cursor;
-        for (let y = cy - 2; y <= cy + 2; y++) {
-          for (let x = cx - 2; x <= cx + 2; x++) {
-            if (Math.abs(x - cx) + Math.abs(y - cy) <= 2 && x >= 0 && y >= 0 && x < s.width && y < s.height) fillTile(y * s.width + x, color, 0.4);
-          }
-        }
-      } else {
-        for (const [x, y] of m.tiles) {
-          fillTile(y * s.width + x, color, 0.45);
-          g.rect(x * size + 1, y * size + 1, size - 2, size - 2).stroke({ width: 2, color });
-        }
-      }
+    for (const { tile, color, alpha, outlined } of tileMarks(this.ctrl)) {
+      const x = tile % s.width;
+      const y = Math.floor(tile / s.width);
+      g.rect(x * size, y * size, size, size).fill({ color, alpha });
+      if (outlined) g.rect(x * size + 1, y * size + 1, size - 2, size - 2).stroke({ width: 2, color });
     }
     const p = this.pathG;
     p.clear();
-    const path = ctrl.path();
-    const sel = m.kind === 'selected' ? unitById(s, m.unit) : ctrl.ghost()?.unit;
-    if (path && path.length && sel) {
-      const pts: Tile[] = [[sel.x, sel.y], ...path];
+    const pts = markedPath(this.ctrl);
+    if (pts) {
       const c = (v: number) => v * size + size / 2;
       p.moveTo(c(pts[0]![0]), c(pts[0]![1]));
       for (const [x, y] of pts.slice(1)) p.lineTo(c(x), c(y));
@@ -364,6 +366,28 @@ export class BoardView {
       f.view?.destroy();
       return false;
     });
+  }
+
+  /**
+   * What the board shows, for a renderer that draws it another way (the HD-2D diorama,
+   * `render/diorama/`): its layers in board pixels, `tileSize` per tile, made by the theme.
+   */
+  get scene(): BoardScene {
+    return { tileSize: this.size, terrain: this.terrain, units: this.views, walkers: this.walks.views, ghosts: this.ghosts, effects: this.effects.layer, numbers: this.fxLayer };
+  }
+
+  /** How a unit is drawn (army, HP shown, done...). */
+  look(u: Unit): UnitLook {
+    return this.lookOf(u);
+  }
+
+  /** Game pixels the board shakes by either way now (0: still), and whether it is flashing white. */
+  get shakeAmplitude(): number {
+    return this.shaking.frames > 0 ? this.shaking.amplitude : 0;
+  }
+
+  get flashOn(): boolean {
+    return this.flashing > 0;
   }
 
   /** True while something moves on the board (inputs can wait for it). */

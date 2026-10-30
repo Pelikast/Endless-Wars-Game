@@ -1,6 +1,9 @@
 import type { BoardControls } from './keyboard.js';
 import type { Camera } from '../render/camera.js';
 
+/** The camera the pointer moves: the board's, or the HD-2D diorama's view of it (which can also turn). */
+export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'zoomAt'> & { twist?(radians: number): void };
+
 const LONG_PRESS_MS = 500;
 const DRAG_PX = { mouse: 4, pen: 8, touch: 10 } as Record<string, number>;
 
@@ -15,15 +18,15 @@ interface Pt {
 
 /**
  * Touch and mouse on the board. Tap = select / move / pick; long press =
- * info sheet; drag = pan; pinch or wheel = zoom; right click = cancel, or
- * info when there is nothing to cancel.
+ * info sheet; drag = pan; pinch or wheel = zoom (a twist of two fingers, or the wheel with Shift,
+ * turns a camera that can); right click = cancel, or info when there is nothing to cancel.
  */
-export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardControls): () => void {
+export function attachPointer(el: HTMLElement, camera: PointerCamera, ctrl: BoardControls): () => void {
   const pts = new Map<number, Pt>();
   let gesture: 'none' | 'pending' | 'drag' | 'paint' | 'pinch' | 'done' = 'none';
   let painted = '';
   let longTimer: ReturnType<typeof setTimeout> | undefined;
-  let pinch = { dist: 0, mx: 0, my: 0, dev: 0 };
+  let pinch = { dist: 0, mx: 0, my: 0, dev: 0, angle: 0 };
 
   const local = (e: PointerEvent | WheelEvent) => {
     const r = el.getBoundingClientRect();
@@ -33,10 +36,10 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardContro
     if (longTimer) clearTimeout(longTimer);
     longTimer = undefined;
   };
-  /** Distance and middle of the first two pointers (called with at least two down). */
+  /** Distance, middle and angle of the first two pointers (called with at least two down). */
   const pinchInfo = () => {
     const [a = { x: 0, y: 0 }, b = a] = pts.values();
-    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, angle: Math.atan2(b.y - a.y, b.x - a.x) };
   };
 
   const down = (e: PointerEvent) => {
@@ -107,8 +110,11 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardContro
       const now = pinchInfo();
       if (pinch.dist > 0) camera.zoomAt((pinch.dev * now.dist) / pinch.dist / camera.tileDev, now.mx, now.my);
       camera.pan(now.mx - pinch.mx, now.my - pinch.my);
+      // The turn between two moves, the shorter way round.
+      camera.twist?.(Math.atan2(Math.sin(now.angle - pinch.angle), Math.cos(now.angle - pinch.angle)));
       pinch.mx = now.mx;
       pinch.my = now.my;
+      pinch.angle = now.angle;
     }
   };
 
@@ -135,7 +141,10 @@ export function attachPointer(el: HTMLElement, camera: Camera, ctrl: BoardContro
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     const [x, y] = local(e);
-    camera.zoomAt(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), x, y);
+    // Some browsers turn a Shift wheel into a sideways one.
+    const step = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 0.05 : 0.0015);
+    if (e.shiftKey && camera.twist) camera.twist(step);
+    else camera.zoomAt(Math.exp(-step), x, y);
   };
   const noMenu = (e: Event) => e.preventDefault();
 

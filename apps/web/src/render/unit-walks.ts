@@ -7,6 +7,7 @@ const MOVE_MS_PER_TILE = 70;
 
 /** A walking drawing on the board, made for one heading at one tile size. */
 interface Walker {
+  id: number;
   heading: WalkHeading;
   size: number;
   view: Container | null;
@@ -39,6 +40,9 @@ export class UnitWalks {
   readonly layer = new Container();
   private walks = new Map<number, Walk>();
   private marching: { id: number; walker: Walker } | null = null;
+
+  /** The walker shown for each unit walking or marching on the spot, by id (`BoardView.scene`). */
+  readonly views = new Map<number, Container>();
 
   /** `draw` makes the walking drawing of a unit, or null when there is none. */
   constructor(private draw: (id: number, heading: WalkHeading, size: number) => Container | null) {}
@@ -101,8 +105,8 @@ export class UnitWalks {
     if (old && old.heading === heading && old.size === size) return old;
     this.drop(old);
     const view = this.draw(id, heading, size);
-    if (view) this.layer.addChild(view);
-    return { heading, size, view };
+    if (view) this.views.set(id, this.layer.addChild(view));
+    return { id, heading, size, view };
   }
 
   /** Puts the walker at (x, y) pixels, hiding the resting view; without a walker the view slides there. */
@@ -117,6 +121,8 @@ export class UnitWalks {
   }
 
   private drop(walker: Walker | null): void {
-    walker?.view?.destroy({ children: true });
+    if (!walker?.view) return;
+    if (this.views.get(walker.id) === walker.view) this.views.delete(walker.id);
+    walker.view.destroy({ children: true });
   }
 }
