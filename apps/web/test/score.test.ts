@@ -124,9 +124,9 @@ describe('mission records', () => {
 });
 
 describe('pars relaxed by the rank bench (game/rank-adjust.ts)', () => {
-  it('scores with the relaxed par and keeps the game’s elsewhere', () => {
+  it('scores with a relaxed par only once the owner confirmed it', () => {
     const [id, adjusted] = Object.entries(PAR_ADJUSTMENTS)[0]!;
-    expect(rankRule({ id, rank: { par: 1 } })).toEqual({ par: adjusted.par });
+    expect(rankRule({ id, rank: { par: 1 } })).toEqual({ par: adjusted.confirmed ? adjusted.par : 1 });
     expect(rankRule({ id: 'awds:224', rank: { par: 7 } })).toEqual({ par: 7 });
     expect(rankRule({ id, rank: undefined })).toBeUndefined();
   });
@@ -139,9 +139,9 @@ describe('pars relaxed by the rank bench (game/rank-adjust.ts)', () => {
     }
   });
 
-  it('the mission card shows the relaxed par beside the game’s', () => {
+  it('the mission card shows a confirmed relaxed par beside the game’s', () => {
     const [id, adjusted] = Object.entries(PAR_ADJUSTMENTS)[0]!;
-    expect(parLines({ id, rank: { par: 1 } })).toEqual([t('score.parAdjusted', { n: adjusted.par, game: 1 })]);
+    expect(parLines({ id, rank: { par: 1 } })).toEqual([adjusted.confirmed ? t('score.parAdjusted', { n: adjusted.par, game: 1 }) : t('score.par', { n: 1 })]);
     expect(parLines({ id: 'awds:224', rank: { par: 7 } })).toEqual([t('score.par', { n: 7 })]);
     expect(parLines({ id: 'awds:224' })).toEqual([]);
   });

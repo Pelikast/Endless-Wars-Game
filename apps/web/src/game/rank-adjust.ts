@@ -1,17 +1,21 @@
 import type { RankRule, RomMission } from '@awm/rom';
 
 /**
- * Pars relaxed where the rank bench (docs/research/ranks.md) shows the S out
- * of reach in Normal: the owner wants the S reachable on every mission, and
- * the original conditions changed only where that is proven impossible
- * (docs/PLAN.md, decision C1). Each par is the best day the bench's robot
- * measured, never more lenient; the mission card shows it beside the game's.
+ * Pars the rank bench (docs/research/ranks.md) proposes to relax where its
+ * robot could not reach the S in Normal: the owner wants the S reachable on
+ * every mission, with the original conditions changed only where that is
+ * proven impossible (docs/PLAN.md, decision C1). The robot proved weaker than
+ * a good player (AW2: 11 S out of 34), so a proposal is only a hint; it is
+ * applied once the owner confirms it (`confirmed`). The mission card then
+ * shows the relaxed par beside the game's.
  */
 export interface ParAdjustment {
-  /** The relaxed par. */
+  /** The relaxed par: the best day the bench's robot measured, never more lenient. */
   par: number;
   /** Why, in one line (the bench's finding). */
   why: string;
+  /** The owner confirmed it: the game is scored with this par. Absent: proposal only. */
+  confirmed?: boolean;
 }
 
 export const PAR_ADJUSTMENTS: Readonly<Record<string, ParAdjustment>> = {
@@ -23,8 +27,8 @@ export const PAR_ADJUSTMENTS: Readonly<Record<string, ParAdjustment>> = {
   'aw2:165': { par: 21, why: 'To the Rescue: four Lasers across a 28 × 28 map; best win day 21 (Hard seeds 1 and 3: A 257 at par 11).' },
 };
 
-/** The rank rule Endless Wars scores a mission with: the game's, its par relaxed when listed above. */
+/** The rank rule Endless Wars scores a mission with: the game's, its par relaxed when confirmed above. */
 export function rankRule(mission: Pick<RomMission, 'id' | 'rank'>): RankRule | undefined {
   const adjusted = PAR_ADJUSTMENTS[mission.id];
-  return mission.rank && adjusted ? { ...mission.rank, par: adjusted.par } : mission.rank;
+  return mission.rank && adjusted?.confirmed ? { ...mission.rank, par: adjusted.par } : mission.rank;
 }
