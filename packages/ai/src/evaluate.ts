@@ -1,4 +1,17 @@
-import { isProperty, sameTeam, tileIndex, unitStats, type GameState, type PlayerIndex, type Ruleset, type TerrainId } from '@awm/engine';
+import {
+  isProperty,
+  sameTeam,
+  structureTargetTile,
+  structureWeapon,
+  tileIndex,
+  unitStats,
+  type GameState,
+  type Objective,
+  type PlayerIndex,
+  type Ruleset,
+  type TerrainId,
+  type Unit,
+} from '@awm/engine';
 
 /**
  * What a position is worth to one player, in funds, for the searches of the
@@ -27,9 +40,67 @@ const propertyValue = (terrain: TerrainId) => (PROPERTY_VALUE[terrain] ?? OTHER_
 /** The enemy's units weigh a tenth more than ours, so an even trade is worth making. */
 const ENEMY = 1.1;
 
+/** A mission objective met is worth this much (it ends the game, which `evaluate` already counts); its parts share it. */
+const OBJECTIVE = 20000;
+/** Each tile between an objective and the closest unit that can work on it costs this much. */
+const PULL = 300;
+
+const distance = (u: Unit, x: number, y: number) => Math.abs(u.x - x) + Math.abs(u.y - y);
+
+/** The closest of `units` to (x, y), in tiles; with none left, the whole map away (losing the last one costs). */
+function closest(s: GameState, units: Unit[], x: number, y: number): number {
+  return units.length ? Math.min(...units.map((u) => distance(u, x, y))) : s.width + s.height;
+}
+
+/**
+ * How far `o`'s side has got with it, in funds: the share already done (structure HP taken off,
+ * tiles owned or being captured, the guarded unit's HP) less the distance of the closest unit that
+ * can do the rest. The upper levels' search sees the mission this way; Dual Strike's computer
+ * player (Normal) does not know objectives, as in the game.
+ */
+function objectiveProgress(s: GameState, rules: Ruleset, o: Objective, index: number): number {
+  const side = s.units.filter((u) => sameTeam(s, u.owner, o.player));
+  switch (o.type) {
+    case 'destroyStructures': {
+      const targets = s.structures.filter((st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0);
+      if (!targets.length) return 0;
+      const done = targets.reduce((n, st) => n + (st.destroyed ? 1 : 1 - st.hp / st.maxHp), 0);
+      const standing = targets.filter((st) => !st.destroyed);
+      const pull = standing.length
+        ? Math.min(...standing.map((st) => closest(s, side.filter((u) => structureWeapon(rules, u, st)), ...structureTargetTile(st))))
+        : 0;
+      return (OBJECTIVE * done) / (o.count ?? targets.length) - PULL * pull;
+    }
+    case 'capture': {
+      const maxCp = rules.general.capturePoints;
+      const capturers = side.filter((u) => unitStats(rules, u.type).captures);
+      let v = 0;
+      for (const { x, y } of o.tiles) {
+        const t = s.tiles[tileIndex(s, x, y)];
+        if (!t) continue;
+        if (t.owner !== null && sameTeam(s, t.owner, o.player)) v += OBJECTIVE / o.tiles.length;
+        else v += (OBJECTIVE * (maxCp - t.capturePoints)) / maxCp / o.tiles.length - PULL * closest(s, capturers, x, y);
+      }
+      return v;
+    }
+    case 'reach':
+      return -PULL * closest(s, side, o.x, o.y);
+    case 'eliminateType':
+      return -(OBJECTIVE / 4) * s.units.filter((u) => u.owner === o.target && u.type === o.unit).reduce((n, u) => n + u.hp / 100, 0);
+    case 'protectUnit': {
+      const guarded = s.units.find((u) => u.id === s.objectiveUnits[index]);
+      return guarded ? ((OBJECTIVE / 4) * guarded.hp) / 100 : 0;
+    }
+    case 'day':
+    case 'destroySeams':
+      return 0;
+  }
+}
+
 /**
  * Units at their cost times their HP (ours for, the other teams' against),
- * properties held by either side, and the share of the captures under way.
+ * properties held by either side, the share of the captures under way, and
+ * the progress of each side with its mission objectives.
  * The allies' units count for nothing: they are not ours to spend.
  * A won game is worth everything, a lost one nothing.
  */
@@ -53,5 +124,8 @@ export function evaluate(s: GameState, rules: Ruleset, me: PlayerIndex): number 
     if (!isProperty(t.terrain) || t.owner === null) continue;
     v += sameTeam(s, t.owner, me) ? propertyValue(t.terrain) : -propertyValue(t.terrain);
   }
+  s.objectives.forEach((o, i) => {
+    v += (sameTeam(s, o.player, me) ? 1 : -1) * objectiveProgress(s, rules, o, i);
+  });
   return v;
 }

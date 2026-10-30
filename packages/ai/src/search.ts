@@ -3,6 +3,7 @@ import type { AiBehaviour } from './ds/context.js';
 import { gameSeed, mix } from './ds/random.js';
 import { dsNextAction } from './ds/turn.js';
 import { evaluate } from './evaluate.js';
+import { objectiveMoves } from './objective-moves.js';
 
 /**
  * The upper levels' look-ahead on top of Dual Strike's computer player: its
@@ -34,8 +35,9 @@ const searchable = (a: Action) => a.type === 'move' || a.type === 'power' || a.t
 /**
  * The moves worth comparing: the level's own first, then what the other
  * behaviours would do, then the level's move for other units first (which
- * unit acts first matters as much as what it does). Purchases, swaps and the
- * end of the turn are not searched.
+ * unit acts first matters as much as what it does), then a move straight at
+ * each mission objective (Dual Strike's moves never aim at one). Purchases,
+ * swaps and the end of the turn are not searched.
  */
 function candidates(s: GameState, rules: Ruleset, behaviour: AiBehaviour, search: Search, game: number): Action[] {
   const own = dsNextAction(s, rules, behaviour, { game });
@@ -59,6 +61,7 @@ function candidates(s: GameState, rules: Ruleset, behaviour: AiBehaviour, search
     a = dsNextAction(aside, rules, behaviour, { game });
     add(a);
   }
+  for (const m of objectiveMoves(s, rules)) add(m);
   return out;
 }
 

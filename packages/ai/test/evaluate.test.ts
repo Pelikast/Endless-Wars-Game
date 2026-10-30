@@ -30,4 +30,42 @@ describe('position value of the searches', () => {
     expect(evaluate(s, rules, 0)).toBe(-1e12);
     expect(evaluate(s, rules, 1)).toBe(1e12);
   });
+
+  it("counts each side's progress with its mission objectives: tiles to take, the closest capturer pulled toward them", () => {
+    const m2 = map(['C0 . . . C1 .'], [['infantry', 0, 0, 0], ['infantry', 1, 5, 0]], { objectives: [{ type: 'capture', player: 0, tiles: [{ x: 4, y: 0 }] }] });
+    const r2 = resolveRuleset(m2.rules, GAME_RULES);
+    const s = createGame(m2, r2, 1);
+    const far = evaluate(s, r2, 0);
+    const farForOther = evaluate(s, r2, 1);
+    s.units[0]!.x = 3;
+    // Three tiles closer to the city to take; the other side sees the same progress against it.
+    expect(evaluate(s, r2, 0) - far).toBeCloseTo(3 * 300);
+    expect(evaluate(s, r2, 1) - farForOther).toBeCloseTo(-3 * 300);
+    s.units[0]!.x = 4;
+    s.units[0]!.capture = 1;
+    s.tiles[4]!.capturePoints = 10;
+    // Half captured: half the objective, nobody left to pull.
+    expect(evaluate(s, r2, 0) - far).toBeCloseTo(4 * 300 + 20000 / 2 + 3000 * 0.6 * 0.5);
+  });
+
+  it('counts the HP taken off the structures to destroy and pulls the units that can hit them', () => {
+    const tiles = ['H0 . . . X X X', '. . . . X X X', '. . . . X X X', '. . . . . . H1'];
+    const m3 = map(tiles, [['tank', 0, 0, 1], ['infantry', 1, 6, 3]], {
+      structures: [{ type: 'blackObelisk', x: 4, y: 0, owner: 1 }],
+      objectives: [{ type: 'destroyStructures', player: 0, kind: 'blackObelisk' }],
+    });
+    const r3 = resolveRuleset(m3.rules, GAME_RULES);
+    const s = createGame(m3, r3, 1);
+    const start = evaluate(s, r3, 0);
+    s.structures[0]!.hp = s.structures[0]!.maxHp / 2;
+    expect(evaluate(s, r3, 0) - start).toBeCloseTo(20000 / 2);
+    s.units[0]!.x = 2;
+    expect(evaluate(s, r3, 0) - start).toBeCloseTo(20000 / 2 + 2 * 300);
+  });
+
+  it('is unchanged on a map without objectives', () => {
+    const s = createGame(m, rules, 1);
+    expect(s.objectives).toEqual([]);
+    expect(evaluate(s, rules, 0)).toBeCloseTo(7000 - 1100);
+  });
 });

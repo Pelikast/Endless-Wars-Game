@@ -2,7 +2,7 @@ import { type MapDef, type TerrainId, type UnitTypeId } from '@awm/engine';
 
 /** Small maps written as text for the AI tests. */
 
-const T: Record<string, TerrainId> = { '.': 'plain', F: 'wood', M: 'mountain', '=': 'road', '~': 'sea', C: 'city', b: 'base', H: 'hq', A: 'airport', P: 'port', S: 'silo', s: 'shoal', Z: 'pipeSeam' };
+const T: Record<string, TerrainId> = { '.': 'plain', F: 'wood', M: 'mountain', '=': 'road', '~': 'sea', C: 'city', b: 'base', H: 'hq', A: 'airport', P: 'port', S: 'silo', s: 'shoal', Z: 'pipeSeam', X: 'structure' };
 
 /** Map from ASCII: one terrain letter per tile, followed by an owner digit or '-' for properties. */
 export function map(rows: string[], units: [UnitTypeId, number, number, number][], extra: Partial<MapDef> = {}): MapDef {
