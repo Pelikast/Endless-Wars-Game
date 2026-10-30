@@ -161,6 +161,23 @@ describe('readRom', () => {
     expect(loaded.filter((l) => l.name === 'Pincer Strike' && l.u.type === 'apc' && l.u.cargo![0]!.type === 'infantry').length).toBe(2);
   });
 
+  it.skipIf(!ds)('reads who commands the allies, the second fronts without rank and the scripts run once tiles are held', () => {
+    const byId = (id: string) => ds!.missions.find((m) => m.id === id)!;
+    // SetupMapRules: the computer plays only the last slot of a campaign map; the player commands the allies.
+    expect(byId('awds:242').humans).toEqual([1, 2]);
+    expect(byId('awds:240').humans).toEqual([1]);
+    expect(byId('awds:224').humans).toBeUndefined();
+    // A two-front battle is ranked on its main map only.
+    expect(byId('awds:245').rank?.par).toBe(20);
+    expect([252, 253, 254, 255, 256].map((n) => byId(`awds:${n}`).rank)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    // Dark Ambition: the snow stops once Orange Star holds (8,2) and (8,15) (Weather_Change(0) in trigger list 0c).
+    expect(byId('awds:243').map.events).toEqual([{ day: 1, held: { player: 0, tiles: [{ x: 8, y: 2 }, { x: 8, y: 15 }] }, weather: 'clear' }]);
+    // Ring of Fire: the four cities ringing the volcano quieten it (MapObject_ClearVariant), the row reused for two columns.
+    const tiles = [{ x: 7, y: 7 }, { x: 7, y: 12 }, { x: 12, y: 7 }, { x: 12, y: 12 }];
+    expect(byId('awds:245').map.events).toEqual([{ day: 1, held: { player: 0, tiles }, stopVolcanoes: true }]);
+    expect(byId('awds:245').issues.some((i) => i.type === 'scriptEffects')).toBe(false);
+  });
+
   it.skipIf(!ds)("reads the computer player's settings: profile sets, orders and targets (Map_PlacePredeployedUnits)", () => {
     const byId = (id: string) => ds!.missions.find((m) => m.id === id)!.map;
     // Victory or Death!: profile set 10, seven guns told to fire from their own tile (order 8), a Fighter guarding its own (9).

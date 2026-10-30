@@ -30,7 +30,8 @@ export type Objective =
 /**
  * Scripted event: at the start of `player`'s turn on day `day` (and every
  * `every` days after, for a factory), units appear and funds are given. A unit
- * whose tile is taken is not deployed, as in the games.
+ * whose tile is taken is not deployed, as in the games. With `held`, it runs
+ * once instead, after the action that leaves a team holding some tiles.
  */
 export interface MapEvent {
   day: number;
@@ -43,11 +44,24 @@ export interface MapEvent {
   kind?: 'reinforcements' | 'factory';
   /** New weather from this turn on (DS Frozen Fortress: snow on day 3). */
   weather?: Weather;
+  /**
+   * Instead of a turn: runs once, after the action that leaves `player`'s team
+   * owning all these tiles (DS map scripts, trigger list 0c "after an action":
+   * Dark Ambition's snow stops, Ring of Fire's volcano goes quiet).
+   */
+  held?: { player: PlayerIndex; tiles: { x: number; y: number }[] };
+  /** The volcanoes hit no tile any more (DS MapObject_ClearVariant: variant 0 has no tile list). */
+  stopVolcanoes?: boolean;
 }
 
 export function eventDue(e: MapEvent, day: number, player: PlayerIndex): boolean {
-  if ((e.player ?? 0) !== player || day < e.day) return false;
+  if (e.held || (e.player ?? 0) !== player || day < e.day) return false;
   return e.every ? (day - e.day) % e.every === 0 : day === e.day;
+}
+
+/** True when a `held` event's tiles are all owned by its player's team. */
+export function eventHeld(s: GameState, e: MapEvent): boolean {
+  return e.held !== undefined && objectiveMet(s, { type: 'capture', ...e.held });
 }
 
 /** True when an objective other than `day` and `protectUnit` is met now. */

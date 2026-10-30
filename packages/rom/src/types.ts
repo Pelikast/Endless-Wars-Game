@@ -68,7 +68,7 @@ export interface RomMission {
   map: MapDef;
   /** Player slots (0-based) whose CO is picked by the player in the original game. */
   coChoice: number[];
-  /** Other player slots (0-based) the player commands in the original game (AW1 The Final Battle!). */
+  /** Other player slots (0-based) the player commands in the original game (AW1 The Final Battle!, the allies of the DS campaign). */
   humans?: number[];
   /** Tag partner CO per player slot (Dual Strike), engine format; null: none. */
   tagCos?: (string | null)[];
@@ -104,7 +104,7 @@ export function withRank(g: MissionGroup, par: number, extra: Omit<RankRule, 'pa
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 12;
+export const ROM_READER_VERSION = 13;
 
 export interface RomInfo {
   game: GameId;

@@ -78,37 +78,65 @@ export function noUnitTypeCheck(img: GbaRom, fn: number): { player: number; type
 }
 
 /**
+ * Data processing other than the compares, or a load, always executed: the
+ * instruction writes its rd (bits 12-15). The conditional ones are the early
+ * `movne r0, #0; bxne lr` exits, which leave the registers alone on the way on.
+ */
+const writesRd = (v: number) => {
+  if (v >>> 28 !== 0xe) return false;
+  const cls = (v >>> 26) & 3;
+  if (cls === 1) return ((v >>> 20) & 1) === 1;
+  if (cls !== 0) return false;
+  const halfword = ((v >>> 25) & 1) === 0 && (v & 0x90) === 0x90;
+  if (halfword) return ((v >>> 20) & 1) === 1;
+  const op = (v >>> 21) & 0xf;
+  return op < 8 || op > 11;
+};
+
+/**
  * Tile owner tests (`TILE_OWNER(x, y)` of the map state): the row start is a
  * halfword load from the row table (`add rA, rB, #0x4100; ldrh rC, [rA, #o]`,
- * row y at 0x4168 + 2y), the column an `add rC, rC, #x` before the terrain
- * byte (`and #0xe0; asr #5`), and the owner a `cmp #p`. Returns the tiles
- * tested and the owner each is compared with, in order, or null.
+ * row y at 0x4168 + 2y), the column an `add rD, rC, #x` from a register that
+ * holds a row (right after its load, or later when the compiler reuses the row
+ * for another column: Ring of Fire), before the terrain byte (`and #0xe0;
+ * asr #5`), and the owner a `cmp #p`. Returns the tiles tested and the owner
+ * each is compared with, in order, or null.
  */
 export function tileOwnerChecks(img: GbaRom, fn: number): { x: number; y: number; owner: number }[] | null {
   const w = words(img, fn);
   const tiles: { x: number; y: number; owner: number }[] = [];
   let rowBase: number | null = null;
-  let y: number | null = null;
-  let x = 0;
+  /** Registers holding a row start: register -> y. */
+  const rows = new Map<number, number>();
+  let tile: { x: number; y: number } | null = null;
   let masked = false;
   for (let i = 0; i < w.length; i++) {
     const v = w[i]!;
+    const rd = (v >> 12) & 0xf;
+    const rn = (v >> 16) & 0xf;
     // add rA, rB, #0x4100
-    if (((v & 0xfff00fff) >>> 0) === 0xe2800c41) rowBase = (v >> 12) & 0xf;
+    if (((v & 0xfff00fff) >>> 0) === 0xe2800c41) {
+      rowBase = rd;
+      rows.delete(rd);
+    }
     // ldrh rC, [rA, #o]
-    else if (((v & 0xfff000f0) >>> 0) === 0xe1d000b0 && rowBase !== null && ((v >> 16) & 0xf) === rowBase) {
+    else if (((v & 0xfff000f0) >>> 0) === 0xe1d000b0 && rowBase !== null && rn === rowBase) {
       const o = 0x4100 + (((v >> 4) & 0xf0) | (v & 0xf));
       if (o < 0x4168 || (o - 0x4168) % 2) return null;
-      y = (o - 0x4168) / 2;
-      x = 0;
-      // add rC, rC, #x (small immediate) right after
-      const n = w[i + 1] ?? 0;
-      if (((n & 0xfff00f00) >>> 0) === 0xe2800000 && ((n >> 16) & 0xf) === ((v >> 12) & 0xf)) x = imm(n);
+      rows.set(rd, (o - 0x4168) / 2);
+      if (rd === rowBase) rowBase = null;
+      tile = { x: 0, y: (o - 0x4168) / 2 };
+    }
+    // add rD, rC, #x (small immediate) from a row register
+    else if (((v & 0xfff00f00) >>> 0) === 0xe2800000 && rows.has(rn)) {
+      tile = { x: imm(v), y: rows.get(rn)! };
+      rows.delete(rd);
     } else if (((v & 0xfff00fff) >>> 0) === 0xe20000e0) masked = true;
-    else if (masked && y !== null && cmpImm(v) !== null) {
-      tiles.push({ x, y, owner: cmpImm(v)! });
+    else if (masked && tile !== null && cmpImm(v) !== null) {
+      tiles.push({ ...tile, owner: cmpImm(v)! });
       masked = false;
     } else if (isBxLr(v)) break;
+    else if (writesRd(v)) rows.delete(rd);
   }
   return tiles.length ? tiles : null;
 }
@@ -145,4 +173,30 @@ export function twoArgTailCall(img: GbaRom, fn: number): { a: number; b: number 
   if (w.length < 4 || ((w[0]! & 0xfffff000) >>> 0) !== 0xe59fc000 || w[3] !== 0xe12fff1c) return null;
   if (!isMovImm(w[1]!, 0) || !isMovImm(w[2]!, 1)) return null;
   return { a: movImm(w[1]!, 0) as number, b: movImm(w[2]!, 1) as number };
+}
+
+/** MapObject_ClearVariant (main ARM9): `ldrh r1, [r0, #2]; bic r1, r1, #0xc000; strh r1, [r0, #2]; bx lr`. */
+const CLEAR_VARIANT = [0xe1d010b2, 0xe3c11903, 0xe1c010b2, 0xe12fff1e];
+/** MapObjectKind of the volcano (sturmds map_object.h). */
+const VOLCANO_KIND = 2;
+
+/**
+ * A walk over a map's objects that clears the variant of each volcano
+ * (`cmp r0, #2` then `bl MapObject_ClearVariant`): variant 0 has no tile list,
+ * so the volcano hits nothing any more (Ring of Fire). `at` finds the image of
+ * the function called, which lives in the main ARM9.
+ */
+export function clearsVolcanoes(img: GbaRom, fn: number, at: (addr: number) => GbaRom | null): boolean {
+  const w = words(img, fn);
+  for (let i = 1; i < w.length; i++) {
+    const x = w[i]!;
+    if (isBxLr(x)) break;
+    if (((x & 0x0f000000) >>> 0) !== 0x0b000000 || x >>> 28 !== 0xe) continue;
+    if (!w.slice(Math.max(0, i - 4), i).some((v) => cmpImm(v) === VOLCANO_KIND)) continue;
+    const to = (fn + i * 4 + 8 + (((x & 0xffffff) << 8) >> 6)) >>> 0;
+    const callee = at(to);
+    const body = callee ? words(callee, to, 0x10) : [];
+    if (body.length === CLEAR_VARIANT.length && body.every((v, k) => v === CLEAR_VARIANT[k])) return true;
+  }
+  return false;
 }

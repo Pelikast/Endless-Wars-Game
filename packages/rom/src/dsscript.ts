@@ -1,5 +1,5 @@
 import type { MapDef, MapEvent, Objective, StructureType, Weather } from '@awm/engine';
-import { constantTailCall, isWeatherChange, noUnitTypeCheck, objectKindsCheck, tileOwnerChecks, twoArgTailCall } from './arm.js';
+import { clearsVolcanoes, constantTailCall, isWeatherChange, noUnitTypeCheck, objectKindsCheck, tileOwnerChecks, twoArgTailCall } from './arm.js';
 import type { GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 
@@ -204,21 +204,46 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
       else if (!res.objectives.some((o) => JSON.stringify(o) === JSON.stringify(obj))) res.objectives.push(obj);
       continue;
     }
-    // Weather changed on a given day (Weather_Change through a small wrapper).
+    // Weather changed on a given day (Weather_Change through a small wrapper), or once some tiles are held.
     const weather = s.calls.map((c) => weatherCall(code, c));
     const day = tests.length === 1 && tests[0]!.kind - (tests[0]!.kind % 3) === K_DAY ? tests[0]! : null;
+    const held = list === LIST_ACTION ? heldTiles(code, tests, opts.players.length) : null;
     for (const w of weather) {
       if (w === null) continue;
       if (day && day.day !== 0xffff && day.param > 0) {
         res.events.push({ day: day.day, player: day.param - 1, weather: w });
-      } else res.effects++;
+      } else if (held) res.events.push({ day: 1, held, weather: w });
+      else res.effects++;
     }
-    // Calls into the overlay (the scripts' own image) change the game in other ways (spawns, the
-    // volcano...); dialogue helpers live in the main ARM9, and normal-only groups are tutorials and hints.
-    if (!normalOnly && s.calls.some((c, k) => weather[k] === null && img.isPtr(c))) res.effects++;
+    // The volcanoes go quiet once some tiles are held (Ring of Fire). The game stops the other
+    // front's volcano; a front played alone stops its own (docs/research/README.md).
+    const quiets = s.calls.map((c) => held !== null && clearsVolcanoesAt(code, c));
+    if (quiets.some(Boolean) && held) res.events.push({ day: 1, held, stopVolcanoes: true });
+    // Calls into the overlay (the scripts' own image) change the game in other ways (spawns...);
+    // dialogue helpers live in the main ARM9, and normal-only groups are tutorials and hints.
+    if (!normalOnly && s.calls.some((c, k) => weather[k] === null && !quiets[k] && img.isPtr(c))) res.effects++;
   }
   if (timeLimit) res.timeLimit = Math.round(timeLimit / 60 / 60);
   return res;
+}
+
+function clearsVolcanoesAt(code: DsCode, fn: number): boolean {
+  const img = code.at(fn);
+  return img !== null && clearsVolcanoes(img, fn, (a) => code.at(a));
+}
+
+/**
+ * The tiles a group's only test checks the owner of, all against the same
+ * player (`TILE_OWNER(x, y) == p`): the condition of a held event.
+ */
+function heldTiles(code: DsCode, tests: Cond[], players: number): NonNullable<MapEvent['held']> | null {
+  if (tests.length !== 1 || tests[0]!.kind - (tests[0]!.kind % 3) !== K_TEST_TRUE) return null;
+  const fn = tests[0]!.ptr;
+  const img = code.at(fn);
+  const tiles = img && tileOwnerChecks(img, fn);
+  const owner = tiles?.[0]?.owner;
+  if (!tiles || owner === undefined || owner < 1 || owner > players || tiles.some((t) => t.owner !== owner)) return null;
+  return { player: owner - 1, tiles: tiles.map(({ x, y }) => ({ x, y })) };
 }
 
 function weatherCall(code: DsCode, fn: number): Weather | null {

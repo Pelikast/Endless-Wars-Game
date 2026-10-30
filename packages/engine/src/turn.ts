@@ -1,7 +1,7 @@
 import { shownHp } from './combat.js';
 import type { GameEvent } from './game.js';
 import type { PlayerIndex } from './ids.js';
-import { eventDue } from './objectives.js';
+import { eventDue, eventHeld, type MapEvent } from './objectives.js';
 import { checkHoldOut } from './outcome.js';
 import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
@@ -117,25 +117,35 @@ function onRepairTile(s: GameState, rules: Ruleset, u: Unit): boolean {
 
 /** Scripted weather, funds and deployments due at the start of this turn. */
 function runEvents(s: GameState, rules: Ruleset, player: PlayerIndex, events: GameEvent[]): void {
-  for (const e of s.events) {
-    if (!eventDue(e, s.day, player)) continue;
-    if (e.weather) {
-      s.weather = s.defaultWeather = e.weather;
-      s.weatherDaysLeft = 0;
-    }
-    for (const f of e.funds ?? []) {
-      const to = s.players[f.player];
-      if (to) to.funds += f.amount;
-    }
-    const deployed: number[] = [];
-    let owner: PlayerIndex = player;
-    for (const p of e.units ?? []) {
-      const to = s.players[p.owner];
-      // As in the games, a unit whose tile is taken is not deployed.
-      if (!to || to.defeated || !inBounds(s, p.x, p.y) || unitAt(s, p.x, p.y)) continue;
-      deployed.push(spawnPlacement(s, rules, p).unit.id);
-      owner = p.owner;
-    }
-    if (deployed.length) events.push({ type: 'deployed', player: owner, units: deployed, kind: e.kind ?? 'reinforcements' });
+  for (const e of s.events) if (eventDue(e, s.day, player)) runEvent(s, rules, e, player, events);
+}
+
+/** After an action: the `held` events whose tiles a team now holds run, once (they leave the list). */
+export function runHeldEvents(s: GameState, rules: Ruleset, events: GameEvent[]): void {
+  const due = s.events.filter((e) => eventHeld(s, e));
+  if (!due.length) return;
+  s.events = s.events.filter((e) => !due.includes(e));
+  for (const e of due) runEvent(s, rules, e, s.current, events);
+}
+
+function runEvent(s: GameState, rules: Ruleset, e: MapEvent, player: PlayerIndex, events: GameEvent[]): void {
+  if (e.weather) {
+    s.weather = s.defaultWeather = e.weather;
+    s.weatherDaysLeft = 0;
   }
+  if (e.stopVolcanoes) for (const st of s.structures) if (st.type === 'volcano') st.targets = [];
+  for (const f of e.funds ?? []) {
+    const to = s.players[f.player];
+    if (to) to.funds += f.amount;
+  }
+  const deployed: number[] = [];
+  let owner: PlayerIndex = player;
+  for (const p of e.units ?? []) {
+    const to = s.players[p.owner];
+    // As in the games, a unit whose tile is taken is not deployed.
+    if (!to || to.defeated || !inBounds(s, p.x, p.y) || unitAt(s, p.x, p.y)) continue;
+    deployed.push(spawnPlacement(s, rules, p).unit.id);
+    owner = p.owner;
+  }
+  if (deployed.length) events.push({ type: 'deployed', player: owner, units: deployed, kind: e.kind ?? 'reinforcements' });
 }

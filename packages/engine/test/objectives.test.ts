@@ -3,6 +3,7 @@ import {
   applyAction,
   createGame,
   GAME_RULES,
+  parseMapFile,
   resolveRuleset,
   STRUCTURE_SIZE,
   tileIndex,
@@ -220,6 +221,61 @@ describe('scripted events', () => {
     expect(g.s.units.filter((u) => u.owner === 1).length).toBe(2);
     endTurns(g, 2); // day 3 player 1: both tiles taken
     expect(g.s.units.filter((u) => u.owner === 1).length).toBe(2);
+  });
+
+  it('a held event runs once, after the action that leaves the team owning its tiles (DS list 0c)', () => {
+    const g = setup({
+      units: [
+        { type: 'infantry', owner: 0, x: 3, y: 3, hp: 100 },
+        { type: 'infantry', owner: 1, x: 7, y: 7 },
+      ],
+      tiles: { '3,3': { terrain: 'city', owner: 1 }, '5,5': { terrain: 'city', owner: 0 } },
+      structures: [{ type: 'volcano', x: 0, y: 4, targets: [[[1, 1]]] }],
+      events: [{ day: 1, held: { player: 0, tiles: [{ x: 3, y: 3 }, { x: 5, y: 5 }] }, weather: 'clear', stopVolcanoes: true }],
+    });
+    g.s.weather = g.s.defaultWeather = 'snow';
+    const inf = g.s.units.find((u) => u.owner === 0)!;
+    // Not at a turn start: the event waits for the tiles.
+    endTurns(g, 2);
+    expect(g.s.weather).toBe('snow');
+    applyAction(g.s, g.rules, { type: 'move', unit: inf.id, path: [], then: { type: 'capture' } });
+    expect(g.s.events).toHaveLength(1);
+    endTurns(g, 2);
+    applyAction(g.s, g.rules, { type: 'move', unit: inf.id, path: [], then: { type: 'capture' } });
+    expect(g.s.tiles[tileIndex(g.s, 3, 3)]!.owner).toBe(0);
+    expect(g.s.weather).toBe('clear');
+    expect(g.s.structures[0]!.targets).toEqual([]);
+    expect(g.s.events).toHaveLength(0);
+  });
+
+  it('a stopped volcano hits nothing any more', () => {
+    const mk = (events: MapEvent[]) => setup({
+      units: [
+        { type: 'tank', owner: 0, x: 1, y: 1 },
+        { type: 'infantry', owner: 1, x: 7, y: 7 },
+      ],
+      tiles: { '5,5': { terrain: 'city', owner: 0 } },
+      structures: [{ type: 'volcano', x: 4, y: 0, countdown: 2, interval: 1, targets: [[[1, 1]]] }],
+      events,
+    });
+    const hpAfter = (events: MapEvent[]) => {
+      const g = mk(events);
+      const tank = g.s.units.find((u) => u.type === 'tank')!;
+      applyAction(g.s, g.rules, { type: 'move', unit: tank.id, path: [], then: { type: 'wait' } });
+      endTurns(g, 2);
+      return tank.hp;
+    };
+    expect(hpAfter([])).toBe(50);
+    expect(hpAfter([{ day: 1, held: { player: 0, tiles: [{ x: 5, y: 5 }] }, stopVolcanoes: true }])).toBe(100);
+  });
+
+  it('a map file keeps a held event only with a player and tiles of the map', () => {
+    const base = setup({}).s;
+    const file = (held: unknown) =>
+      JSON.stringify({ formatVersion: 1, name: 't', width: base.width, height: base.height, tiles: base.tiles.map((t) => ({ terrain: t.terrain, ...(t.owner !== null ? { owner: t.owner } : {}) })), units: [{ type: 'infantry', owner: 0, x: 1, y: 1 }, { type: 'infantry', owner: 1, x: 7, y: 7 }], players: [{ army: 'orangeStar' }, { army: 'blackHole' }], rules: { base: 'awds' }, events: [{ day: 1, held, stopVolcanoes: true }] });
+    expect(parseMapFile(file({ player: 0, tiles: [{ x: 2, y: 2 }] })).events?.[0]).toEqual({ day: 1, held: { player: 0, tiles: [{ x: 2, y: 2 }] }, stopVolcanoes: true });
+    expect(parseMapFile(file({ player: 0, tiles: [{ x: 99, y: 2 }] })).events?.[0]?.held).toBeUndefined();
+    expect(parseMapFile(file({ player: 5, tiles: [{ x: 2, y: 2 }] })).events?.[0]?.held).toBeUndefined();
   });
 
   it('replays identically', () => {

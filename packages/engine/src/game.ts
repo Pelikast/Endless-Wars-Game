@@ -10,7 +10,7 @@ import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from
 import type { Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
-import { endPower, endTurn, startTurn } from './turn.js';
+import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
 import { inBounds, isProperty, tileAt, unitAt, unitById, type GameState, type MapDef, type Player, type TileState, type Unit } from './state.js';
 import { isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit } from './units.js';
 
@@ -191,6 +191,7 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       // Actions come from the network too (ranked replays): refuse unknown types rather than skip them.
       fail('unknown action');
   }
+  if (s.winnerTeam === null) runHeldEvents(s, rules, events);
   checkLimits(s, rules, events);
   return events;
 }

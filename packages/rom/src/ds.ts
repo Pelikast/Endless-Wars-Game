@@ -387,6 +387,9 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
     ...(ov.u8(e + F.aiProfileSet) < AI_PROFILE_SET_COUNT ? { aiProfileSet: ov.u8(e + F.aiProfileSet) } : {}),
   };
+  // SetupMapRules: in the campaign the computer plays only the map's last slot; the player commands
+  // every other army, the allies too (no campaign script hands one to the computer).
+  const humans = g === 'campaign' ? players.map((_, s) => s).filter((s) => s > 0 && s < playerCount - 1) : [];
   return {
     id: `awds:${id}${hard ? ':hard' : ''}`,
     game: 'awds',
@@ -396,10 +399,12 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     hard,
     map,
     coChoice,
+    ...(humans.length ? { humans } : {}),
     ...(tagCos.some(Boolean) ? { tagCos } : {}),
     structures,
     issues,
     playable: true,
-    ...withRank(g, ov.u16(e + F.par + (hard ? 2 : 0))),
+    // The game ranks a two-front battle once, on its main map: the second map has no rank of its own.
+    ...(info.second ? {} : withRank(g, ov.u16(e + F.par + (hard ? 2 : 0)))),
   };
 }

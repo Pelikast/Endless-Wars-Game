@@ -4,6 +4,7 @@ import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { validateCustomRules } from './custom.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDialogue } from './dialogue.js';
 import { createGame } from './game.js';
+import type { MapEvent } from './objectives.js';
 import { cargoFits } from './units.js';
 import type { Ruleset } from './rules.js';
 
@@ -213,6 +214,8 @@ export function parseMapFile(text: string): MapDef {
         ...(Array.isArray(e.funds) ? { funds: e.funds.filter((f) => isInt(f?.player, 0, nPlayers - 1) && isInt(f?.amount, 0, 999990)) } : {}),
         ...(e.kind === 'reinforcements' || e.kind === 'factory' ? { kind: e.kind } : {}),
         ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
+        ...heldOf(e.held, nPlayers, w, h),
+        ...(e.stopVolcanoes === true ? { stopVolcanoes: true } : {}),
       }));
   }
   if (isInt(r.aiProfileSet, 0, AI_PROFILE_SET_COUNT - 1)) map.aiProfileSet = r.aiProfileSet;
@@ -227,6 +230,14 @@ const tileOf = (t: unknown, w: number, h: number) => {
   const o = t as { x?: unknown; y?: unknown } | null;
   return o && isInt(o.x, 0, w - 1) && isInt(o.y, 0, h - 1) ? { x: o.x, y: o.y } : null;
 };
+
+/** A `held` condition with a player of the map and tiles on it, all of them, else nothing. */
+function heldOf(v: unknown, nPlayers: number, w: number, h: number): Pick<MapEvent, 'held'> {
+  const r = v as { player?: unknown; tiles?: unknown } | null | undefined;
+  if (!r || !isInt(r.player, 0, nPlayers - 1) || !Array.isArray(r.tiles) || !r.tiles.length) return {};
+  const tiles = r.tiles.map((t) => tileOf(t, w, h)).filter((t) => t !== null);
+  return tiles.length === r.tiles.length ? { held: { player: r.player, tiles } } : {};
+}
 
 function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapDialogue | null {
   const r = d as Partial<MapDialogue> | null;
