@@ -40,6 +40,13 @@ const OP_CALL_ARG = 0x34;
  * player `b`'s CO Power Meter = -1, which never charges again (Enigma: Sturm's).
  */
 const LOCK_METER_FUNC = [0x00, 0xb5, 0x00, 0x06, 0x00, 0x0e, 0x01, 0x21, 0x49, 0x42];
+/**
+ * `ldr r1,=settings; movs r0,#n; strb r0,[r1,#7]; bx lr`: CO powers on (1) or off (0). Settings+7 gates the
+ * meter (0x0801BF3C) and the power menu (0x0802D98C); a mission starts with it on only in the War Room and
+ * versus (0x08034C0A), so the campaign scripts turn it on and Field Training never does (Climate Status turns
+ * it on for its demonstration, then off).
+ */
+const POWERS_FUNC = (on: boolean) => [0x01, 0x49, on ? 0x01 : 0x00, 0x20, 0xc8, 0x71, 0x70, 0x47];
 /** `ldr r1,=settings; movs r0,#1; strb r0,[r1,#0xd]; bx lr`: the function that turns fog on. */
 const FOG_FUNC = [0x01, 0x49, 0x01, 0x20, 0x48, 0x73, 0x70, 0x47];
 /** `ldr r0,=settings; adds r0,#0x31; movs r1,#N; strb r1,[r0]; bx lr`: N properties win. */
@@ -117,6 +124,8 @@ interface SetupScript {
   coLists: number[][];
   /** Players (1-based) whose CO Power Meter the script locks. */
   lockedMeters: number[];
+  /** CO powers as the script last set them; null: the mode's default. */
+  powers: boolean | null;
 }
 
 function matchesAt(rom: GbaRom, at: number, pattern: (number | null)[]): boolean {
@@ -150,10 +159,10 @@ function coListTables(rom: GbaRom, fn: number): number[][] {
 
 /**
  * Walks the setup script along the normal path (gotos followed): first deployment,
- * the Advance Campaign branch's deployment and fog, fog, property goal, who plays each army, locked meters.
+ * the Advance Campaign branch's deployment and fog, fog, property goal, who plays each army, CO powers, locked meters.
  */
 function readSetup(rom: GbaRom, start: number | null): SetupScript {
-  const res: SetupScript = { units: null, hardUnits: null, fog: false, hardFog: false, propertyGoal: 0, humans: [], coLists: [], lockedMeters: [] };
+  const res: SetupScript = { units: null, hardUnits: null, fog: false, hardFog: false, propertyGoal: 0, humans: [], coLists: [], lockedMeters: [], powers: null };
   if (start === null) return res;
   let branch: number | null = null;
   for (let off = start, i = 0; i < 256; off += 16, i++) {
@@ -163,6 +172,8 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
     if (op === OP_END) break;
     if (op === OP_CALL && rom.isPtr(ptr)) {
       if (matches(rom, ptr, FOG_FUNC)) res.fog = true;
+      else if (matches(rom, ptr, POWERS_FUNC(true))) res.powers = true;
+      else if (matches(rom, ptr, POWERS_FUNC(false))) res.powers = false;
       else if (matches(rom, ptr, GOAL_FUNC)) res.propertyGoal = rom.u8(rom.off(ptr & ~1) + 4);
       else res.coLists.push(...coListTables(rom, ptr));
     } else if (op === OP_BRANCH && rom.isPtr(ptr) && branch === null) branch = rom.off(ptr);
@@ -218,6 +229,8 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
     onMap?.(ids, w, h);
 
     const playerCount = rom.u16(e + F.players);
+    // Field Training and the campaign start with CO powers off (0x08034C0A): only the script turns them on.
+    const powersOn = setup.powers ?? !(g === 'training' || g === 'campaign');
     const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);
     const coChoice: number[] = [];
     const players: MapDef['players'] = [];
@@ -229,7 +242,7 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
       coIds.push(coId);
       const co = coId > 0 ? COS[coId] : undefined;
       if (!co) coChoice.push(s);
-      const powerLocked = setup.lockedMeters.includes(s + 1);
+      const powerLocked = !powersOn || setup.lockedMeters.includes(s + 1);
       players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}`, ...(powerLocked ? { powerLocked } : {}) });
     }
     // Lists deployed by CO: the player's CO picks the entry, whose `FE slot` header names that player

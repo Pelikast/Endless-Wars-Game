@@ -107,8 +107,13 @@ describe('readRom', () => {
     expect(campaign.some((m) => m.map.captureLimit)).toBe(true);
     expect(campaign.some((m) => m.map.players.length === 4 && m.humans?.length)).toBe(true);
     // Enigma's setup script locks Sturm's CO Power Meter (0x0803804C), in both campaigns; no other map does.
-    const locked = info.missions.filter((m) => m.map.players.some((p) => p.powerLocked)).map((m) => `${m.name}${m.hard ? ' (hard)' : ''}`);
+    const locked = info.missions.filter((m) => m.group === 'campaign' && m.map.players.some((p) => p.powerLocked)).map((m) => `${m.name}${m.hard ? ' (hard)' : ''}`);
     expect(locked).toEqual(['Enigma', 'Enigma (hard)']);
+    // Field Training keeps CO powers off (settings+7, never turned on by its scripts); the War Room has them.
+    const training = info.missions.filter((m) => m.group === 'training');
+    expect(training.length).toBe(14);
+    expect(training.every((m) => m.map.players.every((p) => p.powerLocked))).toBe(true);
+    expect(info.missions.filter((m) => m.group === 'warRoom').some((m) => m.map.players.some((p) => p.powerLocked))).toBe(false);
     expect(info.missions.find((m) => m.name === 'Enigma')!.map.players.map((p) => p.powerLocked ?? false)).toEqual([false, true]);
     // Fog that only the Advance Campaign branch of the setup script turns on (0x08037F8D after the 0x1E branch).
     const fogOnlyHard = info.missions.filter((m) => m.hard && m.map.fog && !info.missions.find((n) => n.id === m.id.replace(':hard', ''))!.map.fog);

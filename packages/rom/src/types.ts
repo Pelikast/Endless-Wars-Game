@@ -104,7 +104,7 @@ export function withRank(g: MissionGroup, par: number, extra: Omit<RankRule, 'pa
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 16;
+export const ROM_READER_VERSION = 17;
 
 export interface RomInfo {
   game: GameId;
