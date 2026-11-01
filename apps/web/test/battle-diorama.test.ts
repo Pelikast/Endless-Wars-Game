@@ -3,7 +3,7 @@ import type { TerrainId, UnitTypeId } from '@awm/engine';
 import type { BattleSideSpec, BattleSpec } from '../src/render/battle/spec.js';
 import { battleCamera, fitDistance, screenBox, type CameraPlace } from '../src/render/diorama/battle/camera.js';
 import { battleStage } from '../src/render/diorama/battle/choice.js';
-import { battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE } from '../src/render/diorama/battle/layout.js';
+import { battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, PLINTH_ROWS, PX_PER_TILE } from '../src/render/diorama/battle/layout.js';
 import { FOV } from '../src/render/diorama/rig.js';
 
 const row = (tiles: TerrainId[], width: number, r: number) => tiles.slice(r * width, (r + 1) * width);
@@ -50,9 +50,33 @@ describe('HD-2D battle plinths', () => {
     expect(l.widths).toEqual([4, 7]);
     expect(l.width).toBe(4 + GAP + 7);
     expect(l.middle).toBe(4 + GAP / 2);
-    expect(plinthX(l, 0)).toBe(0);
-    expect(plinthX(l, 1)).toBe(4 + GAP);
+    expect(l.origins).toEqual([[0, 0], [4 + GAP, 0]]);
     expect(l.depth).toBe(PLINTH_ROWS);
+    expect(l.centreZ).toBe(FORMATION_Z);
+  });
+
+  it('staggers them on an upright screen: the right one in front, reaching back under the left one, narrower than side by side', () => {
+    const left = plinthPlan('infantry', 'plain', 120);
+    const right = plinthPlan('tank', 'plain', 120);
+    const wide = battleLayout(left, right);
+    const up = battleLayout(left, right, true);
+    const [[lx, lz], [rx, rz]] = up.origins;
+    expect([lx, lz]).toEqual([0, 0]);
+    expect(rx).toBeLessThan(left.width);
+    expect(rx).toBeGreaterThan(0);
+    expect(rz).toBeGreaterThan(left.rows);
+    expect(up.width).toBeLessThan(wide.width);
+    expect(up.depth).toBe(rz + right.rows);
+    // The middle of the two formations in depth.
+    expect(up.centreZ).toBeCloseTo((FORMATION_Z + rz + FORMATION_Z) / 2);
+    // Each side's feet stay on its own plinth.
+    const out: [number, number, number] = [0, 0, 0];
+    const [x0, , z0] = footAt(up, 0, 64, 0, 0, false, 0, out);
+    expect(x0).toBeLessThan(left.width);
+    expect(z0).toBeLessThan(left.rows);
+    const [x1, , z1] = footAt(up, 1, 64, 0, 0, false, 0, out);
+    expect(x1).toBeGreaterThan(rx);
+    expect(z1).toBeGreaterThan(rz);
   });
 });
 
@@ -88,18 +112,42 @@ describe('HD-2D battle camera', () => {
   const l = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('tank', 'plain', 120));
   const place = (): CameraPlace => ({ position: [0, 0, 0], target: [0, 0, 0] });
 
-  it('takes the classic battle screen\'s box: 4:3, as wide as fits, at most 1024 pixels', () => {
-    expect(screenBox(1280, 800)).toEqual({ viewW: 1280, viewH: 800, boxW: 1024, boxH: 768 });
-    expect(screenBox(393, 852)).toEqual({ viewW: 393, viewH: 852, boxW: 393, boxH: 294.75 });
+  it('takes the classic battle screen\'s box on a wide screen: 4:3, as wide as fits, at most 1024 pixels, centred', () => {
+    expect(screenBox(1280, 800)).toEqual({ viewW: 1280, viewH: 800, boxW: 1024, boxH: 768, boxTop: 16, upright: false, hudScale: 4, margin: 0 });
+    const phone = screenBox(852, 393);
+    expect(phone.upright).toBe(false);
+    expect(phone.boxH).toBeCloseTo(393);
+  });
+
+  it('upright, puts the panels in strips across the top and the bottom and gives the set all the room between', () => {
+    const s = screenBox(393, 852);
+    expect(s.upright).toBe(true);
+    expect(s.boxW).toBe(393);
+    expect(s.hudScale * 256).toBeCloseTo(393 - 2 * s.margin);
+    // The top strip shows 60 rows, the bottom one 72; the box is what is left.
+    expect(s.boxTop).toBeCloseTo(s.margin + 60 * s.hudScale);
+    expect(s.boxH).toBeGreaterThan(852 / 2);
+    // Down to the screen's bottom unless a flying side's panel needs the bottom strip.
+    expect(s.boxTop + s.boxH).toBeCloseTo(852 - s.margin);
+    const flying = screenBox(393, 852, true);
+    expect(flying.boxTop + flying.boxH).toBeCloseTo(852 - flying.margin - 72 * flying.hudScale);
   });
 
   it('fits both plinths in the box across', () => {
     for (const [w, h] of [[1280, 800], [393, 852], [852, 393]] as const) {
       const s = screenBox(w, h);
-      const d = fitDistance(l, s, FOV);
+      const set = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('tank', 'plain', 120), s.upright);
+      const d = fitDistance(set, s, FOV);
       const across = 2 * d * Math.tan((FOV * Math.PI) / 360) * (s.boxW / s.viewH);
-      expect(across).toBeGreaterThanOrEqual(l.width);
+      expect(across).toBeGreaterThanOrEqual(set.width);
     }
+  });
+
+  it('shows the set larger upright staggered than side by side', () => {
+    const s = screenBox(393, 852);
+    const left = plinthPlan('infantry', 'plain', 120);
+    const right = plinthPlan('tank', 'plain', 120);
+    expect(fitDistance(battleLayout(left, right, true), s, FOV)).toBeLessThan(fitDistance(battleLayout(left, right), s, FOV));
   });
 
   it('dollies in, then turns slowly, looking from the front and above', () => {

@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, type Texture } from 'three';
+import { CanvasTexture, ClampToEdgeWrapping, Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, type Texture } from 'three';
 import type { Landscape } from '@awm/engine';
 import type { BattleKit } from '@awm/rom';
 import { backgroundShift, paintSky } from '../../battle/background.js';
@@ -63,6 +63,9 @@ function fade(ctx: CanvasRenderingContext2D, picture: Uint8ClampedArray, width: 
   ctx.putImageData(img, 0, top ? 0 : FADE_ROWS + rows);
 }
 
+/** How wide the two halves' skies blend into each other across the middle (battle screen pixels). */
+const BLEND = 64;
+
 interface Half {
   mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
   texture: Texture;
@@ -71,10 +74,28 @@ interface Half {
   scroll: (t: number) => number;
 }
 
+/** A ramp from clear to opaque (two texels, filtered linearly), for the right half's edge over the left. */
+function ramp(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 2;
+  c.height = 1;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 1, 1);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(1, 0, 1, 1);
+  const t = new CanvasTexture(c);
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearFilter;
+  t.generateMipmaps = false;
+  return t;
+}
+
 export class Sky {
   /** Hung on the camera. */
   readonly group = new Group();
   private readonly halves: Half[];
+  private readonly ramp = ramp();
 
   constructor(kit: BattleKit, landscape: Landscape | undefined, sides: readonly [BattleSideSpec, BattleSideSpec]) {
     this.halves = sides.map((spec, i) => {
@@ -83,32 +104,45 @@ export class Sky {
       const texture = sharpTexture(heighten(painted));
       texture.wrapS = RepeatWrapping;
       texture.wrapT = ClampToEdgeWrapping;
-      const mesh = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: texture, fog: false, depthWrite: false }));
+      // The right half lies over the left one where they meet, fading in across the middle.
+      const material = new MeshBasicMaterial({ map: texture, fog: false, depthWrite: false, ...(i === 1 ? { alphaMap: this.ramp, transparent: true } : {}) });
+      const mesh = new Mesh(new PlaneGeometry(1, 1), material);
       // Drawn first: everything else stands in front.
-      mesh.renderOrder = -2;
+      mesh.renderOrder = i === 0 ? -3 : -2;
       this.group.add(mesh);
       return { mesh, texture, rows: painted.height, scroll: (t: number) => backgroundShift(spec, t) * (i === 0 ? 1 : -1) };
     });
   }
 
-  /** Fills the view of `screen` (vertical field `fov`) at the battle's frame `t`: each half its side's sky, placed and scaled as in the box. */
+  /**
+   * Fills the view of `screen` (vertical field `fov`) at the battle's frame `t`: each half its
+   * side's sky, placed and scaled as in the battle screen's box (upright: a 4:3 box as wide as the
+   * screen, at its top), the two blending across the middle.
+   */
   fit(screen: BattleScreen, fov: number, t: number): void {
     const viewH = 2 * SKY_DISTANCE * Math.tan((fov * Math.PI) / 360);
     const viewW = (viewH * screen.viewW) / screen.viewH;
-    // CSS pixels per battle screen pixel, and the box's top in battle screen rows (negative: above it).
-    const px = screen.boxW / W;
-    const top = -(screen.viewH - screen.boxH) / 2 / px;
+    // CSS pixels per battle screen pixel, and the view's top in battle screen rows from the box's (negative: above it).
+    const px = (screen.upright ? screen.viewW : screen.boxW) / W;
+    const top = screen.upright ? 0 : -screen.boxTop / px;
+    // Each half reaches half the blend past the middle (CSS pixels, then the plane's units).
+    const past = (BLEND / 2) * px;
+    const width = screen.viewW / 2 + past;
+    const across = width / px / W;
     this.halves.forEach((h, i) => {
-      h.mesh.scale.set(viewW / 2, viewH, 1);
-      h.mesh.position.set(((i === 0 ? -1 : 1) * viewW) / 4, 0, -SKY_DISTANCE);
-      const across = screen.viewW / 2 / px / W;
+      h.mesh.scale.set((width / screen.viewW) * viewW, viewH, 1);
+      h.mesh.position.set(((i === 0 ? -1 : 1) * (screen.viewW / 2 - past) * viewW) / screen.viewW / 2, 0, -SKY_DISTANCE);
       const rows = h.rows + 2 * FADE_ROWS;
+      const reach = past / px / W;
       // The left half's sky ends at the middle (its column 128), the right half's starts there, as on the battle screen.
       h.texture.repeat.set(across, screen.viewH / px / rows);
-      h.texture.offset.x = (i === 0 ? 0.5 - across : 0.5) + h.scroll(t) / W;
+      h.texture.offset.x = (i === 0 ? 0.5 + reach - across : 0.5 - reach) + h.scroll(t) / W;
       // Rows count down from the picture's top; textures run up from its bottom.
       h.texture.offset.y = 1 - (FADE_ROWS + top + screen.viewH / px) / rows;
     });
+    // The ramp's two texel centres (0.25 and 0.75) span the blend at the right half's left edge.
+    this.ramp.repeat.x = (0.5 * width) / (2 * past);
+    this.ramp.offset.x = 0.25;
   }
 
   dispose(): void {
@@ -117,5 +151,6 @@ export class Sky {
       h.mesh.material.dispose();
       h.texture.dispose();
     }
+    this.ramp.dispose();
   }
 }

@@ -31,6 +31,9 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 varying vec3 vWorld;
 varying vec2 vGround;
+#ifdef OPEN_SEA
+uniform vec3 uHull;
+#endif
 void main() {
   float depth = ${WATER_LEVEL.toFixed(3)} - texture2D(uHeights, (vGround * ${SUBDIVISIONS.toFixed(1)} + 0.5) / uGrid).r;
   if (depth <= 0.0) discard;
@@ -49,8 +52,27 @@ void main() {
   float shore = 1.0 - smoothstep(0.0, 0.03, depth);
   float rings = step(0.78, fract(depth * 16.0 - uTime * 0.3 + 0.12 * swell)) * (1.0 - smoothstep(0.02, 0.13, depth));
   float foam = max(step(0.55, shore), rings);
+#ifdef OPEN_SEA
+  // The open sea of a battle: a deep blue, crests of light pixels rolling across in short dashes,
+  // and rings spreading from the hull of the ship that floats on it.
+  col = mix(col, uDeep * 0.85, 0.35);
+  vec2 cell = floor(vGround * 16.0);
+  float row = cell.y + floor(sin(cell.y * 0.37) * 3.0);
+  float dash = floor((cell.x + uTime * (4.0 + mod(row, 3.0))) / (3.0 + mod(row, 4.0)));
+  float crest = step(0.94, fract(sin(dash * 12.9898 + row * 78.233) * 43758.5453)) * step(0.2, swell + 0.5);
+  foam = max(foam, crest * 0.45);
+  if (uHull.z > 0.0) {
+    float e = length(((cell + 0.5) / 16.0 - uHull.xy) / vec2(uHull.z, 0.32));
+    float ring = step(0.72, fract(e * 2.4 - uTime * 1.1)) * (1.0 - smoothstep(1.2, 2.6, e)) * step(0.75, e);
+    foam = max(foam, ring);
+  }
+#endif
   col = mix(col, vec3(0.92, 0.95, 1.0), foam * 0.8);
   float alpha = max(mix(0.12, 0.5, deep) + 0.2 * fresnel, foam * 0.8);
+#ifdef OPEN_SEA
+  // Out at sea the water's own blue shows more than the sea floor's picture through it.
+  alpha = max(alpha, 0.55 + 0.25 * deep);
+#endif
   gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
 }`;
@@ -61,8 +83,10 @@ export class Water {
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   private heights: DataTexture | null = null;
 
-  constructor() {
+  /** `openSea`: a battle's sea, with crests rolling across and rings around a hull (`hull`). */
+  constructor(openSea = false) {
     const material = new ShaderMaterial({
+      ...(openSea ? { defines: { OPEN_SEA: '' } } : {}),
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
@@ -76,6 +100,7 @@ export class Water {
         uSky: { value: new Color(SKIES.clear) },
         uSunDir: { value: new Vector3(-0.55, 1, -0.45).normalize() },
         uSunColor: { value: new Color(0xfff1d8) },
+        uHull: { value: new Vector3() },
       },
     });
     this.mesh = new Mesh(new PlaneGeometry(1, 1), material);
@@ -99,6 +124,11 @@ export class Water {
     (u['uGrid']!.value as Vector2).set(relief.cols, relief.rows);
     this.mesh.scale.set(width, height, 1);
     this.mesh.position.set(width / 2, WATER_LEVEL, height / 2);
+  }
+
+  /** A ship's hull at ground point (x, z) tiles, `half` its half length (0: none), for an open sea's rings. */
+  hull(x: number, z: number, half: number): void {
+    (this.mesh.material.uniforms['uHull']!.value as Vector3).set(x, z, half);
   }
 
   step(dt: number, weather: Weather): void {

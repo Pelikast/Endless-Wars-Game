@@ -9,7 +9,9 @@ import { Particles } from '../particles.js';
 import { Post, type Focus } from '../post.js';
 import { pickQuality, type DioramaQuality } from '../quality.js';
 import { FOV } from '../rig.js';
+import { H, W } from '../../battle/screen.js';
 import { BASE_Y } from '../terrain.js';
+import { STRIP_BOTTOM, STRIP_TOP, type BattleScreen } from './camera.js';
 import { BattleSet } from './set.js';
 
 /** The table's side, and its back edge (tiles, just behind the backdrops: `backdrop.ts`; the sky shows beyond it). */
@@ -27,6 +29,8 @@ export class BattleTheatre {
   /** What a battle shows on the stage: the 3D view, and the panels over it. */
   readonly el = document.createElement('div');
   readonly hud = document.createElement('canvas');
+  /** On an upright screen, the panels in two strips at the top and the bottom of the screen (copied from `hud`). */
+  private readonly strips = [document.createElement('canvas'), document.createElement('canvas')] as const;
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(FOV, 1, 1, 400);
@@ -44,7 +48,14 @@ export class BattleTheatre {
     this.el.className = 'battle-diorama';
     this.canvas.className = 'diorama';
     this.hud.className = 'battle-scene';
-    this.el.append(this.canvas, this.hud);
+    this.el.append(this.canvas, this.hud, ...this.strips);
+    this.strips[0].height = STRIP_TOP;
+    this.strips[1].height = H - STRIP_BOTTOM;
+    for (const s of this.strips) {
+      s.className = 'battle-strip';
+      s.width = W;
+      s.hidden = true;
+    }
     this.quality = pickQuality(host.clientWidth, host.clientHeight, matchMedia('(pointer: coarse)').matches);
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
@@ -107,6 +118,23 @@ export class BattleTheatre {
     return this.buffer.y;
   }
 
+  /** Shows the panels painted on `hud`: in the battle screen's box, or upright in their two strips across the screen. */
+  showHud(screen: BattleScreen): void {
+    this.hud.hidden = screen.upright;
+    const [top, bottom] = this.strips;
+    top.hidden = bottom.hidden = !screen.upright;
+    if (!screen.upright) return;
+    const k = screen.hudScale;
+    for (const s of this.strips) {
+      s.style.left = `${screen.margin}px`;
+      s.style.width = `${W * k}px`;
+    }
+    top.style.top = `${screen.margin}px`;
+    bottom.style.top = `${screen.viewH - screen.margin - (H - STRIP_BOTTOM) * k}px`;
+    copyRows(this.hud, top, 0);
+    copyRows(this.hud, bottom, STRIP_BOTTOM);
+  }
+
   /** Fogs the table beyond `distance` (the camera's from the plinths), the empty room in the lights' background colour. */
   render(distance: number, focus: Focus): void {
     const fog = this.scene.fog as Fog;
@@ -130,4 +158,11 @@ export class BattleTheatre {
     this.table.material.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Copies `from`'s rows from `row` on onto all of `to`. */
+function copyRows(from: HTMLCanvasElement, to: HTMLCanvasElement, row: number): void {
+  const ctx = to.getContext('2d')!;
+  ctx.clearRect(0, 0, to.width, to.height);
+  ctx.drawImage(from, 0, row, to.width, to.height, 0, 0, to.width, to.height);
 }

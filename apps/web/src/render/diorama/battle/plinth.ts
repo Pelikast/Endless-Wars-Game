@@ -19,7 +19,7 @@ export class Plinth {
   private readonly layer = new Container();
   private readonly terrain: Terrain;
   private readonly scenery: Scenery;
-  private readonly water = new Water();
+  private readonly water = new Water(true);
   private readonly state: GameState;
 
   /** `game`: the game being played (its weather and rules); `owner`: the army (`ARMY_ORDER`) holding the side's buildings, -1 for none. */
@@ -40,6 +40,11 @@ export class Plinth {
   /** Height the ground (or the water, or a building's plinth) stands at, at (x, z) tiles from this plinth's back-left corner. */
   standHeight(x: number, z: number): number {
     return this.terrain.standHeight(x, z);
+  }
+
+  /** Rings spread on its sea from a ship's hull at (x, z) tiles from its back-left corner, `half` its half length (0: none). */
+  hull(x: number, z: number, half: number): void {
+    this.water.hull(x, z, half);
   }
 
   step(dt: number): void {

@@ -71,15 +71,16 @@ export class Figures {
    * Stands up side `i`'s pieces: `stand(x, z)` is the ground's height under a foot, `shift` how far
    * the side has slid out and shaken (tiles, outwards positive).
    */
-  side(side: BattleSideView, i: 0 | 1, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number): void {
+  side(side: BattleSideView, i: 0 | 1, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number, hull: ((anchor: Vector3, width: number) => void) | null): void {
     for (const p of side.pieces) {
       // A projectile shows only over its half of the battle screen: past the middle the other side's own takes over.
       if (p.kind === 'shot' && (p.d < 1 || p.d > HALF)) continue;
-      this.piece(p, i, side, layout, stand, shift);
+      const panel = this.piece(p, i, side, layout, stand, shift);
+      if (hull && p.kind === 'figure') hull(panel.mesh.position, (p.picture.c.width * p.scale) / PX_PER_TILE);
     }
   }
 
-  private piece(p: BattlePiece, i: 0 | 1, side: BattleSideView, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number): void {
+  private piece(p: BattlePiece, i: 0 | 1, side: BattleSideView, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number): Panel {
     const pic = p.picture;
     const w = pic.c.width * p.scale;
     const h = pic.c.height * p.scale;
@@ -101,15 +102,16 @@ export class Figures {
     // A picture drawn below its foot (a ship's hull and wake: the battle screen lifts far figures by their depth) takes its depth from its foot, not under the sea floor.
     panel.raise.value = (glow ? RAISE.effect : RAISE.figure) + Math.max(0, -rise);
     m.material.opacity = p.alpha;
-    if (!glow) return;
+    if (!glow) return panel;
     this.effects++;
     this.lastEffect.copy(m.position).addScaledVector(this.up, h / PX_PER_TILE / 2);
-    if (!this.isNew(p.key)) return;
+    if (!this.isNew(p.key)) return panel;
     const f = (this.fresh[this.freshCount++] ??= { kind: p.kind, x: 0, y: 0, z: 0 });
     f.kind = p.kind;
     f.x = this.lastEffect.x;
     f.y = this.lastEffect.y;
     f.z = this.lastEffect.z;
+    return panel;
   }
 
   /** Keys of the effects shown, so an effect is new only the first frame it shows. */

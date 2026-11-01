@@ -11,12 +11,14 @@ import type { BattleLayout } from './layout.js';
  * The battle screen's backdrops behind the plinths, as the painted flats of a model theatre: each
  * side's horizon (the hills, woods, city or sea) on a flat standing on the table just behind its
  * plinth, the left half running out to the left, the right half to the right, as on the battle
- * screen; nearer than the sky (`sky.ts`), they slide across it as the camera moves. A flying side
- * has none (only its sky, the sea of clouds below it).
+ * screen; nearer than the sky (`sky.ts`), they slide across it as the camera moves. With the
+ * plinths staggered (upright screen), the right one's flat stands behind it, beside the left
+ * plinth. A flying side has none (only its sky, the sea of clouds below it).
  */
 
-/** How far behind the plinths' back edge the flats stand (tiles): close enough that the plinths hide their foot. */
+/** How far behind the plinths' back edge the flats stand (tiles): close enough that the plinths hide their foot, seen from the low camera of a wide screen or the higher one of an upright screen. */
 const BACKDROP_Z = -2;
+const UPRIGHT_BACKDROP_Z = -0.7;
 /** Tiles per backdrop pixel (the ground's 16 per tile). */
 const BACKDROP_PX = 1 / 16;
 /** How far the flats run beyond the set's sides (tiles). */
@@ -36,8 +38,10 @@ export class Backdrop {
   private flat(c: HTMLCanvasElement, i: 0 | 1, layout: BattleLayout): void {
     const texture = sharpTexture(c);
     texture.wrapS = RepeatWrapping;
-    const x0 = i === 0 ? -RUN : layout.middle;
-    const x1 = i === 0 ? layout.middle : layout.width + RUN;
+    // Upright, the right flat starts beside the left plinth and stands behind its own.
+    const seam = layout.upright ? layout.widths[0] : layout.middle;
+    const x0 = i === 0 ? -RUN : seam;
+    const x1 = i === 0 ? seam : layout.width + RUN;
     const width = x1 - x0;
     const tall = c.height * BACKDROP_PX;
     texture.repeat.set(width / BACKDROP_PX / c.width, 1);
@@ -46,7 +50,7 @@ export class Backdrop {
     const material = new MeshBasicMaterial({ map: texture, alphaTest: 0.5, fog: false });
     const mesh = new Mesh(new PlaneGeometry(1, 1), material);
     mesh.scale.set(width, tall, 1);
-    mesh.position.set((x0 + x1) / 2, BASE_Y + tall / 2, BACKDROP_Z);
+    mesh.position.set((x0 + x1) / 2, BASE_Y + tall / 2, layout.origins[i][1] + (layout.upright ? UPRIGHT_BACKDROP_Z : BACKDROP_Z));
     this.group.add(mesh);
     this.flats.push({ mesh, texture });
   }

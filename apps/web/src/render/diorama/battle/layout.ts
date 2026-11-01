@@ -38,13 +38,22 @@ export interface PlinthPlan {
   tiles: TerrainId[];
 }
 
-/** The two plinths side by side: their widths, and the x of the middle of the gap. */
+/**
+ * Where the two plinths stand: side by side across the gap, or, on a screen standing upright,
+ * staggered (the right one in front of the left, a little under it), so that both are as large
+ * as the narrow screen allows while still facing each other.
+ */
 export interface BattleLayout {
   widths: [number, number];
+  /** Each plinth's back-left corner (x, z tiles). */
+  origins: [[number, number], [number, number]];
   /** Total width and depth of the set (tiles). */
   width: number;
   depth: number;
+  /** Where the halves meet across (the backdrops' and skies' seam), and the middle of the formations in depth (tiles). */
   middle: number;
+  centreZ: number;
+  upright: boolean;
 }
 
 /** Terrains that hold up their own scenery on the back row (their drawings stand). */
@@ -89,13 +98,22 @@ export function plinthPlan(type: UnitTypeId, terrain: TerrainId, reach: number):
   return { width, rows: PLINTH_ROWS, tiles: plinthTiles(type, terrain, width) };
 }
 
-/** The two plinths side by side, `GAP` apart. */
-export function battleLayout(left: PlinthPlan, right: PlinthPlan): BattleLayout {
-  return { widths: [left.width, right.width], width: left.width + GAP + right.width, depth: Math.max(left.rows, right.rows), middle: left.width + GAP / 2 };
-}
+/** On an upright screen: how far the right plinth stands out beyond the wider one's east edge, and the gap between them in depth (tiles). */
+const STAGGER = 1.4;
+const DEPTH_GAP = 0.6;
 
-/** The x of plinth `i`'s west edge. */
-export const plinthX = (layout: BattleLayout, i: 0 | 1): number => (i === 0 ? 0 : layout.widths[0] + GAP);
+/** The two plinths side by side, `GAP` apart, or staggered for an `upright` screen. */
+export function battleLayout(left: PlinthPlan, right: PlinthPlan, upright = false): BattleLayout {
+  const widths: [number, number] = [left.width, right.width];
+  if (!upright) {
+    return { widths, origins: [[0, 0], [left.width + GAP, 0]], width: left.width + GAP + right.width, depth: Math.max(left.rows, right.rows), middle: left.width + GAP / 2, centreZ: FORMATION_Z, upright };
+  }
+  // The set is as narrow as the wider plinth and the stagger: the right one under the left, a little out to the right.
+  const width = Math.max(left.width, right.width) + STAGGER;
+  const rightX = width - right.width;
+  const rightZ = left.rows + DEPTH_GAP;
+  return { widths, origins: [[0, 0], [rightX, rightZ]], width, depth: rightZ + right.rows, middle: (rightX + left.width) / 2, centreZ: FORMATION_Z + rightZ / 2, upright };
+}
 
 /**
  * Where a foot of the battle screen stands on side `i`: `d` battle pixels from the middle, `y`
@@ -103,9 +121,10 @@ export const plinthX = (layout: BattleLayout, i: 0 | 1): number => (i === 0 ? 0 
  * Returns x, the height above the ground under it, and z (tiles), in `out`.
  */
 export function footAt(layout: BattleLayout, i: 0 | 1, d: number, y: number, z: number, air: boolean, lift: number, out: [number, number, number]): [number, number, number] {
-  const across = GAP / 2 + d / PX_PER_TILE;
-  out[0] = layout.middle + (i === 0 ? -across : across);
+  const [ox, oz] = layout.origins[i];
+  // From the plinth's inner edge: the left one's east edge, the right one's west edge.
+  out[0] = i === 0 ? ox + layout.widths[0] - d / PX_PER_TILE : ox + d / PX_PER_TILE;
   out[1] = (air ? HOVER - y - lift : -y) / PX_PER_TILE;
-  out[2] = FORMATION_Z + z * DEPTH_PER_UNIT;
+  out[2] = oz + FORMATION_Z + z * DEPTH_PER_UNIT;
   return out;
 }
