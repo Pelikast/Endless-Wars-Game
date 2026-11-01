@@ -3,7 +3,7 @@ import type { TerrainId } from '@awm/engine';
 /**
  * The diorama's relief, pure: heights of the ground (1 = a tile's width) from the map's terrain
  * and from where the ground pictures show water. Plains lie at 0, roads a little below, woods and
- * mountains rise in mounds; the sea, rivers and the water around coasts and reefs sink below the
+ * mountains on low mounds (their height is their drawings', made volumes: `voxels.ts`); the sea, rivers and the water around coasts and reefs sink below the
  * water's surface, deeper away from the land, so beaches slope gently down to it.
  */
 
@@ -25,9 +25,9 @@ const DEEPENING = 10;
 export function landLift(terrain: TerrainId): number {
   switch (terrain) {
     case 'mountain':
-      return 0.3;
+      return 0.08;
     case 'wood':
-      return 0.05;
+      return 0.03;
     case 'road':
     case 'bridge':
       return -0.015;

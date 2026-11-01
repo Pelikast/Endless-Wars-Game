@@ -15,66 +15,71 @@ export class Overlay {
   private readonly canvas = document.createElement('canvas');
   private readonly texture = new CanvasTexture(this.canvas);
   private readonly sheet = new Mesh<BufferGeometry, MeshBasicMaterial>(undefined, new MeshBasicMaterial({ map: this.texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  /** The targets' frames, drawn over everything (units, scenery): a target always shows. */
+  private readonly frames = document.createElement('canvas');
+  private readonly framesTexture = new CanvasTexture(this.frames);
+  private readonly framesSheet = new Mesh<BufferGeometry, MeshBasicMaterial>(undefined, new MeshBasicMaterial({ map: this.framesTexture, transparent: true, depthTest: false, depthWrite: false }));
   private readonly cursor = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: cornersTexture(), transparent: true, depthTest: false, depthWrite: false }));
   private readonly arrows: Mesh<PlaneGeometry, MeshBasicMaterial>[] = [];
   private readonly arrowMaterial = new MeshBasicMaterial({ map: arrowTexture(), alphaTest: 0.5 });
-  /** What the sheet was painted for: the controller's version, the units' drawing, the cursor. */
-  private painted = [-1, -1, -1, -1];
 
   constructor(
     /** Height of what stands at (x, z) tiles. */
     private readonly stand: (x: number, z: number) => number,
   ) {
-    this.texture.magFilter = NearestFilter;
-    this.texture.colorSpace = SRGBColorSpace;
     this.sheet.renderOrder = 3;
+    this.framesSheet.renderOrder = 9;
+    for (const t of [this.texture, this.framesTexture]) {
+      t.magFilter = NearestFilter;
+      t.colorSpace = SRGBColorSpace;
+    }
     this.cursor.rotation.x = -Math.PI / 2;
     this.cursor.renderOrder = 10;
-    this.group.add(this.sheet, this.cursor);
+    this.group.add(this.sheet, this.framesSheet, this.cursor);
   }
 
-  /** Lays the sheet over `relief` (and the water). */
+  /** Lays the sheet over `relief`, the water and the buildings' plinths. */
   build(relief: Relief, width: number, height: number): void {
     this.sheet.geometry?.dispose();
-    this.sheet.geometry = groundGeometry(relief, width, height, WATER_LEVEL, 0.006);
-    this.canvas.width = width * TILE_PX;
-    this.canvas.height = height * TILE_PX;
-    this.painted[0] = -1;
+    const g = groundGeometry(relief, width, height, WATER_LEVEL, LIFT);
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(pos.getY(i), this.stand(pos.getX(i), pos.getZ(i)) + LIFT));
+    g.computeVertexNormals();
+    this.sheet.geometry = g;
+    this.framesSheet.geometry = g;
+    for (const c of [this.canvas, this.frames]) {
+      c.width = width * TILE_PX;
+      c.height = height * TILE_PX;
+    }
   }
 
-  /**
-   * Paints the marks again when the controller (`version`), the units (`drawn`) or the cursor
-   * changed: fog `shade` per tile, the tiles marked, the path.
-   */
-  paint(version: number, drawn: number, cx: number, cy: number, width: number, shade: Float32Array, marks: () => readonly TileMark[], path: () => readonly Tile[] | null): void {
-    const p = this.painted;
-    if (p[0] === version && p[1] === drawn && p[2] === cx && p[3] === cy) return;
-    p[0] = version;
-    p[1] = drawn;
-    p[2] = cx;
-    p[3] = cy;
+  /** Paints the marks again: fog `shade` per tile, the tiles marked, the path. */
+  paint(width: number, shade: Float32Array, marks: readonly TileMark[], path: readonly Tile[] | null): void {
     const ctx = this.canvas.getContext('2d')!;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const top = this.frames.getContext('2d')!;
+    top.clearRect(0, 0, this.frames.width, this.frames.height);
     const at = (i: number): [number, number] => [(i % width) * TILE_PX, Math.floor(i / width) * TILE_PX];
     for (let i = 0; i < shade.length; i++) {
       if (!shade[i]) continue;
       ctx.fillStyle = `rgba(0,0,0,${shade[i]})`;
       ctx.fillRect(...at(i), TILE_PX, TILE_PX);
     }
-    for (const m of marks()) {
+    for (const m of marks) {
       const [x, y] = at(m.tile);
-      ctx.fillStyle = css(m.color, m.alpha);
+      ctx.fillStyle = css(m.color, markAlpha(m));
       ctx.fillRect(x, y, TILE_PX, TILE_PX);
       // A pixel frame inside each tile keeps the grid readable on the relief.
-      ctx.fillStyle = css(m.color, Math.min(1, m.alpha + (m.outlined ? 0.55 : 0.25)));
+      ctx.fillStyle = css(m.color, Math.min(1, markAlpha(m) + (m.outlined ? 0.55 : 0.25)));
       ctx.fillRect(x, y, TILE_PX, 1);
       ctx.fillRect(x, y + TILE_PX - 1, TILE_PX, 1);
       ctx.fillRect(x, y + 1, 1, TILE_PX - 2);
       ctx.fillRect(x + TILE_PX - 1, y + 1, 1, TILE_PX - 2);
+      if (m.outlined) paintFrame(top, x, y, m.color);
     }
-    const steps = path();
-    if (steps) paintPath(ctx, steps);
+    if (path) paintPath(ctx, path);
     this.texture.needsUpdate = true;
+    this.framesTexture.needsUpdate = true;
   }
 
   /** The cursor's corners on its tile (pulsing; none: hidden) and the arrows over the tiles `marks`, facing a camera turned by `yaw`. */
@@ -103,6 +108,8 @@ export class Overlay {
     this.sheet.geometry?.dispose();
     this.sheet.material.dispose();
     this.texture.dispose();
+    this.framesSheet.material.dispose();
+    this.framesTexture.dispose();
     this.cursor.geometry.dispose();
     this.cursor.material.map?.dispose();
     this.cursor.material.dispose();
@@ -112,7 +119,27 @@ export class Overlay {
   }
 }
 
+/** How far the sheet lies above what it covers (tiles). */
+const LIFT = 0.006;
+
+/**
+ * A mark's strength in the diorama: franker than on the flat board, as the relief, its light and
+ * its shadows compete with it.
+ */
+export const markAlpha = (m: TileMark) => Math.min(0.85, m.alpha * 1.6);
+
 const css = (color: number, alpha: number) => `rgba(${color >> 16},${(color >> 8) & 255},${color & 255},${alpha})`;
+
+/** A target's frame: a 2-pixel line of its colour inside the tile, outlined in night blue so it reads over a unit. */
+function paintFrame(ctx: CanvasRenderingContext2D, x: number, y: number, color: number): void {
+  ctx.fillStyle = '#181830';
+  ctx.fillRect(x, y, TILE_PX, TILE_PX);
+  ctx.fillStyle = css(color, 1);
+  ctx.fillRect(x + 1, y + 1, TILE_PX - 2, TILE_PX - 2);
+  ctx.fillStyle = '#181830';
+  ctx.fillRect(x + 3, y + 3, TILE_PX - 6, TILE_PX - 6);
+  ctx.clearRect(x + 4, y + 4, TILE_PX - 8, TILE_PX - 8);
+}
 
 /** The path: a 3-pixel white line through the tiles' middles, an orange dot at its end. */
 function paintPath(ctx: CanvasRenderingContext2D, path: readonly Tile[]): void {

@@ -40,6 +40,9 @@ interface GameUiHooks {
   onSettingsClick(el: HTMLElement): void;
   quit(): void;
   replay(): void;
+  /** The HD-2D board's tactical view: on, off, or null without that board. */
+  tactical(): boolean | null;
+  toggleTactical(): void;
 }
 
 /**
@@ -164,9 +167,16 @@ export class GameUI {
       <div class="power">${power}</div>
       <div class="grow"></div>
       <span class="fps" hidden></span>
+      ${this.tacticalButton()}
       <button data-cmd="menu" ${busy ? 'disabled' : ''}>${esc(t('hud.menu'))}</button>
       <button class="primary" data-cmd="endTurn" ${busy ? 'disabled' : ''}>${esc(t('hud.endTurn'))}</button>`,
     );
+  }
+
+  /** The HD-2D board's tactical view button (pressed while on); none on the classic board. */
+  private tacticalButton(): string {
+    const on = this.hooks.tactical();
+    return on === null ? '' : `<button class="tactical" data-cmd="tactical" aria-pressed="${on}" aria-label="${esc(t('hud.tactical'))}" title="${esc(t('hud.tactical'))} (T)"><span class="label">${esc(t('hud.tactical'))}</span><i class="icon"></i></button>`;
   }
 
   /** FPS counter (updated every half second by the frame loop). */
@@ -431,6 +441,9 @@ export class GameUI {
         break;
       case 'endTurn':
         ctrl.endTurn();
+        break;
+      case 'tactical':
+        this.hooks.toggleTactical();
         break;
       case 'power':
       case 'superPower':

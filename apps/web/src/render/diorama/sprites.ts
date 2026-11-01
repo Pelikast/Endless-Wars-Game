@@ -1,20 +1,30 @@
 import { BufferAttribute, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, type Texture } from 'three';
 import { Container, Sprite, Text } from 'pixi.js';
+import { billboard, silhouetteMaterial } from './billboard.js';
 import { pixelText, TEXT_HEIGHT, textWidth } from './glyphs.js';
-import { textureOf, textureWithout } from './pictures.js';
+import { textureOf } from './pictures.js';
 
 /**
- * The board's drawings standing in the diorama: every picture the flat board shows (the theme's
- * mountains, woods, buildings and structures, the units, their walkers, explosions and other tile
- * animations) as an upright panel facing the camera, at the size of its tile, in its own pixels.
+ * The board's moving drawings in the diorama: every picture the flat board shows over its land
+ * (the units, their walkers, explosions and other tile animations, the numbers that pop up) as a
+ * panel facing the camera whole (`billboard.ts`), at the size of its tile, in its own pixels.
  * The flat board keeps placing and animating them; each frame the panels follow.
  */
 
-/** What a drawing is: it decides how far in front of its tile's middle it stands and whether it is lit. */
-type Role = 'standing' | 'unit' | 'effect' | 'mark' | 'reflection';
+/** What a drawing is: it decides how it is lit, what it shows in front of, and whether it casts a shadow. */
+type Role = 'unit' | 'effect' | 'mark' | 'reflection';
 
-/** How far each kind stands from the bottom of its picture towards the back (tiles), so units show in front of a mountain, effects in front of units. */
-const BACK: Record<Role, number> = { standing: 0.5, unit: 0.38, effect: 0.3, mark: 0.26, reflection: 0.38 };
+/**
+ * How far above its foot each kind takes its depth (tiles; `billboard.ts`): above the tallest
+ * scenery, so a unit shows over its own tile's mountain or building; effects over units; marks
+ * (figures) over everything (they are also drawn without the depth test).
+ */
+export const UNIT_RAISE = 1.3;
+const RAISE: Record<Exclude<Role, 'reflection'>, number> = { unit: UNIT_RAISE, effect: 1.6, mark: 2 };
+/** How far behind the bottom of its picture a drawing stands (tiles): its feet, a little into its tile. */
+const FOOT = 0.12;
+/** A ship's reflection stands further back, under its hull. */
+const REFLECTION_BACK = 0.38;
 /** A ship's reflection: its picture upside down under the water, squashed, faint. */
 const REFLECTION_HEIGHT = 0.5;
 const REFLECTION_ALPHA = 0.32;
@@ -31,6 +41,8 @@ const PLANE = (() => {
 interface Panel {
   mesh: Mesh<PlaneGeometry, MeshLambertMaterial | MeshBasicMaterial>;
   depth: MeshDepthMaterial;
+  /** A unit's silhouette where the scenery hides it. */
+  silhouette: Mesh<PlaneGeometry, MeshBasicMaterial> | null;
   role: Role;
   seen: number;
   /** The frame it began showing its picture. */
@@ -39,7 +51,7 @@ interface Panel {
   startY: number;
 }
 
-/** Where a picture stands: its middle and bottom on the ground (tiles), its size, mirrored or not. */
+/** Where a picture stands: its middle and bottom on the ground (tiles), its size. */
 interface Placed {
   x: number;
   bottom: number;
@@ -48,6 +60,15 @@ interface Placed {
 }
 
 const placed: Placed = { x: 0, bottom: 0, width: 0, height: 0 };
+
+/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles). */
+interface Standing {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+}
 
 export class SpriteMirror {
   readonly group = new Group();
@@ -59,27 +80,25 @@ export class SpriteMirror {
   /** Effects showing this frame and the newest one's place (for its light and sparks). */
   effects = 0;
   readonly lastEffect = { x: 0, y: 0, z: 0, fresh: false };
+  /** The units' panels this frame (their feet and sizes). */
+  readonly units: Standing[] = [];
+  private unitCount = 0;
 
   constructor(
     /** Height a drawing standing at (x, z) stands on. */
     private stand: (x: number, z: number) => number,
-    /** The colour the land's drawings paint their shadow with (left out: the diorama casts real ones). */
-    private drawnShadow: readonly [number, number, number] | undefined,
   ) {}
 
   begin(): void {
     this.stamp++;
     this.effects = 0;
+    this.unitCount = 0;
     this.lastEffect.fresh = false;
   }
 
-  /**
-   * Mirrors every picture under `c` (board pixels, `size` per tile) as `role` panels, `lift`
-   * tiles above what they stand on (aircraft fly). `skipFlat`: pictures lying flat (below 0 in
-   * the theme's layer) are part of the ground's picture.
-   */
-  mirror(c: Container, size: number, role: Role, lift = 0, skipFlat = false): void {
-    this.walk(c, 0, 0, 1, 1, 1, 0xffffff, size, role, lift, skipFlat);
+  /** Mirrors every picture under `c` (board pixels, `size` per tile) as `role` panels, `lift` tiles above what they stand on (aircraft fly). */
+  mirror(c: Container, size: number, role: Role, lift = 0): void {
+    this.walk(c, 0, 0, 1, 1, 1, 0xffffff, size, role, lift);
   }
 
   /** Mirrors a ship's pictures (under `c`) in the water, below `level`. */
@@ -92,7 +111,7 @@ export class SpriteMirror {
       let key = this.reflections.get(child);
       if (!key) this.reflections.set(child, (key = {}));
       const p = this.panel(key, 'reflection', texture);
-      p.mesh.position.set(placed.x, level, placed.bottom - BACK.reflection);
+      p.mesh.position.set(placed.x, level, placed.bottom - REFLECTION_BACK);
       p.mesh.scale.set(c.scale.x * child.scale.x < 0 ? -placed.width : placed.width, -placed.height * REFLECTION_HEIGHT, 1);
     }
   }
@@ -104,11 +123,12 @@ export class SpriteMirror {
     p.mesh.scale.set(width, height, 1);
   }
 
-  /** Removes the panels whose picture is gone, and turns the others to face a camera turned by `yaw`. */
+  /** Removes the panels whose picture is gone, and turns the reflections to stand across a camera turned by `yaw`. */
   end(yaw: number): void {
+    this.units.length = this.unitCount;
     for (const [key, p] of this.panels) {
       if (p.seen === this.stamp) {
-        p.mesh.rotation.y = yaw;
+        if (p.role === 'reflection') p.mesh.rotation.y = yaw;
         continue;
       }
       this.panels.delete(key);
@@ -119,7 +139,7 @@ export class SpriteMirror {
     }
   }
 
-  private walk(c: Container, ox: number, oy: number, sx: number, sy: number, alpha: number, tint: number, size: number, role: Role, lift: number, skipFlat: boolean): void {
+  private walk(c: Container, ox: number, oy: number, sx: number, sy: number, alpha: number, tint: number, size: number, role: Role, lift: number): void {
     if (!c.visible || c.alpha <= 0) return;
     const x = ox + c.x * sx;
     const y = oy + c.y * sy;
@@ -129,21 +149,19 @@ export class SpriteMirror {
     const t = c.tint !== 0xffffff ? c.tint : tint;
     if (c instanceof Text) this.number(c, x, y, size);
     else if (c instanceof Sprite) this.picture(c, x, y, nsx, nsy, a, t, size, role, lift);
-    for (const child of c.children) {
-      if (skipFlat && child.zIndex < 0) continue;
-      this.walk(child, x, y, nsx, nsy, a, t, size, role, lift, false);
-    }
+    for (const child of c.children) this.walk(child, x, y, nsx, nsy, a, t, size, role, lift);
   }
 
   private picture(sp: Sprite, x: number, y: number, sx: number, sy: number, alpha: number, tint: number, size: number, role: Role, lift: number): void {
-    const texture = role === 'standing' && this.drawnShadow ? textureWithout(sp.texture, this.drawnShadow) : textureOf(sp.texture);
+    const texture = textureOf(sp.texture);
     if (!texture) return;
     this.placeBox(sp, x, y, sx, sy, size);
     const p = this.panel(sp, role, texture);
-    const z = placed.bottom - BACK[role];
+    const z = placed.bottom - FOOT;
     p.mesh.position.set(placed.x, this.stand(placed.x, z) + lift, z);
     p.mesh.scale.set(sx < 0 ? -placed.width : placed.width, placed.height, 1);
     p.mesh.material.color.setHex(tint);
+    if (role === 'unit') this.noteUnit(p.mesh.position, placed);
     // Effects glow (above 1: the bloom picks them up); they cast no shadow.
     if (role === 'effect') {
       p.mesh.material.color.multiplyScalar(1.25);
@@ -160,6 +178,16 @@ export class SpriteMirror {
       p.mesh.material.transparent = see;
       p.mesh.material.needsUpdate = true;
     }
+  }
+
+  /** Keeps a unit panel's foot and size for this frame (`units`). */
+  private noteUnit(at: { x: number; y: number; z: number }, size: Placed): void {
+    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0 });
+    u.x = at.x;
+    u.y = at.y;
+    u.z = at.z;
+    u.width = size.width;
+    u.height = size.height;
   }
 
   /** Sets `placed` for picture `sp` placed at (x, y) board pixels, scaled by (sx, sy), `size` pixels per tile. */
@@ -201,6 +229,7 @@ export class SpriteMirror {
     if (p.mesh.material.map !== texture) {
       p.mesh.material.map = texture;
       p.depth.map = texture;
+      if (p.silhouette) p.silhouette.material.map = texture;
     }
     return p;
   }
@@ -210,27 +239,45 @@ export class SpriteMirror {
     for (const p of all) {
       p.mesh.material.dispose();
       p.depth.dispose();
+      p.silhouette?.material.dispose();
     }
     this.panels.clear();
     this.pool.clear();
   }
 }
 
+/** Draw order among the opaque things: the land first, then the silhouettes (tested against it alone), then the drawings. */
+const ORDER = { silhouette: 1, drawing: 2, mark: 30 } as const;
+
 function makePanel(role: Role): Panel {
-  // Effects and marks are their own light; the land's drawings and the units take the sun and the sky.
-  const lit = role === 'standing' || role === 'unit';
+  // Effects and figures are their own light; the units take the sun and the sky.
+  const lit = role === 'unit';
   const material = lit ? new MeshLambertMaterial({ alphaTest: 0.5, side: DoubleSide }) : new MeshBasicMaterial({ alphaTest: 0.5, side: DoubleSide });
-  // A reflection shows through the water drawn over it.
   if (role === 'reflection') {
+    // A reflection shows through the water drawn over it.
     material.transparent = true;
     material.opacity = REFLECTION_ALPHA;
     material.alphaTest = 0.05;
+    material.depthWrite = false;
+  } else billboard(material, RAISE[role]);
+  if (role === 'mark') {
+    // Figures always read, whatever stands in front.
+    material.depthTest = false;
     material.depthWrite = false;
   }
   const mesh = new Mesh(PLANE, material);
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, alphaTest: 0.5, side: DoubleSide });
   mesh.customDepthMaterial = depth;
   mesh.castShadow = lit;
-  if (role === 'mark') mesh.renderOrder = 2;
-  return { mesh, depth, role, seen: 0, born: 0, startY: 0 };
+  mesh.renderOrder = role === 'mark' ? ORDER.mark : ORDER.drawing;
+  // A panel's mesh is not where it is drawn: the camera always sees it.
+  mesh.frustumCulled = role === 'reflection';
+  let silhouette: Panel['silhouette'] = null;
+  if (role === 'unit') {
+    silhouette = new Mesh(PLANE, silhouetteMaterial(null, RAISE.unit));
+    silhouette.renderOrder = ORDER.silhouette;
+    silhouette.frustumCulled = false;
+    mesh.add(silhouette);
+  }
+  return { mesh, depth, silhouette, role, seen: 0, born: 0, startY: 0 };
 }

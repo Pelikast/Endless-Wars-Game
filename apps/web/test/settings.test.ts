@@ -30,6 +30,12 @@ describe('stored data', () => {
     expect(loadSettings().board).toBe('hd2d');
     storage({ 'awm.settings': JSON.stringify({ board: 'voxel' }) });
     expect(loadSettings().board).toBe('classic');
+    // The HD-2D board's angle: balanced unless chosen; an unknown or missing one reads as balanced.
+    expect(defaults.boardAngle).toBe('balanced');
+    storage({ 'awm.settings': JSON.stringify({ board: 'hd2d', boardAngle: 'plunge' }) });
+    expect(loadSettings().boardAngle).toBe('plunge');
+    storage({ 'awm.settings': JSON.stringify({ boardAngle: 'sideways' }) });
+    expect(loadSettings().boardAngle).toBe('balanced');
     // "toString" is a key of every object, not an AI speed (its pause would never pass).
     storage({ 'awm.settings': JSON.stringify({ aiSpeed: 'toString', lang: 'constructor', fps: 7, showFps: 'yes' }) });
     expect(loadSettings()).toEqual(defaults);

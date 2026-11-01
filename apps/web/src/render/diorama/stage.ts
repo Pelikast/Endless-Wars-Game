@@ -1,14 +1,17 @@
-import { Fog, MathUtils, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer, type Color } from 'three';
+import { Fog, MathUtils, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer, type Color } from 'three';
 import { MAX_YAW, placeCamera, poseFor, type FlatView, type Pose } from './rig.js';
 
 /**
  * The diorama's stage: its own canvas and WebGL renderer, the scene, and a camera that lives:
  * it follows the flat board's camera smoothly (pans, zooms, the cursor and the units it follows),
- * turns a little at the player's request, sways very slowly, and shakes with the explosions.
+ * turns a little at the player's request, tilts to the angle asked (straight down in the tactical
+ * view), sways very slowly, and shakes with the explosions.
  */
 
 /** Milliseconds for the camera to cover most of the way to where it should be. */
 const FOLLOW_MS = 140;
+/** Milliseconds for the tilt to cover most of the way (slower: the whole board swings). */
+const TILT_MS = 220;
 /** The slow sway of an idle camera: degrees of turn, and seconds per sway. */
 const SWAY_DEG = 0.6;
 const SWAY_S = 14;
@@ -17,9 +20,9 @@ export class Stage {
   readonly canvas = document.createElement('canvas');
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera();
+  readonly camera = new OrthographicCamera();
   /** Where the camera is now, and where it heads (the flat camera's pose with the player's turn). */
-  readonly pose: Pose = { tx: 0, tz: 0, distance: 10, yaw: 0, pitch: 1, closer: 1 };
+  readonly pose: Pose = { tx: 0, tz: 0, scale: 32, yaw: 0, pitch: 1 };
   readonly goal: Pose = { ...this.pose };
   /** The pose shown this frame: with the sway and the shake. */
   private readonly shown: Pose = { ...this.pose };
@@ -50,33 +53,36 @@ export class Stage {
   }
 
   /**
-   * Moves the camera by `dt` ms towards the flat view `v`, shaken by `shake` tiles; the fog and
-   * background take `background`.
+   * Moves the camera by `dt` ms towards the flat view `v` seen at tilt `pitch` (radians), shaken
+   * by `shake` tiles; the fog and background take `background`.
    */
-  update(dt: number, v: FlatView, shake: number, background: Color): void {
+  update(dt: number, v: FlatView, pitch: number, shake: number, background: Color): void {
     this.clock += dt;
-    poseFor(v, this.turn, this.goal);
+    poseFor(v, this.turn, pitch, this.goal);
     const k = this.started ? 1 - Math.exp(-dt / FOLLOW_MS) : 1;
+    const tilt = this.started ? 1 - Math.exp(-dt / TILT_MS) : 1;
     this.started = true;
     const p = this.pose;
     p.tx += (this.goal.tx - p.tx) * k;
     p.tz += (this.goal.tz - p.tz) * k;
-    p.distance += (this.goal.distance - p.distance) * k;
+    // Zooms ease in proportion (a doubling takes as long either way).
+    p.scale *= (this.goal.scale / p.scale) ** k;
     p.yaw += (this.goal.yaw - p.yaw) * k;
-    p.pitch = this.goal.pitch;
+    p.pitch += (this.goal.pitch - p.pitch) * tilt;
     const sway = MathUtils.degToRad(SWAY_DEG) * Math.sin((this.clock / 1000 / SWAY_S) * Math.PI * 2);
     const shown = this.shown;
     shown.tx = p.tx + (Math.random() * 2 - 1) * shake;
     shown.tz = p.tz + (Math.random() * 2 - 1) * shake;
-    shown.distance = p.distance;
+    shown.scale = p.scale;
     shown.pitch = p.pitch;
     shown.yaw = p.yaw + sway;
     placeCamera(this.camera, shown, v);
     this.scene.background = background;
     const fog = this.scene.fog as Fog;
     fog.color.copy(background);
-    fog.near = p.distance * 1.4;
-    fog.far = p.distance * 3.2;
+    // The table fades out far beyond the board (the camera stands `DISTANCE` away, `rig.ts`).
+    fog.near = 75;
+    fog.far = 140;
   }
 
   /** The view's turn the panels face (the camera's yaw now). */

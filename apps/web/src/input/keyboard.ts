@@ -24,6 +24,8 @@ export interface KeyTarget {
   modalKey(key: string): boolean;
   zoom(factor: number): void;
   menu(): void;
+  /** The HD-2D board's tactical view, on or off (T). */
+  tactical?(): void;
   /** The title screen: true when a fresh gamepad button was used to go on. */
   anyButton?(): boolean;
 }
@@ -42,7 +44,7 @@ const DIRS: Record<string, [number, number]> = {
   d: [1, 0],
 };
 
-/** Keyboard: arrows / ZQSD / WASD, Enter or Space to confirm, Escape to cancel, Tab for the next unit, I for info, +/- to zoom. */
+/** Keyboard: arrows / ZQSD / WASD, Enter or Space to confirm, Escape to cancel, Tab for the next unit, I for info, +/- to zoom, T for the tactical view. */
 export function attachKeyboard(target: KeyTarget): () => void {
   const onKey = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null;
@@ -64,7 +66,8 @@ export function attachKeyboard(target: KeyTarget): () => void {
     else if (key === 'i') {
       if (ctrl.info) ctrl.cancel();
       else ctrl.showInfo(ctrl.cursor[0], ctrl.cursor[1]);
-    } else if (key === '+' || key === '=') target.zoom(1.25);
+    } else if (key === 't' && target.tactical) target.tactical();
+    else if (key === '+' || key === '=') target.zoom(1.25);
     else if (key === '-') target.zoom(0.8);
     else return;
     e.preventDefault();

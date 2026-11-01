@@ -1,5 +1,5 @@
 import { LANGUAGES, t, type Lang } from '../i18n/index.js';
-import { AI_SPEEDS, ART_CHOICES, BOARD_DISPLAYS, FPS_CHOICES, MUSIC_CHOICES, MUSIC_SOURCES, type Settings } from '../settings.js';
+import { AI_SPEEDS, ART_CHOICES, BOARD_ANGLES, BOARD_DISPLAYS, FPS_CHOICES, MUSIC_CHOICES, MUSIC_SOURCES, type Settings } from '../settings.js';
 import { applySettingsClick } from './settings-ui.js';
 import { esc } from './dom.js';
 import { consoleStyle } from './console.js';
@@ -9,7 +9,7 @@ export type OptionGroup = 'sound' | 'display' | 'game';
 
 /** A line of Options: a setting and the values it takes, in the order ← → walks them. */
 export interface OptionRow {
-  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang';
+  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'boardAngle' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang';
   values: string[];
   group: OptionGroup;
 }
@@ -20,6 +20,7 @@ export const OPTION_ROWS: OptionRow[] = [
   { key: 'musicSource', values: [...MUSIC_SOURCES], group: 'sound' },
   { key: 'art', values: [...ART_CHOICES], group: 'display' },
   { key: 'board', values: [...BOARD_DISPLAYS], group: 'display' },
+  { key: 'boardAngle', values: [...BOARD_ANGLES], group: 'display' },
   { key: 'battle', values: ['true', 'false'], group: 'display' },
   { key: 'dialogue', values: ['true', 'false'], group: 'game' },
   { key: 'aiSpeed', values: Object.keys(AI_SPEEDS), group: 'game' },
@@ -66,6 +67,8 @@ export function valueLabel(row: OptionRow, v: string): string {
       return t(`settings.arts.${v}`);
     case 'board':
       return t(`settings.boards.${v}`);
+    case 'boardAngle':
+      return t(`settings.boardAngles.${v}`);
     case 'battle':
     case 'dialogue':
     case 'showFps':

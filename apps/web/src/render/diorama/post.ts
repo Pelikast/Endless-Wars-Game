@@ -2,7 +2,8 @@ import { DepthTexture, HalfFloatType, Mesh, OrthographicCamera, PlaneGeometry, S
 
 /**
  * The diorama's post-processing, in our own passes (no extra library): a depth of field that
- * keeps the focus (the cursor, the selection) exactly sharp and blurs softly before and behind it,
+ * keeps a wide band around the middle of the view exactly sharp and blurs softly the far and near
+ * edges (a miniature's photograph; none in the tactical view),
  * a light bloom on what glows (explosions, shots, sparks), a vignette, a slightly warm grade, and
  * the games' white flash. The blur is computed at a fraction of the screen's resolution.
  */
@@ -23,10 +24,11 @@ uniform float uFar;
 uniform float uFocus;
 uniform float uRange;
 uniform float uSpan;
+uniform float uStrength;
 varying vec2 vUv;
 float coc(vec2 uv) {
-  float z = -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar);
-  return clamp((abs(z - uFocus) - uRange) / uSpan, 0.0, 1.0);
+  float z = -orthographicDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar);
+  return uStrength * clamp((abs(z - uFocus) - uRange) / uSpan, 0.0, 1.0);
 }
 void main() {
   gl_FragColor = vec4(texture2D(tColour, vUv).rgb, coc(vUv));
@@ -73,11 +75,12 @@ uniform float uRange;
 uniform float uSpan;
 uniform float uFlash;
 uniform float uAspect;
+uniform float uStrength;
 varying vec2 vUv;
 void main() {
   vec3 sharp = texture2D(tSharp, vUv).rgb;
-  float z = -perspectiveDepthToViewZ(texture2D(tDepth, vUv).x, uNear, uFar);
-  float coc = clamp((abs(z - uFocus) - uRange) / uSpan, 0.0, 1.0);
+  float z = -orthographicDepthToViewZ(texture2D(tDepth, vUv).x, uNear, uFar);
+  float coc = uStrength * clamp((abs(z - uFocus) - uRange) / uSpan, 0.0, 1.0);
   vec3 c = mix(sharp, texture2D(tBlur, vUv).rgb, smoothstep(0.0, 1.0, coc));
   c += texture2D(tBloom, vUv).rgb * 0.9;
   c *= vec3(1.05, 1.0, 0.93);
@@ -88,9 +91,13 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** In-focus depth around the focus, and the depth over which the blur grows to its fullest, per tile of the camera's distance. */
-const RANGE = 0.16;
-const SPAN = 0.5;
+/** Where the view is sharp: depth (tiles from the camera) of the focus, the sharp band either side, the depth over which the blur grows, its strength (0: none). */
+export interface Focus {
+  depth: number;
+  range: number;
+  span: number;
+  strength: number;
+}
 
 const target = (w: number, h: number, depth = false) =>
   new WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: HalfFloatType, ...(depth ? { depthTexture: new DepthTexture(w, h) } : {}) });
@@ -100,10 +107,10 @@ export class Post {
   private readonly quadScene = new Scene();
   private readonly quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly materials = {
-    downsample: pass(DOWNSAMPLE, ['tColour', 'tDepth', 'uNear', 'uFar', 'uFocus', 'uRange', 'uSpan']),
+    downsample: pass(DOWNSAMPLE, ['tColour', 'tDepth', 'uNear', 'uFar', 'uFocus', 'uRange', 'uSpan', 'uStrength']),
     blur: pass(BLUR, ['tColour', 'uStep', 'uWeighted']),
     bright: pass(BRIGHT, ['tColour']),
-    composite: pass(COMPOSITE, ['tSharp', 'tBlur', 'tBloom', 'tDepth', 'uNear', 'uFar', 'uFocus', 'uRange', 'uSpan', 'uFlash', 'uAspect']),
+    composite: pass(COMPOSITE, ['tSharp', 'tBlur', 'tBloom', 'tDepth', 'uNear', 'uFar', 'uFocus', 'uRange', 'uSpan', 'uFlash', 'uAspect', 'uStrength']),
   };
   /** The passes that read the depth (to know how blurred each pixel is). */
   private readonly lensed = [this.materials.downsample, this.materials.composite];
@@ -130,8 +137,8 @@ export class Post {
     this.bloom = [target(w >> 2, h >> 2), target(w >> 2, h >> 2)];
   }
 
-  /** Draws `scene` through the passes; `focus`: the camera's distance to what must be sharp; `flash`: 0 to 1. */
-  render(renderer: WebGLRenderer, scene: Scene, camera: Camera & { near: number; far: number }, focus: number, flash: number): void {
+  /** Draws `scene` through the passes, sharp around `focus`; `flash`: 0 to 1. */
+  render(renderer: WebGLRenderer, scene: Scene, camera: Camera & { near: number; far: number }, focus: Focus, flash: number): void {
     const { downsample, blur, bright, composite } = this.materials;
     const [b0, b1] = this.blur;
     const [g0, g1] = this.bloom;
@@ -141,10 +148,10 @@ export class Post {
       set(m, 'tDepth', this.scene.depthTexture);
       set(m, 'uNear', camera.near);
       set(m, 'uFar', camera.far);
-      set(m, 'uFocus', focus);
-      // The sharp band grows with the distance: a whole board seen from afar stays readable.
-      set(m, 'uRange', focus * RANGE);
-      set(m, 'uSpan', focus * SPAN);
+      set(m, 'uFocus', focus.depth);
+      set(m, 'uRange', focus.range);
+      set(m, 'uSpan', focus.span);
+      set(m, 'uStrength', focus.strength);
     }
     set(downsample, 'tColour', this.scene.texture);
     this.draw(renderer, downsample, b0);

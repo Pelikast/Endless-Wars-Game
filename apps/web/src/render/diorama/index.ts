@@ -1,19 +1,23 @@
-import { Vector2 } from 'three';
+import { Matrix4, Vector2, Vector3 } from 'three';
 import { unitById } from '@awm/engine';
+import type { Tile } from '@awm/ai';
 import { battleAir, battleSea } from '@awm/rom';
 import type { Controller } from '../../game/controller.js';
 import type { BoardView } from '../board.js';
 import type { Camera } from '../camera.js';
-import { markedPath, tileMarks } from '../overlay-marks.js';
+import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
+import { setViewport } from './billboard.js';
 import { hpFigure } from './glyphs.js';
 import { Lights } from './light.js';
-import { Overlay } from './overlay.js';
+import { projectBox, Watched, type ScreenBox } from './occlusion.js';
+import { markAlpha, Overlay } from './overlay.js';
 import { Particles } from './particles.js';
-import { Post } from './post.js';
+import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
-import { groundAt, panFor, tileAt } from './rig.js';
-import { SpriteMirror } from './sprites.js';
+import { groundAt, panFor, pickTile, pitchFor, type Angle } from './rig.js';
+import { Scenery } from './scenery.js';
+import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
 import { Water } from './water.js';
@@ -22,7 +26,8 @@ import { Water } from './water.js';
  * The HD-2D board (prototype): the game's board as a lit miniature, a diorama on a table, drawn
  * by three.js from the same state and the same pictures as the flat board. The flat board keeps
  * running underneath (unseen): it decides what is drawn where and animates it; the diorama
- * lifts its ground onto a relief and stands its drawings up, then lights and films the result.
+ * lifts its ground onto a relief, makes its scenery volumes of pixels, stands its units up facing
+ * the camera, then lights and films the result.
  * Loaded on demand (`app/board-display.ts`): the classic board never loads three.js.
  */
 
@@ -30,10 +35,16 @@ import { Water } from './water.js';
 const FLIGHT = 0.45;
 const ROCK = 0.018;
 const ROCK_MS = 900;
-/** Milliseconds for the focus to settle on what the cursor points at. */
-const FOCUS_MS = 120;
 /** Milliseconds between two puffs of dust under a moving unit. */
 const DUST_MS = 60;
+/** How much of a unit, and of the cursor's or a marked tile, the scenery may cover before it fades. */
+const UNIT_SHARE = 0.12;
+const TILE_SHARE = 0.3;
+/** The depth of field's strongest blur (the lowest angle); it fades out as the view steepens. */
+const MAX_BLUR = 0.5;
+/** A unit's panel as a tap finds it: its picture less its empty margins (shares of its width and height). */
+const TAP_SIDE = 0.15;
+const TAP_TOP = 0.2;
 
 /** The flat camera as the pointer drives it, with the diorama's own turn. */
 export interface PointerCamera {
@@ -44,44 +55,60 @@ export interface PointerCamera {
   twist(radians: number): void;
 }
 
+/** The diorama's settings, read each frame. */
+export interface DioramaOptions {
+  /** The theme's painted shadows (`BoardTheme.drawnShadow`). */
+  drawnShadow?: readonly [number, number, number];
+  /** The tilt chosen in Options. */
+  angle: () => Angle;
+}
+
 export class Diorama {
   readonly quality: DioramaQuality;
+  /** The tactical view: the camera straight down, for reading the board. */
+  tactical = false;
   private readonly stage: Stage;
   private readonly terrain: Terrain;
+  private readonly scenery: Scenery;
   private readonly water = new Water();
   private readonly lights: Lights;
   private readonly sprites: SpriteMirror;
   private readonly overlay: Overlay;
   private readonly particles: Particles;
+  private readonly watched = new Watched();
   private post: Post | null;
   private clock = 0;
   private dustDue = 0;
-  private focus = 10;
-  private focused = false;
   private weather = '';
+  /** What the marks were made for (controller version, units drawn, the cursor: the path and a silo's blast follow it), and the marks. */
+  private marked = [-1, -1, -1, -1];
+  private marks: readonly TileMark[] = [];
+  private markColours = new Map<number, readonly [number, number]>();
   private readonly walked = new Map<number, number>();
   private readonly bufferSize = new Vector2();
-  private readonly marksNow = () => tileMarks(this.ctrl);
-  private readonly pathNow = () => markedPath(this.ctrl);
+  private readonly viewProjection = new Matrix4();
+  private readonly focus: Focus = { depth: 60, range: 1, span: 1, strength: 0 };
+  private readonly point = new Vector3();
+  private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
 
   constructor(
     private readonly host: HTMLElement,
     private readonly board: BoardView,
     private readonly ctrl: Controller,
     private readonly camera: Camera,
-    /** The theme's painted shadows (`BoardTheme.drawnShadow`). */
-    drawnShadow?: readonly [number, number, number],
+    private readonly options: DioramaOptions,
   ) {
-    this.terrain = new Terrain(drawnShadow);
+    this.terrain = new Terrain(options.drawnShadow);
+    this.scenery = new Scenery(options.drawnShadow);
     this.quality = pickQuality(host.clientWidth, host.clientHeight, matchMedia('(pointer: coarse)').matches);
     this.stage = new Stage(this.quality.maxPixelRatio);
     this.lights = new Lights(this.quality.shadowMap);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
-    this.sprites = new SpriteMirror(stand, drawnShadow);
+    this.sprites = new SpriteMirror(stand);
     this.overlay = new Overlay(stand);
     this.particles = new Particles(this.quality.particles);
     this.post = this.quality.post ? new Post(this.quality.blurScale) : null;
-    this.stage.scene.add(this.terrain.group, this.water.mesh, this.lights.group, this.sprites.group, this.overlay.group, this.particles.points);
+    this.stage.scene.add(this.terrain.group, this.scenery.group, this.water.mesh, this.lights.group, this.sprites.group, this.overlay.group, this.particles.points);
     host.prepend(this.stage.canvas);
     this.resize();
   }
@@ -101,14 +128,28 @@ export class Diorama {
   resize(): void {
     this.stage.resize(this.host.clientWidth, this.host.clientHeight);
     const size = this.stage.renderer.getDrawingBufferSize(this.bufferSize);
+    setViewport(size.x, size.y);
     this.post?.resize(size.x, size.y);
   }
 
-  /** The tile under screen point (sx, sy) (CSS px), a ray cast on the ground. */
+  /** The tile under screen point (sx, sy) (CSS px): a unit's picture there, else the scenery or the ground the ray meets first. */
   pick(sx: number, sy: number): [number, number] | null {
     const s = this.ctrl.session.state;
-    const g = groundAt(this.stage.camera, this.camera.viewW, this.camera.viewH, sx, sy);
-    return g && tileAt(g[0], g[1], s.width, s.height);
+    const cam = this.stage.camera;
+    const nx = (sx / this.camera.viewW) * 2 - 1;
+    const ny = 1 - (sy / this.camera.viewH) * 2;
+    let best: [number, number] | null = null;
+    let nearest = Infinity;
+    for (const u of this.sprites.units) {
+      const p = this.point.set(u.x, u.y, u.z).project(cam);
+      const w = (u.width * 2) / (cam.right - cam.left);
+      const h = (u.height * 2) / (cam.top - cam.bottom);
+      if (Math.abs(nx - p.x) > w * (0.5 - TAP_SIDE) || ny < p.y || ny > p.y + h * (1 - TAP_TOP) || p.z >= nearest) continue;
+      nearest = p.z;
+      best = [Math.floor(u.x), Math.floor(u.z)];
+    }
+    if (best && best[0] >= 0 && best[1] >= 0 && best[0] < s.width && best[1] < s.height) return best;
+    return pickTile(cam, this.camera.viewW, this.camera.viewH, sx, sy, s.width, s.height, (x, z) => Math.max(this.terrain.standHeight(x, z), this.scenery.surface(x, z)));
   }
 
   /** The flat camera for the pointer: drags move the ground under the finger, zooms keep the point under it. */
@@ -120,7 +161,7 @@ export class Diorama {
       },
       screenToTile: (sx, sy) => this.pick(sx, sy),
       pan: (dx, dy) => {
-        const [px, py] = panFor(dx, dy, this.stage.goal);
+        const [px, py] = panFor(dx, dy, this.stage.pose, cam.tile);
         cam.pan(px, py);
       },
       zoomAt: (factor, sx, sy) => {
@@ -141,11 +182,16 @@ export class Diorama {
       this.overlay.build(this.terrain.relief, s.width, s.height);
       this.weather = '';
     }
+    const theme = scene.terrain.children[0];
+    const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
+    if (theme && this.scenery.follow(theme, scene.tileSize, s.width, s.height, (i) => s.tiles[i]!.terrain, stand)) this.marked[0] = -1;
     if (this.weather !== s.weather) {
       this.weather = s.weather;
       this.lights.set(s.weather, s.width, s.height);
     }
-    this.stage.update(dt, this.camera, this.board.shakeAmplitude / 16, this.lights.background);
+    const kind = this.ctrl.mode.kind;
+    const pitch = pitchFor(this.options.angle(), this.tactical, kind === 'selected' || kind === 'target');
+    this.stage.update(dt, this.camera, pitch, this.board.shakeAmplitude / 16, this.lights.background);
     this.mirror(dt, scene.tileSize);
     this.lights.step(dt, this.sprites.effects, this.sprites.lastEffect);
     const e = this.sprites.lastEffect;
@@ -153,27 +199,27 @@ export class Diorama {
       this.particles.sparks(e.x, e.y, e.z);
       this.lights.flash(e.x, e.y, e.z);
     }
-    this.mark(dt);
-    this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.stage.renderer.domElement.height);
+    this.mark();
+    this.keepInSight(dt);
+    const cam = this.stage.camera;
+    this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.bufferSize.y / (cam.top - cam.bottom));
     this.water.step(dt, s.weather);
     this.draw();
   }
 
-  /** Stands up the board's drawings: the land's, the units' (aircraft aloft, ships rocking), their walkers, the effects. */
+  /** Stands up the board's drawings: the units (aircraft aloft, ships rocking), their walkers, the effects. */
   private mirror(dt: number, size: number): void {
     const scene = this.board.scene;
     const m = this.sprites;
     m.begin();
-    // The theme's layer: what lies flat in it is already in the ground's picture.
-    const land = scene.terrain.children[0];
-    if (land) m.mirror(land, size, 'standing', 0, true);
     scene.units.forEach((c, id) => {
       const lift = this.lift(id);
       m.mirror(c, size, 'unit', lift);
       const u = unitById(this.ctrl.session.state, id);
       if (u && c.visible && battleSea(u.type)) m.reflect(c, size, WATER_LEVEL - 0.004);
       const hp = u && c.visible ? this.board.look(u).shownHp : 10;
-      if (hp < 10) m.extra(c, hpFigure(hp), c.x / size + 0.78, c.y / size + 0.7, 5 / 16, 7 / 16, lift);
+      // In the tile's bottom right corner, standing where the unit stands.
+      if (hp < 10) m.extra(c, hpFigure(hp), c.x / size + 0.78, c.y / size + 0.88, 5 / 16, 7 / 16, lift);
     });
     this.dustDue -= dt;
     scene.walkers.forEach((c, id) => {
@@ -203,24 +249,80 @@ export class Diorama {
     return battleSea(u.type) ? -ROCK + ROCK * Math.sin(this.clock / ROCK_MS + u.x * 1.7 + u.y) : 0;
   }
 
-  /** The marks over the ground: fog, reach, targets, path, the cursor and the dialogue's arrows. */
-  private mark(dt: number): void {
+  /** The marks over the ground and on the scenery (fog, reach, targets, path), the cursor and the dialogue's arrows. */
+  private mark(): void {
     const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    const m = this.marked;
     const [cx, cy] = ctrl.cursor;
-    this.overlay.paint(ctrl.version, this.board.unitsDrawn, cx, cy, this.ctrl.session.state.width, this.board.shade, this.marksNow, this.pathNow);
-    const kind = ctrl.mode.kind;
-    const shown = kind !== 'turnStart' && kind !== 'gameOver';
-    this.overlay.place(shown ? ctrl.cursor : null, this.clock, this.board.marks, this.stage.yaw);
-    // The focus follows the cursor (what the player looks at), smoothly.
-    const cam = this.stage.camera.position;
-    const d = Math.hypot(cam.x - cx - 0.5, cam.y, cam.z - cy - 0.5);
-    this.focus = this.focused ? this.focus + (d - this.focus) * (1 - Math.exp(-dt / FOCUS_MS)) : d;
-    this.focused = true;
+    if (m[0] !== ctrl.version || m[1] !== this.board.unitsDrawn || m[2] !== cx || m[3] !== cy) {
+      m[0] = ctrl.version;
+      m[1] = this.board.unitsDrawn;
+      m[2] = cx;
+      m[3] = cy;
+      this.marks = tileMarks(ctrl);
+      this.overlay.paint(s.width, this.board.shade, this.marks, markedPath(ctrl));
+      this.markColours.clear();
+      for (const mark of this.marks) this.markColours.set(mark.tile, [mark.color, Math.min(0.7, markAlpha(mark))]);
+      this.scenery.mark((tile) => this.markColours.get(tile) ?? null);
+    }
+    this.overlay.place(this.cursor(), this.clock, this.board.marks, this.stage.yaw);
+  }
+
+  /** The cursor's tile while it shows. */
+  private cursor(): Tile | null {
+    const kind = this.ctrl.mode.kind;
+    return kind !== 'turnStart' && kind !== 'gameOver' ? this.ctrl.cursor : null;
+  }
+
+  /** Fades the scenery standing in front of the units, the cursor and the marked tiles. */
+  private keepInSight(dt: number): void {
+    const cam = this.stage.camera;
+    const vp = this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    const w = this.watched;
+    const width = this.ctrl.session.state.width;
+    w.begin();
+    for (const u of this.sprites.units) {
+      // Its picture faces the camera: its rectangle stands on its foot's point on the screen.
+      const p = this.point.set(u.x, u.y, u.z).project(cam);
+      const depth = this.point.set(u.x, u.y + UNIT_RAISE, u.z).project(cam).z * 0.5 + 0.5;
+      const box = w.add(depth, Math.floor(u.z) * width + Math.floor(u.x), UNIT_SHARE);
+      const hw = u.width / (cam.right - cam.left);
+      box.x0 = p.x - hw;
+      box.x1 = p.x + hw;
+      box.y0 = p.y;
+      box.y1 = p.y + (u.height * 2) / (cam.top - cam.bottom);
+    }
+    const c = this.cursor();
+    if (c) this.watchTile(vp, c[0], c[1]);
+    for (const m of this.marks) this.watchTile(vp, m.tile % width, Math.floor(m.tile / width));
+    this.scenery.step(dt, vp, this.hidden);
+  }
+
+  /** Keeps tile (x, y) in sight: its ground's rectangle on the screen, at its depth. */
+  private watchTile(vp: ArrayLike<number>, x: number, y: number): void {
+    const width = this.ctrl.session.state.width;
+    const h = this.terrain.standHeight(x + 0.5, y + 0.5);
+    const depth = this.point.set(x + 0.5, h, y + 0.5).project(this.stage.camera).z * 0.5 + 0.5;
+    projectBox(vp, x, h, y, x + 1, h, y + 1, this.watched.add(depth, y * width + x, TILE_SHARE));
+  }
+
+  /** Where the view is sharp: a wide band around its middle; less blur the steeper it looks, none straight down. */
+  private focusNow(): Focus {
+    const cam = this.stage.camera;
+    const pitch = this.stage.pose.pitch;
+    // The depth the board's ground spans from the top of the screen to its bottom.
+    const across = (cam.top - cam.bottom) / Math.tan(pitch);
+    const f = this.focus;
+    f.range = across * 0.4 + 1.5;
+    f.span = across * 0.3 + 1;
+    f.strength = this.tactical ? 0 : Math.max(0, Math.min(MAX_BLUR, (74 - (pitch * 180) / Math.PI) / 30));
+    return f;
   }
 
   private draw(): void {
     const { renderer, scene, camera } = this.stage;
-    if (this.post) this.post.render(renderer, scene, camera, this.focus, this.board.flashOn ? 0.75 : 0);
+    if (this.post) this.post.render(renderer, scene, camera, this.focusNow(), this.board.flashOn ? 0.75 : 0);
     else {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -231,6 +333,7 @@ export class Diorama {
     this.stage.canvas.remove();
     this.post?.dispose();
     this.terrain.dispose();
+    this.scenery.dispose();
     this.water.dispose();
     this.sprites.dispose();
     this.overlay.dispose();

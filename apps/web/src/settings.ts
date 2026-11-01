@@ -22,12 +22,17 @@ export type ArtChoice = (typeof ART_CHOICES)[number];
 /** How a game's board is drawn: flat in the games' pixels, or the HD-2D prototype (a lit 3D diorama, sharp sprites). */
 export const BOARD_DISPLAYS = ['classic', 'hd2d'] as const;
 export type BoardDisplay = (typeof BOARD_DISPLAYS)[number];
+/** The HD-2D board's tilt: a model seen from the side, balanced, plunging (`render/diorama/rig.ts`). */
+export const BOARD_ANGLES = ['model', 'balanced', 'plunge'] as const;
+export type BoardAngle = (typeof BOARD_ANGLES)[number];
 
 export interface Settings {
   fps: number;
   art: ArtChoice;
   /** Classic by default: the HD-2D board is a prototype the owner switches on himself. */
   board: BoardDisplay;
+  /** Balanced by default; only the HD-2D board uses it. */
+  boardAngle: BoardAngle;
   music: number;
   musicSource: MusicSource;
   /** Sound effects volume in percent (same choices). */
@@ -65,6 +70,7 @@ export function loadSettings(): Settings {
     showFps: flag(saved.showFps, false),
     art: oneOf(ART_CHOICES, saved.art, 'auto'),
     board: oneOf(BOARD_DISPLAYS, saved.board, 'classic'),
+    boardAngle: oneOf(BOARD_ANGLES, saved.boardAngle, 'balanced'),
     music: oneOf<number>(MUSIC_CHOICES, saved.music, 50),
     musicSource: oneOf(MUSIC_SOURCES, saved.musicSource, 'auto'),
     sfx: oneOf<number>(MUSIC_CHOICES, saved.sfx, 50),

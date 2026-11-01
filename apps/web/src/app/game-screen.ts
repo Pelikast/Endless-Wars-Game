@@ -112,6 +112,8 @@ export class GameScreen {
       settingsHtml: () => optionsSheetHtml(app.settings),
       onSettingsClick: (el) => hooks.setting(el),
       quit: () => hooks.leave(),
+      tactical: () => this.display.tactical,
+      toggleTactical: () => this.display.toggleTactical(),
       replay: () => {
         if (!ranked) return hooks.start({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 });
         void online()
@@ -142,7 +144,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
     }
     this.queueDay();
-    this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera);
+    this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
     this.ui.render();
     this.layout();
   }
