@@ -30,7 +30,7 @@ const REFLECTION_HEIGHT = 0.5;
 const REFLECTION_ALPHA = 0.32;
 
 /** A unit panel's plane: 1 x 1, standing on its bottom middle; lit as if it faced the sky (a sprite is lit evenly, never from behind). */
-const PLANE = (() => {
+export const PLANE = (() => {
   const g = new PlaneGeometry(1, 1);
   g.translate(0, 0.5, 0);
   const normals = g.getAttribute('normal') as BufferAttribute;

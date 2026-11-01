@@ -37,11 +37,15 @@ gl_Position.z = raised.z / raised.w * gl_Position.w;`;
 /** No change to the fragment shader. */
 const noFragment = (): void => {};
 
-/** Makes `material` draw its mesh (a 1 x 1 panel standing on its bottom middle, scaled, never turned) as a camera-facing panel. */
-export function billboard<M extends Material>(material: M, raise: number, fragment: (shader: WebGLProgramParametersWithUniforms) => void = noFragment): M {
+/**
+ * Makes `material` draw its mesh (a 1 x 1 panel standing on its bottom middle, scaled, never
+ * turned) as a camera-facing panel; `raise` may be a uniform the caller changes (a battle's
+ * picture drawn below its foot takes its depth from its foot).
+ */
+export function billboard<M extends Material>(material: M, raise: number | { value: number }, fragment: (shader: WebGLProgramParametersWithUniforms) => void = noFragment): M {
   material.onBeforeCompile = (shader) => {
     shader.uniforms['uViewport'] = viewport;
-    shader.uniforms['uRaise'] = { value: raise };
+    shader.uniforms['uRaise'] = typeof raise === 'number' ? { value: raise } : raise;
     shader.vertexShader = `uniform vec2 uViewport;\nuniform float uRaise;\n${shader.vertexShader.replace('#include <project_vertex>', PANEL)}`;
     fragment(shader);
   };

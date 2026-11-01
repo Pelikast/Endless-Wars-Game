@@ -1,4 +1,4 @@
-import { BATTLE_GROUNDS, battleAir, battleSea, type BattleKit, type BattleSky } from '@awm/rom';
+import { BATTLE_GROUNDS, battleAir, battleSea, type BattleGround, type BattleKit, type BattleSky, type BattleSkyLayer } from '@awm/rom';
 import { LANDSCAPES, PROPERTY_TERRAINS, type Landscape } from '@awm/engine';
 import { putRgb } from './pictures.js';
 import { FLOOR_ROWS, H, HORIZON } from './screen.js';
@@ -48,18 +48,11 @@ export function paintBackground(c: HTMLCanvasElement, kit: BattleKit, landscape:
   const air = battleAir(spec.type);
   c.width = 128;
   c.height = H;
-  // The landscape's backgrounds (snow, desert, wasteland), else the default tileset's.
-  const set = kit.tilesets?.[LANDSCAPES.indexOf(landscape ?? 'normal') - 1];
-  const grounds = set?.grounds.plain ? set.grounds : kit.grounds;
-  const g = grounds[groundKey(spec)] ?? grounds.plain;
+  const { layer, land } = sources(kit, landscape, spec);
   const img = new ImageData(128, H);
   const d = img.data;
   // In the air the land is only a strip far below, at the bottom of the panel.
   const horizon = air ? 160 : HORIZON;
-  // The game's sky layer, scrolled with the ground (each side's way); our gradient for kits read before.
-  const layer = (set ?? kit).skies?.[skyKey(spec)];
-  // Flying, the game shows only its sky (a sea of clouds below), no land.
-  const land = air && layer ? undefined : g;
   const pipe = rail && kit.pipe;
   for (let y = 0; y < H; y++) {
     // The backdrop runs on across both panels, as one strip; the floor below it.
@@ -94,13 +87,67 @@ export function paintBackground(c: HTMLCanvasElement, kit: BattleKit, landscape:
       if (layer) {
         const u = (i * 128 + x + (i === 0 ? shift : -shift)) & 255;
         putRgb(d, o, layer.palette[layer.pixels[y * 256 + u]!] ?? 0);
-      } else {
-        d[o] = 93 + k * 98;
-        d[o + 1] = 156 + k * 70;
-        d[o + 2] = 232 + k * 16;
-        d[o + 3] = 255;
-      }
+      } else skyGradient(d, o, k);
     }
   }
   c.getContext('2d')!.putImageData(img, 0, 0);
+}
+
+/**
+ * What a side's background is painted from: the game's sky layer (scrolled with the ground,
+ * each side's way; absent from kits read before) and its land (backdrop and floor), none when
+ * flying under a sky layer (the game shows only its sky, a sea of clouds below).
+ */
+function sources(kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): { layer: BattleSkyLayer | undefined; land: BattleGround | undefined } {
+  // The landscape's backgrounds (snow, desert, wasteland), else the default tileset's.
+  const set = kit.tilesets?.[LANDSCAPES.indexOf(landscape ?? 'normal') - 1];
+  const grounds = set?.grounds.plain ? set.grounds : kit.grounds;
+  const g = grounds[groundKey(spec)] ?? grounds.plain;
+  const layer = (set ?? kit).skies?.[skyKey(spec)];
+  return { layer, land: battleAir(spec.type) && layer ? undefined : g };
+}
+
+/** Our sky for kits without the game's: blue, paler down to the horizon (`k`: 0 at the top, 1 there). */
+function skyGradient(d: Uint8ClampedArray, o: number, k: number): void {
+  d[o] = 93 + k * 98;
+  d[o + 1] = 156 + k * 70;
+  d[o + 2] = 232 + k * 16;
+  d[o + 3] = 255;
+}
+
+/**
+ * A side's sky for the HD-2D battle (256 wide, `rows` tall: down to the horizon, or the whole
+ * screen in the air), unscrolled: the sky layer, else our gradient.
+ */
+export function paintSky(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): void {
+  const { layer } = sources(kit, landscape, spec);
+  const rows = battleAir(spec.type) ? H : HORIZON;
+  c.width = 256;
+  c.height = rows;
+  const img = new ImageData(256, rows);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < 256; x++) {
+      const o = (y * 256 + x) * 4;
+      if (layer) putRgb(img.data, o, layer.palette[layer.pixels[y * 256 + x]!] ?? 0);
+      else skyGradient(img.data, o, Math.min(1, y / HORIZON));
+    }
+  }
+  c.getContext('2d')!.putImageData(img, 0, 0);
+}
+
+/** A side's backdrop on the horizon for the HD-2D battle (128 x 64, clear where the sky shows), or false when it has none (flying). */
+export function paintBackdrop(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): boolean {
+  const { land } = sources(kit, landscape, spec);
+  if (!land || battleAir(spec.type)) return false;
+  c.width = 128;
+  c.height = 64;
+  const img = new ImageData(128, 64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 128; x++) {
+      const v = texel(land.back, 128, x, y);
+      if (v) putRgb(img.data, (y * 128 + x) * 4, land.backPalette[v] ?? 0);
+    }
+  }
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  return true;
 }

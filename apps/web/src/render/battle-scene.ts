@@ -1,13 +1,16 @@
-import { battleAir, battleFrameBounds, paintBattleFrame, type BattleHud, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
+import { battleAir, battleFrameBounds, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
 import { shownHp } from '@awm/engine';
-import { backgroundShift, paintBackground, type Rail } from './battle/background.js';
-import { moods, NORMAL, pickLine } from './battle/co.js';
-import { globeFill, hpFigure, paintPanel } from './battle/panel.js';
-import { ARMY_COLOURS, brighten, faceBack, tilePicture } from './battle/pictures.js';
+import { battleCast } from './battle/co.js';
+import { ADVANCE, centre, railOf } from './battle/formation.js';
+import { BattlePainter } from './battle/paint.js';
+import type { Effect, Figure, Pose, Shot, Side, SideShown } from './battle/parts.js';
+import { BattlePictures, put } from './battle/pieces.js';
+import { brighten } from './battle/pictures.js';
 import { Script } from './battle/script.js';
-import { AIR_GROUND, DEPTH_Y, depthScale, FLOOR_ROWS, GROUND, H, HORIZON, W } from './battle/screen.js';
+import { depthScale, H, W } from './battle/screen.js';
 import { otherSide, type BattleSideSpec, type BattleSpec } from './battle/spec.js';
 import { impactDelay } from './battle/timing.js';
+import type { BattleView } from './battle/view.js';
 
 export type { BattleSideSpec, BattleSpec } from './battle/spec.js';
 export { tilePicture } from './battle/pictures.js';
@@ -17,96 +20,20 @@ export { tilePicture } from './battle/pictures.js';
  * figures (one per 2 HP, or one large figure) play the game's own animation scripts (idle,
  * advance, fire, destroyed) and their cues give the sounds. The choreography around them
  * (who fires when, impacts, flashes) is ours; the game's effect sprites (muzzle flashes,
- * projectiles, sparks, explosions, dust) play their own scripts. Drawn on a 256x192 canvas, the DS top screen, scaled up.
+ * projectiles, sparks, explosions, dust) play their own scripts. Drawn on a 256x192 canvas, the DS top screen, scaled up
+ * (`battle/paint.ts`); what it shows each frame (`view`) is also what the HD-2D battle draws.
  */
 
-/** Where a large flying figure's drawing is centred up in the sky, and the widest a formation may be in its half. */
-const AIR_CENTRE = 66;
-const SINGLE_WIDTH = 116;
-/** How far an attacker that advances moves towards the middle before firing. */
-const ADVANCE = 16;
-/** Width of a Piperunner's rail under the figure, for the figure's width. */
-const RAIL_WIDTH = 1;
 /** The game's frame rate: scripts and choreography step at this rate whatever the display's. */
 const FPS = 60;
-
-type Pose = 'idle' | 'move' | 'stop' | 'fire' | 'destroyed';
-
-interface Figure {
-  x: number;
-  y: number;
-  z: number;
-  /** Moved towards the middle. */
-  dx: number;
-  pose: Pose;
-  scripts: Script[];
-  gone: boolean;
-  /** Fades out (large figures without a destroyed animation). */
-  fade: number;
-  delay: number;
-  /** Its fall has started (explosion played). */
-  fell: boolean;
-  /** Explosion effect when it falls. */
-  blast: number | null;
-}
-
-/** An effect sprite (sparks, explosion, dust) playing one script where it was started. */
-interface Effect {
-  sprite: number;
-  script: Script;
-  x: number;
-  y: number;
-  z: number;
-  delay: number;
-  side: 0 | 1;
-  age: number;
-  /** Muzzle flash: drawn like its figure (its scale), moved by these sprite pixels. */
-  at?: { ox: number; oy: number; scale: number };
-}
-
-/** A projectile: leaving its figure (script 0), or coming in on a target (script 1) until it gets there. */
-interface Shot {
-  sprite: number;
-  script: Script;
-  side: 0 | 1;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  ax: number;
-  ay: number;
-  delay: number;
-  age: number;
-  /** Incoming: where it lands, and what happens then. */
-  target: { x: number; y: number; hx: number; hy: number; arrive: () => void } | null;
-}
-
-interface Side {
-  spec: BattleSideSpec;
-  unit: BattleUnit;
-  layers: BattleLayer[];
-  figures: Figure[];
-  /** Figures still standing, by HP: ceil(shown HP / 2), or 1 for large ones. */
-  shown: number;
-  flash: number;
-  shake: number;
-  impact: number;
-  /** Added to every figure's distance from the middle so the formation is centred in its half. */
-  offset: number;
-  /** Large flying figure: how far it is moved to stand up in the sky. */
-  lift: number;
-  /** Spacing of the figures across (the game's x times this), less for wide figures. */
-  spread: number;
-}
 
 const figuresFor = (u: BattleUnit, hp: number) => (hp <= 0 ? 0 : u.single ? 1 : Math.ceil(shownHp(hp) / 2));
 
 export class BattleScene {
   readonly el: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
   private readonly sides: [Side, Side];
-  private readonly frames = new Map<string, { c: HTMLCanvasElement; ox: number; oy: number }>();
+  private readonly pictures: BattlePictures;
+  private readonly painter: BattlePainter;
   /** Per side: the unit's palette and its flash (halfway to white). */
   private readonly palettes: [[Uint16Array, Uint16Array], [Uint16Array, Uint16Array]];
   private t = 0;
@@ -117,9 +44,8 @@ export class BattleScene {
   private played = new Set<number>();
   private effects: Effect[] = [];
   private shots: Shot[] = [];
-  /** Per side: faces by mood (start, end), the bubble and line said at the end. */
-  private readonly faces: ({ start: HTMLCanvasElement; end: HTMLCanvasElement; back: HTMLCanvasElement } | null)[];
-  private readonly lines: ({ bubble: HTMLCanvasElement; line: HTMLCanvasElement } | null)[];
+  /** What the screen shows (`view`). */
+  private readonly shownView: { t: number; open: number; ending: boolean; saying: boolean; sides: readonly [SideShown, SideShown] };
   /** Frames of the outro before the panels slide out: longer when a CO has a line. */
   private readonly hold: number;
   done = false;
@@ -133,8 +59,8 @@ export class BattleScene {
     this.el.width = W;
     this.el.height = H;
     this.el.className = 'battle-scene';
-    this.ctx = this.el.getContext('2d')!;
-    this.ctx.imageSmoothingEnabled = false;
+    this.painter = new BattlePainter(this.el.getContext('2d')!, kit, spec);
+    this.pictures = new BattlePictures(kit);
     this.palettes = spec.sides.map((s) => {
       const u = kit.units[s.type];
       const p = (u && kit.palettes[u.palettes[s.army] ?? 0]) || new Uint16Array(32);
@@ -142,25 +68,15 @@ export class BattleScene {
     }) as BattleScene['palettes'];
     this.sides = spec.sides.map((s) => this.makeSide(s)) as [Side, Side];
     this.shooter = spec.attacker;
-    this.faces = spec.sides.map((s, i) => {
-      const face = s.co ? kit.faces?.[s.co] : null;
-      if (!face) return null;
-      const [start, end] = moods(spec, i as 0 | 1);
-      const pic = (m: number) => tilePicture(face.moods[m]!, 5, 6, face.palette, i === 1);
-      const first = pic(start);
-      return { start: first, end: start === end ? first : pic(end), back: faceBack(first, ARMY_COLOURS[s.army] ?? '#999', i === 1) };
+    this.shownView = { t: 0, open: 0, ending: false, saying: false, sides: [this.sides[0].view, this.sides[1].view] };
+    const cast = battleCast(kit, spec);
+    this.hold = cast.lines.some((l) => l) ? 76 : 36;
+    this.sides.forEach((side, i) => {
+      const v = side.view;
+      v.rail = railOf(kit, side);
+      v.faces = cast.faces[i] ?? null;
+      v.line = cast.lines[i] ?? null;
     });
-    this.lines = spec.sides.map((s, i) => {
-      const end = moods(spec, i as 0 | 1)[1];
-      const q = kit.quotes;
-      if (!q || end === NORMAL || !s.co || !this.faces[i]) return null;
-      const line = pickLine(s.co, end);
-      return {
-        bubble: tilePicture(q.bubbles[i + (battleAir(s.type) ? 2 : 0)]!, 8, 4, q.palette),
-        line: tilePicture(q.lines[line]!, 8, 4, q.palette),
-      };
-    });
-    this.hold = this.lines.some((l) => l) ? 76 : 36;
   }
 
   /** True when the kit can draw both units. */
@@ -188,64 +104,19 @@ export class BattleScene {
       fell: false,
       blast: null,
     }));
-    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0, lift: 0, spread: 0.85 };
+    const air = battleAir(spec.type);
+    const shown: SideShown = { spec, air, lift: 0, shake: 0, impact: -1, reach: 0, rail: null, faces: null, line: null, pieces: [] };
+    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0, lift: 0, spread: 0.85, reach: 0, view: shown };
     for (const f of figures) this.pose(side, f, 'idle');
-    this.centre(side);
+    centre(this.kit, side, this.advances(side));
+    shown.lift = side.lift;
+    shown.reach = side.reach;
     return side;
   }
 
   /** Whether the side's figures advance before they fire (attacker with an advance animation). */
   private advances(side: Side): boolean {
     return side.spec === this.spec.sides[this.spec.attacker] && !side.unit.single && side.layers.some((l) => l.move !== l.idle);
-  }
-
-  /**
-   * Places the formation: its drawings (all five places, idle frames) centred in their half of
-   * the screen once it has advanced (so it starts further out); a large figure wider than its
-   * half shows its front whole and runs off the outer edge, a flying one stands up in the sky.
-   */
-  private centre(side: Side): void {
-    let near = Infinity;
-    let far = -Infinity;
-    let top = Infinity;
-    let bottom = -Infinity;
-    for (let pass = 0; pass < 4; pass++) {
-      near = Infinity;
-      far = -Infinity;
-      this.bounds(side, (n, f, t, b) => {
-        near = Math.min(near, n);
-        far = Math.max(far, f);
-        top = Math.min(top, t);
-        bottom = Math.max(bottom, b);
-      });
-      // A large figure keeps its size (it overflows at the back); five figures stand closer together.
-      if (far - near <= SINGLE_WIDTH || !Number.isFinite(near) || side.unit.single) break;
-      side.spread = Math.max(0.4, side.spread - (far - near - SINGLE_WIDTH) / 64);
-      top = Infinity;
-      bottom = -Infinity;
-    }
-    if (!Number.isFinite(near)) return;
-    // Centred in its half; one wider than its half shows its whole front near the middle, its back runs off the outer edge.
-    const centred = 64 - (near + far) / 2;
-    side.offset = (far - near > 124 ? 7 - near : centred) + (this.advances(side) ? ADVANCE : 0);
-    if (side.unit.single && battleAir(side.spec.type)) side.lift = AIR_CENTRE - (AIR_GROUND + (top + bottom) / 2);
-  }
-
-  /** Extent of each place's idle drawing: distances from the middle, heights from the foot. */
-  private bounds(side: Side, out: (near: number, far: number, top: number, bottom: number) => void): void {
-    for (const [x, y, z] of side.unit.cells) {
-      const scale = side.unit.single ? side.unit.scale : depthScale(z);
-      for (const l of side.layers) {
-        const sp = l.sprites[side.spec.army] ?? l.sprites[0];
-        const sprite = sp === null || sp === undefined ? null : this.kit.sprites[sp];
-        const frame = (sprite?.scripts[l.idle]?.[0] ?? 0) >> 8;
-        const cellsOf = sprite?.frames[frame];
-        if (!cellsOf?.length) continue;
-        const [left, t, right, b] = battleFrameBounds(cellsOf);
-        const d = x * (side.unit.single ? 1 : side.spread);
-        out(d + left * scale, d + right * scale, y + t * scale, y + b * scale);
-      }
-    }
   }
 
   /** 0: same altitude, 1: ground at air, 2: air at ground (`Battle_GetAirGroundMatchup`). */
@@ -273,16 +144,37 @@ export class BattleScene {
     });
   }
 
-  /** Frames run at the game's 60 per second whatever the display rate. */
+  /** Plays `dtMs` and paints the screen. */
   update(dtMs: number): void {
+    if (this.done) return;
+    this.advance(dtMs);
+    this.painter.paint(this.view);
+  }
+
+  /** Plays `dtMs` without painting (another renderer draws `view`): frames run at the game's 60 per second whatever the display rate. */
+  advance(dtMs: number): void {
     if (this.done) return;
     this.acc += Math.min(dtMs, 250);
     while (this.acc >= 1000 / FPS && !this.done) {
       this.acc -= 1000 / FPS;
       this.tick();
     }
-    this.draw();
+    this.sides.forEach((side, i) => this.collect(side, i as 0 | 1));
   }
+
+  /** What the screen shows now (as of the last `advance`). */
+  get view(): BattleView {
+    // Panels slide in from the sides, and out at the end.
+    const slideIn = Math.min(1, this.phase === 'intro' ? this.phaseT / 14 : 1);
+    const slideOut = this.phase === 'outro' ? Math.max(0, (this.phaseT - this.hold) / 14) : 0;
+    const v = this.shownView;
+    v.t = this.t;
+    v.open = slideIn * (1 - slideOut);
+    v.ending = this.phase === 'outro';
+    v.saying = this.phase === 'outro' && this.phaseT >= 8;
+    return v;
+  }
+
 
   skip(): void {
     this.done = true;
@@ -377,7 +269,7 @@ export class BattleScene {
         const shots = fl.perShot ? Math.min(5, Math.ceil(shownHp(side.spec.hpBefore) / 2)) : 1;
         for (let k = 0; k < shots; k++) {
           const [ox, oy] = (fl.perShot ? fl.offsets[k] : fl.offsets[side.spec.army]) ?? fl.offsets[0] ?? [0, 0];
-          this.effects.push({ sprite: fl.sprite, script: new Script(fs), x: f.x - f.dx, y: f.y, z: f.z, delay: f.delay + k * 12, side: sideIndex, age: 0, at: { ox, oy, scale } });
+          this.effects.push({ role: 'muzzle', sprite: fl.sprite, script: new Script(fs), x: f.x - f.dx, y: f.y, z: f.z, delay: f.delay + k * 12, side: sideIndex, age: 0, at: { ox, oy, scale } });
         }
       }
       const sc = shot && this.kit.sprites[shot.sprite]?.scripts[0];
@@ -424,7 +316,7 @@ export class BattleScene {
     const incoming = shot && this.kit.sprites[shot.sprite]?.scripts[1];
     // Sparks on the target's figures (when the projectile gets there); their scripts' cues give the hit sounds.
     standing.forEach((f, i) => {
-      const sparkle = () => spark !== null && this.effect(spark, 0, toIndex, f, 0);
+      const sparkle = () => spark !== null && this.effect('spark', spark, 0, toIndex, f, 0);
       if (shot && incoming) {
         const tx = f.x - f.dx;
         const ty = f.y - this.midHeight(toIndex, f);
@@ -444,7 +336,7 @@ export class BattleScene {
           age: 0,
           target: { x: tx, y: ty, hx: Math.sign(shot.turn[0] || shot.direction[0]), hy: Math.sign(shot.turn[1] || shot.direction[1]), arrive: sparkle },
         });
-      } else if (spark !== null) this.effect(spark, 0, toIndex, f, i * 3 + (i % 2) * 2);
+      } else if (spark !== null) this.effect('spark', spark, 0, toIndex, f, i * 3 + (i % 2) * 2);
     });
     if (spark === null) this.play(gun === 2 ? (to.unit.sounds.hitLight ?? to.unit.sounds.hit) : to.unit.sounds.hit);
     const left = figuresFor(to.unit, to.spec.hpAfter);
@@ -470,10 +362,10 @@ export class BattleScene {
         f.fell = true;
         // First frame of the fall: its explosion, whose script plays the sound (cue 0x24).
         if (f.blast !== null) {
-          this.effect(f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, 0);
+          this.effect('blast', f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, 0);
           // A large figure blinks out (its own script) amid a few more explosions across its body.
           if (side.unit.single) {
-            for (let k = 1; k < 4; k++) this.effect(f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, k * 6, [((k % 3) - 1) * 26, (k & 1 ? -1 : 1) * 10]);
+            for (let k = 1; k < 4; k++) this.effect('blast', f.blast, 1, this.sides.indexOf(side) as 0 | 1, f, k * 6, [((k % 3) - 1) * 26, (k & 1 ? -1 : 1) * 10]);
           }
         }
         else if (!side.layers.some((l) => l.destroyed !== l.idle)) this.play(side.unit.sounds.destroyed);
@@ -490,12 +382,12 @@ export class BattleScene {
     }
   }
 
-  private effect(sprite: number, script: number, side: 0 | 1, f: Figure, delay: number, at: [number, number] = [0, 0]): void {
+  private effect(role: 'spark' | 'blast', sprite: number, script: number, side: 0 | 1, f: Figure, delay: number, at: [number, number] = [0, 0]): void {
     const sc = this.kit.sprites[sprite]?.scripts[script] ?? this.kit.sprites[sprite]?.scripts[0];
     if (!sc) return;
     const jitter = () => Math.round((Math.random() - 0.5) * 10);
     const tall = this.midHeight(side, f);
-    this.effects.push({ sprite, script: new Script(sc), x: f.x - f.dx + at[0] + jitter(), y: f.y - tall + at[1] + jitter(), z: f.z + 1, delay, side, age: 0 });
+    this.effects.push({ role, sprite, script: new Script(sc), x: f.x - f.dx + at[0] + jitter(), y: f.y - tall + at[1] + jitter(), z: f.z + 1, delay, side, age: 0 });
   }
 
   /** Height of the middle of a figure's drawing above its foot. */
@@ -545,7 +437,7 @@ export class BattleScene {
     const d = side.unit.fx.dust;
     if (d === null) return;
     const i = this.sides.indexOf(side) as 0 | 1;
-    for (const f of side.figures) if (!f.gone) this.effects.push({ sprite: d, script: new Script(this.kit.sprites[d]!.scripts[1] ?? this.kit.sprites[d]!.scripts[0] ?? []), x: f.x - f.dx + 14, y: f.y, z: f.z - 1, delay: 0, side: i, age: 0 });
+    for (const f of side.figures) if (!f.gone) this.effects.push({ role: 'dust', sprite: d, script: new Script(this.kit.sprites[d]!.scripts[1] ?? this.kit.sprites[d]!.scripts[0] ?? []), x: f.x - f.dx + 14, y: f.y, z: f.z - 1, delay: 0, side: i, age: 0 });
   }
 
   /** Cues of an effect: the hit sounds (0x21, 0x2A-0x2E by the attacker's figures) and explosions (0x23, 0x24). */
@@ -568,222 +460,45 @@ export class BattleScene {
     else if (cue === 0x02) side.shake = 10;
   }
 
-  private sprite(spriteId: number, frame: number, pal: Uint16Array, palKey: string) {
-    const key = `${spriteId}:${frame}:${palKey}`;
-    let hit = this.frames.get(key);
-    if (!hit) {
-      const cells = this.kit.sprites[spriteId]?.frames[frame] ?? [];
-      const [l, t, r, b] = battleFrameBounds(cells);
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, r - l);
-      c.height = Math.max(1, b - t);
-      const img = new ImageData(c.width, c.height);
-      paintBattleFrame(this.kit, spriteId, frame, pal, img.data, c.width, -l, -t);
-      c.getContext('2d')!.putImageData(img, 0, 0);
-      hit = { c, ox: -l, oy: -t };
-      this.frames.set(key, hit);
-    }
-    return hit;
-  }
-
-  private draw(): void {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.fillStyle = '#101018';
-    ctx.fillRect(0, 0, W, H);
-    // Panels slide in from the sides, and out at the end.
-    const slideIn = Math.min(1, this.phase === 'intro' ? this.phaseT / 14 : 1);
-    const slideOut = this.phase === 'outro' ? Math.max(0, (this.phaseT - this.hold) / 14) : 0;
-    const open = slideIn * (1 - slideOut);
-    this.sides.forEach((side, i) => {
-      const off = (1 - open) * 128 * (i === 0 ? -1 : 1);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(i * 128 + 1, 0, 126, this.kit.hud ? H : 160);
-      ctx.clip();
-      ctx.translate(Math.round(off + (side.shake ? ((side.shake % 4) - 1.5) * 1.5 : 0)), 0);
-      this.drawSide(side, i as 0 | 1);
-      ctx.restore();
-    });
-    const hud = this.kit.hud;
-    if (hud) this.drawPanels(hud, open);
-    else this.drawHud(open);
-    ctx.restore();
-  }
-
-  private drawSide(side: Side, i: 0 | 1): void {
-    const ctx = this.ctx;
-    const air = battleAir(side.spec.type);
-    const x0 = i * 128;
-    ctx.drawImage(this.background(i, side), x0, 0);
-    // Figures, back to front; side 0 faces right (drawn mirrored), side 1 faces left.
+  /** Side `i`'s pieces this frame, in the game's drawing order: figures back to front (each layer), projectiles, effects. */
+  private collect(side: Side, i: 0 | 1): void {
+    const out = side.view.pieces;
+    let n = 0;
+    const single = side.unit.single;
     const figs = side.figures.filter((f) => !f.gone).sort((p, q) => p.z - q.z);
     const pal = this.palettes[i];
     const flashing = side.flash > 0 && (side.flash >> 1) % 2 === 1;
     for (const f of figs) {
-      const scale = side.unit.single ? side.unit.scale : depthScale(f.z);
+      const scale = single ? side.unit.scale : depthScale(f.z);
       // Flying figures drift up and down, each at its own pace.
-      const bob = air ? Math.sin((this.t + f.x * 7 + f.z) / 16) * 3 : 0;
-      const [sx, sy] = this.place(i, f.x - f.dx, f.y + bob, f.z, side.unit.single);
-      this.ctx.globalAlpha = Math.max(0, Math.min(1, f.fade));
+      const bob = side.view.air ? Math.sin((this.t + f.x * 7 + f.z) / 16) * 3 : 0;
+      const alpha = Math.max(0, Math.min(1, f.fade));
       // One script per layer (`pose`).
       side.layers.forEach((layer, li) => {
         const s = f.scripts[li];
-        if (!s) return;
         const sp = layer.sprites[side.spec.army] ?? layer.sprites[0];
-        if (sp === null || sp === undefined) return;
-        const fr = this.sprite(sp, s.frame, flashing ? pal[1] : pal[0], `${i}${flashing ? 'b' : ''}`);
-        ctx.save();
-        ctx.translate(Math.round(sx), Math.round(sy));
-        ctx.scale(i === 0 ? -scale : scale, scale);
-        ctx.drawImage(fr.c, -fr.ox, -fr.oy);
-        ctx.restore();
+        if (!s || sp === null || sp === undefined) return;
+        const picture = this.pictures.frame(sp, s.frame, flashing ? pal[1] : pal[0], `${i}${flashing ? 'b' : ''}`);
+        put(out, n++, 'figure', s, picture, this.distance(side, f.x - f.dx), f.y + bob, f.z, scale, 0, 0, alpha);
       });
-      this.ctx.globalAlpha = 1;
     }
     for (const sh of this.shots) {
       if (sh.side !== i || sh.age <= 0) continue;
-      const [sx, sy] = this.place(i, sh.x, sh.y, sh.z, side.unit.single);
-      const fr = this.sprite(sh.sprite, sh.script.frame, this.kit.fxPalette, 'fx');
-      const scale = depthScale(sh.z);
-      ctx.save();
-      ctx.translate(Math.round(sx), Math.round(sy));
-      ctx.scale(i === 0 ? -scale : scale, scale);
-      ctx.drawImage(fr.c, -fr.ox, -fr.oy);
-      ctx.restore();
+      put(out, n++, 'shot', sh, this.pictures.frame(sh.sprite, sh.script.frame, this.kit.fxPalette, 'fx'), this.distance(side, sh.x), sh.y, sh.z, depthScale(sh.z), 0, 0, 1);
     }
     for (const e of this.effects) {
       if (e.side !== i || e.delay > 0) continue;
-      const [sx, sy] = this.place(i, e.x, e.y, e.z, side.unit.single);
-      const fr = this.sprite(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
-      const scale = e.at?.scale ?? depthScale(e.z);
-      ctx.save();
-      ctx.translate(Math.round(sx), Math.round(sy));
-      ctx.scale(i === 0 ? -scale : scale, scale);
-      ctx.drawImage(fr.c, (e.at?.ox ?? 0) - fr.ox, (e.at?.oy ?? 0) - fr.oy);
-      ctx.restore();
+      const picture = this.pictures.frame(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
+      put(out, n++, e.role, e, picture, this.distance(side, e.x), e.y, e.z, e.at?.scale ?? depthScale(e.z), e.at?.ox ?? 0, e.at?.oy ?? 0, 1);
     }
-    // The CO's line once the fight is over: a bubble under the figures, over them in the air.
-    const said = this.lines[i];
-    if (said && this.phase === 'outro' && this.phaseT >= 8) {
-      const y = air ? 6 : 124;
-      ctx.drawImage(said.bubble, x0 + 32, y);
-      ctx.drawImage(said.line, x0 + 32, y);
-    }
+    out.length = n;
+    const v = side.view;
+    v.shake = side.shake;
+    v.impact = side.impact;
   }
 
-  private grounds: (HTMLCanvasElement | null)[] = [null, null];
-  private groundAt = [-1, -1];
-
-  /** Side `i`'s background, repainted only when it has scrolled (`paintBackground`). */
-  private background(i: 0 | 1, side: Side): HTMLCanvasElement {
-    const shift = backgroundShift(side.spec, this.t);
-    const cached = this.grounds[i];
-    if (cached && this.groundAt[i] === shift) return cached;
-    const c = cached ?? document.createElement('canvas');
-    paintBackground(c, this.kit, this.spec.landscape, side.spec, i, shift, this.rail(side));
-    this.grounds[i] = c;
-    this.groundAt[i] = shift;
-    return c;
-  }
-
-  /** A Piperunner's rail runs along the floor in depth, under the figure's base (`Battle_DrawSideGround`). */
-  private rail(side: Side): Rail | null {
-    if (!this.kit.pipe || side.spec.type !== 'piperunner' || battleAir(side.spec.type)) return null;
-    let [near, far, bottom] = [Infinity, -Infinity, -Infinity];
-    this.bounds(side, (n, f, _t, b) => {
-      [near, far, bottom] = [Math.min(near, n), Math.max(far, f), Math.max(bottom, b)];
-    });
-    const z = side.unit.cells[0]?.[2] ?? 0;
-    const depth = FLOOR_ROWS / Math.max(1, GROUND + z * DEPTH_Y + bottom - HORIZON);
-    const width = (far - near) * RAIL_WIDTH;
-    return width > 0 ? { from: (side.offset + (near + far - width) / 2) * depth, width: width * depth } : null;
-  }
-
-  /** Screen point of a figure's foot: x away from the middle, y up (negative), z towards the viewer. */
-  private place(i: 0 | 1, x: number, y: number, z: number, single: boolean): [number, number] {
-    const side = this.sides[i];
-    const air = battleAir(side.spec.type);
-    const d = side.offset + x * (single ? 1 : side.spread);
-    return [128 + (i === 0 ? -d : d), (air ? AIR_GROUND + side.lift + z * DEPTH_Y * 0.7 : GROUND + z * DEPTH_Y) + y];
-  }
-
-  /** Per side: the panel drawn for its HP figure and globe, the key it was drawn for. */
-  private panels: { key: string; c: HTMLCanvasElement }[] = [];
-
-  /**
-   * The game's side panels (`paintPanel`) with the face in the corner. HP drains over 20 frames plus one per 5 HP lost
-   * (`Battle_ShowQuote`). The panels come in from the screen's edges a column at a time
-   * (`Battle_UpdateHud`).
-   */
-  private drawPanels(hud: BattleHud, open: number): void {
-    const ctx = this.ctx;
-    const n = Math.round(open * 15);
-    if (n <= 0) return;
-    this.sides.forEach((side, i) => {
-      const { hpBefore, hpAfter } = side.spec;
-      const lost = hpBefore - hpAfter;
-      const frames = Math.floor(lost / 5) + 20;
-      const hp = side.impact >= 0 && lost > 0 ? Math.max(hpAfter, Math.round(hpBefore - (lost * Math.min(frames, this.t - side.impact)) / frames)) : hpBefore;
-      const air = battleAir(side.spec.type);
-      const panel = this.panel(hud, i as 0 | 1, hp, air, side.spec);
-      const dx = (15 - n) * 8 * (i === 0 ? -1 : 1);
-      const face = this.faces[i];
-      if (face) {
-        const pic = this.phase === 'outro' ? face.end : face.start;
-        const fx = (i === 0 ? 0 : 27 * 8) + dx;
-        const fy = air ? 18 * 8 : 0;
-        ctx.drawImage(face.back, fx, fy);
-        ctx.drawImage(pic, fx, fy);
-      }
-      ctx.drawImage(panel, i * 128 + dx, 0);
-    });
-  }
-
-  /** One side's half of the panel layer (128x192), repainted when its HP figure or globe changes. */
-  private panel(hud: BattleHud, i: 0 | 1, hp: number, air: boolean, spec: BattleSideSpec): HTMLCanvasElement {
-    const fill = globeFill(hp);
-    const figure = hpFigure(hp);
-    const key = `${fill},${figure},${air}`;
-    const old = this.panels[i];
-    if (old?.key === key) return old.c;
-    const c = old?.c ?? document.createElement('canvas');
-    paintPanel(c, hud, i, fill, figure, air, spec);
-    this.panels[i] = { key, c };
-    return c;
-  }
-
-  private drawHud(open: number): void {
-    const ctx = this.ctx;
-    ctx.fillStyle = '#1c1f2a';
-    ctx.fillRect(0, 160, W, 32);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(127, 0, 2, 160);
-    this.sides.forEach((side, i) => {
-      const hp = side.impact >= 0 ? Math.max(shownHp(side.spec.hpAfter), Math.ceil(shownHp(side.spec.hpBefore) - (this.t - side.impact) / 4)) : shownHp(side.spec.hpBefore);
-      const face = this.faces[i];
-      ctx.globalAlpha = open;
-      if (face) {
-        // The face in its round frame, in the corner of its side (Co_LoadMoodPicture).
-        const pic = this.phase === 'outro' ? face.end : face.start;
-        const fx = i === 0 ? 0 : W - 40;
-        ctx.drawImage(face.back, fx, 144);
-        ctx.drawImage(pic, fx, 144);
-      }
-      const x = i === 0 ? (face ? 44 : 8) : 136;
-      ctx.fillStyle = ARMY_COLOURS[side.spec.army] ?? '#999';
-      ctx.fillRect(x - 4, 166, 4, 20);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 16px monospace';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${hp}`, x + 4, 177);
-      const per = face ? 5.6 : 8;
-      const bar = x + (face ? 24 : 28);
-      ctx.fillStyle = '#3a3f52';
-      ctx.fillRect(bar, 172, per * 10, 10);
-      ctx.fillStyle = hp > 6 ? '#5ad25a' : hp > 3 ? '#e8c830' : '#e85a3c';
-      ctx.fillRect(bar, 172, hp * per, 10);
-      ctx.globalAlpha = 1;
-    });
+  /** How far from the middle a foot at the game's `x` stands (figures closer together in a crowded formation). */
+  private distance(side: Side, x: number): number {
+    return side.offset + x * (side.unit.single ? 1 : side.spread);
   }
 }

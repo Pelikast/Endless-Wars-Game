@@ -11,3 +11,10 @@ export const AIR_GROUND = 100;
 /** Bottom of the backdrop, and rows of floor below it down to the panel's bottom. */
 export const HORIZON = 76;
 export const FLOOR_ROWS = 160 - HORIZON;
+/**
+ * Screen point of a foot on side `i` (`air`: a flying side, `lift`: a large flying figure's),
+ * `d` away from the middle, `y` up (negative), `z` towards the viewer.
+ */
+export function screenPoint(i: 0 | 1, air: boolean, lift: number, d: number, y: number, z: number): [number, number] {
+  return [128 + (i === 0 ? -d : d), (air ? AIR_GROUND + lift + z * DEPTH_Y * 0.7 : GROUND + z * DEPTH_Y) + y];
+}

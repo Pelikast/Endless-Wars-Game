@@ -2,7 +2,7 @@ import type { Application } from 'pixi.js';
 import type { AiLevel } from '@awm/ai';
 import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type TileState, type Unit, type UnitTypeId, type Weather } from '@awm/engine';
 import type { PublishedMap } from '@awm/online';
-import { ARMY_ORDER, DS_COS } from '@awm/rom';
+import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
@@ -312,7 +312,7 @@ export class GameScreen {
       const kit = app.battleKit;
       const battle = kit ? this.battles.shift() : undefined;
       // The fighters' hit points and losses show on the map while the screen is black, before it comes back.
-      this.scene = kit && battle ? new FadedShow(new BattleScene(kit, battle.spec, (seq) => music.effectSeq(seq, true)), () => this.board.release(battle.units)) : (this.shows.shift()?.() ?? null);
+      this.scene = kit && battle ? new FadedShow(this.battleShow(kit, battle.spec), () => this.board.release(battle.units)) : (this.shows.shift()?.() ?? null);
       this.scene?.el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         this.scene?.skip();
@@ -326,6 +326,12 @@ export class GameScreen {
       this.scene.ended?.();
       this.scene = null;
     }
+  }
+
+  /** A fight's battle screen: the HD-2D one on the HD-2D board, else Dual Strike's. */
+  private battleShow(kit: BattleKit, spec: BattleSpec): Show {
+    const sound = (seq: number) => music.effectSeq(seq, true);
+    return this.display.battle(kit, spec, sound) ?? new BattleScene(kit, spec, sound);
   }
 
   /** A key while the battle screen shows skips it; the dialogue window takes every key but the game menu's, opened over it. */

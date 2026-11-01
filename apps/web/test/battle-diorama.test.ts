@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import type { TerrainId, UnitTypeId } from '@awm/engine';
+import type { BattleSideSpec, BattleSpec } from '../src/render/battle/spec.js';
+import { battleCamera, fitDistance, screenBox, type CameraPlace } from '../src/render/diorama/battle/camera.js';
+import { battleStage } from '../src/render/diorama/battle/choice.js';
+import { battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE } from '../src/render/diorama/battle/layout.js';
+import { FOV } from '../src/render/diorama/rig.js';
+
+const row = (tiles: TerrainId[], width: number, r: number) => tiles.slice(r * width, (r + 1) * width);
+const side = (type: UnitTypeId, terrain: TerrainId): BattleSideSpec => ({ type, army: 0, hpBefore: 100, hpAfter: 50, terrain, secondary: false, tileArmy: -1 });
+const spec = (a: TerrainId, b: TerrainId): BattleSpec => ({ sides: [side('infantry', a), side('tank', b)], attacker: 0, countered: true });
+
+describe('HD-2D battle plinths', () => {
+  it('stands the terrain\'s scenery on the back row, a plain before it', () => {
+    for (const t of ['wood', 'mountain', 'city'] as const) {
+      const tiles = plinthTiles('infantry', t, 4);
+      expect(tiles).toHaveLength(4 * PLINTH_ROWS);
+      expect(row(tiles, 4, 0)).toEqual([t, t, t, t]);
+      for (let r = 1; r < PLINTH_ROWS; r++) expect(row(tiles, 4, r).every((x) => x === 'plain')).toBe(true);
+    }
+  });
+
+  it('puts an HQ in the middle of a street of houses, a road or river across under the formation', () => {
+    expect(row(plinthTiles('infantry', 'hq', 5), 5, 0)).toEqual(['city', 'city', 'hq', 'city', 'city']);
+    const road = plinthTiles('tank', 'road', 4);
+    const under = Math.floor(FORMATION_Z);
+    expect(row(road, 4, under)).toEqual(['road', 'road', 'road', 'road']);
+    expect(road.filter((t) => t === 'road')).toHaveLength(4);
+    expect(row(plinthTiles('infantry', 'river', 3), 3, under)).toEqual(['river', 'river', 'river']);
+  });
+
+  it('floats ships on the sea (a port behind them), and a beach runs down to it', () => {
+    expect(plinthTiles('cruiser', 'sea', 3).every((t) => t === 'sea')).toBe(true);
+    const port = plinthTiles('lander', 'port', 3);
+    expect(row(port, 3, 0)).toEqual(['port', 'port', 'port']);
+    expect(port.slice(3).every((t) => t === 'sea')).toBe(true);
+    const beach = plinthTiles('infantry', 'shoal', 3);
+    expect(row(beach, 3, PLINTH_ROWS - 1)).toEqual(['sea', 'sea', 'sea']);
+    expect(row(beach, 3, 2)).toEqual(['shoal', 'shoal', 'shoal']);
+  });
+
+  it('makes a plinth wide enough for its formation, within bounds', () => {
+    expect(plinthPlan('infantry', 'plain', 120).width).toBe(4);
+    expect(plinthPlan('infantry', 'plain', 10).width).toBe(3);
+    expect(plinthPlan('battleship', 'sea', 600).width).toBe(7);
+  });
+
+  it('sets the plinths side by side across the gap', () => {
+    const l = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('battleship', 'sea', 200));
+    expect(l.widths).toEqual([4, 7]);
+    expect(l.width).toBe(4 + GAP + 7);
+    expect(l.middle).toBe(4 + GAP / 2);
+    expect(plinthX(l, 0)).toBe(0);
+    expect(plinthX(l, 1)).toBe(4 + GAP);
+    expect(l.depth).toBe(PLINTH_ROWS);
+  });
+});
+
+describe('HD-2D battle: the battle screen in 3D', () => {
+  const l = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('tank', 'plain', 120));
+  const out: [number, number, number] = [0, 0, 0];
+
+  it('mirrors the halves: each side\'s feet on its own plinth, farther out the farther from the middle', () => {
+    const [lx] = footAt(l, 0, 64, 0, 0, false, 0, out);
+    expect(lx).toBeCloseTo(l.middle - GAP / 2 - 64 / PX_PER_TILE);
+    const [rx] = footAt(l, 1, 64, 0, 0, false, 0, out);
+    expect(rx).toBeCloseTo(l.middle + GAP / 2 + 64 / PX_PER_TILE);
+    expect(lx).toBeGreaterThanOrEqual(0);
+    expect(rx).toBeLessThanOrEqual(l.width);
+  });
+
+  it('turns the screen\'s depth into rows of the plinth, its height into height', () => {
+    expect(footAt(l, 0, 64, 0, -80, false, 0, out)[2]).toBeCloseTo(FORMATION_Z - 80 * DEPTH_PER_UNIT);
+    expect(footAt(l, 0, 64, 0, 80, false, 0, out)[2]).toBeCloseTo(FORMATION_Z + 80 * DEPTH_PER_UNIT);
+    // The whole formation stands on its plinth's floor, before the back row.
+    expect(FORMATION_Z - 80 * DEPTH_PER_UNIT).toBeGreaterThan(1);
+    expect(FORMATION_Z + 80 * DEPTH_PER_UNIT).toBeLessThan(PLINTH_ROWS);
+    expect(footAt(l, 0, 64, -32, 0, false, 0, out)[1]).toBeCloseTo(1);
+  });
+
+  it('flies aircraft above their plinth, a large one raised by its lift', () => {
+    expect(footAt(l, 1, 64, 0, 0, true, 0, out)[1]).toBeCloseTo(HOVER / PX_PER_TILE);
+    expect(footAt(l, 1, 64, 0, 0, true, -16, out)[1]).toBeCloseTo((HOVER + 16) / PX_PER_TILE);
+  });
+});
+
+describe('HD-2D battle camera', () => {
+  const l = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('tank', 'plain', 120));
+  const place = (): CameraPlace => ({ position: [0, 0, 0], target: [0, 0, 0] });
+
+  it('takes the classic battle screen\'s box: 4:3, as wide as fits, at most 1024 pixels', () => {
+    expect(screenBox(1280, 800)).toEqual({ viewW: 1280, viewH: 800, boxW: 1024, boxH: 768 });
+    expect(screenBox(393, 852)).toEqual({ viewW: 393, viewH: 852, boxW: 393, boxH: 294.75 });
+  });
+
+  it('fits both plinths in the box across', () => {
+    for (const [w, h] of [[1280, 800], [393, 852], [852, 393]] as const) {
+      const s = screenBox(w, h);
+      const d = fitDistance(l, s, FOV);
+      const across = 2 * d * Math.tan((FOV * Math.PI) / 360) * (s.boxW / s.viewH);
+      expect(across).toBeGreaterThanOrEqual(l.width);
+    }
+  });
+
+  it('dollies in, then turns slowly, looking from the front and above', () => {
+    const s = screenBox(1280, 800);
+    const start = battleCamera(l, s, FOV, 0, 0, [0, 0], place());
+    const later = battleCamera(l, s, FOV, 2000, 0, [0, 0], place());
+    const end = battleCamera(l, s, FOV, 8000, 0, [0, 0], place());
+    const dist = (p: CameraPlace) => Math.hypot(...p.position.map((v, i) => v - p.target[i]!));
+    expect(dist(start)).toBeGreaterThan(dist(later));
+    expect(dist(later)).toBeCloseTo(fitDistance(l, s, FOV));
+    for (const p of [start, later, end]) {
+      expect(p.position[2]).toBeGreaterThan(p.target[2]);
+      expect(p.position[1]).toBeGreaterThan(p.target[1]);
+    }
+    // Turned from the left of the set to its right.
+    expect(start.position[0]).toBeLessThan(start.target[0]);
+    expect(end.position[0]).toBeGreaterThan(end.target[0]);
+  });
+
+  it('shakes with the hits, still when nothing shakes', () => {
+    const s = screenBox(1280, 800);
+    const still = battleCamera(l, s, FOV, 3000, 0, [1, 1], place());
+    const calm = battleCamera(l, s, FOV, 3000, 0, [0, 0], place());
+    expect(still).toEqual(calm);
+    const shaken = battleCamera(l, s, FOV, 3000, 14, [1, -1], place());
+    expect(shaken.target[0]).not.toBeCloseTo(calm.target[0], 3);
+    expect(Math.abs(shaken.target[0] - calm.target[0])).toBeLessThan(0.1);
+  });
+});
+
+describe('HD-2D battle or the battle screen of Dual Strike', () => {
+  it('shows the HD-2D battle on the HD-2D board only', () => {
+    expect(battleStage(true, false, spec('plain', 'road'))).toBe('hd2d');
+    expect(battleStage(false, false, spec('plain', 'road'))).toBe('classic');
+  });
+
+  it('falls back to the battle screen when the theatre failed or for a tile it does not build', () => {
+    expect(battleStage(true, true, spec('plain', 'road'))).toBe('classic');
+    expect(battleStage(true, false, spec('structure', 'road'))).toBe('classic');
+  });
+});

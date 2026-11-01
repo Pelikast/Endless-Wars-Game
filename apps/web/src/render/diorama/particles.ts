@@ -65,6 +65,8 @@ export class Particles {
   /** Seconds a burst particle has left (0: free), and its full life. */
   private readonly life = new Float32Array(this.count);
   private readonly span = new Float32Array(this.count);
+  /** A burst particle's pull downwards (tiles per second squared): sparks and dust fall, smoke rises. */
+  private readonly pull = new Float32Array(this.count);
   private next = WEATHER_MAX;
   private shown: Weather | null = null;
 
@@ -85,12 +87,20 @@ export class Particles {
     for (let k = 0; k < 3; k++) this.burst(x + (Math.random() - 0.5) * 0.5, y + 0.03, z + (Math.random() - 0.5) * 0.25, [0.86, 0.78, 0.62, 0.85], 0.15, 0.45, 0.35, 0.8);
   }
 
-  /** Sparks flying from an impact (bright: the bloom catches them). */
-  sparks(x: number, y: number, z: number): void {
-    for (let k = 0; k < 28; k++) this.burst(x, y, z, [1.8, 1.3, 0.5, 1], 0.06, 3.2, 2.6, 0.45 + Math.random() * 0.35);
+  /** Sparks flying from an impact (bright: the bloom catches them); `count`: how many. */
+  sparks(x: number, y: number, z: number, count = 28): void {
+    for (let k = 0; k < count; k++) this.burst(x, y, z, [1.8, 1.3, 0.5, 1], 0.06, 3.2, 2.6, 0.45 + Math.random() * 0.35);
   }
 
-  private burst(x: number, y: number, z: number, c: readonly number[], size: number, speed: number, up: number, life: number): void {
+  /** Smoke rising slowly from an explosion, dark grey puffs. */
+  smoke(x: number, y: number, z: number): void {
+    for (let k = 0; k < 24; k++) {
+      const grey = 0.22 + Math.random() * 0.18;
+      this.burst(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.3, [grey, grey * 0.95, grey * 0.9, 0.85], 0.08 + Math.random() * 0.08, 0.4, 0.5, 1.2 + Math.random() * 0.8, -0.35);
+    }
+  }
+
+  private burst(x: number, y: number, z: number, c: readonly number[], size: number, speed: number, up: number, life: number, pull = 6): void {
     const i = this.next;
     this.next = this.next + 1 >= this.count ? WEATHER_MAX : this.next + 1;
     const a = Math.random() * Math.PI * 2;
@@ -102,6 +112,7 @@ export class Particles {
     this.streak[i] = 0;
     this.life[i] = life;
     this.span[i] = life;
+    this.pull[i] = pull;
   }
 
   /** Moves everything by `dt` ms around the view's target (tx, tz); `viewH`: the screen's height in device pixels. */
@@ -115,7 +126,7 @@ export class Particles {
       if (this.life[i]! <= 0) continue;
       this.life[i] = Math.max(0, this.life[i]! - s);
       const o = i * 3;
-      this.vel[o + 1] = this.vel[o + 1]! - 6 * s;
+      this.vel[o + 1] = this.vel[o + 1]! - this.pull[i]! * s;
       for (let k = 0; k < 3; k++) this.pos[o + k] = this.pos[o + k]! + this.vel[o + k]! * s;
       // Dust grows and fades; sparks shrink and fade.
       const left = this.life[i]! / this.span[i]!;

@@ -9,10 +9,14 @@ import { SUBDIVISIONS, WATER_LEVEL, type Relief } from './relief.js';
  * pixel grid (16 per tile), so it stays pixel art up close.
  */
 const VERTEX = /* glsl */ `
+uniform vec2 uGrid;
 varying vec3 vWorld;
+varying vec2 vGround;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
+  // The ground point under it (tiles), wherever its land stands (a battle's plinths are moved apart).
+  vGround = vec2(uv.x, 1.0 - uv.y) * (uGrid - 1.0) / ${SUBDIVISIONS.toFixed(1)};
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -26,10 +30,11 @@ uniform vec3 uSky;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 varying vec3 vWorld;
+varying vec2 vGround;
 void main() {
-  float depth = ${WATER_LEVEL.toFixed(3)} - texture2D(uHeights, (vWorld.xz * ${SUBDIVISIONS.toFixed(1)} + 0.5) / uGrid).r;
+  float depth = ${WATER_LEVEL.toFixed(3)} - texture2D(uHeights, (vGround * ${SUBDIVISIONS.toFixed(1)} + 0.5) / uGrid).r;
   if (depth <= 0.0) discard;
-  vec2 px = (floor(vWorld.xz * 16.0) + 0.5) / 16.0;
+  vec2 px = (floor(vGround * 16.0) + 0.5) / 16.0;
   float swell = sin(px.x * 1.7 + uTime * 0.9) * cos(px.y * 1.3 - uTime * 0.7);
   float ripple = sin((px.x + px.y) * 3.1 - uTime * 1.6);
   vec3 n = normalize(vec3(0.07 * swell + 0.035 * ripple, 1.0, 0.07 * cos(px.x * 1.1 - uTime * 0.8) + 0.035 * ripple));

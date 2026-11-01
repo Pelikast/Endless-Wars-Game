@@ -1,6 +1,8 @@
-import { BATTLE_ANGRY, BATTLE_HAPPY } from '@awm/rom';
+import { BATTLE_ANGRY, BATTLE_HAPPY, battleAir, type BattleKit } from '@awm/rom';
 import { shownHp } from '@awm/engine';
+import { ARMY_COLOURS, faceBack, tilePicture } from './pictures.js';
 import { otherSide, type BattleSpec } from './spec.js';
+import type { BattleFaces, BattleLine } from './view.js';
 
 /** CO moods: the face shown before and after the fight. */
 export const NORMAL = 0;
@@ -40,4 +42,30 @@ const ANGRY_PICKS: Record<number, number[]> = {
 export function pickLine(co: number, mood: Exclude<Mood, typeof NORMAL>, random: () => number = Math.random): number {
   const picks = (mood === HAPPY ? HAPPY_PICKS : ANGRY_PICKS)[co] ?? [0, 1, 2];
   return (mood === HAPPY ? BATTLE_HAPPY : BATTLE_ANGRY)[picks[Math.floor(random() * picks.length)]!]!;
+}
+
+/**
+ * Per side: the CO's faces (start and end moods, the army's colour behind), and the bubble with
+ * the line said at the end when the CO ends happy or angry (null without a CO or its pictures).
+ */
+export function battleCast(kit: BattleKit, spec: BattleSpec): { faces: (BattleFaces | null)[]; lines: (BattleLine | null)[] } {
+  const faces = spec.sides.map((s, i) => {
+    const face = s.co ? kit.faces?.[s.co] : null;
+    if (!face) return null;
+    const [start, end] = moods(spec, i as 0 | 1);
+    const pic = (m: number) => tilePicture(face.moods[m]!, 5, 6, face.palette, i === 1);
+    const first = pic(start);
+    return { start: first, end: start === end ? first : pic(end), back: faceBack(first, ARMY_COLOURS[s.army] ?? '#999', i === 1) };
+  });
+  const lines = spec.sides.map((s, i) => {
+    const end = moods(spec, i as 0 | 1)[1];
+    const q = kit.quotes;
+    if (!q || end === NORMAL || !s.co || !faces[i]) return null;
+    const line = pickLine(s.co, end);
+    return {
+      bubble: tilePicture(q.bubbles[i + (battleAir(s.type) ? 2 : 0)]!, 8, 4, q.palette),
+      line: tilePicture(q.lines[line]!, 8, 4, q.palette),
+    };
+  });
+  return { faces, lines };
 }

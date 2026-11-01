@@ -6,7 +6,7 @@ import { sharpTexture } from './pictures.js';
 import { buildRelief, heightAt, SUBDIVISIONS, WATER_LEVEL, type Relief } from './relief.js';
 
 /** Bottom of the diorama's block, where it stands on the table. */
-const BASE_Y = -1.1;
+export const BASE_Y = -1.1;
 /** A building's plinth: its side (tiles) and how far its top stands above the ground. */
 const PLINTH_SIDE = 0.84;
 const PLINTH_RISE = 0.09;
@@ -37,10 +37,12 @@ export class Terrain {
   constructor(
     /** The colour the theme paints drawings' shadows with (`BoardTheme.drawnShadow`). */
     private readonly drawnShadow: readonly [number, number, number] | undefined,
+    /** Stands on its own table (a battle's two plinths share one). */
+    table = true,
   ) {
     this.table.rotation.x = -Math.PI / 2;
     this.table.receiveShadow = true;
-    this.group.add(this.table);
+    if (table) this.group.add(this.table);
   }
 
   /** Follows the board's terrain layer (`layer`, drawn at `tileSize`): repaints the ground, rebuilds the relief if it changed. */

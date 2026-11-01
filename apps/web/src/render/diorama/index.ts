@@ -22,6 +22,8 @@ import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
 import { Water } from './water.js';
 
+export { BattleTheatre } from './battle/theatre.js';
+
 /**
  * The HD-2D board (prototype): the game's board as a lit miniature, a diorama on a table, drawn
  * by three.js from the same state and the same pictures as the flat board. The flat board keeps
