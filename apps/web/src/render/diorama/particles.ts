@@ -1,5 +1,6 @@
-import { BufferAttribute, BufferGeometry, Points, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, MathUtils, Points, ShaderMaterial } from 'three';
 import type { Weather } from '@awm/engine';
+import { FOV } from './rig.js';
 
 /**
  * Particles in the diorama's space: rain streaks and snowflakes (or sand) falling around the
@@ -16,8 +17,7 @@ varying float vStreak;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  // The camera is orthographic: a particle is as big near or far.
-  gl_PointSize = max(1.0, aSize * uScale);
+  gl_PointSize = max(1.0, aSize * uScale / -mv.z);
   vColour = aColour;
   vStreak = aStreak;
 }`;
@@ -104,10 +104,10 @@ export class Particles {
     this.span[i] = life;
   }
 
-  /** Moves everything by `dt` ms around the view's target (tx, tz); `pixelsPerTile`: device pixels a tile spans on the screen. */
-  step(dt: number, weather: Weather, tx: number, tz: number, pixelsPerTile: number): void {
+  /** Moves everything by `dt` ms around the view's target (tx, tz); `viewH`: the screen's height in device pixels. */
+  step(dt: number, weather: Weather, tx: number, tz: number, viewH: number): void {
     const s = dt / 1000;
-    this.points.material.uniforms['uScale']!.value = pixelsPerTile;
+    this.points.material.uniforms['uScale']!.value = viewH / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
     const look = LOOKS[weather];
     if (weather !== this.shown) this.scatter(weather, tx, tz);
     if (look) this.fall(look, s, tx, tz);

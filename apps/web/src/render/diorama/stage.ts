@@ -1,5 +1,5 @@
-import { Fog, MathUtils, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer, type Color } from 'three';
-import { MAX_YAW, placeCamera, poseFor, type FlatView, type Pose } from './rig.js';
+import { Fog, MathUtils, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer, type Color } from 'three';
+import { distanceFor, MAX_YAW, placeCamera, poseFor, type FlatView, type Pose } from './rig.js';
 
 /**
  * The diorama's stage: its own canvas and WebGL renderer, the scene, and a camera that lives:
@@ -20,7 +20,7 @@ export class Stage {
   readonly canvas = document.createElement('canvas');
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new OrthographicCamera();
+  readonly camera = new PerspectiveCamera();
   /** Where the camera is now, and where it heads (the flat camera's pose with the player's turn). */
   readonly pose: Pose = { tx: 0, tz: 0, scale: 32, yaw: 0, pitch: 1 };
   readonly goal: Pose = { ...this.pose };
@@ -28,6 +28,8 @@ export class Stage {
   private readonly shown: Pose = { ...this.pose };
   /** The player's turn of the view (radians, within `MAX_YAW`). */
   private turn = 0;
+  /** How far the camera stands from its target now (tiles). */
+  distance = 1;
   private clock = 0;
   private started = false;
 
@@ -77,12 +79,13 @@ export class Stage {
     shown.pitch = p.pitch;
     shown.yaw = p.yaw + sway;
     placeCamera(this.camera, shown, v);
+    this.distance = distanceFor(shown, v.viewH);
     this.scene.background = background;
     const fog = this.scene.fog as Fog;
     fog.color.copy(background);
-    // The table fades out far beyond the board (the camera stands `DISTANCE` away, `rig.ts`).
-    fog.near = 75;
-    fog.far = 140;
+    // The table fades out far beyond the board.
+    fog.near = this.distance + 18;
+    fog.far = this.distance + 70;
   }
 
   /** The view's turn the panels face (the camera's yaw now). */

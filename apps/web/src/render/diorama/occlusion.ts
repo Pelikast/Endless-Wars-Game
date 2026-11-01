@@ -1,8 +1,8 @@
 /**
  * What the scenery hides, pure: a box of scenery hides a unit, the cursor or a marked tile when
  * it covers enough of it on the screen and stands in front of it. Works on the camera's
- * projection (column-major 4 x 4, as three.js keeps it); with an orthographic camera it is linear,
- * so a box's corners give its exact rectangle on the screen.
+ * projection (column-major 4 x 4, as three.js keeps it): a box's corners give its rectangle on the
+ * screen (exact for a box in front of the camera, as the board always is).
  */
 
 /** A rectangle on the screen (normalized device coordinates) and its depths there (0 near, 1 far: the depth buffer's). */

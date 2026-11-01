@@ -19,8 +19,8 @@ type Role = 'unit' | 'effect' | 'mark' | 'reflection';
  * scenery, so a unit shows over its own tile's mountain or building; effects over units; marks
  * (figures) over everything (they are also drawn without the depth test).
  */
-export const UNIT_RAISE = 1.3;
-const RAISE: Record<Exclude<Role, 'reflection'>, number> = { unit: UNIT_RAISE, effect: 1.6, mark: 2 };
+export const UNIT_RAISE = 1.6;
+const RAISE: Record<Exclude<Role, 'reflection'>, number> = { unit: UNIT_RAISE, effect: 1.9, mark: 2.2 };
 /** How far behind the bottom of its picture a drawing stands (tiles): its feet, a little into its tile. */
 const FOOT = 0.12;
 /** A ship's reflection stands further back, under its hull. */

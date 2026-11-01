@@ -9,13 +9,13 @@ import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
 import { setViewport } from './billboard.js';
 import { hpFigure } from './glyphs.js';
 import { Lights } from './light.js';
-import { projectBox, Watched, type ScreenBox } from './occlusion.js';
+import { projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
 import { markAlpha, Overlay } from './overlay.js';
 import { Particles } from './particles.js';
 import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
-import { groundAt, panFor, pickTile, pitchFor, type Angle } from './rig.js';
+import { groundAt, panFor, pickTile, pitchFor, type Angle, type FlatView } from './rig.js';
 import { Scenery } from './scenery.js';
 import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
@@ -38,10 +38,10 @@ const ROCK_MS = 900;
 /** Milliseconds between two puffs of dust under a moving unit. */
 const DUST_MS = 60;
 /** How much of a unit, and of the cursor's or a marked tile, the scenery may cover before it fades. */
-const UNIT_SHARE = 0.12;
+const UNIT_SHARE = 0.2;
 const TILE_SHARE = 0.3;
 /** The depth of field's strongest blur (the lowest angle); it fades out as the view steepens. */
-const MAX_BLUR = 0.5;
+const MAX_BLUR = 0.35;
 /** A unit's panel as a tap finds it: its picture less its empty margins (shares of its width and height). */
 const TAP_SIDE = 0.15;
 const TAP_TOP = 0.2;
@@ -89,6 +89,8 @@ export class Diorama {
   private readonly viewProjection = new Matrix4();
   private readonly focus: Focus = { depth: 60, range: 1, span: 1, strength: 0 };
   private readonly point = new Vector3();
+  private readonly panelBox = screenBox();
+  private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
 
   constructor(
@@ -140,12 +142,12 @@ export class Diorama {
     const ny = 1 - (sy / this.camera.viewH) * 2;
     let best: [number, number] | null = null;
     let nearest = Infinity;
+    const r = this.panelBox;
     for (const u of this.sprites.units) {
-      const p = this.point.set(u.x, u.y, u.z).project(cam);
-      const w = (u.width * 2) / (cam.right - cam.left);
-      const h = (u.height * 2) / (cam.top - cam.bottom);
-      if (Math.abs(nx - p.x) > w * (0.5 - TAP_SIDE) || ny < p.y || ny > p.y + h * (1 - TAP_TOP) || p.z >= nearest) continue;
-      nearest = p.z;
+      this.panelOnScreen(u, r);
+      const inset = (r.x1 - r.x0) * TAP_SIDE;
+      if (nx < r.x0 + inset || nx > r.x1 - inset || ny < r.y0 || ny > r.y1 - (r.y1 - r.y0) * TAP_TOP || r.near >= nearest) continue;
+      nearest = r.near;
       best = [Math.floor(u.x), Math.floor(u.z)];
     }
     if (best && best[0] >= 0 && best[1] >= 0 && best[0] < s.width && best[1] < s.height) return best;
@@ -191,7 +193,7 @@ export class Diorama {
     }
     const kind = this.ctrl.mode.kind;
     const pitch = pitchFor(this.options.angle(), this.tactical, kind === 'selected' || kind === 'target');
-    this.stage.update(dt, this.camera, pitch, this.board.shakeAmplitude / 16, this.lights.background);
+    this.stage.update(dt, this.flatView(), pitch, this.board.shakeAmplitude / 16, this.lights.background);
     this.mirror(dt, scene.tileSize);
     this.lights.step(dt, this.sprites.effects, this.sprites.lastEffect);
     const e = this.sprites.lastEffect;
@@ -201,8 +203,7 @@ export class Diorama {
     }
     this.mark();
     this.keepInSight(dt);
-    const cam = this.stage.camera;
-    this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.bufferSize.y / (cam.top - cam.bottom));
+    this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.bufferSize.y);
     this.water.step(dt, s.weather);
     this.draw();
   }
@@ -269,6 +270,23 @@ export class Diorama {
     this.overlay.place(this.cursor(), this.clock, this.board.marks, this.stage.yaw);
   }
 
+  /** The flat camera as the stage reads it (with its farthest zoom). */
+  private flatView(): FlatView {
+    const c = this.camera;
+    const v = this.view;
+    v.x = c.x;
+    v.y = c.y;
+    v.tile = c.tile;
+    v.fitTile = c.fitTileDev / c.dpr;
+    v.viewW = c.viewW;
+    v.viewH = c.viewH;
+    v.insetTop = c.insetTop;
+    v.insetBottom = c.insetBottom;
+    v.mapW = c.mapW;
+    v.mapH = c.mapH;
+    return v;
+  }
+
   /** The cursor's tile while it shows. */
   private cursor(): Tile | null {
     const kind = this.ctrl.mode.kind;
@@ -283,20 +301,28 @@ export class Diorama {
     const width = this.ctrl.session.state.width;
     w.begin();
     for (const u of this.sprites.units) {
-      // Its picture faces the camera: its rectangle stands on its foot's point on the screen.
-      const p = this.point.set(u.x, u.y, u.z).project(cam);
       const depth = this.point.set(u.x, u.y + UNIT_RAISE, u.z).project(cam).z * 0.5 + 0.5;
-      const box = w.add(depth, Math.floor(u.z) * width + Math.floor(u.x), UNIT_SHARE);
-      const hw = u.width / (cam.right - cam.left);
-      box.x0 = p.x - hw;
-      box.x1 = p.x + hw;
-      box.y0 = p.y;
-      box.y1 = p.y + (u.height * 2) / (cam.top - cam.bottom);
+      this.panelOnScreen(u, w.add(depth, Math.floor(u.z) * width + Math.floor(u.x), UNIT_SHARE));
     }
     const c = this.cursor();
     if (c) this.watchTile(vp, c[0], c[1]);
     for (const m of this.marks) this.watchTile(vp, m.tile % width, Math.floor(m.tile / width));
     this.scenery.step(dt, vp, this.hidden);
+  }
+
+  /** The rectangle (normalized device coordinates) of a panel facing the camera, standing on its foot's point; `near`: its foot's depth. */
+  private panelOnScreen(u: { x: number; y: number; z: number; width: number; height: number }, out: ScreenBox): void {
+    const cam = this.stage.camera;
+    // Its size on the screen per tile, at its distance (the projection's scale over its depth).
+    const away = -this.point.set(u.x, u.y, u.z).applyMatrix4(cam.matrixWorldInverse).z;
+    const p = this.point.set(u.x, u.y, u.z).project(cam);
+    const m = cam.projectionMatrix.elements;
+    const half = (u.width * m[0]!) / away / 2;
+    out.x0 = p.x - half;
+    out.x1 = p.x + half;
+    out.y0 = p.y;
+    out.y1 = p.y + (u.height * m[5]!) / away;
+    out.near = out.far = p.z * 0.5 + 0.5;
   }
 
   /** Keeps tile (x, y) in sight: its ground's rectangle on the screen, at its depth. */
@@ -309,14 +335,14 @@ export class Diorama {
 
   /** Where the view is sharp: a wide band around its middle; less blur the steeper it looks, none straight down. */
   private focusNow(): Focus {
-    const cam = this.stage.camera;
     const pitch = this.stage.pose.pitch;
     // The depth the board's ground spans from the top of the screen to its bottom.
-    const across = (cam.top - cam.bottom) / Math.tan(pitch);
+    const across = this.camera.viewH / this.stage.pose.scale / Math.tan(pitch);
     const f = this.focus;
+    f.depth = this.stage.distance;
     f.range = across * 0.4 + 1.5;
     f.span = across * 0.3 + 1;
-    f.strength = this.tactical ? 0 : Math.max(0, Math.min(MAX_BLUR, (74 - (pitch * 180) / Math.PI) / 30));
+    f.strength = this.tactical ? 0 : Math.max(0, Math.min(MAX_BLUR, (70 - (pitch * 180) / Math.PI) / 40));
     return f;
   }
 

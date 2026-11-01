@@ -159,12 +159,8 @@ export class Scenery {
   private model(texture: PixiTexture, kind: VoxelKind): Model | null {
     const hit = this.models.get(texture);
     if (hit) return hit;
-    const resource: unknown = texture.source.resource;
-    if (!(resource instanceof HTMLCanvasElement)) return null;
-    const { x, y, width, height } = texture.frame;
-    const pixels = resource.getContext('2d')?.getImageData(x, y, width, height).data;
-    if (!pixels) return null;
-    const voxels = voxelize(pixels, width, height, kind, this.drawnShadow);
+    const voxels = volumeOf(texture, kind, this.drawnShadow);
+    if (!voxels) return null;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(voxels.positions, 3));
     g.setAttribute('normal', new BufferAttribute(voxels.normals, 3));
@@ -204,6 +200,23 @@ export class Scenery {
     }
     this.material.dispose();
   }
+}
+
+/** Volumes already built, per picture: a diorama made again (the board switched back to HD-2D) does not read its canvases again. */
+const volumes = new WeakMap<PixiTexture, VoxelMesh>();
+
+/** The volume of picture `texture` drawing a `kind`, or null when it is not a canvas of the theme. */
+function volumeOf(texture: PixiTexture, kind: VoxelKind, drawnShadow: readonly [number, number, number] | undefined): VoxelMesh | null {
+  const hit = volumes.get(texture);
+  if (hit) return hit;
+  const resource: unknown = texture.source.resource;
+  if (!(resource instanceof HTMLCanvasElement)) return null;
+  const { x, y, width, height } = texture.frame;
+  const pixels = resource.getContext('2d')?.getImageData(x, y, width, height).data;
+  if (!pixels) return null;
+  const voxels = voxelize(pixels, width, height, kind, drawnShadow);
+  volumes.set(texture, voxels);
+  return voxels;
 }
 
 /** The drawings under `c` (at `ox`, `oy` board pixels), with their places. */

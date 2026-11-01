@@ -32,10 +32,11 @@ export const SKIRT = 0.12;
 
 /**
  * Height of a voxel per kind (tiles; a pixel is 1/16 of a tile wide): Dual Strike's mountains
- * peak about 11 pixels above their foot, raised to about a tile; its woods (about 9 to 11) to about
- * two thirds of a tile; buildings keep cubic voxels, their facade half a tile.
+ * peak about 11 pixels above their foot, raised to about 1.4 tiles (steep, pointed peaks); its
+ * woods (about 9 to 11) to about 0.8 tile, trees standing up; buildings a little over cubic, their
+ * facade a little over half a tile.
  */
-const RISE: Record<VoxelKind, number> = { mountain: 1.45 / PX, wood: 0.95 / PX, building: 1 / PX };
+const RISE: Record<VoxelKind, number> = { mountain: 2 / PX, wood: 1.25 / PX, building: 1.15 / PX };
 
 /** A volume ready for the GPU, in tiles: x east from the drawing's left, y up, z south (0: the drawing's bottom edge, the volume lies at z < 0). */
 export interface VoxelMesh {
@@ -180,12 +181,18 @@ type Shade = (x: number, z: number) => readonly [number, number, number];
 /** Steps the slopes are rounded to (height per tile across), and the steepest kept. */
 const SLOPE_STEP = 0.75;
 const SLOPE_MAX = 3;
+/**
+ * How much of its slope tilts a face's light: little, as the drawings already carry their own
+ * shading (lit from the top left) and must keep the bright colours the standing sprites show.
+ */
+const SLOPE_LIGHT = 0.3;
 
 /**
  * A mountain's or a wood's light follows its slope, not its steps: each column's faces are lit
- * with the normal of its softened heights, rounded to a few slopes. The light stays flat on every
- * face, in bands as a pixel artist shades a hill, and a step's top and front are lit alike, so
- * the drawing's pixels keep their colours rather than turning to stripes.
+ * with the normal of its softened heights, rounded to a few slopes and mostly upright (the light
+ * of a standing sprite, a flat tile in the sun showing the drawing's own colours), tilted a little
+ * towards the slope. The light stays flat on every face, a step's top and front are lit alike, so
+ * the drawing's pixels keep their colours rather than turning to stripes or mud.
  */
 function slopeNormals(columns: readonly Column[], w: number, depth: number, rise: number): Shade {
   let heights = new Float32Array(w * depth);
@@ -207,8 +214,8 @@ function slopeNormals(columns: readonly Column[], w: number, depth: number, rise
     // Slopes in tiles per tile: east, and south (z runs back, north).
     const east = round(((at(x + 1, z) - at(x - 1, z)) / 2) * PX);
     const south = round(((at(x, z - 1) - at(x, z + 1)) / 2) * PX);
-    const len = Math.hypot(east, 1, south);
-    return [-east / len, 1 / len, -south / len];
+    const len = Math.hypot(east * SLOPE_LIGHT, 1, south * SLOPE_LIGHT);
+    return [(-east * SLOPE_LIGHT) / len, 1 / len, (-south * SLOPE_LIGHT) / len];
   };
 }
 

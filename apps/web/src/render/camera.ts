@@ -68,11 +68,21 @@ export class Camera {
     return x >= 0 && y >= 0 && x < this.mapW && y < this.mapH ? [x, y] : null;
   }
 
-  /** Largest tile size that shows the whole map, within sane bounds. */
+  /** Height left to the board between the interface's bars (CSS px). */
+  private get availH(): number {
+    return Math.max(100, this.viewH - this.insetTop - this.insetBottom);
+  }
+
+  /** Largest tile size (device px) that shows the whole map, within sane bounds. */
+  get fitTileDev(): number {
+    const css = Math.min(this.viewW / this.mapW, this.availH / this.mapH, 72);
+    return Math.max(this.minTileDev, this.snap(css * this.dpr, -1));
+  }
+
+  /** Zooms out to `fitTileDev` and centres the map. */
   fit(): void {
-    const availH = Math.max(100, this.viewH - this.insetTop - this.insetBottom);
-    const css = Math.min(this.viewW / this.mapW, availH / this.mapH, 72);
-    this.tileDev = Math.max(this.minTileDev, this.snap(css * this.dpr, -1));
+    const availH = this.availH;
+    this.tileDev = this.fitTileDev;
     this.x = (this.viewW - this.mapW * this.tile) / 2;
     this.y = this.insetTop + (availH - this.mapH * this.tile) / 2;
     this.clamp();

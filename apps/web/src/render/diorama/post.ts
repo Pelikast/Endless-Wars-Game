@@ -27,7 +27,7 @@ uniform float uSpan;
 uniform float uStrength;
 varying vec2 vUv;
 float coc(vec2 uv) {
-  float z = -orthographicDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar);
+  float z = -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar);
   return uStrength * clamp((abs(z - uFocus) - uRange) / uSpan, 0.0, 1.0);
 }
 void main() {
@@ -79,7 +79,7 @@ uniform float uStrength;
 varying vec2 vUv;
 void main() {
   vec3 sharp = texture2D(tSharp, vUv).rgb;
-  float z = -orthographicDepthToViewZ(texture2D(tDepth, vUv).x, uNear, uFar);
+  float z = -perspectiveDepthToViewZ(texture2D(tDepth, vUv).x, uNear, uFar);
   float coc = uStrength * clamp((abs(z - uFocus) - uRange) / uSpan, 0.0, 1.0);
   vec3 c = mix(sharp, texture2D(tBlur, vUv).rgb, smoothstep(0.0, 1.0, coc));
   c += texture2D(tBloom, vUv).rgb * 0.9;

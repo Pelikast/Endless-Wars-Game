@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MathUtils, OrthographicCamera, Vector3 } from 'three';
+import { MathUtils, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 import type { TerrainId } from '@awm/engine';
 import { projectBox, screenBox, Watched } from '../src/render/diorama/occlusion.js';
 import { pickQuality } from '../src/render/diorama/quality.js';
@@ -47,23 +47,42 @@ describe('diorama relief', () => {
 });
 
 describe('diorama camera', () => {
-  const view: FlatView = { x: 100, y: 50, tile: 40, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, mapW: 20, mapH: 20 };
+  // Zoomed in: the screen shows part of the board (100 pixels per tile on a 20 x 20 map).
+  const view: FlatView = { x: -575, y: -470, tile: 100, fitTile: 30, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, mapW: 20, mapH: 20 };
   const pitch = MathUtils.degToRad(ANGLES.balanced);
   const film = (v: FlatView, yaw: number, p = pitch) => {
-    const camera = new OrthographicCamera();
+    const camera = new PerspectiveCamera();
     const pose = poseFor(v, yaw, p);
     placeCamera(camera, pose, v);
     return { camera, pose };
   };
 
-  it('looks at the ground point the flat board shows in the middle, a tile as wide as there', () => {
+  it('looks at the ground point the flat board shows in the middle, a tile there as wide as its scale, far tiles nearly as wide', () => {
     const { camera, pose } = film(view, 0);
-    expect(pose.tx).toBeCloseTo((500 - 100) / 40);
-    expect(pose.tz).toBeCloseTo((400 - 50) / 40);
-    // Orthographic: two tiles a row apart, near or far, span the same pixels.
+    expect(pose.tx).toBeCloseTo((500 + 575) / 100);
+    expect(pose.tz).toBeCloseTo((400 + 470) / 100);
+    // A landscape screen: closer than the flat board (the tilted board is shorter).
+    expect(pose.scale).toBeGreaterThan(view.tile);
     const px = (x: number, z: number) => (new Vector3(x, 0, z).project(camera).x * 0.5 + 0.5) * view.viewW;
-    expect(px(6, 3) - px(5, 3)).toBeCloseTo(40, 3);
-    expect(px(6, 15) - px(5, 15)).toBeCloseTo(40, 3);
+    expect(px(pose.tx + 0.5, pose.tz) - px(pose.tx - 0.5, pose.tz)).toBeCloseTo(pose.scale, 0);
+    // A long lens: four rows further back, a tile is still nine tenths as wide.
+    expect(px(pose.tx + 0.5, pose.tz - 4) - px(pose.tx - 0.5, pose.tz - 4)).toBeGreaterThan(0.9 * pose.scale);
+  });
+
+  it('keeps the board on the screen: centred when it fits, stopped at its edges when it does not', () => {
+    const whole = { ...view, tile: 30, x: 200, y: 100 };
+    const fit = film(whole, 0).pose;
+    expect(fit.tx).toBeCloseTo(10);
+    // The whole board, its front side and its far peaks fit the screen's height.
+    expect(fit.scale * (20 * Math.sin(pitch) + 2.5 * Math.cos(pitch))).toBeLessThanOrEqual(whole.viewH);
+    // Panned off the board's edge, a close view stops so the board fills the screen.
+    const off = film({ ...view, x: 300 }, 0).pose;
+    expect(off.tx).toBeCloseTo(view.viewW / 2 / off.scale);
+    // A phone upright, at the flat board's farthest zoom: the whole width shows.
+    const phone: FlatView = { ...view, viewW: 393, viewH: 852, tile: 21.3, fitTile: 21.3, x: -20, y: 200 };
+    const p = film(phone, 0).pose;
+    expect(p.scale * phone.mapW).toBeLessThan(phone.viewW);
+    expect(p.tx).toBeCloseTo(10);
   });
 
   it('finds the tile under a point of the screen, the middle one first', () => {
@@ -87,27 +106,22 @@ describe('diorama camera', () => {
     const [bx, bz] = [onGround[0], onGround[1] + 1];
     const block = (x: number, z: number) => (Math.floor(x) === bx && Math.floor(z) === bz ? 1 : 0);
     expect(pickTile(camera, view.viewW, view.viewH, 500, 300, 20, 20, block)).toEqual([bx, bz]);
-    expect(pickTile(camera, view.viewW, view.viewH, -4000, 300, 20, 20, ground)).toBeNull();
+    expect(pickTile(camera, view.viewW, view.viewH, -40000, 300, 20, 20, ground)).toBeNull();
   });
 
   it('pans the ground under the finger, the view turned or not, at every tilt', () => {
     // A phone upright too: the width limits the fit, a tile is filmed a little smaller.
-    const phone: FlatView = { ...view, viewW: 393, viewH: 852 };
+    const phone: FlatView = { ...view, viewW: 393, viewH: 852, fitTile: 21.3 };
     for (const [v, yaw, p] of [[view, 0, pitch], [view, 0.4, pitch], [view, 0.2, MathUtils.degToRad(TACTICAL)], [phone, 0.3, pitch]] as const) {
       const { camera, pose } = film(v, yaw, p);
       const before = groundAt(camera, v.viewW, v.viewH, 200, 400)!;
       const [px, py] = panFor(30, 20, pose, v.tile);
       const after = film({ ...v, x: v.x + px, y: v.y + py }, yaw, p).camera;
-      // The point that was in the middle is now where the finger went.
+      // The point that was in the middle is now where the finger went (the lens is long, not parallel: nearly).
       const moved = groundAt(after, v.viewW, v.viewH, 230, 420)!;
-      expect(moved[0]).toBeCloseTo(before[0], 3);
-      expect(moved[1]).toBeCloseTo(before[1], 3);
+      expect(moved[0]).toBeCloseTo(before[0], 1);
+      expect(moved[1]).toBeCloseTo(before[1], 1);
     }
-  });
-
-  it('films a tile as wide as the flat board where the height limits the fit, a little smaller where the width does', () => {
-    expect(film(view, 0).pose.scale).toBe(view.tile);
-    expect(film({ ...view, viewW: 393, viewH: 852 }, 0).pose.scale).toBeLessThan(view.tile);
   });
 
   it('tilts to the angle chosen, a little more with a unit selected, straight down in the tactical view', () => {
@@ -147,12 +161,12 @@ describe('scenery voxels', () => {
     expect([...mask].every((k) => k === 0)).toBe(true);
   });
 
-  it('makes a building a box: its facade half a tile tall, its roof the rest of its drawing, inside its tile', () => {
+  it('makes a building a box: its facade a little over half a tile tall, its roof the rest of its drawing, inside its tile', () => {
     // 16 wide, 20 tall, all of one colour but the top rows (the roof's edge).
     const rows = [...Array.from({ length: 4 }, () => 'r'.repeat(16)), ...Array.from({ length: 16 }, () => 'w'.repeat(16))];
     const { rgba, w, h } = drawing(rows);
     const m = voxelize(rgba, w, h, 'building');
-    expect(m.height).toBeCloseTo(0.5);
+    expect(m.height).toBeCloseTo(0.575);
     for (let i = 0; i < m.positions.length; i += 3) {
       expect(m.positions[i]).toBeGreaterThanOrEqual(0);
       expect(m.positions[i]).toBeLessThanOrEqual(1);
@@ -162,7 +176,7 @@ describe('scenery voxels', () => {
     }
     // A box of one colour per face: few triangles; its top shows the drawing's top row's colour.
     expect(m.indices.length / 3).toBeLessThan(40);
-    expect(m.tops[0]).toBeCloseTo(0.5);
+    expect(m.tops[0]).toBeCloseTo(0.575);
   });
 
   it('makes a mountain a cone: highest in the middle of its tile, lower and narrower to the sides', () => {
@@ -174,8 +188,8 @@ describe('scenery voxels', () => {
     }
     const { rgba, w, h } = drawing(rows);
     const m = voxelize(rgba, w, h, 'mountain');
-    expect(m.height).toBeGreaterThan(0.8);
-    expect(m.height).toBeLessThan(1.3);
+    expect(m.height).toBeGreaterThan(1.2);
+    expect(m.height).toBeLessThan(1.6);
     const top = (x: number, z: number) => m.tops[z * m.width + x]!;
     expect(top(8, 8)).toBeCloseTo(m.height);
     expect(top(8, 2)).toBeLessThan(top(8, 8));
