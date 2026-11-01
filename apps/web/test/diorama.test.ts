@@ -206,6 +206,20 @@ describe('scenery voxels', () => {
     expect(top(8, 12)).toBeCloseTo(top(8, 4));
   });
 
+  it('builds the faces turned north last, for the free camera only', () => {
+    const { rgba, w, h } = drawing(Array.from({ length: 20 }, () => 'b'.repeat(16)));
+    const m = voxelize(rgba, w, h, 'building');
+    expect(m.southIndices).toBeGreaterThan(0);
+    expect(m.southIndices).toBeLessThan(m.indices.length);
+    const northward = (from: number, to: number) => {
+      let n = 0;
+      for (let i = from; i < to; i++) if (m.normals[m.indices[i]! * 3 + 2]! < -0.5) n++;
+      return n;
+    };
+    expect(northward(0, m.southIndices)).toBe(0);
+    expect(northward(m.southIndices, m.indices.length)).toBe(m.indices.length - m.southIndices);
+  });
+
   it('leaves out the painted shadow and the transparent pixels', () => {
     const { rgba, w, h } = drawing(['..', 'ss']);
     const shadow = [rgba[8]!, rgba[9]!, rgba[10]!] as const;

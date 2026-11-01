@@ -1,4 +1,4 @@
-import { MathUtils, Raycaster, Vector2, Vector3, type PerspectiveCamera } from 'three';
+import { MathUtils, Raycaster, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three';
 
 /**
  * The diorama's camera, pure: where it stands for the flat board's camera (the same pan and zoom,
@@ -16,8 +16,17 @@ export const ANGLES = { model: 45, balanced: 54, plunge: 65 } as const;
 export type Angle = keyof typeof ANGLES;
 /** The tactical view: nearly straight down (not quite: the view keeps its north). */
 export const TACTICAL = 88;
-/** How far the view may turn either way (degrees). */
+/** How far the view may turn either way (degrees), at the three angles. */
 export const MAX_YAW = 30;
+/**
+ * The free camera's tilts (degrees): from just above the table, the board's thickness and relief
+ * seen from the side, to straight down. Never lower: the table hides nothing under it, and a lens
+ * this long would see the board only as a line.
+ */
+export const FREE_LOWEST = 10;
+export const FREE_HIGHEST = 90;
+/** How high above the ground the free camera stands at least (tiles): over the peaks wherever it looks from. */
+const LOWEST_EYE = 3.5;
 
 /** The flat board's camera as the diorama reads it (CSS pixels; `x`, `y`: the map's top-left corner). */
 export interface FlatView {
@@ -70,23 +79,47 @@ const freeMiddle = (v: FlatView) => (v.insetTop + v.viewH - v.insetBottom) / 2;
  * middle of its free area, a tile as wide times the same fit at every zoom (`CLOSER`), so pans,
  * zooms and follows keep matching. Kept on the board: centred along an axis the screen holds
  * whole, else stopped at the board's edges so a close view fills the screen.
+ * `fitYaw` is the free camera's turn, which the board is fitted and kept on the screen as (seen
+ * from its side or a corner, it is as wide as its turned outline, and its near edge, nearer the
+ * lens, wider still); null at the three angles, fitted unturned (their small turn sways within
+ * the margins).
  */
-export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { tx: 0, tz: 0, scale: 1, yaw: 0, pitch: 0 }): Pose {
+export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { tx: 0, tz: 0, scale: 1, yaw: 0, pitch: 0 }, fitYaw: number | null = null): Pose {
   const sin = Math.sin(pitch);
   const cos = Math.cos(pitch);
+  // The screen's axes on the ground: across (right) and down the screen (towards the camera).
+  const c = Math.cos(fitYaw ?? 0);
+  const s = Math.sin(fitYaw ?? 0);
+  const deep = v.mapW * Math.abs(s) + v.mapH * Math.abs(c);
+  // The near edge's breadth as the target's would be: the lens stands `lens / scale` tiles away, the edge `deep / 2 * cos` nearer.
+  const lens = v.viewH / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
+  const wide = v.mapW * Math.abs(c) + v.mapH * Math.abs(s) + (fitYaw === null ? 0 : ((deep / 2) * cos * FIT_WIDTH * v.viewW) / lens);
   const freeH = v.viewH - v.insetTop - v.insetBottom;
-  const tall = v.mapH * sin + (BLOCK_DEPTH + PEAKS) * cos;
-  out.scale = v.tile * Math.min(CLOSER, (FIT_WIDTH * v.viewW) / (v.mapW * v.fitTile), (FIT_HEIGHT * freeH) / (tall * v.fitTile));
+  const tall = deep * sin + (BLOCK_DEPTH + PEAKS) * cos;
+  out.scale = v.tile * Math.min(CLOSER, (FIT_WIDTH * v.viewW) / (wide * v.fitTile), (FIT_HEIGHT * freeH) / (tall * v.fitTile));
   out.yaw = yaw;
   out.pitch = pitch;
+  // The target and the board's corners along those axes.
+  const tx = (v.viewW / 2 - v.x) / v.tile;
+  const tz = (freeMiddle(v) - v.y) / v.tile;
+  const [left, right] = span(c, -s, v.mapW, v.mapH);
+  const [back, front] = span(s, c, v.mapW, v.mapH);
   const half = v.viewW / 2 / out.scale;
-  out.tx = keep((v.viewW / 2 - v.x) / v.tile, half, v.mapW - half);
+  const across = keep(tx * c - tz * s, left + half, right - half);
   // Ground rows the free area (between the interface's bars) shows above and below the target (a long lens: nearly as if parallel).
   const mid = freeMiddle(v);
   const up = (mid - v.insetTop) / out.scale / sin;
   const down = (v.viewH - v.insetBottom - mid) / out.scale / sin;
-  out.tz = keep((mid - v.y) / v.tile, up - BACK_MARGIN, v.mapH + BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN - down);
+  const along = keep(tx * s + tz * c, back + up - BACK_MARGIN, front + BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN - down);
+  out.tx = across * c + along * s;
+  out.tz = -across * s + along * c;
   return out;
+}
+
+/** The least and greatest of `ax * x + az * z` over the corners of a `w` x `h` board. */
+function span(ax: number, az: number, w: number, h: number): [number, number] {
+  const values = [0, ax * w, az * h, ax * w + az * h];
+  return [Math.min(...values), Math.max(...values)];
 }
 
 /** `value` within [lo, hi], or their middle when the range is empty (the board fits that way). */
@@ -98,17 +131,38 @@ export const distanceFor = (pose: Pose, viewH: number) => viewH / (2 * Math.tan(
 /** Puts `camera` at `pose`, its target shown in the middle of the free area of a `v.viewW` x `v.viewH` screen. */
 export function placeCamera(camera: PerspectiveCamera, pose: Pose, v: FlatView): void {
   const d = distanceFor(pose, v.viewH);
-  const flat = Math.cos(pose.pitch) * d;
-  camera.position.set(pose.tx + Math.sin(pose.yaw) * flat, Math.sin(pose.pitch) * d, pose.tz + Math.cos(pose.yaw) * flat);
-  camera.up.set(0, 1, 0);
-  camera.lookAt(pose.tx, 0, pose.tz);
+  aimCamera(camera, pose.tx, pose.tz, pose.yaw, pose.pitch, d);
   camera.fov = FOV;
   camera.aspect = v.viewW / v.viewH;
-  camera.near = Math.max(1, d - 30);
+  // Room for the whole board in front of the target, and for the table under the screen's bottom edge.
+  camera.near = Math.max(1, Math.min(d - Math.max(30, Math.hypot(v.mapW, v.mapH) / 2 + 4), nearTable(pose.pitch, d)));
   camera.far = d + 80;
   // A window of the full view shifted so the target sits in the middle of the free area.
   camera.setViewOffset(v.viewW, v.viewH, 0, v.viewH / 2 - freeMiddle(v), v.viewW, v.viewH);
   camera.updateMatrixWorld();
+}
+
+/**
+ * The farthest the near plane may stand (tiles) for the table to reach the screen's bottom edge:
+ * the free camera, low and far, looks down on the table close in front of it (with a margin for
+ * the view's offset between the interface's bars).
+ */
+function nearTable(pitch: number, distance: number): number {
+  const lens = MathUtils.degToRad(FOV);
+  return ((Math.sin(pitch) * distance + BLOCK_DEPTH) / Math.sin(Math.min(Math.PI / 2, pitch + lens))) * Math.cos(lens) * 0.9;
+}
+
+/**
+ * Stands `camera` `distance` from ground point (x, z), turned by `yaw` (0: from the south) and
+ * tilted by `pitch` above the ground, looking at it; the screen's up is square to the view, so it
+ * stays defined looking straight down (the free camera's top view).
+ */
+export function aimCamera(camera: Camera, x: number, z: number, yaw: number, pitch: number, distance: number): void {
+  const flat = Math.cos(pitch) * distance;
+  const [sinYaw, cosYaw, sinPitch] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch)];
+  camera.position.set(x + sinYaw * flat, sinPitch * distance, z + cosYaw * flat);
+  camera.up.set(-sinYaw * sinPitch, Math.cos(pitch), -cosYaw * sinPitch);
+  camera.lookAt(x, 0, z);
 }
 
 const ray = new Raycaster();
@@ -179,6 +233,32 @@ export function panFor(dx: number, dy: number, pose: Pose, tile: number): [numbe
   const s = Math.sin(pose.yaw);
   return [across * c + deep * s, -across * s + deep * c];
 }
+
+/** The free camera's lowest tilt (radians) at `distance` tiles from its target: standing over the peaks when it films from close. */
+export const lowestPitch = (distance: number) => Math.max(MathUtils.degToRad(FREE_LOWEST), Math.asin(Math.min(1, LOWEST_EYE / distance)));
+
+/**
+ * How far to move the target (x, z tiles) so tile (tx, tz) and `margin` tiles around it show in
+ * the free area of the view `pose` films (on a `v` screen), turned as it is; [0, 0] when it shows.
+ */
+export function followShift(pose: Pose, v: FlatView, tx: number, tz: number, margin: number): [number, number] {
+  const c = Math.cos(pose.yaw);
+  const s = Math.sin(pose.yaw);
+  const dx = tx + 0.5 - pose.tx;
+  const dz = tz + 0.5 - pose.tz;
+  const sin = Math.sin(pose.pitch);
+  const reach = margin + 0.5;
+  const half = v.viewW / 2 / pose.scale - reach;
+  const mid = freeMiddle(v);
+  const up = (mid - v.insetTop) / pose.scale / sin - reach;
+  const down = (v.viewH - v.insetBottom - mid) / pose.scale / sin - reach;
+  const across = outside(dx * c - dz * s, -half, half);
+  const along = outside(dx * s + dz * c, -up, down);
+  return [across * c + along * s, -across * s + along * c];
+}
+
+/** How far `value` lies past [lo, hi] (negative below), 0 within; the middle of an empty range. */
+const outside = (value: number, lo: number, hi: number) => (lo > hi ? value - (lo + hi) / 2 : value < lo ? value - lo : value > hi ? value - hi : 0);
 
 /** Degrees the view straightens while a unit's moves or targets show. */
 const SELECT_LIFT = 6;

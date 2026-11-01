@@ -11,6 +11,9 @@ export const BASE_Y = -1.1;
 const PLINTH_SIDE = 0.84;
 const PLINTH_RISE = 0.09;
 const PLINTHS = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'comTower', 'silo', 'siloUsed']);
+/** The table's side (tiles): six boards round the board; to the horizon for the free camera, which sees past those edges from low down (the fog fades it out). */
+const TABLE_BOARDS = 6;
+const HORIZON = 4000;
 
 /**
  * The diorama's land: the ground's picture on its relief, the buildings' plinths, the block's
@@ -33,6 +36,9 @@ export class Terrain {
   /** Per tile, the top of its plinth (none: -Infinity). */
   private plinthTop = new Float32Array(0);
   private width = 0;
+  /** The table's side round this board (tiles), and whether it spreads to the horizon instead. */
+  private span = 1;
+  private wide = false;
 
   constructor(
     /** The colour the theme paints drawings' shadows with (`BoardTheme.drawnShadow`). */
@@ -85,9 +91,21 @@ export class Terrain {
     plinths.castShadow = true;
     plinths.receiveShadow = true;
     for (const m of this.meshes) this.group.add(m);
-    const span = Math.max(s.width, s.height) * 6;
-    this.table.scale.set(span, span, 1);
     this.table.position.set(s.width / 2, BASE_Y, s.height / 2);
+    this.span = Math.max(s.width, s.height) * TABLE_BOARDS;
+    this.sizeTable();
+  }
+
+  /** Spreads the table to the horizon, or back to its size round the board. */
+  spread(wide: boolean): void {
+    if (wide === this.wide) return;
+    this.wide = wide;
+    this.sizeTable();
+  }
+
+  private sizeTable(): void {
+    const side = this.wide ? HORIZON : this.span;
+    this.table.scale.set(side, side, 1);
   }
 
   /** A low block under each building, its top showing the ground picture of its tile. */

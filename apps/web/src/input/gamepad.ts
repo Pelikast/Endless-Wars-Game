@@ -21,7 +21,8 @@ const RIGHT = 15;
 /**
  * Gamepad API, polled once per frame: D-pad or left stick moves the cursor
  * (with key-like repeat), A confirms, B cancels, shoulders and triggers jump
- * between units, Y shows info, Start opens the menu, right stick pans.
+ * between units, Y shows info, Start opens the menu, right stick pans (or turns the HD-2D
+ * board's free camera: `orbit` says whether it took the stick).
  */
 export class GamepadInput {
   private held = new Set<number>();
@@ -31,6 +32,7 @@ export class GamepadInput {
   constructor(
     private target: KeyTarget,
     private pan: (dx: number, dy: number) => void,
+    private orbit: (x: number, y: number, dt: number) => boolean = () => false,
   ) {}
 
   poll(now: number, dt: number): void {
@@ -79,7 +81,7 @@ export class GamepadInput {
     const rx = pad.axes[2] ?? 0;
     const ry = pad.axes[3] ?? 0;
     const speed = dt * 0.8;
-    if (Math.abs(rx) > 0.2 || Math.abs(ry) > 0.2) this.pan(-rx * speed, -ry * speed);
+    if ((Math.abs(rx) > 0.2 || Math.abs(ry) > 0.2) && !this.orbit(rx, ry, dt)) this.pan(-rx * speed, -ry * speed);
   }
 
   private move(dx: number, dy: number): void {

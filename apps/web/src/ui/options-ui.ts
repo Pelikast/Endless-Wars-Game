@@ -9,7 +9,7 @@ export type OptionGroup = 'sound' | 'display' | 'game';
 
 /** A line of Options: a setting and the values it takes, in the order ← → walks them. */
 export interface OptionRow {
-  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'boardAngle' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang';
+  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'boardAngle' | 'camInvertX' | 'camInvertY' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang';
   values: string[];
   group: OptionGroup;
 }
@@ -21,6 +21,8 @@ export const OPTION_ROWS: OptionRow[] = [
   { key: 'art', values: [...ART_CHOICES], group: 'display' },
   { key: 'board', values: [...BOARD_DISPLAYS], group: 'display' },
   { key: 'boardAngle', values: [...BOARD_ANGLES], group: 'display' },
+  { key: 'camInvertX', values: ['true', 'false'], group: 'display' },
+  { key: 'camInvertY', values: ['true', 'false'], group: 'display' },
   { key: 'battle', values: ['true', 'false'], group: 'display' },
   { key: 'dialogue', values: ['true', 'false'], group: 'game' },
   { key: 'aiSpeed', values: Object.keys(AI_SPEEDS), group: 'game' },
@@ -72,6 +74,8 @@ export function valueLabel(row: OptionRow, v: string): string {
     case 'battle':
     case 'dialogue':
     case 'showFps':
+    case 'camInvertX':
+    case 'camInvertY':
       return t(v === 'true' ? 'settings.battleOn' : 'settings.battleOff');
     case 'aiSpeed':
       return t(`settings.${v}`);

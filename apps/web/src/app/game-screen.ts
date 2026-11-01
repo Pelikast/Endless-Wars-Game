@@ -371,7 +371,7 @@ export class GameScreen {
     const line = this.talk.line;
     if (!line || !this.box) return;
     const at = line.focus ?? line.marks?.[0];
-    if (at) this.camera.ensureVisible(at.x, at.y, 3);
+    if (at) this.display.ensureVisible(at.x, at.y, 3);
     this.board.marks = line.marks ?? [];
     const mark = line.marks?.[0];
     if (mark) this.ctrl.cursor = [mark.x, mark.y];
@@ -430,11 +430,11 @@ export class GameScreen {
 
   frame(dt: number): void {
     if (this.ctrl.follow) {
-      this.camera.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
+      this.display.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
       this.ctrl.follow = false;
     }
     this.board.frame(dt);
-    this.display.frame(dt);
+    this.display.frame(dt, !this.scene && !this.box && !this.ui.boardCovered);
     this.runShows(dt);
     this.runDialogue(dt);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {

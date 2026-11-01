@@ -2,8 +2,9 @@
  * How a game's board is drawn: flat (the classic board, Pixi), or the HD-2D prototype (a lit 3D
  * diorama, `render/diorama/`, three.js loaded only then). Follows Options > Display > Board, or
  * `?dev=hd2d` for one visit; the board's inputs go to whichever is shown. The HD-2D board also
- * has a tactical view (the camera straight down), toggled from the game's top bar or with T,
- * and shows its battles as a diorama too (`render/diorama/battle/`).
+ * has a tactical view (the camera straight down), toggled from the game's top bar or with T, a
+ * free camera the player turns (its orb, the mouse, the gamepad's right stick), and shows its
+ * battles as a diorama too (`render/diorama/battle/`).
  */
 import type { Application } from 'pixi.js';
 import type { BattleKit } from '@awm/rom';
@@ -14,6 +15,7 @@ import type { BoardView } from '../render/board.js';
 import type { Camera } from '../render/camera.js';
 import { battleStage } from '../render/diorama/battle/choice.js';
 import type { BattleTheatre, Diorama } from '../render/diorama/index.js';
+import { t } from '../i18n/index.js';
 import { devHd2d } from '../ui/boot.js';
 import { app } from './context.js';
 import type { Show } from './show.js';
@@ -59,6 +61,7 @@ export class BoardDisplay {
         const d = new Diorama(this.host, this.board, this.ctrl, this.camera, {
           ...(app.theme.drawnShadow ? { drawnShadow: app.theme.drawnShadow } : {}),
           angle: () => app.settings.boardAngle,
+          orbLabel: () => t('hud.cameraOrb'),
         });
         this.diorama = d;
         this.detach();
@@ -115,7 +118,19 @@ export class BoardDisplay {
     }
   }
 
-  frame(dt: number): void {
+  /** Keeps tile (x, y) and `margin` tiles around it on the screen (the free camera knows its own turned view). */
+  ensureVisible(x: number, y: number, margin = 1): void {
+    if (!this.diorama?.follow(x, y, margin)) this.camera.ensureVisible(x, y, margin);
+  }
+
+  /** The gamepad's right stick held at (x, y) for `dt` ms: true when it turned the free camera (else it pans). */
+  orbitStick(x: number, y: number, dt: number): boolean {
+    return !!this.diorama?.stick(x, y, dt, app.settings.camInvertX, app.settings.camInvertY);
+  }
+
+  /** Draws the board; `clear`: nothing of the interface covers it (the free camera's orb may show). */
+  frame(dt: number, clear: boolean): void {
+    if (this.diorama) this.diorama.boardClear = clear;
     // Under a battle the board is not seen.
     if (!this.theatre?.covering) this.diorama?.frame(dt);
   }

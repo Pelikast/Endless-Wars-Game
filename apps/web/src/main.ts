@@ -24,7 +24,11 @@ followHistory(openFromHistory);
 
 /** Rendering runs at the chosen frame rate; game logic only moves on input, and animations use elapsed time. */
 function startFrameLoop(pixi: Application): void {
-  const pad = new GamepadInput(keyTarget, (dx, dy) => (app.screens.editor?.camera ?? app.screens.game?.camera)?.pan(dx, dy));
+  const pad = new GamepadInput(
+    keyTarget,
+    (dx, dy) => (app.screens.editor?.camera ?? app.screens.game?.camera)?.pan(dx, dy),
+    (x, y, dt) => app.screens.game?.display.orbitStick(x, y, dt) ?? false,
+  );
   let fpsFrames = 0;
   let fpsTime = 0;
   pixi.ticker.add((ticker) => {

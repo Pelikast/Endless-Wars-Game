@@ -3,6 +3,7 @@ import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
 import { GamepadInput } from '../src/input/gamepad.js';
+import { attachPointer, type PointerCamera } from '../src/input/pointer.js';
 import { Camera } from '../src/render/camera.js';
 
 function pad(pressed: number[], axes = [0, 0, 0, 0]) {
@@ -40,6 +41,50 @@ describe('gamepad', () => {
     state = pad([5]); // RB: next unit
     input.poll(460, 16);
     expect(ctrl.cursor).toEqual([2, 4]);
+  });
+});
+
+describe('turning the free camera', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('gives the right stick to the free camera when it takes it, else pans', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const ctrl = new Controller(session);
+    vi.stubGlobal('navigator', { getGamepads: () => [pad([], [0, 0, 0.8, -0.5])] });
+    const pans: number[][] = [];
+    const turns: number[][] = [];
+    let free = true;
+    const input = new GamepadInput({ ctrl, modalKey: () => false, zoom: () => {}, menu: () => {} }, (dx, dy) => pans.push([dx, dy]), (x, y, dt) => free && turns.push([x, y, dt]) > 0);
+    input.poll(0, 16);
+    expect(turns).toEqual([[0.8, -0.5, 16]]);
+    expect(pans).toEqual([]);
+    free = false;
+    input.poll(16, 16);
+    expect(pans.length).toBe(1);
+  });
+
+  it('turns with a drag of the right mouse button, pans with the left, and still cancels with a right click', () => {
+    const el = Object.assign(new EventTarget(), { setPointerCapture: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+    const orbits: number[][] = [];
+    const pans: number[][] = [];
+    const camera: PointerCamera = { tileDev: 32, screenToTile: () => [1, 1], pan: (dx, dy) => void pans.push([dx, dy]), zoomAt: () => {}, orbit: (dx, dy) => orbits.push([dx, dy]) > 0 };
+    let cancels = 0;
+    const ctrl = { cursor: [0, 0] as [number, number], info: null, idle: true, tap: () => {}, hover: () => {}, moveCursor: () => {}, confirm: () => {}, cancel: () => (cancels++, true), cycleUnit: () => {}, showInfo: () => {} };
+    attachPointer(el, camera, ctrl);
+    const send = (type: string, x: number, y: number, button = 0) => el.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType: 'mouse', button, clientX: x, clientY: y }));
+    send('pointerdown', 100, 100, 2);
+    send('pointermove', 120, 100);
+    send('pointermove', 130, 105);
+    send('pointerup', 130, 105);
+    expect(orbits).toEqual([[20, 0], [10, 5]]);
+    expect(pans).toEqual([]);
+    send('pointerdown', 100, 100, 0);
+    send('pointermove', 120, 100);
+    send('pointerup', 120, 100);
+    expect(pans).toEqual([[20, 0]]);
+    send('pointerdown', 100, 100, 2);
+    send('pointerup', 100, 100, 2);
+    expect(cancels).toBe(1);
   });
 });
 

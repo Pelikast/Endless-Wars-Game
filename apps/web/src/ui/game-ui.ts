@@ -84,6 +84,14 @@ export class GameUI {
     this.root.innerHTML = '';
   }
 
+  /**
+   * A window, a sheet or a menu covers the board (the info sheet, the turn and end screens, the
+   * rules and settings, a menu, a target's forecast); the computer's turn shows only a line.
+   */
+  get boardCovered(): boolean {
+    return !!this.modal || this.els.overlay.childElementCount > 0 || (this.els.panel.childElementCount > 0 && this.ctrl.mode.kind !== 'ai');
+  }
+
   /** Heights the board must keep clear. */
   insets(): { top: number; bottom: number } {
     return { top: this.els.hud.offsetHeight, bottom: this.els.card.offsetHeight };

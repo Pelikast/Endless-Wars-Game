@@ -1,8 +1,15 @@
 import type { BoardControls } from './keyboard.js';
 import type { Camera } from '../render/camera.js';
 
-/** The camera the pointer moves: the board's, or the HD-2D diorama's view of it (which can also turn). */
-export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'zoomAt'> & { twist?(radians: number): void };
+/**
+ * The camera the pointer moves: the board's, or the HD-2D diorama's view of it, which can also
+ * turn, and in its free camera turn and tilt with a drag of the mouse's right or middle button
+ * (`orbit`: false when it does not).
+ */
+export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'zoomAt'> & { twist?(radians: number): void; orbit?(dx: number, dy: number): boolean };
+
+/** What the pointer listens on: the board's canvas (a stand-in in the tests). */
+type PointerSurface = Pick<HTMLElement, 'addEventListener' | 'removeEventListener' | 'setPointerCapture'> & { getBoundingClientRect(): { left: number; top: number } };
 
 const LONG_PRESS_MS = 500;
 const DRAG_PX = { mouse: 4, pen: 8, touch: 10 } as Record<string, number>;
@@ -19,11 +26,12 @@ interface Pt {
 /**
  * Touch and mouse on the board. Tap = select / move / pick; long press =
  * info sheet; drag = pan; pinch or wheel = zoom (a twist of two fingers, or the wheel with Shift,
- * turns a camera that can); right click = cancel, or info when there is nothing to cancel.
+ * turns a camera that can); right click = cancel, or info when there is nothing to cancel; a drag
+ * with the right or middle button turns a camera that can orbit, else pans.
  */
-export function attachPointer(el: HTMLElement, camera: PointerCamera, ctrl: BoardControls): () => void {
+export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: BoardControls): () => void {
   const pts = new Map<number, Pt>();
-  let gesture: 'none' | 'pending' | 'drag' | 'paint' | 'pinch' | 'done' = 'none';
+  let gesture: 'none' | 'pending' | 'drag' | 'orbit' | 'paint' | 'pinch' | 'done' = 'none';
   let painted = '';
   let longTimer: ReturnType<typeof setTimeout> | undefined;
   let pinch = { dist: 0, mx: 0, my: 0, dev: 0, angle: 0 };
@@ -100,9 +108,11 @@ export function attachPointer(el: HTMLElement, camera: PointerCamera, ctrl: Boar
         ctrl.tap(tile[0], tile[1]);
       }
     } else if (gesture === 'pending' && Math.hypot(x - p.sx, y - p.sy) > (DRAG_PX[p.type] ?? 8)) {
-      gesture = 'drag';
       stopLong();
-      camera.pan(x - p.sx, y - p.sy);
+      gesture = p.button !== 0 && camera.orbit?.(x - p.sx, y - p.sy) ? 'orbit' : 'drag';
+      if (gesture === 'drag') camera.pan(x - p.sx, y - p.sy);
+    } else if (gesture === 'orbit') {
+      camera.orbit?.(dx, dy);
     } else if (gesture === 'drag') {
       camera.pan(dx, dy);
     } else if (gesture === 'pinch' && pts.size >= 2) {

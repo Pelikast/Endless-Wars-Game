@@ -4,9 +4,17 @@ import { distanceFor, MAX_YAW, placeCamera, poseFor, type FlatView, type Pose } 
 /**
  * The diorama's stage: its own canvas and WebGL renderer, the scene, and a camera that lives:
  * it follows the flat board's camera smoothly (pans, zooms, the cursor and the units it follows),
- * turns a little at the player's request, tilts to the angle asked (straight down in the tactical
- * view), sways very slowly, and shakes with the explosions.
+ * turns a little at the player's request (all the way round in the free camera), tilts to the
+ * angle asked (straight down in the tactical view), sways very slowly, and shakes with the
+ * explosions.
  */
+
+/** Where the camera is asked to look: its tilt (radians), and the free camera's own turn and fit (`rig.poseFor`). */
+export interface Aim {
+  pitch: number;
+  /** The free camera's turn (radians), else null: the player's small turn at the three angles. */
+  yaw: number | null;
+}
 
 /** Milliseconds for the camera to cover most of the way to where it should be. */
 const FOLLOW_MS = 140;
@@ -55,16 +63,20 @@ export class Stage {
   }
 
   /**
-   * Moves the camera by `dt` ms towards the flat view `v` seen at tilt `pitch` (radians), shaken
-   * by `shake` tiles; the fog and background take `background`.
+   * Moves the camera by `dt` ms towards the flat view `v` seen as `aim` asks, shaken by `shake`
+   * tiles; the fog and background take `background`. The free camera's tilt follows as fast as a
+   * pan: the player's own hand turns it.
    */
-  update(dt: number, v: FlatView, pitch: number, shake: number, background: Color): void {
+  update(dt: number, v: FlatView, aim: Aim, shake: number, background: Color): void {
     this.clock += dt;
-    poseFor(v, this.turn, pitch, this.goal);
+    const free = aim.yaw !== null;
+    poseFor(v, aim.yaw ?? this.turn, aim.pitch, this.goal, aim.yaw);
     const k = this.started ? 1 - Math.exp(-dt / FOLLOW_MS) : 1;
-    const tilt = this.started ? 1 - Math.exp(-dt / TILT_MS) : 1;
+    const tilt = free ? k : this.started ? 1 - Math.exp(-dt / TILT_MS) : 1;
     this.started = true;
     const p = this.pose;
+    // The same turn the shorter way round (the free camera's turn is unbounded).
+    p.yaw += Math.round((this.goal.yaw - p.yaw) / (2 * Math.PI)) * 2 * Math.PI;
     p.tx += (this.goal.tx - p.tx) * k;
     p.tz += (this.goal.tz - p.tz) * k;
     // Zooms ease in proportion (a doubling takes as long either way).

@@ -9,6 +9,8 @@ export function applySettingsClick(s: Settings, el: Pick<HTMLElement, 'dataset'>
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
   if (key === 'battle') return { ...s, battle: v === 'true' };
   if (key === 'dialogue') return { ...s, dialogue: v === 'true' };
+  if (key === 'camInvertX') return { ...s, camInvertX: v === 'true' };
+  if (key === 'camInvertY') return { ...s, camInvertY: v === 'true' };
   if (key === 'aiSpeed' && Object.prototype.hasOwnProperty.call(AI_SPEEDS, v)) return { ...s, aiSpeed: v as AiSpeed };
   if (key === 'art' && ART_CHOICES.includes(v as ArtChoice)) return { ...s, art: v as ArtChoice };
   if (key === 'board' && BOARD_DISPLAYS.includes(v as BoardDisplay)) return { ...s, board: v as BoardDisplay };

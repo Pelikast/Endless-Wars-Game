@@ -16,6 +16,12 @@ export class Camera {
   /** Screen space covered by the interface at the top and bottom. */
   insetTop = 0;
   insetBottom = 0;
+  /**
+   * Set while the HD-2D board's free camera films this view turned any way: it keeps the board
+   * on its screen itself (`render/diorama/rig.ts`), so here only the middle of the view stays on
+   * the map (keeping the flat screen's edges would block a pan the turned view allows).
+   */
+  loose = false;
 
   constructor(
     public dpr: number,
@@ -108,6 +114,13 @@ export class Camera {
 
   /** Keeps the map on screen: centred when it fits, otherwise no farther than a margin past its edges. */
   clamp(): void {
+    if (this.loose) this.keepMiddle();
+    else this.keepBoard();
+    this.x = Math.round(this.x * this.dpr) / this.dpr;
+    this.y = Math.round(this.y * this.dpr) / this.dpr;
+  }
+
+  private keepBoard(): void {
     const w = this.mapW * this.tile;
     const h = this.mapH * this.tile;
     const margin = this.tile;
@@ -117,8 +130,13 @@ export class Camera {
     else this.x = Math.min(margin, Math.max(this.viewW - w - margin, this.x));
     if (h + 2 * margin <= bottom - top) this.y = top + (bottom - top - h) / 2;
     else this.y = Math.min(top + margin, Math.max(bottom - h - margin, this.y));
-    this.x = Math.round(this.x * this.dpr) / this.dpr;
-    this.y = Math.round(this.y * this.dpr) / this.dpr;
+  }
+
+  /** Keeps the middle of the view between the interface's bars on the map. */
+  private keepMiddle(): void {
+    const mid = (this.insetTop + this.viewH - this.insetBottom) / 2;
+    this.x = Math.min(this.viewW / 2, Math.max(this.viewW / 2 - this.mapW * this.tile, this.x));
+    this.y = Math.min(mid, Math.max(mid - this.mapH * this.tile, this.y));
   }
 
   /** Scrolls just enough to keep a tile (plus a margin) in view. */

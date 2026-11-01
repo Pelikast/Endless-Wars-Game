@@ -36,6 +36,12 @@ describe('stored data', () => {
     expect(loadSettings().boardAngle).toBe('plunge');
     storage({ 'awm.settings': JSON.stringify({ boardAngle: 'sideways' }) });
     expect(loadSettings().boardAngle).toBe('balanced');
+    storage({ 'awm.settings': JSON.stringify({ boardAngle: 'free' }) });
+    expect(loadSettings().boardAngle).toBe('free');
+    // The free camera's right stick: not inverted unless chosen (older settings have neither field).
+    expect(defaults).toMatchObject({ camInvertX: false, camInvertY: false });
+    storage({ 'awm.settings': JSON.stringify({ camInvertX: true, camInvertY: 'yes' }) });
+    expect(loadSettings()).toMatchObject({ camInvertX: true, camInvertY: false });
     // "toString" is a key of every object, not an AI speed (its pause would never pass).
     storage({ 'awm.settings': JSON.stringify({ aiSpeed: 'toString', lang: 'constructor', fps: 7, showFps: 'yes' }) });
     expect(loadSettings()).toEqual(defaults);
