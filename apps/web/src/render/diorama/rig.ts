@@ -81,10 +81,10 @@ export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { t
   out.pitch = pitch;
   const half = v.viewW / 2 / out.scale;
   out.tx = keep((v.viewW / 2 - v.x) / v.tile, half, v.mapW - half);
-  // Ground rows the screen shows above and below the target (a long lens: nearly as if parallel).
+  // Ground rows the free area (between the interface's bars) shows above and below the target (a long lens: nearly as if parallel).
   const mid = freeMiddle(v);
-  const up = mid / out.scale / sin;
-  const down = (v.viewH - mid) / out.scale / sin;
+  const up = (mid - v.insetTop) / out.scale / sin;
+  const down = (v.viewH - v.insetBottom - mid) / out.scale / sin;
   out.tz = keep((mid - v.y) / v.tile, up - BACK_MARGIN, v.mapH + BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN - down);
   return out;
 }

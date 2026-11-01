@@ -75,6 +75,14 @@ describe('diorama camera', () => {
     expect(fit.tx).toBeCloseTo(10);
     // The whole board, its front side and its far peaks fit the screen's height.
     expect(fit.scale * (20 * Math.sin(pitch) + 2.5 * Math.cos(pitch))).toBeLessThanOrEqual(whole.viewH);
+    // Between the interface's bars, even looking straight down.
+    const barred = { ...whole, insetTop: 60, insetBottom: 20 };
+    for (const p of [pitch, MathUtils.degToRad(TACTICAL)]) {
+      const { camera } = film(barred, 0, p);
+      const row = (x: number, y: number, z: number) => (1 - new Vector3(x, y, z).project(camera).y) * 0.5 * barred.viewH;
+      expect(row(10, 0, 0)).toBeGreaterThanOrEqual(barred.insetTop);
+      expect(row(10, -1.1, 20)).toBeLessThanOrEqual(barred.viewH - barred.insetBottom);
+    }
     // Panned off the board's edge, a close view stops so the board fills the screen.
     const off = film({ ...view, x: 300 }, 0).pose;
     expect(off.tx).toBeCloseTo(view.viewW / 2 / off.scale);
