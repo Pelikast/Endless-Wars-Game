@@ -56,6 +56,14 @@ describe("editor: the computer's orders of placed units", () => {
     expect(parseMapFile(mapFileText(ed.map)).units.find((u) => u.type === 'tank')).toMatchObject({ aiOrder: 8, aiTarget: { x: 5, y: 3 } });
   });
 
+  it("keeps an AW1 / AW2 unit's AI mode when it is placed again with another owner", () => {
+    const m = playable();
+    m.units[1] = { ...m.units[1]!, aiMode: 4 };
+    placeUnit(m, 5, 3, 'tank', 0);
+    expect(unitAt(m, 5, 3)).toMatchObject({ owner: 0, aiMode: 4 });
+    expect(parseMapFile(mapFileText(m)).units.find((u) => u.type === 'tank')!.aiMode).toBe(4);
+  });
+
   it('moves targets with the map and drops those that leave it', () => {
     const m = playable();
     m.units[1] = { ...m.units[1]!, aiOrder: 9, aiTarget: { x: 7, y: 1 } };

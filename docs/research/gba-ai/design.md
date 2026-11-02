@@ -1,6 +1,6 @@
 # Design proposal: Normal = each game's own AI; levels defined from it
 
-Status: proposal of session 52 (research only). Nothing here is implemented. Decisions that are
+Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session 53, no AI behaviour yet. Decisions that are
 the owner's are marked **(owner)**.
 
 ## 1. Goal
@@ -47,23 +47,64 @@ engine's movement costs (the GBA flood keeps the lowest cost like a Dijkstra; it
 flag and radius are AI-specific: `flood.ts`), the team-vision filter (`fogSafe`, the original also
 skips units the army cannot see, `turn.md` § 6), `search.ts`.
 
-## 3. Data
+## 3. Data (stage 2, done in session 53)
 
-- **Profiles**: `packages/ai/scripts/gba-profiles.ts` extracts from the ROMs the records (AW2 122,
-  AW1 ≈ 182, only the bytes the AI reads: header and 25 rows of 12) and selector tables into
-  `packages/ai/data/gba-profiles.json` (≈ 60 KB), like `ds-profiles.json`: AI rule numbers, needed
-  without a ROM for versus and custom maps. **(owner)** CLAUDE.md names only `packages/engine/data`
-  as committable rule numbers; `ds-profiles.json` already set the precedent (session 43, "à faire
-  préciser au propriétaire").
-- **Maps** (`packages/rom`, `ROM_READER_VERSION` 17 → 18, new extraction reference):
-  - `MapUnitPlacement.aiMode` (0-7, byte 9 of GBA unit lines, raw), copied to `Unit.aiMode` by
-    `spawnPlacement`. AW2 stops mapping modes 1/7 to `aiOrder` 2 (the field stays in the format,
-    only DS maps fill it). AW1 lines give 0, which is meaningful (static unit): written explicitly
-    for GBA maps so a missing field (custom map) means "roll like a bought unit".
-  - `MapDef.aiProfileSet` keeps its name, read per game: DS set (`unk_41`), AW2 mission number
-    (`+0x27`), AW1 selector row (`+0x23`); new `MapDef.aiProfileBase` (AW1 `+0x22` when not 0xFF).
-    Copied into `GameState` as today. Both optional; `parseMapFile` bounds them per base game.
-  - Editor: the "Ordre" menu shows GBA modes for GBA-based maps (labels in the 6 languages).
+**Decision (session 53, overrides the first proposal)**: no `gba-profiles.json` is committed
+(CLAUDE.md allows only rule numbers in `packages/engine/data`, and ranked games are replayed by a
+server that has no ROM). The AI data a map needs **travels in the `MapDef`**, read by
+`packages/rom` at import (`ROM_READER_VERSION` 18, `rom/gbaai.ts`), checked by `parseMapFile`
+(editor, `online` `checkPublish`, edge functions through the bundle). Types and checks:
+`packages/engine/src/gbaai.ts`. Every field is optional and no rule or AI reads it yet.
+
+- `MapUnitPlacement.aiMode` / `MapCargo.aiMode` (`GbaUnitAi`, 0-9): AW2 byte 9 of the unit line
+  (raw); AW1 **0 written explicitly** (no AW1 code gives a placed unit a mode), so a missing field
+  means "roll it like a bought unit" (custom maps). A malformed mode refuses the map (`units`).
+  AW2 lines still map modes 1 and 7 to `aiOrder` 2 for today's Dual Strike AI: the port must read
+  `aiMode`, not `aiOrder`, on GBA maps (dropping that mapping changes the extraction: next reader
+  version, with the port).
+- `players[i].gbaAiProfile` (`GbaAiProfile`): the 0x130-byte record the original loads for that
+  army's CO **on that map**, decoded field by field as in `profile.md`: the 19 army-wide fields by
+  name with their offsets (`GBA_AI_ARMY_FIELDS`: header `+0x00..+0x03`, the row of type 0
+  `+0x04..+0x0F` with `unknown0D` kept raw, and the three Mech-row bytes `+0x21..+0x23`
+  `indirectShareMax`, `landerMinLandUnits`, `counterMoneyMax`, which are also
+  `rows.mech.modes[1..3]`), then `rows` keyed by unit type (types 1-24: `risk`, `careful`, `fuel`,
+  `repairHp`, `modes` (7 in both games: AW1's Md Tank rows end in 80, 236, so mode 6 exists),
+  `buyWeight`); `record` (index in the game's table), `baseRecord` (AW1 base, already merged),
+  `co`. A malformed profile is left out (the army keeps the rest).
+- Selection, done at import (so the port never needs the tables): AW2 `row = entry +0x27`
+  (mission number) or, when 0, `[2, 3, 4, 1][facility mix]`; AW1 maps up to the code's last mission
+  map (`cmp #0xA3`) take `row = +0x23` and, when `+0x22 ≠ 0xFF`, the base record (the 17 first
+  versus maps: army bytes from the base, rows added byte by byte), later maps `0x083B7CF4[mix]`
+  (rows 32-35). Record = `selector[row][CO]` (AW2 19 COs per row, AW1 12). Facility mix: bit 0
+  airport, bit 1 port, any owner. The tables are found through the profile load's code (signature,
+  then its literal loads), so a romhack that moves them still reads; without them, no profile.
+- Measured: every AW1 / AW2 army of every mission gets a profile (AW1 475, AW2 531); "It's War!"
+  Olaf record 20, Andy Times Two! Eagle 31 and Andy 7, AW2 Show Stopper 25 (`rom/test/gbaai.test.ts`).
+  Size: about 2.7 KB of JSON per army (AW1 missions 1.9 → 3.1 MB in IndexedDB).
+- **Not copied into `GameState` yet** (the golden replay hashes the state, which had to stay
+  identical): the port copies `aiMode` into `Unit` in `spawnPlacement` (`applyPlacement`) and the
+  profiles into the state (for example `Player.gbaAiProfile`), with its new replay reference.
+- Editor: keeps a unit's `aiMode` when it is placed again (`editor/unit-ai.ts` `aiOf`); the "Ordre"
+  menu for GBA modes is left for the port step.
+
+### Versus, War Room and custom maps
+
+- **ROM maps of every group** (versus and War Room included) carry their profiles, selected for the
+  map's CO of each army (the default CO of the reader when the player picks one). If a game is
+  played with another CO, the port uses the stored profile anyway: the versus records of one row
+  differ only a little between COs (AW2 rows 1-4: four variants per CO; AW1 rows 32-35), and one
+  record per CO would cost 12-19 × 2.7 KB per army. Proposed deviation **(owner)**.
+- **Custom maps** (editor, no profile): the port uses a **default profile per base game**, a small
+  hand-written table in `packages/ai/src/gba/defaults.ts` of our own round numbers (close to the
+  typical values § 2 of `build.md` describes, but no record copied byte for byte) **(owner)**: one
+  record for every CO; header soldier quota 5 / 20 % / 20 %, Mech +5 % a day,
+  transport quotas 0-5 %, `compositionMax` 100, radius factors 100 / 127; rows: risk 90 everywhere,
+  careful 10 for direct units and soldiers, 100 for indirect units, 50 for transports; supply under
+  20 % fuel, repair under 20 HP; modes 1-5 at 20 % each for direct and indirect units, none (255)
+  for soldiers and transports; purchase weights by role (tanks and artillery high, air and naval
+  low). Units without `aiMode` roll it like bought units. A ROM map edited in the editor keeps its
+  profiles and modes. If the owner prefers, custom maps can instead keep the Dual Strike AI (one
+  line in `levels.ts`).
 
 ## 4. Determinism and memory
 
@@ -121,7 +162,8 @@ tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
 - **Golden replay**: every AW1/AW2 game of `scripts/golden/reference/replay.txt` changes (aw1:0,
   7, 20, 60, 100, 150; aw2:2, 9, 22, 45, 120, 180), at every level; DS lines change only for Easy
   (and the searching levels if their rollouts use Easy/Normal) → new reference, noted in PLAN.
-- **Extraction reference**: AW1 and AW2 missions change at reader version 18.
+- **Extraction reference**: AW1 and AW2 missions changed at reader version 18 (stage 2); dropping AW2's
+  `aiOrder` mapping in the port is version 19.
 - **Ranked games**: the server replays with the bundled AI (`npm run build:functions`, then deploy
   `submit-run` and the other functions as in CLAUDE.md). Runs started before the deployment on AW1 /
   AW2 maps (all levels) and DS maps on Easy will fail verification. Deploy together with the client
@@ -135,7 +177,7 @@ tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
 | --- | --- | --- |
 | 0 | this research; bench `OPPONENT` option | done (session 52) |
 | 1 | finish the reading (scan, forecast luck, modes 2-7, fallback, end step, escape, service, foot, counter purchase, CO hooks, RNG order, profile fields, AW1 address table): `modes.md`, `service.md`, `foot.md`, `transport.md`, `profile.md`, `power.md`, `random.md` | done (session 53); left for stage 4: inner scoring of the transport routines (`sub_0805A9AC`, `sub_0805DCD4`, landers), factory priorities `sub_08061308`, AW1 counter purchase compared instruction by instruction |
-| 2 | data: `gba-profiles.ts` + JSON, reader fields (`aiMode`, `aiProfileSet` per game, `aiProfileBase`), engine copies, editor menu; ROM tests; extraction reference | 1 session |
+| 2 | data in the maps (§ 3): `aiMode`, `players[].gbaAiProfile`, checks, ROM tests, extraction reference (engine copies and editor menu moved to stage 3) | done (session 53) |
 | 3 | core GBA AI (context, profile, phases, turn, power, threat, attack, move, modes, goals, service) and `levels.ts` dispatch for Normal; unit tests per routine on small maps; determinism test; golden replay reference | 2 sessions |
 | 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | 1 session |
 | 5 | levels of all three games per § 5; arena and bench (AW1 campaign and trainings, AW2 normal and hard, DS Easy check) ≈ 6-8 h of computing; `ranks.md` and par proposals redone; edge functions bundle and deployment at publication | 1-2 sessions |
@@ -158,9 +200,8 @@ Easy games (edge functions).
   enemy mass (needs `sectors.ts`), 7 defends the **own** HQ. With no goal, a unit on a map without
   a port does nothing.
 - **AW1 profiles use 7 mode thresholds** like AW2 (the roll loops `i = 0..6`): AW1 Md Tank rows end
-  `80, 236`, so one bought Md Tank in five takes mode 6. The stage 2 reader keeps 5 AW1 modes
-  (`rows.*.modes`, "AW2 7, AW1 5"): the port needs all 7 bytes for AW1 too (reader change at the
-  port's version bump).
+  `80, 236`, so one bought Md Tank in five takes mode 6. The stage 2 reader keeps the 7 bytes in
+  both games (`rows.*.modes`, § 3).
 - **Powers** (`power.md`): most COs use powers only at the first check of the turn; AW1 has no
   chance roll and no Super.
 - **Purchases** (`build.md`): the transport sub-steps overwrite each other (Lander > APC >

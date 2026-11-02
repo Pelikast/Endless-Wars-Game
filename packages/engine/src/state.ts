@@ -6,6 +6,7 @@ import type { RulesetChoice } from './rules.js';
 import type { RngState } from './rng.js';
 import type { MapEvent, Objective } from './objectives.js';
 import type { MapStructure, StructureState } from './structures.js';
+import type { GbaAiProfile, GbaUnitAi } from './gbaai.js';
 
 /** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
 export interface MapTile {
@@ -32,7 +33,7 @@ export const aiOrderHasTarget = (order: number | undefined) => order !== undefin
 /** Dual Strike's profile sets (data_02161b8c); 0 plays set 1, as AiProfile_BuildForPlayer does. */
 export const AI_PROFILE_SET_COUNT = 42;
 
-export interface MapUnitPlacement extends UnitAi {
+export interface MapUnitPlacement extends UnitAi, GbaUnitAi {
   type: UnitTypeId;
   owner: PlayerIndex;
   x: number;
@@ -43,7 +44,7 @@ export interface MapUnitPlacement extends UnitAi {
   cargo?: MapCargo[];
 }
 
-export interface MapCargo extends UnitAi {
+export interface MapCargo extends UnitAi, GbaUnitAi {
   type: UnitTypeId;
   hp?: number;
 }
@@ -63,8 +64,9 @@ export interface MapDef {
    * `tagCo`: Dual Strike tag partner (back CO), e.g. "awds:eagle". `powerLocked`: the CO Power Meter never
    * fills, so the power never comes (AW1 Enigma's setup script sets Sturm's to -1, 0x0803804C, and 0x0801BF3C
    * adds nothing below 0; AW1 Field Training keeps CO powers off for every army).
+   * `gbaAiProfile`: AW1 / AW2 maps read from a ROM, the computer's profile for this army's CO (gbaai.ts).
    */
-  players: { army: string; team?: number; funds?: number; co?: string; tagCo?: string; ai?: boolean; powerLocked?: boolean }[];
+  players: { army: string; team?: number; funds?: number; co?: string; tagCo?: string; ai?: boolean; powerLocked?: boolean; gbaAiProfile?: GbaAiProfile }[];
   rules: RulesetChoice;
   fog?: boolean;
   weather?: Weather;

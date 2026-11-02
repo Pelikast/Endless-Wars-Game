@@ -70,6 +70,11 @@ export class GbaRom {
   }
 }
 
+/** True when the bytes at `at` match `pattern`, where null matches any byte. */
+export function matchesAt(rom: GbaRom, at: number, pattern: readonly (number | null)[]): boolean {
+  return pattern.every((b, i) => b === null || rom.u8(at + i) === b);
+}
+
 /** Size announced by a GBA BIOS LZ77 header (type 0x10), or 0 if `off` holds none. */
 export function lz77Size(rom: GbaRom, off: number): number {
   return rom.u8(off) === 0x10 ? rom.u32(off) >>> 8 : 0;

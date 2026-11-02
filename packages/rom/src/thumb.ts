@@ -15,6 +15,12 @@ import type { GbaRom } from './bytes.js';
  * Anything else is not recognised (null), never guessed.
  */
 
+/** File offset of the word the Thumb `ldr rd, [pc, #imm]` at `off` loads; null when the halfword there is not one. */
+export function literalAt(rom: GbaRom, off: number): number | null {
+  const op = rom.u16(off);
+  return (op & 0xf800) === 0x4800 ? ((off + 4) & ~3) + (op & 0xff) * 4 : null;
+}
+
 export type TileCondition =
   | { type: 'owner'; x: number; y: number; slot: number }
   | { type: 'unit'; x: number; y: number; slot: number };
@@ -90,8 +96,9 @@ function walk(rom: GbaRom, fn: number): Constraint[][] | null {
       const rd = op & 7;
       const rn = (op >> 3) & 7;
       const next = pc + 2;
-      if ((op & 0xf800) === 0x4800) {
-        regs[(op >> 8) & 7] = { k: 'num', v: rom.u32(((pc + 4) & ~3) + (op & 0xff) * 4) };
+      const literal = literalAt(rom, pc);
+      if (literal !== null) {
+        regs[(op >> 8) & 7] = { k: 'num', v: rom.u32(literal) };
       } else if ((op & 0xf800) === 0x6800) regs[rd] = load(rom, add(reg(rn), { k: 'num', v: ((op >> 6) & 31) * 4 }), 4);
       else if ((op & 0xf800) === 0x7800) regs[rd] = load(rom, add(reg(rn), { k: 'num', v: (op >> 6) & 31 }), 1);
       else if ((op & 0xf800) === 0x8800) regs[rd] = load(rom, add(reg(rn), { k: 'num', v: ((op >> 6) & 31) * 2 }), 2);

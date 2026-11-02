@@ -259,7 +259,7 @@ describe('readRom', () => {
     expect(omens.map((d) => d.when)).toEqual([{ type: 'fuel', unit: 'stealth', half: true, player: 0, onTurn: true }]);
   });
 
-  it.skipIf(!aw2 || !aw1)("reads AW2's HQ-rush AI mode as Dual Strike's order 2; AW1 maps carry no mode", () => {
+  it.skipIf(!aw2 || !aw1)("reads AW2's HQ-rush AI mode as Dual Strike's order 2; AW1 maps carry no order", () => {
     const foul = aw2!.missions.find((m) => m.name === 'Foul Play' && !m.hard)!.map;
     // Mode 1 (sub_0805AD90: march on the enemy HQ): the five soldiers by Black Hole's HQ.
     expect(foul.units.filter((u) => u.aiOrder === 2).map((u) => u.type).sort()).toEqual(['infantry', 'infantry', 'mech', 'mech', 'mech']);

@@ -1,7 +1,9 @@
 import type { MapDef } from '@awm/engine';
-import { longestRun, lz77, lz77Size, type GbaRom } from './bytes.js';
+import { longestRun, lz77, lz77Size, matchesAt, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
+import { addProfiles, findProfileTables } from './gbaai.js';
 import { hardTest, readAw1Dialogues } from './gbadialogue.js';
+import { literalAt } from './thumb.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
@@ -20,6 +22,9 @@ const F = {
   category: 0x1e,
   /** Speed par days (0x080248BC, the speed score). */
   par: 0x20,
+  /** AI profile (0x0806820C): base record (0xFF: none) and selector row, read for maps up to the code's last mission map. */
+  aiBase: 0x22,
+  aiRow: 0x23,
   cos: 0x30,
   armies: 0x34,
   teams: 0x38,
@@ -73,7 +78,8 @@ function findScoreCode(rom: GbaRom): ScoreCode {
   for (let i = rom.find(ADVANCE_PAR_TAIL); i !== -1; i = rom.find(ADVANCE_PAR_TAIL, i + 1)) {
     const at = i - lead;
     if (at < 0 || !matchesAt(rom, at, ADVANCE_PAR)) continue;
-    const table = rom.ptrAt(((at + 4) & ~3) + rom.u8(at) * 4);
+    const literal = literalAt(rom, at);
+    const table = literal === null ? null : rom.ptrAt(literal);
     if (table === null) return none;
     const first = rom.u8(at + 4);
     let power = -1;
@@ -126,10 +132,6 @@ interface SetupScript {
   lockedMeters: number[];
   /** CO powers as the script last set them; null: the mode's default. */
   powers: boolean | null;
-}
-
-function matchesAt(rom: GbaRom, at: number, pattern: (number | null)[]): boolean {
-  return pattern.every((b, i) => b === null || rom.u8(at + i) === b);
 }
 
 const matches = (rom: GbaRom, fn: number, pattern: (number | null)[]) => matchesAt(rom, rom.off(fn & ~1), pattern);
@@ -213,6 +215,7 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
   const missions: RomMission[] = [];
   const entries = [...Array(table.count).keys()].map((i) => table.start + i * STRIDE);
   const score = findScoreCode(rom);
+  const profiles = findProfileTables(rom, 'aw1');
   const hardFn = hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup)));
   for (let i = 0; i < table.count; i++) {
     const e = table.start + i * STRIDE;
@@ -245,6 +248,12 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
       const powerLocked = !powersOn || setup.lockedMeters.includes(s + 1);
       players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}`, ...(powerLocked ? { powerLocked } : {}) });
     }
+    // The AI indexes the table from its empty entry 0: this is its map i + 1.
+    if (profiles) {
+      const base = rom.u8(e + F.aiBase);
+      const own = profiles.lastMissionMap !== null && i + 1 <= profiles.lastMissionMap;
+      addProfiles(rom, profiles, own ? { row: rom.u8(e + F.aiRow), base: base === 0xff ? null : base } : null, { tiles, players });
+    }
     // Lists deployed by CO: the player's CO picks the entry, whose `FE slot` header names that player
     // (the other entries fall back on the main list).
     const coUnits = setup.coLists.flatMap((lists) =>
@@ -263,7 +272,7 @@ export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
       const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
       // Dialogue: kept on the device only (`rom`), never published.
       const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, script(F.setup), script(F.end), { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: hardFn }) : null;
-      const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, l, playerCount, w, h) : []));
+      const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
       missions.push({
         id: `aw1:${i}${hard ? ':hard' : ''}`,
         game: 'aw1',

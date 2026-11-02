@@ -1,4 +1,4 @@
-import type { MapTile, MapUnitPlacement, TerrainId, UnitTypeId } from '@awm/engine';
+import { GBA_AI_MODE_COUNT, type MapTile, type MapUnitPlacement, type TerrainId, type UnitTypeId } from '@awm/engine';
 import type { GbaRom } from './bytes.js';
 import type { MissionStructure, StructureKind } from './types.js';
 
@@ -140,10 +140,18 @@ export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array
 const AI_MODE_ORDERS: Partial<Record<number, number>> = { 1: 2, 7: 2 };
 
 /**
+ * A placed unit's GBA AI mode (MapUnitPlacement.aiMode). AW2 copies byte 9 of
+ * the line to the unit (sub_080196F4); a romhack's byte past the mode tables is
+ * left out. AW1's lists hold 0 there and no AW1 code gives a placed unit a mode
+ * (the only caller of its roll 0x08067B78 is the purchase): always 0.
+ */
+const placedMode = (game: 'aw1' | 'aw2', byte: number): number | undefined => (game === 'aw1' ? 0 : byte < GBA_AI_MODE_COUNT ? byte : undefined);
+
+/**
  * Reads a unit list: 12-byte records, `FE slot` starts an army section,
  * `FF` ends the list; otherwise x, y, unit type, -, HP (0-100), ammo, fuel, -, -, AI mode.
  */
-export function readUnits(rom: GbaRom, off: number, players: number, w: number, h: number): MapUnitPlacement[] {
+export function readUnits(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players: number, w: number, h: number): MapUnitPlacement[] {
   const units: MapUnitPlacement[] = [];
   let slot = 0;
   for (let i = 0; i < 400; i++, off += 12) {
@@ -159,7 +167,16 @@ export function readUnits(rom: GbaRom, off: number, players: number, w: number, 
     const hp = rom.u8(off + 4);
     if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
     const order = AI_MODE_ORDERS[rom.u8(off + 9)];
-    units.push({ type, owner: slot - 1, x, y, ...(hp > 0 && hp < 100 ? { hp } : {}), ...(order !== undefined ? { aiOrder: order } : {}) });
+    const mode = placedMode(game, rom.u8(off + 9));
+    units.push({
+      type,
+      owner: slot - 1,
+      x,
+      y,
+      ...(hp > 0 && hp < 100 ? { hp } : {}),
+      ...(order !== undefined ? { aiOrder: order } : {}),
+      ...(mode !== undefined ? { aiMode: mode } : {}),
+    });
   }
   return units;
 }

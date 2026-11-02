@@ -1,6 +1,7 @@
 import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type TerrainId, type UnitTypeId } from './ids.js';
 import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, type MapDef, type MapUnitPlacement, type UnitAi } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
+import { cleanGbaAiProfile, GBA_AI_MODE_COUNT, type GbaUnitAi } from './gbaai.js';
 import { validateCustomRules } from './custom.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDialogue } from './dialogue.js';
 import { createGame } from './game.js';
@@ -91,12 +92,12 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
 /**
- * A placed unit's computer-player settings, checked (null when one is
- * malformed); the target is kept for orders 8-10 only, as
- * Map_PlacePredeployedUnits does.
+ * A placed unit's computer-player settings (Dual Strike's and the GBA mode),
+ * checked (null when one is malformed); the target is kept for orders 8-10
+ * only, as Map_PlacePredeployedUnits does.
  */
-function unitAi(u: UnitAi, w: number, h: number): UnitAi | null {
-  const out: UnitAi = {};
+function unitAi(u: UnitAi & GbaUnitAi, w: number, h: number): (UnitAi & GbaUnitAi) | null {
+  const out: UnitAi & GbaUnitAi = {};
   if (u.aiOrder !== undefined) {
     if (!isInt(u.aiOrder, 0, AI_ORDER_COUNT - 1)) return null;
     out.aiOrder = u.aiOrder;
@@ -109,6 +110,10 @@ function unitAi(u: UnitAi, w: number, h: number): UnitAi | null {
   if (u.aiRoamsFar !== undefined) {
     if (typeof u.aiRoamsFar !== 'boolean') return null;
     out.aiRoamsFar = u.aiRoamsFar;
+  }
+  if (u.aiMode !== undefined) {
+    if (!isInt(u.aiMode, 0, GBA_AI_MODE_COUNT - 1)) return null;
+    out.aiMode = u.aiMode;
   }
   return out;
 }
@@ -169,6 +174,7 @@ export function parseMapFile(text: string): MapDef {
         ...(typeof p.tagCo === 'string' ? { tagCo: p.tagCo } : {}),
         ...(typeof p.ai === 'boolean' ? { ai: p.ai } : {}),
         ...(p.powerLocked === true ? { powerLocked: true } : {}),
+        ...gbaAiProfileOf(p.gbaAiProfile),
       };
     }),
     rules: {
@@ -226,6 +232,12 @@ export function parseMapFile(text: string): MapDef {
     if (scenes.length) map.dialogues = scenes;
   }
   return map;
+}
+
+/** A player's GBA profile when it is well formed; a malformed one is left out (the computer then plays without it). */
+function gbaAiProfileOf(v: unknown): Pick<MapDef['players'][number], 'gbaAiProfile'> {
+  const profile = v === undefined ? null : cleanGbaAiProfile(v);
+  return profile ? { gbaAiProfile: profile } : {};
 }
 
 const tileOf = (t: unknown, w: number, h: number) => {

@@ -4,6 +4,7 @@ import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
+import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
@@ -23,6 +24,8 @@ const F = {
   /** Speed par days, normal then hard (sub_080263A4). */
   par: 0x20,
   dayLimit: 0x24,
+  /** Campaign mission number: the AI profile's selector row; 0 lets the facility mix pick it (sub_08061788). */
+  aiMission: 0x27,
   maps: 0x2c,
   units: 0x34,
   cos: 0x3c,
@@ -88,7 +91,7 @@ export function readAw2(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
     return p === null ? null : rom.cString(p, 2000);
   };
   const hardFn = hardTest(rom, campaign.flatMap((i) => triggerScripts(rom, rom.ptrAt(table.start + i * STRIDE + F.events))));
-  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, hardTest: hardFn };
+  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, hardTest: hardFn, profiles: findProfileTables(rom, 'aw2') };
   const missions: RomMission[] = [];
   // After the last chapter, the campaign goes back to Orange Star: those entries
   // replace its missions in the hard campaign (Advance Campaign) and only exist there.
@@ -133,6 +136,7 @@ interface Ctx {
   textOf: (id: number) => string | null;
   /** The hard campaign's test in the scripts (op 0x1e). */
   hardTest: number | null;
+  profiles: ProfileTables | null;
 }
 
 function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name: string, hard: boolean, ctx: Ctx): RomMission | null {
@@ -153,7 +157,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
   // No list in this difficulty: the mission starts without units (sub_080196C0 deploys
   // nothing and no campaign script deploys any); each side builds.
   const unitsOff = rom.ptrAt(e + F.units + (hard ? 4 : 0));
-  const units = unitsOff !== null && isUnitList(rom, unitsOff) ? readUnits(rom, unitsOff, playerCount, w, h) : [];
+  const units = unitsOff !== null && isUnitList(rom, unitsOff) ? readUnits(rom, 'aw2', unitsOff, playerCount, w, h) : [];
 
   const coChoice: number[] = [];
   const players: MapDef['players'] = [];
@@ -164,6 +168,8 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     if (!co) coChoice.push(s);
     players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw2:${co ?? DEFAULT_CO[army]}` });
   }
+  const mission = rom.u8(e + F.aiMission);
+  if (ctx.profiles) addProfiles(rom, ctx.profiles, mission ? { row: mission, base: null } : null, { tiles, players });
 
   const placed = toMapStructures(structures, players, {
     countdown: rom.u16(e + F.structureCountdown),

@@ -68,6 +68,22 @@ describe('server checks', () => {
     expect(checkPublish(m)).toMatchObject({ ok: false, reason: 'file.units' });
   });
 
+  it("publishes a GBA map's AI modes and army profile, which the server's replay needs without a ROM", () => {
+    const m = duel();
+    m.units[2] = { ...m.units[2]!, aiMode: 4 };
+    // Made-up numbers.
+    const header = { minSoldiers: 1, soldiersPerFreeProperty: 2, soldierShare: 3, mechPerDay: 4, tCopterQuota: 5, apcQuotaAirport: 6, apcQuota: 7 };
+    const more = { landerQuota: 8, compositionMax: 9, footClaimDivisor: 10, tCopterClaimDivisor: 11, apcClaimDivisor: 12, propertyClaimDivisor: 13 };
+    const tail = { unknown0D: 14, radiusFactor: 15, landerRadius: 16, indirectShareMax: 17, landerMinLandUnits: 18, counterMoneyMax: 19, record: 20, co: 'aw2:adder' };
+    const rows = { tank: { risk: 70, careful: 30, fuel: 25, repairHp: 15, modes: [10, 30, 50, 70, 90, 95, 99], buyWeight: 12 } };
+    m.players[1] = { ...m.players[1]!, co: 'aw2:adder', gbaAiProfile: { ...header, ...more, ...tail, rows } };
+    const checked = checkPublish(m);
+    expect(checked.ok && checked.value.units[2]!.aiMode).toBe(4);
+    expect(checked.ok && checked.value.players[1]!.gbaAiProfile).toEqual(m.players[1]!.gbaAiProfile);
+    m.units[2] = { ...m.units[2]!, aiMode: 10 };
+    expect(checkPublish(m)).toMatchObject({ ok: false, reason: 'file.units' });
+  });
+
   it('replays a ranked game and scores it', () => {
     const { actions, state } = playRanked(duel(), 5, 'normal');
     expect(state.winnerTeam).toBe(0);

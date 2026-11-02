@@ -1,4 +1,4 @@
-import { AI_ORDER_COUNT, aiOrderHasTarget, type UnitAi } from '@awm/engine';
+import { AI_ORDER_COUNT, aiOrderHasTarget, type GbaUnitAi, type UnitAi } from '@awm/engine';
 
 /**
  * A placed unit's computer-player settings as the editor changes them
@@ -28,12 +28,13 @@ export function setTarget(u: UnitAi, x: number, y: number): boolean {
   return true;
 }
 
-/** The settings a unit keeps when it is placed again with another owner or HP. */
-export function aiOf(u: UnitAi): UnitAi {
-  const out: UnitAi = {};
+/** The settings a unit keeps when it is placed again with another owner or HP (an AW1 / AW2 map's AI mode too). */
+export function aiOf(u: UnitAi & GbaUnitAi): UnitAi & GbaUnitAi {
+  const out: UnitAi & GbaUnitAi = {};
   if (u.aiOrder !== undefined) out.aiOrder = u.aiOrder;
   if (u.aiTarget) out.aiTarget = { ...u.aiTarget };
   if (u.aiRoamsFar !== undefined) out.aiRoamsFar = u.aiRoamsFar;
+  if (u.aiMode !== undefined) out.aiMode = u.aiMode;
   return out;
 }
 
