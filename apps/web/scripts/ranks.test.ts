@@ -8,8 +8,8 @@
 // per day: units, properties, funds, the computer's actions); OUT=file (the table, written row by row, also printed); LOGS=folder
 // (each won game's setup and actions, `<mission>-<robot>-<seed>.json`, to replay a proven rank); ALLIES=1 (the robot
 // also commands the allied armies whose CO the player picks, `coChoice`; in Dual Strike's campaign the player
-// commands every allied army already, `RomMission.humans`). An enemy army the game hands to the person (AW1's
-// first three trainings) only ends its turns.
+// commands every allied army already, `RomMission.humans`); OPPONENT (the computer's level, normal by default). An
+// enemy army the game hands to the person (AW1's first three trainings) only ends its turns.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,7 @@ const GROUP = process.env.GROUP ?? 'campaign';
 const SEEDS = Number(process.env.SEEDS ?? 2);
 const PLAYER = (process.env.PLAYER ?? 'hard') as AiLevel;
 const DAYS = Number(process.env.DAYS ?? 4);
+const OPPONENT = (process.env.OPPONENT ?? 'normal') as AiLevel;
 /** Actions per game at most: a stuck game ends undecided instead of running forever. */
 const MAX_ACTIONS = 20_000;
 const rom = fileURLToPath(new URL(`../../../roms/${ROMS[GAME]}`, import.meta.url));
@@ -72,7 +73,7 @@ function robotArmies(m: RomMission): number[] {
 }
 
 function play(m: RomMission, seed: number): GameResult {
-  const draft = draftFor(m.id, m.map, computerArmies(m.map, robotArmies(m)), m.game);
+  const draft = draftFor(m.id, m.map, computerArmies(m.map, robotArmies(m)), m.game, m.map.players.map(() => OPPONENT));
   const session = new Session(gameSetup(draft, seed));
   const s = () => session.state;
   const par = m.rank?.par ?? 1;
@@ -138,7 +139,7 @@ function row(m: RomMission, games: GameResult[]): string {
 it.skipIf(!existsSync(rom) || !process.env.RANKS)('ranks', () => {
   const missions = picked(readRom(new Uint8Array(readFileSync(rom))).missions).sort((a, b) => a.index - b.index);
   const lines = [
-    `${GAME} ${process.env.MISSIONS ?? GROUP}, robot ${PLAYER}${process.env.ALLIES ? ' (and the allies)' : ''}, ${SEEDS} seed(s), cap ${DAYS} × par`,
+    `${GAME} ${process.env.MISSIONS ?? GROUP}, robot ${PLAYER} against ${OPPONENT}${process.env.ALLIES ? ' (and the allies)' : ''}, ${SEEDS} seed(s), cap ${DAYS} × par`,
     '',
     '| Mission | Nom | Par | Meilleur jour | Pertes | Meilleur rang | Rang par graine (total, jour, vitesse/puissance/technique) | Temps (robot par coup) |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
