@@ -6,7 +6,7 @@ import type { Camera } from '../render/camera.js';
  * with a twist and turns and tilts with a drag of the mouse's right or middle button (`orbit`:
  * false when it did not).
  */
-export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'zoomAt'> & { twist?(radians: number): void; orbit?(dx: number, dy: number): boolean };
+export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'zoomAt'> & { twist?(radians: number): void; orbit?(dx: number, dy: number): boolean; atTop?(): boolean };
 
 /** What the pointer listens on: the board's canvas (a stand-in in the tests). */
 type PointerSurface = Pick<HTMLElement, 'addEventListener' | 'removeEventListener' | 'setPointerCapture'> & { getBoundingClientRect(): { left: number; top: number } };
@@ -14,10 +14,12 @@ type PointerSurface = Pick<HTMLElement, 'addEventListener' | 'removeEventListene
 const LONG_PRESS_MS = 500;
 /**
  * How far two fingers must twist (radians) before a pinch also turns the camera: below it a pinch
- * only zooms, so a thumb that rolls a little while zooming does not swing the board. 15° matches the
- * map apps' habit (Mapbox's Android default is 15.3°; Google publishes no figure, and feels the same).
+ * only zooms, so a thumb that rolls a little while zooming does not swing the board. The owner's
+ * choice (02/11/2026): 20° from the starting top view, where turning is rarely meant, and 10° once
+ * the view has been turned, where it is (map apps use 15–20°; Mapbox's Android default is 15.3°).
  */
-const TWIST_THRESHOLD = (15 * Math.PI) / 180;
+const TWIST_FROM_TOP = (20 * Math.PI) / 180;
+const TWIST_TURNED = (10 * Math.PI) / 180;
 const DRAG_PX = { mouse: 4, pen: 8, touch: 10 } as Record<string, number>;
 
 interface Pt {
@@ -40,7 +42,7 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
   let gesture: 'none' | 'pending' | 'drag' | 'orbit' | 'paint' | 'pinch' | 'done' = 'none';
   let painted = '';
   let longTimer: ReturnType<typeof setTimeout> | undefined;
-  let pinch = { dist: 0, mx: 0, my: 0, dev: 0, angle: 0, twisted: 0, turning: false };
+  let pinch = { dist: 0, mx: 0, my: 0, dev: 0, angle: 0, twisted: 0, turning: false, threshold: TWIST_FROM_TOP };
 
   const local = (e: PointerEvent | WheelEvent) => {
     const r = el.getBoundingClientRect();
@@ -78,7 +80,7 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
       stopLong();
       if (gesture === 'paint') ctrl.strokeEnd?.();
       gesture = 'pinch';
-      pinch = { ...pinchInfo(), dev: camera.tileDev, twisted: 0, turning: false };
+      pinch = { ...pinchInfo(), dev: camera.tileDev, twisted: 0, turning: false, threshold: camera.atTop?.() === false ? TWIST_TURNED : TWIST_FROM_TOP };
     }
   };
 
@@ -130,7 +132,7 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
       // past the threshold, then followed from there (no jump by the angle spent crossing it).
       const turn = Math.atan2(Math.sin(now.angle - pinch.angle), Math.cos(now.angle - pinch.angle));
       if (pinch.turning) camera.twist?.(turn);
-      else pinch.turning = Math.abs((pinch.twisted += turn)) > TWIST_THRESHOLD;
+      else pinch.turning = Math.abs((pinch.twisted += turn)) > pinch.threshold;
       pinch.mx = now.mx;
       pinch.my = now.my;
       pinch.angle = now.angle;

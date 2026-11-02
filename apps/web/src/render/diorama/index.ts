@@ -60,6 +60,8 @@ export interface PointerCamera {
   twist(radians: number): void;
   /** The camera turned by a drag of (dx, dy) pixels (the mouse's other buttons). */
   orbit(dx: number, dy: number): boolean;
+  /** Whether the view is still the starting top view (a pinch then needs a wider twist to turn it). */
+  atTop(): boolean;
 }
 
 /** The diorama's settings, read each frame. */
@@ -185,6 +187,7 @@ export class Diorama {
         cam.zoomAt(factor, cam.x + g[0] * cam.tile, cam.y + g[1] * cam.tile);
       },
       twist: (radians) => sessionOrbit.turn(radians, 0),
+      atTop: () => sessionOrbit.atTop,
       orbit: (dx, dy) => {
         sessionOrbit.drag(dx, dy);
         return true;

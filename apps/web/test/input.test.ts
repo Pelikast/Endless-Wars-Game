@@ -86,26 +86,32 @@ describe('turning the free camera', () => {
     send('pointerup', 100, 100, 2);
     expect(cancels).toBe(1);
   });
-  it('zooms without turning until two fingers twist past 15°, then turns from there', () => {
+  it('zooms without turning until two fingers twist past 20° from the top view, 10° once turned', () => {
     const el = Object.assign(new EventTarget(), { setPointerCapture: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
     const twists: number[] = [];
-    const camera: PointerCamera = { tileDev: 32, screenToTile: () => [1, 1], pan: () => {}, zoomAt: () => {}, twist: (r) => void twists.push(r) };
+    let top = true;
+    const camera: PointerCamera = { tileDev: 32, screenToTile: () => [1, 1], pan: () => {}, zoomAt: () => {}, twist: (r) => void twists.push(r), atTop: () => top };
     const ctrl = { cursor: [0, 0] as [number, number], info: null, idle: true, tap: () => {}, hover: () => {}, moveCursor: () => {}, confirm: () => {}, cancel: () => true, cycleUnit: () => {}, showInfo: () => {} };
     attachPointer(el, camera, ctrl);
     const send = (type: string, id: number, x: number, y: number) => el.dispatchEvent(Object.assign(new Event(type), { pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y }));
     // Finger 2 circles finger 1 at a distance of 100 px; `at` places it `deg` degrees round.
     const at = (deg: number) => [200 + 100 * Math.cos((deg * Math.PI) / 180), 200 + 100 * Math.sin((deg * Math.PI) / 180)] as const;
-    send('pointerdown', 1, 200, 200);
-    send('pointerdown', 2, ...at(0));
-    for (const deg of [4, 8, 12, 14]) send('pointermove', 2, ...at(deg));
-    expect(twists).toEqual([]);
-    send('pointermove', 2, ...at(16));
-    expect(twists).toEqual([]);
-    send('pointermove', 2, ...at(21));
-    expect(twists.length).toBe(1);
-    expect((twists[0] ?? 0) * (180 / Math.PI)).toBeCloseTo(5, 6);
-    send('pointerup', 2, ...at(21));
-    send('pointerup', 1, 200, 200);
+    /** One pinch twisting through `steps` degrees; the turns it gave, in degrees. */
+    const pinch = (steps: number[]) => {
+      twists.length = 0;
+      send('pointerdown', 1, 200, 200);
+      send('pointerdown', 2, ...at(0));
+      for (const deg of steps) send('pointermove', 2, ...at(deg));
+      send('pointerup', 2, 0, 0);
+      send('pointerup', 1, 200, 200);
+      return twists.map((r) => Math.round(r * (180 / Math.PI)));
+    };
+    expect(pinch([5, 10, 15, 19])).toEqual([]);
+    // Past 20°, the turn follows from there: no jump by the angle spent crossing it.
+    expect(pinch([10, 21, 26])).toEqual([5]);
+    top = false;
+    expect(pinch([5, 9])).toEqual([]);
+    expect(pinch([5, 11, 15])).toEqual([4]);
   });
 });
 
