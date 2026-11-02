@@ -69,7 +69,6 @@ export class Backdrop {
     picture.position.set(x, -SINK + tall / 2, -BEHIND);
     const back = new Mesh(new BoxGeometry(width, BACKBOARD_HEIGHT - BASE_Y, THICKNESS), this.wood);
     back.position.set(x, (BACKBOARD_HEIGHT + BASE_Y) / 2, -BEHIND - THICKNESS / 2 - 0.001);
-    back.receiveShadow = true;
     this.sides[i].add(picture, back);
     this.backs.push(back);
     const flies = battleAir(spec.type);

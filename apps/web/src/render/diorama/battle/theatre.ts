@@ -68,7 +68,7 @@ export class BattleTheatre {
     this.particles = new Particles(this.quality.particles);
     this.post = this.quality.post ? new Post(this.quality.blurScale) : null;
     this.table.rotation.x = -Math.PI / 2;
-    this.table.receiveShadow = true;
+    // Shadows fall on the plinths' tops only, never beyond them on the table (as on the board).
     this.table.scale.set(TABLE, TABLE, 1);
     this.table.position.y = BASE_Y;
     this.scene.fog = new Fog(0x000000, 40, 120);
