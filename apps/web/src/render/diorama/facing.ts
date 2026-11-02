@@ -49,3 +49,19 @@ export class Facing {
     return -this.side * Math.cos(Math.PI * t);
   }
 }
+
+/**
+ * Where a point the flat board puts (`ox`, `oz`) tiles from the middle of a tile (x east, z
+ * south) stands with the camera turned by `yaw`, into `out`: at the same place seen from the
+ * camera. The flat board stands a unit by the south edge of its tile, the edge nearest the player;
+ * with the camera gone round, the nearest edge is another one (a unit left by the south edge stood,
+ * seen from the north, at the far edge of its tile, its panel over the tile behind it).
+ */
+export function aroundTile(yaw: number, ox: number, oz: number, out: [number, number]): [number, number] {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  // The flat board's east is the screen's right, (cos, -sin); its south is towards the camera, (sin, cos).
+  out[0] = ox * c + oz * s;
+  out[1] = -ox * s + oz * c;
+  return out;
+}

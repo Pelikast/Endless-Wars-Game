@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
-import { Facing, TURN_MS } from '../src/render/diorama/facing.js';
+import { aroundTile, Facing, TURN_MS } from '../src/render/diorama/facing.js';
 import { Orbit, stickTurn, TILT_PER_PX, TURN_PER_PX } from '../src/render/diorama/orbit.js';
 import { aimCamera, distanceFor, FREE_HIGHEST, FREE_LOWEST, followShift, groundAt, lowestPitch, panFor, placeCamera, poseFor, TOP, type FlatView } from '../src/render/diorama/rig.js';
 import { Camera } from '../src/render/camera.js';
@@ -250,5 +250,20 @@ describe('which way the units look as the camera goes round', () => {
     const later = [0, 1, 2, 3].map((x) => f.width(x, 0, 1000 + TURN_MS / 2));
     expect(new Set(later).size).toBeGreaterThan(1);
     for (let x = 0; x < 30; x++) for (let z = 0; z < 20; z++) expect(f.width(x, z, 1000 + 2 * TURN_MS)).toBe(-1);
+  });
+});
+
+describe('where the units stand on their tile as the camera goes round', () => {
+  const at = (yaw: number, ox: number, oz: number) => aroundTile(yaw, ox, oz, [0, 0]).map((v) => Math.round(v * 1e9) / 1e9 + 0);
+
+  it('keeps the flat board place from the south, and the near edge of the tile from every side', () => {
+    // A unit's feet by the south edge, its HP figure in the bottom right corner.
+    expect(at(0, 0, 0.38)).toEqual([0, 0.38]);
+    expect(at(0, 0.28, 0.38)).toEqual([0.28, 0.38]);
+    // From the north the near edge is the north one, the screen's right the west.
+    expect(at(Math.PI, 0, 0.38)).toEqual([0, -0.38]);
+    expect(at(Math.PI, 0.28, 0.38)).toEqual([-0.28, -0.38]);
+    // From the east (the camera east of its target) the near edge is the east one.
+    expect(at(Math.PI / 2, 0, 0.38)).toEqual([0.38, 0]);
   });
 });

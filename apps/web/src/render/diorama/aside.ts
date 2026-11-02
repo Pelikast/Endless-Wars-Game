@@ -20,8 +20,8 @@ const ASIDE_MS = 120;
  * reaches past it), and back; a mountain's summit and a building's roof back past the top of the
  * unit's panel, the most the drawings of the flat board peek out behind a unit (3 to 5 of 16 pixels).
  */
-const SIDEWAYS: Record<VoxelKind, number> = { wood: 0.3, mountain: 0, building: 0 };
-const BACK: Record<VoxelKind, number> = { wood: 0.15, mountain: 0.4, building: 0.3 };
+const SIDEWAYS: Record<VoxelKind, number> = { wood: 0.34, mountain: 0, building: 0 };
+const BACK: Record<VoxelKind, number> = { wood: 0.32, mountain: 0.55, building: 0.45 };
 
 /** `part` (0: in place, 1: aside) eased over `dt` ms towards `goal`. */
 export function easeAside(part: number, goal: number, dt: number): number {

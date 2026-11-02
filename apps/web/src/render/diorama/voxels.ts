@@ -123,6 +123,7 @@ function valley(spans: readonly ([number, number] | null)[]): number {
   return Math.min(left, right) - top(best) >= CROWN ? best : -1;
 }
 
+/** Reads a drawing of `kind` back into columns of voxels (see the method above), its colours and its light. */
 function read(rgba: Uint8ClampedArray, w: number, h: number, kind: VoxelKind, skip?: readonly [number, number, number]): Reading {
   const depth = Math.max(PX, w);
   const at = (x: number, u: number): number => {

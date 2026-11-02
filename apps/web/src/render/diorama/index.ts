@@ -6,14 +6,15 @@ import type { Controller } from '../../game/controller.js';
 import type { BoardView } from '../board.js';
 import type { Camera } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
+import { raiseAmongTrees } from './aside.js';
 import { setViewport } from './billboard.js';
+import { aroundTile } from './facing.js';
 import { hpFigure } from './glyphs.js';
 import { Lights } from './light.js';
 import { projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
 import { CameraOrb } from './orb.js';
 import { sessionOrbit, stickTurn } from './orbit.js';
 import { markAlpha, Overlay } from './overlay.js';
-import { raiseAmongTrees } from './aside.js';
 import { Particles } from './particles.js';
 import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
@@ -101,6 +102,7 @@ export class Diorama {
   private readonly focus: Focus = { depth: 60, range: 1, span: 1, strength: 0 };
   private readonly point = new Vector3();
   private readonly panelBox = screenBox();
+  private readonly spot: [number, number] = [0, 0];
   private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
   /** Per tile, whether a unit stands there this frame (seen and on the ground): its scenery stands aside. */
@@ -275,8 +277,9 @@ export class Diorama {
       const u = unitById(this.ctrl.session.state, id);
       if (u && c.visible && battleSea(u.type)) m.reflect(c, size, WATER_LEVEL - 0.004);
       const hp = u && c.visible ? this.board.look(u).shownHp : 10;
-      // In the tile's bottom right corner, standing where the unit stands.
-      if (hp < 10) m.extra(c, hpFigure(hp), c.x / size + 0.78, c.y / size + 0.88, 5 / 16, 7 / 16, lift);
+      // In the tile's bottom right corner as the camera sees it, standing where the unit stands.
+      const [dx, dz] = aroundTile(this.stage.yaw, 0.28, 0.38, this.spot);
+      if (hp < 10) m.extra(c, hpFigure(hp), c.x / size + 0.5 + dx, c.y / size + 0.5 + dz, 5 / 16, 7 / 16, lift);
     });
     this.dustDue -= dt;
     scene.walkers.forEach((c, id) => {
@@ -287,8 +290,9 @@ export class Diorama {
       this.walked.set(id, at);
       const u = unitById(this.ctrl.session.state, id);
       if (!moved || this.dustDue > 0 || !u || battleAir(u.type) || battleSea(u.type)) return;
-      const x = c.x / size + 0.5;
-      const z = c.y / size + 0.62;
+      const [dx, dz] = aroundTile(this.stage.yaw, 0, 0.12, this.spot);
+      const x = c.x / size + 0.5 + dx;
+      const z = c.y / size + 0.5 + dz;
       this.particles.dust(x, this.terrain.standHeight(x, z), z);
     });
     if (this.dustDue <= 0) this.dustDue = DUST_MS;

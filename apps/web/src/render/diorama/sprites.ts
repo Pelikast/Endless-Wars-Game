@@ -1,7 +1,7 @@
 import { BufferAttribute, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, type Texture } from 'three';
 import { Container, Sprite, Text } from 'pixi.js';
 import { billboard, silhouetteMaterial } from './billboard.js';
-import { Facing } from './facing.js';
+import { aroundTile, Facing } from './facing.js';
 import { pixelText, TEXT_HEIGHT, textWidth } from './glyphs.js';
 import { textureOf } from './pictures.js';
 
@@ -24,10 +24,10 @@ type Role = 'unit' | 'effect' | 'mark' | 'reflection';
  */
 export const UNIT_RAISE = 1.6;
 const RAISE: Record<Exclude<Role, 'reflection'>, number> = { unit: UNIT_RAISE, effect: 1.9, mark: 2.2 };
-/** How far behind the bottom of its picture a drawing stands (tiles): its feet, a little into its tile. */
-const FOOT = 0.12;
+/** How far in front of the middle of its tile a drawing stands (tiles): its feet, a little inside its near edge. */
+const FOOT = 0.38;
 /** A ship's reflection stands further back, under its hull. */
-const REFLECTION_BACK = 0.38;
+const REFLECTION = 0.12;
 /** A ship's reflection: its picture upside down under the water, squashed, faint. */
 const REFLECTION_HEIGHT = 0.5;
 const REFLECTION_ALPHA = 0.32;
@@ -65,8 +65,9 @@ interface Placed {
 }
 
 const placed: Placed = { x: 0, bottom: 0, width: 0, height: 0 };
+const spot: [number, number] = [0, 0];
 
-/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); whether it flies. */
+/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); whether it flies, how far above its foot it takes its depth. */
 interface Standing {
   x: number;
   y: number;
@@ -92,6 +93,7 @@ export class SpriteMirror {
   private unitCount = 0;
   private readonly facing = new Facing();
   private clock = 0;
+  private yaw = 0;
 
   constructor(
     /** Height a drawing standing at (x, z) stands on. */
@@ -104,6 +106,7 @@ export class SpriteMirror {
   begin(yaw: number, clock: number): void {
     this.facing.update(yaw, clock);
     this.clock = clock;
+    this.yaw = yaw;
     this.stamp++;
     this.effects = 0;
     this.unitCount = 0;
@@ -130,8 +133,9 @@ export class SpriteMirror {
       let key = this.reflections.get(child);
       if (!key) this.reflections.set(child, (key = {}));
       const p = this.panel(key, 'reflection', texture);
-      p.mesh.position.set(placed.x, level, placed.bottom - REFLECTION_BACK);
-      const turn = this.facing.width(placed.x, placed.bottom - FOOT, this.clock);
+      const [rx, rz] = this.near(REFLECTION);
+      p.mesh.position.set(rx, level, rz);
+      const turn = this.facing.width(...this.near(FOOT), this.clock);
       p.mesh.scale.set((c.scale.x * child.scale.x < 0 ? -placed.width : placed.width) * turn, -placed.height * REFLECTION_HEIGHT, 1);
     }
   }
@@ -177,13 +181,13 @@ export class SpriteMirror {
     if (!texture) return;
     this.placeBox(sp, x, y, sx, sy, size);
     const p = this.panel(sp, role, texture);
-    const z = placed.bottom - FOOT;
-    p.mesh.position.set(placed.x, this.stand(placed.x, z) + lift, z);
-    const turn = role === 'unit' ? this.facing.width(placed.x, z, this.clock) : 1;
+    const [fx, z] = this.near(FOOT);
+    p.mesh.position.set(fx, this.stand(fx, z) + lift, z);
+    const turn = role === 'unit' ? this.facing.width(fx, z, this.clock) : 1;
     p.mesh.scale.set((sx < 0 ? -placed.width : placed.width) * turn, placed.height, 1);
     p.mesh.material.color.setHex(tint);
     if (role === 'unit') {
-      p.raise.value = this.raiseAt(placed.x, z);
+      p.raise.value = this.raiseAt(fx, z);
       this.noteUnit(p.mesh.position, placed, lift > 0, p.raise.value);
     }
     // Effects glow (above 1: the bloom picks them up); they cast no shadow.
@@ -214,6 +218,14 @@ export class SpriteMirror {
     u.height = size.height;
     u.aloft = aloft;
     u.raise = raise;
+  }
+
+  /** The point `ahead` tiles in front of the middle of the tile `placed` stands on, towards the camera (`aroundTile`). */
+  private near(ahead: number): [number, number] {
+    aroundTile(this.yaw, 0, ahead, spot);
+    spot[0] += placed.x;
+    spot[1] += placed.bottom - 0.5;
+    return spot;
   }
 
   /** Sets `placed` for picture `sp` placed at (x, y) board pixels, scaled by (sx, sy), `size` pixels per tile. */
