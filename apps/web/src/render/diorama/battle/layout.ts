@@ -13,6 +13,8 @@ import { battleSea } from '@awm/rom';
 export const PX_PER_TILE = 32;
 /** Rows of a plinth: the back row, where its scenery stands (trees, peaks, houses), and the floor the figures stand on. */
 export const PLINTH_ROWS = 6;
+/** How tall each side's backboard stands over its plinth's back edge (tiles): about the plinth's depth, as a diorama's painted board. */
+export const BACKBOARD_HEIGHT = PLINTH_ROWS * 1.05;
 /** The row (from the back edge, tiles) the middle of a formation stands on. */
 export const FORMATION_Z = 3.5;
 /**

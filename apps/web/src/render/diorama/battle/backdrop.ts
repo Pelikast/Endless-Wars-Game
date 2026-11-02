@@ -1,67 +1,93 @@
-import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, Vector3, type Texture } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, type Texture } from 'three';
 import type { Landscape } from '@awm/engine';
-import type { BattleKit } from '@awm/rom';
-import { paintBackdrop } from '../../battle/background.js';
+import { battleAir, type BattleKit } from '@awm/rom';
+import { backgroundShift, paintBackboard } from '../../battle/background.js';
+import { HORIZON } from '../../battle/screen.js';
 import type { BattleSideSpec } from '../../battle/spec.js';
 import { sharpTexture } from '../pictures.js';
 import { BASE_Y } from '../terrain.js';
-import type { BattleLayout } from './layout.js';
+import { BACKBOARD_HEIGHT, type BattleLayout } from './layout.js';
 
 /**
- * The battle screen's backdrops behind the plinths, as the painted flats of a model theatre: each
- * side's horizon (the hills, woods, city or sea) on a flat standing on the table just behind its
- * plinth, the left half running out to the left, the right half to the right, as on the battle
- * screen; nearer than the sky (`sky.ts`), they slide across it as the camera moves. A flying side
- * has none (only its sky, the sea of clouds below it).
+ * The battle screen's backgrounds as a diorama's painted boards: each side's picture above the
+ * horizon (its backdrop over its sky; a flying side's sea of clouds) on a board standing on its
+ * plinth's back edge, as wide as the plinth, cut square at about the plinth's depth, with a
+ * board's thickness behind it; the gap between the plinths runs between the boards too. Each
+ * shows the columns of its half of the battle screen next to the middle, as the battle screen
+ * does; a flying side's clouds pass by. Each board is set in its plinth's group (`sides`, in the
+ * plinth's own tiles): it slides and shakes with it, one block.
  */
 
-/** How far behind the plinths' back edge the flats stand (tiles): close enough that the plinths hide their foot. */
-const BACKDROP_Z = -2;
-/** Tiles per backdrop pixel (the ground's 16 per tile). */
-const BACKDROP_PX = 1 / 16;
-/** How far the flats run beyond the set's sides (tiles). */
-const RUN = 14;
-/** Rows of a backdrop (`paintBackdrop`), and how far up them the sky's horizon goes behind (the hills', woods' or towers' tops rise over it). */
-const ROWS = 64;
-const HORIZON_SHARE = 0.7;
+/** Tiles per board pixel: the picture's rows fill the board's height. */
+const PX = BACKBOARD_HEIGHT / HORIZON;
+/** The board's thickness behind its picture (tiles), and how far its picture stands behind the plinth's back edge (no flicker against the ground). */
+const THICKNESS = 0.14;
+const BEHIND = 0.01;
+/** How far the picture's foot goes below the ground at the back edge (the water's surface lies a little lower). */
+const SINK = 0.1;
+
+interface Board {
+  picture: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  texture: Texture;
+  /** Where its columns start (a share of the picture's width) and how they scroll with the battle's frame. */
+  start: number;
+  scroll: (t: number) => number;
+}
 
 export class Backdrop {
-  readonly group = new Group();
-  private readonly flats: { mesh: Mesh<PlaneGeometry, MeshBasicMaterial>; texture: Texture }[] = [];
-  /** Where the sky's horizon goes behind the flats, at the seam (tiles). */
-  readonly horizon: Vector3;
+  /** Each side's board, to set in its plinth's group. */
+  readonly sides: [Group, Group] = [new Group(), new Group()];
+  private readonly boards: Board[] = [];
+  private readonly wood = new MeshLambertMaterial({ color: 0x5c4532 });
+  private readonly backs: Mesh<BoxGeometry, MeshLambertMaterial>[] = [];
 
   constructor(kit: BattleKit, landscape: Landscape | undefined, sides: readonly [BattleSideSpec, BattleSideSpec], layout: BattleLayout) {
-    this.horizon = new Vector3(layout.middle, BASE_Y + ROWS * BACKDROP_PX * HORIZON_SHARE, BACKDROP_Z);
     sides.forEach((spec, i) => {
       const c = document.createElement('canvas');
-      if (paintBackdrop(c, kit, landscape, spec)) this.flat(c, i as 0 | 1, layout);
+      paintBackboard(c, kit, landscape, spec);
+      this.board(c, spec, i as 0 | 1, layout);
     });
   }
 
-  private flat(c: HTMLCanvasElement, i: 0 | 1, layout: BattleLayout): void {
+  /** Board `i`: the picture standing on its plinth's back edge, its wooden back from the block's foot to its top. */
+  private board(c: HTMLCanvasElement, spec: BattleSideSpec, i: 0 | 1, layout: BattleLayout): void {
+    const width = layout.widths[i];
+    const x = width / 2;
     const texture = sharpTexture(c);
     texture.wrapS = RepeatWrapping;
-    const x0 = i === 0 ? -RUN : layout.middle;
-    const x1 = i === 0 ? layout.middle : layout.width + RUN;
-    const width = x1 - x0;
-    const tall = c.height * BACKDROP_PX;
-    texture.repeat.set(width / BACKDROP_PX / c.width, 1);
-    // The left half's pattern ends at the middle, as the battle screen's left half does.
-    if (i === 0) texture.offset.x = Math.ceil(texture.repeat.x) - texture.repeat.x;
-    const material = new MeshBasicMaterial({ map: texture, alphaTest: 0.5, fog: false });
-    const mesh = new Mesh(new PlaneGeometry(1, 1), material);
-    mesh.scale.set(width, tall, 1);
-    mesh.position.set((x0 + x1) / 2, BASE_Y + tall / 2, BACKDROP_Z);
-    this.group.add(mesh);
-    this.flats.push({ mesh, texture });
+    const columns = width / PX;
+    texture.repeat.set(columns / c.width, 1);
+    // The left board ends at the middle of the battle screen (its column 128), the right one starts there.
+    const start = i === 0 ? 0.5 - columns / c.width : 0.5;
+    texture.offset.x = start;
+    const tall = BACKBOARD_HEIGHT + SINK;
+    const picture = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: texture }));
+    // The picture's bottom rows (the horizon) at the ground; its sunk foot repeats them under it.
+    texture.repeat.y = tall / BACKBOARD_HEIGHT;
+    texture.offset.y = -SINK / BACKBOARD_HEIGHT;
+    picture.scale.set(width, tall, 1);
+    picture.position.set(x, -SINK + tall / 2, -BEHIND);
+    const back = new Mesh(new BoxGeometry(width, BACKBOARD_HEIGHT - BASE_Y, THICKNESS), this.wood);
+    back.position.set(x, (BACKBOARD_HEIGHT + BASE_Y) / 2, -BEHIND - THICKNESS / 2 - 0.001);
+    back.receiveShadow = true;
+    this.sides[i].add(picture, back);
+    this.backs.push(back);
+    const flies = battleAir(spec.type);
+    this.boards.push({ picture, texture, start, scroll: (t) => (flies ? (backgroundShift(spec, t) * (i === 0 ? 1 : -1)) / c.width : 0) });
+  }
+
+  /** Scrolls a flying side's clouds to the battle's frame `t`. */
+  step(t: number): void {
+    for (const b of this.boards) b.texture.offset.x = b.start + b.scroll(t);
   }
 
   dispose(): void {
-    for (const f of this.flats) {
-      f.mesh.geometry.dispose();
-      f.mesh.material.dispose();
-      f.texture.dispose();
+    for (const b of this.boards) {
+      b.picture.geometry.dispose();
+      b.picture.material.dispose();
+      b.texture.dispose();
     }
+    for (const m of this.backs) m.geometry.dispose();
+    this.wood.dispose();
   }
 }

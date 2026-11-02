@@ -1,14 +1,14 @@
-import { FORMATION_Z, type BattleLayout } from './layout.js';
+import { BACKBOARD_HEIGHT, type BattleLayout } from './layout.js';
 
 /**
  * The HD-2D battle's camera, pure: the same long lens as the board (`rig.ts`), facing the two
- * plinths side by side (the armies face each other across the gap) and framed so that both fit
- * the battle screen's box with the formations where the battle screen has them. On a wide screen
- * the box is the 4:3 rectangle the DS screen fills (its panels and HP show there); on a screen
- * standing upright the panels go to two strips across the top and the bottom of the screen
- * (inside its safe area) and the box is the room between them: the pair takes the screen's
- * width, seen from a little higher, with the sky above it and the table below. The camera
- * dollies in slowly and orbits a few degrees while the fight plays, and shakes a little with the hits.
+ * blocks side by side (plinth and backboard; the armies face each other across the gap) and
+ * framed so that both fit the battle screen's box, centred in it. On a wide screen the box is the
+ * 4:3 rectangle the DS screen fills (its panels show there, over the boards' skies, as over the
+ * battle screen's); on a screen standing upright the panels go to two strips (inside its safe
+ * area) that come against the blocks from above and below, the blocks taking the screen's width
+ * from a little higher, the table around them. The camera dollies in slowly and orbits a few
+ * degrees while the fight plays, and shakes a little with the hits.
  */
 
 /** Degrees above the table the camera looks down at the plinths: a little higher upright, where the room is tall. */
@@ -16,15 +16,15 @@ const PITCH = 26;
 const UPRIGHT_PITCH = 32;
 /** A screen at least this much taller than wide stands upright. */
 const UPRIGHT = 1.25;
-/** Where the formations' middle stands in the box, from its top (the battle screen's ground line, 116 of 192); upright, lower: the sky above, the panels' bottom strip right under the plinths. */
-const FORMATION_ROW = 0.6;
-const UPRIGHT_ROW = 0.66;
-/** Room around the set across (tiles: its near corners and the slow turn stay in the box), and the height the figures stand over its floor (tiles). */
+/** Room around the set across (tiles: its near corners and the slow turn stay in the box). */
 const SIDE_MARGIN = 1;
 const UPRIGHT_MARGIN = 0.5;
-const FIGURE_HEIGHT = 1.9;
-/** How much of the box's height the set may take. */
-const FILL_HEIGHT = 0.8;
+/** The blocks' thickness under their floor (tiles: `terrain.ts`, `BASE_Y`). */
+const THICKNESS = 1.1;
+/** How much of the box's height the blocks may take. */
+const FILL_HEIGHT = 0.92;
+/** CSS pixels between the blocks and an upright screen's panel strips. */
+export const STRIP_GAP = 8;
 /** The slow move: starting this much farther and this far turned (degrees), coming in over `DOLLY_MS`, then turning on to `SWING` (less upright, where the pair fills the width). */
 const DOLLY = 0.09;
 const DOLLY_MS = 1600;
@@ -54,8 +54,8 @@ const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * The view in CSS pixels and the battle screen's box in it (`boxTop` from the view's top); the
- * panels' scale (CSS pixels per battle screen pixel) and, upright, where their strips go: their
- * left edge, the top strip's top and the lowest the bottom strip's top may be.
+ * panels' scale (CSS pixels per battle screen pixel) and, upright, where their strips may go:
+ * their left edge, the highest the top strip's top may be and the lowest the bottom strip's.
  */
 export interface BattleScreen {
   viewW: number;
@@ -79,8 +79,8 @@ export interface CameraPlace {
 /**
  * The battle screen's box in a view: on a wide screen the 4:3 rectangle of `#stage
  * canvas.battle-scene` (as wide as fits, at most 1024 CSS pixels, centred); upright, the room
- * under the top panel strip down to the safe area's bottom (the bottom strip comes up under the
- * plinths, `stripBottom` being as low as it may go); the strips span the safe area's width.
+ * between the panel strips at their highest and lowest (`stripTop`, `stripBottom`: the strips
+ * then come against the blocks); the strips span the safe area's width.
  */
 export function screenBox(viewW: number, viewH: number, safe: Insets = NO_INSETS): BattleScreen {
   if (viewH >= viewW * UPRIGHT) {
@@ -88,8 +88,8 @@ export function screenBox(viewW: number, viewH: number, safe: Insets = NO_INSETS
     const hudScale = (viewW - stripLeft - safe.right - STRIP_MARGIN) / 256;
     const stripTop = safe.top + STRIP_MARGIN;
     const stripBottom = viewH - safe.bottom - STRIP_MARGIN - (192 - STRIP_BOTTOM) * hudScale;
-    const top = stripTop + STRIP_TOP * hudScale;
-    return { viewW, viewH, boxW: viewW, boxH: viewH - safe.bottom - top, boxTop: top, upright: true, hudScale, stripLeft, stripTop, stripBottom };
+    const top = stripTop + STRIP_TOP * hudScale + STRIP_GAP;
+    return { viewW, viewH, boxW: viewW, boxH: stripBottom - STRIP_GAP - top, boxTop: top, upright: true, hudScale, stripLeft, stripTop, stripBottom };
   }
   const boxW = Math.min(viewW, (viewH * 4) / 3, 1024);
   const boxH = (boxW * 3) / 4;
@@ -98,11 +98,14 @@ export function screenBox(viewW: number, viewH: number, safe: Insets = NO_INSETS
 
 const radians = (deg: number) => (deg * Math.PI) / 180;
 
+/** How tall the blocks look from `pitch` (radians; tiles, nearly orthographic): the plinths' floor seen from above, the boards and the blocks' fronts upright. */
+const blocksTall = (layout: BattleLayout, pitch: number) => layout.depth * Math.sin(pitch) + (BACKBOARD_HEIGHT + THICKNESS) * Math.cos(pitch);
+
 /** Distance from the target at which the set fits the box (vertical field of view `fov`, degrees). */
 export function fitDistance(layout: BattleLayout, screen: BattleScreen, fov: number): number {
   const pitch = radians(screen.upright ? UPRIGHT_PITCH : PITCH);
   const across = layout.width + 2 * (screen.upright ? UPRIGHT_MARGIN : SIDE_MARGIN);
-  const tall = layout.depth * Math.sin(pitch) + FIGURE_HEIGHT * Math.cos(pitch);
+  const tall = blocksTall(layout, pitch);
   // The view's height at distance D is 2 D tan(fov / 2); the box takes boxH / viewH of it.
   const k = 2 * Math.tan(radians(fov) / 2);
   return Math.max((across * screen.viewH) / (k * screen.boxW), (tall * screen.viewH) / (k * screen.boxH * FILL_HEIGHT));
@@ -122,16 +125,18 @@ export function battleCamera(layout: BattleLayout, screen: BattleScreen, fov: nu
   const distance = base * (1 + DOLLY * (1 - ease(ms / DOLLY_MS)));
   const yaw = radians((START_YAW + SWING * ease(ms / ORBIT_MS)) * (screen.upright ? UPRIGHT_TURN : 1));
   const pitch = radians(screen.upright ? UPRIGHT_PITCH : PITCH);
-  // Raised so the formations sit at their row of the box rather than the view's middle.
+  // Aimed at the blocks' middle as seen (half way from the boards' tops to the blocks' front feet), in the middle of the box.
+  const midZ = layout.depth / 2;
+  const midY = (blocksTall(layout, pitch) / 2 - THICKNESS * Math.cos(pitch) - layout.depth * Math.sin(pitch) + midZ * Math.sin(pitch)) / Math.cos(pitch);
   const viewHeight = 2 * distance * Math.tan(radians(fov) / 2);
-  const row = screen.boxTop + (screen.upright ? UPRIGHT_ROW : FORMATION_ROW) * screen.boxH;
+  const row = screen.boxTop + screen.boxH / 2;
   const raise = ((row - screen.viewH / 2) / screen.viewH) * viewHeight;
   const amp = SHAKE * Math.min(1, shake / SHAKE_FRAMES);
   // Along the camera's up (square to its line of sight, in the upright plane).
   const t = out.target;
   t[0] = layout.width / 2 - raise * Math.sin(pitch) * Math.sin(yaw) + jitter[0] * amp;
-  t[1] = FIGURE_HEIGHT * 0.3 + raise * Math.cos(pitch) + jitter[1] * amp;
-  t[2] = FORMATION_Z - raise * Math.sin(pitch) * Math.cos(yaw);
+  t[1] = midY + raise * Math.cos(pitch) + jitter[1] * amp;
+  t[2] = midZ - raise * Math.sin(pitch) * Math.cos(yaw);
   const p = out.position;
   p[0] = t[0] + distance * Math.cos(pitch) * Math.sin(yaw);
   p[1] = t[1] + distance * Math.sin(pitch);

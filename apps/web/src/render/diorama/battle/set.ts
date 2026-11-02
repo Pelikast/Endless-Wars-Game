@@ -13,9 +13,8 @@ import { FOV } from '../rig.js';
 import { Backdrop } from './backdrop.js';
 import { battleCamera, screenBox, type CameraPlace } from './camera.js';
 import { Figures } from './figures.js';
-import { battleLayout, FORMATION_Z, plinthPlan, plinthX, PX_PER_TILE, type BattleLayout } from './layout.js';
+import { BACKBOARD_HEIGHT, battleLayout, FORMATION_Z, plinthPlan, plinthX, PX_PER_TILE, type BattleLayout } from './layout.js';
 import { Plinth } from './plinth.js';
-import { Sky } from './sky.js';
 import type { BattleTheatre } from './theatre.js';
 
 /**
@@ -41,7 +40,6 @@ export class BattleSet {
   private readonly painter: BattlePainter;
   private readonly plinths: [Plinth, Plinth];
   private readonly backdrop: Backdrop;
-  private readonly sky: Sky;
   private readonly figures = new Figures();
   private readonly group = new Group();
   private readonly layout: BattleLayout;
@@ -87,9 +85,9 @@ export class BattleSet {
     this.layout = battleLayout(plans[0]!, plans[1]!);
     this.plinths = [0, 1].map((i) => new Plinth(theme, game, plans[i]!, sides[i]!.spec.tileArmy, drawnShadow)) as [Plinth, Plinth];
     this.backdrop = new Backdrop(kit, spec.landscape, [sides[0].spec, sides[1].spec], this.layout);
-    this.sky = new Sky(kit, spec.landscape, [sides[0].spec, sides[1].spec]);
-    theatre.camera.add(this.sky.group);
-    this.group.add(this.plinths[0].group, this.plinths[1].group, this.backdrop.group, this.figures.group);
+    // Each side one block: its board stands on its plinth's back edge and moves with it.
+    this.plinths.forEach((p, i) => p.group.add(this.backdrop.sides[i]!));
+    this.group.add(this.plinths[0].group, this.plinths[1].group, this.figures.group);
     theatre.scene.add(this.group);
     this.weather = game.weather;
     theatre.lights.set(game.weather, this.layout.width, this.layout.depth);
@@ -140,16 +138,16 @@ export class BattleSet {
     this.burst();
     t.lights.step(dt, this.figures.effects, this.figures.lastEffect);
     t.particles.step(dt, this.weather, this.layout.width / 2, FORMATION_Z, t.bufferHeight);
-    // Upright, the sky stands just over the backdrops, where they rise above the plinths, and the bottom panels come under the plinths' front.
-    const horizon = this.backdrop.horizon;
-    this.sky.fit(screen, FOV, view.t, this.screenY(horizon.x, horizon.y, horizon.z, screen.viewH));
+    this.backdrop.step(view.t);
+    // Upright, the panel strips come against the blocks: over the boards' tops, under the plinths' fronts.
+    const above = this.screenY(this.layout.middle, BACKBOARD_HEIGHT, 0, screen.viewH);
     const under = this.screenY(this.layout.middle, BASE_Y, this.layout.depth, screen.viewH);
     const distance = cam.position.distanceTo(this.aim.set(...p.target));
     this.focus.depth = distance;
     this.focus.range = this.layout.depth * 0.6 + 1.5;
     t.render(distance, this.focus);
     this.painter.paint(view);
-    t.showHud(screen, under);
+    t.showHud(screen, above, under);
   }
 
   /** CSS pixels from the view's top (`viewH` tall) where the camera sees point (x, y, z). */
@@ -183,8 +181,6 @@ export class BattleSet {
     this.theatre.scene.remove(this.group);
     for (const p of this.plinths) p.dispose();
     this.backdrop.dispose();
-    this.theatre.camera.remove(this.sky.group);
-    this.sky.dispose();
     this.figures.dispose();
   }
 }

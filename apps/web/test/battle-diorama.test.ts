@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { PerspectiveCamera, Vector3 } from 'three';
 import type { TerrainId, UnitTypeId } from '@awm/engine';
 import type { BattleSideSpec, BattleSpec } from '../src/render/battle/spec.js';
-import { battleCamera, fitDistance, screenBox, type CameraPlace } from '../src/render/diorama/battle/camera.js';
+import { battleCamera, fitDistance, screenBox, STRIP_GAP, type CameraPlace } from '../src/render/diorama/battle/camera.js';
 import { battleStage } from '../src/render/diorama/battle/choice.js';
-import { battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE } from '../src/render/diorama/battle/layout.js';
+import { BACKBOARD_HEIGHT, battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE } from '../src/render/diorama/battle/layout.js';
 import { FOV } from '../src/render/diorama/rig.js';
+import { BASE_Y } from '../src/render/diorama/terrain.js';
 
 const row = (tiles: TerrainId[], width: number, r: number) => tiles.slice(r * width, (r + 1) * width);
 const side = (type: UnitTypeId, terrain: TerrainId): BattleSideSpec => ({ type, army: 0, hpBefore: 100, hpAfter: 50, terrain, secondary: false, tileArmy: -1 });
@@ -95,18 +97,40 @@ describe('HD-2D battle camera', () => {
     expect(phone.boxH).toBeCloseTo(393);
   });
 
-  it('upright, puts the panels in strips across the safe area and gives the pair the room under the top one', () => {
+  it('upright, keeps the panel strips inside the safe area and gives the blocks the room between them', () => {
     const safe = { top: 47, right: 0, bottom: 34, left: 0 };
     const s = screenBox(393, 852, safe);
     expect(s.upright).toBe(true);
     expect(s.boxW).toBe(393);
-    // The strips span the safe area's width less their margins; the top one under the notch, the bottom one above the home bar.
+    // The strips span the safe area's width less their margins; at their highest under the notch, at their lowest above the home bar.
     expect(s.stripLeft + 256 * s.hudScale).toBeLessThanOrEqual(393 - safe.right);
     expect(s.stripTop).toBeGreaterThanOrEqual(safe.top);
     expect(s.stripBottom + 72 * s.hudScale).toBeLessThanOrEqual(852 - safe.bottom);
-    // The top strip shows 60 rows; the room goes down to the home bar.
-    expect(s.boxTop).toBeCloseTo(s.stripTop + 60 * s.hudScale);
-    expect(s.boxTop + s.boxH).toBeCloseTo(852 - safe.bottom);
+    // The room lies between them (the top strip shows 60 rows), with a gap either side.
+    expect(s.boxTop).toBeCloseTo(s.stripTop + 60 * s.hudScale + STRIP_GAP);
+    expect(s.boxTop + s.boxH).toBeCloseTo(s.stripBottom - STRIP_GAP);
+  });
+
+  it('shows the whole blocks inside the box: the boards\' tops and the plinths\' front feet, wide or upright', () => {
+    for (const [w, h] of [[1280, 800], [393, 852], [852, 393]] as const) {
+      const s = screenBox(w, h);
+      for (const ms of [0, 3000, 8000]) {
+        const p = battleCamera(l, s, FOV, ms, 0, [0, 0], { position: [0, 0, 0], target: [0, 0, 0] });
+        const cam = new PerspectiveCamera(FOV, w / h, 1, 400);
+        cam.position.set(...p.position);
+        cam.lookAt(...p.target);
+        cam.updateMatrixWorld();
+        for (const [x, y, z] of [[0, BACKBOARD_HEIGHT, 0], [l.width, BACKBOARD_HEIGHT, 0], [0, BASE_Y, l.depth], [l.width, BASE_Y, l.depth]] as const) {
+          const v = new Vector3(x, y, z).project(cam);
+          const sx = ((v.x + 1) / 2) * w;
+          const sy = ((1 - v.y) / 2) * h;
+          expect(sx, `${w}x${h} ${ms} ${x},${y},${z}`).toBeGreaterThanOrEqual((w - s.boxW) / 2 - 1);
+          expect(sx).toBeLessThanOrEqual((w + s.boxW) / 2 + 1);
+          expect(sy, `${w}x${h} ${ms} ${x},${y},${z}`).toBeGreaterThanOrEqual(s.boxTop - 1);
+          expect(sy, `${w}x${h} ${ms} ${x},${y},${z}`).toBeLessThanOrEqual(s.boxTop + s.boxH + 1);
+        }
+      }
+    }
   });
 
   it('fits both plinths side by side in the box across, wide or upright', () => {

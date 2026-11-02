@@ -115,39 +115,30 @@ function skyGradient(d: Uint8ClampedArray, o: number, k: number): void {
   d[o + 3] = 255;
 }
 
+/** The rows of the screen a flying side's backboard shows: the sea of clouds below it (76 rows, as many as a ground side's sky and horizon). */
+const AIR_BACKBOARD_FROM = 84;
+
 /**
- * A side's sky for the HD-2D battle (256 wide, `rows` tall: down to the horizon, or the whole
- * screen in the air), unscrolled: the sky layer, else our gradient.
+ * A side's backboard for the HD-2D battle (256 x 76, the battle screen's columns): its picture
+ * above the horizon, the backdrop over its sky (`HORIZON` rows from the top); a flying side's
+ * clouds from `AIR_BACKBOARD_FROM` down. Unscrolled.
  */
-export function paintSky(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): void {
-  const { layer } = sources(kit, landscape, spec);
-  const rows = battleAir(spec.type) ? H : HORIZON;
+export function paintBackboard(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): void {
+  const { layer, land } = sources(kit, landscape, spec);
+  const from = battleAir(spec.type) ? AIR_BACKBOARD_FROM : 0;
   c.width = 256;
-  c.height = rows;
-  const img = new ImageData(256, rows);
-  for (let y = 0; y < rows; y++) {
+  c.height = HORIZON;
+  const img = new ImageData(256, HORIZON);
+  const d = img.data;
+  for (let y = 0; y < HORIZON; y++) {
+    const row = from + y;
     for (let x = 0; x < 256; x++) {
       const o = (y * 256 + x) * 4;
-      if (layer) putRgb(img.data, o, layer.palette[layer.pixels[y * 256 + x]!] ?? 0);
-      else skyGradient(img.data, o, Math.min(1, y / HORIZON));
+      const v = land && row >= HORIZON - 64 && row < HORIZON ? texel(land.back, 128, x & 127, row - (HORIZON - 64)) : 0;
+      if (land && v) putRgb(d, o, land.backPalette[v] ?? 0);
+      else if (layer) putRgb(d, o, layer.palette[layer.pixels[row * 256 + x]!] ?? 0);
+      else skyGradient(d, o, Math.min(1, row / HORIZON));
     }
   }
   c.getContext('2d')!.putImageData(img, 0, 0);
-}
-
-/** A side's backdrop on the horizon for the HD-2D battle (128 x 64, clear where the sky shows), or false when it has none (flying). */
-export function paintBackdrop(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): boolean {
-  const { land } = sources(kit, landscape, spec);
-  if (!land || battleAir(spec.type)) return false;
-  c.width = 128;
-  c.height = 64;
-  const img = new ImageData(128, 64);
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 128; x++) {
-      const v = texel(land.back, 128, x, y);
-      if (v) putRgb(img.data, (y * 128 + x) * 4, land.backPalette[v] ?? 0);
-    }
-  }
-  c.getContext('2d')!.putImageData(img, 0, 0);
-  return true;
 }

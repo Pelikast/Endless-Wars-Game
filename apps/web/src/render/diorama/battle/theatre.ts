@@ -11,14 +11,11 @@ import { pickQuality, type DioramaQuality } from '../quality.js';
 import { FOV } from '../rig.js';
 import { H, W } from '../../battle/screen.js';
 import { BASE_Y } from '../terrain.js';
-import { STRIP_BOTTOM, STRIP_TOP, type BattleScreen, type Insets } from './camera.js';
+import { STRIP_BOTTOM, STRIP_GAP, STRIP_TOP, type BattleScreen, type Insets } from './camera.js';
 import { BattleSet } from './set.js';
 
-/** CSS pixels between the plinths and the bottom panel strip under them (upright). */
-const STRIP_GAP = 8;
-/** The table's side, and its back edge (tiles, just behind the backdrops: `backdrop.ts`; the sky shows beyond it). */
+/** The table's side (tiles): it fades into the room far around the blocks. */
 const TABLE = 400;
-const TABLE_BACK = -2.4;
 
 /**
  * The HD-2D battle's theatre: its own canvas, renderer, light, particles and post-processing,
@@ -72,12 +69,10 @@ export class BattleTheatre {
     this.post = this.quality.post ? new Post(this.quality.blurScale) : null;
     this.table.rotation.x = -Math.PI / 2;
     this.table.receiveShadow = true;
-    // The table ends under the backdrop: beyond it, over the table's edge, the sky shows.
     this.table.scale.set(TABLE, TABLE, 1);
-    this.table.position.set(0, BASE_Y, TABLE_BACK + TABLE / 2);
+    this.table.position.y = BASE_Y;
     this.scene.fog = new Fog(0x000000, 40, 120);
-    // The camera carries the sky (`sky.ts`).
-    this.scene.add(this.table, this.lights.group, this.particles.points, this.camera);
+    this.scene.add(this.table, this.lights.group, this.particles.points);
   }
 
   /** A battle shown in the theatre; it plays the battle screen's own timeline (`BattleScene`). */
@@ -132,9 +127,10 @@ export class BattleTheatre {
 
   /**
    * Shows the panels painted on `hud`: in the battle screen's box, or upright in their two strips
-   * across the screen, the bottom one right under the plinths (`under`: CSS pixels from the top).
+   * across the screen against the blocks: the top one over the boards (`above`), the bottom one
+   * under the plinths (`under`; CSS pixels from the top), within the safe area.
    */
-  showHud(screen: BattleScreen, under: number): void {
+  showHud(screen: BattleScreen, above: number, under: number): void {
     this.hud.hidden = screen.upright;
     const [top, bottom] = this.strips;
     top.hidden = bottom.hidden = !screen.upright;
@@ -143,7 +139,7 @@ export class BattleTheatre {
       s.style.left = `${screen.stripLeft}px`;
       s.style.width = `${W * screen.hudScale}px`;
     }
-    top.style.top = `${screen.stripTop}px`;
+    top.style.top = `${Math.max(screen.stripTop, above - STRIP_GAP - STRIP_TOP * screen.hudScale)}px`;
     bottom.style.top = `${Math.min(screen.stripBottom, under + STRIP_GAP)}px`;
     copyRows(this.hud, top, 0);
     copyRows(this.hud, bottom, STRIP_BOTTOM);
