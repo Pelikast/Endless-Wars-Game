@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadGame, loadSettings } from '../src/settings.js';
+import { applySettingsClick } from '../src/ui/settings-ui.js';
 import { publishedId, rememberPublished } from '../src/online/client.js';
 
 /** A localStorage holding `items` (node has none). */
@@ -24,21 +25,23 @@ describe('stored data', () => {
     // The withdrawn "Graphics: Classic / HD" setting (session 44) may still be stored: read, then ignored.
     storage({ 'awm.settings': JSON.stringify({ fps: 30, graphics: 'hd' }) });
     expect(loadSettings()).toEqual({ ...defaults, fps: 30 });
-    // The board's display: classic unless the HD-2D prototype was chosen.
-    expect(defaults.board).toBe('classic');
-    storage({ 'awm.settings': JSON.stringify({ board: 'hd2d' }) });
+    // The board's display: HD-2D unless Classic was chosen in Options. Older settings always hold
+    // a board, Classic when it was the default: without the mark of a choice, they read as HD-2D.
+    expect(defaults).toMatchObject({ board: 'hd2d', boardChosen: false });
+    storage({ 'awm.settings': JSON.stringify({ board: 'classic' }) });
     expect(loadSettings().board).toBe('hd2d');
-    storage({ 'awm.settings': JSON.stringify({ board: 'voxel' }) });
-    expect(loadSettings().board).toBe('classic');
-    // The HD-2D board's angle: balanced unless chosen; an unknown or missing one reads as balanced.
-    expect(defaults.boardAngle).toBe('balanced');
-    storage({ 'awm.settings': JSON.stringify({ board: 'hd2d', boardAngle: 'plunge' }) });
-    expect(loadSettings().boardAngle).toBe('plunge');
-    storage({ 'awm.settings': JSON.stringify({ boardAngle: 'sideways' }) });
-    expect(loadSettings().boardAngle).toBe('balanced');
-    storage({ 'awm.settings': JSON.stringify({ boardAngle: 'free' }) });
-    expect(loadSettings().boardAngle).toBe('free');
-    // The free camera's right stick: not inverted unless chosen (older settings have neither field).
+    storage({ 'awm.settings': JSON.stringify({ board: 'classic', boardChosen: true }) });
+    expect(loadSettings()).toMatchObject({ board: 'classic', boardChosen: true });
+    storage({ 'awm.settings': JSON.stringify({ board: 'voxel', boardChosen: true }) });
+    expect(loadSettings().board).toBe('hd2d');
+    // The HD-2D board's old angles (session 45 to 47) still read without error, and are ignored.
+    for (const boardAngle of ['plunge', 'free', 'sideways']) {
+      storage({ 'awm.settings': JSON.stringify({ board: 'hd2d', boardAngle }) });
+      expect(loadSettings()).toEqual(defaults);
+    }
+    // A choice made in Options is marked as made, and kept.
+    expect(applySettingsClick(defaults, { dataset: { set: 'board', value: 'classic' } })).toMatchObject({ board: 'classic', boardChosen: true });
+    // The HD-2D camera's right stick: not inverted unless chosen (older settings have neither field).
     expect(defaults).toMatchObject({ camInvertX: false, camInvertY: false });
     storage({ 'awm.settings': JSON.stringify({ camInvertX: true, camInvertY: 'yes' }) });
     expect(loadSettings()).toMatchObject({ camInvertX: true, camInvertY: false });

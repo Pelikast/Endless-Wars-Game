@@ -4,7 +4,7 @@ import type { TerrainId } from '@awm/engine';
 import { projectBox, screenBox, Watched } from '../src/render/diorama/occlusion.js';
 import { pickQuality } from '../src/render/diorama/quality.js';
 import { buildRelief, heightAt, landLift, SUBDIVISIONS, TILE_PX, WATER_LEVEL } from '../src/render/diorama/relief.js';
-import { ANGLES, groundAt, panFor, pickTile, pitchFor, placeCamera, poseFor, TACTICAL, tileAt, type FlatView } from '../src/render/diorama/rig.js';
+import { groundAt, panFor, pickTile, placeCamera, poseFor, TOP, tileAt, type FlatView } from '../src/render/diorama/rig.js';
 import { greedy, SKIRT, voxelize } from '../src/render/diorama/voxels.js';
 
 /** A map from rows of letters: p plain, s sea, m mountain, r road, w wood. */
@@ -49,7 +49,7 @@ describe('diorama relief', () => {
 describe('diorama camera', () => {
   // Zoomed in: the screen shows part of the board (100 pixels per tile on a 20 x 20 map).
   const view: FlatView = { x: -575, y: -470, tile: 100, fitTile: 30, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, mapW: 20, mapH: 20 };
-  const pitch = MathUtils.degToRad(ANGLES.balanced);
+  const pitch = MathUtils.degToRad(54);
   const film = (v: FlatView, yaw: number, p = pitch) => {
     const camera = new PerspectiveCamera();
     const pose = poseFor(v, yaw, p);
@@ -77,7 +77,7 @@ describe('diorama camera', () => {
     expect(fit.scale * (20 * Math.sin(pitch) + 2.5 * Math.cos(pitch))).toBeLessThanOrEqual(whole.viewH);
     // Between the interface's bars, even looking straight down.
     const barred = { ...whole, insetTop: 60, insetBottom: 20 };
-    for (const p of [pitch, MathUtils.degToRad(TACTICAL)]) {
+    for (const p of [pitch, MathUtils.degToRad(TOP)]) {
       const { camera } = film(barred, 0, p);
       const row = (x: number, y: number, z: number) => (1 - new Vector3(x, y, z).project(camera).y) * 0.5 * barred.viewH;
       expect(row(10, 0, 0)).toBeGreaterThanOrEqual(barred.insetTop);
@@ -120,7 +120,7 @@ describe('diorama camera', () => {
   it('pans the ground under the finger, the view turned or not, at every tilt', () => {
     // A phone upright too: the width limits the fit, a tile is filmed a little smaller.
     const phone: FlatView = { ...view, viewW: 393, viewH: 852, fitTile: 21.3 };
-    for (const [v, yaw, p] of [[view, 0, pitch], [view, 0.4, pitch], [view, 0.2, MathUtils.degToRad(TACTICAL)], [phone, 0.3, pitch]] as const) {
+    for (const [v, yaw, p] of [[view, 0, pitch], [view, 0.4, pitch], [view, 0.2, MathUtils.degToRad(TOP)], [phone, 0.3, pitch]] as const) {
       const { camera, pose } = film(v, yaw, p);
       const before = groundAt(camera, v.viewW, v.viewH, 200, 400)!;
       const [px, py] = panFor(30, 20, pose, v.tile);
@@ -130,13 +130,6 @@ describe('diorama camera', () => {
       expect(moved[0]).toBeCloseTo(before[0], 1);
       expect(moved[1]).toBeCloseTo(before[1], 1);
     }
-  });
-
-  it('tilts to the angle chosen, a little more with a unit selected, straight down in the tactical view', () => {
-    expect(pitchFor('model', false, false)).toBeLessThan(pitchFor('balanced', false, false));
-    expect(pitchFor('balanced', false, false)).toBeLessThan(pitchFor('balanced', false, true));
-    expect(pitchFor('plunge', false, false)).toBeLessThan(pitchFor('model', true, false));
-    expect(MathUtils.radToDeg(pitchFor('balanced', true, true))).toBe(TACTICAL);
   });
 
   it('picks a lighter quality on phones', () => {
@@ -206,18 +199,15 @@ describe('scenery voxels', () => {
     expect(top(8, 12)).toBeCloseTo(top(8, 4));
   });
 
-  it('builds the faces turned north last, for the free camera only', () => {
+  it('builds every side of a volume, the north one too (the camera goes round)', () => {
     const { rgba, w, h } = drawing(Array.from({ length: 20 }, () => 'b'.repeat(16)));
     const m = voxelize(rgba, w, h, 'building');
-    expect(m.southIndices).toBeGreaterThan(0);
-    expect(m.southIndices).toBeLessThan(m.indices.length);
-    const northward = (from: number, to: number) => {
+    const facing = (axis: number, sign: number) => {
       let n = 0;
-      for (let i = from; i < to; i++) if (m.normals[m.indices[i]! * 3 + 2]! < -0.5) n++;
+      for (let i = 0; i < m.indices.length; i++) if (m.normals[m.indices[i]! * 3 + axis]! * sign > 0.5) n++;
       return n;
     };
-    expect(northward(0, m.southIndices)).toBe(0);
-    expect(northward(m.southIndices, m.indices.length)).toBe(m.indices.length - m.southIndices);
+    for (const [axis, sign] of [[0, 1], [0, -1], [1, 1], [2, 1], [2, -1]] as const) expect(facing(axis, sign)).toBeGreaterThan(0);
   });
 
   it('leaves out the painted shadow and the transparent pixels', () => {

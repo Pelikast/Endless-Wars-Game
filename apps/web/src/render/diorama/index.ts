@@ -17,21 +17,22 @@ import { Particles } from './particles.js';
 import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
-import { followShift, groundAt, lowestPitch, panFor, pickTile, pitchFor, type Angle, type FlatView } from './rig.js';
+import { followShift, groundAt, lowestPitch, panFor, pickTile, type FlatView } from './rig.js';
 import { Scenery } from './scenery.js';
 import { SpriteMirror, UNIT_RAISE } from './sprites.js';
-import { Stage, type Aim } from './stage.js';
+import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
 import { Water } from './water.js';
 
 export { BattleTheatre } from './battle/theatre.js';
 
 /**
- * The HD-2D board (prototype): the game's board as a lit miniature, a diorama on a table, drawn
- * by three.js from the same state and the same pictures as the flat board. The flat board keeps
- * running underneath (unseen): it decides what is drawn where and animates it; the diorama
- * lifts its ground onto a relief, makes its scenery volumes of pixels, stands its units up facing
- * the camera, then lights and films the result.
+ * The HD-2D board: the game's board as a lit miniature, a diorama on a table, drawn by three.js
+ * from the same state and the same pictures as the flat board. The flat board keeps running
+ * underneath (unseen): it decides what is drawn where and animates it; the diorama lifts its
+ * ground onto a relief, makes its scenery volumes of pixels, stands its units up facing the
+ * camera, then lights and films the result. The player turns the camera (its orb at the bottom
+ * right, the mouse, the gamepad's right stick); it starts in the top view, the flat board's.
  * Loaded on demand (`app/board-display.ts`): the classic board never loads three.js.
  */
 
@@ -57,7 +58,7 @@ export interface PointerCamera {
   pan(dx: number, dy: number): void;
   zoomAt(factor: number, sx: number, sy: number): void;
   twist(radians: number): void;
-  /** The free camera turned by a drag of (dx, dy) pixels (the mouse's other buttons); false at the three angles. */
+  /** The camera turned by a drag of (dx, dy) pixels (the mouse's other buttons). */
   orbit(dx: number, dy: number): boolean;
 }
 
@@ -65,17 +66,13 @@ export interface PointerCamera {
 export interface DioramaOptions {
   /** The theme's painted shadows (`BoardTheme.drawnShadow`). */
   drawnShadow?: readonly [number, number, number];
-  /** The tilt chosen in Options, or the free camera. */
-  angle: () => Angle | 'free';
   /** The camera orb's name for screen readers. */
   orbLabel: () => string;
 }
 
 export class Diorama {
   readonly quality: DioramaQuality;
-  /** The tactical view: the camera straight down, for reading the board. */
-  tactical = false;
-  /** Nothing of the interface covers the board's corner: the free camera's orb may show. */
+  /** Nothing of the interface covers the board's corner: the camera's orb may show. */
   boardClear = true;
   private readonly stage: Stage;
   private readonly terrain: Terrain;
@@ -87,7 +84,6 @@ export class Diorama {
   private readonly particles: Particles;
   private readonly watched = new Watched();
   private readonly orb: CameraOrb;
-  private readonly aim: Aim = { pitch: 1, yaw: null };
   private post: Post | null;
   private clock = 0;
   private dustDue = 0;
@@ -110,7 +106,7 @@ export class Diorama {
     private readonly board: BoardView,
     private readonly ctrl: Controller,
     private readonly camera: Camera,
-    private readonly options: DioramaOptions,
+    options: DioramaOptions,
   ) {
     this.terrain = new Terrain(options.drawnShadow);
     this.scenery = new Scenery(options.drawnShadow);
@@ -125,6 +121,9 @@ export class Diorama {
     this.stage.scene.add(this.terrain.group, this.scenery.group, this.water.mesh, this.lights.group, this.sprites.group, this.overlay.group, this.particles.points);
     host.prepend(this.stage.canvas);
     this.orb = new CameraOrb(host, sessionOrbit, options.orbLabel);
+    // The diorama keeps the turned board on the screen itself (`rig.poseFor`).
+    camera.loose = true;
+    camera.clamp();
     this.resize();
   }
 
@@ -181,40 +180,32 @@ export class Diorama {
         cam.pan(px, py);
       },
       zoomAt: (factor, sx, sy) => {
-        // Beyond the board's horizon (the free camera low), about the middle of the view.
+        // Beyond the board's horizon (the camera low), about the middle of the view.
         const g = groundAt(this.stage.camera, cam.viewW, cam.viewH, sx, sy) ?? [this.stage.goal.tx, this.stage.goal.tz];
         cam.zoomAt(factor, cam.x + g[0] * cam.tile, cam.y + g[1] * cam.tile);
       },
-      twist: (radians) => (this.free ? sessionOrbit.turn(radians, 0) : this.stage.twist(radians)),
+      twist: (radians) => sessionOrbit.turn(radians, 0),
       orbit: (dx, dy) => {
-        if (!this.free || this.tactical) return false;
         sessionOrbit.drag(dx, dy);
         return true;
       },
     };
   }
 
-  /** The free camera is chosen. */
-  private get free(): boolean {
-    return this.options.angle() === 'free';
-  }
-
-  /** Turns the free camera with the gamepad's right stick held at (x, y) for `dt` ms (`stickTurn`); false at the three angles or in the tactical view. */
-  stick(x: number, y: number, dt: number, invertX: boolean, invertY: boolean): boolean {
-    if (!this.free || this.tactical) return false;
+  /** Turns the camera with the gamepad's right stick held at (x, y) for `dt` ms (`stickTurn`). */
+  stick(x: number, y: number, dt: number, invertX: boolean, invertY: boolean): void {
     sessionOrbit.turn(...stickTurn(x, y, dt, invertX, invertY));
-    return true;
   }
 
-  /**
-   * Keeps tile (x, y) and `margin` tiles around it in the free camera's view, turned as it is (the
-   * flat camera's own follow knows only its unturned screen); false at the three angles.
-   */
-  follow(x: number, y: number, margin: number): boolean {
-    if (!this.free) return false;
+  /** Goes to the top view, or back to the view it was asked from (`Orbit.toggleTop`). */
+  toggleTop(): void {
+    sessionOrbit.toggleTop();
+  }
+
+  /** Keeps tile (x, y) and `margin` tiles around it in the view, turned as it is (the flat camera's own follow knows only its unturned screen). */
+  follow(x: number, y: number, margin: number): void {
     const [dx, dz] = followShift(this.stage.goal, this.flatView(), x, y, margin);
     this.camera.pan(-dx * this.camera.tile, -dz * this.camera.tile);
-    return true;
   }
 
   frame(dt: number): void {
@@ -234,8 +225,12 @@ export class Diorama {
       this.weather = s.weather;
       this.lights.set(s.weather, s.width, s.height);
     }
-    this.stage.update(dt, this.flatView(), this.aimNow(dt), this.board.shakeAmplitude / 16, this.lights.background);
-    if (this.free) this.holdTarget();
+    sessionOrbit.step(dt);
+    // Never lower than over the peaks: from close, a low camera would stand in the scenery.
+    const pitch = Math.max(sessionOrbit.pitch, lowestPitch(this.stage.distance));
+    this.stage.update(dt, this.flatView(), sessionOrbit.yaw, pitch, this.board.shakeAmplitude / 16, this.lights.background);
+    this.holdTarget();
+    this.orb.show(this.boardClear);
     this.mirror(dt, scene.tileSize);
     this.lights.step(dt, this.sprites.effects, this.sprites.lastEffect);
     const e = this.sprites.lastEffect;
@@ -250,47 +245,7 @@ export class Diorama {
     this.draw();
   }
 
-  /**
-   * Where the camera is asked to look. At the three angles, their tilt (a little more with a unit
-   * selected); the free camera where the player turned it (never lower than over the peaks: from
-   * close, a low camera would stand in the scenery), north up in its tactical view.
-   */
-  private aimNow(dt: number): Aim {
-    const angle = this.options.angle();
-    const a = this.aim;
-    this.dress(angle === 'free');
-    if (angle !== 'free') {
-      const kind = this.ctrl.mode.kind;
-      a.pitch = pitchFor(angle, this.tactical, kind === 'selected' || kind === 'target');
-      a.yaw = null;
-    } else if (this.tactical) {
-      a.pitch = pitchFor('balanced', true, false);
-      a.yaw = sessionOrbit.north;
-    } else {
-      sessionOrbit.step(dt);
-      a.pitch = Math.max(sessionOrbit.pitch, lowestPitch(this.stage.distance));
-      a.yaw = sessionOrbit.yaw;
-    }
-    return a;
-  }
-
-  /**
-   * Sets the board up for the free camera or the three angles: the flat camera leaves the board's
-   * bounds to the free camera (which knows its turn), the scenery's north faces and the table to
-   * the horizon show only to it, and so does its orb (not in the tactical view, nor under the
-   * interface).
-   */
-  private dress(free: boolean): void {
-    if (this.camera.loose !== free) {
-      this.camera.loose = free;
-      this.camera.clamp();
-    }
-    this.scenery.showBacks(free);
-    this.terrain.spread(free);
-    this.orb.show(free && !this.tactical && this.boardClear);
-  }
-
-  /** Puts the flat camera where the free camera, keeping the turned board on the screen, stopped: a pan past an edge does not pile up. */
+  /** Puts the flat camera where the diorama, keeping the turned board on the screen, stopped: a pan past an edge does not pile up. */
   private holdTarget(): void {
     const c = this.camera;
     const g = this.stage.goal;
@@ -302,7 +257,7 @@ export class Diorama {
   private mirror(dt: number, size: number): void {
     const scene = this.board.scene;
     const m = this.sprites;
-    m.begin();
+    m.begin(this.stage.yaw, this.clock);
     scene.units.forEach((c, id) => {
       const lift = this.lift(id);
       m.mirror(c, size, 'unit', lift);
@@ -432,7 +387,7 @@ export class Diorama {
     f.depth = this.stage.distance;
     f.range = across * 0.4 + 1.5;
     f.span = across * 0.3 + 1;
-    f.strength = this.tactical ? 0 : Math.max(0, Math.min(MAX_BLUR, (70 - (pitch * 180) / Math.PI) / 40));
+    f.strength = Math.max(0, Math.min(MAX_BLUR, (70 - (pitch * 180) / Math.PI) / 40));
     return f;
   }
 

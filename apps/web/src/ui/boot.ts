@@ -1,4 +1,5 @@
 import type { GameId } from '@awm/engine';
+import type { BoardDisplay } from '../settings.js';
 
 /**
  * The game's screens: import (no game on the device yet), title, menu (the
@@ -96,7 +97,11 @@ export function devBypass(search: string): boolean {
   return new URLSearchParams(search).getAll('dev').includes('norom');
 }
 
-/** Test switch: `?dev=hd2d` (alone or with `&dev=norom`) draws boards in HD-2D for this visit, without changing the stored settings. */
-export function devHd2d(search: string): boolean {
-  return new URLSearchParams(search).getAll('dev').includes('hd2d');
+/**
+ * Test switch: `?dev=classic` or `?dev=hd2d` (alone or with `&dev=norom`) draws boards that way
+ * for this visit, without changing the stored settings; null without either.
+ */
+export function devBoard(search: string): BoardDisplay | null {
+  const dev = new URLSearchParams(search).getAll('dev');
+  return dev.includes('classic') ? 'classic' : dev.includes('hd2d') ? 'hd2d' : null;
 }

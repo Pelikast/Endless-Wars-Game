@@ -22,7 +22,7 @@ const RIGHT = 15;
  * Gamepad API, polled once per frame: D-pad or left stick moves the cursor
  * (with key-like repeat), A confirms, B cancels, shoulders and triggers jump
  * between units, Y shows info, Start opens the menu, right stick pans (or turns the HD-2D
- * board's free camera: `orbit` says whether it took the stick).
+ * board's camera: `orbit` says whether it took the stick).
  */
 export class GamepadInput {
   private held = new Set<number>();

@@ -57,8 +57,6 @@ export class Scenery {
   /** Per tile, the item standing there (picking), -1 for none. */
   private onTile = new Int32Array(0);
   private width = 0;
-  /** The faces turned north are drawn (the free camera goes round the board). */
-  private backs = false;
 
   constructor(
     /** The colour the land's drawings paint their shadow with (left out: the diorama casts real ones). */
@@ -142,17 +140,6 @@ export class Scenery {
     }
   }
 
-  /** Draws the faces turned north too, or leaves them out (the three angles never see them). */
-  showBacks(on: boolean): void {
-    if (on === this.backs) return;
-    this.backs = on;
-    for (const m of this.models.values()) this.drawRange(m);
-  }
-
-  private drawRange(m: Model): void {
-    m.mesh.geometry.setDrawRange(0, this.backs ? Infinity : m.voxels.southIndices);
-  }
-
   /** The top of the scenery at ground point (x, z) (tiles), -Infinity where none stands. */
   surface(x: number, z: number): number {
     const tx = Math.floor(x);
@@ -180,7 +167,6 @@ export class Scenery {
     g.setAttribute('color', new BufferAttribute(voxels.colors, 3));
     g.setIndex(new BufferAttribute(voxels.indices, 1));
     const model: Model = { mesh: new InstancedMesh(g, this.material, 0), voxels, fade: new InstancedBufferAttribute(new Float32Array(0), 1), mark: new InstancedBufferAttribute(new Float32Array(0), 4), used: 0, capacity: 0 };
-    this.drawRange(model);
     this.models.set(texture, model);
     return model;
   }

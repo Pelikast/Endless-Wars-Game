@@ -2,9 +2,9 @@ import type { BoardControls } from './keyboard.js';
 import type { Camera } from '../render/camera.js';
 
 /**
- * The camera the pointer moves: the board's, or the HD-2D diorama's view of it, which can also
- * turn, and in its free camera turn and tilt with a drag of the mouse's right or middle button
- * (`orbit`: false when it does not).
+ * The camera the pointer moves: the board's, or the HD-2D diorama's view of it, which also turns
+ * with a twist and turns and tilts with a drag of the mouse's right or middle button (`orbit`:
+ * false when it did not).
  */
 export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'zoomAt'> & { twist?(radians: number): void; orbit?(dx: number, dy: number): boolean };
 

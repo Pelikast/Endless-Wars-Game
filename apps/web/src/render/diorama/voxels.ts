@@ -45,8 +45,6 @@ export interface VoxelMesh {
   /** Linear RGB, one per vertex (flat per face). */
   colors: Float32Array;
   indices: Uint32Array;
-  /** How many of `indices` come before the faces turned north, which only the free camera sees (they come last). */
-  southIndices: number;
   /** Footprint in pixels: `width` across, `depth` back from the front edge. */
   width: number;
   depth: number;
@@ -165,11 +163,9 @@ function ridgeColumns(spans: readonly ([number, number] | null)[], depth: number
 
 /**
  * Directions of the faces in grid steps (x east, y up, z back), and their normals in tiles (z back
- * is north: -z). The faces looking north come last: at the three angles the camera stands south
- * of the board (turned at most 30°) and never sees one, so they are left out of the drawing there
- * (`southIndices`), and the sun, from the north-west, has its shadows cast by the faces turned
- * away from it (three.js draws a solid's back faces into the shadow map); the free camera, going
- * round, draws them all.
+ * is north: -z). Every side has its faces: the camera goes all the way round. The sun, from the
+ * north-west, has its shadows cast by the faces turned away from it (three.js draws a solid's
+ * back faces into the shadow map).
  */
 const FACES = [
   { step: [0, 0, -1], normal: [0, 0, 1], top: false },
@@ -242,9 +238,7 @@ function mesh(columns: readonly Column[], colour: Pixels, w: number, depth: numb
     return id;
   };
   const dims = [w, height, depth];
-  let southIndices = 0;
   for (const face of FACES) {
-    if (face.step[2] > 0) southIndices = out.indices.length;
     // The face's axis (where it steps) and the two it spans.
     const axis = face.step.findIndex((v) => v !== 0);
     const [ua, va] = [0, 1, 2].filter((a) => a !== axis) as [number, number];
@@ -287,7 +281,6 @@ function mesh(columns: readonly Column[], colour: Pixels, w: number, depth: numb
     normals: new Float32Array(out.normals),
     colors: new Float32Array(out.colors),
     indices: new Uint32Array(out.indices),
-    southIndices,
     width: w,
     depth,
     tops,

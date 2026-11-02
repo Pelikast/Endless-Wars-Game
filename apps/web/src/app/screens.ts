@@ -391,5 +391,5 @@ export const keyTarget: KeyTarget = {
     cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);
   },
   menu: () => (app.screens.editor ? app.screens.editor.ui.open('menu') : app.screens.game?.ctrl.openMainMenu()),
-  tactical: () => app.screens.game?.display.toggleTactical(),
+  topView: () => app.screens.game?.display.toggleTop(),
 };

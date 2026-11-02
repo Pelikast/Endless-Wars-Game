@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { Facing, TURN_MS } from '../src/render/diorama/facing.js';
 import { Orbit, stickTurn, TILT_PER_PX, TURN_PER_PX } from '../src/render/diorama/orbit.js';
-import { aimCamera, distanceFor, FREE_HIGHEST, FREE_LOWEST, followShift, groundAt, lowestPitch, panFor, placeCamera, poseFor, type FlatView } from '../src/render/diorama/rig.js';
+import { aimCamera, distanceFor, FREE_HIGHEST, FREE_LOWEST, followShift, groundAt, lowestPitch, panFor, placeCamera, poseFor, TOP, type FlatView } from '../src/render/diorama/rig.js';
 import { Camera } from '../src/render/camera.js';
 
 const rad = MathUtils.degToRad;
@@ -12,7 +13,7 @@ const phone: FlatView = { x: 0, y: 0, tile: 16, fitTile: 16, viewW: 393, viewH: 
 /** The free camera filming `v` turned by `yaw` and tilted by `pitch` (degrees), fitted as turned. */
 function film(v: FlatView, yaw: number, pitch: number) {
   const camera = new PerspectiveCamera();
-  const pose = poseFor(v, rad(yaw), rad(pitch), undefined, rad(yaw));
+  const pose = poseFor(v, rad(yaw), rad(pitch));
   placeCamera(camera, pose, v);
   return { camera, pose };
 }
@@ -140,6 +141,8 @@ describe('free camera', () => {
 describe('free camera orbit', () => {
   it('turns like a globe taken by its near side, the tilt kept from the side to straight down', () => {
     const o = new Orbit();
+    // Down from the top view first, so a tilt up has room.
+    o.drag(0, -60);
     const pitch = o.pitch;
     o.drag(10, 0);
     expect(o.yaw).toBeCloseTo(10 * TURN_PER_PX);
@@ -167,14 +170,31 @@ describe('free camera orbit', () => {
     expect(o.step(16)).toBe(false);
   });
 
-  it('goes back to the balanced angle facing north, the shorter way round', () => {
+  it('starts in the top view and goes back to it facing north, the shorter way round', () => {
     const o = new Orbit();
+    expect(o.pitch).toBeCloseTo(rad(TOP));
+    expect(o.atTop).toBe(true);
     o.turn(2 * Math.PI * 3 + 0.4, -0.5);
+    expect(o.atTop).toBe(false);
     o.reset();
     expect(o.yaw).toBeCloseTo(2 * Math.PI * 3);
-    expect(o.pitch).toBeCloseTo(rad(54));
-    o.turn(Math.PI - 0.1, 0);
-    expect(o.north).toBeCloseTo(2 * Math.PI * 3);
+    expect(o.pitch).toBeCloseTo(rad(TOP));
+    expect(o.atTop).toBe(true);
+  });
+
+  it('goes to the top view and back to the view it left (the top bar and T)', () => {
+    const o = new Orbit();
+    // Already there with nowhere to go back to: it stays.
+    o.toggleTop();
+    expect(o.atTop).toBe(true);
+    o.turn(Math.PI - 0.2, -0.6);
+    const [yaw, pitch] = [o.yaw, o.pitch];
+    o.toggleTop();
+    expect(o.atTop).toBe(true);
+    expect(o.yaw).toBeCloseTo(0);
+    o.toggleTop();
+    expect(o.yaw).toBeCloseTo(yaw);
+    expect(o.pitch).toBeCloseTo(pitch);
   });
 
   it('turns with the right stick, either axis inverted when the player asks', () => {
@@ -185,5 +205,50 @@ describe('free camera orbit', () => {
     expect(stickTurn(1, -1, 100, true, false)).toEqual([-yaw, pitch]);
     expect(stickTurn(1, -1, 100, false, true)).toEqual([yaw, -pitch]);
     expect(stickTurn(0, 0, 100, true, true).map(Math.abs)).toEqual([0, 0]);
+  });
+});
+
+describe('which way the units look as the camera goes round', () => {
+  const deg = (d: number) => rad(d);
+
+  it('keeps the flat board facing seen from the south, mirrors every unit seen from the north', () => {
+    const f = new Facing();
+    f.update(deg(20), 0);
+    expect(f.width(3, 4, 0)).toBe(1);
+    const g = new Facing();
+    // A board opened with the camera already round the far side: turned at once, no turn played.
+    g.update(deg(180), 0);
+    expect(g.width(3, 4, 0)).toBe(-1);
+  });
+
+  it('turns round past the quarter turn, not before, and not back until well past it the other way', () => {
+    const f = new Facing();
+    f.update(0, 0);
+    let clock = 0;
+    const at = (d: number) => {
+      clock += 1000;
+      f.update(deg(d), clock);
+      return f.width(0, 0, clock + 1000);
+    };
+    expect(at(95)).toBe(1);
+    expect(at(105)).toBe(-1);
+    // Back a little before the quarter turn: no flicker.
+    expect(at(85)).toBe(-1);
+    expect(at(75)).toBe(1);
+    // The other way round too.
+    expect(at(-105)).toBe(-1);
+    expect(at(-75)).toBe(1);
+  });
+
+  it('turns like a card: the width through 0, each unit a little after another, all done quickly', () => {
+    const f = new Facing();
+    f.update(0, 0);
+    f.update(Math.PI, 1000);
+    expect(f.width(0, 0, 1000)).toBe(1);
+    expect(Math.abs(f.width(0, 0, 1000 + TURN_MS / 2))).toBeLessThan(1e-9);
+    expect(f.width(0, 0, 1000 + TURN_MS)).toBe(-1);
+    const later = [0, 1, 2, 3].map((x) => f.width(x, 0, 1000 + TURN_MS / 2));
+    expect(new Set(later).size).toBeGreaterThan(1);
+    for (let x = 0; x < 30; x++) for (let z = 0; z < 20; z++) expect(f.width(x, z, 1000 + 2 * TURN_MS)).toBe(-1);
   });
 });

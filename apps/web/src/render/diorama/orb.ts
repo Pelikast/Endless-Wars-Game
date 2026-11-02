@@ -24,10 +24,10 @@ import { TILT_PER_PX, TURN_PER_PX, type Orbit } from './orbit.js';
 import { aimCamera } from './rig.js';
 
 /**
- * The free camera's orb, at the bottom right of the board: a lit globe on a compass ring, seen
+ * The HD-2D camera's orb, at the bottom right of the board: a lit globe on a compass ring, seen
  * from the camera's own side (it turns and tilts as the view does, its north mark where the
  * board's north is), framed by four arrows that stay put. A thumb or the mouse dragging it turns
- * the view (`Orbit.drag`), a flick glides on, a double tap goes back to the balanced angle.
+ * the view (`Orbit.drag`), a flick glides on, a double tap goes back to the top view.
  * It is drawn in the board's own canvas, a last small pass in its corner (no other canvas, no
  * full-screen pass); a transparent button over that corner takes the touches, so the board
  * around it keeps all of its own.
@@ -85,7 +85,7 @@ export class CameraOrb {
     this.el.addEventListener('contextmenu', noMenu);
   }
 
-  /** Shows or hides the orb (the free camera only, nothing covering the board). */
+  /** Shows or hides the orb (nothing of the interface covering the board). */
   show(on: boolean): void {
     if (on === this.shown) return;
     this.shown = on;

@@ -19,21 +19,23 @@ export type MusicSource = (typeof MUSIC_SOURCES)[number];
 /** Music volume in percent (the ROMs' music); 0 is off. */
 export const MUSIC_CHOICES = [0, 25, 50, 100] as const;
 export type ArtChoice = (typeof ART_CHOICES)[number];
-/** How a game's board is drawn: flat in the games' pixels, or the HD-2D prototype (a lit 3D diorama, sharp sprites). */
+/** How a game's board is drawn: flat in the games' pixels, or HD-2D (a lit 3D diorama, sharp sprites, a camera the player turns). */
 export const BOARD_DISPLAYS = ['classic', 'hd2d'] as const;
 export type BoardDisplay = (typeof BOARD_DISPLAYS)[number];
-/** The HD-2D board's tilt: a model seen from the side, balanced, plunging (`render/diorama/rig.ts`), or the free camera the player turns. */
-export const BOARD_ANGLES = ['model', 'balanced', 'plunge', 'free'] as const;
-export type BoardAngle = (typeof BOARD_ANGLES)[number];
 
 export interface Settings {
   fps: number;
   art: ArtChoice;
-  /** Classic by default: the HD-2D board is a prototype the owner switches on himself. */
+  /**
+   * HD-2D unless the player chose otherwise in Options (`boardChosen`). Older settings always
+   * hold a board, Classic when it was the default (until 02/11/2026): only a choice marked as
+   * made counts, so those players find HD-2D too. Their `boardAngle` (the three tilts and the
+   * free camera, before the HD-2D board became the free camera) is read and ignored.
+   */
   board: BoardDisplay;
-  /** Balanced by default; only the HD-2D board uses it. */
-  boardAngle: BoardAngle;
-  /** The gamepad's right stick turns the free camera the other way across, or up and down (off by default). */
+  /** The player chose the board in Options. */
+  boardChosen: boolean;
+  /** The gamepad's right stick turns the HD-2D camera the other way across, or up and down (off by default). */
   camInvertX: boolean;
   camInvertY: boolean;
   music: number;
@@ -72,8 +74,8 @@ export function loadSettings(): Settings {
     fps: oneOf<number>(FPS_CHOICES, saved.fps, 60),
     showFps: flag(saved.showFps, false),
     art: oneOf(ART_CHOICES, saved.art, 'auto'),
-    board: oneOf(BOARD_DISPLAYS, saved.board, 'classic'),
-    boardAngle: oneOf(BOARD_ANGLES, saved.boardAngle, 'balanced'),
+    board: saved.boardChosen === true ? oneOf(BOARD_DISPLAYS, saved.board, 'hd2d') : 'hd2d',
+    boardChosen: flag(saved.boardChosen, false),
     camInvertX: flag(saved.camInvertX, false),
     camInvertY: flag(saved.camInvertY, false),
     music: oneOf<number>(MUSIC_CHOICES, saved.music, 50),

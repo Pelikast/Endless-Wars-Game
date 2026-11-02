@@ -40,9 +40,9 @@ interface GameUiHooks {
   onSettingsClick(el: HTMLElement): void;
   quit(): void;
   replay(): void;
-  /** The HD-2D board's tactical view: on, off, or null without that board. */
-  tactical(): boolean | null;
-  toggleTactical(): void;
+  /** The HD-2D board is on screen: the top bar has its top view's button. */
+  hd2d(): boolean;
+  toggleTop(): void;
 }
 
 /**
@@ -175,16 +175,16 @@ export class GameUI {
       <div class="power">${power}</div>
       <div class="grow"></div>
       <span class="fps" hidden></span>
-      ${this.tacticalButton()}
+      ${this.topViewButton()}
       <button data-cmd="menu" ${busy ? 'disabled' : ''}>${esc(t('hud.menu'))}</button>
       <button class="primary" data-cmd="endTurn" ${busy ? 'disabled' : ''}>${esc(t('hud.endTurn'))}</button>`,
     );
   }
 
-  /** The HD-2D board's tactical view button (pressed while on); none on the classic board. */
-  private tacticalButton(): string {
-    const on = this.hooks.tactical();
-    return on === null ? '' : `<button class="tactical" data-cmd="tactical" aria-pressed="${on}" aria-label="${esc(t('hud.tactical'))}" title="${esc(t('hud.tactical'))} (T)"><span class="label">${esc(t('hud.tactical'))}</span><i class="icon"></i></button>`;
+  /** The HD-2D board's top view button (to the top view and back); none on the classic board. */
+  private topViewButton(): string {
+    const name = esc(t('hud.topView'));
+    return this.hooks.hd2d() ? `<button class="top-view" data-cmd="topView" aria-label="${name}" title="${name} (T)"><span class="label">${name}</span><i class="icon"></i></button>` : '';
   }
 
   /** FPS counter (updated every half second by the frame loop). */
@@ -450,8 +450,8 @@ export class GameUI {
       case 'endTurn':
         ctrl.endTurn();
         break;
-      case 'tactical':
-        this.hooks.toggleTactical();
+      case 'topView':
+        this.hooks.toggleTop();
         break;
       case 'power':
       case 'superPower':

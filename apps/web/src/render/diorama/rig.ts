@@ -11,21 +11,20 @@ import { MathUtils, Raycaster, Vector2, Vector3, type Camera, type PerspectiveCa
 
 /** Vertical field of view (degrees). */
 export const FOV = 16;
-/** The tilts offered (degrees above the ground): a model seen from the side, the balance, a plunging view. */
-export const ANGLES = { model: 45, balanced: 54, plunge: 65 } as const;
-export type Angle = keyof typeof ANGLES;
-/** The tactical view: nearly straight down (not quite: the view keeps its north). */
-export const TACTICAL = 88;
-/** How far the view may turn either way (degrees), at the three angles. */
-export const MAX_YAW = 30;
 /**
- * The free camera's tilts (degrees): from just above the table, the board's thickness and relief
+ * Where the HD-2D board starts and where a double tap on its orb goes back to: the top view,
+ * nearly straight down (not quite: the volumes still show a sliver of their south faces, and the
+ * view keeps its north), the classic board's view of the map.
+ */
+export const TOP = 88;
+/**
+ * The camera's tilts (degrees): from just above the table, the board's thickness and relief
  * seen from the side, to straight down. Never lower: the table hides nothing under it, and a lens
  * this long would see the board only as a line.
  */
 export const FREE_LOWEST = 10;
 export const FREE_HIGHEST = 90;
-/** How high above the ground the free camera stands at least (tiles): over the peaks wherever it looks from. */
+/** How high above the ground the camera stands at least (tiles): over the peaks wherever it looks from. */
 const LOWEST_EYE = 3.5;
 
 /** The flat board's camera as the diorama reads it (CSS pixels; `x`, `y`: the map's top-left corner). */
@@ -79,21 +78,19 @@ const freeMiddle = (v: FlatView) => (v.insetTop + v.viewH - v.insetBottom) / 2;
  * middle of its free area, a tile as wide times the same fit at every zoom (`CLOSER`), so pans,
  * zooms and follows keep matching. Kept on the board: centred along an axis the screen holds
  * whole, else stopped at the board's edges so a close view fills the screen.
- * `fitYaw` is the free camera's turn, which the board is fitted and kept on the screen as (seen
- * from its side or a corner, it is as wide as its turned outline, and its near edge, nearer the
- * lens, wider still); null at the three angles, fitted unturned (their small turn sways within
- * the margins).
+ * The board is fitted and kept on the screen as turned: seen from its side or a corner, it is as
+ * wide as its turned outline, and its near edge, nearer the lens, wider still.
  */
-export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { tx: 0, tz: 0, scale: 1, yaw: 0, pitch: 0 }, fitYaw: number | null = null): Pose {
+export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { tx: 0, tz: 0, scale: 1, yaw: 0, pitch: 0 }): Pose {
   const sin = Math.sin(pitch);
   const cos = Math.cos(pitch);
   // The screen's axes on the ground: across (right) and down the screen (towards the camera).
-  const c = Math.cos(fitYaw ?? 0);
-  const s = Math.sin(fitYaw ?? 0);
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
   const deep = v.mapW * Math.abs(s) + v.mapH * Math.abs(c);
   // The near edge's breadth as the target's would be: the lens stands `lens / scale` tiles away, the edge `deep / 2 * cos` nearer.
   const lens = v.viewH / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
-  const wide = v.mapW * Math.abs(c) + v.mapH * Math.abs(s) + (fitYaw === null ? 0 : ((deep / 2) * cos * FIT_WIDTH * v.viewW) / lens);
+  const wide = v.mapW * Math.abs(c) + v.mapH * Math.abs(s) + ((deep / 2) * cos * FIT_WIDTH * v.viewW) / lens;
   const freeH = v.viewH - v.insetTop - v.insetBottom;
   const tall = deep * sin + (BLOCK_DEPTH + PEAKS) * cos;
   out.scale = v.tile * Math.min(CLOSER, (FIT_WIDTH * v.viewW) / (wide * v.fitTile), (FIT_HEIGHT * freeH) / (tall * v.fitTile));
@@ -144,7 +141,7 @@ export function placeCamera(camera: PerspectiveCamera, pose: Pose, v: FlatView):
 
 /**
  * The farthest the near plane may stand (tiles) for the table to reach the screen's bottom edge:
- * the free camera, low and far, looks down on the table close in front of it (with a margin for
+ * the camera, low and far, looks down on the table close in front of it (with a margin for
  * the view's offset between the interface's bars).
  */
 function nearTable(pitch: number, distance: number): number {
@@ -155,7 +152,7 @@ function nearTable(pitch: number, distance: number): number {
 /**
  * Stands `camera` `distance` from ground point (x, z), turned by `yaw` (0: from the south) and
  * tilted by `pitch` above the ground, looking at it; the screen's up is square to the view, so it
- * stays defined looking straight down (the free camera's top view).
+ * stays defined looking straight down.
  */
 export function aimCamera(camera: Camera, x: number, z: number, yaw: number, pitch: number, distance: number): void {
   const flat = Math.cos(pitch) * distance;
@@ -234,7 +231,7 @@ export function panFor(dx: number, dy: number, pose: Pose, tile: number): [numbe
   return [across * c + deep * s, -across * s + deep * c];
 }
 
-/** The free camera's lowest tilt (radians) at `distance` tiles from its target: standing over the peaks when it films from close. */
+/** The lowest tilt (radians) at `distance` tiles from its target: standing over the peaks when it films from close. */
 export const lowestPitch = (distance: number) => Math.max(MathUtils.degToRad(FREE_LOWEST), Math.asin(Math.min(1, LOWEST_EYE / distance)));
 
 /**
@@ -259,11 +256,3 @@ export function followShift(pose: Pose, v: FlatView, tx: number, tz: number, mar
 
 /** How far `value` lies past [lo, hi] (negative below), 0 within; the middle of an empty range. */
 const outside = (value: number, lo: number, hi: number) => (lo > hi ? value - (lo + hi) / 2 : value < lo ? value - lo : value > hi ? value - hi : 0);
-
-/** Degrees the view straightens while a unit's moves or targets show. */
-const SELECT_LIFT = 6;
-
-/** The tilt (radians) for the angle chosen, the tactical view, or a unit selected (the view straightens a little to show its reach). */
-export function pitchFor(angle: Angle, tactical: boolean, selecting: boolean): number {
-  return MathUtils.degToRad(tactical ? TACTICAL : Math.min(TACTICAL, ANGLES[angle] + (selecting ? SELECT_LIFT : 0)));
-}

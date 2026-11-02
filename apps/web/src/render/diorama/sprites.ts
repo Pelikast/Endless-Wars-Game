@@ -1,6 +1,7 @@
 import { BufferAttribute, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, type Texture } from 'three';
 import { Container, Sprite, Text } from 'pixi.js';
 import { billboard, silhouetteMaterial } from './billboard.js';
+import { Facing } from './facing.js';
 import { pixelText, TEXT_HEIGHT, textWidth } from './glyphs.js';
 import { textureOf } from './pictures.js';
 
@@ -8,7 +9,9 @@ import { textureOf } from './pictures.js';
  * The board's moving drawings in the diorama: every picture the flat board shows over its land
  * (the units, their walkers, explosions and other tile animations, the numbers that pop up) as a
  * panel facing the camera whole (`billboard.ts`), at the size of its tile, in its own pixels.
- * The flat board keeps placing and animating them; each frame the panels follow.
+ * The flat board keeps placing and animating them; each frame the panels follow. The units turn
+ * round when the camera goes round the board, so each still looks the way it looks there
+ * (`facing.ts`); figures and effects never mirror.
  */
 
 /** What a drawing is: it decides how it is lit, what it shows in front of, and whether it casts a shadow. */
@@ -83,13 +86,18 @@ export class SpriteMirror {
   /** The units' panels this frame (their feet and sizes). */
   readonly units: Standing[] = [];
   private unitCount = 0;
+  private readonly facing = new Facing();
+  private clock = 0;
 
   constructor(
     /** Height a drawing standing at (x, z) stands on. */
     private stand: (x: number, z: number) => number,
   ) {}
 
-  begin(): void {
+  /** Starts a frame at `clock` ms, the camera turned by `yaw` (radians). */
+  begin(yaw: number, clock: number): void {
+    this.facing.update(yaw, clock);
+    this.clock = clock;
     this.stamp++;
     this.effects = 0;
     this.unitCount = 0;
@@ -112,7 +120,8 @@ export class SpriteMirror {
       if (!key) this.reflections.set(child, (key = {}));
       const p = this.panel(key, 'reflection', texture);
       p.mesh.position.set(placed.x, level, placed.bottom - REFLECTION_BACK);
-      p.mesh.scale.set(c.scale.x * child.scale.x < 0 ? -placed.width : placed.width, -placed.height * REFLECTION_HEIGHT, 1);
+      const turn = this.facing.width(placed.x, placed.bottom - FOOT, this.clock);
+      p.mesh.scale.set((c.scale.x * child.scale.x < 0 ? -placed.width : placed.width) * turn, -placed.height * REFLECTION_HEIGHT, 1);
     }
   }
 
@@ -159,7 +168,8 @@ export class SpriteMirror {
     const p = this.panel(sp, role, texture);
     const z = placed.bottom - FOOT;
     p.mesh.position.set(placed.x, this.stand(placed.x, z) + lift, z);
-    p.mesh.scale.set(sx < 0 ? -placed.width : placed.width, placed.height, 1);
+    const turn = role === 'unit' ? this.facing.width(placed.x, z, this.clock) : 1;
+    p.mesh.scale.set((sx < 0 ? -placed.width : placed.width) * turn, placed.height, 1);
     p.mesh.material.color.setHex(tint);
     if (role === 'unit') this.noteUnit(p.mesh.position, placed);
     // Effects glow (above 1: the bloom picks them up); they cast no shadow.

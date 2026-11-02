@@ -24,9 +24,9 @@ body {
 #app { position: fixed; inset: 0; }
 #stage { position: absolute; inset: 0; touch-action: none; }
 #stage canvas { display: block; touch-action: none; }
-/* The HD-2D board (prototype) fills the stage, under the interface. */
+/* The HD-2D board fills the stage, under the interface. */
 #stage canvas.diorama { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* Over the free camera's orb (drawn in the board's canvas under it), bottom right, above the tile card and the computer's turn line. */
+/* Over the HD-2D camera's orb (drawn in the board's canvas under it), bottom right, above the tile card and the computer's turn line. */
 #stage .camera-orb { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); width: 80px; height: 80px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; touch-action: none; cursor: grab; }
 #stage .camera-orb:hover:not(:disabled) { background: transparent; }
 #stage .camera-orb:active { cursor: grabbing; }
@@ -98,9 +98,8 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .hud .funds { color: #ffe08a; }
 .hud .grow { flex: 1; }
 .hud .fps { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-/* The HD-2D board's tactical view: lit while on; on a phone, a grid seen from above instead of its name. */
-.hud .tactical[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.hud .tactical .icon { display: none; width: 14px; height: 14px; background: linear-gradient(currentColor 0 0) 50% / 2px 100% no-repeat, linear-gradient(currentColor 0 0) 50% / 100% 2px no-repeat; border: 2px solid currentColor; box-sizing: border-box; }
+/* The HD-2D board's top view button: on a phone, a grid seen from above instead of its name. */
+.hud .top-view .icon { display: none; width: 14px; height: 14px; background: linear-gradient(currentColor 0 0) 50% / 2px 100% no-repeat, linear-gradient(currentColor 0 0) 50% / 100% 2px no-repeat; border: 2px solid currentColor; box-sizing: border-box; }
 .power { display: flex; align-items: center; gap: 6px; }
 .meter { display: inline-flex; gap: 2px; }
 .star { width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #ffd23f var(--f), #3a4152 var(--f)); }
@@ -175,8 +174,8 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
   body { font-size: 14px; }
   .hud { gap: 6px 8px; flex-wrap: nowrap; }
   .hud button { padding: 0 10px; }
-  .hud .tactical .label { display: none; }
-  .hud .tactical .icon { display: block; }
+  .hud .top-view .label { display: none; }
+  .hud .top-view .icon { display: block; }
   .hud .who { max-width: 34vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .hud .stats { flex-direction: column; gap: 0; line-height: 1.2; }
   /* The power meter moves under the CO name; its buttons stay reachable. */

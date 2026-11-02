@@ -3,7 +3,7 @@ import { DepthTexture, HalfFloatType, Mesh, OrthographicCamera, PlaneGeometry, S
 /**
  * The diorama's post-processing, in our own passes (no extra library): a depth of field that
  * keeps a wide band around the middle of the view exactly sharp and blurs softly the far and near
- * edges (a miniature's photograph; none in the tactical view),
+ * edges (a miniature's photograph; none looking straight down),
  * a light bloom on what glows (explosions, shots, sparks), a vignette, a slightly warm grade, and
  * the games' white flash. The blur is computed at a fraction of the screen's resolution.
  */

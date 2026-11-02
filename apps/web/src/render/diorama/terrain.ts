@@ -11,8 +11,7 @@ export const BASE_Y = -1.1;
 const PLINTH_SIDE = 0.84;
 const PLINTH_RISE = 0.09;
 const PLINTHS = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'comTower', 'silo', 'siloUsed']);
-/** The table's side (tiles): six boards round the board; to the horizon for the free camera, which sees past those edges from low down (the fog fades it out). */
-const TABLE_BOARDS = 6;
+/** The table's side (tiles): to the horizon, the camera seeing past any edge from low down (the fog fades it out). */
 const HORIZON = 4000;
 
 /**
@@ -36,9 +35,6 @@ export class Terrain {
   /** Per tile, the top of its plinth (none: -Infinity). */
   private plinthTop = new Float32Array(0);
   private width = 0;
-  /** The table's side round this board (tiles), and whether it spreads to the horizon instead. */
-  private span = 1;
-  private wide = false;
 
   constructor(
     /** The colour the theme paints drawings' shadows with (`BoardTheme.drawnShadow`). */
@@ -47,7 +43,8 @@ export class Terrain {
     table = true,
   ) {
     this.table.rotation.x = -Math.PI / 2;
-    this.table.receiveShadow = true;
+    this.table.scale.set(HORIZON, HORIZON, 1);
+    // Shadows fall on the board's top only: what stands near an edge casts nothing on the table.
     if (table) this.group.add(this.table);
   }
 
@@ -92,20 +89,6 @@ export class Terrain {
     plinths.receiveShadow = true;
     for (const m of this.meshes) this.group.add(m);
     this.table.position.set(s.width / 2, BASE_Y, s.height / 2);
-    this.span = Math.max(s.width, s.height) * TABLE_BOARDS;
-    this.sizeTable();
-  }
-
-  /** Spreads the table to the horizon, or back to its size round the board. */
-  spread(wide: boolean): void {
-    if (wide === this.wide) return;
-    this.wide = wide;
-    this.sizeTable();
-  }
-
-  private sizeTable(): void {
-    const side = this.wide ? HORIZON : this.span;
-    this.table.scale.set(side, side, 1);
   }
 
   /** A low block under each building, its top showing the ground picture of its tile. */

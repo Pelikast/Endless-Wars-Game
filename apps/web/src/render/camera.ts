@@ -17,7 +17,7 @@ export class Camera {
   insetTop = 0;
   insetBottom = 0;
   /**
-   * Set while the HD-2D board's free camera films this view turned any way: it keeps the board
+   * Set while the HD-2D board films this view turned any way: it keeps the board
    * on its screen itself (`render/diorama/rig.ts`), so here only the middle of the view stays on
    * the map (keeping the flat screen's edges would block a pan the turned view allows).
    */

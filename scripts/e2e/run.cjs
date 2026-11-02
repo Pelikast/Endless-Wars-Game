@@ -1,8 +1,8 @@
 // Real play-through of the single-file build: import the three ROMs, title, menu, campaign, play a few
 // moves, open the editor. Captures screenshots and fails on any console error.
 // Usage: npm run build:single -w apps/web; (cd apps/web/dist-single && python3 -m http.server 8765 &)
-//        node scripts/e2e/run.cjs http://127.0.0.1:8765 /tmp/e2e [hd2d]   (screenshots go there, never in the repo;
-//        `hd2d`: the same play-through on the HD-2D board, `?dev=hd2d`)
+//        node scripts/e2e/run.cjs http://127.0.0.1:8765 /tmp/e2e [classic]   (screenshots go there, never in the repo;
+//        the board is HD-2D, the default; `classic`: the same play-through on the classic board, `?dev=classic`)
 const { chromium } = require('playwright');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -10,7 +10,8 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f) => path.join(ROOT, 'roms', f));
 (async () => {
   const [base, out, mode] = process.argv.slice(2);
-  const query = mode === 'hd2d' ? '?dev=hd2d' : '';
+  const classic = mode === 'classic';
+  const query = classic ? '?dev=classic' : '';
   fs.mkdirSync(out, { recursive: true });
   const errors = [];
   const browser = await chromium.launch();
@@ -49,7 +50,8 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   await page.waitForFunction(() => !!window.awm, null, { timeout: 30000 });
   await page.waitForTimeout(2500);
   log('game'); await shot('06-game');
-  if (query && !(await page.evaluate(() => !!(window.awm.display && window.awm.display.diorama)))) errors.push('[e2e] the HD-2D board is not on screen');
+  const hd2d = await page.evaluate(() => !!(window.awm.display && window.awm.display.diorama));
+  if (hd2d === classic) errors.push(`[e2e] the ${classic ? 'classic' : 'HD-2D'} board is not on screen`);
   // Skip the briefing dialogue, then poke the board with the keyboard.
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
   await shot('07-after-dialogue');

@@ -1,10 +1,11 @@
 /**
- * How a game's board is drawn: flat (the classic board, Pixi), or the HD-2D prototype (a lit 3D
- * diorama, `render/diorama/`, three.js loaded only then). Follows Options > Display > Board, or
- * `?dev=hd2d` for one visit; the board's inputs go to whichever is shown. The HD-2D board also
- * has a tactical view (the camera straight down), toggled from the game's top bar or with T, a
- * free camera the player turns (its orb, the mouse, the gamepad's right stick), and shows its
- * battles as a diorama too (`render/diorama/battle/`).
+ * How a game's board is drawn: HD-2D (a lit 3D diorama, `render/diorama/`, three.js loaded only
+ * then) or flat (the classic board, Pixi). Follows Options > Display > Board, or `?dev=hd2d` /
+ * `?dev=classic` for one visit; the board's inputs go to whichever is shown. The HD-2D board needs
+ * a ROM's graphics (it stands up their pixels) and WebGL: without either, the classic board shows.
+ * Its camera is the player's to turn (its orb, the mouse, the gamepad's right stick); the game's
+ * top bar and T go to the top view and back. It shows its battles as a diorama too
+ * (`render/diorama/battle/`).
  */
 import type { Application } from 'pixi.js';
 import type { BattleKit } from '@awm/rom';
@@ -16,12 +17,12 @@ import type { Camera } from '../render/camera.js';
 import { battleStage } from '../render/diorama/battle/choice.js';
 import type { BattleTheatre, Diorama } from '../render/diorama/index.js';
 import { t } from '../i18n/index.js';
-import { devHd2d } from '../ui/boot.js';
+import { devBoard } from '../ui/boot.js';
 import { app } from './context.js';
 import type { Show } from './show.js';
 
 /** The HD-2D board, asked for and possible: it stands up the pictures of a ROM's graphics (not the built-in drawings). */
-const hd2dWanted = () => (app.settings.board === 'hd2d' || devHd2d(location.search)) && app.theme.pixelSize !== undefined;
+const hd2dWanted = () => (devBoard(location.search) ?? app.settings.board) === 'hd2d' && app.theme.pixelSize !== undefined;
 
 export class BoardDisplay {
   /** The diorama on screen (HD-2D), or null (classic). */
@@ -33,6 +34,8 @@ export class BoardDisplay {
   private detach: () => void;
   private loading = false;
   private closed = false;
+  /** The diorama could not be made (no WebGL): the classic board stays for this game. */
+  private failed = false;
 
   constructor(
     private readonly pixi: Application,
@@ -40,7 +43,7 @@ export class BoardDisplay {
     private readonly board: BoardView,
     private readonly ctrl: Controller,
     private readonly camera: Camera,
-    /** The HD-2D board came or went: the top bar shows its tactical view's button or not. */
+    /** The HD-2D board came or went: the top bar shows its top view's button or not. */
     private readonly onChange: () => void,
   ) {
     this.detach = attachPointer(pixi.canvas, camera, ctrl);
@@ -49,9 +52,8 @@ export class BoardDisplay {
 
   /** Shows the board the settings ask for (after a change in Options too). */
   follow(): void {
-    const want = hd2dWanted();
-    if (!want) return this.flat();
-    if (this.diorama || this.loading) return;
+    if (!hd2dWanted()) return this.flat();
+    if (this.diorama || this.loading || this.failed) return;
     this.loading = true;
     import('../render/diorama/index.js')
       .then(({ Diorama, BattleTheatre }) => {
@@ -60,7 +62,6 @@ export class BoardDisplay {
         if (this.closed || !hd2dWanted() || this.diorama) return;
         const d = new Diorama(this.host, this.board, this.ctrl, this.camera, {
           ...(app.theme.drawnShadow ? { drawnShadow: app.theme.drawnShadow } : {}),
-          angle: () => app.settings.boardAngle,
           orbLabel: () => t('hud.cameraOrb'),
         });
         this.diorama = d;
@@ -70,8 +71,9 @@ export class BoardDisplay {
         this.onChange();
       })
       .catch((e: unknown) => {
-        // The flat board stays: the game goes on without the prototype.
+        // The flat board stays: the game goes on without the diorama (no WebGL, or its code did not load).
         this.loading = false;
+        this.failed = true;
         console.error('the HD-2D board did not load', e);
       });
   }
@@ -88,16 +90,14 @@ export class BoardDisplay {
     if (!this.closed) this.onChange();
   }
 
-  /** Whether the tactical view is on; null without the HD-2D board. */
-  get tactical(): boolean | null {
-    return this.diorama ? this.diorama.tactical : null;
+  /** The HD-2D board is on screen (the top bar shows its top view's button). */
+  get hd2d(): boolean {
+    return !!this.diorama;
   }
 
-  /** Straightens the HD-2D board's camera to look straight down, or back to its angle. */
-  toggleTactical(): void {
-    if (!this.diorama) return;
-    this.diorama.tactical = !this.diorama.tactical;
-    this.onChange();
+  /** Turns the HD-2D board's camera to the top view, or back to the view it was asked from. */
+  toggleTop(): void {
+    this.diorama?.toggleTop();
   }
 
   /**
@@ -118,17 +118,19 @@ export class BoardDisplay {
     }
   }
 
-  /** Keeps tile (x, y) and `margin` tiles around it on the screen (the free camera knows its own turned view). */
+  /** Keeps tile (x, y) and `margin` tiles around it on the screen (the HD-2D board knows its own turned view). */
   ensureVisible(x: number, y: number, margin = 1): void {
-    if (!this.diorama?.follow(x, y, margin)) this.camera.ensureVisible(x, y, margin);
+    if (this.diorama) this.diorama.follow(x, y, margin);
+    else this.camera.ensureVisible(x, y, margin);
   }
 
-  /** The gamepad's right stick held at (x, y) for `dt` ms: true when it turned the free camera (else it pans). */
+  /** The gamepad's right stick held at (x, y) for `dt` ms: true when it turned the HD-2D camera (the classic board pans). */
   orbitStick(x: number, y: number, dt: number): boolean {
-    return !!this.diorama?.stick(x, y, dt, app.settings.camInvertX, app.settings.camInvertY);
+    this.diorama?.stick(x, y, dt, app.settings.camInvertX, app.settings.camInvertY);
+    return !!this.diorama;
   }
 
-  /** Draws the board; `clear`: nothing of the interface covers it (the free camera's orb may show). */
+  /** Draws the board; `clear`: nothing of the interface covers it (the HD-2D camera's orb may show). */
   frame(dt: number, clear: boolean): void {
     if (this.diorama) this.diorama.boardClear = clear;
     // Under a battle the board is not seen.

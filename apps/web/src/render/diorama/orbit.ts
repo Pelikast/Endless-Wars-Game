@@ -1,16 +1,16 @@
-import { ANGLES, FREE_HIGHEST, FREE_LOWEST } from './rig.js';
+import { FREE_HIGHEST, FREE_LOWEST, TOP } from './rig.js';
 
 /**
- * The free camera's turn and tilt, pure: what the camera orb, the gamepad's right stick, the
- * mouse and a two-finger twist turn, with a short glide after a flick. Kept for the whole visit
- * (one per page, `sessionOrbit`): a new game or the board shown again finds the view as it was.
+ * The HD-2D camera's turn and tilt, pure: what the camera orb, the gamepad's right stick, the
+ * mouse and a two-finger twist turn, with a short glide after a flick. It starts in the top view
+ * (the classic board's) and is kept for the whole visit (one per page, `sessionOrbit`): a new
+ * game or the board shown again finds the view as it was.
  */
 
 const DEG = Math.PI / 180;
 const LOWEST = FREE_LOWEST * DEG;
 const HIGHEST = FREE_HIGHEST * DEG;
-/** Where a reset puts it: the balanced angle's tilt, facing north. */
-const BALANCED = ANGLES.balanced * DEG;
+const TOP_PITCH = TOP * DEG;
 /** How fast a glide slows down (ms for most of its speed to go), and the slowest it keeps (radians per ms). */
 const GLIDE_MS = 180;
 const STILL = 1e-5;
@@ -21,8 +21,7 @@ const STILL = 1e-5;
  */
 export const TURN_PER_PX = -0.014;
 export const TILT_PER_PX = 0.01;
-
-/** Radians per ms the right stick pushed all the way turns and tilts the free camera. */
+/** Radians per ms the right stick pushed all the way turns and tilts the camera. */
 const STICK_TURN = 0.0021;
 const STICK_TILT = 0.0011;
 
@@ -39,10 +38,12 @@ export class Orbit {
   /** Radians, unbounded (a turn the shorter way never wraps round): 0 looks north from the south. */
   yaw = 0;
   /** Radians above the table. */
-  pitch = BALANCED;
+  pitch = TOP_PITCH;
   /** The glide after a flick, radians per ms. */
   private spinYaw = 0;
   private spinPitch = 0;
+  /** The view the top view was asked from (`toggleTop` goes back to it), or null. */
+  private left: { yaw: number; pitch: number } | null = null;
 
   /** Turns by `yaw` and tilts by `pitch` radians (stopping a glide), the tilt kept in its range. */
   turn(yaw: number, pitch: number): void {
@@ -71,16 +72,35 @@ export class Orbit {
     return true;
   }
 
-  /** Back to the balanced angle facing north, by the shorter way round. */
+  /** Back to the top view facing north, by the shorter way round (a double tap on the orb). */
   reset(): void {
     this.spinYaw = this.spinPitch = 0;
     this.yaw = this.north;
-    this.pitch = BALANCED;
+    this.pitch = TOP_PITCH;
   }
 
-  /** The turn facing north nearest the one now (the tactical view reads the board as the flat one). */
-  get north(): number {
+  /** The turn facing north nearest the one now. */
+  private get north(): number {
     return Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  }
+
+  /** In the top view, facing north (as the view starts, or after a reset). */
+  get atTop(): boolean {
+    return this.pitch === TOP_PITCH && this.yaw === this.north;
+  }
+
+  /**
+   * The top-bar button and T: to the top view, remembering the view it leaves; from the top view,
+   * back to that view (the top view stays when there is none).
+   */
+  toggleTop(): void {
+    if (!this.atTop) {
+      this.left = { yaw: this.yaw, pitch: this.pitch };
+      this.reset();
+    } else if (this.left) {
+      this.turn(this.left.yaw - this.yaw, this.left.pitch - this.pitch);
+      this.left = null;
+    }
   }
 
   private move(yaw: number, pitch: number): void {
@@ -91,5 +111,5 @@ export class Orbit {
   }
 }
 
-/** The free camera's view for this visit. */
+/** The HD-2D camera's view for this visit. */
 export const sessionOrbit = new Orbit();

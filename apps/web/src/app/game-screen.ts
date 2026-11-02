@@ -112,8 +112,8 @@ export class GameScreen {
       settingsHtml: () => optionsSheetHtml(app.settings),
       onSettingsClick: (el) => hooks.setting(el),
       quit: () => hooks.leave(),
-      tactical: () => this.display.tactical,
-      toggleTactical: () => this.display.toggleTactical(),
+      hd2d: () => this.display.hd2d,
+      toggleTop: () => this.display.toggleTop(),
       replay: () => {
         if (!ranked) return hooks.start({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 });
         void online()
