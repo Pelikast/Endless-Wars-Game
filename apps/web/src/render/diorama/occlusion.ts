@@ -1,9 +1,31 @@
+import { Vector3, type Camera } from 'three';
+
 /**
  * What the scenery hides, pure: a box of scenery hides a unit, the cursor or a marked tile when
  * it covers enough of it on the screen and stands in front of it. Works on the camera's
  * projection (column-major 4 x 4, as three.js keeps it): a box's corners give its rectangle on the
  * screen (exact for a box in front of the camera, as the board always is).
  */
+
+const point = new Vector3();
+
+/**
+ * The rectangle (normalized device coordinates) of a panel facing `camera` (`billboard.ts`),
+ * standing on (x, y, z), `width` x `height` tiles; `near` and `far`: its foot's depth.
+ */
+export function panelBox(camera: Camera, x: number, y: number, z: number, width: number, height: number, out: ScreenBox): ScreenBox {
+  // Its size on the screen per tile, at its distance (the projection's scale over its depth).
+  const away = -point.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z;
+  const p = point.set(x, y, z).project(camera);
+  const m = camera.projectionMatrix.elements;
+  const half = (width * m[0]!) / away / 2;
+  out.x0 = p.x - half;
+  out.x1 = p.x + half;
+  out.y0 = p.y;
+  out.y1 = p.y + (height * m[5]!) / away;
+  out.near = out.far = p.z * 0.5 + 0.5;
+  return out;
+}
 
 /** A rectangle on the screen (normalized device coordinates) and its depths there (0 near, 1 far: the depth buffer's). */
 export interface ScreenBox {

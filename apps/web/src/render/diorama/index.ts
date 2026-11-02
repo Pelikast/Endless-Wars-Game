@@ -1,4 +1,4 @@
-import { Matrix4, Vector2, Vector3 } from 'three';
+import { MathUtils, Matrix4, Vector2, Vector3 } from 'three';
 import { unitById } from '@awm/engine';
 import type { Tile } from '@awm/ai';
 import { battleAir, battleSea } from '@awm/rom';
@@ -7,10 +7,11 @@ import type { BoardView } from '../board.js';
 import type { Camera } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
 import { setViewport } from './billboard.js';
+import { SceneryCards } from './cards.js';
 import { aroundTile } from './facing.js';
 import { hpFigure } from './glyphs.js';
 import { Lights } from './light.js';
-import { projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
+import { panelBox, projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
 import { CameraOrb } from './orb.js';
 import { sessionOrbit, stickTurn } from './orbit.js';
 import { markAlpha, Overlay } from './overlay.js';
@@ -18,8 +19,7 @@ import { Particles } from './particles.js';
 import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
-import { followShift, groundAt, lowestPitch, panFor, pickTile, type FlatView } from './rig.js';
-import { Scenery } from './scenery.js';
+import { followShift, FOV, groundAt, lowestPitch, panFor, pickTile, topness, type FlatView } from './rig.js';
 import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
@@ -31,7 +31,7 @@ export { BattleTheatre } from './battle/theatre.js';
  * The HD-2D board: the game's board as a lit miniature, a diorama on a table, drawn by three.js
  * from the same state and the same pictures as the flat board. The flat board keeps running
  * underneath (unseen): it decides what is drawn where and animates it; the diorama lifts its
- * ground onto a relief, makes its scenery volumes of pixels, stands its units up facing the
+ * ground onto a relief, stands its scenery and its units up as cards of their pictures facing the
  * camera, then lights and films the result. The player turns the camera (its orb at the bottom
  * right, the mouse, the gamepad's right stick); it starts in the top view, the flat board's.
  * Loaded on demand (`app/board-display.ts`): the classic board never loads three.js.
@@ -79,7 +79,7 @@ export class Diorama {
   boardClear = true;
   private readonly stage: Stage;
   private readonly terrain: Terrain;
-  private readonly scenery: Scenery;
+  private readonly scenery: SceneryCards;
   private readonly water = new Water();
   private readonly lights: Lights;
   private readonly sprites: SpriteMirror;
@@ -104,9 +104,6 @@ export class Diorama {
   private readonly spot: [number, number] = [0, 0];
   private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
-  /** Per tile, whether a unit stands there this frame (seen and on the ground): its scenery veils it. */
-  private occupied = new Uint8Array(0);
-  private readonly isOccupied = (tile: number) => this.occupied[tile] === 1;
 
   constructor(
     private readonly host: HTMLElement,
@@ -116,12 +113,12 @@ export class Diorama {
     options: DioramaOptions,
   ) {
     this.terrain = new Terrain(options.drawnShadow);
-    this.scenery = new Scenery(options.drawnShadow);
+    this.scenery = new SceneryCards(options.drawnShadow);
     this.quality = pickQuality(host.clientWidth, host.clientHeight, matchMedia('(pointer: coarse)').matches);
     this.stage = new Stage(this.quality.maxPixelRatio);
     this.lights = new Lights(this.quality.shadowMap);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
-    this.sprites = new SpriteMirror(stand, (x, y) => this.scenery.summit(x, y));
+    this.sprites = new SpriteMirror(stand);
     this.overlay = new Overlay(stand);
     this.particles = new Particles(this.quality.particles);
     this.post = this.quality.post ? new Post(this.quality.blurScale) : null;
@@ -154,7 +151,7 @@ export class Diorama {
     this.orb.place();
   }
 
-  /** The tile under screen point (sx, sy) (CSS px): a unit's picture there, else the scenery or the ground the ray meets first. */
+  /** The tile under screen point (sx, sy) (CSS px): a unit's picture there, else the ground the ray meets (as on the classic board, a picture over the tile behind it gives that tile). */
   pick(sx: number, sy: number): [number, number] | null {
     const s = this.ctrl.session.state;
     const cam = this.stage.camera;
@@ -164,14 +161,14 @@ export class Diorama {
     let nearest = Infinity;
     const r = this.panelBox;
     for (const u of this.sprites.units) {
-      this.panelOnScreen(u, r);
+      panelBox(this.stage.camera, u.x, u.y, u.z, u.width, u.height, r);
       const inset = (r.x1 - r.x0) * TAP_SIDE;
       if (nx < r.x0 + inset || nx > r.x1 - inset || ny < r.y0 || ny > r.y1 - (r.y1 - r.y0) * TAP_TOP || r.near >= nearest) continue;
       nearest = r.near;
-      best = [Math.floor(u.x), Math.floor(u.z)];
+      best = [u.tx, u.ty];
     }
     if (best && best[0] >= 0 && best[1] >= 0 && best[0] < s.width && best[1] < s.height) return best;
-    return pickTile(cam, this.camera.viewW, this.camera.viewH, sx, sy, s.width, s.height, (x, z) => Math.max(this.terrain.standHeight(x, z), this.scenery.surface(x, z)));
+    return pickTile(cam, this.camera.viewW, this.camera.viewH, sx, sy, s.width, s.height, (x, z) => this.terrain.standHeight(x, z));
   }
 
   /** The flat camera for the pointer: drags move the ground under the finger, zooms keep the point under it. */
@@ -228,7 +225,7 @@ export class Diorama {
     }
     const theme = scene.terrain.children[0];
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
-    if (theme && this.scenery.follow(theme, scene.tileSize, s.width, s.height, (i) => s.tiles[i]!.terrain, stand)) this.marked[0] = -1;
+    if (theme && this.scenery.follow(theme, scene.tileSize, s.width, s.height, stand)) this.marked[0] = -1;
     if (this.weather !== s.weather) {
       this.weather = s.weather;
       this.lights.set(s.weather, s.width, s.height);
@@ -240,6 +237,7 @@ export class Diorama {
     this.holdTarget();
     this.orb.show(this.boardClear);
     this.mirror(dt, scene.tileSize);
+    this.lights.aim(topness(this.stage.pose.pitch));
     this.lights.step(dt, this.sprites.effects, this.sprites.lastEffect);
     const e = this.sprites.lastEffect;
     if (e.fresh) {
@@ -248,7 +246,9 @@ export class Diorama {
     }
     this.mark();
     this.keepInSight(dt);
-    this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.bufferSize.y);
+    // The particles' sizes follow the lens, which narrows towards the top view (`fovFor`).
+    const lens = Math.tan(MathUtils.degToRad(FOV / 2)) / Math.tan(MathUtils.degToRad(this.stage.camera.fov / 2));
+    this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.bufferSize.y * lens);
     this.water.step(dt, s.weather);
     this.draw();
   }
@@ -352,35 +352,16 @@ export class Diorama {
     const cam = this.stage.camera;
     const vp = this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
     const w = this.watched;
-    const { width, height } = this.ctrl.session.state;
-    if (this.occupied.length !== width * height) this.occupied = new Uint8Array(width * height);
-    this.occupied.fill(0);
+    const width = this.ctrl.session.state.width;
     w.begin();
     for (const u of this.sprites.units) {
       const depth = this.point.set(u.x, u.y + UNIT_RAISE, u.z).project(cam).z * 0.5 + 0.5;
-      const tile = Math.floor(u.z) * width + Math.floor(u.x);
-      this.panelOnScreen(u, w.add(depth, tile, UNIT_SHARE));
-      if (!u.aloft && u.x >= 0 && u.z >= 0 && u.x < width && u.z < height) this.occupied[tile] = 1;
+      panelBox(cam, u.x, u.y, u.z, u.width, u.height, w.add(depth, u.ty * width + u.tx, UNIT_SHARE));
     }
     const c = this.cursor();
     if (c) this.watchTile(vp, c[0], c[1]);
     for (const m of this.marks) this.watchTile(vp, m.tile % width, Math.floor(m.tile / width));
-    this.scenery.step(dt, vp, this.hidden, this.isOccupied, this.stage.pose);
-  }
-
-  /** The rectangle (normalized device coordinates) of a panel facing the camera, standing on its foot's point; `near`: its foot's depth. */
-  private panelOnScreen(u: { x: number; y: number; z: number; width: number; height: number }, out: ScreenBox): void {
-    const cam = this.stage.camera;
-    // Its size on the screen per tile, at its distance (the projection's scale over its depth).
-    const away = -this.point.set(u.x, u.y, u.z).applyMatrix4(cam.matrixWorldInverse).z;
-    const p = this.point.set(u.x, u.y, u.z).project(cam);
-    const m = cam.projectionMatrix.elements;
-    const half = (u.width * m[0]!) / away / 2;
-    out.x0 = p.x - half;
-    out.x1 = p.x + half;
-    out.y0 = p.y;
-    out.y1 = p.y + (u.height * m[5]!) / away;
-    out.near = out.far = p.z * 0.5 + 0.5;
+    this.scenery.step(dt, cam, this.stage.yaw, this.hidden);
   }
 
   /** Keeps tile (x, y) in sight: its ground's rectangle on the screen, at its depth. */

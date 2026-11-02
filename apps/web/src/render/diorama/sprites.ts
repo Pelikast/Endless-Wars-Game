@@ -3,7 +3,6 @@ import { Container, Sprite, Text } from 'pixi.js';
 import { billboard, silhouetteMaterial } from './billboard.js';
 import { aroundTile, Facing } from './facing.js';
 import { pixelText, TEXT_HEIGHT, textWidth } from './glyphs.js';
-import { perch, SUMMIT_AHEAD } from './perch.js';
 import { textureOf } from './pictures.js';
 
 /**
@@ -25,8 +24,11 @@ type Role = 'unit' | 'effect' | 'mark' | 'reflection';
  */
 export const UNIT_RAISE = 1.6;
 const RAISE: Record<Exclude<Role, 'reflection'>, number> = { unit: UNIT_RAISE, effect: 1.9, mark: 2.2 };
-/** How far in front of the middle of its tile a drawing stands (tiles): its feet, a little inside its near edge. */
-const FOOT = 0.38;
+/**
+ * How far in front of the middle of its tile a drawing stands (tiles): its feet on its near edge,
+ * the bottom of its picture, so that seen from above it covers exactly the classic board's pixels.
+ */
+const FOOT = 0.5;
 /** A ship's reflection stands further back, under its hull. */
 const REFLECTION = 0.12;
 /** A ship's reflection: its picture upside down under the water, squashed, faint. */
@@ -65,16 +67,16 @@ interface Placed {
 
 const placed: Placed = { x: 0, bottom: 0, width: 0, height: 0 };
 const spot: [number, number] = [0, 0];
-const up: [number, number] = [0, 0];
 
-/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); whether it flies. */
+/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); its tile (its feet stand on its edge). */
 interface Standing {
   x: number;
   y: number;
   z: number;
   width: number;
   height: number;
-  aloft: boolean;
+  tx: number;
+  ty: number;
 }
 
 export class SpriteMirror {
@@ -99,8 +101,6 @@ export class SpriteMirror {
   constructor(
     /** Height a drawing standing at (x, z) stands on. */
     private stand: (x: number, z: number) => number,
-    /** The top of the mountain on tile (x, y), or null (a unit stands on a summit: `perch.ts`). */
-    private summitAt: (x: number, y: number) => number | null,
   ) {}
 
   /** Starts a frame at `clock` ms, the camera turned by `yaw` (radians). */
@@ -132,7 +132,7 @@ export class SpriteMirror {
       const p = this.panel(key, 'reflection', texture);
       const [rx, rz] = this.near(REFLECTION);
       p.mesh.position.set(rx, level, rz);
-      const turn = this.facing.width(...this.near(FOOT), this.clock);
+      const turn = this.facing.width(placed.x, placed.bottom - 0.5, this.clock);
       p.mesh.scale.set((c.scale.x * child.scale.x < 0 ? -placed.width : placed.width) * turn, -placed.height * REFLECTION_HEIGHT, 1);
     }
   }
@@ -180,12 +180,12 @@ export class SpriteMirror {
     if (!texture) return;
     this.placeBox(sp, x, y, sx, sy, size);
     const p = this.panel(sp, role, texture);
-    // A unit on the ground climbs a mountain's summit.
-    const [k, top] = role === 'unit' && lift === 0 ? perch(placed.x, placed.bottom - 0.5, this.summitAt, up) : up.fill(0);
-    const [fx, z] = this.near(FOOT + (SUMMIT_AHEAD - FOOT) * k);
-    const ground = this.stand(fx, z);
-    p.mesh.position.set(fx, ground + (top - ground) * k + lift, z);
-    const turn = role === 'unit' ? this.facing.width(fx, z, this.clock) : 1;
+    const [fx, z] = this.near(FOOT);
+    // The height and the facing of its tile (its feet stand on the tile's edge).
+    const mx = placed.x;
+    const mz = placed.bottom - 0.5;
+    p.mesh.position.set(fx, this.stand(mx, mz) + lift, z);
+    const turn = role === 'unit' ? this.facing.width(mx, mz, this.clock) : 1;
     p.mesh.scale.set((sx < 0 ? -placed.width : placed.width) * turn, placed.height, 1);
     p.mesh.material.color.setHex(tint);
     if (role === 'unit') {
@@ -193,7 +193,7 @@ export class SpriteMirror {
       this.foot.y = p.mesh.position.y;
       this.foot.z = z;
       this.foot.set = true;
-      this.noteUnit(p.mesh.position, placed, lift > 0);
+      this.noteUnit(p.mesh.position, placed);
     }
     // Effects glow (above 1: the bloom picks them up); they cast no shadow.
     if (role === 'effect') {
@@ -214,14 +214,15 @@ export class SpriteMirror {
   }
 
   /** Keeps a unit panel's foot and size for this frame (`units`). */
-  private noteUnit(at: { x: number; y: number; z: number }, size: Placed, aloft: boolean): void {
-    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0, aloft: false });
+  private noteUnit(at: { x: number; y: number; z: number }, size: Placed): void {
+    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0, tx: 0, ty: 0 });
     u.x = at.x;
     u.y = at.y;
     u.z = at.z;
     u.width = size.width;
     u.height = size.height;
-    u.aloft = aloft;
+    u.tx = Math.floor(size.x);
+    u.ty = Math.floor(size.bottom - 0.5);
   }
 
   /** The point `ahead` tiles in front of the middle of the tile `placed` stands on, towards the camera (`aroundTile`). */

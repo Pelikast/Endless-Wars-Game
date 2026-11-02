@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { aroundTile, Facing, TURN_MS } from '../src/render/diorama/facing.js';
 import { Orbit, stickTurn, TILT_PER_PX, TURN_PER_PX } from '../src/render/diorama/orbit.js';
-import { aimCamera, distanceFor, FREE_HIGHEST, FREE_LOWEST, followShift, groundAt, lowestPitch, panFor, placeCamera, poseFor, TOP, type FlatView } from '../src/render/diorama/rig.js';
+import { aimCamera, distanceFor, FOV, fovFor, FREE_HIGHEST, FREE_LOWEST, followShift, groundAt, lowestPitch, panFor, placeCamera, poseFor, TOP, topness, type FlatView } from '../src/render/diorama/rig.js';
 import { Camera } from '../src/render/camera.js';
 
 const rad = MathUtils.degToRad;
@@ -27,18 +27,47 @@ function screen(camera: PerspectiveCamera, v: FlatView, x: number, y: number, z:
 describe('free camera', () => {
   it('fits the whole board, turned any way and tilted from the side to straight down, between the bars', () => {
     for (const yaw of [0, 30, 90, 135, 180, 270]) {
-      for (const pitch of [FREE_LOWEST, 30, 54, FREE_HIGHEST]) {
+      // Straight down it is the flat board, which on a phone upright may be wider than the screen.
+      for (const pitch of [FREE_LOWEST, 30, 54, 70]) {
         const { camera } = film(phone, yaw, pitch);
         for (const [x, z] of [[0, 0], [30, 0], [0, 20], [30, 20]] as const) {
           for (const y of [0, -1.1]) {
             const [sx, sy] = screen(camera, phone, x, y, z);
-            expect(sx).toBeGreaterThanOrEqual(0);
-            expect(sx).toBeLessThanOrEqual(phone.viewW);
-            expect(sy).toBeGreaterThanOrEqual(phone.insetTop);
-            expect(sy).toBeLessThanOrEqual(phone.viewH - phone.insetBottom);
+            // Straight down the board fills the width exactly, as the flat board does.
+            expect(sx).toBeGreaterThanOrEqual(-1e-6);
+            expect(sx).toBeLessThanOrEqual(phone.viewW + 1e-6);
+            expect(sy).toBeGreaterThanOrEqual(phone.insetTop - 1e-6);
+            expect(sy).toBeLessThanOrEqual(phone.viewH - phone.insetBottom + 1e-6);
           }
         }
       }
+    }
+  });
+
+  it('is the flat board\'s picture straight down: every tile where the flat board draws it, on the ground and above it', () => {
+    // Zoomed in on a 20 x 20 map, panned to its middle.
+    const v: FlatView = { ...phone, mapW: 20, mapH: 20, tile: 45, fitTile: 19.65, x: -260, y: -110 };
+    const { camera } = film(v, 0, TOP);
+    for (const [i, j] of [[6, 5], [10, 9], [13, 18], [8, 14]] as const) {
+      const [sx, sy] = screen(camera, v, i, 0, j);
+      expect(Math.abs(sx - (v.x + i * v.tile))).toBeLessThan(0.05);
+      expect(Math.abs(sy - (v.y + j * v.tile))).toBeLessThan(0.05);
+      // A card's top or a sunken sea a tile up or down: hardly any perspective (a twentieth of a CSS pixel).
+      const [hx, hy] = screen(camera, v, i, 1, j);
+      expect(Math.hypot(hx - sx, hy - sy)).toBeLessThan(0.05 * 45);
+    }
+  });
+
+  it('narrows the lens and turns into the flat board only near the top view', () => {
+    expect(topness(rad(54))).toBe(0);
+    expect(fovFor(rad(54))).toBe(FOV);
+    expect(topness(rad(TOP))).toBe(1);
+    expect(fovFor(rad(TOP))).toBeLessThan(2);
+    let last = 0;
+    for (let d = 70; d <= 90; d += 2) {
+      const t = topness(rad(d));
+      expect(t).toBeGreaterThanOrEqual(last);
+      last = t;
     }
   });
 

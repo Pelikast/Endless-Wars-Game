@@ -24,8 +24,13 @@ float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75)))
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }`;
 
 const PANEL = /* glsl */ `
-vec4 anchorView = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-vec2 panelSize = vec2(modelMatrix[0][0], modelMatrix[1][1]);
+#ifdef USE_INSTANCING
+mat4 panelMatrix = modelMatrix * instanceMatrix;
+#else
+mat4 panelMatrix = modelMatrix;
+#endif
+vec4 anchorView = viewMatrix * panelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+vec2 panelSize = vec2(panelMatrix[0][0], panelMatrix[1][1]);
 vec4 mvPosition = anchorView + vec4(transformed.x * panelSize.x, transformed.y * panelSize.y, 0.0, 0.0);
 gl_Position = projectionMatrix * mvPosition;
 vec4 corner = projectionMatrix * (anchorView + vec4(-0.5 * abs(panelSize.x), 0.0, 0.0, 0.0));
@@ -39,17 +44,19 @@ const noFragment = (): void => {};
 
 /**
  * Makes `material` draw its mesh (a 1 x 1 panel standing on its bottom middle, scaled, never
- * turned) as a camera-facing panel; `raise` may be a uniform the caller changes (a battle's
- * picture drawn below its foot takes its depth from its foot).
+ * turned; or instances of it) as camera-facing panels; `raise` may be a uniform the caller
+ * changes (a battle's picture drawn below its foot takes its depth from its foot), or `'each'`:
+ * each instance's own, from its `aRaise` attribute.
  */
-export function billboard<M extends Material>(material: M, raise: number | { value: number }, fragment: (shader: WebGLProgramParametersWithUniforms) => void = noFragment): M {
+export function billboard<M extends Material>(material: M, raise: number | { value: number } | 'each', fragment: (shader: WebGLProgramParametersWithUniforms) => void = noFragment): M {
   material.onBeforeCompile = (shader) => {
     shader.uniforms['uViewport'] = viewport;
-    shader.uniforms['uRaise'] = typeof raise === 'number' ? { value: raise } : raise;
-    shader.vertexShader = `uniform vec2 uViewport;\nuniform float uRaise;\n${shader.vertexShader.replace('#include <project_vertex>', PANEL)}`;
+    if (raise !== 'each') shader.uniforms['uRaise'] = typeof raise === 'number' ? { value: raise } : raise;
+    const declared = raise === 'each' ? 'attribute float aRaise;\n#define uRaise aRaise' : 'uniform float uRaise;';
+    shader.vertexShader = `uniform vec2 uViewport;\n${declared}\n${shader.vertexShader.replace('#include <project_vertex>', PANEL)}`;
     fragment(shader);
   };
-  material.customProgramCacheKey = () => `billboard${material.type}${fragment === noFragment ? '' : 'x'}`;
+  material.customProgramCacheKey = () => `billboard${material.type}${raise === 'each' ? 'e' : ''}${fragment === noFragment ? '' : 'x'}`;
   return material;
 }
 

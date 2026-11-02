@@ -13,10 +13,27 @@ import { MathUtils, Raycaster, Vector2, Vector3, type Camera, type PerspectiveCa
 export const FOV = 16;
 /**
  * Where the HD-2D board starts and where a double tap on its orb goes back to: the top view,
- * nearly straight down (not quite: the volumes still show a sliver of their south faces, and the
- * view keeps its north), the classic board's view of the map.
+ * straight down, the classic board's view of the map. There the board is the classic board's
+ * picture pixel for pixel (`topness`): the same scale and place, and next to no perspective.
  */
-export const TOP = 88;
+export const TOP = 90;
+/** The field of view straight down (degrees): from this far, a tile on the relief or on a card is as big as one on the ground. */
+const TOP_FOV = 1;
+/** The tilt (degrees) from which the view turns into the classic board's as it rises to the top view. */
+const TOP_FROM = 70;
+
+/**
+ * How much of the top view a tilt of `pitch` (radians) is: 0 up to `TOP_FROM`, 1 straight down,
+ * smoothly between. The lens narrows (from far away, as a dolly zoom) and the framing becomes the
+ * classic board's as it does.
+ */
+export function topness(pitch: number): number {
+  const t = Math.min(1, Math.max(0, (MathUtils.radToDeg(pitch) - TOP_FROM) / (TOP - TOP_FROM)));
+  return t * t * (3 - 2 * t);
+}
+
+/** The field of view (degrees) at a tilt of `pitch` (radians): the long lens, narrowing towards the top view. */
+export const fovFor = (pitch: number) => FOV * (TOP_FOV / FOV) ** topness(pitch);
 /**
  * The camera's tilts (degrees): from just above the table, the board's thickness and relief
  * seen from the side, to straight down. Never lower: the table hides nothing under it, and a lens
@@ -67,6 +84,8 @@ const PEAKS = 1.4;
 /** How much of the table may show beyond the board's back edge and below its front side when it is bigger than the screen (tiles). */
 const BACK_MARGIN = 0.2;
 const FRONT_MARGIN = 0.25;
+/** The flat board's margin round the map when it is bigger than the screen (tiles; `Camera.keepBoard`). */
+const TOP_MARGIN = 1;
 /** Depth of the board's block under its ground (tiles; `terrain.ts`): its front side shows below the board. */
 const BLOCK_DEPTH = 1.1;
 
@@ -89,11 +108,14 @@ export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { t
   const s = Math.sin(yaw);
   const deep = v.mapW * Math.abs(s) + v.mapH * Math.abs(c);
   // The near edge's breadth as the target's would be: the lens stands `lens / scale` tiles away, the edge `deep / 2 * cos` nearer.
-  const lens = v.viewH / (2 * Math.tan(MathUtils.degToRad(FOV / 2)));
+  const lens = v.viewH / (2 * Math.tan(MathUtils.degToRad(fovFor(pitch) / 2)));
   const wide = v.mapW * Math.abs(c) + v.mapH * Math.abs(s) + ((deep / 2) * cos * FIT_WIDTH * v.viewW) / lens;
   const freeH = v.viewH - v.insetTop - v.insetBottom;
   const tall = deep * sin + (BLOCK_DEPTH + PEAKS) * cos;
-  out.scale = v.tile * Math.min(CLOSER, (FIT_WIDTH * v.viewW) / (wide * v.fitTile), (FIT_HEIGHT * freeH) / (tall * v.fitTile));
+  // Straight down, the flat board's own scale (`topness`).
+  const top = topness(pitch);
+  const fitted = Math.min(CLOSER, (FIT_WIDTH * v.viewW) / (wide * v.fitTile), (FIT_HEIGHT * freeH) / (tall * v.fitTile));
+  out.scale = v.tile * (fitted + (1 - fitted) * top);
   out.yaw = yaw;
   out.pitch = pitch;
   // The target and the board's corners along those axes.
@@ -102,12 +124,15 @@ export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { t
   const [left, right] = span(c, -s, v.mapW, v.mapH);
   const [back, front] = span(s, c, v.mapW, v.mapH);
   const half = v.viewW / 2 / out.scale;
-  const across = keep(tx * c - tz * s, left + half, right - half);
+  // Straight down, the flat board's own bounds: a tile of margin round the board (`Camera.keepBoard`), no more table.
+  const flat = TOP_MARGIN * top;
+  const across = keep(tx * c - tz * s, left + half - flat, right - half + flat);
   // Ground rows the free area (between the interface's bars) shows above and below the target (a long lens: nearly as if parallel).
   const mid = freeMiddle(v);
   const up = (mid - v.insetTop) / out.scale / sin;
   const down = (v.viewH - v.insetBottom - mid) / out.scale / sin;
-  const along = keep(tx * s + tz * c, back + up - BACK_MARGIN, front + BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN - down);
+  const tilted = 1 - top;
+  const along = keep(tx * s + tz * c, back + up - BACK_MARGIN * tilted - flat, front + (BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN) * tilted + flat - down);
   out.tx = across * c + along * s;
   out.tz = -across * s + along * c;
   return out;
@@ -123,13 +148,13 @@ function span(ax: number, az: number, w: number, h: number): [number, number] {
 const keep = (value: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, value)));
 
 /** How far from its target the camera stands for `pose` on a `viewH` pixels tall screen: a tile there spans `pose.scale` pixels. */
-export const distanceFor = (pose: Pose, viewH: number) => viewH / (2 * Math.tan(MathUtils.degToRad(FOV / 2)) * pose.scale);
+export const distanceFor = (pose: Pose, viewH: number) => viewH / (2 * Math.tan(MathUtils.degToRad(fovFor(pose.pitch) / 2)) * pose.scale);
 
 /** Puts `camera` at `pose`, its target shown in the middle of the free area of a `v.viewW` x `v.viewH` screen. */
 export function placeCamera(camera: PerspectiveCamera, pose: Pose, v: FlatView): void {
   const d = distanceFor(pose, v.viewH);
   aimCamera(camera, pose.tx, pose.tz, pose.yaw, pose.pitch, d);
-  camera.fov = FOV;
+  camera.fov = fovFor(pose.pitch);
   camera.aspect = v.viewW / v.viewH;
   // Room for the whole board in front of the target, and for the table under the screen's bottom edge.
   camera.near = Math.max(1, Math.min(d - Math.max(30, Math.hypot(v.mapW, v.mapH) / 2 + 4), nearTable(pose.pitch, d)));
@@ -145,7 +170,7 @@ export function placeCamera(camera: PerspectiveCamera, pose: Pose, v: FlatView):
  * the view's offset between the interface's bars).
  */
 function nearTable(pitch: number, distance: number): number {
-  const lens = MathUtils.degToRad(FOV);
+  const lens = MathUtils.degToRad(fovFor(pitch));
   return ((Math.sin(pitch) * distance + BLOCK_DEPTH) / Math.sin(Math.min(Math.PI / 2, pitch + lens))) * Math.cos(lens) * 0.9;
 }
 

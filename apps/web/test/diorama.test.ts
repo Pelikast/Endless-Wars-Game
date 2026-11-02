@@ -6,7 +6,6 @@ import { pickQuality } from '../src/render/diorama/quality.js';
 import { buildRelief, heightAt, landLift, SUBDIVISIONS, TILE_PX, WATER_LEVEL } from '../src/render/diorama/relief.js';
 import { groundAt, panFor, pickTile, placeCamera, poseFor, TOP, tileAt, type FlatView } from '../src/render/diorama/rig.js';
 import { drawingTile, greedy, SKIRT, voxelize } from '../src/render/diorama/voxels.js';
-import { perch } from '../src/render/diorama/perch.js';
 
 /** A map from rows of letters: p plain, s sea, m mountain, r road, w wood. */
 function map(rows: string[]): { w: number; h: number; terrains: TerrainId[]; water: Uint8Array } {
@@ -247,27 +246,5 @@ describe('what the scenery hides', () => {
     expect(watched.hiddenBy(front, 7)).toBe(false);
     expect(watched.hiddenBy(behind, 3)).toBe(false);
     expect(watched.hiddenBy(aside, 3)).toBe(false);
-  });
-});
-
-describe('a unit on a mountain', () => {
-  // One mountain, on tile (3, 4), its summit 1.4 above the table.
-  const summitAt = (x: number, y: number) => (x === 3 && y === 4 ? 1.4 : null);
-  const at = (cx: number, cz: number) => perch(cx, cz, summitAt, [0, 0]);
-
-  it('stands on the summit in the middle of its tile, at the foot of it a tile away', () => {
-    expect(at(3.5, 4.5)).toEqual([1, 1.4]);
-    expect(at(2.5, 4.5)[0]).toBe(0);
-    expect(at(3.5, 5.5)[0]).toBe(0);
-    expect(at(6.5, 4.5)).toEqual([0, 0]);
-  });
-
-  it('climbs smoothly as it walks onto the mountain and comes down as it walks off', () => {
-    const path = Array.from({ length: 11 }, (_, k) => at(2.5 + k / 10, 4.5)[0]);
-    for (let k = 1; k < path.length; k++) {
-      expect(path[k]!).toBeGreaterThan(path[k - 1]!);
-      expect(path[k]! - path[k - 1]!).toBeLessThan(0.11);
-    }
-    expect(at(3.5, 4.5 + 0.3)[0]).toBeCloseTo(0.7);
   });
 });

@@ -1,5 +1,5 @@
 import { Fog, MathUtils, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer, type Color } from 'three';
-import { distanceFor, placeCamera, poseFor, type FlatView, type Pose } from './rig.js';
+import { distanceFor, placeCamera, poseFor, topness, type FlatView, type Pose } from './rig.js';
 
 /**
  * The diorama's stage: its own canvas and WebGL renderer, the scene, and a camera that lives:
@@ -63,7 +63,8 @@ export class Stage {
     p.scale *= (this.goal.scale / p.scale) ** k;
     p.yaw += (this.goal.yaw - p.yaw) * k;
     p.pitch += (this.goal.pitch - p.pitch) * k;
-    const sway = MathUtils.degToRad(SWAY_DEG) * Math.sin((this.clock / 1000 / SWAY_S) * Math.PI * 2);
+    // No sway straight down: the top view is the classic board's picture, pixel for pixel.
+    const sway = MathUtils.degToRad(SWAY_DEG) * Math.sin((this.clock / 1000 / SWAY_S) * Math.PI * 2) * (1 - topness(p.pitch));
     const shown = this.shown;
     shown.tx = p.tx + (Math.random() * 2 - 1) * shake;
     shown.tz = p.tz + (Math.random() * 2 - 1) * shake;

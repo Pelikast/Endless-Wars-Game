@@ -26,6 +26,12 @@ const MOODS: Record<Weather, Mood> = {
 
 /** Where the sun shines from: left, high and behind the board, so shadows fall towards the bottom right. */
 const SUN_DIRECTION = [-0.55, 1, -0.45] as const;
+/**
+ * Where it shines from in the top view: higher, so the cards' shadows stay short, about as long as
+ * the shadows the games paint (seen from above, a card standing up casts the shadow of its whole
+ * height across the tiles behind it).
+ */
+const TOP_SUN_DIRECTION = [-0.22, 1, -0.18] as const;
 
 export class Lights {
   readonly group = new Group();
@@ -35,6 +41,9 @@ export class Lights {
   private readonly flare = new PointLight(0xffc070, 0, 3, 1.8);
   readonly background = new Color();
   private glow = 0;
+  /** The board's middle and the sun's reach, and how much of the top view's sun it has. */
+  private readonly middle = { x: 0, z: 0, reach: 1 };
+  private top = -1;
 
   constructor(shadowMap: number) {
     this.sun.castShadow = shadowMap > 0;
@@ -56,10 +65,12 @@ export class Lights {
     this.sky.intensity = m.skyPower * Math.PI;
     this.background.setHex(m.background);
     const reach = Math.hypot(width, height) / 2 + 3;
-    const [dx, dy, dz] = SUN_DIRECTION;
-    const len = Math.hypot(dx, dy, dz);
+    this.middle.x = width / 2;
+    this.middle.z = height / 2;
+    this.middle.reach = reach;
     this.sun.target.position.set(width / 2, 0, height / 2);
-    this.sun.position.set(width / 2 + (dx / len) * reach * 2, (dy / len) * reach * 2, height / 2 + (dz / len) * reach * 2);
+    this.top = -1;
+    this.aim(0);
     const cam = this.sun.shadow.camera;
     cam.left = -reach;
     cam.right = reach;
@@ -68,6 +79,16 @@ export class Lights {
     cam.near = 0.5;
     cam.far = reach * 4;
     cam.updateProjectionMatrix();
+  }
+
+  /** Puts the sun between its own place and the top view's (`top`: 0 to 1, `rig.topness`). */
+  aim(top: number): void {
+    if (top === this.top) return;
+    this.top = top;
+    const d = SUN_DIRECTION.map((v, k) => v + (TOP_SUN_DIRECTION[k]! - v) * top);
+    const len = Math.hypot(d[0]!, d[1]!, d[2]!);
+    const { x, z, reach } = this.middle;
+    this.sun.position.set(x + (d[0]! / len) * reach * 2, (d[1]! / len) * reach * 2, z + (d[2]! / len) * reach * 2);
   }
 
   /** A shot or an explosion at (x, y, z) flares now; the flare dies down over a few frames. */
