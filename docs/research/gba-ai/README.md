@@ -1,6 +1,9 @@
 # The computer player of Advance Wars 1 and 2 (GBA)
 
-Session 52 (02/11/2026), research only: no gameplay code changed. Why: the owner found that the
+Session 52 (02/11/2026), research only: no gameplay code changed. Session 53 (stage 1 of
+`design.md`, also research only) finished the reading: what was **[inferred]** in session 52 is now
+read, with a few corrections marked in each file (attack multiplier swapped, modes 2/5/6/7,
+forecast luck, fog, mix bits). Why: the owner found that the
 computer of AW1 "It's War!" plays in tidy, careful lines even on Easy, nothing like the original
 (see `diagnosis.md`). These notes map the original GBA AI so that Normal can become each game's
 own AI instead of the Dual Strike port (`packages/ai/src/ds/`, `docs/research/ds-ai/`).
@@ -8,11 +11,18 @@ own AI instead of the Dual Strike port (`packages/ai/src/ds/`, `docs/research/ds
 | File | Topic |
 | --- | --- |
 | `diagnosis.md` | the complaint reproduced (bench), and which code of ours makes the AI hold back |
-| `turn.md` | turn state machine, phase tables, unit order, per-unit roll, RNG, CO powers, fog |
-| `attack.md` | attack choice: candidate scan, score formula, risk cut-off, attack tile, threat bitmap |
-| `move.md` | movement: per-unit modes (the +0x0b byte), "careful" roll, goals, guard, repair state |
-| `build.md` | profiles (0x130-byte records), their selection per mission / CO, purchases, mode roll, factory |
-| `aw1.md` | AW1 counterparts (addresses), AW1 vs AW2 differences, AW1 campaign profile per mission |
+| `turn.md` | turn state machine, phase tables, unit order, per-unit roll, first action wins, fog |
+| `attack.md` | attack choice: candidate scan, forecast with luck, score formula, risk cut-off, attack tile, threat bitmap |
+| `move.md` | movement overview and index of the topic files below |
+| `modes.md` | unit modes 0-7 (the +0x0b byte), moving toward a goal, stop rules, end step, escape, fallback, sector grid |
+| `service.md` | repair / supply states, join when weak, guard, foot joins, APC resupply |
+| `foot.md` | captures, silo targets, soldier goals and claims, ride requests |
+| `transport.md` | APC, T-Copter and Lander routines (structure) |
+| `build.md` | purchases (all steps incl. counter purchase), mode of new units, factory choice, Black Hole factory |
+| `profile.md` | the 0x130-byte profile record field by field, and which record is used (AW1, AW2) |
+| `power.md` | CO power decisions per CO, AW1 and AW2 |
+| `random.md` | every random draw of an AI turn, in order, with its condition |
+| `aw1.md` | AW1 counterparts (complete address table), AW1 vs AW2 differences, AW1 campaign profile per mission |
 | `design.md` | proposal: Normal = each game's AI, file layout, data, determinism, difficulty levels, plan |
 
 ## Sources and confidence

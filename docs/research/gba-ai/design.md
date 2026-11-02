@@ -24,24 +24,28 @@ ds/              unchanged (Dual Strike)
 gba/
   context.ts     Turn (state, rules, game, profile, facility mix, claims) and Actor (unit, row, roll)
   profile.ts     records and selection: AW2 by mission number, AW1 by selector row + CO (+ base record), versus by facility mix
-  phases.ts      phase tables of AW1 (19 / 25) and AW2 (20 / 26), queue filters and sort by movement
-  turn.ts        state machine replay (stateless, like ds/turn.ts), per-unit roll, purchases at the end
-  power.ts       sub_0805DB70 and the per-CO hooks (gUnknown_085D3DD0.unk1C)
+  phases.ts      phase tables of AW1 (19 / 25) and AW2 (20 / 26), queue filters and sort (most movement first)
+  turn.ts        state machine replay (stateless, like ds/turn.ts), per-unit roll, "first action wins", purchases at the end
+  power.ts       sub_0805DB70 / AW1 0x080648BC and the per-CO hooks, per game (power.md)
+  flood.ts       the GBA flood sub_0801F4B4 (CO / weather costs, enemy-blocking flag) and rings sub_0801FD9C
   threat.ts      presence bitmap (sub_08062474 / sub_08062560)
-  attack.ts      reach, candidate scan, score sub_08058A2C, attack tile sub_08058CE8
-  move.ts        sub_080591E4 (careful roll, bound), sub_08059464, post-move steps
-  modes.ts       mode routines 0-7 (AW1 0-5) and the fallback sub_0805F4F8
-  goals.ts       goal lists: enemy HQ, own units, properties, enemy units
-  service.ts     guard sub_0805E5AC, service states, joins, APC resupply
-  foot.ts        captures (three pickers), second foot phase, transport requests
+  attack.ts      reach, candidate scan, forecast with luck, score sub_08058A2C, attack tile sub_08058CE8
+  move.ts        sub_080591E4, sub_08059464, stop filter sub_08059674, end step sub_0805F7B8, escape sub_0805F914
+  modes.ts       mode routines 0-7 (both games) and the fallback sub_0805F4F8
+  goals.ts       goal lists: enemy HQ, own soldiers, properties and claims, enemy units, frontier, own HQ
+  sectors.ts     the 4 x 4 sector grid of turn start (sub_08062C7C), for mode 6
+  service.ts     service states, pre-step (join when weak, repair, supply), guard, foot joins, APC resupply
+  foot.ts        captures, AW2 silo pickers, second foot phase, ride requests
   transport.ts   APC / T-Copter / Lander routines (and the cargo tables sub_0805B3F4)
-  build.ts       purchase steps 1, 2, 4, 5; build-counter.ts for sub_08060AB0
+  build.ts       purchase steps 1, 2, 4, 5, 6 and the factory choice; build-counter.ts for sub_08060AB0
 ```
 
 One responsibility per file, each well under 600 lines (the whole GBA AI is about 36 KB of Thumb
 code, a third of Dual Strike's). Comments name the AW2 function and the AW1 address. Reused as is:
-the engine's battle preview (forecast), `ds/range.ts` cost floods if `gUnknown_030013EC` proves to
-flood the same way (to check in stage 1), the team-vision filter (`fogSafe`), `search.ts`.
+the engine's damage formula (the forecast adds the AI's own luck draws, `random.md`), the
+engine's movement costs (the GBA flood keeps the lowest cost like a Dijkstra; its enemy-blocking
+flag and radius are AI-specific: `flood.ts`), the team-vision filter (`fogSafe`, the original also
+skips units the army cannot see, `turn.md` § 6), `search.ts`.
 
 ## 3. Data
 
@@ -65,14 +69,22 @@ flood the same way (to check in stage 1), the team-vision filter (`fogSafe`), `s
 
 - Same generator as DS (`random.ts`), seeded by the game seed, day and player like `ds/random.ts`:
   turn stream (power chance), one stream per unit and phase (its `+0x0A` roll, drawn each time it is
-  queued, then the three-picker draw), purchase stream (Mech roll), life stream per unit id (mode of
-  a bought or factory unit: `sub_08061178` on the unit's first appearance).
+  queued, then the AW2 `rand % 3` of each capture call, then the forecast luck of each scored
+  candidate in scan order), purchase stream (Mech roll), life stream per unit id (mode of a bought
+  or factory unit: `sub_08061178` on the unit's first appearance). Order and conditions of every
+  draw: `random.md`.
+- Eagle's Super (AW2) and Lightning Strike (AW1) restart the phases at 1 (`power.md`): the replay
+  must treat the activation as a phase-counter reset.
 - Stateless like `ds/turn.ts`: each call replays the turn's phases, skipping units that acted;
   within-turn counters (`gUnknown_03004730`, capture claims) are rebuilt by replaying the decisions
   of units that acted (the `reclaim` technique of `ds/`).
-- **Deviations to accept (owner informed)**: the repair state's hysteresis (enter under 20 HP, leave
-  over 91) needs one bit per unit across turns: approximated as "in repair while on a repair tile
-  and ≤ 91 HP"; team vision instead of the original's full map knowledge in fog (as for DS).
+- **Deviations to accept (owner informed)**: the service states persist in the unit across turns
+  (`service.md` § 1: repair entered under `row[3]`, left over 91 HP; supply entered under `row[2]` %
+  fuel or without ammo, left over max fuel − 5): approximated as "repair while HP < `row[3]`, or
+  while on an own repair property with HP ≤ 91" and "supply while the entry test holds, or while
+  next to an own APC / on an own supply property with fuel ≤ max − 5". Fog: no deviation (the
+  original also ignores enemies it cannot see; only the sector grid and the counter purchase read
+  every enemy unit, and the port does the same).
 
 ## 5. Difficulty levels (relative to Normal of the same game)
 
@@ -122,7 +134,7 @@ tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
 | stage | content | effort |
 | --- | --- | --- |
 | 0 | this research; bench `OPPONENT` option | done (session 52) |
-| 1 | finish the reading: inner loop of `sub_080587FC`, forecast luck, modes 2-7 and fallback `sub_0805F4F8`, `sub_08059464`, `sub_0805F914`, `sub_0805F7B8` (repair moves), foot pickers `sub_0805C2DC/514/720`, transports, cargo tables, counter purchase `sub_08060AB0`, CO hooks, AW1 deltas of each; notes completed | 1 session |
+| 1 | finish the reading (scan, forecast luck, modes 2-7, fallback, end step, escape, service, foot, counter purchase, CO hooks, RNG order, profile fields, AW1 address table): `modes.md`, `service.md`, `foot.md`, `transport.md`, `profile.md`, `power.md`, `random.md` | done (session 53); left for stage 4: inner scoring of the transport routines (`sub_0805A9AC`, `sub_0805DCD4`, landers), factory priorities `sub_08061308`, AW1 counter purchase compared instruction by instruction |
 | 2 | data: `gba-profiles.ts` + JSON, reader fields (`aiMode`, `aiProfileSet` per game, `aiProfileBase`), engine copies, editor menu; ROM tests; extraction reference | 1 session |
 | 3 | core GBA AI (context, profile, phases, turn, power, threat, attack, move, modes, goals, service) and `levels.ts` dispatch for Normal; unit tests per routine on small maps; determinism test; golden replay reference | 2 sessions |
 | 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | 1 session |
@@ -132,3 +144,27 @@ Total ≈ 6-7 sessions. **Interim option (owner)**: before stage 5, Easy could a
 Strike's Defense for General without danger limits and without powers (one line in `levels.ts`
 plus measurements), to answer the complaint within a session; it changes ranked verification of
 Easy games (edge functions).
+
+## 8. What the stage 1 reading changed (session 53)
+
+- **Attack** (`attack.md` § 3): the multiplier is 100 against a **direct** target and 150 against
+  an indirect or unarmed one (session 52 had them swapped): against direct units the original
+  attacks only when it deals at least the HP% it loses. Easy's "risk cut-off off" must also drop
+  this test to allow bad trades. The forecast draws luck: the port needs a forecast that takes the
+  AI's own luck draws (attacker good / bad, defender good / bad), not the expected damage.
+- **First action wins** and **waiting in place is no action** (`modes.md` § 0): guards and units
+  with nothing to do stay available to later phases; the port's turn replay must model it.
+- **Modes** (`modes.md` § 5): 2 escorts own soldiers, 5 holds frontier properties, 6 goes to the
+  enemy mass (needs `sectors.ts`), 7 defends the **own** HQ. With no goal, a unit on a map without
+  a port does nothing.
+- **AW1 profiles use 7 mode thresholds** like AW2 (the roll loops `i = 0..6`): AW1 Md Tank rows end
+  `80, 236`, so one bought Md Tank in five takes mode 6. The stage 2 reader keeps 5 AW1 modes
+  (`rows.*.modes`, "AW2 7, AW1 5"): the port needs all 7 bytes for AW1 too (reader change at the
+  port's version bump).
+- **Powers** (`power.md`): most COs use powers only at the first check of the turn; AW1 has no
+  chance roll and no Super.
+- **Purchases** (`build.md`): the transport sub-steps overwrite each other (Lander > APC >
+  T-Copter); the counter purchase triggers only when the AI has almost nothing that hurts an enemy
+  type, and keeps a money reserve (`+0x23`).
+- **Facility mix**: bit 0 = airport, bit 1 = port (bases do not count), as stage 2 already uses.
+- **Search radius**: always 120 in AW2 (`+0x0E` path is dead code).

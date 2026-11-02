@@ -1,74 +1,95 @@
 # GBA AI: choosing an attack
 
-AW2 addresses; AW1 runs the same code (`aw1.md`: `0x080652B0`, `0x0805F7AC`, `0x0805F914`).
+AW2 addresses; AW1 runs the same code (`aw1.md`: scan `0x0805F7AC`, best `0x0805F744`, score
+`0x0805F914`, stand tile `0x0805FAD4`). Session 52 read the score; session 53 read the scan, the
+forecast and the tie-breaks, and **corrected two readings** (the direct / indirect multiplier was
+swapped, and the capture case does not require one of our properties).
 
 ## 1. Entry: `sub_0805E718` [code]
 
 ```
-sub_08062474();                       // threat bitmap of the acting unit (below), built once per unit
-if (sub_080587FC(sub_08058744())) {   // reach this turn, then scan targets
+sub_08062474();                       // threat bitmap of the acting unit (§ 5)
+if (sub_080587FC(sub_08058744())) {   // reach / range, then scan targets
     p = sub_0805878C();               // best candidate
-    if (p) sub_0805D648(p.x, p.y, 4 or 5, target…);   // move there and attack
+    if (p) sub_0805D648(p.x, p.y, 4, unit id) or (…, 5, structure x, y);   // ends the evaluation
 }
 ```
 
-`sub_08058744`: indirect units (`sub_08042D50(army, type) == 1`) fire from where they stand;
-direct units get their movement flood for this turn (`sub_08020354`). There is **no wait step
-before** the attack and no look at the next turn: a unit attacks whenever some target scores ≥ 0.
+`sub_08058744`: when the CO-adjusted max range (`sub_08042D50`) is 1 (direct unit): reach flood
+(`sub_080202A4`) plus one ring 0x79 (tiles it can hit after moving); otherwise (indirect): fire
+range from where it stands (`sub_08020354`). The first action wins (`modes.md` § 0): a unit that
+finds a target attacks and does nothing else.
 
-## 2. Candidate scan `sub_080587FC` [code, structure; inner loop partly inferred]
+## 2. Candidate scan `sub_080587FC` [code]
 
-Row-major over every tile the unit can stand on this turn; for each enemy unit it can hit from
-there (adjacent for direct units, `sub_08058BB4` / `sub_08058C54` pick the stand tile; range for
-indirect units), the battle forecast is computed (`gUnknown_030013B0` / `gUnknown_030013D0`,
-via `sub_080251BC`) and scored by `sub_08058A2C`; the best score is kept in `gUnknown_03003338`.
-A capture in progress (`+0x193A` capture map) and property type feed the score.
+Row-major (y, then x) over the tiles of that map (≥ 0, ring included):
+- **attackable terrain**: when the player's mission flag `sub_08035000(player)[0x28] & 1` is 0
+  and `gUnknown_020288B4[tile] ≠ 0` (structure / seam hit points), forecast against terrain
+  (`sub_080251BC(army, 0)`); non-zero damage → candidate `{x << 8 | y, score 1}` (direct units
+  need a stand tile `sub_08058C54`). AW1 has no such branch.
+- **unit**: an enemy-team unit on the tile (`sub_08026F9C`), a dived sub only when adjacent to one
+  of ours (`sub_080257C0`), **visible to the army in fog** (`sub_08020DBC`: lit tile; woods and
+  reefs only when adjacent to an own unit, or for air units, or with a CO that sees hidden units);
+  direct units need a stand tile (`sub_08058BB4`, § 4), indirect ones fire from their tile;
+  forecast `sub_080251BC(attacker, target, stand)`; when the attacker's damage field
+  (`gUnknown_030013D0 + 0x18`) is non-zero → candidate `{target id, score}` with the score of § 3,
+  a refused score (−1) stored as 0.
 
-## 3. Score `sub_08058A2C(target)` [code]
+`sub_0805878C`: the candidate with the **highest score, strictly greater** (first in row-major
+order of the target tile wins ties); score 0 never wins. So a structure (score 1) is attacked only
+when no unit scores above 1.
 
-Let `lost` = HP% the attacker loses to the counter (`+0x12` of the attacker's forecast), plus
-**50 if the attacker would be destroyed**; `dealt` = HP% the target loses, **at least 50 when it
-is destroyed**.
+**Forecast**: `sub_08024F20` → `sub_08024C58(side, …, 1)` for the attacker, then the defender:
+the third argument forces **luck** (`rand % goodLuck`, minus `rand % badLuck` for bad-luck COs),
+so each estimate is a random luck roll and consumes draws (`random.md`). The counter is computed
+from the defender's HP after the hit (`sub_08024E60`, defender first when the defender's CO has
+flag 4); `sub_08024ED8` keeps the last survivor.
 
-1. **Risk cut-off**: if `lost ≥ row[0]` of the attacker's profile row → refuse (score −1).
-   `row[0]` is 90 or 100 in most profiles (`build.md`), so the AI refuses only near-suicidal
-   trades; with 100 it even accepts losing the unit when the counter is under 50.
-2. **Multiplier `m`**:
-   - target is a foot soldier **capturing** a property the AI's army owns: HQ ×32, base /
-     airport / port ×8, other ×1, times `((capture points done)/5 + 1)`, times 100;
-   - otherwise 100 if the target is an indirect unit (`sub_08042D50 == 1`), 150 if not;
-   - transports (target AI class 2): ×2 when **loaded**, ÷8 when empty. [web] matches the
-     community remark "the AI loves going out of its way to attack APCs" (loaded ones).
-3. `score = dealt × (m >> 4) − 6 × lost`; refused if negative.
+## 3. Score `sub_08058A2C` [code]
 
-No unit price anywhere: the GBA AI values **HP percentages**, not funds (Dual Strike's
-`AiAttack_Score` weighs `HP × price / 10` of both sides and has many refusal flags). So a Tank
-will happily trade with a Md Tank, and focus-fire / "never a bad trade" behaviour does not exist.
-Whether the forecast includes luck is not settled [inferred: the forecast routine is the one the
-battle preview uses; to check in stage 1].
+`lost` = HP% the attacker loses (`D0 + 0x12`), **+50 if it would be destroyed** (`D0 + 0x08 == 0`);
+`dealt` = HP% the target loses (`B0 + 0x12`), **at least 50 if it is destroyed**.
 
-## 4. Attack tile `sub_08058CE8` (called for left, right, up, down) [code]
+1. **Risk cut-off**: `lost ≥ row[0]` → −1.
+2. Multiplier `m`:
+   - target of type ≤ 2 (Infantry, Mech) on a property tile (`map + 0x193A ≠ −1`) **not owned by
+     the target's own team** (it can capture there — neutral, ours or a third army's):
+     `m = k × ((capture points done + display HP) / 5 + 1) × 100`, k = 32 for an HQ, 8 for a base,
+     airport or port, 1 otherwise (`+5` bits 3-7 = capture points, display HP = `(HP − 1)/10 + 1`);
+   - otherwise **100 against a direct target (max range 1), 150 against any other** (indirect
+     units, and unarmed APC / T-Copter / Lander whose max range is 0);
+   - AI class 2 targets (APC, T-Copter): ×2 when a second cargo slot is used (`+8 ≠ 0`; both carry
+     one unit, so this never happens in AW1/AW2), ÷8 (`>> 3`) when empty (`+7 == 0`), unchanged
+     when loaded.
+3. `score = dealt × (m >> 4) − 6 × lost`, refused if negative.
 
-A neighbour of the target is a candidate when it is on the map, empty or the attacker's own tile,
-and reachable this turn (`gUnknown_03003340 ≤ 0x78`). Its value = terrain stars (not for air
-units) **+ 100 when no enemy can reach it** (threat bitmap below). The best value wins; **ties go
-to the later side** (order left, right, up, down → down wins).
+So `m >> 4` is 6 against a direct target: **the AI attacks a direct unit only when it deals at
+least as much HP% as it loses** (with the +50 corrections); 9 against an indirect or unarmed one
+(it accepts losing up to 1.5 × what it deals); 1 against an empty APC or T-Copter (practically only
+kills), 9 against a loaded one; 200 × factor against a soldier capturing an HQ. No unit price.
+
+## 4. Attack tile `sub_08058CE8` (left, right, up, down of the target) [code]
+
+A neighbour is a candidate when on the map, empty or the attacker's own tile, and reachable this
+turn (reach ≤ 0x78, ring excluded). Value = **terrain stars × 10** (not for air units) **+ 100
+when no enemy can reach it**; `≥` the best → taken, so **ties go to the later side** (down wins).
+`sub_08058C54` is the same around a structure tile.
 
 ## 5. Threat bitmap `sub_08062474` / `sub_08062560` [code]
 
-For every enemy army (`unk2c` mask), every enemy unit that can damage the acting unit
-(`gUnknown_085D5ABC[type].unk1c & unk1d of the acting type`, i.e. weapon class against target
-class) and is not hidden: flood its movement (direct) or its range (indirect) and OR its class
-bit into `map + 0x3262`. **Presence only, no damage values** (Dual Strike keeps the biggest hit
-and the sum of indirect fire per tile and compares them with per-type limits). Used by the attack
-tile (§ 4), by "careful" movement (`move.md` § 2) and by `sub_080623C4` (pick the best list
-entry that is not threatened, `sub_080620FC`).
+For every enemy army, every enemy unit that can damage the acting unit
+(`gUnknown_085D5ABC[type].unk1c & unk1d of the acting type`) and is visible (`sub_08020DBC` in fog):
+flood its movement (direct) or range (indirect) and OR its class bit into `map + 0x3262`.
+**Presence only, no damage values.** Used by the attack tile (§ 4), careful moves
+(`modes.md` § 2), the escape (`modes.md` § 4) and `sub_080623C4`.
 
 ## 6. Differences with Dual Strike that matter for play
 
 | | GBA (AW1, AW2) | Dual Strike (our Normal today) |
 | --- | --- | --- |
-| attack decision | first in each unit's list, any target scoring ≥ 0 | many refusal flags (chip, cost value, heavy hit, tank value), safe-tile bonus |
-| value | HP% dealt × (1.0 indirect / 1.5 direct target) − 6 × HP% lost | `HP × price/10`, ×2 direct, ×3 indirect, ÷4 unarmed, etc. |
-| risk | refuse only when `lost (+50 if killed) ≥ row[0]` (90-100) | danger limits per type and CO, rolled per turn |
-| attack tile | stars + 100 if unthreatened; later side wins | least danger, repair, stars, cost; coin flip |
+| attack decision | first thing each unit tries; any target scoring > 0 | many refusal flags (chip, cost value, heavy hit, tank value), safe-tile bonus |
+| value | HP% dealt × 6 (direct target) or × 9 (indirect / unarmed) − 6 × HP% lost; capture and transport factors | `HP × price/10`, ×2 direct, ×3 indirect, ÷4 unarmed, etc. |
+| estimate | forecast with a random luck roll | expected damage |
+| risk | refuse when `lost (+50 if killed) ≥ row[0]` (90-100) | danger limits per type and CO, rolled per turn |
+| attack tile | stars × 10 + 100 if unthreatened; later side wins | least danger, repair, stars, cost; coin flip |
+| fog | only visible targets | team vision (our port) |

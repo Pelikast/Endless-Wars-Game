@@ -1,67 +1,81 @@
-# GBA AI: profiles, their selection per mission, purchases, modes of new units
+# GBA AI: purchases, modes of new units, factory
 
-## 1. Profile record (0x130 bytes) [code + data]
+AW2 addresses; AW1 at the end. Profile fields by name are in `profile.md` (layout and selection
+moved there in session 53). Session 53 read the counter purchase, the factory choice and the
+order of the steps, and corrected the facility mix (bit 0 airport, bit 1 port; bases do not count).
 
-Copied at turn start into RAM (AW2 `gUnknown_02029D84`, pointer `gUnknown_085766E0`; AW1
-`0x0202370C`, pointer `0x083B7AF0`):
+## 1. Purchases (state 5, `sub_080606D0`) [code]
 
-- header `+00..+03`: `[0]` minimum soldiers before the infantry quota applies (5), `[1]` / `[2]`
-  soldier shares in % (20 / 20), `[3]` Mech chance gained per day after day 3 (5 %, capped at 80);
-  `+0x04..` small per-transport quotas used by `sub_0806096C` / `sub_080609B8` / `sub_08060A20`;
-  `+0x0C`, `+0x0E`, `+0x0F` search-radius factors (`move.md` § 2), `+0x22` lander threshold.
-- 25 rows of 12 bytes from `+0x04`, row of type `t` at `4 + 12 t` (Dual Strike numbering):
-  `[0]` risk / fire chance (attack cut-off `attack.md` § 3, indirect and foot fire chance
-  `turn.md` § 2), `[1]` careful chance (`move.md` § 2), `[2]` fuel %, `[3]` repair HP,
-  `[4..10]` cumulative mode thresholds (AW1 `[4..8]`, modes 1-5), `[11]` purchase weight.
+`mech = 0` up to day 3, then `day × profile[0x03]`, at most 80 (`sub_08060D78`). Factory list
+`sub_08060DAC` (`gUnknown_085766E4`, 4-byte records `{x, y, class, priority}`): the army's own
+bases (class 2), airports (4) and ports (6) with no unit on them, in property-list order. One
+purchase attempt per factory (`sub_08060718`); each attempt recounts the army's units, then runs
+the steps below **in this order**; a later step runs only while nothing is chosen, except inside
+step 2 where later sub-steps overwrite earlier ones:
 
-## 2. Which record (`sub_08061788`; AW1 `0x0806820C`) [code + data]
+1. **Soldier** `sub_08060894` (needs a base): skipped when soldiers ≥ `[0x00]` **and**
+   `soldiers × 100 / units > [0x02]` **and** `soldiers × 100 / (E0 + 1) > [0x01]`, with E0 the
+   bytes `+0x0C..+0x0F` of army record 0 [inferred: neutral property counts]; else draw
+   `rand % 100`: Mech when `< mech`, else Infantry.
+2. **Transports** `sub_08060930` (only if nothing yet), sub-steps in order, **each overwriting the
+   previous**: T-Copter (airport on the map, an airport factory, `T-Copters × 100 / soldiers <
+   [0x04]`), APC (a base, `APCs × 100 / soldiers < [0x05]` with an airport on the map, else
+   `[0x06]`), Lander (port on the map, a port, more land units than `[0x22]`,
+   `landers × 100 / land units < [0x07] / 2`). Effective priority: Lander > APC > T-Copter.
+3. **Counter purchase** `sub_08060AB0` (only if nothing yet), § 2.
+4. **Sub** `sub_08060A7C` (only if nothing yet): the enemies' Battleships (type 0x15) outnumber own
+   Subs and a port exists.
+5. **Composition** `sub_08060D4C` (only if nothing yet): `share[t] = count(t) × 1000 / units × 10 /
+   row_t[11]` (0xFF when the weight is 0), struck out (0xFF) when no factory of its class is free
+   or `price × 10 > funds`, Missiles and Fighter (types 15, 16: the anti-air buys) struck out unless
+   the map has an airport the army does not own (`gUnknown_030045C0 & 1`); the lowest share wins, nothing when
+   it exceeds `[0x08]`; ties → the type with the larger weight (strictly; the first such type).
+6. **Build** `sub_080610D0`: when `price × 10 ≤ funds` and the army has fewer than 64 units: draw
+   the mode (`rand % 100`, § 3), pick the factory (§ 4), create the unit with `+9 = 0`,
+   `+0x0A = 0`, `+0x0B = mode`.
 
-AW2: `record = gUnknown_085771C4[ gUnknown_0857690C[sel][co] ]`, 19 COs per selector row, where
-`sel = mission.unk27` (map table `0x085C77A0 + 0x27`, the campaign mission number) when non-zero,
-else the facility mix: `sel = [2, 3, 4, 1][gUnknown_030046B8]` (≤ 3) or 4. Rows 5-38 hold one
-record per campaign mission for every CO (row 12 gives Eagle record 0, the only exception); rows
-1-4 hold four variants per CO (records 44-121) for versus and War Room maps.
+## 2. Counter purchase `sub_08060AB0` [code]
 
-AW1: map table `0x082873EC` (0x3C bytes, `aw1.ts`): `+0x23` = selector row (`0x0828723C`, 12 COs
-per row), `+0x22` = 0xFF, or a base record whose header is kept and whose rows are **added** to the
-CO's record (`0x08068350`); records at `0x0811A918`. Versus: `sel = 0x083B7CF4[facility mix]`
-(32-35), else 4. The AW1 campaign table per mission is in `aw1.md` § 3.
+1. `threat[E]` (`sub_08062C94`) for each enemy type E: `Σ HP(enemy units of E) − Σ_t HP(own-team
+   units of t) × baseDamage(t → E, primary weapon)`, in **16-bit wrap-around arithmetic, compared
+   as signed**. Our units weigh `HP × damage%` against the enemy's plain HP, so the threat is
+   positive only when the AI has almost nothing able to hurt E.
+2. Loop: E = the type with the highest positive threat (first wins); none → stop.
+   `minDamage = 40` if `threat > 100`, else `threat / 3`.
+   Candidates t = 1..24 with weight `row_t[11] ≠ 0` and `max(primary, secondary) baseDamage(t → E)
+   ≥ minDamage` (value = that damage), minus types with `share[t] > 1.5 × weight` (literal mixed
+   units: share against weight).
+3. Take the candidate with the most damage (first wins): skip it (try the next) when no factory of
+   its class is free or `price > funds`; if it is an indirect unit and own indirect share
+   `> [0x21]`, or `price × 100 / funds > [0x23]` (money reserve), **give up on E** (threat[E] := 0)
+   and loop; else buy it. No candidate left → threat[E] := 0 and loop.
 
-So the original **does** have per-mission AI settings: one profile per campaign mission (AW2) or per
-mission and CO (AW1), and per-unit modes on placed units (AW2). Measured AW2 campaign (Black Hole CO
-of each mission): almost every mission has Tank `[90, 10]`, Artillery `[90, 100]`, Infantry
-`[90, 10]`; Show Stopper, Sea of Hope and The Hunt's End (records 25, 30, 31) and the Hawke / Sturm missions have Tank
-`[100, 0-10]` (bolder). Typical tank mode thresholds `20, 40, 60, 80, 100` (modes 1-5 each 20 %).
-
-## 3. Purchases (state 5, `sub_080606D0`) [code]
-
-`v = 0` until day 3, then `day × header[3]` (≤ 80): the Mech chance. For each factory
-(`sub_08060DAC` count) `sub_08060718` picks one type, first rule that sets it:
-
-1. `sub_08060894` Infantry or Mech (Mech when `rand % 100 < v`), unless the army already has at
-   least `header[0]` soldiers that make more than `header[2]` % of its units, and the soldiers per
-   property left to take (`sub_08061DA8`) exceed `header[1]` % (reading of the ratio inferred).
-2. `sub_08060930`: T-Copter (with an airport, share < quota), APC (share < quota), Lander (with a
-   port, enough land units).
-3. `sub_08060AB0` (asm, 336 lines): counter purchase against the enemy's army (`sub_08062C94`)
-   [not read].
-4. `sub_08060A7C`: Sub when the enemy has more of type 0x15 (Battleship) than we have Subs.
-5. `sub_08060D4C`: **composition quota**: for every type, `share = owned × 1000 / units × 10 /
-   row[11]`; types the army cannot build or afford (`cost × 10 > funds`), and Fighter / Bomber
-   without an enemy airport, are skipped; the most under-represented type wins (`sub_08060FFC`).
-
-Then `sub_080610D0` builds it if affordable and the army has fewer than 64 units, and **rolls its
-mode** (§ 4). Compared with Dual Strike: no anti-air / fighter / cruiser emergency steps, no savings,
-a fixed composition target instead of "enemy HP by target group".
-
-## 4. Mode of a new unit `sub_08061178(type − 1)`; AW1 `0x08067B78` [code]
+## 3. Mode of a new unit `sub_08061178(type − 1)` [code]
 
 `r = rand % 100`; mode = first `i + 1` (i = 0..6) with `row[4 + i] ≠ 0xFF` and `row[4 + i] > r`;
-if `row[4] == 0xFF`: 0 for Infantry / Mech / (type 3), else 1. Dual Strike's `AiBuild_RollOrder`
-is the descendant (orders 0-6, different numbering).
+none → 1; `row[4] == 0xFF` → 0 for Infantry / Mech / type 3 (unused), else 1. Typical rows:
+`20, 40, 60, 80, 100` (modes 1-5, 20 % each); AW1 Md Tanks add `236` (mode 6, 20 %).
+
+## 4. Factory choice `sub_080611D8` [code, partly]
+
+Mode-5 units take the first free factory of their class. Others: `sub_08061308` (432 lines,
+[structure read]: floods from goals into the factory records' priority byte, per kind: 3 for
+T-Copters, 4 for Landers, 0 for all, 1 for soldiers with a plain-distance flood, 2 for non-land
+units), then `sub_08061668` takes the free factory of the class with the lowest priority (first
+wins ties) and marks it used; failing all, the first free factory of the class.
 
 ## 5. Black Hole factory (`sub_080607E8`) [code, already ported]
 
-On each Black Hole turn of a mission whose factory table is set, the 3 tiles below the Factory
-get `table[(day & 31) × 3 + column]` when free; each new unit gets a rolled mode. The engine
-already spawns them (`docs/research/README.md` « Usine »); the AI port must roll their mode.
+On each Black Hole turn of a mission whose factory table is set (`gUnknown_08615194[map −
+0x8A].unk24 / 28`, normal / hard), the 3 tiles below the Factory get `table[(day & 31) × 3 +
+column]` when free; each new unit rolls a mode. The engine already spawns them
+(`docs/research/README.md` « Usine »); the AI port must roll their mode.
+
+## 6. AW1 [code]
+
+Purchases `0x08066E70` (Mech chance `0x080675F8`, factory list `0x0806762C`, enemy count
+`0x0805F0B0`), attempt `0x08066EB8`: soldier `0x08066F74`, transports `0x0806700C`, counter
+`0x08067188` (threat `0x080696DC` [inferred by position]; the share and damage reads are inlined,
+code shape differs from AW2: to compare instruction by instruction in stage 4), Sub `0x08067154`,
+composition `0x080675CC` (shares `0x08067794`, vetoes `0x080677F8`, pick `0x08067920`), build
+`0x080679F0` / `0x08067AD8`, mode roll `0x08067B78`. No Black Hole factory.

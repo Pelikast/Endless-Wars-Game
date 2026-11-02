@@ -5,41 +5,62 @@ same repetition pattern as AW2's), then each function was matched by disassembly
 `roms/AdvanceWars1.gba` (US `AWRE`). The code is the same compiled source as AW2's with other
 addresses, register allocation and a few table changes. [code] for every address below.
 
-## 1. Address map
+## 1. Address map (completed in session 53)
+
+Matched by call sequence: each AW1 function calls the AW1 counterparts of its AW2 twin's callees in
+the same order (capstone, `calls` lists compared one by one). Every function the port needs has an
+AW1 address below or in the topic files (`modes.md` § 9, `service.md` § 6, `foot.md` § 5,
+`transport.md` § 3, `build.md` § 6, `power.md` § 2, `random.md` § 2).
 
 | role | AW2 | AW1 |
 | --- | --- | --- |
 | AI turn state machine | `sub_0806171C` | `0x080681AC` (called from `0x08034AB6`) |
-| turn start | `sub_08061868` | `0x08068308` |
+| turn start | `sub_08061868` | `0x08068308`: claims `0x08068700`, enemy counts `0x0806871C`, facility mix `0x08068948`, profile `0x0806820C`, proximity plane + counters `0x080689F4` (`0x08068570`, `0x08061D50`), sectors `0x08069138`, service states `0x080688B0`; no factory |
 | profile load | `sub_08061788` | `0x0806820C` (`+0x22` path: `0x08068350`; copy `0x08068464`) |
 | phase step | `sub_08061B00` | `0x08068524` |
-| phase tables (no fog / fog) | `0x085766E8` (20) / `0x08576738` (26) | `0x083B7AF8` (19) / `0x083B7B44` (25 + end) |
-| per-unit queue | `sub_0805D438` | `0x08064278` (roll `strb [unit,#0xA]` at `0x08064358`) |
-| direct handler | `sub_0805DB50` | `0x0806489C` |
+| phase tables (no fog / fog) | `0x085766E8` (20) / `0x08576738` (26) | `0x083B7AF8` (19) / `0x083B7B44` (25) |
+| per-unit queue | `sub_0805D438` | `0x08064278` (roll at `0x08064358`, search class `0x08061A14`, setjmp `0x0807964C`, pre-step `0x08065540`) |
+| purchases / end of turn | `sub_080606D0` / `sub_08061AC4` | `0x08066E70` / `0x080684E8`; playback `0x0806674C` |
+| phase handlers | foot `sub_0805D888`, supply `sub_0805DA84`, indirect `sub_0805DB0C`, direct and air `sub_0805DB50`, counters `sub_0805DB64`, power `sub_0805DB70`, transports `sub_0805DCA4` / `sub_0805DCD4` / `sub_0805DFB8`, foot 2 `sub_0805DFF4`, indirect move `sub_0805DFE8`, lander `sub_0805E160`, APC `sub_0805E3BC` | `0x08064660`, `0x080647D0`, `0x08064858`, `0x0806489C`, `0x080648B0`, `0x080648BC`, `0x08064930` / `0x08064960` / `0x08064C08`, `0x08064C44`, `0x08064C38`, `0x08064DA4`, `0x08064FE4` |
 | guard / attack / modes | `sub_0805E5AC` / `sub_0805E718` / `sub_0805F4CC` | `0x0806515C` / `0x080652B0` / `0x08065FEC` |
 | threat bitmap | `sub_08062474` | `0x08068E18` |
 | reach, scan, best | `sub_08058744`, `sub_080587FC`, `sub_0805878C` | `0x0805F6E8`, `0x0805F7AC`, `0x0805F744` |
-| attack score | `sub_08058A2C` | `0x0805F914` (same constants: +50, HQ ×32, ×8, `/5`, ×100) |
-| mode table | `0x085768E0` | `0x083B7CC4` (mode 0 `0x08065818` = `bx lr`) |
-| move toward goal | `sub_080591E4` | `0x08060044` (same careful roll on `row[1]`, same `== 100` bound) |
+| attack score / attack tile | `sub_08058A2C` / `sub_08058BB4` | `0x0805F914` / `0x0805FAD4` |
+| forecast / luck | `sub_08024F20` / `sub_08024C58` | `0x0802385C` → `0x08023524` / `0x0802329C` |
+| visibility (fog, subs), same team | `sub_08020DBC`, `sub_080257C0`, `sub_08026F9C` | `0x0801E7AC`, `0x08023DA4`, `0x08025420` |
+| mode table | `0x085768E0` | `0x083B7CC4` |
+| move toward goal / plain distance / stop filter | `sub_080591E4` / `sub_08059464` / `sub_08059674` | `0x08060044` / `0x080602A4` / `0x0806049C` |
+| end step / escape / fallback | `sub_0805F7B8` / `sub_0805F914` / `sub_0805F4F8` | `0x080661F4` / `0x08066318` / `0x08066018` |
 | issue action | `sub_0805D648` | `0x08064488` |
-| new unit's mode | `sub_08061178` | `0x08067B78` (only caller: purchase `0x08067AD8`) |
+| new unit's mode | `sub_08061178` | `0x08067B78` (purchase `0x080679F0` / `0x08067AD8`) |
 | RNG | `sub_080129E0`, state `0x03001FD4` | `0x08010A58`, state `0x03001D30` (same formula) |
 | profile RAM / pointer | `0x02029D84` / `0x085766E0` | `0x0202370C` / `0x083B7AF0` |
 | records / selector | `0x085771C4` / `0x0857690C` (19 COs) | `0x0811A918` / `0x0828723C` (12 COs) |
+| CO table, power hook | `0x085D3DD0` (0x104 per CO, hook `+0x1C`) | `0x08284980` (0x124 per CO, hook `+0x14`) |
+
+Not located (not needed or AW2-only): silo pickers and silo goal list (AW1 has no silos), Black
+Hole factory, structure targets.
 
 ## 2. Differences
 
 - **Phase table**: AW1 has 19 entries: power, foot, class 3, indirect fire, air, direct ×2,
   counters, foot, transports ×3, indirect move, lander ×2, APC, power, direct, end. AW2 adds a
-  power check before the air phase (3 checks a turn instead of 2).
-- **Profile rows**: AW1 has 5 mode thresholds (`row[4..8]`, modes 1-5; `row[9..10]` unused, e.g. 236
-  for Md Tanks in some records); AW2 7.
+  power check before the air phase (3 checks a turn instead of 2). Fog: AW1 adds indirect fire,
+  air, direct, indirect move, power, air, direct, indirect move.
+- **Powers**: AW1 has no Super and **no chance roll**; hooks: most COs at the first check only,
+  Andy also needs a unit at ≤ 90 HP, Olaf no snow already, Eagle only at the second check and
+  then all phases again (`power.md`).
+- **Profile rows**: same layout and same mode roll over `row[4..10]` (7 thresholds). Most AW1 rows
+  use 5 (`20, 40, 60, 80, 100`), but **Md Tank rows end `80, 236`: one bought Md Tank in five
+  rolls mode 6** (corrects session 52, which called `row[9..10]` unused).
 - **Profile selection**: AW1 by mission (`+0x23` selector, optional `+0x22` base record) **and
   CO**; AW2 by mission number (one record whatever the CO, except Eagle in one row).
 - **Placed units**: every AW1 placed unit is mode 0 (byte 9 always 0, no roll): the whole enemy army
   of a mission waits for the player except its foot soldiers (captures) and transports. AW2 sets
   modes per unit on its maps.
+- **No silos, no structures**: AW1's capture routine draws no `rand % 3` and its attack scan has
+  no terrain-target branch.
+- **Counter purchase**: same role, different code shape (inlined reads) [to compare in stage 4].
 
 ## 3. AW1 campaign: profile of the computer army per mission [data]
 
@@ -70,7 +91,8 @@ careful chance of that unit type.
 (Mission names from `docs/research/ranks.md`; the branch order of the repeated names follows the
 map ids.)
 
-Reading: every Olaf and Kanbei mission is **fully reckless** (never careful, takes any trade
-short of suicide, indirects fire every time and walk anywhere); Grit's missions keep careful
-indirects; from Sonja on, tanks are careful one turn in five or ten. That is the difficulty curve
+Reading: every Olaf and Kanbei mission is **fully reckless** (careful 1 % of the time, `row[1] = 0 ≥ roll` only for roll 0; no risk cut-off below
+100: it still needs to deal at least what it loses against a direct unit, `attack.md` § 3;
+indirects fire every time and walk anywhere); Grit's missions keep careful
+indirects; from Sonja on, tanks are careful about one turn in five or ten (21 %, 11 %). That is the difficulty curve
 of the original campaign, and the opposite of what our Dual Strike port plays on "It's War!".

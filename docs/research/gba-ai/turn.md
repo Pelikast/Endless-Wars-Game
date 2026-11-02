@@ -25,8 +25,9 @@ Unit type table `gUnknown_085D5ABC` (0x5C bytes per type): `+1B` AI class (1 foo
 ## 2. Phase tables [code + data]
 
 Each phase function fills the queue `gUnknown_030045F0` with the army's units of one AI class
-that have not acted, in slot order, sorts it (`sub_0805D344`: by movement points,
-`sub_08042D1C`, bubble sort, direction set by `gUnknown_0300477C`, not traced) and sets the
+that have not acted, in slot order, sorts it (`sub_0805D344`: stable bubble sort by
+CO-adjusted movement `sub_08042D1C`, **most movement first**, slot order among equals; the
+direction flag `gUnknown_0300477C` is only ever set to 0, session 53) and sets the
 handler `gUnknown_03004778`. Slot `0x40` in a queue means "a step with no unit".
 
 Without fog (`gUnknown_085766E8`, 20 entries):
@@ -35,7 +36,7 @@ Without fog (`gUnknown_085766E8`, 20 entries):
 | --- | --- | --- | --- | --- |
 | 0 | `sub_0805CE20` | — | `sub_0805DB70` | CO power check |
 | 1 | `sub_0805CA60` | foot (class 1) | `sub_0805D888` | captures (three property pickers drawn by `rand % 3`, `sub_0805C290`) |
-| 2 | `sub_0805CB1C` | class 3 | `sub_0805DA84` | (no class-3 unit in AW2) |
+| 2 | `sub_0805CB1C` | class 3 | `sub_0805DA84` | resupply an adjacent unit (`service.md` § 5); no AW2 type has class 3 |
 | 3 | `sub_0805CBCC` | indirect (4) | `sub_0805DB0C` | guard (`sub_0805E5AC`), then **fire with probability `row[0]`** (`row[0] > roll`, or `sub_0804415C`), `sub_0805E718` |
 | 4 | `sub_0805CE20` | — | `sub_0805DB70` | CO power check |
 | 5 | `sub_0805CC88` | Fighter, Bomber (types 16-17) | `sub_0805DB50` | guard, attack, mode move |
@@ -63,33 +64,38 @@ loaded profile (`profile + 4 + 12 × type`), clear per-unit flags (the threat bi
 lazily, `gUnknown_030045CC` bits 0-1), **`unit+0x0A = rand() % 100`** (a fresh roll every time the
 unit is handled), `sub_0805A95C` (search class: 2 land, 4 air, 6 sea, 8 special), `sub_0805E9DC`,
 then the phase handler. An action is issued by `sub_0805D648(x, y, action, target, arg)` (2 = wait,
-4 = attack a unit, 5 = attack with a second id, 6 = load, 10 = join, …), which also stores the RNG
-state in the action record.
+3 = capture, 4 = attack a unit, 5 = attack a structure, 6 = resupply, 7 = board a transport,
+8 = unload, 10 = join, 0x0B / 0x0C = dive / surface (a Sub's wait is turned into a dive when an
+enemy is within 9 tiles, `sub_0805D648`), 0x14 = fire a silo), which also stores the RNG state in
+the action record.
+
+**The first action ends the unit's evaluation** (setjmp / longjmp, `modes.md` § 0), and a wait on
+the unit's own tile is no action at all: the unit stays available to later phases. Before the
+handler, the service pre-step runs (`service.md` § 2).
 
 ## 4. Random numbers [code]
 
 `sub_080129E0`: `s = 4s; r = ((s+2)(s+3)) >> 2` on 32 bits — **the same generator as Dual
 Strike's `Rng_Next`** (`packages/ai/src/ds/random.ts`). One global state `gUnknown_03001FD4`
-shared with battle luck; set by `AgbMain` and from saved action records. Draws by the AI: the
-unit roll (§ 3), the CO power chance (§ 5), the three capture pickers (`rand % 3`), Mech or
-Infantry (`build.md`), the mode of every built or factory unit (`sub_08061178`).
+shared with battle luck; set by `AgbMain` and from saved action records. Every draw of the AI, in call
+order and with its condition, is in `random.md` (session 53): note that the **attack forecasts
+draw luck** for every candidate.
 
-## 5. CO powers (`sub_0805DB70`) [code]
+## 5. CO powers
 
-CO record `gUnknown_085D3DD0[co]`: `+17` percentage, `+18` chance, `+1C` hook (a CO function
-that answers 1 when the power is worth it now).
-1. If the Super is ready (`sub_08044280`) and `hook(2) == 1`: use the Super.
-2. Else if the CO Power is ready (`sub_0804423C`): let `v = cost`, `n = (superCost − cost) ×
-   pct / 100`; use it when `charge ≥ v + n` **and** `rand % 100 < chance` **and** `hook(1) == 1`.
+`sub_0805DB70`: Super first if the CO's hook accepts it, else the CO Power when the charge reaches
+`cost + (superCost − cost) × pct / 100` and `rand % 100 < chance` and the hook accepts. The hooks
+differ per CO (most COs: only at the first check of the turn; Drake and Hawke: any check; Eagle:
+Super only at the last check, then all phases again). AW1: no Super, no chance roll. Details per
+CO in `power.md` (session 53).
 
-Same rule as Dual Strike's `AiPlayer_TryUsePower` (which descends from it); checked three times a
-turn (phases 0, 4, 17), AW1 twice (`aw1.md`). [web] TAS notes agree: the AI uses the CO Power as
-soon as it can unless its Super is close.
+## 6. Fog [code, session 53]
 
-## 6. Fog
-
-The fog table only adds phases; the movement and attack code read the real unit map
-(`gUnknown_08499590 + 0x12`), so like Dual Strike's the GBA AI is believed to **see through fog**
-[inferred: no visibility test was found in the scans of `sub_080587FC` or `sub_08062560` other
-than `sub_08020DBC` / `sub_080257C0`, which look like "unit is on the map / submerged" checks; to
-confirm in stage 1]. Endless Wars keeps the team's vision (decision of session 43).
+The fog table only adds phases, and the AI **does respect fog** where it looks at enemy units:
+the attack scan, the threat bitmap, mode 4's enemy list and the silo pickers skip units that
+`sub_08020DBC` says the army cannot see (unlit tile; woods and reefs unless adjacent to an own
+unit, for air units, or for a CO with the "sees hidden" flag) and dived subs not adjacent to an
+own unit (`sub_080257C0`). Lists of properties, HQs and own units do not need vision. This matches
+the team-vision rule Endless Wars already uses (decision of session 43): no deviation needed.
+The sector grid (`modes.md` § 8) and the counter purchase (`build.md` § 2) read every enemy unit
+without a visibility test [code]: they see through fog.

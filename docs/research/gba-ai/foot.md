@@ -1,0 +1,62 @@
+# GBA AI: foot soldiers (captures, silos, goals, rides)
+
+Session 53. AW2 addresses; AW1 at the end. Labels as in `README.md`.
+
+## 1. Phase 1: capture `sub_0805D888` [code]
+
+1. **Silo target draw**: `sub_0805C290(army, 1)` draws `rand % 3` and runs one of three pickers
+   (AW2 only, see § 2). This happens on **every** call, on maps without silos too.
+2. Guard (`service.md` § 3).
+3. Standing on a property not owned by the army (`sub_0804236C`: city, HQ, airport, port, base,
+   lab) → capture (action 3).
+4. Reach flood; row-major scan:
+   - empty capturable property: score = cost + 8 for an HQ, cost + 4 for city / base / airport /
+     port (`gUnknown_085767F2 ≠ 0`), cost for a lab; **the highest score wins** (strictly greater,
+     first in row-major wins ties): the farthest reachable one, HQ first;
+   - a missile silo (code 17) with no unit, when the picker returned a target: **fire at once**
+     (action 0x14 at the silo, target position) — the first such silo in row-major order wins,
+     even if a capture tile was found earlier in the scan.
+5. After the scan: move and capture the best tile (action 3).
+
+## 2. Silo pickers (AW2) [code]
+
+For each enemy unit as blast centre (radius 2 diamond, `sub_0801F9C0(x, y, 2)`), sum over units in
+the blast with HP > 10, skipping hidden subs and units invisible in fog: enemy +, own team −:
+picker 0 `sub_0805C2DC` HP × price / 10; picker 1 `sub_0805C514` HP; picker 2 `sub_0805C720`
+HP × price / 10 × 2 for units with min range > 1. The centre unit with the highest sum
+(strictly > 0, first slot wins) is the target.
+
+## 3. Phase 9: soldiers `sub_0805DFF4` [code]
+
+In order (each step may end the evaluation by acting):
+1. foot join (`service.md` § 4);
+2. the capture routine of § 1 again (another silo draw);
+3. attack when `row[0] > roll` or a CO power is on (`sub_0804415C`): `attack.md`;
+4. goal: search flood; list `sub_0804151C` = capturable properties in the flood
+   (`sub_0804236C`), distance = flood cost, plus `sub_08058058` = missile silos with distance
+   `max(0, cost − 5)` (AW2); `q = own soldiers / profile[0x09]` (0 → `profile[0x00]`);
+   `sub_08058144` takes the nearest (strictly nearer; **first entry wins ties**,
+   `sub_08057EC0`) whose foot claim counter (`gUnknown_084995A0[i].unk03[0]`) is ≤ q, and claims it;
+5. found → transport request `sub_0805BFDC` (T-Copter with an airport on the map, else APC; § 4),
+   then `sub_080591E4` toward it;
+6. none → on a map with an airport: request state 2, board an adjacent T-Copter
+   (`sub_0805FB70`), then with a T-Copter-movement flood check that properties exist, and walk to
+   the last empty own T-Copter found reachable (`sub_0805C0AC`); then the fallback
+   (`modes.md` § 6).
+
+## 4. Asking for a ride `sub_0805BFDC(x, y, transportType, request)` [code]
+
+With `walk` = the flood cost to the goal: nothing when `walk ≤ 2 × move`; else flood with the
+transport's type, `ride = cost × 3 / transportMove`; nothing when `4 × walk / move ≤ ride`; else
+`unit + 9` bits 3-5 := request (1 APC, 2 T-Copter) and `sub_0805FB70`: a transport of that kind
+found by `sub_0805FC1C` [structure read] → load onto it (action 7, the transport's cargo bits 6-7
+incremented, request cleared). Otherwise the soldier walks; empty transports come to requesting
+soldiers (`transport.md`).
+
+## 5. AW1 [code]
+
+Capture `0x08064660`: guard, capture in place, scan, capture — **no silo picker and no `rand % 3`**
+(AW1 has no silos). Phase 9 `0x08064C44`: join `0x08065068`, capture `0x08064660`, fire check,
+attack `0x080652B0`, search radius, list `0x08025DD0` (no silo list), class count `0x0805EFCC`,
+claim `0x0805F11C`, ride request `0x08063068`, move `0x08060044`, board `0x08066564`, property list
+`0x08060824`, T-Copter finder `0x08063138`, fallback `0x08066018`.
