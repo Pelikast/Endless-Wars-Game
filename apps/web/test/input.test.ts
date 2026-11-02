@@ -86,6 +86,27 @@ describe('turning the free camera', () => {
     send('pointerup', 100, 100, 2);
     expect(cancels).toBe(1);
   });
+  it('zooms without turning until two fingers twist past 15°, then turns from there', () => {
+    const el = Object.assign(new EventTarget(), { setPointerCapture: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+    const twists: number[] = [];
+    const camera: PointerCamera = { tileDev: 32, screenToTile: () => [1, 1], pan: () => {}, zoomAt: () => {}, twist: (r) => void twists.push(r) };
+    const ctrl = { cursor: [0, 0] as [number, number], info: null, idle: true, tap: () => {}, hover: () => {}, moveCursor: () => {}, confirm: () => {}, cancel: () => true, cycleUnit: () => {}, showInfo: () => {} };
+    attachPointer(el, camera, ctrl);
+    const send = (type: string, id: number, x: number, y: number) => el.dispatchEvent(Object.assign(new Event(type), { pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y }));
+    // Finger 2 circles finger 1 at a distance of 100 px; `at` places it `deg` degrees round.
+    const at = (deg: number) => [200 + 100 * Math.cos((deg * Math.PI) / 180), 200 + 100 * Math.sin((deg * Math.PI) / 180)] as const;
+    send('pointerdown', 1, 200, 200);
+    send('pointerdown', 2, ...at(0));
+    for (const deg of [4, 8, 12, 14]) send('pointermove', 2, ...at(deg));
+    expect(twists).toEqual([]);
+    send('pointermove', 2, ...at(16));
+    expect(twists).toEqual([]);
+    send('pointermove', 2, ...at(21));
+    expect(twists.length).toBe(1);
+    expect((twists[0] ?? 0) * (180 / Math.PI)).toBeCloseTo(5, 6);
+    send('pointerup', 2, ...at(21));
+    send('pointerup', 1, 200, 200);
+  });
 });
 
 describe('camera', () => {

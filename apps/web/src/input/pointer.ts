@@ -12,6 +12,12 @@ export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'z
 type PointerSurface = Pick<HTMLElement, 'addEventListener' | 'removeEventListener' | 'setPointerCapture'> & { getBoundingClientRect(): { left: number; top: number } };
 
 const LONG_PRESS_MS = 500;
+/**
+ * How far two fingers must twist (radians) before a pinch also turns the camera: below it a pinch
+ * only zooms, so a thumb that rolls a little while zooming does not swing the board. 15° matches the
+ * map apps' habit (Mapbox's Android default is 15.3°; Google publishes no figure, and feels the same).
+ */
+const TWIST_THRESHOLD = (15 * Math.PI) / 180;
 const DRAG_PX = { mouse: 4, pen: 8, touch: 10 } as Record<string, number>;
 
 interface Pt {
@@ -34,7 +40,7 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
   let gesture: 'none' | 'pending' | 'drag' | 'orbit' | 'paint' | 'pinch' | 'done' = 'none';
   let painted = '';
   let longTimer: ReturnType<typeof setTimeout> | undefined;
-  let pinch = { dist: 0, mx: 0, my: 0, dev: 0, angle: 0 };
+  let pinch = { dist: 0, mx: 0, my: 0, dev: 0, angle: 0, twisted: 0, turning: false };
 
   const local = (e: PointerEvent | WheelEvent) => {
     const r = el.getBoundingClientRect();
@@ -72,7 +78,7 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
       stopLong();
       if (gesture === 'paint') ctrl.strokeEnd?.();
       gesture = 'pinch';
-      pinch = { ...pinchInfo(), dev: camera.tileDev };
+      pinch = { ...pinchInfo(), dev: camera.tileDev, twisted: 0, turning: false };
     }
   };
 
@@ -120,8 +126,11 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
       const now = pinchInfo();
       if (pinch.dist > 0) camera.zoomAt((pinch.dev * now.dist) / pinch.dist / camera.tileDev, now.mx, now.my);
       camera.pan(now.mx - pinch.mx, now.my - pinch.my);
-      // The turn between two moves, the shorter way round.
-      camera.twist?.(Math.atan2(Math.sin(now.angle - pinch.angle), Math.cos(now.angle - pinch.angle)));
+      // The turn between two moves, the shorter way round; held back until the fingers have twisted
+      // past the threshold, then followed from there (no jump by the angle spent crossing it).
+      const turn = Math.atan2(Math.sin(now.angle - pinch.angle), Math.cos(now.angle - pinch.angle));
+      if (pinch.turning) camera.twist?.(turn);
+      else pinch.turning = Math.abs((pinch.twisted += turn)) > TWIST_THRESHOLD;
       pinch.mx = now.mx;
       pinch.my = now.my;
       pinch.angle = now.angle;
