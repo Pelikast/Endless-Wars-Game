@@ -43,6 +43,8 @@ export const PLANE = (() => {
 
 interface Panel {
   mesh: Mesh<PlaneGeometry, MeshLambertMaterial | MeshBasicMaterial>;
+  /** How far above its foot it takes its depth (tiles): a unit among parted trees takes less. */
+  raise: { value: number };
   depth: MeshDepthMaterial;
   /** A unit's silhouette where the scenery hides it. */
   silhouette: Mesh<PlaneGeometry, MeshBasicMaterial> | null;
@@ -64,13 +66,15 @@ interface Placed {
 
 const placed: Placed = { x: 0, bottom: 0, width: 0, height: 0 };
 
-/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles). */
+/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); whether it flies. */
 interface Standing {
   x: number;
   y: number;
   z: number;
   width: number;
   height: number;
+  aloft: boolean;
+  raise: number;
 }
 
 export class SpriteMirror {
@@ -92,6 +96,8 @@ export class SpriteMirror {
   constructor(
     /** Height a drawing standing at (x, z) stands on. */
     private stand: (x: number, z: number) => number,
+    /** How far above its foot a unit standing at (x, z) takes its depth (`raiseAmongTrees`). */
+    private raiseAt: (x: number, z: number) => number,
   ) {}
 
   /** Starts a frame at `clock` ms, the camera turned by `yaw` (radians). */
@@ -102,6 +108,11 @@ export class SpriteMirror {
     this.effects = 0;
     this.unitCount = 0;
     this.lastEffect.fresh = false;
+  }
+
+  /** The units' facing on tile (x, z) this frame (`Facing.width`): the scenery standing aside for them turns with them. */
+  turnAt(x: number, z: number): number {
+    return this.facing.width(x, z, this.clock);
   }
 
   /** Mirrors every picture under `c` (board pixels, `size` per tile) as `role` panels, `lift` tiles above what they stand on (aircraft fly). */
@@ -171,7 +182,10 @@ export class SpriteMirror {
     const turn = role === 'unit' ? this.facing.width(placed.x, z, this.clock) : 1;
     p.mesh.scale.set((sx < 0 ? -placed.width : placed.width) * turn, placed.height, 1);
     p.mesh.material.color.setHex(tint);
-    if (role === 'unit') this.noteUnit(p.mesh.position, placed);
+    if (role === 'unit') {
+      p.raise.value = this.raiseAt(placed.x, z);
+      this.noteUnit(p.mesh.position, placed, lift > 0, p.raise.value);
+    }
     // Effects glow (above 1: the bloom picks them up); they cast no shadow.
     if (role === 'effect') {
       p.mesh.material.color.multiplyScalar(1.25);
@@ -191,13 +205,15 @@ export class SpriteMirror {
   }
 
   /** Keeps a unit panel's foot and size for this frame (`units`). */
-  private noteUnit(at: { x: number; y: number; z: number }, size: Placed): void {
-    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0 });
+  private noteUnit(at: { x: number; y: number; z: number }, size: Placed, aloft: boolean, raise: number): void {
+    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0, aloft: false, raise: 0 });
     u.x = at.x;
     u.y = at.y;
     u.z = at.z;
     u.width = size.width;
     u.height = size.height;
+    u.aloft = aloft;
+    u.raise = raise;
   }
 
   /** Sets `placed` for picture `sp` placed at (x, y) board pixels, scaled by (sx, sy), `size` pixels per tile. */
@@ -263,13 +279,14 @@ function makePanel(role: Role): Panel {
   // Effects and figures are their own light; the units take the sun and the sky.
   const lit = role === 'unit';
   const material = lit ? new MeshLambertMaterial({ alphaTest: 0.5, side: DoubleSide }) : new MeshBasicMaterial({ alphaTest: 0.5, side: DoubleSide });
+  const raise = { value: role === 'reflection' ? 0 : RAISE[role] };
   if (role === 'reflection') {
     // A reflection shows through the water drawn over it.
     material.transparent = true;
     material.opacity = REFLECTION_ALPHA;
     material.alphaTest = 0.05;
     material.depthWrite = false;
-  } else billboard(material, RAISE[role]);
+  } else billboard(material, raise);
   if (role === 'mark') {
     // Figures always read, whatever stands in front.
     material.depthTest = false;
@@ -289,5 +306,5 @@ function makePanel(role: Role): Panel {
     silhouette.frustumCulled = false;
     mesh.add(silhouette);
   }
-  return { mesh, depth, silhouette, role, seen: 0, born: 0, startY: 0 };
+  return { mesh, raise, depth, silhouette, role, seen: 0, born: 0, startY: 0 };
 }

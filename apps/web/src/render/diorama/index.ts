@@ -13,12 +13,13 @@ import { projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
 import { CameraOrb } from './orb.js';
 import { sessionOrbit, stickTurn } from './orbit.js';
 import { markAlpha, Overlay } from './overlay.js';
+import { raiseAmongTrees } from './aside.js';
 import { Particles } from './particles.js';
 import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
 import { followShift, groundAt, lowestPitch, panFor, pickTile, type FlatView } from './rig.js';
-import { Scenery } from './scenery.js';
+import { Scenery, type Room } from './scenery.js';
 import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
@@ -102,6 +103,13 @@ export class Diorama {
   private readonly panelBox = screenBox();
   private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
+  /** Per tile, whether a unit stands there this frame (seen and on the ground): its scenery stands aside. */
+  private occupied = new Uint8Array(0);
+  private readonly room: Room = {
+    yaw: 0,
+    occupied: (tile) => this.occupied[tile] === 1,
+    turn: (x, z) => this.sprites.turnAt(x, z),
+  };
 
   constructor(
     private readonly host: HTMLElement,
@@ -116,7 +124,7 @@ export class Diorama {
     this.stage = new Stage(this.quality.maxPixelRatio);
     this.lights = new Lights(this.quality.shadowMap);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
-    this.sprites = new SpriteMirror(stand);
+    this.sprites = new SpriteMirror(stand, (x, z) => raiseAmongTrees(UNIT_RAISE, this.scenery.parted(Math.floor(x), Math.floor(z))));
     this.overlay = new Overlay(stand);
     this.particles = new Particles(this.quality.particles);
     this.post = this.quality.post ? new Post(this.quality.blurScale) : null;
@@ -346,16 +354,21 @@ export class Diorama {
     const cam = this.stage.camera;
     const vp = this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
     const w = this.watched;
-    const width = this.ctrl.session.state.width;
+    const { width, height } = this.ctrl.session.state;
+    if (this.occupied.length !== width * height) this.occupied = new Uint8Array(width * height);
+    this.occupied.fill(0);
     w.begin();
     for (const u of this.sprites.units) {
-      const depth = this.point.set(u.x, u.y + UNIT_RAISE, u.z).project(cam).z * 0.5 + 0.5;
-      this.panelOnScreen(u, w.add(depth, Math.floor(u.z) * width + Math.floor(u.x), UNIT_SHARE));
+      const depth = this.point.set(u.x, u.y + u.raise, u.z).project(cam).z * 0.5 + 0.5;
+      const tile = Math.floor(u.z) * width + Math.floor(u.x);
+      this.panelOnScreen(u, w.add(depth, tile, UNIT_SHARE));
+      if (!u.aloft && u.x >= 0 && u.z >= 0 && u.x < width && u.z < height) this.occupied[tile] = 1;
     }
     const c = this.cursor();
     if (c) this.watchTile(vp, c[0], c[1]);
     for (const m of this.marks) this.watchTile(vp, m.tile % width, Math.floor(m.tile / width));
-    this.scenery.step(dt, vp, this.hidden);
+    this.room.yaw = this.stage.yaw;
+    this.scenery.step(dt, vp, this.hidden, this.room);
   }
 
   /** The rectangle (normalized device coordinates) of a panel facing the camera, standing on its foot's point; `near`: its foot's depth. */

@@ -32,6 +32,7 @@ body {
 #stage .camera-orb:active { cursor: grabbing; }
 #stage .battle-diorama { position: absolute; inset: 0; }
 #stage .battle-diorama > canvas.battle-strip { position: absolute; height: auto; image-rendering: pixelated; }
+#stage .battle-diorama > .battle-safe { position: absolute; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: env(safe-area-inset-left); visibility: hidden; pointer-events: none; }
 /* A battle between two fades through black: the map darkens, the battle shows on black, then the map comes back. */
 #stage .faded-show { position: absolute; inset: 0; z-index: 8; cursor: pointer; touch-action: none; }
 #stage .faded-show.dark { background: #000; }

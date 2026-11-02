@@ -8,11 +8,12 @@ import type { BattleSpec } from '../../battle/spec.js';
 import type { BoardTheme } from '../../theme.js';
 import type { Focus } from '../post.js';
 import { WATER_LEVEL } from '../relief.js';
+import { BASE_Y } from '../terrain.js';
 import { FOV } from '../rig.js';
 import { Backdrop } from './backdrop.js';
 import { battleCamera, screenBox, type CameraPlace } from './camera.js';
 import { Figures } from './figures.js';
-import { battleLayout, plinthPlan, PX_PER_TILE, type BattleLayout } from './layout.js';
+import { battleLayout, FORMATION_Z, plinthPlan, plinthX, PX_PER_TILE, type BattleLayout } from './layout.js';
 import { Plinth } from './plinth.js';
 import { Sky } from './sky.js';
 import type { BattleTheatre } from './theatre.js';
@@ -45,8 +46,6 @@ export class BattleSet {
   private readonly group = new Group();
   private readonly layout: BattleLayout;
   private readonly weather: GameState['weather'];
-  /** A side flies: its panel is at the bottom (upright, the bottom strip keeps its room). */
-  private readonly flies: boolean;
   private readonly place: CameraPlace = { position: [0, 0, 0], target: [0, 0, 0] };
   private readonly jitter: [number, number] = [0, 0];
   private readonly focus: Focus = { depth: 1, range: 1, span: 6, strength: BLUR };
@@ -85,8 +84,7 @@ export class BattleSet {
     this.painter = new BattlePainter(theatre.hud.getContext('2d')!, kit, spec, false);
     const sides = this.battle.view.sides;
     const plans = sides.map((s) => plinthPlan(s.spec.type, s.spec.terrain, s.reach));
-    this.flies = sides[0].air || sides[1].air;
-    this.layout = battleLayout(plans[0]!, plans[1]!, screenBox(theatre.viewW, theatre.viewH).upright);
+    this.layout = battleLayout(plans[0]!, plans[1]!);
     this.plinths = [0, 1].map((i) => new Plinth(theme, game, plans[i]!, sides[i]!.spec.tileArmy, drawnShadow)) as [Plinth, Plinth];
     this.backdrop = new Backdrop(kit, spec.landscape, [sides[0].spec, sides[1].spec], this.layout);
     this.sky = new Sky(kit, spec.landscape, [sides[0].spec, sides[1].spec]);
@@ -116,7 +114,7 @@ export class BattleSet {
     const shake = Math.max(view.sides[0].shake, view.sides[1].shake, this.kick);
     this.jitter[0] = Math.random() * 2 - 1;
     this.jitter[1] = Math.random() * 2 - 1;
-    const screen = screenBox(t.viewW, t.viewH, this.flies);
+    const screen = screenBox(t.viewW, t.viewH, t.insets);
     const p = battleCamera(this.layout, screen, FOV, this.ms, shake, this.jitter, this.place);
     const cam = t.camera;
     cam.position.set(...p.position);
@@ -129,27 +127,34 @@ export class BattleSet {
       // The halves slide in from the screen's edges (and out at the end) and shake with the hits.
       const shift = (1 - view.open) * SLIDE + (side.shake ? (((side.shake % 4) - 1.5) * 1.5) / PX_PER_TILE : 0);
       const plinth = this.plinths[i]!;
-      const [ox, z] = this.layout.origins[i]!;
-      const x = ox + (i === 0 ? -shift : shift);
-      plinth.group.position.set(x, 0, z);
+      const x = plinthX(this.layout, i as 0 | 1) + (i === 0 ? -shift : shift);
+      plinth.group.position.x = x;
       // Ripples ring a ship's hull: where its picture's waterline meets the sea, seen from the camera.
       this.hull.width = 0;
-      this.figures.side(side, i as 0 | 1, this.layout, (fx, fz) => plinth.standHeight(fx - x, fz - z), shift, battleSea(side.spec.type) && !side.air ? this.noteHull : null);
-      if (this.hull.width > 0) plinth.hull(this.hull.x - x, this.hull.z - z, this.hull.width / 2);
+      this.figures.side(side, i as 0 | 1, this.layout, (fx, fz) => plinth.standHeight(fx - x, fz), shift, battleSea(side.spec.type) && !side.air ? this.noteHull : null);
+      if (this.hull.width > 0) plinth.hull(this.hull.x - x, this.hull.z, this.hull.width / 2);
       else plinth.hull(0, 0, 0);
       plinth.step(dt);
     });
     this.figures.end();
     this.burst();
     t.lights.step(dt, this.figures.effects, this.figures.lastEffect);
-    t.particles.step(dt, this.weather, this.layout.width / 2, this.layout.centreZ, t.bufferHeight);
-    this.sky.fit(screen, FOV, view.t);
+    t.particles.step(dt, this.weather, this.layout.width / 2, FORMATION_Z, t.bufferHeight);
+    // Upright, the sky stands just over the backdrops, where they rise above the plinths, and the bottom panels come under the plinths' front.
+    const horizon = this.backdrop.horizon;
+    this.sky.fit(screen, FOV, view.t, this.screenY(horizon.x, horizon.y, horizon.z, screen.viewH));
+    const under = this.screenY(this.layout.middle, BASE_Y, this.layout.depth, screen.viewH);
     const distance = cam.position.distanceTo(this.aim.set(...p.target));
     this.focus.depth = distance;
     this.focus.range = this.layout.depth * 0.6 + 1.5;
     t.render(distance, this.focus);
     this.painter.paint(view);
-    t.showHud(screen);
+    t.showHud(screen, under);
+  }
+
+  /** CSS pixels from the view's top (`viewH` tall) where the camera sees point (x, y, z). */
+  private screenY(x: number, y: number, z: number, viewH: number): number {
+    return ((1 - this.aim.set(x, y, z).project(this.theatre.camera).y) / 2) * viewH;
   }
 
   /** Light, sparks, smoke and dust where effects begin. */

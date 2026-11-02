@@ -116,15 +116,15 @@ export class Sky {
 
   /**
    * Fills the view of `screen` (vertical field `fov`) at the battle's frame `t`: each half its
-   * side's sky, placed and scaled as in the battle screen's box (upright: a 4:3 box as wide as the
-   * screen, at its top), the two blending across the middle.
+   * side's sky, placed and scaled as in the battle screen's box on a wide screen; upright, as wide
+   * as the screen, its picture's foot at `horizon` (CSS pixels from the top: behind the
+   * backdrops), its top colour carried on up to the top; the two halves blend across the middle.
    */
-  fit(screen: BattleScreen, fov: number, t: number): void {
+  fit(screen: BattleScreen, fov: number, t: number, horizon: number): void {
     const viewH = 2 * SKY_DISTANCE * Math.tan((fov * Math.PI) / 360);
     const viewW = (viewH * screen.viewW) / screen.viewH;
-    // CSS pixels per battle screen pixel, and the view's top in battle screen rows from the box's (negative: above it).
+    // CSS pixels per battle screen pixel.
     const px = (screen.upright ? screen.viewW : screen.boxW) / W;
-    const top = screen.upright ? 0 : -screen.boxTop / px;
     // Each half reaches half the blend past the middle (CSS pixels, then the plane's units).
     const past = (BLEND / 2) * px;
     const width = screen.viewW / 2 + past;
@@ -138,6 +138,8 @@ export class Sky {
       h.texture.repeat.set(across, screen.viewH / px / rows);
       h.texture.offset.x = (i === 0 ? 0.5 + reach - across : 0.5 - reach) + h.scroll(t) / W;
       // Rows count down from the picture's top; textures run up from its bottom.
+      // The picture's row at the view's top: the box's (wide), or its foot at the horizon (upright).
+      const top = screen.upright ? h.rows - horizon / px : -screen.boxTop / px;
       h.texture.offset.y = 1 - (FADE_ROWS + top + screen.viewH / px) / rows;
     });
     // The ramp's two texel centres (0.25 and 0.75) span the blend at the right half's left edge.

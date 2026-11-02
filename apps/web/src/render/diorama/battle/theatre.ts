@@ -11,9 +11,11 @@ import { pickQuality, type DioramaQuality } from '../quality.js';
 import { FOV } from '../rig.js';
 import { H, W } from '../../battle/screen.js';
 import { BASE_Y } from '../terrain.js';
-import { STRIP_BOTTOM, STRIP_TOP, type BattleScreen } from './camera.js';
+import { STRIP_BOTTOM, STRIP_TOP, type BattleScreen, type Insets } from './camera.js';
 import { BattleSet } from './set.js';
 
+/** CSS pixels between the plinths and the bottom panel strip under them (upright). */
+const STRIP_GAP = 8;
 /** The table's side, and its back edge (tiles, just behind the backdrops: `backdrop.ts`; the sky shows beyond it). */
 const TABLE = 400;
 const TABLE_BACK = -2.4;
@@ -31,6 +33,8 @@ export class BattleTheatre {
   readonly hud = document.createElement('canvas');
   /** On an upright screen, the panels in two strips at the top and the bottom of the screen (copied from `hud`). */
   private readonly strips = [document.createElement('canvas'), document.createElement('canvas')] as const;
+  /** An empty box over the safe area (`env(safe-area-inset-*)`), measured for the strips' places. */
+  private readonly safe = document.createElement('div');
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(FOV, 1, 1, 400);
@@ -48,7 +52,8 @@ export class BattleTheatre {
     this.el.className = 'battle-diorama';
     this.canvas.className = 'diorama';
     this.hud.className = 'battle-scene';
-    this.el.append(this.canvas, this.hud, ...this.strips);
+    this.safe.className = 'battle-safe';
+    this.el.append(this.canvas, this.hud, ...this.strips, this.safe);
     this.strips[0].height = STRIP_TOP;
     this.strips[1].height = H - STRIP_BOTTOM;
     for (const s of this.strips) {
@@ -104,6 +109,13 @@ export class BattleTheatre {
     this.resize();
   }
 
+  /** The screen's safe area (a phone's notch and home bar), read from `safe` while the theatre is on the page; none before. */
+  get insets(): Insets {
+    if (!this.el.isConnected) return { top: 0, right: 0, bottom: 0, left: 0 };
+    const s = this.safe;
+    return { top: s.offsetTop, left: s.offsetLeft, right: this.viewW - s.offsetLeft - s.offsetWidth, bottom: this.viewH - s.offsetTop - s.offsetHeight };
+  }
+
   resize(): void {
     this.renderer.setSize(this.viewW, this.viewH, false);
     const size = this.renderer.getDrawingBufferSize(this.buffer);
@@ -118,19 +130,21 @@ export class BattleTheatre {
     return this.buffer.y;
   }
 
-  /** Shows the panels painted on `hud`: in the battle screen's box, or upright in their two strips across the screen. */
-  showHud(screen: BattleScreen): void {
+  /**
+   * Shows the panels painted on `hud`: in the battle screen's box, or upright in their two strips
+   * across the screen, the bottom one right under the plinths (`under`: CSS pixels from the top).
+   */
+  showHud(screen: BattleScreen, under: number): void {
     this.hud.hidden = screen.upright;
     const [top, bottom] = this.strips;
     top.hidden = bottom.hidden = !screen.upright;
     if (!screen.upright) return;
-    const k = screen.hudScale;
     for (const s of this.strips) {
-      s.style.left = `${screen.margin}px`;
-      s.style.width = `${W * k}px`;
+      s.style.left = `${screen.stripLeft}px`;
+      s.style.width = `${W * screen.hudScale}px`;
     }
-    top.style.top = `${screen.margin}px`;
-    bottom.style.top = `${screen.viewH - screen.margin - (H - STRIP_BOTTOM) * k}px`;
+    top.style.top = `${screen.stripTop}px`;
+    bottom.style.top = `${Math.min(screen.stripBottom, under + STRIP_GAP)}px`;
     copyRows(this.hud, top, 0);
     copyRows(this.hud, bottom, STRIP_BOTTOM);
   }
