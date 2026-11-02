@@ -6,7 +6,6 @@ import type { Controller } from '../../game/controller.js';
 import type { BoardView } from '../board.js';
 import type { Camera } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
-import { raiseAmongTrees } from './aside.js';
 import { setViewport } from './billboard.js';
 import { aroundTile } from './facing.js';
 import { hpFigure } from './glyphs.js';
@@ -20,7 +19,7 @@ import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
 import { followShift, groundAt, lowestPitch, panFor, pickTile, type FlatView } from './rig.js';
-import { Scenery, type Room } from './scenery.js';
+import { Scenery } from './scenery.js';
 import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
@@ -105,13 +104,9 @@ export class Diorama {
   private readonly spot: [number, number] = [0, 0];
   private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
-  /** Per tile, whether a unit stands there this frame (seen and on the ground): its scenery stands aside. */
+  /** Per tile, whether a unit stands there this frame (seen and on the ground): its scenery veils it. */
   private occupied = new Uint8Array(0);
-  private readonly room: Room = {
-    yaw: 0,
-    occupied: (tile) => this.occupied[tile] === 1,
-    turn: (x, z) => this.sprites.turnAt(x, z),
-  };
+  private readonly isOccupied = (tile: number) => this.occupied[tile] === 1;
 
   constructor(
     private readonly host: HTMLElement,
@@ -126,7 +121,7 @@ export class Diorama {
     this.stage = new Stage(this.quality.maxPixelRatio);
     this.lights = new Lights(this.quality.shadowMap);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
-    this.sprites = new SpriteMirror(stand, (x, z) => raiseAmongTrees(UNIT_RAISE, this.scenery.parted(Math.floor(x), Math.floor(z))));
+    this.sprites = new SpriteMirror(stand, (x, y) => this.scenery.summit(x, y));
     this.overlay = new Overlay(stand);
     this.particles = new Particles(this.quality.particles);
     this.post = this.quality.post ? new Post(this.quality.blurScale) : null;
@@ -278,8 +273,7 @@ export class Diorama {
       if (u && c.visible && battleSea(u.type)) m.reflect(c, size, WATER_LEVEL - 0.004);
       const hp = u && c.visible ? this.board.look(u).shownHp : 10;
       // In the tile's bottom right corner as the camera sees it, standing where the unit stands.
-      const [dx, dz] = aroundTile(this.stage.yaw, 0.28, 0.38, this.spot);
-      if (hp < 10) m.extra(c, hpFigure(hp), c.x / size + 0.5 + dx, c.y / size + 0.5 + dz, 5 / 16, 7 / 16, lift);
+      if (hp < 10) m.beside(c, hpFigure(hp), 0.28, 5 / 16, 7 / 16);
     });
     this.dustDue -= dt;
     scene.walkers.forEach((c, id) => {
@@ -363,7 +357,7 @@ export class Diorama {
     this.occupied.fill(0);
     w.begin();
     for (const u of this.sprites.units) {
-      const depth = this.point.set(u.x, u.y + u.raise, u.z).project(cam).z * 0.5 + 0.5;
+      const depth = this.point.set(u.x, u.y + UNIT_RAISE, u.z).project(cam).z * 0.5 + 0.5;
       const tile = Math.floor(u.z) * width + Math.floor(u.x);
       this.panelOnScreen(u, w.add(depth, tile, UNIT_SHARE));
       if (!u.aloft && u.x >= 0 && u.z >= 0 && u.x < width && u.z < height) this.occupied[tile] = 1;
@@ -371,8 +365,7 @@ export class Diorama {
     const c = this.cursor();
     if (c) this.watchTile(vp, c[0], c[1]);
     for (const m of this.marks) this.watchTile(vp, m.tile % width, Math.floor(m.tile / width));
-    this.room.yaw = this.stage.yaw;
-    this.scenery.step(dt, vp, this.hidden, this.room);
+    this.scenery.step(dt, vp, this.hidden, this.isOccupied, this.stage.pose);
   }
 
   /** The rectangle (normalized device coordinates) of a panel facing the camera, standing on its foot's point; `near`: its foot's depth. */

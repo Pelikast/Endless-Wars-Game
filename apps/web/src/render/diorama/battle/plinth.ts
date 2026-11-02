@@ -29,7 +29,7 @@ export class Plinth {
     this.state = { ...game, width: plan.width, height: plan.rows, tiles, units: [], structures: [] };
     const drawn = this.layer.addChild(theme.terrain(this.state, [...ARMY_ORDER], TILE_PX));
     this.terrain = new Terrain(drawnShadow, false);
-    this.scenery = new Scenery(drawnShadow, false);
+    this.scenery = new Scenery(drawnShadow);
     this.terrain.update(this.layer, TILE_PX, this.state);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
     this.scenery.follow(drawn, TILE_PX, plan.width, plan.rows, (i) => tiles[i]!.terrain, stand);

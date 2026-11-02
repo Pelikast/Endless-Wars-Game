@@ -5,8 +5,8 @@ import { projectBox, screenBox, Watched } from '../src/render/diorama/occlusion.
 import { pickQuality } from '../src/render/diorama/quality.js';
 import { buildRelief, heightAt, landLift, SUBDIVISIONS, TILE_PX, WATER_LEVEL } from '../src/render/diorama/relief.js';
 import { groundAt, panFor, pickTile, placeCamera, poseFor, TOP, tileAt, type FlatView } from '../src/render/diorama/rig.js';
-import { drawingTile, greedy, SKIRT, voxelize, voxelizeTrees } from '../src/render/diorama/voxels.js';
-import { asideOffset, easeAside, raiseAmongTrees } from '../src/render/diorama/aside.js';
+import { drawingTile, greedy, SKIRT, voxelize } from '../src/render/diorama/voxels.js';
+import { perch } from '../src/render/diorama/perch.js';
 
 /** A map from rows of letters: p plain, s sea, m mountain, r road, w wood. */
 function map(rows: string[]): { w: number; h: number; terrains: TerrainId[]; water: Uint8Array } {
@@ -211,34 +211,6 @@ describe('scenery voxels', () => {
     for (const [axis, sign] of [[0, 1], [0, -1], [1, 1], [2, 1], [2, -1]] as const) expect(facing(axis, sign)).toBeGreaterThan(0);
   });
 
-  it('reads a wood as its two trees, which side by side are the whole wood', () => {
-    // Two crowns, the left one taller, a gap between them.
-    const rows = [
-      '..t.............',
-      '.ttt......u.....',
-      '.ttt.....uuu....',
-      'ttttt...uuuuu...',
-      'ttttt...uuuuu...',
-      '.ttt.....uuu....',
-      '..t.......u.....',
-      '..t.......u.....',
-    ];
-    const { rgba, w, h } = drawing(rows);
-    const whole = voxelize(rgba, w, h, 'wood');
-    const trees = voxelizeTrees(rgba, w, h);
-    expect(trees).not.toBeNull();
-    const [west, east] = trees!;
-    // Each tree is its own columns, cut in the gap; together they stand exactly as the whole.
-    expect(whole.tops.every((t, i) => t === west.tops[i]! + east.tops[i]!)).toBe(true);
-    const columns = (m: typeof whole) => new Set([...m.tops.keys()].filter((i) => m.tops[i]! > 0).map((i) => i % w));
-    expect(Math.max(...columns(west))).toBeLessThan(Math.min(...columns(east)));
-    expect(columns(west).has(2)).toBe(true);
-    expect(columns(east).has(10)).toBe(true);
-    // A single crown is not parted.
-    const one = drawing(['....tttt........', '...tttttt.......', '....tttt........', '......t.........']);
-    expect(voxelizeTrees(one.rgba, one.w, one.h)).toBeNull();
-  });
-
   it('puts a drawing on the tile its bottom-left pixel stands on, despite a zoom that is not a whole number', () => {
     // 64 / 3 pixels per tile: a drawing 2 tiles tall standing on row 13 ends a hair past 14.
     const size = 64 / 3;
@@ -278,44 +250,24 @@ describe('what the scenery hides', () => {
   });
 });
 
-describe('the scenery of a unit\'s tile standing aside', () => {
-  const step = (yaw: number, turn: number, kind: 'wood' | 'mountain' | 'building', piece: -1 | 0 | 1) => asideOffset(kind, piece, 1, yaw, turn, [0, 0]);
+describe('a unit on a mountain', () => {
+  // One mountain, on tile (3, 4), its summit 1.4 above the table.
+  const summitAt = (x: number, y: number) => (x === 3 && y === 4 ? 1.4 : null);
+  const at = (cx: number, cz: number) => perch(cx, cz, summitAt, [0, 0]);
 
-  it('parts a wood\'s trees to either side of the screen, a little back, from every side, swapping with the units', () => {
-    const [wx, wz] = step(0, 1, 'wood', -1);
-    const [ex, ez] = step(0, 1, 'wood', 1);
-    // From the south: the west tree further west, the east one further east, both north (away).
-    expect(wx).toBeLessThan(-0.2);
-    expect(ex).toBeGreaterThan(0.2);
-    expect(wz).toBeLessThan(0);
-    expect(ez).toBeCloseTo(wz);
-    // From the north, the units turned round: each tree is still on its own side, now away to the south.
-    const [nx, nz] = step(Math.PI, -1, 'wood', -1);
-    expect(nx).toBeCloseTo(wx);
-    expect(nz).toBeCloseTo(-wz);
-    // Half way through the units' turn, the trees pass behind the unit.
-    expect(step(Math.PI, 0, 'wood', -1)[0]).toBeCloseTo(0);
+  it('stands on the summit in the middle of its tile, at the foot of it a tile away', () => {
+    expect(at(3.5, 4.5)).toEqual([1, 1.4]);
+    expect(at(2.5, 4.5)[0]).toBe(0);
+    expect(at(3.5, 5.5)[0]).toBe(0);
+    expect(at(6.5, 4.5)).toEqual([0, 0]);
   });
 
-  it('steps a mountain or a building back, away from the camera, and leaves what no unit stands on in place', () => {
-    const [mx, mz] = step(0, 1, 'mountain', 0);
-    expect(mx).toBeCloseTo(0);
-    expect(mz).toBeLessThan(-0.4);
-    const [ex] = step(Math.PI / 2, 1, 'building', 0);
-    expect(ex).toBeLessThan(-0.3);
-    expect(asideOffset('mountain', 0, 0, 1, 1, [0, 0]).map((v) => Math.abs(v))).toEqual([0, 0]);
-  });
-
-  it('eases aside and back, and lowers the depth of a unit among parted trees', () => {
-    let part = 0;
-    for (let t = 0; t < 10; t++) part = easeAside(part, 1, 16);
-    expect(part).toBeGreaterThan(0.6);
-    expect(part).toBeLessThan(1);
-    for (let t = 0; t < 100; t++) part = easeAside(part, 1, 16);
-    expect(part).toBe(1);
-    for (let t = 0; t < 100; t++) part = easeAside(part, 0, 16);
-    expect(part).toBe(0);
-    expect(raiseAmongTrees(1.6, 0)).toBe(1.6);
-    expect(raiseAmongTrees(1.6, 1)).toBeLessThan(0.5);
+  it('climbs smoothly as it walks onto the mountain and comes down as it walks off', () => {
+    const path = Array.from({ length: 11 }, (_, k) => at(2.5 + k / 10, 4.5)[0]);
+    for (let k = 1; k < path.length; k++) {
+      expect(path[k]!).toBeGreaterThan(path[k - 1]!);
+      expect(path[k]! - path[k - 1]!).toBeLessThan(0.11);
+    }
+    expect(at(3.5, 4.5 + 0.3)[0]).toBeCloseTo(0.7);
   });
 });

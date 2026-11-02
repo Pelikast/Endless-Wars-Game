@@ -74,57 +74,11 @@ interface Column {
 /** The colour of the drawing at (x, u) (u: pixels up from its bottom), 0 when none; holes take the nearest pixel below, else above. */
 type Pixels = (x: number, u: number) => number;
 
-/** A drawing read back into columns of voxels, ready to be meshed whole or by ranges of its columns. */
-interface Reading {
-  spans: readonly ([number, number] | null)[];
-  columns: Column[];
-  colour: Pixels;
-  depth: number;
-  rise: number;
-  shade: Shade | null;
-}
-
 /**
  * The volume of a `w` x `h` RGBA drawing of `kind`, standing on its bottom edge. `skip`: a colour
  * left out (the drawing's painted shadow, where the diorama casts a real one).
  */
 export function voxelize(rgba: Uint8ClampedArray, w: number, h: number, kind: VoxelKind, skip?: readonly [number, number, number]): VoxelMesh {
-  return mesh(read(rgba, w, h, kind, skip), 0, w);
-}
-
-/**
- * A wood's drawing as its two trees, the volume of each (in the drawing's place: side by side they
- * are exactly `voxelize`'s volume), split at the lowest column between the two crowns; null when
- * the drawing shows no such gap (a single crown). A unit standing in the wood parts them.
- */
-export function voxelizeTrees(rgba: Uint8ClampedArray, w: number, h: number, skip?: readonly [number, number, number]): [VoxelMesh, VoxelMesh] | null {
-  const reading = read(rgba, w, h, 'wood', skip);
-  const cut = valley(reading.spans);
-  return cut < 0 ? null : [mesh(reading, 0, cut), mesh(reading, cut, w)];
-}
-
-/** How many pixels a crown must stand above the gap between two for them to be two trees. */
-const CROWN = 2;
-
-/** The lowest column in the middle half of a drawing whose crowns on both sides stand higher, or -1. */
-function valley(spans: readonly ([number, number] | null)[]): number {
-  const top = (x: number) => spans[x]?.[1] ?? -1;
-  const w = spans.length;
-  let best = -1;
-  for (let x = Math.ceil(w / 4); x <= Math.floor((3 * w) / 4); x++) {
-    // The lowest, and of equal ones the nearest the middle.
-    if (best < 0 || top(x) < top(best) || (top(x) === top(best) && Math.abs(2 * x - w) < Math.abs(2 * best - w))) best = x;
-  }
-  if (best < 0) return -1;
-  let left = -1;
-  let right = -1;
-  for (let x = 0; x < best; x++) left = Math.max(left, top(x));
-  for (let x = best + 1; x < w; x++) right = Math.max(right, top(x));
-  return Math.min(left, right) - top(best) >= CROWN ? best : -1;
-}
-
-/** Reads a drawing of `kind` back into columns of voxels (see the method above), its colours and its light. */
-function read(rgba: Uint8ClampedArray, w: number, h: number, kind: VoxelKind, skip?: readonly [number, number, number]): Reading {
   const depth = Math.max(PX, w);
   const at = (x: number, u: number): number => {
     const o = ((h - 1 - u) * w + x) * 4;
@@ -156,8 +110,7 @@ function read(rgba: Uint8ClampedArray, w: number, h: number, kind: VoxelKind, sk
     return 0;
   };
   const columns = kind === 'building' ? boxColumns(spans, depth) : ridgeColumns(spans, depth);
-  const rise = RISE[kind];
-  return { spans, columns, colour, depth, rise, shade: kind === 'building' ? null : slopeNormals(columns, w, depth, rise) };
+  return mesh(columns, colour, w, depth, RISE[kind], kind === 'building' ? null : slopeNormals(columns, w, depth, RISE[kind]));
 }
 
 function emptyColumn(depth: number): Column {
@@ -277,11 +230,8 @@ function slopeNormals(columns: readonly Column[], w: number, depth: number, rise
   };
 }
 
-/** The voxels of the reading's columns [from, to) as faces merged into rectangles of one colour and one light (greedy meshing), in tiles. */
-function mesh(reading: Reading, from: number, to: number): VoxelMesh {
-  const { colour, depth, rise, shade } = reading;
-  const w = reading.columns.length;
-  const columns = reading.columns.map((c, x) => (x >= from && x < to ? c : emptyColumn(depth)));
+/** The voxels of `columns` as faces merged into rectangles of one colour and one light (greedy meshing), in tiles. */
+function mesh(columns: readonly Column[], colour: Pixels, w: number, depth: number, rise: number, shade: Shade | null): VoxelMesh {
   const height = Math.max(1, ...columns.map((c) => Math.max(...c.top)));
   const solid = (x: number, y: number, z: number) => {
     const c = columns[x];

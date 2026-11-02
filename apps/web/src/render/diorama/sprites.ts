@@ -3,6 +3,7 @@ import { Container, Sprite, Text } from 'pixi.js';
 import { billboard, silhouetteMaterial } from './billboard.js';
 import { aroundTile, Facing } from './facing.js';
 import { pixelText, TEXT_HEIGHT, textWidth } from './glyphs.js';
+import { perch, SUMMIT_AHEAD } from './perch.js';
 import { textureOf } from './pictures.js';
 
 /**
@@ -43,8 +44,6 @@ export const PLANE = (() => {
 
 interface Panel {
   mesh: Mesh<PlaneGeometry, MeshLambertMaterial | MeshBasicMaterial>;
-  /** How far above its foot it takes its depth (tiles): a unit among parted trees takes less. */
-  raise: { value: number };
   depth: MeshDepthMaterial;
   /** A unit's silhouette where the scenery hides it. */
   silhouette: Mesh<PlaneGeometry, MeshBasicMaterial> | null;
@@ -66,8 +65,9 @@ interface Placed {
 
 const placed: Placed = { x: 0, bottom: 0, width: 0, height: 0 };
 const spot: [number, number] = [0, 0];
+const up: [number, number] = [0, 0];
 
-/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); whether it flies, how far above its foot it takes its depth. */
+/** A drawing's foot and size on the screen's plane, for picking and for what the scenery hides (tiles); whether it flies. */
 interface Standing {
   x: number;
   y: number;
@@ -75,7 +75,6 @@ interface Standing {
   width: number;
   height: number;
   aloft: boolean;
-  raise: number;
 }
 
 export class SpriteMirror {
@@ -94,12 +93,14 @@ export class SpriteMirror {
   private readonly facing = new Facing();
   private clock = 0;
   private yaw = 0;
+  /** Where the last unit picture of the last `mirror` stands (its HP figure stands by it), if any. */
+  private readonly foot = { x: 0, y: 0, z: 0, set: false };
 
   constructor(
     /** Height a drawing standing at (x, z) stands on. */
     private stand: (x: number, z: number) => number,
-    /** How far above its foot a unit standing at (x, z) takes its depth (`raiseAmongTrees`). */
-    private raiseAt: (x: number, z: number) => number,
+    /** The top of the mountain on tile (x, y), or null (a unit stands on a summit: `perch.ts`). */
+    private summitAt: (x: number, y: number) => number | null,
   ) {}
 
   /** Starts a frame at `clock` ms, the camera turned by `yaw` (radians). */
@@ -113,13 +114,9 @@ export class SpriteMirror {
     this.lastEffect.fresh = false;
   }
 
-  /** The units' facing on tile (x, z) this frame (`Facing.width`): the scenery standing aside for them turns with them. */
-  turnAt(x: number, z: number): number {
-    return this.facing.width(x, z, this.clock);
-  }
-
   /** Mirrors every picture under `c` (board pixels, `size` per tile) as `role` panels, `lift` tiles above what they stand on (aircraft fly). */
   mirror(c: Container, size: number, role: Role, lift = 0): void {
+    this.foot.set = false;
     this.walk(c, 0, 0, 1, 1, 1, 0xffffff, size, role, lift);
   }
 
@@ -140,10 +137,12 @@ export class SpriteMirror {
     }
   }
 
-  /** A picture of ours (an HP figure) at (x, z) tiles, `height` tall, standing `lift` above the ground. */
-  extra(key: object, texture: Texture, x: number, z: number, width: number, height: number, lift: number): void {
+  /** A picture of ours (an HP figure), `width` x `height` tiles, `right` tiles right of where the last unit picture stands, as the camera sees it. */
+  beside(key: object, texture: Texture, right: number, width: number, height: number): void {
+    if (!this.foot.set) return;
     const p = this.panel(key, 'mark', texture);
-    p.mesh.position.set(x, this.stand(x, z) + lift, z);
+    const [dx, dz] = aroundTile(this.yaw, right, 0, spot);
+    p.mesh.position.set(this.foot.x + dx, this.foot.y, this.foot.z + dz);
     p.mesh.scale.set(width, height, 1);
   }
 
@@ -181,14 +180,20 @@ export class SpriteMirror {
     if (!texture) return;
     this.placeBox(sp, x, y, sx, sy, size);
     const p = this.panel(sp, role, texture);
-    const [fx, z] = this.near(FOOT);
-    p.mesh.position.set(fx, this.stand(fx, z) + lift, z);
+    // A unit on the ground climbs a mountain's summit.
+    const [k, top] = role === 'unit' && lift === 0 ? perch(placed.x, placed.bottom - 0.5, this.summitAt, up) : up.fill(0);
+    const [fx, z] = this.near(FOOT + (SUMMIT_AHEAD - FOOT) * k);
+    const ground = this.stand(fx, z);
+    p.mesh.position.set(fx, ground + (top - ground) * k + lift, z);
     const turn = role === 'unit' ? this.facing.width(fx, z, this.clock) : 1;
     p.mesh.scale.set((sx < 0 ? -placed.width : placed.width) * turn, placed.height, 1);
     p.mesh.material.color.setHex(tint);
     if (role === 'unit') {
-      p.raise.value = this.raiseAt(fx, z);
-      this.noteUnit(p.mesh.position, placed, lift > 0, p.raise.value);
+      this.foot.x = fx;
+      this.foot.y = p.mesh.position.y;
+      this.foot.z = z;
+      this.foot.set = true;
+      this.noteUnit(p.mesh.position, placed, lift > 0);
     }
     // Effects glow (above 1: the bloom picks them up); they cast no shadow.
     if (role === 'effect') {
@@ -209,15 +214,14 @@ export class SpriteMirror {
   }
 
   /** Keeps a unit panel's foot and size for this frame (`units`). */
-  private noteUnit(at: { x: number; y: number; z: number }, size: Placed, aloft: boolean, raise: number): void {
-    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0, aloft: false, raise: 0 });
+  private noteUnit(at: { x: number; y: number; z: number }, size: Placed, aloft: boolean): void {
+    const u = (this.units[this.unitCount++] ??= { x: 0, y: 0, z: 0, width: 0, height: 0, aloft: false });
     u.x = at.x;
     u.y = at.y;
     u.z = at.z;
     u.width = size.width;
     u.height = size.height;
     u.aloft = aloft;
-    u.raise = raise;
   }
 
   /** The point `ahead` tiles in front of the middle of the tile `placed` stands on, towards the camera (`aroundTile`). */
@@ -291,14 +295,13 @@ function makePanel(role: Role): Panel {
   // Effects and figures are their own light; the units take the sun and the sky.
   const lit = role === 'unit';
   const material = lit ? new MeshLambertMaterial({ alphaTest: 0.5, side: DoubleSide }) : new MeshBasicMaterial({ alphaTest: 0.5, side: DoubleSide });
-  const raise = { value: role === 'reflection' ? 0 : RAISE[role] };
   if (role === 'reflection') {
     // A reflection shows through the water drawn over it.
     material.transparent = true;
     material.opacity = REFLECTION_ALPHA;
     material.alphaTest = 0.05;
     material.depthWrite = false;
-  } else billboard(material, raise);
+  } else billboard(material, RAISE[role]);
   if (role === 'mark') {
     // Figures always read, whatever stands in front.
     material.depthTest = false;
@@ -318,5 +321,5 @@ function makePanel(role: Role): Panel {
     silhouette.frustumCulled = false;
     mesh.add(silhouette);
   }
-  return { mesh, raise, depth, silhouette, role, seen: 0, born: 0, startY: 0 };
+  return { mesh, depth, silhouette, role, seen: 0, born: 0, startY: 0 };
 }
