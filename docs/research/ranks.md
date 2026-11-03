@@ -20,10 +20,11 @@ ces mentions :
 **Exception d'AW1** (étape 4d) : l'entraînement d'AW1 ne donne jamais S (0x0803978C : A au mieux) ; ses cartes
 finissent donc en « **A prouvé** », « A au par proposé N » ou « à la main ».
 
-**États en bref** (meilleur rang du jeu prouvé au par du jeu / au par proposé, non appliqué / à la main ou robot) :
-DS normale 19 / 0 / 9 ; DS difficile 7 / 1 / 20 ; AW2 normale 8 / 3 / 23 ; AW2 difficile 0 / 1 / 33 ; AW1 campagne
-1 / 7 / 26 ; AW1 Advance Campaign 0 / 1 / 33 ; AW1 entraînement (A) 7 / 2 / 5 ; War Room de DS 2 / 2 / 33 (+ 7 non
-mesurées) ; War Room d'AW2 0 / 1 / 29 ; War Room d'AW1 0 / 0 / 20.
+**États en bref** (meilleur rang du jeu prouvé au par du jeu / au par proposé, non appliqué / à la main ou robot ; AW1 et AW2
+remesurés à la session 57 contre l'IA GBA, robot Extreme puis Impossible, DS inchangé) :
+DS normale 19 / 0 / 9 ; DS difficile 7 / 1 / 20 ; AW2 normale 17 / 3 / 14 ; AW2 difficile 6 / 2 / 26 ; AW1 campagne
+1 / 12 / 21 ; AW1 Advance Campaign 1 / 4 / 29 ; AW1 entraînement (A) 9 / 3 / 2 ; War Room de DS 2 / 2 / 33 (+ 7 non
+mesurées) ; War Room d'AW2 4 / 4 / 22 ; War Room d'AW1 1 / 3 / 16.
 
 ## Méthode
 
@@ -56,6 +57,315 @@ mesurées) ; War Room d'AW2 0 / 1 / 29 ; War Room d'AW1 0 / 0 / 20.
 - **Seconds fronts** (cartes 252 à 256) : plus de rang propre depuis l'étape 4b (DS note une bataille sur deux
   fronts une fois, sur sa carte principale) ; ils restent jouables, hors du banc. Idem depuis l'étape 4d pour les
   cinq seconds fronts de la War Room de DS (183 à 187, « … DS »).
+
+## Session 57 : remesure contre l'IA GBA (AW1, AW2)
+
+Les sessions 54 à 57 ont remplacé l'IA Normal de l'ordinateur sur les cartes d'AW1 et d'AW2 par un portage de
+l'IA d'origine de la GBA (révision d'IA 1). Les mesures d'AW1 et d'AW2 de ce document (sections plus bas) datent
+de l'IA de Dual Strike et sont **périmées** : cette section les remplace. **Dual Strike n'a pas changé** (Normal ni
+robot Difficile) : ses chiffres restent valables, sans remesure.
+
+**Conditions** (mesuré le 03/11/2026, session 57) : robot **Extreme** (sur AW1/AW2 le niveau Difficile joue
+désormais l'IA GBA, qui attend et ne garde pas son QG ; Extreme a la force de l'ancien robot), 2 graines, plafond
+3 × par, 15 minutes par partie (`SEEDS=2 DAYS=3 MINUTES=15 PLAYER=extreme`, adversaire Normal par défaut). Puis
+**Impossible, 3 graines** (mêmes plafond et limite de temps) sur toutes les missions sans le meilleur rang au par du
+jeu, sauf dans les War Rooms (voir plus bas). Un « par proposé N » est le meilleur jour de victoire du robot,
+quand la victoire donne le meilleur rang avec ce par (calcul avec `missionScore`, jamais plus laxiste que la
+mesure) ; il est **proposé** dans `apps/web/src/game/rank-adjust.ts` (`confirmed` absent), pas appliqué. Aucune
+partie n'a fini en erreur du moteur ni exception de l'IA (les « time » sont la limite de 15 minutes). Les cellules
+« lost / cap / time Jn » sont des parties sans victoire (défaite, plafond de jours, limite de temps).
+
+**Résultats** (meilleur rang du jeu prouvé au par du jeu / au par proposé / à la main ou robot ; entre parenthèses
+les chiffres de l'IA de DS, avant) :
+
+| Groupe | Au par du jeu | Au par proposé | À la main / robot |
+| --- | --- | --- | --- |
+| AW2 campagne normale | 17 (8) | 3 (3) | 14 (23) |
+| AW2 campagne difficile | 6 (0) | 2 (1) | 26 (33) |
+| AW2 War Room (30) | 4 (0) | 4 (1) | 22 (29) |
+| AW1 campagne | 1 (1) | 12 (7) | 21 (26) |
+| AW1 Advance Campaign | 1 (0) | 4 (1) | 29 (33) |
+| AW1 entraînement (A) | 9 (7) | 3 (2) | 2 (5) |
+| AW1 War Room (20) | 1 (0) | 3 (0) | 16 (20) |
+
+### AW2, campagne normale (34 missions)
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw2:138 | Cleanup | 8 | S 300 (J5, 100/100/100) ; S 300 (J5, 100/100/100) |  | **S prouvé** | Extreme graine 1 : S 300 (J5, 100/100/100). |
+| aw2:139 | Border Skirmish | 8 | A 263 (J17, 63/100/100) ; S 288 (J11, 88/100/100) |  | **S prouvé** | Extreme graine 2 : S 288 (J11, 88/100/100). |
+| aw2:140 | Orange Dawn | 6 | S 300 (J5, 100/100/100) ; S 300 (J5, 100/100/100) |  | **S prouvé** | Extreme graine 1 : S 300 (J5, 100/100/100). |
+| aw2:141 | Flak Attack | 8 | cap J25 ; A 275 (J4, 100/100/75) | cap J25 ; A 275 (J4, 100/100/75) ; S 284 (J6, 100/100/84) | **S prouvé** | Impossible graine 3 : S 284 (J6, 100/100/84). |
+| aw2:142 | Lash Out | 7 | lost J7 ; lost J7 | S 300 (J7, 100/100/100) ; lost J7 ; S 300 (J6, 100/100/100) | **S prouvé** | Impossible graine 3 : S 300 (J6, 100/100/100). |
+| aw2:143 | Andy's Time | 12 | S 300 (J10, 100/100/100) ; S 300 (J8, 100/100/100) |  | **S prouvé** | Extreme graine 2 : S 300 (J8, 100/100/100). |
+| aw2:144 | Test of Time | 7 | lost J7 ; lost J7 | lost J7 ; lost J7 ; lost J7 | à la main | Jamais gagnée par le robot. |
+| aw2:145 | Liberation | 17 | B 222 (J19, 97/62/63) ; A 274 (J14, 100/100/74) | A 274 (J15, 100/100/74) ; B 230 (J23, 89/88/53) ; S 289 (J19, 97/100/92) | **S prouvé** | Impossible graine 3 : S 289 (J19, 97/100/92). |
+| aw2:146 | Toy Box | 20 | S 294 (J19, 100/100/94) ; S 300 (J19, 100/100/100) |  | **S prouvé** | Extreme graine 1 : S 294 (J19, 100/100/94). |
+| aw2:147 | Tanks!!! | 8 | cap J25 ; cap J25 | cap J25 ; S 292 (J10, 92/100/100) ; cap J25 | **S prouvé** | Impossible graine 2 : S 292 (J10, 92/100/100). |
+| aw2:148 | Reclamation | 17 | S 300 (J17, 100/100/100) ; S 300 (J16, 100/100/100) |  | **S prouvé** | Extreme graine 2 : S 300 (J16, 100/100/100). |
+| aw2:149 | T Minus 15 | 15 | S 300 (J14, 100/100/100) ; lost J15 |  | **S prouvé** | Extreme graine 1 : S 300 (J14, 100/100/100). |
+| aw2:150 | Two-Week Test | 15 | B 230 (J15, 100/57/73) ; A 268 (J15, 100/100/68) | A 253 (J15, 100/81/72) ; A 251 (J15, 100/88/63) ; A 262 (J15, 100/100/62) | à la main | Meilleur : A 268 (J15, 100/100/68) (technique ou puissance trop basse même au par du jour). |
+| aw2:151 | Nature Walk | 15 | lost J16 ; lost J23 | lost J16 ; lost J25 ; lost J25 | à la main | Jamais gagnée par le robot. |
+| aw2:152 | Neotanks!? | 14 | lost J15 ; lost J15 | lost J15 ; lost J15 ; lost J15 | à la main | Jamais gagnée par le robot. |
+| aw2:153 | Factory Blues | 15 | A 265 (J21, 87/78/100) ; A 264 (J18, 94/88/82) | S 282 (J22, 85/100/97) ; A 274 (J18, 94/85/95) ; B 202 (J42, 40/96/66) | **S prouvé** | Impossible graine 1 : S 282 (J22, 85/100/97). |
+| aw2:154 | Silo Scramble | 19 | S 299 (J20, 99/100/100) ; S 295 (J22, 95/100/100) |  | **S prouvé** | Extreme graine 1 : S 299 (J20, 99/100/100). |
+| aw2:155 | Show Stopper | 23 | A 275 (J34, 85/100/90) ; A 252 (J38, 79/90/83) | A 276 (J30, 90/100/86) ; B 203 (J34, 85/58/60) ; B 241 (J38, 79/85/77) | **S au par proposé 30** | Impossible graine 1 : A 276 (J30, 90/100/86) ; S 286 au par 30. |
+| aw2:156 | Sensei's Return | 18 | S 286 (J26, 86/100/100) ; B 219 (J38, 63/75/81) |  | **S prouvé** | Extreme graine 1 : S 286 (J26, 86/100/100). |
+| aw2:157 | Duty & Honor | 14 | lost J10 ; lost J9 | lost J9 ; lost J9 ; lost J9 | à la main | Jamais gagnée par le robot. |
+| aw2:158 | A Mirror Darkly | 12 | lost J6 ; lost J5 | lost J5 ; lost J5 ; lost J5 | à la main | Jamais gagnée par le robot. |
+| aw2:159 | Foul Play | 12 | lost J10 ; B 235 (J23, 70/89/76) | lost J11 ; A 270 (J18, 84/100/86) ; lost J18 | **S au par proposé 18** | Impossible graine 2 : A 270 (J18, 84/100/86) ; S 286 au par 18. |
+| aw2:160 | Sea of Hope | 18 | lost J18 ; lost J18 | lost J18 ; lost J18 ; lost J18 | à la main | Jamais gagnée par le robot. |
+| aw2:161 | The Hunt's End | 21 | time J33 ; time J50 | time J30 ; time J34 ; time J37 | à la main | Jamais gagnée par le robot. |
+| aw2:162 | Sea Fortress | 8 | S 300 (J8, 100/100/100) ; cap J25 |  | **S prouvé** | Extreme graine 1 : S 300 (J8, 100/100/100). |
+| aw2:163 | Drake's Dilemma | 22 | time J25 ; time J28 | time J23 ; time J30 ; time J21 | à la main | Jamais gagnée par le robot. |
+| aw2:164 | Sinking Feeling | 15 | lost J17 ; lost J17 | lost J17 ; lost J17 ; lost J17 | à la main | Jamais gagnée par le robot. |
+| aw2:165 | To the Rescue | 11 | B 225 (J19, 76/66/83) ; A 259 (J18, 79/100/80) | A 266 (J15, 88/78/100) ; B 242 (J21, 70/89/83) ; A 253 (J24, 61/100/92) | **S au par proposé 18** | Extreme graine 2 : A 259 (J18, 79/100/80) ; S 280 au par 18. |
+| aw2:166 | Navy Vs. Air | 28 | cap J85 ; S 293 (J29, 99/94/100) |  | **S prouvé** | Extreme graine 2 : S 293 (J29, 99/94/100). |
+| aw2:167 | Rain of Fire | 22 | S 297 (J23, 99/100/98) ; S 300 (J20, 100/100/100) |  | **S prouvé** | Extreme graine 2 : S 300 (J20, 100/100/100). |
+| aw2:168 | Danger x 9 | 9 | lost J9 ; lost J9 | lost J9 ; lost J9 ; lost J9 | à la main | Jamais gagnée par le robot. |
+| aw2:169 | Great Sea Battle | 25 | time J23 ; time J25 | time J19 ; time J21 ; time J19 | à la main | Jamais gagnée par le robot. |
+| aw2:170 | Hot Pursuit | 21 | time J31 ; time J32 | time J27 ; time J23 ; time J20 | à la main | Jamais gagnée par le robot. |
+| aw2:171 | Final Front | 25 | time J14 ; time J15 | time J14 ; time J14 ; time J13 | à la main | Jamais gagnée par le robot. |
+
+**Résumé** : S prouvé 17 au par du jeu (Cleanup, Border Skirmish, Orange Dawn, Flak Attack, Lash Out, Andy's Time,
+Liberation, Toy Box, Tanks!!!, Reclamation, T Minus 15, Factory Blues, Silo Scramble, Sensei's Return, Sea Fortress,
+Navy Vs. Air, Rain of Fire) ; S au par proposé : Show Stopper 23 → 30, Foul Play 12 → 18, To the Rescue 11 → 18 ;
+à la main : 14 (13 jamais gagnées : Test of Time, Nature Walk, Neotanks!?, Duty & Honor, A Mirror Darkly, Sea of
+Hope, The Hunt's End, Drake's Dilemma, Sinking Feeling, Danger x 9, Great Sea Battle, Hot Pursuit, Final Front ;
+Two-Week Test gagnée sans S, A 268, la technique manque).
+
+### AW2, campagne difficile (34 missions)
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw2:146:hard | Toy Box | 27 | A 255 (J36, 89/84/82) ; S 282 (J29, 98/96/88) |  | **S prouvé** | Extreme graine 2 : S 282 (J29, 98/96/88). |
+| aw2:147:hard | Tanks!!! | 7 | A 278 (J10, 86/100/92) ; B 245 (J14, 67/100/78) | cap J22 ; B 219 (J21, 34/100/85) ; A 273 (J11, 81/100/92) | **S au par proposé 10** | Extreme graine 1 : A 278 (J10, 86/100/92) ; S 292 au par 10. |
+| aw2:148:hard | Reclamation | 20 | S 283 (J28, 87/100/96) ; A 269 (J30, 84/100/85) |  | **S prouvé** | Extreme graine 1 : S 283 (J28, 87/100/96). |
+| aw2:149:hard | T Minus 15 | 12 | lost J15 ; lost J15 | lost J15 ; lost J15 ; lost J15 | robot | Jamais gagnée par le robot. |
+| aw2:150:hard | Two-Week Test | 15 | C 193 (J15, 100/46/47) ; B 210 (J15, 100/71/39) | lost J13 ; lost J14 ; B 210 (J15, 100/76/34) | robot | Meilleur : B 210 (J15, 100/71/39) (technique ou puissance trop basse même au par du jour). |
+| aw2:151:hard | Nature Walk | 14 | lost J11 ; lost J14 | lost J12 ; lost J14 ; lost J15 | robot | Jamais gagnée par le robot. |
+| aw2:152:hard | Neotanks!? | 14 | lost J10 ; lost J15 | lost J15 ; lost J15 ; lost J15 | robot | Jamais gagnée par le robot. |
+| aw2:153:hard | Factory Blues | 21 | lost J23 ; lost J32 | lost J34 ; lost J32 ; lost J38 | robot | Jamais gagnée par le robot. |
+| aw2:154:hard | Silo Scramble | 18 | S 280 (J29, 80/100/100) ; S 291 (J23, 91/100/100) |  | **S prouvé** | Extreme graine 2 : S 291 (J23, 91/100/100). |
+| aw2:155:hard | Show Stopper | 38 | A 251 (J48, 92/92/67) ; A 260 (J50, 90/100/70) | A 256 (J34, 100/75/81) ; B 232 (J47, 93/61/78) ; A 253 (J45, 94/86/73) | robot | Meilleur : A 260 (J50, 90/100/70) (technique ou puissance trop basse même au par du jour). |
+| aw2:156:hard | Sensei's Return | 27 | C 100 (J73, 44/34/22) ; B 245 (J34, 92/100/53) | C 176 (J50, 72/63/41) ; B 232 (J34, 92/84/56) ; B 238 (J36, 89/98/51) | robot | Meilleur : B 245 (J34, 92/100/53) (technique ou puissance trop basse même au par du jour). |
+| aw2:157:hard | Duty & Honor | 17 | lost J12 ; lost J10 | lost J10 ; lost J10 ; lost J11 | robot | Jamais gagnée par le robot. |
+| aw2:158:hard | A Mirror Darkly | 9 | lost J3 ; lost J4 | lost J3 ; lost J5 ; lost J4 | robot | Jamais gagnée par le robot. |
+| aw2:159:hard | Foul Play | 13 | lost J6 ; lost J11 | lost J10 ; lost J8 ; lost J11 | robot | Jamais gagnée par le robot. |
+| aw2:160:hard | Sea of Hope | 18 | lost J18 ; lost J18 | lost J18 ; lost J18 ; lost J18 | robot | Jamais gagnée par le robot. |
+| aw2:161:hard | The Hunt's End | 25 | time J36 ; time J36 | time J27 ; time J23 ; time J29 | robot | Jamais gagnée par le robot. |
+| aw2:162:hard | Sea Fortress | 10 | cap J31 ; cap J31 | cap J31 ; cap J31 ; cap J31 | robot | Jamais gagnée par le robot. |
+| aw2:163:hard | Drake's Dilemma | 16 | time J22 ; time J22 | time J19 ; time J21 ; time J19 | robot | Jamais gagnée par le robot. |
+| aw2:164:hard | Sinking Feeling | 15 | lost J17 ; lost J17 | lost J17 ; lost J17 ; lost J17 | robot | Jamais gagnée par le robot. |
+| aw2:165:hard | To the Rescue | 11 | A 251 (J24, 61/100/90) ; time J32 | B 235 (J24, 61/100/74) ; time J20 ; time J29 | **S au par proposé 24** | Extreme graine 1 : A 251 (J24, 61/100/90) ; S 290 au par 24. |
+| aw2:166:hard | Navy Vs. Air | 28 | lost J78 ; lost J62 | cap J85 ; B 215 (J45, 80/52/83) ; lost J81 | robot | Meilleur : B 215 (J45, 80/52/83) (technique ou puissance trop basse même au par du jour). |
+| aw2:167:hard | Rain of Fire | 21 | B 218 (J35, 78/65/75) ; B 206 (J39, 72/58/76) | B 226 (J34, 80/67/79) ; C 197 (J49, 56/70/71) ; B 227 (J38, 74/70/83) | robot | Meilleur : B 227 (J38, 74/70/83) (technique ou puissance trop basse même au par du jour). |
+| aw2:168:hard | Danger x 9 | 9 | lost J9 ; lost J9 | lost J9 ; lost J9 ; lost J9 | robot | Jamais gagnée par le robot. |
+| aw2:169:hard | Great Sea Battle | 21 | time J17 ; time J17 | time J16 ; time J16 ; time J17 | robot | Jamais gagnée par le robot. |
+| aw2:170:hard | Hot Pursuit | 20 | time J30 ; time J24 | time J29 ; time J28 ; time J29 | robot | Jamais gagnée par le robot. |
+| aw2:171:hard | Final Front | 30 | time J11 ; time J11 | time J10 ; time J10 ; time J10 | robot | Jamais gagnée par le robot. |
+| aw2:172:hard | Border Skirmish | 9 | lost J10 ; lost J9 | lost J18 ; A 270 (J5, 100/100/70) ; lost J13 | robot | Meilleur : A 270 (J5, 100/100/70) (technique ou puissance trop basse même au par du jour). |
+| aw2:173:hard | Orange Dawn | 34 | C 173 (J89, 47/38/88) ; C 173 (J83, 52/42/79) | time J95 ; B 248 (J49, 86/62/100) ; time J92 | robot | Meilleur : B 248 (J49, 86/62/100) (technique ou puissance trop basse même au par du jour). |
+| aw2:174:hard | Andy's Time | 17 | S 286 (J20, 95/100/91) ; S 297 (J19, 97/100/100) |  | **S prouvé** | Extreme graine 2 : S 297 (J19, 97/100/100). |
+| aw2:175:hard | Mountain Ops | 23 | A 251 (J32, 87/66/98) ; S 296 (J26, 96/100/100) |  | **S prouvé** | Extreme graine 2 : S 296 (J26, 96/100/100). |
+| aw2:176:hard | Sea for All | 12 | S 280 (J7, 100/100/80) ; A 269 (J17, 87/100/82) |  | **S prouvé** | Extreme graine 1 : S 280 (J7, 100/100/80). |
+| aw2:177:hard | POW Rescue | 22 | cap J67 ; lost J31 | cap J67 ; lost J13 ; cap J67 | robot | Jamais gagnée par le robot. |
+| aw2:178:hard | Test of Time | 7 | lost J7 ; lost J7 | lost J7 ; lost J7 ; lost J7 | robot | Jamais gagnée par le robot. |
+| aw2:179:hard | Liberation | 15 | lost J16 ; lost J15 | lost J17 ; lost J23 ; B 226 (J16, 98/81/47) | robot | Meilleur : B 226 (J16, 98/81/47) (technique ou puissance trop basse même au par du jour). |
+
+**Résumé** : S prouvé 6 au par du jeu (Toy Box, Reclamation, Silo Scramble, Andy's Time, Mountain Ops, Sea for
+All) ; S au par proposé : Tanks!!! 7 → 10, To the Rescue 11 → 24 ; robot : 26 (18 jamais gagnées, 8 gagnées sans S).
+
+### AW2, War Room (30 cartes)
+
+L'Impossible n'a tourné (3 graines) que sur les 16 cartes que Extreme avait gagnées sans S ; les 14 autres ne
+sont jamais gagnées par Extreme (2 graines) et n'ont pas reçu de second passage.
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw2:108 | Spann Island | 10 | A 276 (J15, 84/100/92) ; A 265 (J16, 80/100/85) | A 278 (J15, 84/100/94) ; A 264 (J16, 80/100/84) ; B 241 (J20, 67/100/74) | **S au par proposé 15** | Extreme graine 1 : A 276 (J15, 84/100/92) ; S 292 au par 15. |
+| aw2:109 | Moji Island | 14 | A 272 (J19, 89/100/83) ; A 268 (J19, 89/100/79) | A 259 (J21, 84/100/75) ; A 255 (J23, 79/100/76) ; A 274 (J22, 81/100/93) | **S au par proposé 19** | Extreme graine 1 : A 272 (J19, 89/100/83) ; S 283 au par 19. |
+| aw2:110 | Duo Falls | 16 | A 276 (J21, 90/100/86) ; A 262 (J25, 82/92/88) | A 271 (J22, 88/100/83) ; A 251 (J24, 84/81/86) ; A 276 (J21, 90/100/86) | **S au par proposé 21** | Extreme graine 1 : A 276 (J21, 90/100/86) ; S 286 au par 21. |
+| aw2:111 | Sole Harbor | 18 | B 216 (J37, 65/77/74) ; B 242 (J29, 80/83/79) | B 245 (J33, 73/100/72) ; B 216 (J37, 65/73/78) ; C 181 (J43, 54/60/67) | à la main | Meilleur : B 245 (J33, 73/100/72) (technique ou puissance trop basse même au par du jour). |
+| aw2:112 | Pivot Isle | 15 | A 272 (J20, 89/100/83) ; B 214 (J35, 56/75/83) | A 261 (J27, 74/100/87) ; cap J46 ; cap J46 | **S au par proposé 20** | Extreme graine 1 : A 272 (J20, 89/100/83) ; S 283 au par 20. |
+| aw2:113 | Land's End | 15 | B 224 (J30, 67/82/75) ; lost J25 | lost J18 ; B 244 (J29, 69/95/80) ; B 228 (J30, 67/82/79) | à la main | Meilleur : B 244 (J29, 69/95/80) (technique ou puissance trop basse même au par du jour). |
+| aw2:114 | Kita Straight | 25 | B 202 (J44, 75/58/69) ; B 218 (J41, 79/64/75) | B 239 (J36, 86/69/84) ; A 252 (J36, 86/83/83) ; time J43 | à la main | Meilleur : A 252 (J36, 86/83/83) (technique ou puissance trop basse même au par du jour). |
+| aw2:115 | Point Stormy | 15 | C 179 (J39, 47/60/72) ; B 242 (J32, 63/93/86) | B 210 (J34, 58/68/84) ; B 213 (J36, 54/80/79) ; B 215 (J34, 58/75/82) | à la main | Meilleur : B 242 (J32, 63/93/86) (technique ou puissance trop basse même au par du jour). |
+| aw2:116 | Ridge Island | 12 | B 217 (J26, 62/96/59) ; C 192 (J30, 50/93/49) | C 182 (J29, 53/80/49) ; B 225 (J26, 62/100/63) ; B 223 (J26, 62/100/61) | à la main | Meilleur : B 225 (J26, 62/100/63) (technique ou puissance trop basse même au par du jour). |
+| aw2:117 | Mial's Hope | 25 | time J22 ; time J22 |  | à la main | Jamais gagnée par le robot. |
+| aw2:118 | Bounty River | 27 | time J60 ; time J72 |  | à la main | Jamais gagnée par le robot. |
+| aw2:119 | Toil Ferry | 20 | cap J61 ; C 169 (J49, 52/54/63) | cap J61 ; C 149 (J52, 47/47/55) ; cap J61 | à la main | Meilleur : C 169 (J49, 52/54/63) (technique ou puissance trop basse même au par du jour). |
+| aw2:120 | Twin Isle | 20 | C 189 (J37, 72/70/47) ; lost J35 | B 200 (J35, 75/72/53) ; lost J28 ; lost J22 | à la main | Meilleur : B 200 (J35, 75/72/53) (technique ou puissance trop basse même au par du jour). |
+| aw2:121 | Dire Range | 32 | time J30 ; time J26 |  | à la main | Jamais gagnée par le robot. |
+| aw2:122 | Egg Islands | 40 | time J46 ; time J44 |  | à la main | Jamais gagnée par le robot. |
+| aw2:123 | Terra Maw | 32 | lost J24 ; lost J20 |  | à la main | Jamais gagnée par le robot. |
+| aw2:124 | Stamp Islands | 15 | C 163 (J42, 40/58/65) ; cap J46 | C 174 (J41, 43/61/70) ; time J42 ; cap J46 | à la main | Meilleur : C 174 (J41, 43/61/70) (technique ou puissance trop basse même au par du jour). |
+| aw2:125 | Rivers Four | 20 | lost J35 ; lost J33 |  | à la main | Jamais gagnée par le robot. |
+| aw2:126 | Ring Islands | 26 | time J33 ; time J30 |  | à la main | Jamais gagnée par le robot. |
+| aw2:127 | Last Mission | 30 | lost J32 ; lost J32 |  | à la main | Jamais gagnée par le robot. |
+| aw2:128 | Pay Dirt | 22 | B 226 (J41, 72/77/77) ; B 233 (J36, 79/79/75) | A 264 (J26, 94/90/80) ; S 280 (J21, 100/100/80) ; S 296 (J25, 96/100/100) | **S prouvé** | Impossible graine 2 : S 280 (J21, 100/100/80). |
+| aw2:129 | Long Road | 24 | A 277 (J32, 89/100/88) ; A 251 (J34, 87/93/71) | S 284 (J27, 96/100/88) ; B 243 (J20, 100/57/86) ; cap J73 | **S prouvé** | Impossible graine 1 : S 284 (J27, 96/100/88). |
+| aw2:130 | Nest Egg | 30 | S 280 (J27, 100/100/80) ; lost J47 |  | **S prouvé** | Extreme graine 1 : S 280 (J27, 100/100/80). |
+| aw2:131 | The Trident | 25 | cap J76 ; cap J76 |  | à la main | Jamais gagnée par le robot. |
+| aw2:132 | Banker Hills | 21 | S 292 (J19, 100/100/92) ; A 279 (J23, 97/100/82) |  | **S prouvé** | Extreme graine 1 : S 292 (J19, 100/100/92). |
+| aw2:133 | Missile Plains | 15 | C 192 (J35, 56/73/63) ; lost J18 | cap J46 ; lost J18 ; cap J46 | à la main | Meilleur : C 192 (J35, 56/73/63) (technique ou puissance trop basse même au par du jour). |
+| aw2:134 | Lost Basin | 40 | B 233 (J43, 98/69/66) ; time J62 | B 212 (J42, 99/47/66) ; C 188 (J53, 90/41/57) ; time J43 | à la main | Meilleur : B 233 (J43, 98/69/66) (technique ou puissance trop basse même au par du jour). |
+| aw2:135 | Risky Vale | 23 | lost J8 ; lost J16 |  | à la main | Jamais gagnée par le robot. |
+| aw2:136 | The Ring | 35 | time J46 ; time J41 |  | à la main | Jamais gagnée par le robot. |
+| aw2:137 | Strong Land | 30 | cap J91 ; cap J91 |  | à la main | Jamais gagnée par le robot. |
+
+**Résumé** : S prouvé 4 au par du jeu (Pay Dirt, Long Road, Nest Egg, Banker Hills) ; S au par proposé : Spann Island
+10 → 15, Moji Island 14 → 19, Duo Falls 16 → 21, Pivot Isle 15 → 20 ; à la main : 22.
+
+### AW1, campagne (34 missions)
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw1:129 | It's War! | 8 | cap J25 ; B 661 (J19, 55/100/62) | B 725 (J17, 63/100/70) ; B 705 (J18, 59/100/70) ; lost J10 | à la main | Meilleur : B 725 (J17, 63/100/70) (technique ou puissance trop basse même au par du jour). |
+| aw1:130 | Gunfighter! | 10 | A 923 (J14, 87/100/96) ; B 805 (J19, 70/100/85) | A 923 (J14, 87/100/96) ; B 825 (J18, 74/100/85) ; B 840 (J17, 77/100/85) | **S au par proposé 14** | Extreme graine 1 : A 923 (J14, 87/100/96) ; S 988 au par 14. |
+| aw1:131 | Air Ace! | 6 | C 649 (J18, 34/100/93) ; cap J19 | cap J19 ; cap J19 ; cap J19 | **S au par proposé 18** | Extreme graine 1 : C 649 (J18, 34/100/93) ; S 979 au par 18. |
+| aw1:132 | Max Strikes! | 7 | B 712 (J19, 43/100/99) ; B 700 (J19, 43/100/95) | B 715 (J19, 43/100/100) ; cap J22 ; B 695 (J20, 39/100/100) | **S au par proposé 19** | Extreme graine 1 : B 712 (J19, 43/100/99) ; S 997 au par 19. |
+| aw1:133 | Max's Folly? | 6 | lost J4 ; cap J19 | cap J19 ; cap J19 ; lost J4 | à la main | Jamais gagnée par le robot. |
+| aw1:134 | Olaf's Navy | 7 | cap J22 ; cap J22 | lost J19 ; cap J22 ; lost J12 | à la main | Jamais gagnée par le robot. |
+| aw1:135 | Olaf's Sea Strike! | 9 | cap J28 ; cap J28 | cap J28 ; cap J28 ; cap J28 | à la main | Jamais gagnée par le robot. |
+| aw1:136 | Max Strikes! | 5 | A 935 (J7, 87/100/100) ; A 870 (J9, 74/100/100) | A 935 (J7, 87/100/100) ; A 870 (J9, 74/100/100) ; B 800 (J11, 60/100/100) | **S au par proposé 7** | Extreme graine 1 : A 935 (J7, 87/100/100) ; S 999 au par 7. |
+| aw1:137 | Sniper! | 7 | cap J22 ; cap J22 | cap J22 ; cap J22 ; cap J22 | à la main | Jamais gagnée par le robot. |
+| aw1:138 | Blizzard Battle! | 6 | lost J10 ; lost J12 | lost J8 ; lost J10 ; lost J13 | à la main | Jamais gagnée par le robot. |
+| aw1:139 | History Lesson! | 9 | cap J28 ; cap J28 | cap J28 ; cap J28 ; cap J28 | à la main | Jamais gagnée par le robot. |
+| aw1:140 | Sami's Debut! | 9 | A 915 (J13, 86/100/95) ; B 785 (J16, 75/100/70) | B 806 (J16, 75/100/77) ; cap J28 ; B 694 (J23, 49/100/83) | **S au par proposé 13** | Extreme graine 1 : A 915 (J13, 86/100/95) ; S 985 au par 13. |
+| aw1:141 | Kanbei Arrives! | 5 | C 556 (J15, 34/100/62) ; A 855 (J9, 74/100/95) | B 796 (J10, 67/100/87) ; C 645 (J13, 47/100/70) ; B 761 (J11, 60/100/87) | **S au par proposé 9** | Extreme graine 2 : A 855 (J9, 74/100/95) ; S 985 au par 9. |
+| aw1:142 | Mighty Kanbei! | 7 | B 711 (J17, 53/100/82) ; B 762 (J15, 62/100/84) | B 735 (J15, 62/100/75) ; B 750 (J15, 62/100/80) ; B 760 (J14, 67/100/75) | **S au par proposé 15** | Extreme graine 2 : B 762 (J15, 62/100/84) ; S 952 au par 15. |
+| aw1:143 | Kanbei's Error? | 10 | lost J7 ; lost J7 | lost J7 ; lost J7 ; lost J7 | à la main | Jamais gagnée par le robot. |
+| aw1:144 | Divide & Conquer! | 12 | A 850 (J22, 73/100/95) ; cap J37 | A 921 (J15, 92/100/87) ; cap J37 ; B 751 (J22, 73/100/62) | **S au par proposé 15** | Impossible graine 1 : A 921 (J15, 92/100/87) ; S 961 au par 15. |
+| aw1:145 | Sami Marches On! | 10 | B 744 (J17, 77/76/69) ; A 875 (J14, 87/76/96) | B 745 (J17, 77/69/74) ; A 875 (J14, 87/76/96) ; A 937 (J12, 94/88/97) | **S au par proposé 12** | Impossible graine 3 : A 937 (J12, 94/88/97) ; S 967 au par 12. |
+| aw1:146 | Sonja's Goal! | 14 | cap J43 ; cap J43 | cap J43 ; cap J43 ; cap J43 | à la main | Jamais gagnée par le robot. |
+| aw1:147 | Captain Drake! | 11 | B 798 (J18, 79/74/85) ; A 872 (J18, 79/96/95) | A 924 (J15, 88/95/98) ; A 862 (J19, 76/100/94) ; A 940 (J15, 88/100/100) | **S au par proposé 15** | Impossible graine 1 : A 924 (J15, 88/95/98) ; S 984 au par 15. |
+| aw1:148 | Captain Drake! | 7 | cap J22 ; cap J22 | cap J22 ; cap J22 ; cap J22 | à la main | Jamais gagnée par le robot. |
+| aw1:149 | Captain Drake! | 12 | A 877 (J15, 92/90/79) ; lost J15 | A 905 (J16, 89/95/90) ; C 452 (J33, 42/52/46) ; B 652 (J26, 62/51/80) | **S au par proposé 16** | Impossible graine 1 : A 905 (J16, 89/95/90) ; S 960 au par 16. |
+| aw1:150 | Naval Clash! | 10 | cap J31 ; cap J31 | cap J31 ; cap J31 ; cap J31 | à la main | Jamais gagnée par le robot. |
+| aw1:151 | Naval Clash! | 12 | cap J37 ; cap J37 | cap J37 ; lost J17 ; cap J37 | à la main | Jamais gagnée par le robot. |
+| aw1:152 | Naval Clash! | 10 | cap J31 ; cap J31 | cap J31 ; cap J31 ; cap J31 | à la main | Jamais gagnée par le robot. |
+| aw1:153 | Wings of Victory! | 7 | cap J22 ; C 614 (J18, 48/100/58) | cap J22 ; cap J22 ; C 562 (J21, 34/100/64) | à la main | Meilleur : C 614 (J18, 48/100/58) (technique ou puissance trop basse même au par du jour). |
+| aw1:154 | Wings of Victory! | 7 | S 999 (J7, 100/100/100) ; A 876 (J10, 86/100/82) |  | **S prouvé** | Extreme graine 1 : S 999 (J7, 100/100/100). |
+| aw1:155 | Wings of Victory! | 8 | cap J25 ; cap J25 | cap J25 ; cap J25 ; cap J25 | à la main | Jamais gagnée par le robot. |
+| aw1:156 | Battle Mystery! | 9 | cap J28 ; cap J28 | cap J28 ; cap J28 ; cap J28 | à la main | Jamais gagnée par le robot. |
+| aw1:157 | Battle Mystery! | 9 | cap J28 ; cap J28 | cap J28 ; cap J28 ; cap J28 | à la main | Jamais gagnée par le robot. |
+| aw1:158 | Battle Mystery! | 8 | cap J25 ; cap J25 | cap J25 ; cap J25 ; cap J25 | à la main | Jamais gagnée par le robot. |
+| aw1:159 | Andy Times Two! | 5 | cap J16 ; cap J16 | cap J16 ; C 531 (J15, 34/95/57) ; B 760 (J12, 54/95/100) | **S au par proposé 12** | Impossible graine 3 : B 760 (J12, 54/95/100) ; S 990 au par 12. |
+| aw1:160 | Enigma | 16 | C 632 (J37, 57/61/75) ; B 673 (J38, 55/64/90) | C 602 (J41, 48/58/82) ; C 618 (J40, 50/64/80) ; C 518 (J47, 36/64/70) | à la main | Meilleur : B 673 (J38, 55/64/90) (technique ou puissance trop basse même au par du jour). |
+| aw1:161 | The Final Battle! | 14 | time J42 ; C 515 (J34, 53/32/62) | time J17 ; time J28 ; time J20 | à la main | Meilleur : C 515 (J34, 53/32/62) (technique ou puissance trop basse même au par du jour). |
+| aw1:162 | Rivals! | 20 | lost J22 ; lost J32 | lost J33 ; lost J31 ; lost J43 | à la main | Jamais gagnée par le robot. |
+
+**Résumé** : S prouvé 1 au par du jeu (Wings of Victory! (2e), S 999 au jour 7) ; S au par proposé 12 : Gunfighter! 10 → 14,
+Air Ace! 6 → 18, Max Strikes! (1re) 7 → 19, Max Strikes! (2e) 5 → 7, Sami's Debut! 9 → 13, Kanbei Arrives! 5 → 9,
+Mighty Kanbei! 7 → 15, Divide & Conquer! 12 → 15, Sami Marches On! 10 → 12, Captain Drake! (1re) 11 → 15, Captain
+Drake! (3e) 12 → 16, Andy Times Two! 5 → 12 ; à la main : 21 (17 jamais gagnées, 4 gagnées sans S : It's War! B 725,
+Wings of Victory! (1re) C 614, Enigma B 673, The Final Battle! C 515).
+
+### AW1, Advance Campaign (34 missions)
+
+Puissance et technique valent 100 (0x08024944, 0x08024A1C) : le S demande une victoire au jour du par, à un jour près.
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw1:129:hard | It's War! | 5 | lost J13 ; lost J10 | lost J11 ; lost J10 ; lost J10 | robot | Jamais gagnée par le robot. |
+| aw1:130:hard | Gunfighter! | 10 | B 735 (J26, 47/100/100) ; B 670 (J30, 34/100/100) | A 850 (J19, 70/100/100) ; B 720 (J27, 44/100/100) ; B 785 (J23, 57/100/100) | **S au par proposé 19** | Impossible graine 1 : A 850 (J19, 70/100/100) ; S 999 au par 19. |
+| aw1:131:hard | Air Ace! | 5 | cap J16 ; cap J16 | cap J16 ; cap J16 ; cap J16 | robot | Jamais gagnée par le robot. |
+| aw1:132:hard | Max Strikes! | 5 | cap J16 ; cap J16 | cap J16 ; cap J16 ; cap J16 | robot | Jamais gagnée par le robot. |
+| aw1:133:hard | Max's Folly? | 6 | lost J4 ; lost J4 | lost J4 ; lost J4 ; lost J4 | robot | Jamais gagnée par le robot. |
+| aw1:134:hard | Olaf's Navy | 5 | cap J16 ; cap J16 | cap J16 ; cap J16 ; cap J16 | robot | Jamais gagnée par le robot. |
+| aw1:135:hard | Olaf's Sea Strike! | 9 | cap J28 ; cap J28 | cap J28 ; cap J28 ; cap J28 | robot | Jamais gagnée par le robot. |
+| aw1:136:hard | Max Strikes! | 4 | cap J13 ; cap J13 | cap J13 ; cap J13 ; cap J13 | robot | Jamais gagnée par le robot. |
+| aw1:137:hard | Sniper! | 4 | cap J13 ; cap J13 | cap J13 ; lost J8 ; cap J13 | robot | Jamais gagnée par le robot. |
+| aw1:138:hard | Blizzard Battle! | 8 | lost J17 ; B 795 (J18, 59/100/100) | B 835 (J16, 67/100/100) ; A 875 (J14, 75/100/100) ; A 855 (J15, 71/100/100) | **S au par proposé 14** | Impossible graine 2 : A 875 (J14, 75/100/100) ; S 999 au par 14. |
+| aw1:139:hard | History Lesson! | 4 | cap J13 ; cap J13 | cap J13 ; cap J13 ; cap J13 | robot | Jamais gagnée par le robot. |
+| aw1:140:hard | Sami's Debut! | 14 | lost J11 ; cap J43 | lost J11 ; cap J43 ; cap J43 | robot | Jamais gagnée par le robot. |
+| aw1:141:hard | Kanbei Arrives! | 4 | cap J13 ; cap J13 | cap J13 ; cap J13 ; cap J13 | robot | Jamais gagnée par le robot. |
+| aw1:142:hard | Mighty Kanbei! | 6 | B 670 (J18, 34/100/100) ; cap J19 | cap J19 ; cap J19 ; cap J19 | **S au par proposé 18** | Extreme graine 1 : B 670 (J18, 34/100/100) ; S 999 au par 18. |
+| aw1:143:hard | Kanbei's Error? | 9 | lost J6 ; lost J6 | lost J6 ; lost J6 ; lost J6 | robot | Jamais gagnée par le robot. |
+| aw1:144:hard | Divide & Conquer! | 7 | lost J12 ; cap J22 | cap J22 ; cap J22 ; cap J22 | robot | Jamais gagnée par le robot. |
+| aw1:145:hard | Sami Marches On! | 6 | lost J4 ; lost J4 | lost J4 ; lost J4 ; lost J4 | robot | Jamais gagnée par le robot. |
+| aw1:146:hard | Sonja's Goal! | 7 | cap J22 ; cap J22 | cap J22 ; cap J22 ; cap J22 | robot | Jamais gagnée par le robot. |
+| aw1:147:hard | Captain Drake! | 11 | A 880 (J19, 76/100/100) ; S 970 (J13, 94/100/100) |  | **S prouvé** | Extreme graine 2 : S 970 (J13, 94/100/100). |
+| aw1:148:hard | Captain Drake! | 4 | cap J13 ; cap J13 | cap J13 ; cap J13 ; cap J13 | robot | Jamais gagnée par le robot. |
+| aw1:149:hard | Captain Drake! | 9 | lost J7 ; lost J8 | lost J7 ; lost J8 ; lost J10 | robot | Jamais gagnée par le robot. |
+| aw1:150:hard | Naval Clash! | 10 | cap J31 ; cap J31 | cap J31 ; cap J31 ; cap J31 | robot | Jamais gagnée par le robot. |
+| aw1:151:hard | Naval Clash! | 6 | cap J19 ; cap J19 | cap J19 ; cap J19 ; cap J19 | robot | Jamais gagnée par le robot. |
+| aw1:152:hard | Naval Clash! | 10 | cap J31 ; cap J31 | cap J31 ; cap J31 ; cap J31 | robot | Jamais gagnée par le robot. |
+| aw1:153:hard | Wings of Victory! | 7 | cap J22 ; cap J22 | cap J22 ; cap J22 ; lost J10 | robot | Jamais gagnée par le robot. |
+| aw1:154:hard | Wings of Victory! | 6 | cap J19 ; cap J19 | cap J19 ; cap J19 ; cap J19 | robot | Jamais gagnée par le robot. |
+| aw1:155:hard | Wings of Victory! | 5 | lost J10 ; cap J16 | lost J10 ; cap J16 ; cap J16 | robot | Jamais gagnée par le robot. |
+| aw1:156:hard | Battle Mystery! | 4 | cap J13 ; cap J13 | cap J13 ; cap J13 ; cap J13 | robot | Jamais gagnée par le robot. |
+| aw1:157:hard | Battle Mystery! | 7 | cap J22 ; cap J22 | lost J21 ; cap J22 ; cap J22 | robot | Jamais gagnée par le robot. |
+| aw1:158:hard | Battle Mystery! | 8 | cap J25 ; cap J25 | cap J25 ; cap J25 ; cap J25 | robot | Jamais gagnée par le robot. |
+| aw1:159:hard | Andy Times Two! | 5 | cap J16 ; cap J16 | cap J16 ; cap J16 ; cap J16 | robot | Jamais gagnée par le robot. |
+| aw1:160:hard | Enigma | 21 | cap J64 ; cap J64 | lost J54 ; cap J64 ; B 685 (J61, 37/100/100) | **S au par proposé 61** | Impossible graine 3 : B 685 (J61, 37/100/100) ; S 999 au par 61. |
+| aw1:161:hard | The Final Battle! | 10 | cap J31 ; cap J31 | time J24 ; time J25 ; time J25 | robot | Jamais gagnée par le robot. |
+| aw1:162:hard | Rivals! | 25 | lost J16 ; lost J16 | lost J16 ; lost J16 ; lost J16 | robot | Jamais gagnée par le robot. |
+
+**Résumé** : S prouvé 1 au par du jeu (Captain Drake! (1re) : S 970 au jour 13, Extreme graine 2) ; S au
+par proposé 4 : Gunfighter! 10 → 19, Blizzard Battle! 8 → 14, Mighty Kanbei! 6 → 18, Enigma 21 → 61 (un par à 61
+jours n'a plus de sens : à écarter) ; robot : 29 (aucune autre victoire).
+
+### AW1, entraînement (14 cartes, A au mieux)
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw1:115 | Troop Orders | 3 | B 835 (J6, 67/100/100) ; B 835 (J6, 67/100/100) | B 835 (J6, 67/100/100) ; B 835 (J6, 67/100/100) ; B 835 (J6, 67/100/100) | à la main | L'armée d'Olaf est au joueur : le robot passe ses tours et gagne au jour 6 (B 835 ; A 999 au par 6, mais ce n'est pas un par à proposer). Avancer les deux fantassins au contact donnait A au jour 3 contre l'IA de DS ; à reprouver contre l'IA GBA. |
+| aw1:116 | Terrain Intel | 3 | A 945 (J4, 89/100/100) ; A 945 (J4, 89/100/100) |  | **A prouvé** | Extreme graine 1 : A 945 (J4, 89/100/100). |
+| aw1:117 | Base Capture | 9 | A 985 (J10, 97/100/100) ; A 967 (J10, 97/100/94) |  | **A prouvé** | Extreme graine 1 : A 985 (J10, 97/100/100). |
+| aw1:118 | Unit Repair | 5 | lost J8 ; lost J7 | lost J8 ; lost J7 ; lost J7 | à la main | Jamais gagnée par le robot. |
+| aw1:119 | APC ABCs | 6 | C 560 (J17, 39/100/55) ; A 876 (J8, 89/100/77) |  | **A prouvé** | Extreme graine 2 : A 876 (J8, 89/100/77). |
+| aw1:120 | Tank Ops | 7 | A 882 (J12, 77/100/99) ; A 882 (J12, 77/100/99) |  | **A prouvé** | Extreme graine 1 : A 882 (J12, 77/100/99). |
+| aw1:121 | Copter Tactics | 3 | A 999 (J3, 100/100/100) ; A 976 (J3, 100/100/92) |  | **A prouvé** | Extreme graine 1 : A 999 (J3, 100/100/100). |
+| aw1:122 | Air Assault | 7 | lost J13 ; B 722 (J13, 72/100/54) | cap J22 ; B 747 (J12, 77/100/54) ; C 595 (J16, 58/100/35) | **A au par proposé 12** | Impossible graine 2 : B 747 (J12, 77/100/54) ; A 862 au par 12. |
+| aw1:123 | Air Defense | 5 | C 645 (J13, 47/100/70) ; B 680 (J12, 54/100/70) | B 701 (J12, 54/100/77) ; B 845 (J7, 87/100/70) ; B 787 (J10, 67/100/84) | **A au par proposé 7** | Impossible graine 2 : B 845 (J7, 87/100/70) ; A 910 au par 7. |
+| aw1:124 | Dogfights | 3 | A 999 (J3, 100/100/100) ; A 999 (J3, 100/100/100) |  | **A prouvé** | Extreme graine 1 : A 999 (J3, 100/100/100). |
+| aw1:125 | Naval Forces | 7 | A 867 (J12, 77/100/94) ; B 776 (J13, 72/100/72) |  | **A prouvé** | Extreme graine 1 : A 867 (J12, 77/100/94). |
+| aw1:126 | Climate Status | 8 | cap J25 ; B 666 (J18, 59/100/57) | cap J25 ; C 562 (J21, 46/100/44) ; C 621 (J20, 50/100/57) | **A au par proposé 18** | Extreme graine 2 : B 666 (J18, 59/100/57) ; A 871 au par 18. |
+| aw1:127 | Fog of War | 6 | B 825 (J8, 89/100/60) ; A 851 (J9, 84/100/77) |  | **A prouvé** | Extreme graine 2 : A 851 (J9, 84/100/77). |
+| aw1:128 | Special Intel | 3 | A 890 (J5, 78/100/100) ; A 890 (J5, 78/100/100) |  | **A prouvé** | Extreme graine 1 : A 890 (J5, 78/100/100). |
+
+**Résumé** : A prouvé 9 au par du jeu (Terrain Intel, Base Capture, APC ABCs, Tank Ops, Copter Tactics, Dogfights,
+Naval Forces, Fog of War, Special Intel) ; A au par proposé 3 : Air Assault 7 → 12, Air Defense 5 → 7, Climate Status
+8 → 18 ; à la main : 2 (Unit Repair, jamais gagnée ; Troop Orders, voir sa ligne).
+
+### AW1, War Room (20 cartes)
+
+L'Impossible n'a tourné (3 graines) que sur les 10 cartes que Extreme avait gagnées ; les 10 autres n'ont pas reçu
+de second passage (jamais gagnées en 2 graines, 3 × par, 15 minutes).
+
+| Mission | Nom | Par (jeu) | Robot Extreme (graines 1, 2) | Robot Impossible (graines 1, 2, 3) | État | Analyse |
+| --- | --- | --- | --- | --- | --- | --- |
+| aw1:95 | Spann Island | 10 | B 849 (J16, 80/100/83) ; B 834 (J16, 80/100/78) | A 869 (J15, 84/100/83) ; A 888 (J16, 80/100/96) ; A 920 (J15, 84/100/100) | **S au par proposé 15** | Impossible graine 3 : A 920 (J15, 84/100/100) ; S 999 au par 15. |
+| aw1:96 | Moji Island | 14 | A 913 (J18, 91/100/86) ; A 861 (J20, 86/100/77) | S 977 (J16, 96/100/99) ; A 918 (J19, 89/100/91) ; B 705 (J30, 62/100/65) | **S prouvé** | Impossible graine 1 : S 977 (J16, 96/100/99). |
+| aw1:97 | Duo Falls | 13 | C 499 (J39, 34/61/69) ; B 740 (J27, 65/89/79) | B 714 (J28, 62/85/78) ; B 757 (J26, 67/100/74) ; B 696 (J27, 65/76/73) | à la main | Meilleur : B 757 (J26, 67/100/74) (technique ou puissance trop basse même au par du jour). |
+| aw1:98 | Sole Harbor | 18 | B 826 (J29, 80/96/78) ; A 905 (J24, 89/95/90) | B 705 (J36, 67/74/74) ; B 790 (J30, 78/71/86) ; A 912 (J24, 89/100/89) | **S au par proposé 24** | Extreme graine 2 : A 905 (J24, 89/95/90) ; S 960 au par 24. |
+| aw1:99 | Pivot Isle | 15 | cap J46 ; C 612 (J37, 52/71/70) | cap J46 ; cap J46 ; A 885 (J23, 83/100/90) | **S au par proposé 23** | Impossible graine 3 : A 885 (J23, 83/100/90) ; S 970 au par 23. |
+| aw1:100 | Land's End | 12 | cap J37 ; cap J37 |  | à la main | Jamais gagnée par le robot. |
+| aw1:101 | Kita Straight | 25 | C 615 (J54, 62/58/63) ; time J70 | time J45 ; time J45 ; time J43 | à la main | Meilleur : C 615 (J54, 62/58/63) (technique ou puissance trop basse même au par du jour). |
+| aw1:102 | Point Stormy | 15 | C 493 (J45, 34/61/67) ; B 776 (J29, 69/76/93) | C 641 (J35, 56/80/67) ; cap J46 ; C 522 (J43, 38/61/70) | à la main | Meilleur : B 776 (J29, 69/76/93) (technique ou puissance trop basse même au par du jour). |
+| aw1:103 | Ridge Island | 9 | cap J28 ; cap J28 |  | à la main | Jamais gagnée par le robot. |
+| aw1:104 | Mial's Hope | 14 | cap J43 ; B 677 (J32, 58/75/79) | lost J38 ; B 688 (J30, 62/81/72) ; cap J43 | à la main | Meilleur : B 688 (J30, 62/81/72) (technique ou puissance trop basse même au par du jour). |
+| aw1:105 | Bounty River | 22 | cap J67 ; cap J67 |  | à la main | Jamais gagnée par le robot. |
+| aw1:106 | Toil Ferry | 17 | cap J52 ; B 661 (J39, 57/83/70) | C 636 (J42, 51/84/71) ; C 626 (J39, 57/67/69) ; B 739 (J32, 71/72/80) | à la main | Meilleur : B 739 (J32, 71/72/80) (technique ou puissance trop basse même au par du jour). |
+| aw1:107 | Twin Isle | 20 | lost J18 ; lost J26 |  | à la main | Jamais gagnée par le robot. |
+| aw1:108 | Dire Range | 13 | lost J34 ; lost J21 |  | à la main | Jamais gagnée par le robot. |
+| aw1:109 | Egg Islands | 22 | time J59 ; time J41 |  | à la main | Jamais gagnée par le robot. |
+| aw1:110 | Terra Maw | 19 | lost J6 ; lost J6 |  | à la main | Jamais gagnée par le robot. |
+| aw1:111 | Stamp Islands | 13 | cap J40 ; C 500 (J38, 36/55/70) | cap J40 ; cap J40 ; C 519 (J39, 34/56/79) | à la main | Meilleur : C 519 (J39, 34/56/79) (technique ou puissance trop basse même au par du jour). |
+| aw1:112 | Rivers Four | 20 | lost J19 ; lost J18 |  | à la main | Jamais gagnée par le robot. |
+| aw1:113 | Ring Islands | 26 | lost J32 ; time J32 |  | à la main | Jamais gagnée par le robot. |
+| aw1:114 | Last Mission | 30 | lost J34 ; lost J28 |  | à la main | Jamais gagnée par le robot. |
+
+**Résumé** : S prouvé 1 au par du jeu (Moji Island, Impossible graine 1 : S 977 au jour 16) ; S au par proposé 3 :
+Spann Island 10 → 15, Sole Harbor 18 → 24, Pivot Isle 15 → 23 ; à la main : 16.
+
+### Commandes pour reproduire
+
+`cd apps/web && RANKS=1 GAME=aw1 GROUP=campaign SEEDS=2 DAYS=3 MINUTES=15 PLAYER=extreme npx vitest run scripts/ranks.test.ts`
+(GROUP : campaign, hard, training, warRoom ; GAME : aw1, aw2), puis `PLAYER=impossible SEEDS=3 MISSIONS=aw1:130,…`
+pour le second passage (ids de la campagne difficile avec le suffixe `:hard`).
 
 ## Dual Strike, campagne normale (28 missions classées)
 
@@ -242,6 +552,8 @@ vérifié en rejouant la graine avec l'ancien comportement : S 295 et S 289). Mu
 
 ## AW2, campagne normale (34 missions)
 
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
+
 > **Pars proposés, non appliqués** (décision de l'orchestrateur, nuit du 29 au 30/10, à confirmer par le
 > propriétaire) : les « pars adaptés » de ce tableau sont des **propositions** de `apps/web/src/game/rank-adjust.ts`
 > (`confirmed` absent) : le jeu note toujours avec le par d'origine. Au par du jeu, les missions « S au par proposé »
@@ -303,6 +615,8 @@ il faut d'abord prendre une base ou un aéroport neutre), garde ses fonds (Recla
 | aw2:171 | Final Front | 25 | — | lost J30 (1 graine) |  | **à la main** | Détruire la Deathray en 30 jours ; 0,6 s par coup, une seule graine. |
 
 ## AW2, campagne difficile (34 missions)
+
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
 
 > **Pars proposés, non appliqués** (décision de l'orchestrateur, nuit du 29 au 30/10, à confirmer par le
 > propriétaire) : les « pars adaptés » de ce tableau sont des **propositions** de `apps/web/src/game/rank-adjust.ts`
@@ -403,6 +717,8 @@ reprise.
 
 ## AW1, campagne (34 missions)
 
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
+
 Mesuré le 30/10/2026 (étape 4d), moteur et lecteur de l'étape 4d (Enigma : pouvoir de Sturm bloqué ; Hard
 relancé). Robot Difficile (3 graines, plafond 3 × par), puis Impossible (3 graines) sur toutes les missions sans S.
 Rang d'AW1 : S ≥ 950 avec `5 × vitesse + 2 × puissance + 3 × technique` ; la vitesse pèse 5 : au par du jeu, il faut
@@ -455,6 +771,8 @@ Victory! (2e) B 712) et 18 jamais gagnées par le robot.
 
 ## AW1, Advance Campaign (34 missions)
 
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
+
 Mesuré le 30/10/2026 (étape 4d), mêmes conditions (brouillard de la branche Advance Campaign lu) ; robot
 Difficile (3 graines), puis Impossible (**une graine**, sauf The Final Battle!, trop lente). En Advance Campaign,
 puissance et technique valent 100 (0x08024944, 0x08024A1C) : total = 500 + 5 × vitesse, le S demande une
@@ -502,6 +820,8 @@ dans Sami's Debut!, QG pris dans Max's Folly?), Impossible compris : c'est sa li
 | aw1:162:hard | Rivals! | 25 | lost J9 ; lost J5 ; lost J5 | lost J6 | robot |
 
 ## AW1, entraînement (14 cartes)
+
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
 
 Mesuré le 30/10/2026 (étape 4d) avec les corrections 1, 2 et 5 (pas de S, pas de pouvoirs, armée d'Olaf au joueur
 dans les trois premières cartes) ; robot Difficile puis Impossible, 3 graines chacun, plafond 3 × par. **Le meilleur
@@ -601,6 +921,8 @@ cartes : le S y est atteignable contre l'IA d'AW1.
 
 ### War Room d'AW2 (30 cartes)
 
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
+
 **Résumé** : **S prouvé : 0** ; **S au par proposé : 1** (non appliqué : Moji Island 14 → 21) ; **à la main : 29** (2 gagnées sans S : Spann Island C, Duo Falls C ; 27 jamais gagnées).
 
 | Mission | Nom | Taille | Joueurs | Par (jeu) | Robot Difficile | Robot Impossible (1 graine, 2 × par) | État |
@@ -639,6 +961,8 @@ cartes : le S y est atteignable contre l'IA d'AW1.
 
 ### War Room d'AW1 (20 cartes)
 
+> **Mesuré contre l'IA de Dual Strike** (avant la session 57) : périmé pour AW1 et AW2, remplacé par la section « Session 57 : remesure contre l'IA GBA ». Conservé pour l'historique.
+
 **Résumé** : **S prouvé : 0** ; **à la main : 20** (une victoire : Spann Island, B 796 au jour 19 par Impossible, technique 82 : 946 au par du jour 19, à 4 points du S ; 19 jamais gagnées). La médaille de la War Room d'AW1 demande S sur les 20 cartes : atteignable contre l'IA d'AW1, pas montré par le robot contre celle de DS.
 
 | Mission | Nom | Taille | Joueurs | Par (jeu) | Robot Difficile | Robot Impossible (1 graine, 2 × par) | État |
@@ -666,6 +990,8 @@ cartes : le S y est atteignable contre l'IA d'AW1.
 
 
 ## Reste à mesurer (prochains agents)
+
+> Session 57 : les listes d'AW1 et d'AW2 ci-dessous (parties à la main, pars proposés) sont celles de l'IA de DS ; les chiffres à jour sont dans la section « Session 57 : remesure contre l'IA GBA ».
 
 - **War Room de DS** : Bounty River, Toil Ferry, Twin Isle, Dire Range, Egg Islands, Terra Maw, Lost Basin (149-155),
   non mesurées (≥ 30 min par partie) ; les War Rooms n'ont qu'une graine (deux sur les premières cartes) et un
