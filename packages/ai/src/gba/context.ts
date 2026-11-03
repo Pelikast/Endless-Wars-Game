@@ -1,8 +1,10 @@
 import {
   canSeeUnit,
+  isProperty,
   powerIndex,
   sameTeam,
   tileIndex,
+  tileMoveCost,
   unitStats,
   visibleTiles,
   type GameState,
@@ -27,6 +29,9 @@ import { modeOf } from './profile.js';
  */
 
 export type GbaGame = 'aw1' | 'aw2';
+
+/** gUnknown_085767D5: the property codes of the AI's lists (city, HQ, airport, port, base, silo, lab). */
+export const isListed = (terrain: TerrainId) => isProperty(terrain) || terrain === 'silo';
 
 const HELD: ReadonlySet<TerrainId> = new Set(['city', 'base', 'airport', 'port']);
 
@@ -67,6 +72,8 @@ export interface Turn extends FloodTurn {
   /** Turn-start planes worked out on first use: the sector grid (sectors.ts) and the frontier (modes.ts). */
   sectors: Int32Array | null;
   frontier: Uint8Array | null;
+  /** The property groups of the Lander zones per movement class (zones.ts, sub_0806209C at turn start). */
+  zones: (number[][] | null)[];
 }
 
 /** Service state (unit +9 bits 0-2, sub_08061E98): 1 supply, 2 repair. */
@@ -130,7 +137,7 @@ export function newTurn(s: GameState, rules: Ruleset, game: GbaGame): Turn {
     s, rules, me, game, view: { team: p.team, vis: visibleTiles(s, rules, p.team) }, fog: s.fog || s.weather === 'rain',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
     claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() }, requests: new Map(),
-    gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null,
+    gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, zones: [null, null, null],
   };
 }
 
@@ -194,3 +201,17 @@ export function starValue(a: Actor, idx: number): number {
   if (searchClass(a.st) === 'air') return 0;
   return (a.t.rules.terrains[a.t.s.tiles[idx]!.terrain]?.defenseStars ?? 0) * 10;
 }
+
+/** Any unit standing on the tile (the map's unit plane, which the original reads whatever the fog), the actor excepted (it is off the plane while it decides). */
+export const occupied = (a: Actor, idx: number) => a.t.s.units.some((u) => u.carriedBy === null && u.id !== a.u.id && tileIndex(a.t.s, u.x, u.y) === idx);
+/** The tile is open to `u` (the actor by default). */
+export const passable = (a: Actor, idx: number, u: Unit = a.u) => tileMoveCost(a.t.s, a.t.rules, u, idx % a.t.s.width, Math.floor(idx / a.t.s.width)) > 0;
+
+/** sub_08026FD0: a tile its team owns. */
+export function teamOwned(t: Turn, idx: number): boolean {
+  const owner = t.s.tiles[idx]!.owner;
+  return owner !== null && !isEnemy(t, owner);
+}
+
+/** sub_08059A0C's entries: a listed property (or silo) the team does not own. */
+export const unownedTarget = (t: Turn, idx: number) => isListed(t.s.tiles[idx]!.terrain) && !teamOwned(t, idx);

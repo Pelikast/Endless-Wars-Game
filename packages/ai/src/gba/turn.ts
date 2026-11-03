@@ -1,13 +1,14 @@
-import { cloneData, movePoints, pathTo, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { movePoints, pathTo, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
-import { dsUnitAction, fogSafe } from '../ds/turn.js';
+import { fogSafe } from '../ds/turn.js';
 import { gbaPurchase } from './build.js';
 import { aiClass, newActor, newTurn, type Actor, type GbaGame, type Turn } from './context.js';
-import { footGoal } from './foot.js';
-import { escortGoal, propertyGoal, searchFlood } from './modes.js';
+import { waitsForLander } from './fallback.js';
+import { footGoal, noGoalRequest } from './foot.js';
+import { FALLBACK, modeGoal, searchFlood } from './modes.js';
 import { phasesOf, type UnitPhase } from './phases.js';
 import { tryUsePower } from './power.js';
-import { askRide } from './ride.js';
+import { askRide, LANDER_RIDE } from './ride.js';
 import { serviceStep } from './service.js';
 
 /**
@@ -19,9 +20,6 @@ import { serviceStep } from './service.js';
  * action a unit decides, as ds/turn.ts does. A unit whose evaluation ends
  * without an action (a wait on its own tile, modes.md § 0) stays available
  * to the later phases, as in the original.
- *
- * Still borrowed from the Dual Strike player (ds/, design.md § 9): the
- * landers (`dsUnitAction` on a copy where only they can act).
  */
 
 /** sub_0805D344: the phase's units that have not acted, the most CO-adjusted movement first, slot order among equals (stable sort). */
@@ -33,7 +31,7 @@ function queue(t: Turn, phase: UnitPhase): Unit[] {
 
 /**
  * The counters of the units that already acted this turn (soldiers' and mode
- * 3 property claims, escorts, ride requests): the original keeps them from its earlier
+ * 3 property claims, escorts, ride and Lander requests): the original keeps them from its earlier
  * decisions; the replay finds each choice again from where the unit now
  * stands, in slot order.
  */
@@ -46,28 +44,30 @@ function reclaim(t: Turn): void {
       continue;
     }
     const a = newActor(t, u, 0);
-    if (cls === 'foot') {
-      const plane = searchFlood(a);
-      const goal = footGoal(a, plane, true);
-      if (goal >= 0) askRide(a, goal, plane);
+    if (cls === 'foot') reclaimSoldier(a);
+    else if (cls === 'direct' || cls === 'indirect') {
+      // A unit whose mode found no goal on a map with a port waits for a Lander (request 3, sub_0805F4F8).
+      const ferried = waitsForLander(t, u.type);
+      if (!ferried && a.mode !== 3 && !(cls === 'direct' && a.mode === 2)) continue;
+      if (modeGoal(a, searchFlood(a), true) === FALLBACK && ferried) t.requests.set(u.id, LANDER_RIDE);
     }
-    else if ((cls === 'direct' || cls === 'indirect') && a.mode === 3) propertyGoal(a, searchFlood(a), true);
-    else if (cls === 'direct' && a.mode === 2) escortGoal(a, searchFlood(a), true);
   }
+}
+
+/** A soldier's claim and ride request: toward its goal (sub_0805BFDC), or those of step 6 without one. */
+function reclaimSoldier(a: Actor): void {
+  const plane = searchFlood(a);
+  const goal = footGoal(a, plane, true);
+  if (goal >= 0) {
+    askRide(a, goal, plane);
+    return;
+  }
+  const request = noGoalRequest(a);
+  if (request !== null) a.t.requests.set(a.u.id, request);
 }
 
 /** The first power check is behind us once any own unit has acted this turn. */
 const firstPassed = (t: Turn) => t.s.units.some((u) => u.owner === t.me && u.done);
-
-/** The landers' moves of the Dual Strike player (stand-in until sub_0805E160 is ported), on a copy where every other own unit has acted. */
-function borrowedLanderMove(t: Turn): Action | null {
-  const carriers = (u: Unit) => aiClass(t.rules, u.type) === 'lander';
-  if (!t.s.units.some((u) => u.owner === t.me && !u.done && u.carriedBy === null && carriers(u))) return null;
-  const copy: GameState = cloneData(t.s);
-  for (const u of copy.units) if (u.owner === t.me && u.carriedBy === null && !carriers(u)) u.done = true;
-  const a = dsUnitAction(copy, t.rules, { noPowers: true });
-  return a?.type === 'move' ? a : null;
-}
 
 function toAction(a: Actor, o: Outcome): Action | null {
   if (!o || o === STAY) return null;
@@ -90,9 +90,6 @@ function runPhases(t: Turn): Action | null {
       if (power) return power;
     } else if ('clearEscorts' in phase) {
       t.claims.escort.clear();
-    } else if ('landers' in phase) {
-      const move = borrowedLanderMove(t);
-      if (move) return move;
     } else {
       for (const u of queue(t, phase)) {
         const action = evaluate(t, phase, u);

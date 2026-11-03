@@ -1,10 +1,11 @@
-import { isProperty, tileIndex, tileMoveCost, unitById, type Unit } from '@awm/engine';
+import { isProperty, tileIndex, unitById, type Unit } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { isEnemy, seenAt, tileOf, type Actor, type Turn } from './context.js';
+import { occupied, passable, seenAt, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
 import { enemyHoldings, frontier } from './modes.js';
 import { endStep, escape, floodRing, moveToward, RING, SEARCH_RADIUS } from './move.js';
-import { board, LANDER_RIDE, moveOf } from './ride.js';
+import { fallback } from './fallback.js';
+import { moveOf } from './ride.js';
 
 /**
  * The APC and T-Copter routines (docs/research/gba-ai/transport.md § 1; AW1
@@ -17,14 +18,6 @@ import { board, LANDER_RIDE, moveOf } from './ride.js';
 /** The requests each kind answers (gUnknown_0816D9AC, `[kind × 4 + request]`): the APC the APC rides, the T-Copter every ride. */
 const ANSWERS: Record<'apc' | 'tCopter', ReadonlySet<number>> = { apc: new Set([1]), tCopter: new Set([1, 2, 3]) };
 
-/** Any unit standing on the tile (the map's unit plane, which the original reads whatever the fog), the actor excepted. */
-const occupied = (a: Actor, idx: number) => a.t.s.units.some((u) => u.carriedBy === null && u.id !== a.u.id && tileIndex(a.t.s, u.x, u.y) === idx);
-const passable = (a: Actor, idx: number, u: Unit = a.u) => tileMoveCost(a.t.s, a.t.rules, u, idx % a.t.s.width, Math.floor(idx / a.t.s.width)) > 0;
-/** sub_08026FD0: a tile its team owns. */
-const teamOwned = (t: Turn, idx: number) => {
-  const owner = t.s.tiles[idx]!.owner;
-  return owner !== null && !isEnemy(t, owner);
-};
 /** gUnknown_085767B8 ≠ 0: the factories (and silos, which nobody owns). */
 const FACTORY_CLASS = new Set(['base', 'airport', 'port']);
 
@@ -171,8 +164,7 @@ function propertyTarget(a: Actor, divisor: number): number {
   let best = Infinity;
   let goal = -1;
   plane.forEach((d, idx) => {
-    const terrain = t.s.tiles[idx]!.terrain;
-    if (d < 0 || !(isProperty(terrain) || terrain === 'silo') || teamOwned(t, idx) || t.claims.foot[idx]! > q || d > best) return;
+    if (d < 0 || !unownedTarget(t, idx) || t.claims.foot[idx]! > q || d > best) return;
     best = d;
     goal = idx;
   });
@@ -183,7 +175,7 @@ function propertyTarget(a: Actor, divisor: number): number {
 /**
  * Phase 12 (sub_080598BC APC, sub_08059978 T-Copter): the drop first, then
  * toward a property; an APC with none on a map whose only facilities are
- * ports asks for a lander and boards one at hand; then the end step.
+ * ports waits for a Lander (the fallback); then the end step.
  */
 export function loadedTransport(a: Actor): Outcome {
   if (!a.u.cargo.length) return null;
@@ -193,11 +185,8 @@ export function loadedTransport(a: Actor): Outcome {
     () => {
       const goal = propertyTarget(a, apc ? a.t.profile.apcClaimDivisor : a.t.profile.tCopterClaimDivisor);
       if (goal >= 0) return moveToward(a, goal);
-      if (apc && a.t.mix === 2) {
-        a.t.requests.set(a.u.id, LANDER_RIDE);
-        return board(a);
-      }
-      return null;
+      // sub_080598BC: request 3, a Lander at hand, then the fallback (which asks and boards again before going to the shore).
+      return apc && a.t.mix === 2 ? fallback(a) : null;
     },
     () => endStep(a),
   ]);

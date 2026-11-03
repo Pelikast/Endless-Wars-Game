@@ -1,10 +1,10 @@
-import { movePoints, shownHp, unitCost, unitStats, type TerrainId, type Unit } from '@awm/engine';
+import { movePoints, shownHp, unitCost, unitStats, type Unit } from '@awm/engine';
 import { firstOf, orderOf, tileOf, type Actor, type Outcome, type Turn } from './context.js';
 import { claimsLandmass } from './board.js';
 import { wishOf } from './capture.js';
 import { attackKind, isGround, phantom } from './kinds.js';
 import { perform } from './perform.js';
-import { fillMoves, manhattan, ringAround, WHOLE_MAP } from './range.js';
+import { fillMoves, isShore, manhattan, ringAround, WHOLE_MAP } from './range.js';
 import { fitsLander, moveLoaded, unarmed } from './sea-unload.js';
 import { service, serviceWantedOf, SUPPLY } from './service.js';
 import { countOwn, wantsSeaTransport } from './sites.js';
@@ -18,8 +18,6 @@ import { findAttackTile, moveTowardTile, occupant, reachable, waitInPlace } from
  * lands its cargo (sea-unload.ts).
  */
 
-const SHORE: readonly TerrainId[] = ['shoal', 'port'];
-const isShore = (t: Turn, idx: number) => SHORE.includes(t.s.tiles[idx]!.terrain);
 const isBoat = (u: Unit) => u.type === 'lander' || u.type === 'blackBoat';
 const carries = (t: Turn, boat: Unit, u: Unit) => (unitStats(t.rules, boat.type).carries?.types ?? []).includes(u.type);
 const own = (t: Turn) => t.s.units.filter((u) => u.owner === t.me && u.carriedBy === null);

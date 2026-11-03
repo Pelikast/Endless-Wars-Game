@@ -1,5 +1,5 @@
-import { isProperty, tileIndex, type TerrainId, type Unit } from '@awm/engine';
-import { STAY, type Outcome, type Plan } from '../ds/context.js';
+import { isProperty, movePoints, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
+import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type Turn } from './context.js';
 import { threatened } from './threat.js';
@@ -33,10 +33,46 @@ export function floodRing(t: Turn, mover: Unit, origin: number, block: boolean):
 /** Own properties a unit may always hold: factory class 0 (gUnknown_085767B8: city, HQ, lab). */
 const CLASS_ZERO: ReadonlySet<TerrainId> = new Set(['city', 'hq', 'lab', 'comTower']);
 
-export const wait = (dest: number): Plan => ({ dest, then: { type: 'wait' } });
+/**
+ * Enemy types a Sub ignores when it decides to dive in clear weather (AW2
+ * sub_0805D648: Artillery, Rockets, Bomber, Battleship, Cruiser, Sub); AW1
+ * (0x08064488) counts every enemy.
+ */
+const DIVE_IGNORES: ReadonlySet<UnitTypeId> = new Set(['artillery', 'rockets', 'bomber', 'battleship', 'cruiser', 'sub']);
 
-/** sub_0805D648(x, y, 2): a wait elsewhere is an action; on the unit's own tile it is none. */
-export const waitAt = (a: Actor, dest: number): Outcome => (dest === tileOf(a) ? STAY : wait(dest));
+/**
+ * sub_0805D648 (AW1 0x08064488) turns a Sub's wait at `dest` into a dive
+ * (action 0x0B, AW1 0x0A) when a unit of another team stands within 9 tiles
+ * of it (AW1 6), and the wait of a dived Sub into a surface (0x0C, AW1 0x0B)
+ * whatever stands near: the original's dived Subs come up whenever they only
+ * wait. Both are actions, even on the Sub's own tile.
+ */
+function subWait(a: Actor, dest: number): Then | null {
+  if (a.u.dived) return { type: 'surface' };
+  const { s } = a.t;
+  const radius = a.t.game === 'aw1' ? 6 : 9;
+  const x = dest % s.width;
+  const y = Math.floor(dest / s.width);
+  const near = s.units.some(
+    (o) =>
+      o.carriedBy === null &&
+      o.id !== a.u.id &&
+      !sameTeam(s, o.owner, a.t.me) &&
+      Math.abs(o.x - x) + Math.abs(o.y - y) <= radius &&
+      (a.t.game === 'aw1' || a.t.fog || !DIVE_IGNORES.has(o.type)),
+  );
+  return near ? { type: 'dive' } : null;
+}
+
+/** sub_0805D648(x, y, 2): a wait elsewhere is an action; on the unit's own tile it is none (a Sub may dive or surface instead). */
+export function waitAt(a: Actor, dest: number): Outcome {
+  const then = a.u.type === 'sub' ? subWait(a, dest) : null;
+  if (then) return { dest, then };
+  return dest === tileOf(a) ? STAY : { dest, then: { type: 'wait' } };
+}
+
+/** sub_08058224 (AW1 0x0805F1F8): how far a unit goes this turn, its CO-adjusted move or its fuel if lower. */
+export const moveLimit = (a: Actor) => Math.min(movePoints(a.t.s, a.t.rules, a.u), a.u.fuel);
 
 /** sub_0805C988: the row or the column of a standing Black Hole laser. */
 function onLaserLine(t: Turn, idx: number): boolean {
@@ -108,12 +144,23 @@ export function moveToward(a: Actor, goal: number): Outcome {
   return found >= 0 ? waitAt(a, found) : noTile(a);
 }
 
-/** sub_08059464: the same scan by plain distance from `goal` (the Fighter flood, cost 1 everywhere), bound always the current tile's. */
-export function movePlain(a: Actor, goal: number): Outcome {
-  const w = a.t.s.width;
-  const dist = (idx: number) => Math.abs((idx % w) - (goal % w)) + Math.abs(Math.floor(idx / w) - Math.floor(goal / w));
+/** sub_08059464: the scan of a goal plane the caller prepared, the bound always the current tile's distance. */
+function moveByPlane(a: Actor, dist: (idx: number) => number): Outcome {
   const found = scanToward(a, dist, dist(tileOf(a)));
   return found >= 0 ? waitAt(a, found) : noTile(a);
+}
+
+/** sub_08059464 after a plain-distance flood from `goal` (the Fighter flood, cost 1 everywhere). */
+export function movePlain(a: Actor, goal: number): Outcome {
+  const w = a.t.s.width;
+  return moveByPlane(a, (idx) => Math.abs((idx % w) - (goal % w)) + Math.abs(Math.floor(idx / w) - Math.floor(goal / w)));
+}
+
+/** sub_08059464 after a flood from `goal` with the unit's own costs (radius 120, not stopped by enemies): the empty Lander's way home (sub_0805E2AC). */
+export function moveByFlood(a: Actor, goal: number): Outcome {
+  const { s } = a.t;
+  const plane = fillMoves(a.t, { ...a.u, x: goal % s.width, y: Math.floor(goal / s.width) }, goal, SEARCH_RADIUS, false);
+  return moveByPlane(a, (idx) => (plane[idx]! < 0 ? UNREACHED : plane[idx]!));
 }
 
 /**
@@ -123,7 +170,7 @@ export function movePlain(a: Actor, goal: number): Outcome {
  * (sub_0805F6D4, set by scripts not traced) is left out. Always ends the
  * evaluation.
  */
-export function endStep(a: Actor): Plan | typeof STAY {
+export function endStep(a: Actor): Outcome {
   if (canStop(a, tileOf(a))) return STAY;
   let best = 0;
   let dest = -1;
@@ -134,7 +181,7 @@ export function endStep(a: Actor): Plan | typeof STAY {
       dest = idx;
     }
   }
-  return dest >= 0 ? wait(dest) : STAY;
+  return dest >= 0 ? waitAt(a, dest) : STAY;
 }
 
 /**

@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import type { MapCargo, UnitTypeId } from '@awm/engine';
+import { STAY } from '../../src/ds/context.js';
+import { landerStep } from '../../src/gba/lander.js';
+import { soldierStep } from '../../src/gba/foot.js';
+import { runMode } from '../../src/gba/modes.js';
+import { waitAt } from '../../src/gba/move.js';
+import { loadedTransport } from '../../src/gba/transport.js';
+import { gbaNextAction } from '../../src/gba/turn.js';
+import { board, idx } from './setup.js';
+
+const place = (type: UnitTypeId, owner: number, x: number, y: number, aiMode?: number, cargo?: MapCargo[]) => ({
+  type, owner, x, y, ...(aiMode !== undefined ? { aiMode } : {}), ...(cargo ? { cargo } : {}),
+});
+
+/** Two islands with a sea between; the left one is the army's (HQ), the port in the middle makes it a map with a port. */
+const islands = ['H0 . . . s ~ ~ ~ s . H1', '. . . . s ~ P0 ~ s . .'];
+
+describe('GBA AI fallback: waiting for a Lander (sub_0805F4F8, modes.md § 6)', () => {
+  it('a unit with no goal on a map with a port asks for a Lander and waits beside the shore one reaches soonest (sub_0805A744, sub_0805A854)', () => {
+    const b = board(islands, [], { units: [place('tank', 0, 1, 1, 3), place('lander', 0, 6, 0, 0)] });
+    // Shoals (4,0) and (4,1) both cost walk + Lander steps 6: the first in row-major order; the tank waits on its land side.
+    expect(runMode(b.actor(1, 99))).toEqual({ dest: idx(b, 3, 0), then: { type: 'wait' } });
+    expect(b.t.requests.get(1)).toBe(3);
+  });
+
+  it('on a map without a port it only takes the end step', () => {
+    const b = board(['H0 . . . s ~ ~ ~ s . H1', '. . . . s ~ ~ ~ s . .'], [], { units: [place('tank', 0, 1, 1, 3), place('lander', 0, 6, 0, 0)] });
+    expect(runMode(b.actor(1, 99))).toBe(STAY);
+    expect(b.t.requests.has(1)).toBe(false);
+  });
+
+  it('boards a Lander with a free slot it reaches this turn (sub_0805FB70, request 3)', () => {
+    const b = board(islands, [], { units: [place('tank', 0, 1, 1, 3), place('lander', 0, 4, 0, 0)] });
+    expect(runMode(b.actor(1, 99))).toEqual({ dest: idx(b, 4, 0), then: { type: 'load' } });
+  });
+
+  it('a loaded APC with no property left on a port-only map waits for a Lander too (sub_080598BC)', () => {
+    const b = board(islands, [], { units: [place('apc', 0, 1, 1, 0, [{ type: 'infantry' }]), place('lander', 0, 6, 0, 0)] });
+    expect(loadedTransport(b.actor(1, 99))).toEqual({ dest: idx(b, 3, 0), then: { type: 'wait' } });
+    expect(b.t.requests.get(1)).toBe(3);
+  });
+});
+
+describe('GBA AI Landers (sub_0805E160, transport.md § 2)', () => {
+  it('an empty Lander meets a unit waiting for it: it waits on the shore beside the unit (sub_0805A514, sub_0805ACA8)', () => {
+    const b = board(islands, [], { units: [place('tank', 0, 3, 0, 3), place('lander', 0, 7, 0, 0)] });
+    b.t.requests.set(1, 3);
+    expect(landerStep(b.actor(2, 99))).toEqual({ dest: idx(b, 4, 0), then: { type: 'wait' } });
+    expect(b.t.claims.escort.get(1)).toBe(1);
+  });
+
+  it('with no one to meet it heads for the army\'s free port its flood reaches soonest (sub_0805E2AC)', () => {
+    const b = board(islands, [], { units: [place('lander', 0, 7, 0, 0)] });
+    expect(landerStep(b.actor(1, 99))).toEqual({ dest: idx(b, 6, 1), then: { type: 'wait' } });
+  });
+
+  const twoIslands = ['H0 . s ~ s C- s ~ ~ ~ ~ ~ ~ s H1', '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~'];
+
+  it('a Lander with Infantry (mode 0: the capture routine, 8) lands it beside the nearest property it may take (sub_0805B1CC, sub_0805B814)', () => {
+    const b = board(twoIslands, [], { units: [place('lander', 0, 3, 0, 0, [{ type: 'infantry' }])] });
+    // The first zone shoal of this turn's reach, (4,0); the Infantry lands on its only open side, the city.
+    expect(landerStep(b.actor(1, 99))).toEqual({ dest: idx(b, 4, 0), then: { type: 'unload', drops: [{ unit: 2, x: 5, y: 0 }] } });
+  });
+
+  it('a cargo in mode 1 is landed beside the enemy HQ\'s land: the Lander sails there (sub_0805AD90, sub_0805B778)', () => {
+    const b = board(twoIslands, [], { units: [place('lander', 0, 3, 0, 0, [{ type: 'tank', aiMode: 1 }])] });
+    const o = landerStep(b.actor(1, 99));
+    expect(o).toMatchObject({ then: { type: 'wait' } });
+    expect(o !== null && o !== STAY && o.dest % b.s.width).toBeGreaterThan(3);
+  });
+
+  it('a second cargo lands on another side when its own routine accepts that land (sub_0805BC7C, sub_0805BF3C)', () => {
+    const b = board(['H0 . . s ~ ~ ~ ~ s . C- .', '. . . s ~ ~ ~ ~ s . . .', '. . . s ~ ~ ~ ~ s . . H1'], [], {
+      units: [place('lander', 0, 4, 1, 0, [{ type: 'infantry' }, { type: 'infantry' }])],
+    });
+    // The first zone tile of the reach is (8,0): the first Infantry takes the last open side (down, the shoal), the second the other one.
+    expect(landerStep(b.actor(1, 99))).toEqual({
+      dest: idx(b, 8, 0),
+      then: { type: 'unload', drops: [{ unit: 2, x: 8, y: 1 }, { unit: 3, x: 9, y: 0 }] },
+    });
+  });
+
+  it('the turn plays the Landers itself: a unit that waited for one this turn is met (the replay finds its request again)', () => {
+    const b = board(islands, [], { units: [place('tank', 0, 3, 0, 3), place('lander', 0, 7, 0, 0)] });
+    b.s.units[0]!.done = true;
+    const a = gbaNextAction(b.s, b.rules, 'aw2');
+    expect(a).toMatchObject({ type: 'move', unit: 2, then: { type: 'wait' } });
+    expect(a.type === 'move' && a.path[a.path.length - 1]).toEqual([4, 0]);
+  });
+});
+
+describe('GBA AI soldier with no goal (sub_0805DFF4 step 6, sub_0805C0AC)', () => {
+  it('on a map with an airport asks for a T-Copter and walks to the last empty one while a property is left across the sea', () => {
+    const b = board(['A0 . . . . . . ~ ~ C-'], [], { units: [place('infantry', 0, 1, 0, 0), place('tCopter', 0, 6, 0, 0)] });
+    expect(soldierStep(b.actor(1, 99))).toEqual({ dest: idx(b, 4, 0), then: { type: 'wait' } });
+    expect(b.t.requests.get(1)).toBe(2);
+  });
+});
+
+describe('GBA AI ships and the Sub (sub_0805A008, sub_0805D648)', () => {
+  const sea = ['H0 . s ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ H1'];
+
+  it('a ship in mode 2 escorts the army\'s nearest Lander, not a soldier (sub_0805A008)', () => {
+    const b = board(['H0 . s ~ ~ ~ ~ ~ ~ ~ ~ ~ H1', '. . s ~ ~ ~ ~ ~ ~ ~ ~ ~ .'], [], {
+      units: [place('cruiser', 0, 9, 0, 2), place('lander', 0, 4, 1, 0), place('infantry', 0, 1, 0, 0)],
+    });
+    expect(runMode(b.actor(1, 99))).toEqual({ dest: idx(b, 5, 1), then: { type: 'wait' } });
+    expect(b.t.claims.escort.get(2)).toBe(1);
+  });
+
+  it('a Sub\'s wait becomes a dive with an enemy within 9 tiles; Cruisers do not count in clear weather (AW2)', () => {
+    const b = board(sea, [], { units: [place('sub', 0, 4, 0, 0), place('tank', 1, 1, 0, 0), place('cruiser', 1, 12, 0, 0)] });
+    expect(waitAt(b.actor(1), idx(b, 4, 0))).toEqual({ dest: idx(b, 4, 0), then: { type: 'dive' } });
+    // At (13,0) only the Cruiser is near: a plain wait.
+    expect(waitAt(b.actor(1), idx(b, 13, 0))).toEqual({ dest: idx(b, 13, 0), then: { type: 'wait' } });
+  });
+
+  it('AW1 counts every enemy within 6 tiles (0x08064488); a dived Sub that waits comes up', () => {
+    const b = board(sea, [], { rules: { base: 'aw1' }, units: [place('sub', 0, 8, 0, 0), place('tank', 1, 1, 0, 0)] });
+    expect(waitAt(b.actor(1), idx(b, 8, 0))).toBe(STAY);
+    expect(waitAt(b.actor(1), idx(b, 7, 0))).toEqual({ dest: idx(b, 7, 0), then: { type: 'dive' } });
+    b.s.units[0]!.dived = true;
+    expect(waitAt(b.actor(1), idx(b, 8, 0))).toEqual({ dest: idx(b, 8, 0), then: { type: 'surface' } });
+  });
+});

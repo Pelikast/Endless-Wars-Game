@@ -3,6 +3,7 @@ import { firstOf, type Outcome } from '../ds/context.js';
 import { pickAttack } from './attack.js';
 import { aiClass, type Actor, type AiClass, type GbaGame, type Turn } from './context.js';
 import { captureRoutine, soldierStep } from './foot.js';
+import { landerStep } from './lander.js';
 import { runMode } from './modes.js';
 import type { Check } from './power.js';
 import { apcRun, guard } from './service.js';
@@ -25,9 +26,7 @@ export type Phase =
   | UnitPhase
   | { index: number; power: Check }
   /** sub_0805CDF0: clear the escort counters (gUnknown_03004730). */
-  | { index: number; clearEscorts: true }
-  /** Landers (sub_0805E160): not ported yet, the Dual Strike routines move them (turn.ts). */
-  | { index: number; landers: true };
+  | { index: number; clearEscorts: true };
 
 const ofClass = (cls: AiClass) => (t: Turn, u: Unit) => aiClass(t.rules, u.type) === cls;
 const air = (_: Turn, u: Unit) => u.type === 'fighter' || u.type === 'bomber';
@@ -52,6 +51,8 @@ const transports = (from: number): Phase[] => [
   { index: from + 1, take: ofClass('transport'), act: unload },
   { index: from + 2, take: ofClass('transport'), act: loadedTransport },
 ];
+/** Phases 14 and 15 (sub_0805D1F0, twice): the Landers (AI class 6). */
+const landers = (from: number): Phase[] => [from, from + 1].map((index) => ({ index, take: ofClass('lander'), act: landerStep }));
 /** The APC's supply run (sub_0805D2A0, type 7 only). */
 const apcPhase = (index: number): UnitPhase => ({ index, take: (_t, u) => u.type === 'apc', act: apcRun });
 
@@ -68,7 +69,7 @@ const AW2_HEAD: Phase[] = [
   { index: 9, take: ofClass('foot'), act: soldierStep },
   ...transports(10),
   indirectMove(13),
-  { index: 14, landers: true },
+  ...landers(14),
   apcPhase(16),
 ];
 
@@ -84,7 +85,7 @@ const AW1_HEAD: Phase[] = [
   { index: 8, take: ofClass('foot'), act: soldierStep },
   ...transports(9),
   indirectMove(12),
-  { index: 13, landers: true },
+  ...landers(13),
   apcPhase(15),
 ];
 

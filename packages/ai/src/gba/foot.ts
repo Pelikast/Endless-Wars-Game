@@ -1,19 +1,19 @@
-import { isProperty, sameTeam, type TerrainId } from '@awm/engine';
+import { isProperty, sameTeam, tileIndex, type TerrainId } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
+import { fillMoves } from '../ds/range.js';
 import { pickAttack } from './attack.js';
-import { seenAt, tileOf, type Actor } from './context.js';
+import { seenAt, tileOf, unownedTarget, type Actor } from './context.js';
+import { fallback, waitsForLander } from './fallback.js';
 import { searchFlood } from './modes.js';
-import { endStep, moveToward } from './move.js';
-import { requestRide } from './ride.js';
+import { endStep, moveToward, SEARCH_RADIUS } from './move.js';
+import { board, COPTER_RIDE, LANDER_RIDE, requestRide } from './ride.js';
 import { footJoin, guard } from './service.js';
 import { siloTarget } from './silo.js';
 
 /**
  * The foot soldiers' routines (docs/research/gba-ai/foot.md): the capture
  * routine of phase 1 (sub_0805D888; AW1 0x08064660) and the soldiers' step of
- * phase 9 (sub_0805DFF4; AW1 0x08064C44). Not ported: the T-Copter search of
- * a soldier with no goal (step 6, sub_0805C0AC) and the lander wait of the
- * fallback (sub_0805F4F8), which the end step stands in for.
+ * phase 9 (sub_0805DFF4; AW1 0x08064C44).
  */
 
 /** Capture scores over the move cost (sub_0805D888 step 4): HQ + 8, city, base, airport, port + 4, lab + 0. */
@@ -89,7 +89,50 @@ export function footGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   return goal;
 }
 
-/** Phase 9: join, the capture routine again, attack when `row[0] > roll` (or a power runs), then walk to a property. */
+/**
+ * sub_0805C0AC (AW1 0x08063138), for a soldier with no goal: when a T-Copter
+ * flood from it still reaches a property the team does not own (sub_08059A0C),
+ * the army's last empty T-Copter (slot order) its own flood (stopped by
+ * enemies) reaches; -1 when none.
+ */
+function emptyCopter(a: Actor): number {
+  const { t } = a;
+  const from = tileOf(a);
+  if (!fillMoves(t, { ...a.u, type: 'tCopter' }, from, SEARCH_RADIUS, false).some((c, idx) => c >= 0 && unownedTarget(t, idx))) return -1;
+  const walk = fillMoves(t, a.u, from, SEARCH_RADIUS, true);
+  let goal = -1;
+  for (const u of t.s.units) {
+    const idx = tileIndex(t.s, u.x, u.y);
+    if (u.owner === t.me && u.type === 'tCopter' && u.carriedBy === null && !u.cargo.length && walk[idx]! >= 0) goal = idx;
+  }
+  return goal;
+}
+
+/**
+ * Step 6, no goal (foot.md § 3): on a map with an airport, a T-Copter ride
+ * (request 2), boarding one at hand, else a walk to an empty one; then the
+ * fallback (on a map with a port: wait for a Lander).
+ */
+function noGoal(a: Actor): Outcome {
+  if (a.t.mix & 1) {
+    a.t.requests.set(a.u.id, COPTER_RIDE);
+    const boarded = board(a);
+    if (boarded) return boarded;
+    const copter = emptyCopter(a);
+    if (copter >= 0) return moveToward(a, copter) ?? endStep(a);
+  }
+  return fallback(a);
+}
+
+/** The request a soldier that acted with no goal left (the replay's reclaim): 2 while it walks to a T-Copter, else 3 when it waits for a Lander, else 2 on a map with an airport. */
+export function noGoalRequest(a: Actor): number | null {
+  const copterMap = (a.t.mix & 1) !== 0;
+  if (copterMap && emptyCopter(a) >= 0) return COPTER_RIDE;
+  if (waitsForLander(a.t, a.u.type)) return LANDER_RIDE;
+  return copterMap ? COPTER_RIDE : null;
+}
+
+/** Phase 9: join, the capture routine again, attack when `row[0] > roll` (or a power runs), then walk to a property (step 6 without one). */
 export function soldierStep(a: Actor): Outcome {
   const fires = a.row.risk > a.roll || a.t.s.players[a.t.me]!.powerState !== 'none';
   return firstOf([
@@ -99,7 +142,7 @@ export function soldierStep(a: Actor): Outcome {
     () => {
       const plane = searchFlood(a);
       const goal = footGoal(a, plane, true);
-      return goal < 0 ? endStep(a) : requestRide(a, goal, plane) ?? moveToward(a, goal) ?? endStep(a);
+      return goal < 0 ? noGoal(a) : requestRide(a, goal, plane) ?? moveToward(a, goal) ?? endStep(a);
     },
   ]);
 }

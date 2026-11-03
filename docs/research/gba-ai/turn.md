@@ -65,9 +65,13 @@ lazily, `gUnknown_030045CC` bits 0-1), **`unit+0x0A = rand() % 100`** (a fresh r
 unit is handled), `sub_0805A95C` (search class: 2 land, 4 air, 6 sea, 8 special), `sub_0805E9DC`,
 then the phase handler. An action is issued by `sub_0805D648(x, y, action, target, arg)` (2 = wait,
 3 = capture, 4 = attack a unit, 5 = attack a structure, 6 = resupply, 7 = board a transport,
-8 = unload, 10 = join, 0x0B / 0x0C = dive / surface (a Sub's wait is turned into a dive when an
-enemy is within 9 tiles, `sub_0805D648`), 0x14 = fire a silo), which also stores the RNG state in
-the action record.
+8 = unload, 10 = join, 0x0B / 0x0C = dive / surface, 0x14 = fire a silo), which also stores the RNG
+state in the action record. A Sub's wait (action 2) is rewritten there (C, session 56): with a unit
+of another team (the real unit map, fog ignored) within 9 tiles of the destination (a diamond,
+`sub_0801F9C0`), Artillery, Rockets, Bomber, Battleship, Cruiser and Sub not counted outside fog,
+a surfaced Sub dives (0x0B); a dived Sub's wait always becomes a surface (0x0C), enemies or not.
+Both are actions, even on the Sub's own tile. AW1 (`0x08064488`): radius 6, every unit of another
+team counts, codes 0x0A / 0x0B (its action table is shifted by one).
 
 **The first action ends the unit's evaluation** (setjmp / longjmp, `modes.md` § 0), and a wait on
 the unit's own tile is no action at all: the unit stays available to later phases. Before the

@@ -2,6 +2,7 @@ import { attackRange, isProperty, sameTeam, tileIndex, type TerrainId, type Unit
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { aiClass, holdings, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
+import { fallback } from './fallback.js';
 import { endStep, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
 import { baseDamage, sectorValue } from './sectors.js';
 
@@ -59,11 +60,12 @@ function tilesWhere(t: Turn, f: (terrain: TerrainId, owner: number | null, idx: 
   return out;
 }
 
-/** sub_0805F4F8, the fallback: on a map with a port, units a lander carries wait for one (with the landers, not ported yet: sub_0805A6DC, sub_0805A744, sub_0805A854); until then, the end step. */
-const fallback = (a: Actor): Outcome => endStep(a);
+/** A mode's pick when it finds no goal: the fallback (modes 1-6), or the end step (mode 7). */
+export const FALLBACK = -1;
+const END_STEP = -2;
 
 /** Mode 1: the nearest HQ of a living enemy army (sub_08058F90); ships the sea, port or shoal tile nearest it within 7 tiles (sub_080590DC). */
-function enemyHq(a: Actor, plane: Int16Array): Outcome {
+function enemyHqGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const ship = isShip(a.st);
   const hqs = tilesWhere(a.t, (terrain, owner) => terrain === 'hq' && owner !== null && isEnemy(a.t, owner) && !s.players[owner]!.defeated);
@@ -72,33 +74,27 @@ function enemyHq(a: Actor, plane: Int16Array): Outcome {
     const d = ship ? Math.abs((idx % s.width) - a.u.x) + Math.abs(Math.floor(idx / s.width) - a.u.y) : plane[idx]!;
     if (d >= 0 && (!best || d < best.d)) best = { idx, d };
   }
-  if (!best) return fallback(a);
-  let goal = best.idx;
-  if (ship) {
-    const hq = best.idx;
-    const plain = (i: number) => Math.abs((i % s.width) - (hq % s.width)) + Math.abs(Math.floor(i / s.width) - Math.floor(hq / s.width));
-    const water = tilesWhere(a.t, (terrain, _o, i) => (terrain === 'sea' || terrain === 'port' || terrain === 'shoal') && plain(i) <= 7);
-    const shore = nearest(water.map((idx) => ({ idx, d: plain(idx) })), undefined, false);
-    if (!shore) return fallback(a);
-    goal = shore.idx;
-  }
-  return moveToward(a, goal) ?? endStep(a);
+  if (!best || !ship) return best?.idx ?? FALLBACK;
+  const hq = best.idx;
+  const plain = (i: number) => Math.abs((i % s.width) - (hq % s.width)) + Math.abs(Math.floor(i / s.width) - Math.floor(hq / s.width));
+  const water = tilesWhere(a.t, (terrain, _o, i) => (terrain === 'sea' || terrain === 'port' || terrain === 'shoal') && plain(i) <= 7);
+  return nearest(water.map((idx) => ({ idx, d: plain(idx) })), undefined, false)?.idx ?? FALLBACK;
 }
 
-/** Mode 2's pick (sub_08059F24): the nearest own soldier no escort has chosen yet; -1 when none. */
-export function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
+/**
+ * Mode 2's pick: the nearest own soldier no escort has chosen yet
+ * (sub_08059F24, slot order); ships escort the army's Landers instead
+ * (sub_0805A008, AW1 0x080610F8: row-major order). The later on ties.
+ */
+function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const { s } = a.t;
-  const soldiers = s.units.filter((u) => u.owner === a.t.me && u.carriedBy === null && (u.type === 'infantry' || u.type === 'mech'));
-  const list = soldiers.map((u) => ({ idx: tileIndex(s, u.x, u.y), d: plane[tileIndex(s, u.x, u.y)]!, id: u.id }));
+  const ship = isShip(a.st);
+  const escorted = s.units.filter((u) => u.owner === a.t.me && u.carriedBy === null && (ship ? u.type === 'lander' : u.type === 'infantry' || u.type === 'mech'));
+  const list = escorted.map((u) => ({ idx: tileIndex(s, u.x, u.y), d: plane[tileIndex(s, u.x, u.y)]!, id: u.id }));
+  if (ship) list.sort((x, y) => x.idx - y.idx);
   const pick = nearest(list, (e) => e.d >= 0 && !a.t.claims.escort.get(e.id));
   if (pick && claim) a.t.claims.escort.set(pick.id, (a.t.claims.escort.get(pick.id) ?? 0) + 1);
-  return pick?.idx ?? -1;
-}
-
-/** Mode 2: escort a soldier; ships (sub_0805A008, not read) fall back. */
-function escort(a: Actor, plane: Int16Array): Outcome {
-  const goal = isShip(a.st) ? -1 : escortGoal(a, plane, true);
-  return goal < 0 ? fallback(a) : moveToward(a, goal) ?? endStep(a);
+  return pick?.idx ?? FALLBACK;
 }
 
 /** sub_08061CF8: Σ over the living enemy armies of their holdings (+1 each). */
@@ -117,23 +113,16 @@ export function propertyGoal(a: Actor, plane: Int16Array, claim: boolean): numbe
   const n = Math.trunc(mine / Math.max(1, Math.min(t.profile.propertyClaimDivisor, enemyHoldings(t))));
   const pick = nearest(entries(plane, props), (e) => claims[e.idx]! <= n);
   if (pick && claim) claims[pick.idx]!++;
-  return pick?.idx ?? -1;
-}
-
-function properties(a: Actor, plane: Int16Array): Outcome {
-  const goal = propertyGoal(a, plane, true);
-  return goal < 0 ? fallback(a) : moveToward(a, goal) ?? endStep(a);
+  return pick?.idx ?? FALLBACK;
 }
 
 /** Mode 4: the nearest enemy unit the army sees that the unit hits for at least 50 base damage (sub_0805EF9C). */
-function hunt(a: Actor, plane: Int16Array): Outcome {
+function huntGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const list = visibleEnemies(a.t)
     .filter((e) => plane[tileIndex(s, e.x, e.y)]! > 0 && baseDamage(a.t, a.u, e) >= 50)
     .map((e) => ({ idx: tileIndex(s, e.x, e.y), d: plane[tileIndex(s, e.x, e.y)]! }));
-  const pick = nearest(list);
-  if (!pick) return fallback(a);
-  return moveToward(a, pick.idx) ?? movePlain(a, pick.idx) ?? endStep(a);
+  return nearest(list)?.idx ?? FALLBACK;
 }
 
 /** The frontier plane (map + 0x376A, sub_08061B4C): tiles within 3 Infantry steps of a property the army does not own and no own soldier holds. */
@@ -152,19 +141,18 @@ export function frontier(t: Turn, u: Unit): Uint8Array {
 }
 
 /** Mode 5: the nearest own property on the frontier (sub_0805F074); none → mode 3's choice from the same flood. */
-function holdFrontier(a: Actor, plane: Int16Array): Outcome {
+function frontierGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const front = frontier(a.t, a.u);
   const own = tilesWhere(a.t, (terrain, owner, i) => isProperty(terrain) && owner === a.t.me && front[i] === 1);
-  const pick = nearest(entries(plane, own));
-  return pick ? moveToward(a, pick.idx) ?? endStep(a) : properties(a, plane);
+  return nearest(entries(plane, own))?.idx ?? propertyGoal(a, plane, claim);
 }
 
 /** Mode 6: toward the strongest enemy sector (sub_0805F0EC, read in the assembly): `≥` the best sector so far, then strictly more stars. */
-function enemyMass(a: Actor, plane: Int16Array): Outcome {
+function massGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   let best = 1;
   let bestStars = 0;
-  let goal = -1;
+  let goal = FALLBACK;
   plane.forEach((d, idx) => {
     if (d < 0) return;
     const v = sectorValue(a.t, idx % s.width, Math.floor(idx / s.width));
@@ -176,18 +164,18 @@ function enemyMass(a: Actor, plane: Int16Array): Outcome {
       goal = idx;
     }
   });
-  return goal < 0 ? fallback(a) : moveToward(a, goal) ?? endStep(a);
+  return goal;
 }
 
-/** Mode 7: guard the army's own HQ (sub_0805F2B4): tiles 1-5 steps from it, more stars and nearer than any earlier choice. */
-function defendHq(a: Actor, plane: Int16Array): Outcome {
+/** Mode 7: guard the army's own HQ (sub_0805F2B4): tiles 1-5 steps from it, more stars and nearer than any earlier choice; none → the end step. */
+function defendHqGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const hq = s.tiles.findIndex((tile) => tile.terrain === 'hq' && tile.owner === a.t.me);
-  if (hq < 0 || s.players[a.t.me]!.defeated) return endStep(a);
+  if (hq < 0 || s.players[a.t.me]!.defeated) return END_STEP;
   const around = fillMoves(a.t, probe(a.t, a.u, isShip(a.st) ? 'bomber' : a.u.type, hq), hq, 5, false);
   let bestStars = 0;
   let bestDist = Infinity;
-  let goal = -1;
+  let goal = END_STEP;
   around.forEach((d, idx) => {
     if (d < 1 || plane[idx]! < 0) return;
     const stars = starValue(a, idx);
@@ -197,14 +185,26 @@ function defendHq(a: Actor, plane: Int16Array): Outcome {
       goal = idx;
     }
   });
-  return goal < 0 ? endStep(a) : moveToward(a, goal) ?? endStep(a);
+  return goal;
 }
 
-const ROUTINES: ((a: Actor, plane: Int16Array) => Outcome)[] = [enemyHq, escort, properties, hunt, holdFrontier, enemyMass, defendHq];
+const PICKS: ((a: Actor, plane: Int16Array, claim: boolean) => number)[] = [enemyHqGoal, escortGoal, propertyGoal, huntGoal, frontierGoal, massGoal, defendHqGoal];
 
-/** sub_0805F4CC: the unit's mode routine; a mode above 7 (a cargo table index) plays 1; mode 0 is no action. */
+/** sub_0805F4CC's mode (a mode above 7, a cargo table index, plays 1). */
+const modeIndex = (a: Actor) => (a.mode > 7 ? 1 : a.mode);
+
+/** The goal of the unit's mode routine with its claims (`claim`), FALLBACK when it would fall back; mode 0 has none and no fallback. */
+export function modeGoal(a: Actor, plane: Int16Array, claim: boolean): number {
+  const mode = modeIndex(a);
+  return mode === 0 ? END_STEP : PICKS[mode - 1]!(a, plane, claim);
+}
+
+/** sub_0805F4CC: the unit's mode routine: its goal, then sub_080591E4 toward it (mode 4 also by plain distance) and the end step; mode 0 is no action. */
 export function runMode(a: Actor): Outcome {
-  const mode = a.mode > 7 ? 1 : a.mode;
+  const mode = modeIndex(a);
   if (mode === 0) return null;
-  return ROUTINES[mode - 1]!(a, searchFlood(a)) ?? STAY;
+  const goal = PICKS[mode - 1]!(a, searchFlood(a), true);
+  if (goal === FALLBACK) return fallback(a) ?? STAY;
+  if (goal === END_STEP) return endStep(a) ?? STAY;
+  return moveToward(a, goal) ?? (mode === 4 ? movePlain(a, goal) : null) ?? endStep(a) ?? STAY;
 }

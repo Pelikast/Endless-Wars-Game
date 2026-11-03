@@ -112,7 +112,7 @@ the CO-adjusted max range is 1). List entries are `{x, y, distance}`; `sub_08059
 | --- | --- | --- |
 | 0 | `sub_0805ECD8` | nothing (`bx lr`): the unit only acts through guard / attack, otherwise no action |
 | 1 | `sub_0805ECDC` | nearest **enemy HQ** of a living enemy army within the search flood (`sub_08058F90`, armies 1→4, strictly nearer wins); ships (`+0x1A == 0x20`): `sub_080590DC`, the sea / port / shoal tile (codes 7, 11, 13) nearest the HQ within 7 tiles of plain distance (first in row-major wins); none → fallback (§ 6) |
-| 2 | `sub_0805ED70` | **escort a soldier**: own Infantry / Mech in the search flood not already escorted (`gUnknown_03004730[slot] == 0`, `sub_08059F24`); ships use `sub_0805A008` [not read]; the chosen soldier's counter is incremented (cleared by the counter phase, `turn.md` § 2); none → fallback |
+| 2 | `sub_0805ED70` | **escort a soldier**: own Infantry / Mech in the search flood not already escorted (`gUnknown_03004730[slot] == 0`, `sub_08059F24`); ships (`+0x1A == 0x20`) `sub_0805A008` (asm, session 56): the **army's own Landers** on tiles of the search flood (rings included), row-major, not already escorted; the chosen unit's counter is incremented (cleared by the counter phase, `turn.md` § 2); none → fallback |
 | 3 | `sub_0805EE40` | **properties not owned by the army's team** in the search flood (`sub_08059A0C`), nearest first, each property taking at most `n + 1` units of the class, `n = own units of class 4 (indirect, max range > 1) or 5 (direct) / min(profile[0x0C], E)` with `E = Σ over enemy armies of (army bytes +0x0C..+0x0F) + 1` (`sub_08061CF8`, at turn start); claims per property and class in `gUnknown_084995A0[i].unk03[1 or 2]`, cleared at turn start; none → fallback |
 | 4 | `sub_0805EF9C` | **nearest enemy unit it hurts**: enemy units in the search flood (distance > 0), hidden subs and units invisible in fog skipped (`sub_080257C0`, `sub_08020DBC`), whose **base damage** (`sub_08043070`, the better of the two weapons, CO-adjusted) is **≥ 50**; move by `sub_080591E4` toward it, and if no tile was found, by `sub_08059464` with a plain-distance flood from the target; none → fallback |
 | 5 | `sub_0805F074` | **own frontier properties**: own properties in the search flood that have a non-own property (not held by an own soldier) within 3 Infantry steps (`map + 0x376A`, built by `sub_08061B4C` at turn start); none → mode 3's choice (`sub_0805EF00`, without a new flood) |
@@ -123,21 +123,26 @@ Every routine then moves with `sub_080591E4` and ends with `sub_0805F7B8`. When 
 some routines still call `sub_080591E4` with the sentinel goal 0x270F after the fallback; the
 fallback always ends the evaluation first (longjmp), so the sentinel is never used.
 
-## 6. The fallback `sub_0805F4F8` [code + data]
+## 6. The fallback `sub_0805F4F8` [code + data, read in full in session 56]
 
 1. Map without a port (`gUnknown_030046B8 & 2 == 0`) → end step.
 2. Unit not carried by landers (`gUnknown_085767A0[type − 1] == 0`: only types 1-11 and 13-15) →
    end step.
-3. Service state bits 3-5 := 3 ("wait for a lander"), `sub_0805FB70` (board a lander already
-   adjacent: action 7) [code], `sub_0805A6DC` (lander pick-up zones exist?) else end step,
-   `sub_0805A744` (distance plane `0x3C72` from the zones) [not read in detail].
-4. Reach flood (radius 120, flag 0); among reachable shoal (13) and port (11) tiles with a zone
-   value ≠ 0x7F, the smallest `cost + zone value` (strictly smaller, first in row-major wins).
-5. Farther than this turn's move → `sub_080591E4` toward it; else wait there if
-   `sub_0805A854` accepts it [not read], else end step.
+3. Service state bits 3-5 := 3 ("wait for a lander"), `sub_0805FB70` (board a Lander with a free
+   slot it reaches this turn: action 7), `sub_0805A6DC` (the army's Landers with at most one
+   cargo) none → end step, `sub_0805A744` (zone plane `0x3C72`: per shoal and port, the fewest
+   steps of such a Lander, flood stopped by enemies; 0x7F where none comes), `transport.md` § 2.3.
+4. The unit's flood (radius 120, not stopped by units); among reached shoal (13) and port (11)
+   tiles with a zone value ≠ 0x7F, the smallest `cost + zone value` (strictly smaller than the
+   best, which starts at 0x7F; first in row-major wins).
+5. Its cost beyond `sub_08058224` (min(move, fuel)) → `sub_080591E4` toward it; else reach flood
+   and `sub_0805A854`: the side of that tile to wait on (left, right, up, down, the last wins: no
+   unit, reachable, not shoal nor port, a property only when the army's own), wait there; none →
+   end step.
 
 So on a map without a port **a unit with no goal does nothing** (end step only moves it off a tile
-it may not hold).
+it may not hold); on a map with a port it walks to the shore a Lander reaches soonest and waits
+beside it, and the Landers' pick-up list (`transport.md` § 2.1) answers request 3.
 
 ## 7. Order inside a unit's evaluation
 

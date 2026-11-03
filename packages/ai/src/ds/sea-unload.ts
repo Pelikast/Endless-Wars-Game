@@ -1,8 +1,8 @@
-import { isProperty, terrainDefense10, tileMoveCost, unitStats, type TerrainId, type Unit } from '@awm/engine';
+import { isProperty, terrainDefense10, tileMoveCost, unitStats, type Unit } from '@awm/engine';
 import { canRepairAt, tileOf, type Actor, type Outcome, type Turn } from './context.js';
 import { attackKind, isFootType, isGround, phantom } from './kinds.js';
 import { perform } from './perform.js';
-import { fillMoves, neighbours, WHOLE_MAP } from './range.js';
+import { fillMoves, isShore, neighbours, WHOLE_MAP } from './range.js';
 import { searchMoveOf, enemyHasHq } from './targets.js';
 import { moveTowardTile, occupant, reachable } from './tiles.js';
 
@@ -14,8 +14,6 @@ import { moveTowardTile, occupant, reachable } from './tiles.js';
  * target is not kept (the tests that read it find none).
  */
 
-const SHORE: readonly TerrainId[] = ['shoal', 'port'];
-const isShore = (t: Turn, idx: number) => SHORE.includes(t.s.tiles[idx]!.terrain);
 
 /** What a test or score sees: the cargo's walk from one shore. */
 interface Landing {

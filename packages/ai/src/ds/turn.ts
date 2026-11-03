@@ -114,10 +114,3 @@ export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviou
   return s.players[s.current]!.tagHalf === 'front' || wantsTagSwap(t) ? { type: 'swap' } : { type: 'endTurn' };
 }
 
-/** The phase table's next action alone (no purchase, no end of turn), or null; the GBA port borrows it for its landers until sub_0805E160 is ported. */
-export function dsUnitAction(s: GameState, rules: Ruleset, options: DsOptions = {}): Action | null {
-  const t = newTurn(s, rules, 'general', options);
-  reclaim(t);
-  return runPhases(t);
-}
-

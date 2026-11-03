@@ -31,7 +31,9 @@ AW1 address below or in the topic files (`modes.md` § 9, `service.md` § 6, `fo
 | mode table | `0x085768E0` | `0x083B7CC4` |
 | move toward goal / plain distance / stop filter | `sub_080591E4` / `sub_08059464` / `sub_08059674` | `0x08060044` / `0x080602A4` / `0x0806049C` |
 | end step / escape / fallback | `sub_0805F7B8` / `sub_0805F914` / `sub_0805F4F8` | `0x080661F4` / `0x08066318` / `0x08066018` |
-| issue action | `sub_0805D648` | `0x08064488` |
+| issue action (Sub dive: radius 9 / 6) | `sub_0805D648` | `0x08064488` |
+| Lander phase, cargo zone, property groups | `sub_0805E160`, `sub_0805B3F4`, `sub_0806209C` | `0x08064DA4`, `0x080624D4`, `0x08068A5C` (rest in `transport.md` § 3) |
+| ship escort list, T-Copter finder, board | `sub_0805A008`, `sub_0805C0AC`, `sub_0805FB70` | `0x080610F8`, `0x08063138`, `0x08066564` |
 | new unit's mode | `sub_08061178` | `0x08067B78` (purchase `0x080679F0` / `0x08067AD8`) |
 | RNG | `sub_080129E0`, state `0x03001FD4` | `0x08010A58`, state `0x03001D30` (same formula) |
 | profile RAM / pointer | `0x02029D84` / `0x085766E0` | `0x0202370C` / `0x083B7AF0` |

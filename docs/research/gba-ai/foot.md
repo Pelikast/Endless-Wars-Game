@@ -46,10 +46,14 @@ In order (each step may end the evaluation by acting):
    `sub_08057EC0`) whose foot claim counter (`gUnknown_084995A0[i].unk03[0]`) is ≤ q, and claims it;
 5. found → transport request `sub_0805BFDC` (T-Copter with an airport on the map, else APC; § 4),
    then `sub_080591E4` toward it;
-6. none → on a map with an airport: request state 2, board an adjacent T-Copter
-   (`sub_0805FB70`), then with a T-Copter-movement flood check that properties exist, and walk to
-   the last empty own T-Copter found reachable (`sub_0805C0AC`); then the fallback
-   (`modes.md` § 6).
+6. none (C `c_0805DFF4.c`, read in session 56) → on a map with an airport: request state 2,
+   board a transport it reaches this turn (`sub_0805FB70`), then a T-Copter flood from the
+   soldier (radius 120, not stopped by units): when it reaches a property the team does not own
+   (`sub_08059A0C`), the soldier's own flood stopped by enemies and `sub_0805C0AC`: the **last**
+   own T-Copter (slot order) with an empty first cargo slot on that flood → `sub_080591E4` toward
+   it; otherwise (or on a map without an airport) the fallback (`modes.md` § 6), which on a map with
+   a port overwrites the request with 3. A goal found clears the request (`unit + 9` bits 3-5 := 0)
+   before `sub_0805BFDC`.
 
 ## 4. Asking for a ride `sub_0805BFDC(x, y, transportType, request)` [code, C read in session 55]
 
@@ -73,6 +77,9 @@ claim `0x0805F11C`, ride request `0x08063068`, move `0x08060044`, board `0x08066
 - Silo goals of phase 9 (`sub_08058058`, AW2, Infantry and Mech only): every silo of the search
   flood at `max(0, cost − 5)`, listed after the properties (so a property wins a tie); the claim
   counter is the property's (`gba/foot.ts`).
+- No goal (session 56, `gba/foot.ts`): the T-Copter search and the fallback. The replay rebuilds the
+  request of a soldier that acted with no goal from where it stands: 2 while an empty T-Copter is
+  in its flood, else 3 on a map with a port, else 2 on a map with an airport.
 - Ride: `walk` is the search flood's cost at the goal; the ride flood's value is read as a signed
   byte, so a goal the transport cannot reach gives `ride = -3 / move = 0` and the request is made
   anyway (C integer division). The request lives in the unit across turns in the original; the

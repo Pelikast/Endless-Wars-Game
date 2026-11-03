@@ -10,6 +10,9 @@ import { type Turn } from './context.js';
 /** What the floods read of a decision: the board, what the team sees, and the per-decision caches (the GBA port shares them). */
 export type FloodTurn = Pick<Turn, 's' | 'rules' | 'view' | 'moveCosts' | 'seen'>;
 
+/** Shoal or port: where boats meet land units (Dual Strike's ai_sea_units.c; GBA sub_0805ACFC, codes 13 and 11). */
+export const isShore = (t: Pick<FloodTurn, 's'>, idx: number) => t.s.tiles[idx]!.terrain === 'shoal' || t.s.tiles[idx]!.terrain === 'port';
+
 /** RangeMap_FillMoves' search limit: "no limit" for maps up to 50x50. */
 export const WHOLE_MAP = 110;
 

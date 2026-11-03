@@ -34,9 +34,9 @@ export function factoryKind(rules: Ruleset, type: UnitTypeId): FactoryKind {
   return cls === 'navy' ? 'port' : 'base';
 }
 
-/** sub_08060DAC: the army's own bases, airports and ports with no unit on them, in property-list order (row-major). */
-export function freeFactories(t: Turn): Factory[] {
-  const taken = new Set(t.s.units.filter((u) => u.carriedBy === null).map((u) => u.y * t.s.width + u.x));
+/** sub_08060DAC: the army's own bases, airports and ports with no unit on them (`deciding`, off the unit map, excepted), in property-list order (row-major). */
+export function freeFactories(t: Turn, deciding?: Unit): Factory[] {
+  const taken = new Set(t.s.units.filter((u) => u.carriedBy === null && u.id !== deciding?.id).map((u) => u.y * t.s.width + u.x));
   const out: Factory[] = [];
   t.s.tiles.forEach((tile, idx) => {
     if (tile.owner === t.me && FACTORIES.has(tile.terrain) && !taken.has(idx)) out.push({ idx, kind: tile.terrain as FactoryKind, priority: UNSET });

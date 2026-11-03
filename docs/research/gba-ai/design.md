@@ -2,8 +2,9 @@
 
 Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session 53; stage 3 (the core of the port,
 `packages/ai/src/gba/`, § 9) done in session 54: Normal plays it on AW1 and AW2 rules from AI revision 1; stage 4
-(purchases, APCs and T-Copters, rides, silos, § 10) mostly done in session 55, landers left. Decisions that are the
-owner's are marked **(owner)**.
+(purchases, APCs and T-Copters, rides, silos, § 10) mostly done in session 55 and finished in session 56 (Landers,
+the wait for a Lander, the T-Copter search, ships' escorts, the Sub's dive, § 11): AW1 and AW2 Normal play only GBA
+code. Decisions that are the owner's are marked **(owner)**.
 
 ## 1. Goal
 
@@ -181,7 +182,7 @@ tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
 | 1 | finish the reading (scan, forecast luck, modes 2-7, fallback, end step, escape, service, foot, counter purchase, CO hooks, RNG order, profile fields, AW1 address table): `modes.md`, `service.md`, `foot.md`, `transport.md`, `profile.md`, `power.md`, `random.md` | done (session 53); left for stage 4: inner scoring of the transport routines (`sub_0805A9AC`, `sub_0805DCD4`, landers), factory priorities `sub_08061308`, AW1 counter purchase compared instruction by instruction |
 | 2 | data in the maps (§ 3): `aiMode`, `players[].gbaAiProfile`, checks, ROM tests, extraction reference (engine copies and editor menu moved to stage 3) | done (session 53) |
 | 3 | core GBA AI (context, profile, phases, turn, power, threat, attack, move, modes, goals, service) and `levels.ts` dispatch for Normal; unit tests per routine on small maps; determinism test; golden replay reference | done (session 54, § 9) |
-| 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | session 55 (§ 10); landers and the lander wait left (≈ ½ session) |
+| 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | done (sessions 55 and 56, §§ 10-11) |
 | 5 | levels of all three games per § 5; arena and bench (AW1 campaign and trainings, AW2 normal and hard, DS Easy check) ≈ 6-8 h of computing; `ranks.md` and par proposals redone; edge functions bundle and deployment at publication | 1-2 sessions |
 
 Total ≈ 6-7 sessions. **Interim option (owner)**: before stage 5, Easy could already drop Dual
@@ -266,7 +267,7 @@ What was read for it is in `build.md` § 2.1, § 4, `transport.md` § 1.1, § 2,
 - **Drops**: the engine refuses a drop where the cargo could not stand, also on the transport's tile: such sides are
   skipped (the original only asks the transport's costs).
 - **Powers**: checked CO by CO against `power.md`; Eagle's restart needs nothing more (tests).
-- **Not ported yet** (the next session): the landers (`sub_0805E160` with `sub_0805E2AC` and the cargo zone routines
+- **Not ported in session 55** (done in session 56, § 11): the landers (`sub_0805E160` with `sub_0805E2AC` and the cargo zone routines
   of `sub_0805B3F4`; the Dual Strike routines still move them, on a copy where only they act), the fallback's lander
   wait (`sub_0805F4F8`, `sub_0805A6DC`, `sub_0805A744`, `sub_0805A854`; the end step stands in), a soldier with no
   goal looking for a T-Copter (`foot.md` § 3 step 6), mode 2 for ships (`sub_0805A008`), the Sub's dive
@@ -277,3 +278,37 @@ What was read for it is in `build.md` § 2.1, § 4, `transport.md` § 1.1, § 2,
   units built 8142 / 6793 (the money reserve and the composition cap of the original); captures 4275 / 4507;
   attacks 8131 / 7263; silo shots 0 / 61; supplies 329 / 519; armies that never act 10 / 10 of 334; games won
   within 15 days 17 / 18; 2.36 / 1.86 ms per action.
+
+## 11. Stage 4 finished (session 56)
+
+Still AI revision 1. The last Dual Strike stand-in (`dsUnitAction`, the Landers moved by Dual Strike's routines on a
+copy of the state) is gone from `gba/turn.ts` and from `ds/turn.ts`: revision 1 AW1 / AW2 Normal runs GBA code only;
+revision 0 (Dual Strike's General) is untouched. Read for it (C and assembly, AW1 matched by call sequence):
+`transport.md` § 2-3, `modes.md` §§ 5-6, `foot.md` § 3, `turn.md` § 3 (the Sub), `aw1.md`.
+
+- **Landers** (`gba/lander.ts`, phases 14 and 15, AW1 13 and 14): an empty one meets the units waiting for one
+  (request 3) at the shore, else heads for the army's nearest free port; a loaded one lands its cargo where the
+  cargo's mode routine puts the zone (`gba/zones.ts`: property groups per movement class built from the army's HQ,
+  five routines with their unit and property counters, the second cargo's own test).
+- **The fallback** (`gba/fallback.ts`): on a map with a port, a unit a Lander carries asks for one, boards one at
+  hand, else walks to the shore a Lander with a free slot reaches soonest and waits beside it; the stranded APC of
+  phase 12 does the same.
+- **Soldiers with no goal** (`gba/foot.ts`): on a map with an airport, a T-Copter ride (request 2), boarding one at
+  hand or walking to the last empty one; then the fallback.
+- **Ships in mode 2** escort the army's Landers (`sub_0805A008`). **The Sub**: a wait becomes a dive with a unit of
+  another team within 9 tiles (AW2, some types ignored outside fog; AW1 6, every unit), and a dived Sub's wait a
+  surface (the original's Subs come up whenever they only wait).
+- **Deviations**: the Lander request lives for the turn like the other requests; the replay rebuilds it for the
+  units that already acted with no goal (soldiers from step 6, other ferried units from their mode's goal on maps with
+  a port) but not the met-counters of Landers that already acted; the groups are ordered from the army's HQ (the
+  original: the map's cursor start); the list end the original misreads (0xFF) ends the lists; modes 2 and 9 with no
+  suitable group take the end step where the original loops; an empty Lander waits beside a unit only when the
+  engine's reach holds the tile. Fixed on the way: the replay of a ship in mode 2 claimed a soldier (now a Lander).
+- **Measured** (Normal against Normal, every sixth playable AW1 / AW2 map, 2 seeds, 15 days, 136 games, same machine,
+  before / after): engine refusals 0 / 0; Lander boardings 7 / 591, Lander drops 7 / 313; all boardings 978 / 1717,
+  drops 841 / 1250; Sub dives 0 / 55, surfaces 0 / 34; captures 4507 / 4908; attacks 7263 / 8140; games won within
+  15 days 18 / 19; armies that never act 10 / 10 of 334; 2.85 / 2.82 ms per action. Island and naval maps alone (13
+  maps, 2 seeds): Lander boardings 0 / 71, drops 0 / 44. Rank bench (Hard robot against Normal, 3 seeds, session 55 /
+  now): Max Strikes! B J17 / B J20 (3 wins both), Captain Drake! (aw1:149) A J17 / A J18 (1 win, 2 losses both), Sea
+  of Hope lost on day 18 three times both (the mission's time limit). Golden replay: only six Normal lines on AW1 /
+  AW2 rules change, two runs identical.
