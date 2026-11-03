@@ -21,6 +21,12 @@ const LINE: [number, number, number, [number, number]?][][] = [
   [[1, 8, 8, [7, 8]]],
 ];
 
+function troopOrders(): { map: MapDef; rules: Ruleset } {
+  const m = readRom(new Uint8Array(readFileSync(ROM))).missions.find((x) => x.id === 'aw1:115')!.map;
+  const map = { ...m, players: m.players.map((p, i) => ({ ...p, ai: i === 1 })) };
+  return { map, rules: resolveRuleset(map.rules, GAME_RULES) };
+}
+
 function play(map: MapDef, rules: Ruleset, seed: number, level: AiLevel, aiRevision: number) {
   const s = createGame(map, rules, seed);
   s.aiRevision = aiRevision;
@@ -51,21 +57,36 @@ function aiTurn(s: GameState, rules: Ruleset, log: string[], level: AiLevel): vo
  * The line was written against Dual Strike's AI: Normal is checked at AI revision 0 (Dual Strike's
  * General), which ranked games started before session 54 still replay. From revision 1 Normal plays
  * AW1's own AI, whose soldiers wait on this map until the player comes in range (the ranks against it
- * are measured again in stage 5 of docs/research/gba-ai/design.md).
+ * are measured again after stage 5 of docs/research/gba-ai/design.md).
  */
-describe.skipIf(!existsSync(ROM)).each([['normal', 0], ['easy', AI_REVISION]] as const)('Troop Orders against the %s AI (revision %i)', (level, aiRevision) => {
-  const m = readRom(new Uint8Array(readFileSync(ROM))).missions.find((x) => x.id === 'aw1:115')!.map;
-  const map = { ...m, players: m.players.map((p, i) => ({ ...p, ai: i === 1 })) };
-  const rules = resolveRuleset(map.rules, GAME_RULES);
+describe.skipIf(!existsSync(ROM))('Troop Orders against the normal AI (revision 0)', () => {
+  const { map, rules } = troopOrders();
 
   it('can be won by day 5 without a loss (rank A), whatever the luck', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const { s } = play(map, rules, seed, level, aiRevision);
+      const { s } = play(map, rules, seed, 'normal', 0);
       expect([s.winnerTeam, s.day <= 5, s.stats.unitsLost[0]]).toEqual([1, true, 0]);
     }
   });
 
   it('answers the same game with the same moves', () => {
-    expect(play(map, rules, 6, level, aiRevision).ai).toEqual(play(map, rules, 6, level, aiRevision).ai);
+    expect(play(map, rules, 6, 'normal', 0).ai).toEqual(play(map, rules, 6, 'normal', 0).ai);
+  });
+});
+
+/**
+ * From revision 1 Easy is AW1's AI with Easy's handicaps (levels.ts): its soldiers come at the player
+ * and take any trade, so the line above no longer meets them where it strikes. A good player (the Hard
+ * level playing the person's army) wins by day 5 without a loss whatever the luck.
+ */
+describe.skipIf(!existsSync(ROM))(`Troop Orders against the easy AI (revision ${AI_REVISION})`, () => {
+  const { map, rules } = troopOrders();
+
+  it('can be won by day 5 without a loss (rank A), whatever the luck', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = createGame(map, rules, seed);
+      for (let n = 0; n < 500 && s.winnerTeam === null && s.day <= 5; n++) applyAction(s, rules, nextAiAction(s, rules, s.current === 0 ? 'hard' : 'easy'));
+      expect([s.winnerTeam, s.day <= 5, s.stats.unitsLost[0]]).toEqual([1, true, 0]);
+    }
   });
 });

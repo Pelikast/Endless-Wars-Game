@@ -3,7 +3,7 @@ import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { aiClass, holdings, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
 import { fallback } from './fallback.js';
-import { endStep, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
+import { endStep, moveLimit, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
 import { baseDamage, sectorValue } from './sectors.js';
 
 /**
@@ -199,10 +199,35 @@ export function modeGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   return mode === 0 ? END_STEP : PICKS[mode - 1]!(a, plane, claim);
 }
 
-/** sub_0805F4CC: the unit's mode routine: its goal, then sub_080591E4 toward it (mode 4 also by plain distance) and the end step; mode 0 is no action. */
+/** The level's wake of the unit (level-options.ts), in turns: soldiers and the other units each have their own, 0 none. */
+const wakeTurns = (a: Actor) => (a.cls === 'foot' ? a.t.options.soldierWake : a.t.options.wake) ?? 0;
+
+/** The wake's goal: mode 4's, when it lies within the level's number of turns of the unit; else FALLBACK. */
+export function wakeGoal(a: Actor, plane: Int16Array): number {
+  const turns = wakeTurns(a);
+  if (!turns) return FALLBACK;
+  const goal = huntGoal(a, plane);
+  return goal !== FALLBACK && plane[goal]! <= turns * moveLimit(a) ? goal : FALLBACK;
+}
+
+/**
+ * A level's wake (level-options.ts): the original's mode 0 units, and its
+ * soldiers with no property to go to, wait until an enemy is in range, so
+ * they can be lured and meet the player piecemeal; woken, they hunt as mode 4
+ * does an enemy within a few turns of them. Null when there is none.
+ */
+export function wake(a: Actor, plane?: Int16Array): Outcome {
+  if (!wakeTurns(a)) return null;
+  const flood = plane ?? searchFlood(a);
+  const goal = wakeGoal(a, flood);
+  if (goal === FALLBACK) return null;
+  return moveToward(a, goal) ?? movePlain(a, goal) ?? endStep(a) ?? STAY;
+}
+
+/** sub_0805F4CC: the unit's mode routine: its goal, then sub_080591E4 toward it (mode 4 also by plain distance) and the end step; mode 0 is no action (unless the level wakes it). */
 export function runMode(a: Actor): Outcome {
   const mode = modeIndex(a);
-  if (mode === 0) return null;
+  if (mode === 0) return wake(a);
   const goal = PICKS[mode - 1]!(a, searchFlood(a), true);
   if (goal === FALLBACK) return fallback(a) ?? STAY;
   if (goal === END_STEP) return endStep(a) ?? STAY;

@@ -171,14 +171,16 @@ export function attackScore(a: Actor, pos: number, def: Unit, flags = 0): number
   const { s, rules } = t;
   const sim = simulate(a, pos, def);
   if (!sim) return 0;
-  if (flags & SAFE && (sim.attLost >= 10 || sim.attLost >= a.u.hp)) return 0;
+  // A level that takes any trade (Easy, level-options.ts) refuses none of them.
+  const anyTrade = t.options.anyTrade === true;
+  if (flags & SAFE && !anyTrade && (sim.attLost >= 10 || sim.attLost >= a.u.hp)) return 0;
   let loss = Math.trunc((sim.attLost * costDiv10(rules, a.u.type)) / 100);
   let damage = Math.trunc((sim.defLost * costDiv10(rules, def.type)) / 100);
   const at = tileIndex(s, def.x, def.y);
   // HQ emergency: an enemy about to take our HQ is shot whatever the trade.
   const emergency = def.capture > 0 && s.tiles[at]!.terrain === 'hq' && !enemyTile(t, at) && captureEndsNextTurn(t, def);
   if (!emergency) {
-    if (rejected(a, def, sim, damage, flags)) return 0;
+    if (!anyTrade && rejected(a, def, sim, damage, flags)) return 0;
     if (def.type === 'oozium') return oozeScore(a, def, sim);
     damage = discounted(a, def, sim, damage);
   }
@@ -189,7 +191,7 @@ export function attackScore(a: Actor, pos: number, def: Unit, flags = 0): number
   let mult: number;
   [damage, mult] = bonuses(a, def, sim, damage);
   if (damage * mult - loss * 2 < 0) {
-    if (bestBaseDamage(rules, def.type, a.u) <= 1 && sim.attLost < a.u.hp) loss = 0;
+    if (anyTrade || (bestBaseDamage(rules, def.type, a.u) <= 1 && sim.attLost < a.u.hp)) loss = 0;
     else return 0;
   }
   damage += (damage * teamUnitsInReach(a, def, pos)) >> 5;

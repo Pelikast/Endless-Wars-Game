@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, GAME_RULES, resolveRuleset } from '@awm/engine';
+import { dsNextAction } from '../src/ds/turn.js';
 import { objectiveMoves } from '../src/objective-moves.js';
 import { searchAction } from '../src/search.js';
 import { map } from './maps.js';
@@ -47,7 +48,7 @@ describe('moves straight at the mission objectives (the searching levels)', () =
       objectives: [{ type: 'capture', player: 0, tiles: [{ x: 7, y: 0 }] }],
     });
     const rules = resolveRuleset(m.rules, GAME_RULES);
-    const pick = () => searchAction(createGame(m, rules, 1), rules, 'assault', { alternatives: [], others: 1 });
+    const pick = () => searchAction(createGame(m, rules, 1), rules, { alternatives: [], others: 1 }, (s, r, game) => dsNextAction(s, r, 'assault', { game }), (s, r, game) => dsNextAction(s, r, 'general', { game }));
     expect(pick()).toEqual(pick());
   });
 });

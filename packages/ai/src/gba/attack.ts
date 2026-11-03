@@ -1,6 +1,7 @@
 import { attackRange, battleSides, inBounds, isProperty, resolveBattleWith, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit } from '@awm/engine';
+import { strayPick } from '../level-options.js';
 import { movedTo } from '../options.js';
-import type { Outcome } from '../ds/context.js';
+import type { Outcome, Plan } from '../ds/context.js';
 import { ringAround } from '../ds/range.js';
 import { aiClass, isEnemy, reachCost, seenAt, starValue, tileOf, type Actor } from './context.js';
 import { threatened } from './threat.js';
@@ -69,6 +70,8 @@ function multiplier(a: Actor, e: Unit): number {
  * sub_08058A2C after the forecast sub_08024F20 (luck forced: attacker good
  * and bad, then the defender's, from the unit's stream): `dealt × (m >> 4) −
  * 6 × lost`, 0 when refused; null when the hit deals nothing (no candidate).
+ * A level that takes any trade (level-options.ts) counts only the HP dealt,
+ * with no cut-off.
  */
 export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const { s, rules } = a.t;
@@ -79,8 +82,10 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   if (r.defenderHpLost === 0) return null;
   const lost = a.u.hp - r.attackerHp + (r.attackerHp === 0 ? 50 : 0);
   const dealt = r.defenderHp === 0 ? Math.max(50, e.hp) : e.hp - r.defenderHp;
+  const factor = multiplier(a, e) >> 4;
+  if (a.t.options.anyTrade) return dealt * factor;
   if (lost >= a.row.risk) return 0;
-  return Math.max(0, dealt * (multiplier(a, e) >> 4) - 6 * lost);
+  return Math.max(0, dealt * factor - 6 * lost);
 }
 
 /** sub_08058744: tiles a direct unit can hit after moving (reach and one ring), or an indirect one's fire range from where it stands. */
@@ -124,22 +129,27 @@ function terrainScore(a: Actor, idx: number, stand: number): number {
   return seamWeapon(rules, at) ? 1 : 0;
 }
 
-/** sub_080587FC + sub_0805878C: the best attack, or null. */
+/** sub_080587FC + sub_0805878C: the best attack (or Easy's stray one, level-options.ts), or null. */
 export function pickAttack(a: Actor): Outcome {
   const direct = attackRange(a.t.s, a.t.rules, a.u)[1] === 1;
   const own = tileOf(a);
+  const stray = !!a.t.options.stray;
   let best = 0;
-  let plan: Outcome = null;
+  let plan: Plan | null = null;
+  const worth: Plan[] = [];
   for (const idx of strikeArea(a)) {
     const e = seenAt(a, idx);
     if (e ? !isEnemy(a.t, e.owner) : !terrainTarget(a, idx)) continue;
     const stand = direct ? standTile(a, idx) : own;
     if (stand < 0) continue;
     const v = e ? scoreAttack(a, stand, e) ?? 0 : terrainScore(a, idx, stand);
+    if (v <= 0 || (v <= best && !stray)) continue;
+    const p: Plan = { dest: stand, then: { type: 'attack', x: idx % a.t.s.width, y: Math.floor(idx / a.t.s.width) } };
+    if (stray) worth.push(p);
     if (v > best) {
       best = v;
-      plan = { dest: stand, then: { type: 'attack', x: idx % a.t.s.width, y: Math.floor(idx / a.t.s.width) } };
+      plan = p;
     }
   }
-  return plan;
+  return plan && strayPick(a.t.options, a.rng, worth, plan);
 }

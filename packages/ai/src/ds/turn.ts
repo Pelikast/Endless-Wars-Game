@@ -1,5 +1,6 @@
 import { pathTo, unitAt, walkPath, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
-import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type DsOptions, type Plan, type Turn } from './context.js';
+import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type Plan, type Turn } from './context.js';
+import type { LevelOptions } from '../level-options.js';
 import { purchase } from './build.js';
 import { captureSiteFor } from './capture.js';
 import { CLEAR, FOG, kindOf, type PowerPhase, type UnitPhase } from './phases.js';
@@ -104,7 +105,7 @@ function runPhases(t: Turn): Action | null {
  * behaviour (Player.aiBehaviour; General is the one Dual Strike gives the
  * computer's armies, the normal level) and a level's options (levels.ts).
  */
-export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: DsOptions = {}): Action {
+export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: LevelOptions = {}): Action {
   const t = newTurn(s, rules, behaviour, options);
   reclaim(t);
   const action = runPhases(t) ?? purchase(t);

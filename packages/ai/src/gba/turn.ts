@@ -1,11 +1,12 @@
 import { movePoints, pathTo, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
+import type { LevelOptions } from '../level-options.js';
 import { fogSafe } from '../ds/turn.js';
 import { gbaPurchase } from './build.js';
 import { aiClass, newActor, newTurn, type Actor, type GbaGame, type Turn } from './context.js';
 import { waitsForLander } from './fallback.js';
 import { footGoal, noGoalRequest } from './foot.js';
-import { FALLBACK, modeGoal, searchFlood } from './modes.js';
+import { FALLBACK, modeGoal, searchFlood, wakeGoal } from './modes.js';
 import { phasesOf, type UnitPhase } from './phases.js';
 import { tryUsePower } from './power.js';
 import { askRide, LANDER_RIDE } from './ride.js';
@@ -13,13 +14,13 @@ import { serviceStep } from './service.js';
 
 /**
  * The GBA computer player's turn (sub_0806171C; AW1 0x080681AC), for AW1 and
- * AW2 maps at the Normal level: the phase table, each phase running a queue
- * of units through its handler, then the purchases. Endless Wars asks for one
- * action at a time and keeps no memory, so each call replays the table from
- * the start, skipping the units that have acted, and returns the first
- * action a unit decides, as ds/turn.ts does. A unit whose evaluation ends
- * without an action (a wait on its own tile, modes.md § 0) stays available
- * to the later phases, as in the original.
+ * AW2 maps (Normal, and Easy and Hard through their options): the phase
+ * table, each phase running a queue of units through its handler, then the
+ * purchases. Endless Wars asks for one action at a time and keeps no memory,
+ * so each call replays the table from the start, skipping the units that have
+ * acted, and returns the first action a unit decides, as ds/turn.ts does. A
+ * unit whose evaluation ends without an action (a wait on its own tile,
+ * modes.md § 0) stays available to the later phases, as in the original.
  */
 
 /** sub_0805D344: the phase's units that have not acted, the most CO-adjusted movement first, slot order among equals (stable sort). */
@@ -54,7 +55,7 @@ function reclaim(t: Turn): void {
   }
 }
 
-/** A soldier's claim and ride request: toward its goal (sub_0805BFDC), or those of step 6 without one. */
+/** A soldier's claim and ride request: toward its goal (sub_0805BFDC), or those of step 6 without one (none when the level woke it). */
 function reclaimSoldier(a: Actor): void {
   const plane = searchFlood(a);
   const goal = footGoal(a, plane, true);
@@ -62,6 +63,7 @@ function reclaimSoldier(a: Actor): void {
     askRide(a, goal, plane);
     return;
   }
+  if (wakeGoal(a, plane) !== FALLBACK) return;
   const request = noGoalRequest(a);
   if (request !== null) a.t.requests.set(a.u.id, request);
 }
@@ -85,7 +87,7 @@ function runPhases(t: Turn): Action | null {
   const pass = powerIndex(t.s.players[t.me]!.powerState);
   for (const phase of phasesOf(t)) {
     if ('power' in phase) {
-      if (phase.power === 'first' && firstPassed(t)) continue;
+      if (t.options.noPowers || (phase.power === 'first' && firstPassed(t))) continue;
       const power = tryUsePower(t, phase.power, phase.index, pass);
       if (power) return power;
     } else if ('clearEscorts' in phase) {
@@ -100,9 +102,9 @@ function runPhases(t: Turn): Action | null {
   return null;
 }
 
-/** The next action of the GBA computer player whose turn it is: a power, a unit's move, a purchase, and finally End turn. */
-export function gbaNextAction(s: GameState, rules: Ruleset, game: GbaGame): Action {
-  const t = newTurn(s, rules, game);
+/** The next action of the GBA computer player whose turn it is, under a level's options (levels.ts): a power, a unit's move, a purchase, and finally End turn. */
+export function gbaNextAction(s: GameState, rules: Ruleset, game: GbaGame, options: LevelOptions = {}): Action {
+  const t = newTurn(s, rules, game, options);
   reclaim(t);
   return runPhases(t) ?? gbaPurchase(t) ?? { type: 'endTurn' };
 }

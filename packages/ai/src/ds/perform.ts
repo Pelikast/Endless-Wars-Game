@@ -1,4 +1,5 @@
 import { attackRange, movePoints, reachableTiles, shownHp, tileMoveCost, unitStats, type Then, type Unit } from '@awm/engine';
+import { strayPick } from '../level-options.js';
 import { movedTo, visibleUnitAt } from '../options.js';
 import { canRepairAt, isEnemy, STAY, takeable, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
 import { isGround } from './kinds.js';
@@ -46,6 +47,7 @@ export function bestIndirectTarget(a: Actor, flags: number, strict: boolean): Un
   const [minR, maxR] = attackRange(s, rules, movedTo(a.u, a.u.x, a.u.y));
   let best: Unit | null = null;
   let bestScore = 0;
+  const worth: Unit[] = [];
   for (let y = a.u.y - maxR; y <= a.u.y + maxR; y++) {
     for (let x = a.u.x - maxR; x <= a.u.x + maxR; x++) {
       const d = Math.abs(x - a.u.x) + Math.abs(y - a.u.y);
@@ -53,13 +55,14 @@ export function bestIndirectTarget(a: Actor, flags: number, strict: boolean): Un
       const e = enemyAt(a, y * s.width + x);
       if (!e) continue;
       const score = attackScore(a, tileOf(a), e, flags);
+      if (score && a.t.options.stray) worth.push(e);
       if (score > bestScore || (!strict && score && score === bestScore)) {
         best = e;
         bestScore = score;
       }
     }
   }
-  return best;
+  return best && strayPick(a.t.options, a.rng, worth, best);
 }
 
 /** Tile_HasUnitToSupply (with `repair`: Tile_HasUnitToRepair): an own unit there short of ammo or fuel, or under 10 shown HP. */

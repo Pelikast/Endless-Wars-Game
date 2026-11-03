@@ -4,7 +4,8 @@ Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session
 `packages/ai/src/gba/`, § 9) done in session 54: Normal plays it on AW1 and AW2 rules from AI revision 1; stage 4
 (purchases, APCs and T-Copters, rides, silos, § 10) mostly done in session 55 and finished in session 56 (Landers,
 the wait for a Lander, the T-Copter search, ships' escorts, the Sub's dive, § 11): AW1 and AW2 Normal play only GBA
-code. Decisions that are the owner's are marked **(owner)**.
+code; stage 5 (the levels of the three games, § 12) done in session 57, still AI revision 1; left: the ranks and pars
+measured again against the new levels. Decisions that are the owner's are marked **(owner)**.
 
 ## 1. Goal
 
@@ -312,3 +313,51 @@ revision 0 (Dual Strike's General) is untouched. Read for it (C and assembly, AW
   now): Max Strikes! B J17 / B J20 (3 wins both), Captain Drake! (aw1:149) A J17 / A J18 (1 win, 2 losses both), Sea
   of Hope lost on day 18 three times both (the mission's time limit). Golden replay: only six Normal lines on AW1 /
   AW2 rules change, two runs identical.
+
+## 12. Stage 5 as built (session 57): the levels
+
+Still AI revision 1 (nothing was in production): revision 0 keeps its table (`levels.ts` `REVISION_0`) and replays
+exactly (the golden replay run at revision 0 is identical before and after, and `test/ai.test.ts` hashes both
+revisions). One mechanism for both engines: a level is Dual Strike's behaviour, a set of options
+(`level-options.ts` `LevelOptions`, read by `ds/` and `gba/` alike, each field noting the engine step it changes) and
+a search; `ai.ts` turns a level into a player (`gba/` on AW1 / AW2 rules when the level says so, `ds/` otherwise) and
+hands the search its own player and the revision's Normal as the opponents of its playouts (`search.ts` `Policy`).
+
+| level | AW1 / AW2 | Dual Strike |
+| --- | --- | --- |
+| Easy | GBA AI with Easy's options | General with Easy's options |
+| Normal | GBA AI | General |
+| Hard | GBA AI with Hard's options + search (Dual Strike's Assault move as a candidate, `others: 1`) | Assault + search (unchanged) |
+| Extreme | Dual Strike's Assault + search (`defense`, `others: 2`), the GBA Normal as opponent model | unchanged |
+| Impossible | Dual Strike's Assault + search (all behaviours, `others: 4`), same model | unchanged |
+
+- **Easy** (`EASY`): no power checks; plain purchases (GBA: soldier and composition steps only; DS: steps 6 and 9)
+  capped at 4000 (Infantry, Mech, Recon); fearless (no danger maps: DS as a Strike army, GBA an empty threat
+  bitmap, so no careful scan, escape or safe stand tile); any trade (DS: refusal flags, SAFE and the loss test off;
+  GBA: no risk cut-off, only the HP dealt count); a stray target 30 % of the time (`strayPick`, drawn from the
+  unit's stream after the scores); idle units come at the player: GBA mode 0 within 2 turns (`wake`), soldiers with
+  nothing to capture from anywhere (`soldierWake`). Not Defense any more.
+- **Hard** (`HARD`): GBA careful roll at least 50 % (`careful`), indirect units and soldiers always fire
+  (`steadyFire`), mode 0 units and goal-less soldiers wake within 2 turns; the search adds Dual Strike's Assault
+  move to the candidates. Measured and dropped: trades valued in funds (price × HP), repairs at 50 HP (no gain).
+- **Extreme / Impossible**: revision 0's entries (Dual Strike's player and its search on every map); only their
+  playouts' opponents become the map's Normal. On Dual Strike maps the upper three levels are identical to
+  revision 0 (the `assault` alternative of Hard is the level's own move and is deduplicated).
+- **Measured** (arena, Andy for both, both sides; GBA set = AW1 and AW2 versus maps 18, 21-23, 25-26, 37-38 /
+  19, 22-24, 26-27, 39-40, DS set = awds 19, 22-24, 26-27, 39-40; 30 days, then decided on worth):
+  Normal–Easy GBA 57/64 (89 %), DS 31/32 (97 %); Hard–Normal GBA 53/64 (83 %, 2 seeds; the GBA options alone
+  without search 36/64, the search without Dual Strike's move 39/64); Extreme–Hard GBA 22/32 (69 %, 8 maps,
+  2 seeds, 20 days); Impossible–Extreme GBA 20/32 (62 %); Dual Strike's upper levels are those of session 44
+  (Hard–Normal ROM 8/12, Extreme–Hard 4/6, Impossible–Extreme 3/6). The arena's ablations of Easy: each
+  handicap alone moves the result by 2-5 games of 64; only the purchase cap made Normal win clearly (9000:
+  42/64, 6000: 45, 5000: 51, 4000: 57). Time per action: Easy 0.5 ms, Normal 1 ms, Hard ≈ 55 ms (GBA maps).
+- **Rank bench** (3 seeds, cap 3 × par, 15 min per game; robot = Hard as asked, and Extreme, Dual Strike's
+  searching player, the strength of the earlier robot): see `docs/PLAN.md`, session 57. On AW1 / AW2 maps the Hard
+  robot plays the GBA AI and is a poor stand-in for a player (it waits for the enemy and does not guard its HQ):
+  against Normal it never breaks Olaf's line in It's War! (3 caps).
+- **Golden replay**: the 21 Easy lines change, and Hard / Extreme / Impossible on AW1 / AW2 rules (missions and
+  `demo:river`); Normal and the upper levels on Dual Strike rules are identical; two runs identical, new reference.
+- **Troop Orders** (`test/ds/troop-orders.test.ts`): the session 44 line still wins by day 5 without a loss against
+  revision 0's Normal; against revision 1's Easy the enemy soldiers come at the player, and the Hard level playing
+  the player's army wins by day 5 without a loss for the 10 seeds; against revision 1's Normal (soldiers waiting)
+  neither does (expected).

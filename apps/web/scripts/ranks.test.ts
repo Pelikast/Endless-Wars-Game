@@ -9,8 +9,9 @@
 // (each won game's setup and actions, `<mission>-<robot>-<seed>.json`, to replay a proven rank); ALLIES=1 (the robot
 // also commands the allied armies whose CO the player picks, `coChoice`; in Dual Strike's campaign the player
 // commands every allied army already, `RomMission.humans`); OPPONENT (the computer's level, normal by default);
-// AI_REVISION (the computer player's revision, latest by default: 0 measures Dual Strike's AI at Normal as before session 54). An
-// enemy army the game hands to the person (AW1's first three trainings) only ends its turns.
+// AI_REVISION (the computer player's revision, latest by default: 0 measures Dual Strike's AI at Normal as before session 54);
+// MINUTES (each game's time limit: past it the game stops undecided, 'time'). An enemy army the game hands to the person
+// (AW1's first three trainings) only ends its turns.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,7 @@ const SEEDS = Number(process.env.SEEDS ?? 2);
 const PLAYER = (process.env.PLAYER ?? 'hard') as AiLevel;
 const DAYS = Number(process.env.DAYS ?? 4);
 const OPPONENT = (process.env.OPPONENT ?? 'normal') as AiLevel;
+const TIME_LIMIT = Number(process.env.MINUTES ?? Infinity) * 60_000;
 /** Actions per game at most: a stuck game ends undecided instead of running forever. */
 const MAX_ACTIONS = 20_000;
 const rom = fileURLToPath(new URL(`../../../roms/${ROMS[GAME]}`, import.meta.url));
@@ -37,7 +39,7 @@ const rom = fileURLToPath(new URL(`../../../roms/${ROMS[GAME]}`, import.meta.url
 /** One game of the bench. */
 interface GameResult {
   seed: number;
-  /** 'won', 'lost', 'cap' (no winner by the day cap), or the error a player threw. */
+  /** 'won', 'lost', 'cap' (no winner by the day cap), 'time' (past MINUTES), or the error a player threw. */
   outcome: string;
   day: number;
   /** Units the player's side lost (the team in Dual Strike, as its technique counts them). */
@@ -87,6 +89,10 @@ function play(m: RomMission, seed: number): GameResult {
   let outcome = '';
   let day = 0;
   for (let n = 0; s().winnerTeam === null && s().day <= par * DAYS && n < MAX_ACTIONS && !outcome; n++) {
+    if (performance.now() - start > TIME_LIMIT) {
+      outcome = 'time';
+      break;
+    }
     if (process.env.VERBOSE && s().day !== day) {
       day = s().day;
       console.log(dayLine(session, kinds));

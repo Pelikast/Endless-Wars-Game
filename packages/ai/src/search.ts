@@ -6,10 +6,11 @@ import { evaluate } from './evaluate.js';
 import { objectiveMoves } from './objective-moves.js';
 
 /**
- * The upper levels' look-ahead on top of Dual Strike's computer player: its
- * own move and a few others are each played out to the end of the turn and
- * through the opponents' next one, by the same computer player, and the move
- * that leaves the best position (evaluate.ts) is kept.
+ * The upper levels' look-ahead on top of a computer player (Dual Strike's or
+ * the GBA one): its own move and a few others are each played out to the end
+ * of the turn and through the opponents' next one, the opponents by the
+ * Normal player, and the move that leaves the best position (evaluate.ts) is
+ * kept.
  *
  * It plays fair and stays deterministic: the playouts only hold the enemy
  * units the team sees, and draw their luck from a generator seeded by the
@@ -17,6 +18,9 @@ import { objectiveMoves } from './objective-moves.js';
  * computer players inside keep the game's seed, so every unit keeps its
  * standing orders.
  */
+
+/** A computer player: its next action, `game` being the seed it keeps in a playout's copy (the state's own when absent). */
+export type Policy = (s: GameState, rules: Ruleset, game?: number) => Action;
 
 export interface Search {
   /** Behaviours whose own move is a candidate besides the level's. */
@@ -33,32 +37,32 @@ const PLAYOUT_CAP = 400;
 const searchable = (a: Action) => a.type === 'move' || a.type === 'power' || a.type === 'tagPower';
 
 /**
- * The moves worth comparing: the level's own first, then what the other
- * behaviours would do, then the level's move for other units first (which
- * unit acts first matters as much as what it does), then a move straight at
- * each mission objective (Dual Strike's moves never aim at one). Purchases,
- * swaps and the end of the turn are not searched.
+ * The moves worth comparing: the level's own first, then what Dual Strike's
+ * other behaviours would do, then the level's move for other units first
+ * (which unit acts first matters as much as what it does), then a move
+ * straight at each mission objective (the originals' moves never aim at
+ * one). Purchases, swaps and the end of the turn are not searched.
  */
-function candidates(s: GameState, rules: Ruleset, behaviour: AiBehaviour, search: Search, game: number): Action[] {
-  const own = dsNextAction(s, rules, behaviour, { game });
-  const out = [own];
-  if (!searchable(own)) return out;
-  const seen = new Set([JSON.stringify(own)]);
+function candidates(s: GameState, rules: Ruleset, search: Search, own: Policy, game: number): Action[] {
+  const first = own(s, rules, game);
+  const out = [first];
+  if (!searchable(first)) return out;
+  const seen = new Set([JSON.stringify(first)]);
   const add = (a: Action) => {
     const key = JSON.stringify(a);
     if (!searchable(a) || seen.has(key)) return;
     seen.add(key);
     out.push(a);
   };
-  for (const b of search.alternatives) if (b !== behaviour) add(dsNextAction(s, rules, b, { game }));
+  for (const b of search.alternatives) add(dsNextAction(s, rules, b, { game }));
   const aside = cloneData(s);
-  let a: Action = own;
+  let a: Action = first;
   for (let k = 0; k < search.others && a.type === 'move'; k++) {
     const unit = a.unit;
     const u = aside.units.find((o) => o.id === unit);
     if (!u) break;
     u.done = true;
-    a = dsNextAction(aside, rules, behaviour, { game });
+    a = own(aside, rules, game);
     add(a);
   }
   for (const m of objectiveMoves(s, rules)) add(m);
@@ -66,11 +70,11 @@ function candidates(s: GameState, rules: Ruleset, behaviour: AiBehaviour, search
 }
 
 /**
- * Plays `first`, the rest of the turn at the level's behaviour and the
- * opponents' next turn at General (the normal level), then scores the board.
- * A candidate the engine refuses on the way is never picked.
+ * Plays `first`, the rest of the turn by the level's player and the
+ * opponents' next turn by `opponents` (the Normal level), then scores the
+ * board. A candidate the engine refuses on the way is never picked.
  */
-function playout(s: GameState, rules: Ruleset, first: Action, behaviour: AiBehaviour, game: number): number {
+function playout(s: GameState, rules: Ruleset, first: Action, own: Policy, opponents: Policy, game: number): number {
   const me = s.current;
   const team = s.players[me]!.team;
   const vis = visibleTiles(s, rules, team);
@@ -81,11 +85,12 @@ function playout(s: GameState, rules: Ruleset, first: Action, behaviour: AiBehav
   sim.rng = seedRng(mix(game, LUCK, ...s.rng));
   try {
     applyAction(sim, rules, first);
-    let opponents = false;
+    let answered = false;
     for (let n = 0; n < PLAYOUT_CAP && sim.winnerTeam === null; n++) {
-      if (sim.current === me && opponents) break;
-      if (sim.current !== me) opponents = true;
-      applyAction(sim, rules, dsNextAction(sim, rules, sim.current === me ? behaviour : 'general', { game }));
+      if (sim.current === me && answered) break;
+      if (sim.current !== me) answered = true;
+      const player = sim.current === me ? own : opponents;
+      applyAction(sim, rules, player(sim, rules, game));
     }
   } catch (e) {
     if (e instanceof ActionError) return -Infinity;
@@ -94,15 +99,15 @@ function playout(s: GameState, rules: Ruleset, first: Action, behaviour: AiBehav
   return evaluate(sim, rules, me);
 }
 
-/** The searched move of a level that plays `behaviour`: the best scored candidate, the earlier on ties. */
-export function searchAction(s: GameState, rules: Ruleset, behaviour: AiBehaviour, search: Search): Action {
+/** The searched move of a level that plays `own` against `opponents`: the best scored candidate, the earlier on ties. */
+export function searchAction(s: GameState, rules: Ruleset, search: Search, own: Policy, opponents: Policy): Action {
   const game = gameSeed(s);
-  const moves = candidates(s, rules, behaviour, search, game);
+  const moves = candidates(s, rules, search, own, game);
   if (moves.length < 2) return moves[0]!;
   let best = moves[0]!;
   let bestValue = -Infinity;
   for (const a of moves) {
-    const v = playout(s, rules, a, behaviour, game);
+    const v = playout(s, rules, a, own, opponents, game);
     if (v > bestValue) {
       best = a;
       bestValue = v;

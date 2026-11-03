@@ -1,7 +1,7 @@
 import type { Unit } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { pickAttack } from './attack.js';
-import { aiClass, type Actor, type AiClass, type GbaGame, type Turn } from './context.js';
+import { aiClass, fires, type Actor, type AiClass, type GbaGame, type Turn } from './context.js';
 import { captureRoutine, soldierStep } from './foot.js';
 import { landerStep } from './lander.js';
 import { runMode } from './modes.js';
@@ -33,8 +33,8 @@ const air = (_: Turn, u: Unit) => u.type === 'fighter' || u.type === 'bomber';
 
 /** sub_0805DB0C: guard, then fire only when `row[0] > roll` or a CO power runs. */
 function indirectFire(a: Actor): Outcome {
-  const fires = a.row.risk > a.roll || a.t.s.players[a.t.me]!.powerState !== 'none';
-  return firstOf([() => guard(a), () => (fires ? pickAttack(a) : null)]);
+  const fire = fires(a);
+  return firstOf([() => guard(a), () => (fire ? pickAttack(a) : null)]);
 }
 
 /** sub_0805DB50: guard, attack, mode move. */

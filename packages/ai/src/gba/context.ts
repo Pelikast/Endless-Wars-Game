@@ -14,7 +14,9 @@ import {
   type TerrainId,
   type Unit,
   type UnitStats,
+  type UnitTypeId,
 } from '@awm/engine';
+import type { LevelOptions } from '../level-options.js';
 import { destinations, visibleUnitAt, type Moves, type View } from '../options.js';
 import { gameSeed, turnSeed, unitStream, type DsRng } from '../ds/random.js';
 import type { FloodTurn } from '../ds/range.js';
@@ -74,6 +76,10 @@ export interface Turn extends FloodTurn {
   frontier: Uint8Array | null;
   /** The property groups of the Lander zones per movement class (zones.ts, sub_0806209C at turn start). */
   zones: (number[][] | null)[];
+  /** The level's options (level-options.ts). */
+  options: LevelOptions;
+  /** The profile rows as the level plays them (rowOf), worked out on first use. */
+  rows: Map<UnitTypeId, GbaAiTypeRow>;
 }
 
 /** Service state (unit +9 bits 0-2, sub_08061E98): 1 supply, 2 repair. */
@@ -128,21 +134,37 @@ function facilityMix(s: GameState): number {
   return mix;
 }
 
-export function newTurn(s: GameState, rules: Ruleset, game: GbaGame): Turn {
+export function newTurn(s: GameState, rules: Ruleset, game: GbaGame, options: LevelOptions = {}): Turn {
   const me = s.current;
   const p = s.players[me]!;
   const n = s.width * s.height;
-  const gs = gameSeed(s);
+  const gs = options.game ?? gameSeed(s);
   return {
     s, rules, me, game, view: { team: p.team, vis: visibleTiles(s, rules, p.team) }, fog: s.fog || s.weather === 'rain',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
     claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() }, requests: new Map(),
     gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, zones: [null, null, null],
+    options, rows: new Map(),
   };
 }
 
-/** The profile row of a type, the default one for a type the record lacks. */
-export const rowOf = (t: Turn, type: Unit['type']): GbaAiTypeRow => t.profile.rows[type] ?? DEFAULT_PROFILE.rows[type]!;
+/** A row as a level plays it: careful at least `careful`. */
+function tunedRow(row: GbaAiTypeRow, o: LevelOptions): GbaAiTypeRow {
+  return o.careful === undefined ? row : { ...row, careful: Math.max(row.careful, o.careful) };
+}
+
+/** The profile row of a type (the default one for a type the record lacks), as the level plays it. */
+export function rowOf(t: Turn, type: UnitTypeId): GbaAiTypeRow {
+  let row = t.rows.get(type);
+  if (!row) {
+    row = tunedRow(t.profile.rows[type] ?? DEFAULT_PROFILE.rows[type]!, t.options);
+    t.rows.set(type, row);
+  }
+  return row;
+}
+
+/** sub_0805DB0C / phase 9: an indirect unit or a soldier fires when `row[0] > roll` or a CO power runs; always at a level with steady fire. */
+export const fires = (a: Actor) => a.t.options.steadyFire === true || a.row.risk > a.roll || a.t.s.players[a.t.me]!.powerState !== 'none';
 
 /**
  * Service state at this moment. The original keeps it across turns

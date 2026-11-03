@@ -113,7 +113,7 @@ function composition(m: Market): UnitTypeId | null {
   const share = shares(m);
   const enemyAirport = t.s.tiles.some((tile) => tile.terrain === 'airport' && (tile.owner === null || isEnemy(t, tile.owner)));
   for (const type of GBA_TYPES) {
-    const vetoed = !available(m, type) || !hasFactory(m, factoryKind(t.rules, type)) || priceOf(m, type) > m.funds;
+    const vetoed = !available(m, type) || !hasFactory(m, factoryKind(t.rules, type)) || priceOf(m, type) > Math.min(m.funds, t.options.maxBuyCost ?? Infinity);
     if (vetoed || ((type === 'missiles' || type === 'fighter') && !enemyAirport)) share.set(type, NO_SHARE);
   }
   let low = NO_SHARE;
@@ -152,7 +152,8 @@ export function gbaPurchase(t: Turn): Action | null {
   const mech = mechChance(t);
   for (let attempt = 0; attempt < factories.length; attempt++) {
     const m: Market = { t, funds: t.s.players[t.me]!.funds, own: t.s.units.filter((u) => u.owner === t.me), factories };
-    const type = soldier(m, mech, rng) ?? transport(m) ?? counterPurchase(m) ?? sub(m) ?? composition(m);
+    // Plain purchases (Easy, level-options.ts): the soldiers and the composition only.
+    const type = soldier(m, mech, rng) ?? (t.options.plainBuys ? null : transport(m) ?? counterPurchase(m) ?? sub(m)) ?? composition(m);
     const action = type ? build(m, type) : null;
     if (action) return action;
   }

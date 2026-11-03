@@ -2,9 +2,9 @@ import { isProperty, sameTeam, tileIndex, type TerrainId } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves } from '../ds/range.js';
 import { pickAttack } from './attack.js';
-import { seenAt, tileOf, unownedTarget, type Actor } from './context.js';
+import { fires, seenAt, tileOf, unownedTarget, type Actor } from './context.js';
 import { fallback, waitsForLander } from './fallback.js';
-import { searchFlood } from './modes.js';
+import { searchFlood, wake } from './modes.js';
 import { endStep, moveToward, SEARCH_RADIUS } from './move.js';
 import { board, COPTER_RIDE, LANDER_RIDE, requestRide } from './ride.js';
 import { footJoin, guard } from './service.js';
@@ -132,17 +132,18 @@ export function noGoalRequest(a: Actor): number | null {
   return copterMap ? COPTER_RIDE : null;
 }
 
-/** Phase 9: join, the capture routine again, attack when `row[0] > roll` (or a power runs), then walk to a property (step 6 without one). */
+/** Phase 9: join, the capture routine again, attack when `row[0] > roll` (or a power runs), then walk to a property (step 6 without one, unless the level wakes it). */
 export function soldierStep(a: Actor): Outcome {
-  const fires = a.row.risk > a.roll || a.t.s.players[a.t.me]!.powerState !== 'none';
+  const fire = fires(a);
   return firstOf([
     () => footJoin(a),
     () => captureRoutine(a),
-    () => (fires ? pickAttack(a) : null),
+    () => (fire ? pickAttack(a) : null),
     () => {
       const plane = searchFlood(a);
       const goal = footGoal(a, plane, true);
-      return goal < 0 ? noGoal(a) : requestRide(a, goal, plane) ?? moveToward(a, goal) ?? endStep(a);
+      if (goal >= 0) return requestRide(a, goal, plane) ?? moveToward(a, goal) ?? endStep(a);
+      return wake(a, plane) ?? noGoal(a);
     },
   ]);
 }

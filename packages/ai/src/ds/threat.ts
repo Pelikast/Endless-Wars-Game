@@ -93,15 +93,16 @@ function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number
 }
 
 /**
- * Ai_UnitUsesThreatMaps: no danger at all for a Strike army and during the
- * front half of a tag power; nor for Eagle's units but foot soldiers while
- * his Super (both Supers with a partner) is ready early in the turn, before
- * phase 32 in fog or rain and 27 otherwise: Lightning Strike will let them
- * move again. Purchases come after every phase.
+ * Ai_UnitUsesThreatMaps: no danger at all for a Strike army, a fearless level
+ * (Easy, level-options.ts) and during the front half of a tag power; nor for
+ * Eagle's units but foot soldiers while his Super (both Supers with a
+ * partner) is ready early in the turn, before phase 32 in fog or rain and 27
+ * otherwise: Lightning Strike will let them move again. Purchases come after
+ * every phase.
  */
 function usesThreatMaps(t: Turn, type: UnitTypeId, phase: number): boolean {
   const p = t.s.players[t.me]!;
-  if (t.behaviour === 'strike' || p.tagHalf === 'front') return false;
+  if (t.behaviour === 'strike' || t.options.fearless || p.tagHalf === 'front') return false;
   if (!frontCoIs(t, 'eagle') || isFootType(type) || phase >= (t.fog ? 32 : 27)) return true;
   return !(p.tag ? canUseTagPower(t.s, t.rules, t.me) : canUsePower(t.s, t.rules, t.me, 'superPower'));
 }

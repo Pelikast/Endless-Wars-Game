@@ -14,6 +14,7 @@ import {
   type Unit,
   type UnitStats,
 } from '@awm/engine';
+import type { LevelOptions } from '../level-options.js';
 import { destinations, type Moves, type View } from '../options.js';
 import { POWER_ROLL, profileFor, rollsFar, unitOrder, unitProfile, type Profile, type UnitProfile } from './profile.js';
 import { gameSeed, turnSeed, turnStream, unitStream, type DsRng } from './random.js';
@@ -28,27 +29,12 @@ import { gameSeed, turnSeed, turnStream, unitStream, type DsRng } from './random
  */
 export type AiBehaviour = 'strike' | 'assault' | 'general' | 'defense';
 
-/**
- * What a level sets besides the behaviour (levels.ts): Easy's handicaps, each
- * one of Dual Strike's own steps left out; and the seed of a search's playout.
- */
-export interface DsOptions {
-  /** The game's seed, for a copy whose generator is not the game's own (a search's playout draws its own luck, search.ts). */
-  game?: number;
-  /** No power checks (AiPlayer_TryUsePower never runs). */
-  noPowers?: boolean;
-  /** Purchases only by the infantry step and the general pick (AiTurn_RunEndActions steps 6 and 9). */
-  plainBuys?: boolean;
-  /** Dearest unit the general pick may buy, in funds (as if the profile denied the dearer ones, AiProfile_AllowsBuild). */
-  maxBuyCost?: number;
-}
-
 export interface Turn {
   s: GameState;
   rules: Ruleset;
   me: number;
   behaviour: AiBehaviour;
-  options: DsOptions;
+  options: LevelOptions;
   view: View;
   /** Fog or rain: the phase table and some routines change (AiTurn_RunPhase). */
   fog: boolean;
@@ -162,7 +148,7 @@ function limitsRoll(p: GameState['players'][number], behaviour: AiBehaviour, dra
   return draw;
 }
 
-export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: DsOptions = {}): Turn {
+export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: LevelOptions = {}): Turn {
   const me = s.current;
   const p = s.players[me]!;
   const view: View = { team: p.team, vis: visibleTiles(s, rules, p.team) };

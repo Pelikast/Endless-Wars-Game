@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, resolveRuleset } from '@awm/engine';
 import { dsNextAction } from '../src/ds/turn.js';
-import { searchAction, type Search } from '../src/search.js';
+import type { AiBehaviour } from '../src/ds/context.js';
+import { searchAction, type Policy, type Search } from '../src/search.js';
 import { map } from './maps.js';
 
 const FIELD = map(
@@ -10,12 +11,13 @@ const FIELD = map(
 );
 const rules = resolveRuleset(FIELD.rules, GAME_RULES);
 const WIDE: Search = { alternatives: ['general', 'strike', 'defense'], others: 3 };
+const ds = (b: AiBehaviour): Policy => (s, r, game) => dsNextAction(s, r, b, game === undefined ? {} : { game });
 
 describe('the upper levels search', () => {
   it('keeps the level\'s own purchases and end of turn', () => {
     const s = createGame(FIELD, rules, 1);
     for (const u of s.units) if (u.owner === 0) u.done = true;
-    expect(searchAction(s, rules, 'assault', WIDE)).toEqual(dsNextAction(s, rules, 'assault'));
+    expect(searchAction(s, rules, WIDE, ds('assault'), ds('general'))).toEqual(dsNextAction(s, rules, 'assault'));
   });
 
   it('plays legal moves, the same ones in the same game, and leaves the game generator alone', () => {
@@ -24,7 +26,7 @@ describe('the upper levels search', () => {
       const log: string[] = [];
       for (let n = 0; n < 40 && s.winnerTeam === null; n++) {
         const rng = [...s.rng];
-        const a = s.current === 0 ? searchAction(s, rules, 'assault', WIDE) : dsNextAction(s, rules);
+        const a = s.current === 0 ? searchAction(s, rules, WIDE, ds('assault'), ds('general')) : dsNextAction(s, rules);
         expect(s.rng).toEqual(rng);
         log.push(JSON.stringify(a));
         applyAction(s, rules, a);

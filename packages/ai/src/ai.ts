@@ -1,15 +1,16 @@
 import { type Action, type GameState, type Ruleset } from '@awm/engine';
 import { dsNextAction } from './ds/turn.js';
 import { gbaNextAction } from './gba/turn.js';
-import { AI_REVISION, LEVELS, type AiLevel } from './levels.js';
-import { searchAction } from './search.js';
+import { AI_REVISION, levelFor, type AiLevel, type Level } from './levels.js';
+import { searchAction, type Policy } from './search.js';
 
 /**
- * The computer player: Dual Strike's own AI (ds/), ported from its
- * decompilation; at Normal on AW1 and AW2 maps, the AI of those games (gba/,
- * from AI revision 1). Each Dual Strike level picks the behaviour Dual Strike
- * lets the player choose for the computer (levels.ts); Easy also leaves out
- * a few of its steps, and the upper two look ahead (search.ts).
+ * The computer player: Normal is the original AI of the map's game, ported
+ * from its decompilation: AW1's and AW2's (gba/) on their rules, Dual
+ * Strike's (ds/) elsewhere (from AI revision 1; revision 0 plays Dual
+ * Strike's everywhere). The other levels are that player under a level's
+ * options (levels.ts, level-options.ts), and the upper three look ahead
+ * (search.ts).
  *
  * It plays fair: it only knows what its team sees in fog. It is
  * deterministic: its draws come from generators seeded by the game, never
@@ -24,14 +25,23 @@ import { searchAction } from './search.js';
 export { AI_LEVELS, AI_REVISION } from './levels.js';
 export type { AiLevel } from './levels.js';
 
+/** The engine a level plays on the rules: the GBA AI on AW1 and AW2 rules when the level says so, else Dual Strike's under its behaviour. */
+function playerOf(l: Level): Policy {
+  return (s, rules, game) => {
+    const options = game === undefined ? l.options : { ...l.options, game };
+    const base = rules.base;
+    if (l.gba && (base === 'aw1' || base === 'aw2')) return gbaNextAction(s, rules, base, options);
+    return dsNextAction(s, rules, l.behaviour, options);
+  };
+}
+
 /**
  * The next action for the player whose turn it is: a power, a unit's move,
  * a deployment, and finally End turn. Call it again after applying each one.
  */
 export function nextAiAction(s: GameState, rules: Ruleset, level: AiLevel = 'hard'): Action {
-  const l = LEVELS[level];
-  if (l.search) return searchAction(s, rules, l.behaviour, l.search);
-  const base = rules.base;
-  if (l.gba && (s.aiRevision ?? AI_REVISION) >= 1 && (base === 'aw1' || base === 'aw2')) return gbaNextAction(s, rules, base);
-  return dsNextAction(s, rules, l.behaviour, l.options);
+  const revision = s.aiRevision ?? AI_REVISION;
+  const l = levelFor(level, revision);
+  if (l.search) return searchAction(s, rules, l.search, playerOf(l), playerOf(levelFor('normal', revision)));
+  return playerOf(l)(s, rules);
 }

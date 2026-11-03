@@ -1,4 +1,5 @@
 import { sameTeam, unitStats, type Unit } from '@awm/engine';
+import { strayPick } from '../level-options.js';
 import { canRepairAt, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
 import { pickAdjacentObject, pickIndirectObject, pickObjectAttack } from './objects.js';
 import { attackFrom, bestIndirectTarget, enemyAt, perform } from './perform.js';
@@ -74,6 +75,7 @@ export function pickDirectAttack(a: Actor, extra = 0): Outcome {
   let best: [number, Unit] | null = null;
   let bestScore = 0;
   let holdsLastSide = false;
+  const worth: [number, Unit][] = [];
   const enemies = visibleEnemies(a.t).sort((x, y) => x.y * s.width + x.x - (y.y * s.width + y.x));
   for (const e of enemies) {
     const at = e.y * s.width + e.x;
@@ -81,6 +83,7 @@ export function pickDirectAttack(a: Actor, extra = 0): Outcome {
     if (pos < 0) continue;
     const exposed = a.threat.sum[pos]! >= a.prof.sumLimit || (a.threat.max[pos]! >= a.prof.maxLimit && unarmed(a, e) && !e.cargo.length);
     const rating = attackScore(a, pos, e, flags | (exposed && !strongAllyInReach(a, pos, e) ? COST_VALUE : 0));
+    if (rating && a.t.options.stray) worth.push([pos, e]);
     if (!rating || rating < bestScore) continue;
     if (teammateOutdamages(a, e)) {
       const sides = openSides(a, at);
@@ -92,7 +95,10 @@ export function pickDirectAttack(a: Actor, extra = 0): Outcome {
     best = [pos, e];
     bestScore = rating;
   }
-  if (best) return attackFrom(best[0], best[1]);
+  if (best) {
+    const [pos, e] = strayPick(a.t.options, a.rng, worth, best);
+    return attackFrom(pos, e);
+  }
   const object = pickObjectAttack(a);
   if (object) return object;
   return holdsLastSide ? moveToSafestTile(a) : null;

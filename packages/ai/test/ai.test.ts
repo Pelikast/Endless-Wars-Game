@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId } from '@awm/engine';
-import { AI_LEVELS, nextAiAction, type AiLevel } from '../src/index.js';
+import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '../src/index.js';
 import { map } from './maps.js';
 
 const ISLAND = map(
@@ -103,10 +103,12 @@ describe('AI levels', () => {
     // The server replays ranked games and requires each computer move to be exactly
     // nextAiAction's (packages/online/src/validate.ts). A change here means games played
     // with older clients no longer verify: update the hashes only for a deliberate AI change.
+    // Every revision stays reachable (levels.ts): revision 0's line keeps the hashes of session 44.
     const hashes: Record<string, string> = {};
-    for (const level of AI_LEVELS) {
+    for (const [revision, level] of [...AI_LEVELS.map((l) => [AI_REVISION, l] as const), ...AI_LEVELS.map((l) => [0, l] as const)]) {
       const rules = resolveRuleset(ISLAND.rules, GAME_RULES);
       const s = createGame(ISLAND, rules, 9);
+      s.aiRevision = revision;
       const h = createHash('sha256');
       const n = level === 'extreme' || level === 'impossible' ? 30 : 80;
       for (let i = 0; i < n && s.winnerTeam === null; i++) {
@@ -114,15 +116,20 @@ describe('AI levels', () => {
         h.update(JSON.stringify(a));
         applyAction(s, rules, a);
       }
-      hashes[level] = h.digest('hex').slice(0, 16);
+      hashes[revision ? level : `${level} (revision 0)`] = h.digest('hex').slice(0, 16);
     }
     expect(hashes).toMatchInlineSnapshot(`
       {
-        "easy": "ecd9d9a2d408c469",
+        "easy": "c2021ed5a188c51b",
+        "easy (revision 0)": "ecd9d9a2d408c469",
         "extreme": "c9833c4bcdad83da",
+        "extreme (revision 0)": "c9833c4bcdad83da",
         "hard": "654b3d2992bf94b1",
+        "hard (revision 0)": "654b3d2992bf94b1",
         "impossible": "c9833c4bcdad83da",
+        "impossible (revision 0)": "c9833c4bcdad83da",
         "normal": "003593c5a775b98d",
+        "normal (revision 0)": "003593c5a775b98d",
       }
     `);
   });
@@ -177,11 +184,12 @@ describe('structures', () => {
       width: 7,
       height: 7,
       tiles: rows.flat().map((terrain, i) => (i === 42 ? { terrain, owner: 0 } : i === 48 ? { terrain, owner: 1 } : { terrain })),
-      // An APC has nothing to do but move: it should not end in the cone.
+      // An APC has nothing to do but move: it should not end in the cone. Dual Strike's danger maps hold the
+      // structures' fire (Ai_AddObjectThreat); on AW2 rules Hard plays the GBA AI, whose threat counts units only.
       units: [{ type: 'apc', owner: 0, x: 3, y: 4 }, { type: 'infantry', owner: 1, x: 6, y: 0 }],
       structures: [{ type: 'minicannon', x: 3, y: 0, facing: 'down', owner: 1 }],
       players: [{ army: 'orangeStar', ai: true }, { army: 'blackHole', ai: true }],
-      rules: { base: 'aw2' },
+      rules: { base: 'awds' },
     };
     const rules = resolveRuleset(m.rules, GAME_RULES);
     const s = createGame(m, rules, 3);
