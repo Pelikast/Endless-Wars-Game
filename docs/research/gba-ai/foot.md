@@ -26,6 +26,13 @@ picker 0 `sub_0805C2DC` HP × price / 10; picker 1 `sub_0805C514` HP; picker 2 `
 HP × price / 10 × 2 for units with min range > 1. The centre unit with the highest sum
 (strictly > 0, first slot wins) is the target.
 
+Read in session 55 (C `c_0805C2DC.c`): the centres are the units of the armies in the enemy mask
+(slot order, carried ones too: same tile as their transport); the blast counts the tiles of the
+diamond with a unit, visible to the army (`sub_08020DBC`, the capture routine passes 1), not a
+dived Sub nor an unseen one, over 10 HP; the team's own units subtract. The value uses
+`sub_08042C9C(current army, type) / 10` (price / 100 with the AI's own CO cost). The return value
+is the centre's slot (0 = none). Port: `gba/silo.ts`.
+
 ## 3. Phase 9: soldiers `sub_0805DFF4` [code]
 
 In order (each step may end the evaluation by acting):
@@ -44,7 +51,7 @@ In order (each step may end the evaluation by acting):
    the last empty own T-Copter found reachable (`sub_0805C0AC`); then the fallback
    (`modes.md` § 6).
 
-## 4. Asking for a ride `sub_0805BFDC(x, y, transportType, request)` [code]
+## 4. Asking for a ride `sub_0805BFDC(x, y, transportType, request)` [code, C read in session 55]
 
 With `walk` = the flood cost to the goal: nothing when `walk ≤ 2 × move`; else flood with the
 transport's type, `ride = cost × 3 / transportMove`; nothing when `4 × walk / move ≤ ride`; else
@@ -60,3 +67,14 @@ Capture `0x08064660`: guard, capture in place, scan, capture — **no silo picke
 attack `0x080652B0`, search radius, list `0x08025DD0` (no silo list), class count `0x0805EFCC`,
 claim `0x0805F11C`, ride request `0x08063068`, move `0x08060044`, board `0x08066564`, property list
 `0x08060824`, T-Copter finder `0x08063138`, fallback `0x08066018`.
+
+## 6. Port notes (session 55)
+
+- Silo goals of phase 9 (`sub_08058058`, AW2, Infantry and Mech only): every silo of the search
+  flood at `max(0, cost − 5)`, listed after the properties (so a property wins a tie); the claim
+  counter is the property's (`gba/foot.ts`).
+- Ride: `walk` is the search flood's cost at the goal; the ride flood's value is read as a signed
+  byte, so a goal the transport cannot reach gives `ride = -3 / move = 0` and the request is made
+  anyway (C integer division). The request lives in the unit across turns in the original; the
+  replay keeps it for the turn it is made (and finds it again for the soldiers that acted, from
+  where they stand).

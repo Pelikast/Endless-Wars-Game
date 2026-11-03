@@ -50,19 +50,66 @@ step 2 where later sub-steps overwrite earlier ones:
    `> [0x21]`, or `price × 100 / funds > [0x23]` (money reserve), **give up on E** (threat[E] := 0)
    and loop; else buy it. No candidate left → threat[E] := 0 and loop.
 
+### 2.1 Read instruction by instruction in session 55 (AW2 asm `0x08060AB0`, AW1 capstone `0x08067188`) [code]
+
+- **Running maximum not reset**: the register holding the best threat (AW2 r7, AW1 r8) is also the
+  candidate pick's maximum damage. After giving up on an enemy type (indirect share or money
+  reserve), the next enemy type must have a threat **above the given-up candidate's damage**; after
+  "no candidate" it starts again from 0. Both games.
+- **Indirect share** = class-4 units × 100 / units, **100 when the army has no unit**.
+- **Price** = `sub_08042C9C × 10` (CO-adjusted price / 10, truncated to 16 bits); "too dear" is
+  `price > funds` (unsigned), the reserve `price × 100 / funds > [0x23]` (`__udivsi3`).
+- **AW2** (`sub_08043070` on both weapons): candidate damage = `max(weapon 0, weapon 1)` as a byte,
+  each `chart × (100 + CO firepower) / 100`, raised to 1 when the chart is not 0; then the veto
+  `weight + weight / 2 < share[t]` (shares of `sub_08060F00`, computed first: `bl sub_08060F00`).
+- **AW1** (inlined): the damage table `0x08283ABC` (`[attacker − 1][defender − 1]`, 24 × 24 bytes) is
+  the **primary weapon only** (checked: Tank → Infantry 35, Md Tank → Tank 85, the engine's AW1
+  primary charts), scaled by two CO bytes (`CO + 0x40 + 4t → [5]`, then `CO + 0x2F`, per power
+  state `× 128`), each `/ 100` truncated, **no floor of 1**; the candidate test is done on the full
+  value, the byte is stored after. **No share veto** (no call to the shares routine). The threat
+  routine `0x080696DC` uses the same table and scaling.
+- So against Infantry, AW2 counts a Tank's machine gun (75) and AW1 only its shell (35).
+- Port: `gba/build-counter.ts`; the CO scaling is the engine's firepower of a unit of the type
+  (one factor for AW1's two bytes) [approximation].
+
 ## 3. Mode of a new unit `sub_08061178(type − 1)` [code]
 
 `r = rand % 100`; mode = first `i + 1` (i = 0..6) with `row[4 + i] ≠ 0xFF` and `row[4 + i] > r`;
-none → 1; `row[4] == 0xFF` → 0 for Infantry / Mech / type 3 (unused), else 1. Typical rows:
+none → 1; `row[4] == 0xFF` → 0 for types 1-3 (AW2 tests the index `type − 1 ≤ 2`: Infantry, Mech
+and **Md Tank**), AW1 `0x08067B78` tests the type itself (`ldrb [chosen, #6]; cmp #2`: Infantry and
+Mech only); else 1. Typical rows:
 `20, 40, 60, 80, 100` (modes 1-5, 20 % each); AW1 Md Tanks add `236` (mode 6, 20 %).
 
-## 4. Factory choice `sub_080611D8` [code, partly]
+## 4. Factory choice `sub_080611D8` [code, read in session 55]
 
-Mode-5 units take the first free factory of their class. Others: `sub_08061308` (432 lines,
-[structure read]: floods from goals into the factory records' priority byte, per kind: 3 for
-T-Copters, 4 for Landers, 0 for all, 1 for soldiers with a plain-distance flood, 2 for non-land
-units), then `sub_08061668` takes the free factory of the class with the lowest priority (first
-wins ties) and marks it used; failing all, the first free factory of the class.
+Factory list `sub_08060DAC`: the army's own base / airport / port (`sub_08042424`: terrain codes
+0x0E, 0x0A, 0x0B with the army's owner bits) with no unit, in property-list order, priority 0x7F.
+Mode-5 units take the first free factory of their class. Others try goal kinds in order, each
+`sub_08061308(moveClass, kind)`: T-Copter kind 3, Lander kind 4, then kind 0 for all, kind 1 for
+types ≤ 2 (soldiers), kind 2 for types whose factory is not a base. `sub_08061308`: for every free
+factory of the type's class, flood from it (`gUnknown_030013EC`, radius 120, flag 0) with the
+bought type's costs (kind 4: the T-Copter's, type 0x14), then the nearest goal tile
+(`sub_08059C00`) becomes the factory's priority; **one factory without a goal makes the kind fail**
+(return 0). Goals: 0 a tile whose `gUnknown_085767D5` is 1 (city, HQ, airport, port, base, silo,
+lab) not owned by the army; 1 an own T-Copter with an empty first slot (`+7`); 2 a shoal or port; 3
+an own Infantry / Mech not carried (`+1 & 8`); 4 an own unit not carried whose
+`gUnknown_085767A0[type]` is 1 (land units but Rockets and Missiles). A kind that succeeds →
+`sub_08061668`: the class's factory with the lowest priority (strictly lower, first wins), marked
+0xFE. Every kind failing → the first free factory of the class. (The cache test
+`gUnknown_030045C8 == moveClass` never passes during purchases: `sub_08060DAC` zeroes it.)
+
+### 4.1 Other details read in session 55
+
+- `sub_08060718` counts the army's 64 slots (carried units included); the shares divide by that
+  count, and **a division by 0 gives 0** (libgcc `__div0`): an army with no unit sees every share 0.
+- Soldier step: `soldiers` = AI class 1; the neutral holdings `E0 = sub_08061DA8(0) + 1` is never 0.
+- T-Copter / APC ratios read 100 when the army has no soldier; Lander land units = move-class bits
+  `& 7` (`sub_08057F54(7)`).
+- Sub step: Battleships of the armies in the enemy mask (`sub_08057FE8(0x15)`, all slots).
+- Build: `price × 10 ≤ funds` and at most 63 units, then the mode draw, then the factory.
+- Port (`gba/build.ts`, `gba/factory.ts`): one attempt per free factory on the current state per
+  call (Endless Wars asks one action at a time); the bought unit's mode is its life-stream roll
+  (`profile.ts`), the same one it keeps afterwards; the purchase stream is keyed by the units built.
 
 ## 5. Black Hole factory (`sub_080607E8`) [code, already ported]
 

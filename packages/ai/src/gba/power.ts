@@ -7,8 +7,8 @@ import type { Turn } from './context.js';
  * first if the CO's hook agrees, else the CO Power past a share of the way to
  * the Super and a `rand % 100` under the CO's chance), AW1 0x080648BC (no
  * Super, no draw). Eagle's restart of the phases needs nothing here: the
- * replay takes every refreshed unit again from the first phase. Stage 4
- * compares the hooks once more with the transports and purchases in place.
+ * replay takes every refreshed unit again from the first phase. Every CO's
+ * numbers and hook were checked against power.md in session 55.
  */
 
 /** Which check of the turn: the first (phase 0), a middle one (AW2 phase 4) or the last (AW2 17, AW1 16; fog 21 / 20). */

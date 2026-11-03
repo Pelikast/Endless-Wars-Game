@@ -1,7 +1,7 @@
 import { attackRange, isProperty, sameTeam, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { aiClass, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
+import { aiClass, holdings, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
 import { endStep, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
 import { baseDamage, sectorValue } from './sectors.js';
 
@@ -59,7 +59,7 @@ function tilesWhere(t: Turn, f: (terrain: TerrainId, owner: number | null, idx: 
   return out;
 }
 
-/** sub_0805F4F8, the fallback: on a map with a port, units a lander carries wait for one (stage 4, transports); until then, the end step. */
+/** sub_0805F4F8, the fallback: on a map with a port, units a lander carries wait for one (with the landers, not ported yet: sub_0805A6DC, sub_0805A744, sub_0805A854); until then, the end step. */
 const fallback = (a: Actor): Outcome => endStep(a);
 
 /** Mode 1: the nearest HQ of a living enemy army (sub_08058F90); ships the sea, port or shoal tile nearest it within 7 tiles (sub_080590DC). */
@@ -101,13 +101,10 @@ function escort(a: Actor, plane: Int16Array): Outcome {
   return goal < 0 ? fallback(a) : moveToward(a, goal) ?? endStep(a);
 }
 
-/** sub_08061CF8: Σ over enemy armies of their city, base, airport and port counts + 1 (army bytes +0x0C..+0x0F) [inferred: which four kinds]. */
-function enemyHoldings(t: Turn): number {
+/** sub_08061CF8: Σ over the living enemy armies of their holdings (+1 each). */
+export function enemyHoldings(t: Turn): number {
   let e = 0;
-  t.s.players.forEach((p) => {
-    if (p.defeated || !isEnemy(t, p.index)) return;
-    e += 1 + t.s.tiles.filter((tile) => tile.owner === p.index && ['city', 'base', 'airport', 'port'].includes(tile.terrain)).length;
-  });
+  for (const p of t.s.players) if (!p.defeated && isEnemy(t, p.index)) e += holdings(t, p.index);
   return e;
 }
 
@@ -140,7 +137,7 @@ function hunt(a: Actor, plane: Int16Array): Outcome {
 }
 
 /** The frontier plane (map + 0x376A, sub_08061B4C): tiles within 3 Infantry steps of a property the army does not own and no own soldier holds. */
-function frontier(t: Turn, u: Unit): Uint8Array {
+export function frontier(t: Turn, u: Unit): Uint8Array {
   if (t.frontier) return t.frontier;
   const { s } = t;
   const out = new Uint8Array(s.width * s.height);

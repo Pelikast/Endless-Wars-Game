@@ -9,6 +9,7 @@ import {
   type GbaAiProfile,
   type GbaAiTypeRow,
   type Ruleset,
+  type TerrainId,
   type Unit,
   type UnitStats,
 } from '@awm/engine';
@@ -26,6 +27,8 @@ import { modeOf } from './profile.js';
  */
 
 export type GbaGame = 'aw1' | 'aw2';
+
+const HELD: ReadonlySet<TerrainId> = new Set(['city', 'base', 'airport', 'port']);
 
 /** The AI class of a unit type (unit table +0x1B): foot 1, APC / T-Copter 2, indirect 4 (Battleship too), direct 5 (air, Cruiser, Sub too), Lander 6. */
 export type AiClass = 'foot' | 'transport' | 'indirect' | 'direct' | 'lander';
@@ -54,6 +57,8 @@ export interface Turn extends FloodTurn {
   /** Facility mix (sub_08061F34): bit 0 an airport on the map, bit 1 a port, whoever owns them. */
   mix: number;
   claims: Claims;
+  /** Ride requests of the soldiers that asked this turn (unit +9 bits 3-5, ride.ts), by unit id. */
+  requests: Map<number, number>;
   /** The game's seed (a unit's lifelong mode roll) and the turn's (every other draw), see ds/random.ts. */
   gameSeed: number;
   seed: number;
@@ -124,7 +129,7 @@ export function newTurn(s: GameState, rules: Ruleset, game: GbaGame): Turn {
   return {
     s, rules, me, game, view: { team: p.team, vis: visibleTiles(s, rules, p.team) }, fog: s.fog || s.weather === 'rain',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
-    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() },
+    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() }, requests: new Map(),
     gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null,
   };
 }
@@ -139,7 +144,7 @@ export const rowOf = (t: Turn, type: Unit['type']): GbaAiTypeRow => t.profile.ro
  * replay has no memory, so the stay is approximated from where the unit stands
  * (design.md § 4, accepted deviation).
  */
-function serviceOf(t: Turn, u: Unit, st: UnitStats, row: GbaAiTypeRow): Service {
+export function serviceOf(t: Turn, u: Unit, st: UnitStats = unitStats(t.rules, u.type), row: GbaAiTypeRow = rowOf(t, u.type)): Service {
   const idx = tileIndex(t.s, u.x, u.y);
   const tile = t.s.tiles[idx]!;
   const onRepair = tile.owner === u.owner && st.repairOn.includes(tile.terrain);
@@ -175,6 +180,13 @@ export function seenAt(a: Actor, idx: number): Unit | undefined {
 /** Enemy units the team sees, in slot order (sub_08020DBC, sub_080257C0: hidden subs and units in fog skipped). */
 export function visibleEnemies(t: Turn): Unit[] {
   return t.s.units.filter((u) => u.carriedBy === null && isEnemy(t, u.owner) && canSeeUnit(t.s, t.view.vis, t.view.team, u));
+}
+
+/** Army bytes +0x0C..+0x0F plus one (sub_08061DA8, sub_08061CF8) [inferred: its cities, bases, airports and ports]; `null` counts the neutral ones (army record 0). */
+export function holdings(t: Turn, owner: number | null): number {
+  let n = 1;
+  for (const tile of t.s.tiles) if (tile.owner === owner && HELD.has(tile.terrain)) n++;
+  return n;
 }
 
 /** Terrain stars × 10 of a tile (gUnknown_085D584C), 0 for air units. */

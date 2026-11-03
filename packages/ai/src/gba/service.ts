@@ -1,8 +1,9 @@
-import { isProperty, shownHp, tileIndex, type TerrainId, type Unit } from '@awm/engine';
-import { STAY, type Outcome } from '../ds/context.js';
-import { fillMoves } from '../ds/range.js';
-import { reachCost, searchClass, seenAt, tileOf, visibleEnemies, type Actor } from './context.js';
-import { moveToward, SEARCH_RADIUS, waitAt } from './move.js';
+import { isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { firstOf, STAY, type Outcome } from '../ds/context.js';
+import { fillMoves, ringAround } from '../ds/range.js';
+import { standTile } from './attack.js';
+import { reachCost, searchClass, seenAt, serviceOf, tileOf, visibleEnemies, type Actor } from './context.js';
+import { endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
  * Service and guard (docs/research/gba-ai/service.md): the pre-step that
@@ -70,25 +71,32 @@ function goRepair(a: Actor): Outcome {
 }
 
 /**
- * sub_0805E87C: to the nearest own APC (sub_0805A268, reachable this turn);
- * none → toward a supply property (sub_0805A388, not read: the repair list
- * stands in). Copters boarding a Cruiser are left out (no Cruiser carries
- * them in AW1 and AW2's rules).
+ * sub_0805E87C: to the nearest supplier (sub_0805A268: an own APC, or for a
+ * B- or T-Copter an own Cruiser with a free slot) in the reach and its ring,
+ * the later on ties; a Cruiser within this turn's move is boarded (action
+ * 7). None → toward a supply property (sub_0805A388, not read: the repair
+ * list stands in).
  */
 function goSupply(a: Actor): Outcome {
   const { s } = a.t;
+  const copter = a.u.type === 'bCopter' || a.u.type === 'tCopter';
+  const ring = ringAround(a.t, a.moves.reach.keys());
   let best = Infinity;
-  let goal = -1;
+  let pick: Unit | null = null;
   for (const o of s.units) {
-    if (o.owner !== a.u.owner || o.type !== 'apc' || o.carriedBy !== null || o.id === a.u.id) continue;
-    const c = reachCost(a, tileIndex(s, o.x, o.y));
+    if (o.owner !== a.u.owner || o.carriedBy !== null || o.id === a.u.id) continue;
+    if (o.type !== 'apc' && !(copter && o.type === 'cruiser' && o.cargo.length < 2)) continue;
+    const idx = tileIndex(s, o.x, o.y);
+    const c = ring.has(idx) ? RING : reachCost(a, idx);
     if (c >= 0 && c <= best) {
       best = c;
-      goal = tileIndex(s, o.x, o.y);
+      pick = o;
     }
   }
-  if (goal >= 0) return moveToward(a, goal);
-  return goRepair(a);
+  if (!pick) return goRepair(a);
+  const goal = tileIndex(s, pick.x, pick.y);
+  if (pick.type === 'cruiser' && reachCost(a, goal) >= 0) return { dest: goal, then: { type: 'load' } };
+  return moveToward(a, goal);
 }
 
 /**
@@ -118,4 +126,52 @@ export function footJoin(a: Actor): Outcome {
     if (shownHp(o.hp) < 10 && shownHp(o.hp) + shownHp(a.u.hp) <= 10) return { dest: idx, then: { type: 'join' } };
   }
   return null;
+}
+
+/** gUnknown_08576828: the supply class of a type (planes 5, copters 2, ships 1, land 0); planes are served first. */
+const SUPPLY_CLASS: Partial<Record<UnitTypeId, number>> = {
+  fighter: 5, bomber: 5, blackBoat: 5, bCopter: 2, tCopter: 2, battleship: 1, cruiser: 1, lander: 1, sub: 1,
+};
+
+/**
+ * sub_0805A5E0: the own unit in the supply state on the plane (any type
+ * gUnknown_084995A8 lists: not a Stealth) with the least `fuel + (5 − class)
+ * × 16`, the first in slot order on ties; null when none.
+ */
+function supplyPick(a: Actor, plane: (idx: number) => boolean): Unit | null {
+  let best = 0x7fff;
+  let pick: Unit | null = null;
+  for (const o of a.t.s.units) {
+    if (o.owner !== a.u.owner || o.carriedBy !== null || o.id === a.u.id || o.type === 'stealth') continue;
+    if (!plane(tileIndex(a.t.s, o.x, o.y)) || serviceOf(a.t, o) !== 'supply') continue;
+    const v = o.fuel + (5 - (SUPPLY_CLASS[o.type] ?? 0)) * 16;
+    if (v < best) {
+      best = v;
+      pick = o;
+    }
+  }
+  return pick;
+}
+
+/** sub_0805DA84: resupply a unit in the supply state within the reach and its ring, from the side sub_08058BB4 picks (action 6). */
+function supplyAt(a: Actor): Outcome {
+  const reach = [...a.moves.reach.keys()];
+  const ring = ringAround(a.t, reach);
+  const pick = supplyPick(a, (idx) => a.moves.reach.has(idx) || ring.has(idx));
+  if (!pick) return null;
+  const stand = standTile(a, tileIndex(a.t.s, pick.x, pick.y));
+  return stand >= 0 ? { dest: stand, then: { type: 'supply' } } : null;
+}
+
+/** Phase 16, sub_0805E3BC (APC): resupply at hand, else toward the unit to supply over the whole map (a flood stopped by enemies), else the end step. */
+export function apcRun(a: Actor): Outcome {
+  if (a.u.type !== 'apc') return null;
+  return firstOf([
+    () => supplyAt(a),
+    () => {
+      const plane = floodRing(a.t, a.u, tileOf(a), true);
+      const pick = supplyPick(a, (idx) => plane[idx]! >= 0);
+      return pick ? moveToward(a, tileIndex(a.t.s, pick.x, pick.y)) : endStep(a);
+    },
+  ]);
 }

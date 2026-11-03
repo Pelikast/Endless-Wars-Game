@@ -44,3 +44,7 @@ CO's hook (`0x08284980 + 0x124 × co + 0x14`) answers 1 → activate (`0x0801C0F
 - The Eagle restart means the turn replay (`design.md` § 4) must model "phases run twice after the
   power"; units that acted before the power are refreshed by the engine, so the stateless replay
   must count the power activation as a phase-counter reset.
+- Session 55: every row of the two tables above checked against `gba/power.ts` (numbers and hooks
+  agree); tests for AW2 Eagle's Super at the last check only, AW1's Lightning Strike at the second
+  check without a draw, and the restart (the refreshed units are queued again, the first check is
+  not run twice: the power is already active).

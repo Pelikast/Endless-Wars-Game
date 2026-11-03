@@ -1,6 +1,6 @@
-import { isProperty, tileIndex, type TerrainId } from '@awm/engine';
+import { isProperty, tileIndex, type TerrainId, type Unit } from '@awm/engine';
 import { STAY, type Outcome, type Plan } from '../ds/context.js';
-import { fillMoves } from '../ds/range.js';
+import { fillMoves, ringAround } from '../ds/range.js';
 import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type Turn } from './context.js';
 import { threatened } from './threat.js';
 
@@ -15,6 +15,20 @@ import { threatened } from './threat.js';
 export const SEARCH_RADIUS = 120;
 /** A goal flood's value for an unreached tile, read unsigned (0xFF). */
 const UNREACHED = 255;
+
+/** The value of the ring sub_0801FD9C(0x79) marks around a flood. */
+export const RING = 0x79;
+
+/** A flood of radius 120 from `origin` with the mover's costs (gUnknown_030013EC; `block`: stopped by enemies) and the ring around it. */
+export function floodRing(t: Turn, mover: Unit, origin: number, block: boolean): Int16Array {
+  const plane = fillMoves(t, mover, origin, SEARCH_RADIUS, block);
+  const inside: number[] = [];
+  plane.forEach((v, i) => {
+    if (v >= 0) inside.push(i);
+  });
+  for (const i of ringAround(t, inside)) plane[i] = RING;
+  return plane;
+}
 
 /** Own properties a unit may always hold: factory class 0 (gUnknown_085767B8: city, HQ, lab). */
 const CLASS_ZERO: ReadonlySet<TerrainId> = new Set(['city', 'hq', 'lab', 'comTower']);
@@ -125,11 +139,10 @@ export function endStep(a: Actor): Plan | typeof STAY {
 
 /**
  * sub_0805F914, the escape: from a threatened tile, the nearest tile out of
- * threat the unit may stop on (later tile on ties). Its other branch (the
- * best-defended tile) runs only outside a service move, where the port never
- * calls it.
+ * threat the unit may stop on (later tile on ties); none, outside a service
+ * move, the tile it may stop on with the most stars (`≥`, later tile wins).
  */
-function escape(a: Actor): Outcome {
+export function escape(a: Actor): Outcome {
   if (!threatened(a, tileOf(a))) return null;
   let best = Infinity;
   let dest = -1;
@@ -137,6 +150,16 @@ function escape(a: Actor): Outcome {
     if (r.cost <= best && !threatened(a, idx) && canStop(a, idx)) {
       best = r.cost;
       dest = idx;
+    }
+  }
+  if (dest < 0 && !a.serviceMove) {
+    let stars = -1;
+    for (const [idx] of reachable(a)) {
+      const v = starValue(a, idx);
+      if (v >= stars && canStop(a, idx)) {
+        stars = v;
+        dest = idx;
+      }
     }
   }
   return dest >= 0 ? waitAt(a, dest) : null;

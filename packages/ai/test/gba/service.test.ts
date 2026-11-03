@@ -23,6 +23,12 @@ describe('GBA AI service pre-step (sub_0805E9DC)', () => {
     expect(serviceStep(b.actor(1))).toBeNull();
   });
 
+  it('a copter low on fuel boards an own Cruiser with a free slot within its move (sub_0805E87C, sub_0805A268)', () => {
+    const b = board(['. . ~ ~ ~ ~'], [['bCopter', 0, 0, 0], ['cruiser', 0, 4, 0]]);
+    b.s.units[0]!.fuel = 5;
+    expect(serviceStep(b.actor(1))).toEqual({ dest: idx(b, 4, 0), then: { type: 'load' } });
+  });
+
   it('at 50 HP or less, first joins the healthiest own unit of its type it can reach (sum ≤ 100)', () => {
     const b = board(['. . . C0'], [['tank', 0, 0, 0], ['tank', 0, 1, 0], ['tank', 0, 2, 0]]);
     const [weak, a, c] = b.s.units;

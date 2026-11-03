@@ -1,8 +1,9 @@
 # Design proposal: Normal = each game's own AI; levels defined from it
 
 Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session 53; stage 3 (the core of the port,
-`packages/ai/src/gba/`, § 9) done in session 54: Normal plays it on AW1 and AW2 rules from AI revision 1. Decisions
-that are the owner's are marked **(owner)**.
+`packages/ai/src/gba/`, § 9) done in session 54: Normal plays it on AW1 and AW2 rules from AI revision 1; stage 4
+(purchases, APCs and T-Copters, rides, silos, § 10) mostly done in session 55, landers left. Decisions that are the
+owner's are marked **(owner)**.
 
 ## 1. Goal
 
@@ -180,7 +181,7 @@ tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
 | 1 | finish the reading (scan, forecast luck, modes 2-7, fallback, end step, escape, service, foot, counter purchase, CO hooks, RNG order, profile fields, AW1 address table): `modes.md`, `service.md`, `foot.md`, `transport.md`, `profile.md`, `power.md`, `random.md` | done (session 53); left for stage 4: inner scoring of the transport routines (`sub_0805A9AC`, `sub_0805DCD4`, landers), factory priorities `sub_08061308`, AW1 counter purchase compared instruction by instruction |
 | 2 | data in the maps (§ 3): `aiMode`, `players[].gbaAiProfile`, checks, ROM tests, extraction reference (engine copies and editor menu moved to stage 3) | done (session 53) |
 | 3 | core GBA AI (context, profile, phases, turn, power, threat, attack, move, modes, goals, service) and `levels.ts` dispatch for Normal; unit tests per routine on small maps; determinism test; golden replay reference | done (session 54, § 9) |
-| 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | 1 session |
+| 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | session 55 (§ 10); landers and the lander wait left (≈ ½ session) |
 | 5 | levels of all three games per § 5; arena and bench (AW1 campaign and trainings, AW2 normal and hard, DS Easy check) ≈ 6-8 h of computing; `ranks.md` and par proposals redone; edge functions bundle and deployment at publication | 1-2 sessions |
 
 Total ≈ 6-7 sessions. **Interim option (owner)**: before stage 5, Easy could already drop Dual
@@ -244,3 +245,35 @@ guard, joins), `foot.ts` (capture routine, soldiers' phase 9), `power.ts`. The f
   none); the mission-flag branch of the end step is left out; slot order is the state's unit order.
 - **Measured**: 136 games (every sixth playable AW1 / AW2 map, 2 seeds, Normal against Normal, 10 days): no engine
   refusal, 7.7 ms per action on average (stage 4 stand-ins included).
+
+## 10. Stage 4 as built (session 55)
+
+Still AI revision 1 (nothing was in production): revision 0 replays Dual Strike's General unchanged, revision 1 now
+plays the pieces below. New modules: `build.ts` (purchase attempts and the steps soldier, transports, Sub,
+composition, build), `build-counter.ts` (counter purchase and threat, AW1 and AW2 variants), `factory.ts` (factory
+list and choice), `ride.ts` (requests and boarding), `transport.ts` (APC / T-Copter phases 10-12), `silo.ts` (AW2
+pickers); `service.ts` gained the APC's supply run (phase 16) and the copters' boarding of Cruisers; `foot.ts` the
+silo fire, the silo goals and the ride request; `profile.ts` the per-game mode-0 types (AW2 includes the Md Tank).
+What was read for it is in `build.md` § 2.1, § 4, `transport.md` § 1.1, § 2, `foot.md` § 2, § 6, `power.md`.
+
+- **Purchases**: one attempt per free factory on the current state per call; the bought unit's mode is its life-stream
+  roll (the same it keeps); the purchase stream is keyed by `stats.unitsBuilt`. Types the rules lack or ban are
+  struck out (the records may weigh them). Firepower of the counter purchase: the engine's for a unit of the type on
+  the map's first tile (AW1's two CO bytes as one factor) [approximation].
+- **Rides**: a request lives for the turn it is made (the original keeps it in the unit across turns); the replay finds
+  it again for the soldiers that already acted, from where they stand. The empty transport's counter quirk (it marks
+  the army's first slot) is kept for the transports evaluated in the current call only.
+- **Drops**: the engine refuses a drop where the cargo could not stand, also on the transport's tile: such sides are
+  skipped (the original only asks the transport's costs).
+- **Powers**: checked CO by CO against `power.md`; Eagle's restart needs nothing more (tests).
+- **Not ported yet** (the next session): the landers (`sub_0805E160` with `sub_0805E2AC` and the cargo zone routines
+  of `sub_0805B3F4`; the Dual Strike routines still move them, on a copy where only they act), the fallback's lander
+  wait (`sub_0805F4F8`, `sub_0805A6DC`, `sub_0805A744`, `sub_0805A854`; the end step stands in), a soldier with no
+  goal looking for a T-Copter (`foot.md` § 3 step 6), mode 2 for ships (`sub_0805A008`), the Sub's dive
+  (`sub_0805D648`: a wait becomes a dive with an enemy within 9 tiles). Black Hole factory units already roll their
+  mode (life stream) and the engine spawns them; the Black Cannons fire by the engine's rules.
+- **Measured** (Normal against Normal, every sixth playable AW1 / AW2 map, 2 seeds, 15 days, 136 games, revision 1
+  before / after this session): engine refusals 0 / 0; boardings 0 / 978, drops 0 / 841; transports built 324 / 743;
+  units built 8142 / 6793 (the money reserve and the composition cap of the original); captures 4275 / 4507;
+  attacks 8131 / 7263; silo shots 0 / 61; supplies 329 / 519; armies that never act 10 / 10 of 334; games won
+  within 15 days 17 / 18; 2.36 / 1.86 ms per action.

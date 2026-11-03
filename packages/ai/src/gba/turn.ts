@@ -1,11 +1,13 @@
 import { cloneData, movePoints, pathTo, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
-import { dsPurchase, dsUnitAction, fogSafe } from '../ds/turn.js';
+import { dsUnitAction, fogSafe } from '../ds/turn.js';
+import { gbaPurchase } from './build.js';
 import { aiClass, newActor, newTurn, type Actor, type GbaGame, type Turn } from './context.js';
 import { footGoal } from './foot.js';
 import { escortGoal, propertyGoal, searchFlood } from './modes.js';
 import { phasesOf, type UnitPhase } from './phases.js';
 import { tryUsePower } from './power.js';
+import { askRide } from './ride.js';
 import { serviceStep } from './service.js';
 
 /**
@@ -18,9 +20,8 @@ import { serviceStep } from './service.js';
  * without an action (a wait on its own tile, modes.md § 0) stays available
  * to the later phases, as in the original.
  *
- * Stage 4 of docs/research/gba-ai/design.md (still borrowed from the Dual
- * Strike player, ds/): transports and landers (`dsUnitAction` on a copy where
- * only they can act) and the purchases (`dsPurchase`).
+ * Still borrowed from the Dual Strike player (ds/, design.md § 9): the
+ * landers (`dsUnitAction` on a copy where only they can act).
  */
 
 /** sub_0805D344: the phase's units that have not acted, the most CO-adjusted movement first, slot order among equals (stable sort). */
@@ -32,7 +33,7 @@ function queue(t: Turn, phase: UnitPhase): Unit[] {
 
 /**
  * The counters of the units that already acted this turn (soldiers' and mode
- * 3 property claims, escorts): the original keeps them from its earlier
+ * 3 property claims, escorts, ride requests): the original keeps them from its earlier
  * decisions; the replay finds each choice again from where the unit now
  * stands, in slot order.
  */
@@ -45,7 +46,11 @@ function reclaim(t: Turn): void {
       continue;
     }
     const a = newActor(t, u, 0);
-    if (cls === 'foot') footGoal(a, searchFlood(a), true);
+    if (cls === 'foot') {
+      const plane = searchFlood(a);
+      const goal = footGoal(a, plane, true);
+      if (goal >= 0) askRide(a, goal, plane);
+    }
     else if ((cls === 'direct' || cls === 'indirect') && a.mode === 3) propertyGoal(a, searchFlood(a), true);
     else if (cls === 'direct' && a.mode === 2) escortGoal(a, searchFlood(a), true);
   }
@@ -54,9 +59,9 @@ function reclaim(t: Turn): void {
 /** The first power check is behind us once any own unit has acted this turn. */
 const firstPassed = (t: Turn) => t.s.units.some((u) => u.owner === t.me && u.done);
 
-/** The transports' moves of the Dual Strike player (stage 4 stand-in), on a copy where every other own unit has acted. */
-function borrowedTransportMove(t: Turn): Action | null {
-  const carriers = (u: Unit) => ['transport', 'lander'].includes(aiClass(t.rules, u.type));
+/** The landers' moves of the Dual Strike player (stand-in until sub_0805E160 is ported), on a copy where every other own unit has acted. */
+function borrowedLanderMove(t: Turn): Action | null {
+  const carriers = (u: Unit) => aiClass(t.rules, u.type) === 'lander';
   if (!t.s.units.some((u) => u.owner === t.me && !u.done && u.carriedBy === null && carriers(u))) return null;
   const copy: GameState = cloneData(t.s);
   for (const u of copy.units) if (u.owner === t.me && u.carriedBy === null && !carriers(u)) u.done = true;
@@ -85,8 +90,8 @@ function runPhases(t: Turn): Action | null {
       if (power) return power;
     } else if ('clearEscorts' in phase) {
       t.claims.escort.clear();
-    } else if ('transports' in phase) {
-      const move = borrowedTransportMove(t);
+    } else if ('landers' in phase) {
+      const move = borrowedLanderMove(t);
       if (move) return move;
     } else {
       for (const u of queue(t, phase)) {
@@ -102,5 +107,5 @@ function runPhases(t: Turn): Action | null {
 export function gbaNextAction(s: GameState, rules: Ruleset, game: GbaGame): Action {
   const t = newTurn(s, rules, game);
   reclaim(t);
-  return runPhases(t) ?? dsPurchase(s, rules) ?? { type: 'endTurn' };
+  return runPhases(t) ?? gbaPurchase(t) ?? { type: 'endTurn' };
 }

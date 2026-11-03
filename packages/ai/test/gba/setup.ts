@@ -27,9 +27,9 @@ export function board(rows: string[], units: [UnitTypeId, number, number, number
   };
 }
 
-/** The default profile with some rows changed, for an army of a test map. */
-export function profileWith(rows: Partial<Record<UnitTypeId, Partial<GbaAiProfile['rows'][UnitTypeId]>>>): GbaAiProfile {
-  const out: GbaAiProfile = structuredClone(DEFAULT_PROFILE);
+/** The default profile with some rows (and army-wide fields) changed, for an army of a test map. */
+export function profileWith(rows: Partial<Record<UnitTypeId, Partial<GbaAiProfile['rows'][UnitTypeId]>>>, army: Partial<GbaAiProfile> = {}): GbaAiProfile {
+  const out: GbaAiProfile = { ...structuredClone(DEFAULT_PROFILE), ...army };
   for (const [type, row] of Object.entries(rows) as [UnitTypeId, object][]) out.rows[type] = { ...out.rows[type]!, ...row };
   return out;
 }

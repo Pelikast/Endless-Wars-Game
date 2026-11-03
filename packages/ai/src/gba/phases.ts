@@ -5,7 +5,8 @@ import { aiClass, type Actor, type AiClass, type GbaGame, type Turn } from './co
 import { captureRoutine, soldierStep } from './foot.js';
 import { runMode } from './modes.js';
 import type { Check } from './power.js';
-import { guard } from './service.js';
+import { apcRun, guard } from './service.js';
+import { emptyTransport, loadedTransport, unload } from './transport.js';
 
 /**
  * The phase tables of the GBA computer player's turn (turn.md § 2): AW2
@@ -25,8 +26,8 @@ export type Phase =
   | { index: number; power: Check }
   /** sub_0805CDF0: clear the escort counters (gUnknown_03004730). */
   | { index: number; clearEscorts: true }
-  /** Transports, landers and the APC resupply runs: stage 4; until then the Dual Strike routines move them (turn.ts). */
-  | { index: number; transports: true };
+  /** Landers (sub_0805E160): not ported yet, the Dual Strike routines move them (turn.ts). */
+  | { index: number; landers: true };
 
 const ofClass = (cls: AiClass) => (t: Turn, u: Unit) => aiClass(t.rules, u.type) === cls;
 const air = (_: Turn, u: Unit) => u.type === 'fighter' || u.type === 'bomber';
@@ -45,6 +46,14 @@ const fire = (index: number): UnitPhase => ({ index, take: ofClass('indirect'), 
 const airPhase = (index: number): UnitPhase => ({ index, take: air, act: directStep });
 const direct = (index: number): UnitPhase => ({ index, take: ofClass('direct'), act: directStep });
 const indirectMove = (index: number): UnitPhase => ({ index, take: ofClass('indirect'), act: runMode });
+/** Phases 10-12 (sub_0805CE50, sub_0805CFBC, sub_0805D078): APCs and T-Copters, empty, dropping, loaded. */
+const transports = (from: number): Phase[] => [
+  { index: from, take: ofClass('transport'), act: emptyTransport },
+  { index: from + 1, take: ofClass('transport'), act: unload },
+  { index: from + 2, take: ofClass('transport'), act: loadedTransport },
+];
+/** The APC's supply run (sub_0805D2A0, type 7 only). */
+const apcPhase = (index: number): UnitPhase => ({ index, take: (_t, u) => u.type === 'apc', act: apcRun });
 
 /** AW2 phases 0-16, common to both tables (phase 2, AI class 3, has no unit). */
 const AW2_HEAD: Phase[] = [
@@ -57,8 +66,10 @@ const AW2_HEAD: Phase[] = [
   direct(7),
   { index: 8, clearEscorts: true },
   { index: 9, take: ofClass('foot'), act: soldierStep },
-  { index: 10, transports: true },
+  ...transports(10),
   indirectMove(13),
+  { index: 14, landers: true },
+  apcPhase(16),
 ];
 
 /** AW1 phases 0-15: one power check fewer. */
@@ -71,8 +82,10 @@ const AW1_HEAD: Phase[] = [
   direct(6),
   { index: 7, clearEscorts: true },
   { index: 8, take: ofClass('foot'), act: soldierStep },
-  { index: 9, transports: true },
+  ...transports(9),
   indirectMove(12),
+  { index: 13, landers: true },
+  apcPhase(15),
 ];
 
 const TABLES: Record<GbaGame, { clear: Phase[]; fog: Phase[] }> = {
