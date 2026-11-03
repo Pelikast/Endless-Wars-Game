@@ -60,6 +60,10 @@ mesurées) ; War Room d'AW2 4 / 4 / 22 ; War Room d'AW1 1 / 3 / 16.
 
 ## Session 57 : remesure contre l'IA GBA (AW1, AW2)
 
+> **À ne pas refaire** tant que l'IA ne change pas (`AI_REVISION = 1`, demande du propriétaire du 03/11/2026) :
+> tableaux bruts dans `docs/research/ranks-bench/2026-11-03-ai-revision-1/` ; arène des niveaux à la même
+> révision dans `docs/research/gba-ai/design.md` § 12.
+
 Les sessions 54 à 57 ont remplacé l'IA Normal de l'ordinateur sur les cartes d'AW1 et d'AW2 par un portage de
 l'IA d'origine de la GBA (révision d'IA 1). Les mesures d'AW1 et d'AW2 de ce document (sections plus bas) datent
 de l'IA de Dual Strike et sont **périmées** : cette section les remplace. **Dual Strike n'a pas changé** (Normal ni
