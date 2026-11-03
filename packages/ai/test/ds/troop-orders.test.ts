@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, pathTo, resolveRuleset, tileIndex, visibleTiles, type Action, type GameState, type MapDef, type Ruleset } from '@awm/engine';
 import { readRom } from '../../../rom/src/index.js';
-import { nextAiAction, type AiLevel } from '../../src/index.js';
+import { AI_REVISION, nextAiAction, type AiLevel } from '../../src/index.js';
 import { destinations } from '../../src/options.js';
 
 /**
@@ -21,8 +21,9 @@ const LINE: [number, number, number, [number, number]?][][] = [
   [[1, 8, 8, [7, 8]]],
 ];
 
-function play(map: MapDef, rules: Ruleset, seed: number, level: AiLevel) {
+function play(map: MapDef, rules: Ruleset, seed: number, level: AiLevel, aiRevision: number) {
   const s = createGame(map, rules, seed);
+  s.aiRevision = aiRevision;
   const ai: string[] = [];
   for (const day of LINE) {
     for (const [id, x, y, at] of day) {
@@ -46,19 +47,25 @@ function aiTurn(s: GameState, rules: Ruleset, log: string[], level: AiLevel): vo
   }
 }
 
-describe.skipIf(!existsSync(ROM)).each(['normal', 'easy'] as const)('Troop Orders against the %s AI', (level) => {
+/**
+ * The line was written against Dual Strike's AI: Normal is checked at AI revision 0 (Dual Strike's
+ * General), which ranked games started before session 54 still replay. From revision 1 Normal plays
+ * AW1's own AI, whose soldiers wait on this map until the player comes in range (the ranks against it
+ * are measured again in stage 5 of docs/research/gba-ai/design.md).
+ */
+describe.skipIf(!existsSync(ROM)).each([['normal', 0], ['easy', AI_REVISION]] as const)('Troop Orders against the %s AI (revision %i)', (level, aiRevision) => {
   const m = readRom(new Uint8Array(readFileSync(ROM))).missions.find((x) => x.id === 'aw1:115')!.map;
   const map = { ...m, players: m.players.map((p, i) => ({ ...p, ai: i === 1 })) };
   const rules = resolveRuleset(map.rules, GAME_RULES);
 
   it('can be won by day 5 without a loss (rank A), whatever the luck', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const { s } = play(map, rules, seed, level);
+      const { s } = play(map, rules, seed, level, aiRevision);
       expect([s.winnerTeam, s.day <= 5, s.stats.unitsLost[0]]).toEqual([1, true, 0]);
     }
   });
 
   it('answers the same game with the same moves', () => {
-    expect(play(map, rules, 6, level).ai).toEqual(play(map, rules, 6, level).ai);
+    expect(play(map, rules, 6, level, aiRevision).ai).toEqual(play(map, rules, 6, level, aiRevision).ai);
   });
 });

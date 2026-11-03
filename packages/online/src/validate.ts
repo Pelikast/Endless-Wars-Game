@@ -1,5 +1,5 @@
 import { applyAction, mapIssues, MapFileError, parseMapFile, type Action, type GameState, type MapDef } from '@awm/engine';
-import { AI_LEVELS, nextAiAction, type AiLevel } from '@awm/ai';
+import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import { fogTrap, rulesFor, startGame, type GameSetup } from './game.js';
 import type { MapMeta, RunScore, RunSubmission } from './types.js';
 
@@ -57,10 +57,18 @@ export function checkPublish(map: unknown): Checked<MapDef> {
 
 /**
  * The setup of a ranked game: player 1 (index 0) is the person, every other
- * army is the computer at the ticket's level with the map's CO; the map's own
- * base game is used, and the seed comes from the server.
+ * army is the computer at the ticket's level and AI revision with the map's
+ * CO; the map's own base game is used, and the seed comes from the server.
  */
-export function rankedSetup(mapId: string, map: MapDef, seed: number, level: AiLevel, cos: (string | null)[], tagCos?: (string | null)[]): GameSetup {
+export function rankedSetup(
+  mapId: string,
+  map: MapDef,
+  seed: number,
+  level: AiLevel,
+  aiRevision: number,
+  cos: (string | null)[],
+  tagCos?: (string | null)[],
+): GameSetup {
   return {
     mapId,
     map,
@@ -70,6 +78,7 @@ export function rankedSetup(mapId: string, map: MapDef, seed: number, level: AiL
     ai: map.players.map((_, i) => i > 0),
     aiLevel: map.players.map(() => level),
     seed,
+    aiRevision,
   };
 }
 
@@ -86,8 +95,9 @@ export type RunCheck = Checked<RunScore> | { ok: false; reason: 'timeout'; check
 /**
  * Replays a submitted ranked game with the engine. Each of the person's
  * actions must be legal, and each computer action must be exactly what the
- * computer plays in that position (the AI is deterministic), so a modified
- * device cannot weaken its opponent. `deadline` (a `Date.now()` value) stops
+ * computer plays in that position (the AI is deterministic, at the revision
+ * recorded when the run started), so a modified device cannot weaken its
+ * opponent. `deadline` (a `Date.now()` value) stops
  * long replays with the reason "timeout" and a checkpoint; passing it back as
  * `from` carries on from there (each call plays at least 16 actions).
  */
@@ -96,13 +106,15 @@ export function verifyRun(
   map: MapDef,
   seed: number,
   level: AiLevel,
+  aiRevision: number,
   sub: Pick<RunSubmission, 'cos' | 'tagCos' | 'actions'>,
   opts: { deadline?: number; now?: () => number; from?: RunCheckpoint } = {},
 ): RunCheck {
   if (!AI_LEVELS.includes(level)) return { ok: false, reason: 'level' };
+  if (!Number.isInteger(aiRevision) || aiRevision < 0 || aiRevision > AI_REVISION) return { ok: false, reason: 'aiRevision' };
   if (!Array.isArray(sub.actions) || sub.actions.length > MAX_ACTIONS) return { ok: false, reason: 'actions' };
   if (!Array.isArray(sub.cos)) return { ok: false, reason: 'co' };
-  const setup = rankedSetup(mapId, map, seed, level, sub.cos, sub.tagCos);
+  const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos);
   const humanCo = setup.cos[0];
   const humanTag = setup.tagCos?.[0];
   const cos = rulesFor(map, map.rules.base).rules.cos;
@@ -118,6 +130,8 @@ export function verifyRun(
   const { rules } = game;
   const start = opts.from?.index ?? 0;
   const state = opts.from?.state ?? game.state;
+  // A checkpoint written before revisions existed carries none: the run's own revision decides.
+  state.aiRevision = aiRevision;
   const now = opts.now ?? Date.now;
   for (let i = start; i < sub.actions.length; i++) {
     if (state.winnerTeam !== null) return { ok: false, reason: 'afterEnd' };

@@ -63,6 +63,15 @@ describe('stored data', () => {
     }
     storage({ 'awm.save': '{"setup":{"mapId":"island"},"log":[]}' });
     expect(loadGame()?.log).toEqual([]);
+    expect(loadGame()?.setup.aiRevision).toBeUndefined();
+  });
+
+  it('keeps a ranked game saved before AI revisions on the revision the server replays it with (0)', () => {
+    const ranked = { ticket: { runId: 'r', mapId: 'm', version: 1, seed: 1, level: 'normal' }, startedAt: 0 };
+    storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'online:m' }, log: [], ranked }) });
+    expect(loadGame()?.setup.aiRevision).toBe(0);
+    storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'online:m', aiRevision: 1 }, log: [], ranked: { ...ranked, ticket: { ...ranked.ticket, aiRevision: 1 } } }) });
+    expect(loadGame()?.setup.aiRevision).toBe(1);
   });
 
   it('remembers published ids, starting again from a damaged record', () => {

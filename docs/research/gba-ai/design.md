@@ -1,7 +1,8 @@
 # Design proposal: Normal = each game's own AI; levels defined from it
 
-Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session 53, no AI behaviour yet. Decisions that are
-the owner's are marked **(owner)**.
+Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session 53; stage 3 (the core of the port,
+`packages/ai/src/gba/`, § 9) done in session 54: Normal plays it on AW1 and AW2 rules from AI revision 1. Decisions
+that are the owner's are marked **(owner)**.
 
 ## 1. Goal
 
@@ -178,7 +179,7 @@ tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
 | 0 | this research; bench `OPPONENT` option | done (session 52) |
 | 1 | finish the reading (scan, forecast luck, modes 2-7, fallback, end step, escape, service, foot, counter purchase, CO hooks, RNG order, profile fields, AW1 address table): `modes.md`, `service.md`, `foot.md`, `transport.md`, `profile.md`, `power.md`, `random.md` | done (session 53); left for stage 4: inner scoring of the transport routines (`sub_0805A9AC`, `sub_0805DCD4`, landers), factory priorities `sub_08061308`, AW1 counter purchase compared instruction by instruction |
 | 2 | data in the maps (§ 3): `aiMode`, `players[].gbaAiProfile`, checks, ROM tests, extraction reference (engine copies and editor menu moved to stage 3) | done (session 53) |
-| 3 | core GBA AI (context, profile, phases, turn, power, threat, attack, move, modes, goals, service) and `levels.ts` dispatch for Normal; unit tests per routine on small maps; determinism test; golden replay reference | 2 sessions |
+| 3 | core GBA AI (context, profile, phases, turn, power, threat, attack, move, modes, goals, service) and `levels.ts` dispatch for Normal; unit tests per routine on small maps; determinism test; golden replay reference | done (session 54, § 9) |
 | 4 | foot, transports, purchases, factory modes; arena sanity on AW1/AW2 maps | 1 session |
 | 5 | levels of all three games per § 5; arena and bench (AW1 campaign and trainings, AW2 normal and hard, DS Easy check) ≈ 6-8 h of computing; `ranks.md` and par proposals redone; edge functions bundle and deployment at publication | 1-2 sessions |
 
@@ -209,3 +210,37 @@ Easy games (edge functions).
   type, and keeps a money reserve (`+0x23`).
 - **Facility mix**: bit 0 = airport, bit 1 = port (bases do not count), as stage 2 already uses.
 - **Search radius**: always 120 in AW2 (`+0x0E` path is dead code).
+
+## 9. Stage 3 as built (session 54)
+
+`packages/ai/src/gba/`, one responsibility per file: `context.ts` (Turn, Actor, AI class, search class, service
+state), `defaults.ts` (the default profile, one table for both games: the approved numbers are the same),
+`profile.ts` (mode of a unit: the map's, else rolled once for its life from the game's seed), `phases.ts` (the four
+tables), `turn.ts` (stateless replay, `reclaim` of the claims of units that acted, the stage 4 stand-ins),
+`attack.ts`, `threat.ts`, `move.ts` (stop filter, move toward a goal and by plain distance, end step, escape),
+`modes.ts` (modes 1-7, search flood with rings, goal lists, fallback), `sectors.ts`, `service.ts` (pre-step,
+guard, joins), `foot.ts` (capture routine, soldiers' phase 9), `power.ts`. The floods reuse `ds/range.ts`
+(`fillMoves`, now typed on a `FloodTurn`), the generator and streams `ds/random.ts`, the battle formula the engine's
+`resolveBattleWith` with the AI's luck draws (`rand % range` from the unit's stream).
+
+- **Dispatch** (`levels.ts`, `ai.ts`): `AI_REVISION = 1`; Normal (`gba: true`) plays `gbaNextAction` when the rules'
+  base game is AW1 or AW2 and the state's `aiRevision` (absent: the latest) is at least 1; revision 0 is Dual Strike's
+  General, kept reachable without duplicated code. Easy, Hard and up are unchanged (stage 5); the searching levels
+  still play Dual Strike in their playouts.
+- **State**: `Unit.aiMode` (copied by `applyPlacement`), `Player.gbaAiProfile` (copied by `createGame`),
+  `GameState.aiRevision` (set by `startGame` from `GameSetup.aiRevision`, written for ranked games only).
+- **Ranked games**: `runs.ai_revision` (migration `20261103000000_run_ai_revision.sql`, existing runs 0), sent by the
+  client to `start_run` (`p_ai_revision`, default 0 for older clients) and returned in the ticket (`RunTicket.aiRevision`);
+  `rankedSetup` and `verifyRun` take it, `submit-run` and `verify-pending` read it; a saved ranked game from before
+  (no revision in its setup) resumes at its ticket's revision, 0 when absent (`settings.ts` `loadGame`).
+- **Stage 4 stand-ins** (clearly marked in `turn.ts`): transports and landers move by Dual Strike's routines on a
+  copy of the state where only they can act (`dsUnitAction`), purchases are Dual Strike's (`dsPurchase`; bought units
+  then roll their GBA mode); AW2 silo pickers (their `rand % 3` is drawn), ride requests, the T-Copter search, the
+  lander pick-up fallback (end step instead), mode 2 for ships, the sub's dive, the copters' boarding of Cruisers.
+- **Deviations** (besides design § 4): power checks other than the first are evaluated whenever the replay reaches
+  them (only Drake's, Hawke's and Olaf's hooks accept them, and AW2 Eagle's Super at the last check); E of mode 3 counts
+  cities, bases, airports and ports per enemy army [inferred: which four kinds `+0x0C..+0x0F` count]; the ship goal of
+  mode 1 takes the enemy HQ nearest by plain distance; terrain targets draw no luck (the engine's terrain hits have
+  none); the mission-flag branch of the end step is left out; slot order is the state's unit order.
+- **Measured**: 136 games (every sixth playable AW1 / AW2 map, 2 seeds, Normal against Normal, 10 days): no engine
+  refusal, 7.7 ms per action on average (stage 4 stand-ins included).

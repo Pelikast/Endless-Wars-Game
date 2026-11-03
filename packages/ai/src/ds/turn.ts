@@ -67,7 +67,7 @@ function checkPassed(t: Turn, when: PowerPhase['power']): boolean {
  * hidden unit (the engine refuses the drop); either way the unit has found
  * the enemy and only waits.
  */
-function fogSafe(s: GameState, rules: Ruleset, a: Action): Action {
+export function fogSafe(s: GameState, rules: Ruleset, a: Action): Action {
   if (a.type !== 'move' || a.then.type === 'wait') return a;
   const u = s.units.find((o) => o.id === a.unit);
   if (!u) return a;
@@ -112,4 +112,16 @@ export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviou
   // AiTurn_RunPowerStep: after the front half of a tag power the partner takes over with every unit ready;
   // otherwise the pair may swap, which ends the turn.
   return s.players[s.current]!.tagHalf === 'front' || wantsTagSwap(t) ? { type: 'swap' } : { type: 'endTurn' };
+}
+
+/** The phase table's next action alone (no purchase, no end of turn), or null; the GBA port borrows it for transports until stage 4. */
+export function dsUnitAction(s: GameState, rules: Ruleset, options: DsOptions = {}): Action | null {
+  const t = newTurn(s, rules, 'general', options);
+  reclaim(t);
+  return runPhases(t);
+}
+
+/** The purchase step alone, or null; the GBA port borrows it until stage 4. */
+export function dsPurchase(s: GameState, rules: Ruleset): Action | null {
+  return purchase(newTurn(s, rules));
 }

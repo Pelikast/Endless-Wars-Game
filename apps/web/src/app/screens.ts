@@ -109,7 +109,7 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
 /** A ranked game against the computer: the service hands out the seed, the game is sent when it ends. */
 async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void> {
   const ticket = await online().startRun(m.id, level);
-  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, [co]);
+  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co]);
   const ranked: RankedGame = { ticket, startedAt: Date.now() };
   app.onlineReturn = { id: m.id, level };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });

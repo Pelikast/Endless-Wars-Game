@@ -89,7 +89,8 @@ export interface MapDef {
   aiSparesSeams?: boolean;
 }
 
-export interface Unit extends UnitAi {
+/** `aiMode`: the map's GBA AI mode (MapUnitPlacement.aiMode), copied at placement; absent: rolled by the computer (gbaai.ts). */
+export interface Unit extends UnitAi, GbaUnitAi {
   id: number;
   type: UnitTypeId;
   owner: PlayerIndex;
@@ -129,6 +130,8 @@ export interface Player {
   tag: TagPartner | null;
   /** Which half of a tag power runs (Player.tagPowerHalf); null: none. */
   tagHalf: 'front' | 'back' | null;
+  /** The map's GBA AI profile of this army (MapDef.players[i].gbaAiProfile, gbaai.ts); no rule reads it. */
+  gbaAiProfile?: GbaAiProfile;
 }
 
 export interface TagPartner {
@@ -176,6 +179,12 @@ export interface GameState {
   aiProfileSet?: number;
   /** MapDef.aiSparesSeams; no rule reads it. */
   aiSparesSeams?: boolean;
+  /**
+   * The computer player's revision this game plays (`AI_REVISION` of packages/ai): set for ranked
+   * games, which the server replays with the revision recorded when the game started; absent: the
+   * latest. No rule reads it.
+   */
+  aiRevision?: number;
 }
 
 export function tileIndex(s: { width: number }, x: number, y: number): number {

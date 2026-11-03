@@ -1,5 +1,5 @@
 import type { MapDef } from '@awm/engine';
-import type { AiLevel } from '@awm/ai';
+import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
 import { checkPublish, cleanMeta } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
@@ -273,10 +273,10 @@ export class SupabaseService implements OnlineService {
   }
 
   async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {
-    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/start_run', { p_map: mapId, p_level: level }, 'required');
+    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/start_run', { p_map: mapId, p_level: level, p_ai_revision: AI_REVISION }, 'required');
     const r = rows[0];
     if (!r) throw new OnlineError('notFound');
-    return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level };
+    return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level, aiRevision: r.ai_revision };
   }
   async submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult> {
     let r: RunResult = await this.call('POST', '/functions/v1/submit-run', sub, 'required');

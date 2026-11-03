@@ -81,6 +81,9 @@ select pg_temp.check((select count(*) from search_maps(null, 'aw1')) = 0, 'filte
 
 select run_id as run from start_run('10000000-0000-0000-0000-000000000001', 'normal') \gset
 select pg_temp.check((select count(*) from runs) = 1, 'start_run creates a run the player can read');
+select pg_temp.check((select ai_revision from runs) = 0, 'a run started without an AI revision is checked against revision 0');
+select run_id as run2 from start_run('10000000-0000-0000-0000-000000000001', 'hard', 1::smallint) \gset
+select pg_temp.check((select ai_revision from runs where id = :'run2') = 1, 'start_run records the client''s AI revision');
 do $$ begin
   update runs set status = 'verified', won = true, days = 1;
   if exists (select 1 from runs where status = 'verified') then raise exception 'FAILED: clients cannot finish runs'; end if;

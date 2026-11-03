@@ -1,0 +1,184 @@
+import {
+  canSeeUnit,
+  powerIndex,
+  sameTeam,
+  tileIndex,
+  unitStats,
+  visibleTiles,
+  type GameState,
+  type GbaAiProfile,
+  type GbaAiTypeRow,
+  type Ruleset,
+  type Unit,
+  type UnitStats,
+} from '@awm/engine';
+import { destinations, visibleUnitAt, type Moves, type View } from '../options.js';
+import { gameSeed, turnSeed, unitStream, type DsRng } from '../ds/random.js';
+import type { FloodTurn } from '../ds/range.js';
+import { DEFAULT_PROFILE } from './defaults.js';
+import { modeOf } from './profile.js';
+
+/**
+ * What one decision of the GBA computer player knows: the turn (the AI
+ * globals of sub_0806171C's state 0, docs/research/gba-ai/turn.md) and the
+ * acting unit (sub_0805D438's per-unit setup). AW2 names first, AW1
+ * addresses in docs/research/gba-ai/aw1.md.
+ */
+
+export type GbaGame = 'aw1' | 'aw2';
+
+/** The AI class of a unit type (unit table +0x1B): foot 1, APC / T-Copter 2, indirect 4 (Battleship too), direct 5 (air, Cruiser, Sub too), Lander 6. */
+export type AiClass = 'foot' | 'transport' | 'indirect' | 'direct' | 'lander';
+
+/** Within-turn counters the original clears at turn start or in phase 8, rebuilt by the replay (turn.ts `reclaim`). */
+interface Claims {
+  /** Soldiers heading for each tile (gUnknown_084995A0[i].unk03[0], sub_08058144). */
+  foot: Int16Array;
+  /** Mode 3 units heading for each tile, per class (unk03[1] indirect, unk03[2] direct). */
+  indirect: Int16Array;
+  direct: Int16Array;
+  /** Escorts going to each own soldier, by unit id (gUnknown_03004730). */
+  escort: Map<number, number>;
+}
+
+export interface Turn extends FloodTurn {
+  s: GameState;
+  rules: Ruleset;
+  me: number;
+  game: GbaGame;
+  view: View;
+  /** The fog table of phases (gUnknown_03003FC0.unk0d; rain brings fog too). */
+  fog: boolean;
+  /** The army's profile: its map's record, else the default (defaults.ts). */
+  profile: GbaAiProfile;
+  /** Facility mix (sub_08061F34): bit 0 an airport on the map, bit 1 a port, whoever owns them. */
+  mix: number;
+  claims: Claims;
+  /** The game's seed (a unit's lifelong mode roll) and the turn's (every other draw), see ds/random.ts. */
+  gameSeed: number;
+  seed: number;
+  /** Per enemy unit id: the tiles it can hit this turn (threat.ts), shared by every actor of the decision. */
+  enemyReach: Map<number, Uint8Array>;
+  /** Turn-start planes worked out on first use: the sector grid (sectors.ts) and the frontier (modes.ts). */
+  sectors: Int32Array | null;
+  frontier: Uint8Array | null;
+}
+
+/** Service state (unit +9 bits 0-2, sub_08061E98): 1 supply, 2 repair. */
+export type Service = 'none' | 'supply' | 'repair';
+
+export interface Actor {
+  t: Turn;
+  u: Unit;
+  st: UnitStats;
+  cls: AiClass;
+  /** The unit type's row of the profile (gUnknown_03004784). */
+  row: GbaAiTypeRow;
+  /** The unit's stream: its roll, then the luck of its attack estimates (random.md). */
+  rng: DsRng;
+  /** unit +0x0A: `rand % 100`, drawn each time a phase takes the unit. */
+  roll: number;
+  /** unit +0x0B: the mode routine (modes.ts). */
+  mode: number;
+  service: Service;
+  /** gUnknown_030045CC bit 1: a service move (own factories allowed as stops, escape allowed). */
+  serviceMove: boolean;
+  /** Where the unit can go this turn (sub_080202A4: radius min(fuel, move), stopped by enemies), with paths. */
+  moves: Moves;
+  /** The threat bitmap of this unit (threat.ts), built on first use. */
+  threat: Uint8Array | null;
+}
+
+export function aiClass(rules: Ruleset, type: Unit['type']): AiClass {
+  if (type === 'apc' || type === 'tCopter') return 'transport';
+  if (type === 'lander' || type === 'blackBoat') return 'lander';
+  const st = unitStats(rules, type);
+  if (st.unitClass === 'foot') return 'foot';
+  return st.minRange > 1 ? 'indirect' : 'direct';
+}
+
+/** The search class (sub_0805A95C, gUnknown_0857680F): 2 land, 4 air, 6 sea. */
+export function searchClass(st: UnitStats): 'land' | 'air' | 'sea' {
+  if (st.unitClass === 'plane' || st.unitClass === 'copter') return 'air';
+  return st.unitClass === 'navy' ? 'sea' : 'land';
+}
+
+/** Ships (type +0x1A == 0x20): the sea movement classes. */
+export const isShip = (st: UnitStats) => st.moveType === 'sea' || st.moveType === 'lander';
+
+/** facility mix: bit 0 airport, bit 1 port (bases do not count). */
+function facilityMix(s: GameState): number {
+  let mix = 0;
+  for (const tile of s.tiles) {
+    if (tile.terrain === 'airport') mix |= 1;
+    if (tile.terrain === 'port') mix |= 2;
+  }
+  return mix;
+}
+
+export function newTurn(s: GameState, rules: Ruleset, game: GbaGame): Turn {
+  const me = s.current;
+  const p = s.players[me]!;
+  const n = s.width * s.height;
+  const gs = gameSeed(s);
+  return {
+    s, rules, me, game, view: { team: p.team, vis: visibleTiles(s, rules, p.team) }, fog: s.fog || s.weather === 'rain',
+    profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
+    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() },
+    gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null,
+  };
+}
+
+/** The profile row of a type, the default one for a type the record lacks. */
+export const rowOf = (t: Turn, type: Unit['type']): GbaAiTypeRow => t.profile.rows[type] ?? DEFAULT_PROFILE.rows[type]!;
+
+/**
+ * Service state at this moment. The original keeps it across turns
+ * (service.md § 1: repair entered under row[3] HP, left over 91; supply
+ * entered under row[2] % fuel or without ammo, left over max fuel − 5); the
+ * replay has no memory, so the stay is approximated from where the unit stands
+ * (design.md § 4, accepted deviation).
+ */
+function serviceOf(t: Turn, u: Unit, st: UnitStats, row: GbaAiTypeRow): Service {
+  const idx = tileIndex(t.s, u.x, u.y);
+  const tile = t.s.tiles[idx]!;
+  const onRepair = tile.owner === u.owner && st.repairOn.includes(tile.terrain);
+  if (u.hp < row.repairHp || (onRepair && u.hp <= 91)) return 'repair';
+  const empty = st.ammo > 0 && u.ammo === 0;
+  if (empty || u.fuel * 100 < row.fuel * st.fuel) return 'supply';
+  const nearApc = t.s.units.some((o) => o.owner === u.owner && o.type === 'apc' && o.carriedBy === null && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) === 1);
+  return (onRepair || nearApc) && u.fuel <= st.fuel - 5 ? 'supply' : 'none';
+}
+
+/** sub_0805D438's setup of a unit taken by phase `phase`: row, roll, service state, reach. */
+export function newActor(t: Turn, u: Unit, phase: number): Actor {
+  const st = unitStats(t.rules, u.type);
+  const row = rowOf(t, u.type);
+  const rng = unitStream(t.seed, phase, powerIndex(t.s.players[t.me]!.powerState), u.id);
+  return {
+    t, u, st, cls: aiClass(t.rules, u.type), row, rng, roll: rng.below(100), mode: modeOf(t, u), service: serviceOf(t, u, st, row), serviceMove: false,
+    moves: destinations(t.s, t.rules, u, t.view), threat: null,
+  };
+}
+
+export const tileOf = (a: Actor) => tileIndex(a.t.s, a.u.x, a.u.y);
+export const isEnemy = (t: Turn, owner: number) => !sameTeam(t.s, owner, t.me);
+/** Movement cost to a tile this turn, -1 when out of reach. */
+export const reachCost = (a: Actor, idx: number) => a.moves.reach.get(idx)?.cost ?? -1;
+
+/** The unit the team sees on a tile, the actor excepted (it is off the unit map while it decides, modes.md § 0). */
+export function seenAt(a: Actor, idx: number): Unit | undefined {
+  const { s, view } = a.t;
+  return visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), a.u.id);
+}
+
+/** Enemy units the team sees, in slot order (sub_08020DBC, sub_080257C0: hidden subs and units in fog skipped). */
+export function visibleEnemies(t: Turn): Unit[] {
+  return t.s.units.filter((u) => u.carriedBy === null && isEnemy(t, u.owner) && canSeeUnit(t.s, t.view.vis, t.view.team, u));
+}
+
+/** Terrain stars × 10 of a tile (gUnknown_085D584C), 0 for air units. */
+export function starValue(a: Actor, idx: number): number {
+  if (searchClass(a.st) === 'air') return 0;
+  return (a.t.rules.terrains[a.t.s.tiles[idx]!.terrain]?.defenseStars ?? 0) * 10;
+}

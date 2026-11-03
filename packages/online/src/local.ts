@@ -1,5 +1,5 @@
 import type { MapDef } from '@awm/engine';
-import type { AiLevel } from '@awm/ai';
+import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, compareRuns, isEmail, MAX_REPORT, OnlineError, ratingScore, type OnlineService } from './service.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunScore, type RunSubmission, type RunTicket } from './types.js';
@@ -227,7 +227,7 @@ export class LocalService implements OnlineService {
     const m = this.d.maps[mapId];
     if (!m) throw new OnlineError('notFound');
     const seed = this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
-    const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed, level, user: me.id, status: 'started' };
+    const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed, level, aiRevision: AI_REVISION, user: me.id, status: 'started' };
     this.d.runs[run.runId] = run;
     this.save();
     const { user: _u, status: _s, ...ticket } = run;
@@ -244,7 +244,8 @@ export class LocalService implements OnlineService {
       this.save();
       return { ok: false, reason: 'version' };
     }
-    const r = verifyRun(run.mapId, m.map, run.seed, run.level, sub);
+    // Runs stored before AI revisions existed were played against revision 0.
+    const r = verifyRun(run.mapId, m.map, run.seed, run.level, run.aiRevision ?? 0, sub);
     if (!r.ok) {
       run.status = 'rejected';
       this.save();

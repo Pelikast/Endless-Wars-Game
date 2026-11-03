@@ -35,6 +35,8 @@ export interface GameSetup {
   /** Difficulty of each computer player (default: normal). */
   aiLevel?: AiLevel[];
   seed: number;
+  /** The computer player's revision (AI_REVISION of @awm/ai): a ranked game keeps the one it started with; absent: the latest. */
+  aiRevision?: number;
 }
 
 /** Rules a map plays with, once the player picked the base game. */
@@ -62,7 +64,9 @@ function setupMap(setup: GameSetup): MapDef {
 export function startGame(setup: GameSetup): { rules: Ruleset; exact: Ruleset; state: GameState } {
   const map = setupMap(setup);
   const { rules, exact } = rulesFor(map, setup.base);
-  return { rules, exact, state: createGame(map, rules, setup.seed) };
+  const state = createGame(map, rules, setup.seed);
+  if (setup.aiRevision !== undefined) state.aiRevision = setup.aiRevision;
+  return { rules, exact, state };
 }
 
 /**

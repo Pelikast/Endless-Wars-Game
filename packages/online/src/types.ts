@@ -73,6 +73,8 @@ export interface RunTicket {
   version: number;
   seed: number;
   level: AiLevel;
+  /** The computer player's revision this game is played and checked with (AI_REVISION of @awm/ai); 0 for runs started before revisions existed. */
+  aiRevision: number;
 }
 
 /** A finished ranked game sent for checking. */

@@ -7,7 +7,7 @@ import { tileMoveCost, walkPath } from './movement.js';
 import { checkLimits, defeat, routed } from './outcome.js';
 import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost } from './powers.js';
 import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
-import type { Ruleset } from './rules.js';
+import { cloneData, type Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
@@ -107,6 +107,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
       defeated: false,
       tag: p.tagCo ? { co: rules.cos[p.tagCo] ?? fail(`unknown CO ${p.tagCo}`), charge: 0, powerUses: 0 } : null,
       tagHalf: null,
+      ...(p.gbaAiProfile ? { gbaAiProfile: cloneData(p.gbaAiProfile) } : {}),
     })),
     current: 0,
     day: 1,

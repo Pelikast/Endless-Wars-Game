@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { propertyGoal, runMode, searchFlood } from '../../src/gba/modes.js';
+import { board, idx } from './setup.js';
+
+const place = (type: 'tank' | 'infantry' | 'artillery', owner: number, x: number, y: number, aiMode?: number) => ({ type, owner, x, y, ...(aiMode !== undefined ? { aiMode } : {}) });
+
+describe('GBA AI modes (sub_0805F4CC, modes.md § 5)', () => {
+  const rows = ['H0 . . . . . . . . . . H1', '. . . . . . . . . . . .'];
+
+  it('mode 0 does nothing: no action, the unit stays available', () => {
+    const b = board(rows, [], { units: [place('tank', 0, 3, 1, 0), place('tank', 1, 10, 1, 0)] });
+    expect(runMode(b.actor(1))).toBeNull();
+  });
+
+  it('mode 1 marches on the nearest living enemy HQ', () => {
+    const b = board(rows, [], { units: [place('tank', 0, 3, 1, 1), place('infantry', 1, 11, 1, 0)] });
+    expect(runMode(b.actor(1, 99))).toEqual({ dest: idx(b, 9, 1), then: { type: 'wait' } });
+  });
+
+  it('mode 7 defends its own HQ: the nearest tile 1-5 steps from it with the most stars', () => {
+    const b = board(rows, [], { units: [place('tank', 0, 9, 1, 7), place('infantry', 1, 11, 1, 0)] });
+    expect(runMode(b.actor(1, 99))).toEqual({ dest: idx(b, 3, 1), then: { type: 'wait' } });
+  });
+
+  it('mode 4 hunts the nearest enemy it hits for at least 50 base damage', () => {
+    const b = board(rows, [], { units: [place('tank', 0, 0, 1, 4), place('artillery', 1, 11, 1, 0), place('tank', 1, 8, 0, 0)] });
+    // Tank against Tank: 55 base damage, against Artillery 70: the nearer tank is the goal; (6,1) and (5,0) are as near, the later wins.
+    const o = runMode(b.actor(1, 99));
+    expect(o).toMatchObject({ then: { type: 'wait' } });
+    expect(o && o !== 'stay' ? [o.dest % b.s.width, Math.floor(o.dest / b.s.width)] : null).toEqual([6, 1]);
+  });
+
+  it('mode 3 sends at most n + 1 units of a class to each property (n = units / min(divisor, enemy holdings))', () => {
+    const b = board(['C- . . . C-', '. . . . .'], [], { units: [place('tank', 0, 1, 1, 3), place('tank', 1, 4, 1, 0)] });
+    const a = b.actor(1);
+    const plane = searchFlood(a);
+    // One own direct unit, divisor 3, enemy holdings 1 (no property + 1): n = 1, so the nearer city takes two tanks, the next one goes on.
+    expect(propertyGoal(a, plane, true)).toBe(idx(b, 0, 0));
+    expect(propertyGoal(a, plane, true)).toBe(idx(b, 0, 0));
+    expect(propertyGoal(a, plane, true)).toBe(idx(b, 4, 0));
+  });
+});

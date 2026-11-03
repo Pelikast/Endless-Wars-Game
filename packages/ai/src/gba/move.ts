@@ -1,0 +1,143 @@
+import { isProperty, tileIndex, type TerrainId } from '@awm/engine';
+import { STAY, type Outcome, type Plan } from '../ds/context.js';
+import { fillMoves } from '../ds/range.js';
+import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type Turn } from './context.js';
+import { threatened } from './threat.js';
+
+/**
+ * Moving toward a goal, where a unit may stop, the end step and the escape
+ * (docs/research/gba-ai/modes.md §§ 2-4). A routine returns a plan (the
+ * unit acts), STAY (its evaluation ends without an action: a wait on its
+ * own tile, sub_0805D648's early longjmp) or null (the caller goes on).
+ */
+
+/** The radius of the search and goal floods (sub_08058F30: always 120 in AW2, modes.md § 1). */
+export const SEARCH_RADIUS = 120;
+/** A goal flood's value for an unreached tile, read unsigned (0xFF). */
+const UNREACHED = 255;
+
+/** Own properties a unit may always hold: factory class 0 (gUnknown_085767B8: city, HQ, lab). */
+const CLASS_ZERO: ReadonlySet<TerrainId> = new Set(['city', 'hq', 'lab', 'comTower']);
+
+export const wait = (dest: number): Plan => ({ dest, then: { type: 'wait' } });
+
+/** sub_0805D648(x, y, 2): a wait elsewhere is an action; on the unit's own tile it is none. */
+export const waitAt = (a: Actor, dest: number): Outcome => (dest === tileOf(a) ? STAY : wait(dest));
+
+/** sub_0805C988: the row or the column of a standing Black Hole laser. */
+function onLaserLine(t: Turn, idx: number): boolean {
+  const x = idx % t.s.width;
+  const y = Math.floor(idx / t.s.width);
+  return t.s.structures.some((st) => st.type === 'laser' && !st.destroyed && (st.x === x || st.y === y));
+}
+
+/** sub_0805A8C0: within two tiles (a 5 × 5 square) of the HQ of an enemy army still in the game. */
+function nearEnemyHq(t: Turn, idx: number): boolean {
+  const { s } = t;
+  const x = idx % s.width;
+  const y = Math.floor(idx / s.width);
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const tile = s.tiles[tileIndex(s, x + dx, y + dy)];
+      if (x + dx < 0 || x + dx >= s.width || !tile || tile.terrain !== 'hq' || tile.owner === null) continue;
+      const owner = s.players[tile.owner]!;
+      if (owner.team !== s.players[t.me]!.team && !owner.defeated) return true;
+    }
+  }
+  return false;
+}
+
+/** sub_08059674: may the actor end its move on this tile? (modes.md § 3) */
+export function canStop(a: Actor, idx: number): boolean {
+  const { s } = a.t;
+  if (seenAt(a, idx) || onLaserLine(a.t, idx)) return false;
+  const tile = s.tiles[idx]!;
+  if (tile.terrain === 'silo') return false;
+  if (!isProperty(tile.terrain)) return true;
+  if (tile.owner === null) return false;
+  if (tile.owner !== a.u.owner) return a.cls === 'foot' || nearEnemyHq(a.t, idx);
+  const cls = searchClass(a.st);
+  return CLASS_ZERO.has(tile.terrain) || (tile.terrain === 'airport' && cls === 'air') || (tile.terrain === 'port' && cls === 'sea') || a.serviceMove;
+}
+
+/** Reachable tiles in row-major order (the original scans the map by rows). */
+const reachable = (a: Actor) => [...a.moves.reach].sort((x, y) => x[0] - y[0]);
+
+/** The scan of sub_080591E4 / sub_08059464 over a goal distance plane, from bound `best` (modes.md § 2 step 5). */
+function scanToward(a: Actor, dist: (idx: number) => number, best: number): number {
+  const careful = a.row.careful >= a.roll;
+  const ship = isShip(a.st);
+  let found = -1;
+  for (const [idx] of reachable(a)) {
+    const d = dist(idx);
+    if (d > best || (careful && threatened(a, idx)) || !canStop(a, idx)) continue;
+    if (!ship && a.t.s.tiles[idx]!.terrain === 'port') continue;
+    found = idx;
+    // The quirk of careful 100: an unreached tile (0xFF) passes against 0x7FFF, then reads back as −1 and nothing else wins.
+    best = d === UNREACHED ? -1 : d;
+  }
+  return found;
+}
+
+/** What follows a move that found no tile: in a service move the escape (when `row[1] > roll`) and the end step; else the caller goes on. */
+function noTile(a: Actor): Outcome {
+  if (!a.serviceMove) return null;
+  return (a.row.careful > a.roll ? escape(a) : null) ?? endStep(a);
+}
+
+/** sub_080591E4: toward `goal` by the unit's own movement costs (radius 120, not stopped by enemies). */
+export function moveToward(a: Actor, goal: number): Outcome {
+  const { s } = a.t;
+  const plane = fillMoves(a.t, { ...a.u, x: goal % s.width, y: Math.floor(goal / s.width) }, goal, SEARCH_RADIUS, false);
+  const dist = (idx: number) => (plane[idx]! < 0 ? UNREACHED : plane[idx]!);
+  const found = scanToward(a, dist, a.row.careful === 100 ? 0x7fff : dist(tileOf(a)));
+  return found >= 0 ? waitAt(a, found) : noTile(a);
+}
+
+/** sub_08059464: the same scan by plain distance from `goal` (the Fighter flood, cost 1 everywhere), bound always the current tile's. */
+export function movePlain(a: Actor, goal: number): Outcome {
+  const w = a.t.s.width;
+  const dist = (idx: number) => Math.abs((idx % w) - (goal % w)) + Math.abs(Math.floor(idx / w) - Math.floor(goal / w));
+  const found = scanToward(a, dist, dist(tileOf(a)));
+  return found >= 0 ? waitAt(a, found) : noTile(a);
+}
+
+/**
+ * sub_0805F7B8, the end step (AW1 0x080661F4): a unit on a tile it may hold
+ * stays; else it moves to the reachable tile with the most `stars × 10 + 20 −
+ * cost` (air `20 − cost`), strictly better than 0. The mission-flag branch
+ * (sub_0805F6D4, set by scripts not traced) is left out. Always ends the
+ * evaluation.
+ */
+export function endStep(a: Actor): Plan | typeof STAY {
+  if (canStop(a, tileOf(a))) return STAY;
+  let best = 0;
+  let dest = -1;
+  for (const [idx, r] of reachable(a)) {
+    const v = starValue(a, idx) + 20 - r.cost;
+    if (v > best && canStop(a, idx)) {
+      best = v;
+      dest = idx;
+    }
+  }
+  return dest >= 0 ? wait(dest) : STAY;
+}
+
+/**
+ * sub_0805F914, the escape: from a threatened tile, the nearest tile out of
+ * threat the unit may stop on (later tile on ties). Its other branch (the
+ * best-defended tile) runs only outside a service move, where the port never
+ * calls it.
+ */
+function escape(a: Actor): Outcome {
+  if (!threatened(a, tileOf(a))) return null;
+  let best = Infinity;
+  let dest = -1;
+  for (const [idx, r] of reachable(a)) {
+    if (r.cost <= best && !threatened(a, idx) && canStop(a, idx)) {
+      best = r.cost;
+      dest = idx;
+    }
+  }
+  return dest >= 0 ? waitAt(a, dest) : null;
+}

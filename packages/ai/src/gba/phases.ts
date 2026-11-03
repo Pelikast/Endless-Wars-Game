@@ -1,0 +1,89 @@
+import type { Unit } from '@awm/engine';
+import { firstOf, type Outcome } from '../ds/context.js';
+import { pickAttack } from './attack.js';
+import { aiClass, type Actor, type AiClass, type GbaGame, type Turn } from './context.js';
+import { captureRoutine, soldierStep } from './foot.js';
+import { runMode } from './modes.js';
+import type { Check } from './power.js';
+import { guard } from './service.js';
+
+/**
+ * The phase tables of the GBA computer player's turn (turn.md § 2): AW2
+ * gUnknown_085766E8 (20 entries) and gUnknown_08576738 (26, fog), AW1
+ * 0x083B7AF8 (19) and 0x083B7B44 (25). Each unit phase queues the army's
+ * units of one AI class that have not acted, the most movement first.
+ */
+
+export interface UnitPhase {
+  index: number;
+  take: (t: Turn, u: Unit) => boolean;
+  act: (a: Actor) => Outcome;
+}
+
+export type Phase =
+  | UnitPhase
+  | { index: number; power: Check }
+  /** sub_0805CDF0: clear the escort counters (gUnknown_03004730). */
+  | { index: number; clearEscorts: true }
+  /** Transports, landers and the APC resupply runs: stage 4; until then the Dual Strike routines move them (turn.ts). */
+  | { index: number; transports: true };
+
+const ofClass = (cls: AiClass) => (t: Turn, u: Unit) => aiClass(t.rules, u.type) === cls;
+const air = (_: Turn, u: Unit) => u.type === 'fighter' || u.type === 'bomber';
+
+/** sub_0805DB0C: guard, then fire only when `row[0] > roll` or a CO power runs. */
+function indirectFire(a: Actor): Outcome {
+  const fires = a.row.risk > a.roll || a.t.s.players[a.t.me]!.powerState !== 'none';
+  return firstOf([() => guard(a), () => (fires ? pickAttack(a) : null)]);
+}
+
+/** sub_0805DB50: guard, attack, mode move. */
+const directStep = (a: Actor): Outcome => firstOf([() => guard(a), () => pickAttack(a), () => runMode(a)]);
+
+const foot: UnitPhase = { index: 1, take: ofClass('foot'), act: captureRoutine };
+const fire = (index: number): UnitPhase => ({ index, take: ofClass('indirect'), act: indirectFire });
+const airPhase = (index: number): UnitPhase => ({ index, take: air, act: directStep });
+const direct = (index: number): UnitPhase => ({ index, take: ofClass('direct'), act: directStep });
+const indirectMove = (index: number): UnitPhase => ({ index, take: ofClass('indirect'), act: runMode });
+
+/** AW2 phases 0-16, common to both tables (phase 2, AI class 3, has no unit). */
+const AW2_HEAD: Phase[] = [
+  { index: 0, power: 'first' },
+  foot,
+  fire(3),
+  { index: 4, power: 'middle' },
+  airPhase(5),
+  direct(6),
+  direct(7),
+  { index: 8, clearEscorts: true },
+  { index: 9, take: ofClass('foot'), act: soldierStep },
+  { index: 10, transports: true },
+  indirectMove(13),
+];
+
+/** AW1 phases 0-15: one power check fewer. */
+const AW1_HEAD: Phase[] = [
+  { index: 0, power: 'first' },
+  foot,
+  fire(3),
+  airPhase(4),
+  direct(5),
+  direct(6),
+  { index: 7, clearEscorts: true },
+  { index: 8, take: ofClass('foot'), act: soldierStep },
+  { index: 9, transports: true },
+  indirectMove(12),
+];
+
+const TABLES: Record<GbaGame, { clear: Phase[]; fog: Phase[] }> = {
+  aw2: {
+    clear: [...AW2_HEAD, { index: 17, power: 'last' }, direct(18)],
+    fog: [...AW2_HEAD, fire(17), airPhase(18), direct(19), indirectMove(20), { index: 21, power: 'last' }, airPhase(22), direct(23), indirectMove(24)],
+  },
+  aw1: {
+    clear: [...AW1_HEAD, { index: 16, power: 'last' }, direct(17)],
+    fog: [...AW1_HEAD, fire(16), airPhase(17), direct(18), indirectMove(19), { index: 20, power: 'last' }, airPhase(21), direct(22), indirectMove(23)],
+  },
+};
+
+export const phasesOf = (t: Turn): Phase[] => (t.fog ? TABLES[t.game].fog : TABLES[t.game].clear);

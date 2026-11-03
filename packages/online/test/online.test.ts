@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextAiAction, type AiLevel } from '@awm/ai';
+import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import type { Action, MapDef } from '@awm/engine';
 import { readFileSync } from 'node:fs';
 import { checkPublish, LocalService, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
@@ -27,8 +27,8 @@ function duel(): MapDef {
 }
 
 /** Plays a ranked game, the person's moves chosen by the computer too. */
-function playRanked(map: MapDef, seed: number, level: AiLevel) {
-  const setup = rankedSetup('m', map, seed, level, [null]);
+function playRanked(map: MapDef, seed: number, level: AiLevel, aiRevision = AI_REVISION) {
+  const setup = rankedSetup('m', map, seed, level, aiRevision, [null]);
   let { rules, state } = startGame(setup);
   const actions: Action[] = [];
   /** Indices of the computer's own actions. */
@@ -87,8 +87,18 @@ describe('server checks', () => {
   it('replays a ranked game and scores it', () => {
     const { actions, state } = playRanked(duel(), 5, 'normal');
     expect(state.winnerTeam).toBe(0);
-    const r = verifyRun('m', duel(), 5, 'normal', { cos: [null], actions });
+    const r = verifyRun('m', duel(), 5, 'normal', AI_REVISION, { cos: [null], actions });
     expect(r).toMatchObject({ ok: true, value: { won: true, days: state.day } });
+  });
+
+  it('replays each run with the AI revision it started with (0: Dual Strike at Normal, 1: the GBA AI on AW1/AW2 maps)', () => {
+    // An Artillery the GBA AI keeps in place (mode 0) until something comes in range; Dual Strike's moves it.
+    const guarded = duel();
+    guarded.units.push({ type: 'artillery', owner: 1, x: 5, y: 1, aiMode: 0 });
+    const old = playRanked(guarded, 5, 'normal', 0);
+    expect(verifyRun('m', guarded, 5, 'normal', 0, { cos: [null], actions: old.actions })).toMatchObject({ ok: true });
+    expect(verifyRun('m', guarded, 5, 'normal', AI_REVISION, { cos: [null], actions: old.actions })).toMatchObject({ ok: false, reason: 'aiMismatch' });
+    expect(verifyRun('m', guarded, 5, 'normal', AI_REVISION + 1, { cos: [null], actions: old.actions })).toMatchObject({ ok: false, reason: 'aiRevision' });
   });
 
   it('refuses a weakened computer, illegal actions, another seed and unfinished games', () => {
@@ -97,38 +107,38 @@ describe('server checks', () => {
     withCity.tiles[4] = { terrain: 'city' };
     const { actions, computer } = playRanked(withCity, 5, 'normal');
     expect(actions.length).toBeGreaterThan(3);
-    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: actions.slice(0, -1) })).toMatchObject({ ok: false });
+    expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [null], actions: actions.slice(0, -1) })).toMatchObject({ ok: false });
     const firstAi = computer.find((i) => actions[i]!.type !== 'endTurn') ?? -1;
     expect(firstAi).toBeGreaterThan(0);
     // The computer's first move replaced by an immediate End turn (a weakened opponent).
     const bad = [...actions];
     bad[firstAi] = { type: 'endTurn' };
-    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: bad.slice(0, firstAi + 1) })).toMatchObject({ ok: false, reason: 'aiMismatch' });
+    expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [null], actions: bad.slice(0, firstAi + 1) })).toMatchObject({ ok: false, reason: 'aiMismatch' });
     const illegal: Action[] = [{ type: 'move', unit: 1, path: [[0, 4], [5, 0]], then: { type: 'wait' } }];
-    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
-    expect(verifyRun('m', withCity, 5, 'normal', { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
-    expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
+    expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [null], actions: illegal })).toMatchObject({ ok: false, reason: 'illegal' });
+    expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
+    expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [null], actions: [] })).toMatchObject({ ok: false, reason: 'unfinished' });
     // Malformed actions and CO names are refused with a reason, never thrown (the server must always answer).
     for (const a of [{ type: 'move' }, { type: 'move', unit: 1, path: 5, then: { type: 'attack' } }]) {
-      expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], actions: [a as never] })).toMatchObject({ ok: false, reason: 'illegal' });
+      expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [null], actions: [a as never] })).toMatchObject({ ok: false, reason: 'illegal' });
     }
     for (const co of ['constructor', '__proto__', 'toString']) {
-      expect(verifyRun('m', withCity, 5, 'normal', { cos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
-      expect(verifyRun('m', withCity, 5, 'normal', { cos: [null], tagCos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
+      expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
+      expect(verifyRun('m', withCity, 5, 'normal', AI_REVISION, { cos: [null], tagCos: [co], actions })).toMatchObject({ ok: false, reason: 'co' });
     }
   });
 
   it('carries a long replay on from its checkpoint, through JSON as the server keeps it', () => {
     const map = JSON.parse(readFileSync(new URL('../../../apps/web/src/maps/river.json', import.meta.url), 'utf8')) as MapDef;
     const { actions } = playRanked(map, 3, 'normal');
-    const whole = verifyRun('m', map, 3, 'normal', { cos: [null], actions });
+    const whole = verifyRun('m', map, 3, 'normal', AI_REVISION, { cos: [null], actions });
     expect(whole.ok).toBe(true);
     let from: RunCheckpoint | undefined;
     let r: ReturnType<typeof verifyRun>;
     let calls = 0;
     do {
       // Every call is already past its deadline: it still plays a few actions.
-      r = verifyRun('m', map, 3, 'normal', { cos: [null], actions }, { deadline: -1, ...(from ? { from } : {}) });
+      r = verifyRun('m', map, 3, 'normal', AI_REVISION, { cos: [null], actions }, { deadline: -1, ...(from ? { from } : {}) });
       if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) from = JSON.parse(JSON.stringify(r.checkpoint));
       calls++;
     } while (!r.ok && r.reason === 'timeout' && calls < 1000);

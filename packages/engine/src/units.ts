@@ -47,6 +47,7 @@ function applyPlacement(u: Unit, p: MapCargo): void {
   if (ai.aiOrder !== undefined) u.aiOrder = ai.aiOrder;
   if (ai.aiTarget) u.aiTarget = { x: ai.aiTarget.x, y: ai.aiTarget.y };
   if (ai.aiRoamsFar !== undefined) u.aiRoamsFar = ai.aiRoamsFar;
+  if (p.aiMode !== undefined) u.aiMode = p.aiMode;
 }
 
 /** Spawns a placement's cargo inside its transport; false (nothing loaded) when it does not fit. */

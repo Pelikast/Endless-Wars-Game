@@ -7,6 +7,9 @@ import { type Turn } from './context.js';
  * s8 maps: costs are capped at `cap` (110 = "whole map"), -1 is unreached.
  */
 
+/** What the floods read of a decision: the board, what the team sees, and the per-decision caches (the GBA port shares them). */
+export type FloodTurn = Pick<Turn, 's' | 'rules' | 'view' | 'moveCosts' | 'seen'>;
+
 /** RangeMap_FillMoves' search limit: "no limit" for maps up to 50x50. */
 export const WHOLE_MAP = 110;
 
@@ -24,7 +27,7 @@ const DIRS: readonly [number, number][] = [
  * an Impossible turn on Dual Strike's map 15 went from ~975 to ~545 ms a
  * move, see docs/PLAN.md).
  */
-function moveCosts(t: Turn, mover: Unit): Int16Array {
+function moveCosts(t: FloodTurn, mover: Unit): Int16Array {
   const key = `${mover.owner}:${mover.type}`;
   let costs = t.moveCosts.get(key);
   if (!costs) {
@@ -37,7 +40,7 @@ function moveCosts(t: Turn, mover: Unit): Int16Array {
 }
 
 /** The unit the team sees on each tile, indexed once per decision (visibleUnitAt for every tile). */
-function seenUnits(t: Turn): (Unit | undefined)[] {
+function seenUnits(t: FloodTurn): (Unit | undefined)[] {
   if (!t.seen) {
     const seen: (Unit | undefined)[] = new Array(t.s.width * t.s.height);
     for (const u of t.s.units) {
@@ -51,7 +54,7 @@ function seenUnits(t: Turn): (Unit | undefined)[] {
 }
 
 /** An enemy of `mover` the team sees on the tile: it stops the walk. */
-function blocks(t: Turn, mover: Unit, idx: number): boolean {
+function blocks(t: FloodTurn, mover: Unit, idx: number): boolean {
   const o = seenUnits(t)[idx];
   return !!o && o.id !== mover.id && !sameTeam(t.s, o.owner, mover.owner);
 }
@@ -61,7 +64,7 @@ function blocks(t: Turn, mover: Unit, idx: number): boolean {
  * `origin` to every tile. With `block`, enemy units the team sees stop the
  * walk (the original's arg4 = 1; the AI does not see through fog here).
  */
-export function fillMoves(t: Turn, mover: Unit, origin: number, cap: number, block: boolean): Int16Array {
+export function fillMoves(t: FloodTurn, mover: Unit, origin: number, cap: number, block: boolean): Int16Array {
   const { s } = t;
   const out = new Int16Array(s.width * s.height).fill(-1);
   const costs = moveCosts(t, mover);
@@ -142,7 +145,7 @@ export function fillOverTurns(t: Turn, mover: Unit, move: number, cap: number): 
 }
 
 /** RangeMap_MarkAdjacentTiles: tiles next to the reach, outside it ("attackable from a reachable tile"). */
-export function ringAround(t: Turn, reach: Iterable<number>): Set<number> {
+export function ringAround(t: FloodTurn, reach: Iterable<number>): Set<number> {
   const { s } = t;
   const inside = new Set(reach);
   const out = new Set<number>();
@@ -159,7 +162,7 @@ export function ringAround(t: Turn, reach: Iterable<number>): Set<number> {
 }
 
 /** The up to four neighbours of a tile, in the original's box order (up, left, right, down). */
-export function neighbours(t: Turn, idx: number): number[] {
+export function neighbours(t: FloodTurn, idx: number): number[] {
   const { s } = t;
   const x = idx % s.width;
   const y = Math.floor(idx / s.width);
@@ -168,5 +171,5 @@ export function neighbours(t: Turn, idx: number): number[] {
   return out;
 }
 
-export const manhattan = (t: Turn, a: number, b: number) =>
+export const manhattan = (t: FloodTurn, a: number, b: number) =>
   Math.abs((a % t.s.width) - (b % t.s.width)) + Math.abs(Math.floor(a / t.s.width) - Math.floor(b / t.s.width));

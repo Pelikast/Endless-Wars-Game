@@ -8,7 +8,8 @@
 // per day: units, properties, funds, the computer's actions); OUT=file (the table, written row by row, also printed); LOGS=folder
 // (each won game's setup and actions, `<mission>-<robot>-<seed>.json`, to replay a proven rank); ALLIES=1 (the robot
 // also commands the allied armies whose CO the player picks, `coChoice`; in Dual Strike's campaign the player
-// commands every allied army already, `RomMission.humans`); OPPONENT (the computer's level, normal by default). An
+// commands every allied army already, `RomMission.humans`); OPPONENT (the computer's level, normal by default);
+// AI_REVISION (the computer player's revision, latest by default: 0 measures Dual Strike's AI at Normal as before session 54). An
 // enemy army the game hands to the person (AW1's first three trainings) only ends its turns.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -74,7 +75,8 @@ function robotArmies(m: RomMission): number[] {
 
 function play(m: RomMission, seed: number): GameResult {
   const draft = draftFor(m.id, m.map, computerArmies(m.map, robotArmies(m)), m.game, m.map.players.map(() => OPPONENT));
-  const session = new Session(gameSetup(draft, seed));
+  const revision = process.env.AI_REVISION;
+  const session = new Session({ ...gameSetup(draft, seed), ...(revision ? { aiRevision: Number(revision) } : {}) });
   const s = () => session.state;
   const par = m.rank?.par ?? 1;
   const team0 = s().players[0]?.team;

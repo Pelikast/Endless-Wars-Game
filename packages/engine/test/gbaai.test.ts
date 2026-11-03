@@ -90,11 +90,17 @@ describe('GBA computer-player settings of a map', () => {
     }
   });
 
-  it('changes nothing in the game: no rule reads them', () => {
+  it('travels into the game (units and armies) without changing any rule', () => {
     const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
     const plain = map();
     plain.units = plain.units.map(({ aiMode: _mode, ...u }) => ({ ...u, ...(u.cargo ? { cargo: u.cargo.map(({ aiMode: _m, ...c }) => c) } : {}) }));
     plain.players[1] = { army: 'blueMoon', co: 'aw1:olaf' };
-    expect(createGame(parseMapFile(file(map())), rules, 7)).toEqual(createGame(plain, rules, 7));
+    const game = createGame(parseMapFile(file(map())), rules, 7);
+    // The computer player (packages/ai/src/gba) reads them from the state: modes on units and cargo, the profile on the army.
+    expect(game.units.map((u) => u.aiMode)).toEqual(map().units.flatMap((u) => [u.aiMode, ...(u.cargo ?? []).map((c) => c.aiMode)]));
+    expect(game.players[1]!.gbaAiProfile).toEqual(map().players[1]!.gbaAiProfile);
+    for (const u of game.units) delete u.aiMode;
+    delete game.players[1]!.gbaAiProfile;
+    expect(game).toEqual(createGame(plain, rules, 7));
   });
 });

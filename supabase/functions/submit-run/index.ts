@@ -55,7 +55,8 @@ serve(async (body, req) => {
     return json({ ok: false, reason: 'version' });
   }
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
-  const r = verifyRun(run.map_id, map.data, run.seed, run.level, sub, { deadline, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
+  // ai_revision: the computer player the run was started against (0 for runs started before the column existed).
+  const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, { deadline, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     await write({ checkpoint: r.checkpoint });
     return json({ ok: false, reason: 'pending', done: r.checkpoint.index, total: sub.actions.length });

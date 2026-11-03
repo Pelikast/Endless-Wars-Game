@@ -1,0 +1,121 @@
+import { isProperty, shownHp, tileIndex, type TerrainId, type Unit } from '@awm/engine';
+import { STAY, type Outcome } from '../ds/context.js';
+import { fillMoves } from '../ds/range.js';
+import { reachCost, searchClass, seenAt, tileOf, visibleEnemies, type Actor } from './context.js';
+import { moveToward, SEARCH_RADIUS, waitAt } from './move.js';
+
+/**
+ * Service and guard (docs/research/gba-ai/service.md): the pre-step that
+ * runs before every phase handler for a unit in a repair or supply state
+ * (join when weak, else go to a repair property or a supplier), the guard
+ * of own cities against enemy Infantry, and the soldiers' joins.
+ */
+
+/** Own properties a unit may always hold and guards (factory class 0, gUnknown_085767B8). */
+const GUARDED: ReadonlySet<TerrainId> = new Set(['city', 'hq', 'lab', 'comTower']);
+/** Repair properties by search class (gUnknown_085767F2: city and base 2, airport 4, port 6). */
+const REPAIR: Record<'land' | 'air' | 'sea', readonly TerrainId[]> = { land: ['city', 'base'], air: ['airport'], sea: ['port'] };
+
+/**
+ * sub_0805E5AC: a unit on an own city, HQ or lab keeps the tile while an
+ * enemy Infantry (not a Mech) the army sees is within 3 Infantry steps.
+ * Waiting in place is no action: the unit stays available to later phases.
+ */
+export function guard(a: Actor): Outcome {
+  const { s } = a.t;
+  const own = tileOf(a);
+  const tile = s.tiles[own]!;
+  if (tile.owner !== a.u.owner || !GUARDED.has(tile.terrain)) return null;
+  const steps = fillMoves(a.t, { ...a.u, type: 'infantry' }, own, 3, false);
+  const near = visibleEnemies(a.t).some((e) => e.type === 'infantry' && steps[tileIndex(s, e.x, e.y)]! >= 0);
+  return near ? STAY : null;
+}
+
+/** sub_0805EA54: at 50 HP or less, join the healthiest own unit of the type it can reach with an HP sum of 100 at most (first slot on ties) and not at 10 shown HP. */
+function joinWhenWeak(a: Actor): Outcome {
+  if (a.u.hp > 50 || a.u.cargo.length) return null;
+  let best: Unit | null = null;
+  for (const o of a.t.s.units) {
+    if (o.id === a.u.id || o.owner !== a.u.owner || o.carriedBy !== null || o.type !== a.u.type || o.cargo.length) continue;
+    // A unit showing 10 HP takes no join (the action menu offers none), whatever the sum.
+    if (o.hp + a.u.hp > 100 || shownHp(o.hp) >= 10 || reachCost(a, tileIndex(a.t.s, o.x, o.y)) < 0 || (best && o.hp <= best.hp)) continue;
+    best = o;
+  }
+  return best ? { dest: tileIndex(a.t.s, best.x, best.y), then: { type: 'join' } } : null;
+}
+
+/** sub_0805A0EC: own repair properties of the unit's class, empty or its own tile, by distance from a whole-map flood stopped by enemies; nearest, the later on ties. */
+function nearestRepair(a: Actor): number {
+  const { s } = a.t;
+  const own = tileOf(a);
+  const kinds = REPAIR[searchClass(a.st)];
+  const plane = fillMoves(a.t, a.u, own, SEARCH_RADIUS, true);
+  let best = Infinity;
+  let goal = -1;
+  s.tiles.forEach((tile, idx) => {
+    if (tile.owner !== a.u.owner || !kinds.includes(tile.terrain) || plane[idx]! < 0 || (idx !== own && seenAt(a, idx))) return;
+    if (plane[idx]! <= best) {
+      best = plane[idx]!;
+      goal = idx;
+    }
+  });
+  return goal;
+}
+
+/** sub_0805E778: to the nearest repair property: wait there when within this turn's move, else move toward it. */
+function goRepair(a: Actor): Outcome {
+  const goal = nearestRepair(a);
+  if (goal < 0) return null;
+  return reachCost(a, goal) >= 0 ? waitAt(a, goal) : moveToward(a, goal);
+}
+
+/**
+ * sub_0805E87C: to the nearest own APC (sub_0805A268, reachable this turn);
+ * none → toward a supply property (sub_0805A388, not read: the repair list
+ * stands in). Copters boarding a Cruiser are left out (no Cruiser carries
+ * them in AW1 and AW2's rules).
+ */
+function goSupply(a: Actor): Outcome {
+  const { s } = a.t;
+  let best = Infinity;
+  let goal = -1;
+  for (const o of s.units) {
+    if (o.owner !== a.u.owner || o.type !== 'apc' || o.carriedBy !== null || o.id === a.u.id) continue;
+    const c = reachCost(a, tileIndex(s, o.x, o.y));
+    if (c >= 0 && c <= best) {
+      best = c;
+      goal = tileIndex(s, o.x, o.y);
+    }
+  }
+  if (goal >= 0) return moveToward(a, goal);
+  return goRepair(a);
+}
+
+/**
+ * sub_0805E9DC, before every phase handler of a unit in a service state that
+ * is not capturing: join when weak, else repair or supply; it sets the
+ * service move flag (own factories allowed as stops, escape allowed).
+ * Nothing found: the phase handler runs.
+ */
+export function serviceStep(a: Actor): Outcome {
+  if (a.service === 'none' || a.u.capture > 0) return null;
+  a.serviceMove = true;
+  const o = joinWhenWeak(a) ?? (a.service === 'repair' ? goRepair(a) : goSupply(a));
+  if (o) return o;
+  a.serviceMove = false;
+  return null;
+}
+
+/** sub_0805E440: join the first own soldier of the same type (row-major) on a property the army does not own, not at 10 HP, with 10 HP at most together. */
+export function footJoin(a: Actor): Outcome {
+  const { s } = a.t;
+  const tiles = [...a.moves.reach.keys()].sort((x, y) => x - y);
+  for (const idx of tiles) {
+    const o = seenAt(a, idx);
+    if (!o || o.owner !== a.u.owner || o.type !== a.u.type || o.cargo.length) continue;
+    const tile = s.tiles[idx]!;
+    if (!isProperty(tile.terrain) || tile.owner === a.u.owner) continue;
+    if (shownHp(o.hp) < 10 && shownHp(o.hp) + shownHp(a.u.hp) <= 10) return { dest: idx, then: { type: 'join' } };
+  }
+  return null;
+}

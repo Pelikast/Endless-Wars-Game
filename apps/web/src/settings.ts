@@ -106,7 +106,11 @@ interface SavedGame {
 /** The saved game, or null when there is none or it is not a game (damaged storage). */
 export function loadGame(): SavedGame | null {
   const g = saveStore.load();
-  return g && typeof g === 'object' && g.setup && typeof g.setup === 'object' && Array.isArray(g.log) ? (g as SavedGame) : null;
+  if (!(g && typeof g === 'object' && g.setup && typeof g.setup === 'object' && Array.isArray(g.log))) return null;
+  const saved = g as SavedGame;
+  // A ranked game saved before AI revisions existed was started against revision 0, which the server replays.
+  if (saved.ranked && saved.setup.aiRevision === undefined) saved.setup.aiRevision = saved.ranked.ticket.aiRevision ?? 0;
+  return saved;
 }
 
 export const saveGame = (g: SavedGame | null) => saveStore.save(g);

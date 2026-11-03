@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { forecast } from '../../src/options.js';
+import { pickAttack, scoreAttack, standTile } from '../../src/gba/attack.js';
+import { board, idx, NoLuck, profileWith } from './setup.js';
+
+/** The tank (unit 1, owner 0) against the unit at (x, y), luck off: [HP% dealt, HP% lost]. */
+function trade(b: ReturnType<typeof board>, stand: [number, number], x: number, y: number): [number, number] {
+  const target = b.s.units.find((u) => u.x === x && u.y === y)!;
+  const f = forecast(b.s, b.rules, b.s.units[0]!, stand[0], stand[1], target)!;
+  return [Math.min(f.damage, target.hp), f.counter ?? 0];
+}
+
+describe('GBA AI attack score (sub_08058A2C, attack.md § 3)', () => {
+  it('scores HP% dealt × 6 against a direct unit and × 9 against an indirect one, minus 6 × HP% lost', () => {
+    const b = board(['. . . .', '. . . .'], [['tank', 0, 0, 0], ['tank', 1, 2, 0], ['artillery', 1, 2, 1]]);
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    const [dealt, lost] = trade(b, [1, 0], 2, 0);
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(dealt * 6 - 6 * lost);
+    const [dealtArt] = trade(b, [1, 1], 2, 1);
+    expect(scoreAttack(a, idx(b, 1, 1), b.s.units[2]!)).toBe(dealtArt * 9);
+  });
+
+  it('refuses when the HP% lost (+50 if destroyed) reaches row[0], the risk', () => {
+    const units: ['tank', number, number, number][] = [['tank', 0, 0, 0], ['tank', 1, 2, 0]];
+    const bold = board(['. . .'], units);
+    const a = bold.actor(1);
+    a.rng = new NoLuck(0);
+    expect(scoreAttack(a, idx(bold, 1, 0), bold.s.units[1]!)).toBeGreaterThan(0);
+    const careful = board(['. . .'], units, { players: [{ army: 'orangeStar', ai: true, gbaAiProfile: profileWith({ tank: { risk: 20 } }) }, { army: 'blueMoon' }] });
+    const c = careful.actor(1);
+    c.rng = new NoLuck(0);
+    expect(scoreAttack(c, idx(careful, 1, 0), careful.s.units[1]!)).toBe(0);
+  });
+
+  it('values an empty APC at an eighth and a loaded one in full (AI class 2)', () => {
+    const b = board(['. . . .', '. . . .'], [['tank', 0, 0, 0], ['apc', 1, 2, 0], ['apc', 1, 2, 1]]);
+    const loaded = b.s.units[2]!;
+    loaded.cargo.push(99);
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    const [dealt] = trade(b, [1, 0], 2, 0);
+    // 150 >> 3 = 18, 18 >> 4 = 1; a loaded APC keeps 150 >> 4 = 9.
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(dealt);
+    expect(scoreAttack(a, idx(b, 1, 1), loaded)).toBe(dealt * 9);
+  });
+
+  it('multiplies a soldier capturing an HQ by 32 × ((capture + HP) / 5 + 1) × 100', () => {
+    const b = board(['. . H0'], [['tank', 0, 0, 0], ['infantry', 1, 2, 0]]);
+    b.s.units[1]!.capture = 10;
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    const [dealt, lost] = trade(b, [1, 0], 2, 0);
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(dealt * ((32 * 5 * 100) >> 4) - 6 * lost);
+  });
+});
+
+describe('GBA AI attack choice (sub_080587FC, sub_0805878C, sub_08058BB4)', () => {
+  it('strikes from the side with no threat (+100), the later side on ties', () => {
+    const b = board(['. . . . .', '. . . . .', '. . . . .'], [['tank', 0, 0, 1], ['infantry', 1, 2, 1]]);
+    // Left, up and down are open and all within the infantry's reach: equal values, the later side (down) wins.
+    expect(standTile(b.actor(1), idx(b, 2, 1))).toBe(idx(b, 2, 2));
+  });
+
+  it('takes the first target in row-major order on equal scores and ignores what fog hides', () => {
+    // Two infantry 2 tiles from the artillery: (2, 0) comes first in row-major order.
+    const b = board(['. . . . .', '. . . . .'], [['artillery', 0, 0, 0], ['infantry', 1, 1, 1], ['infantry', 1, 2, 0]]);
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    expect(pickAttack(a)).toEqual({ dest: idx(b, 0, 0), then: { type: 'attack', x: 2, y: 0 } });
+    b.t.view.vis.fill(0);
+    b.t.view.vis[idx(b, 0, 0)] = 1;
+    const blind = b.actor(1);
+    expect(pickAttack(blind)).toBeNull();
+  });
+});
