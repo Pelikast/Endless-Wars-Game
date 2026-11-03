@@ -1,4 +1,4 @@
-import type { Landscape, TerrainId, UnitTypeId } from '@awm/engine';
+import type { Landscape, TerrainId, UnitTypeId, Weather } from '@awm/engine';
 
 /** One side of a battle screen, as the game screen describes it. */
 export interface BattleSideSpec {
@@ -25,6 +25,17 @@ export interface BattleSpec {
   countered: boolean;
   /** The map's landscape (backgrounds of Dual Strike's tilesets); normal when absent. */
   landscape?: Landscape;
+  /** The weather the fight takes place in; clear when absent. */
+  weather?: Weather;
+}
+
+/**
+ * The landscape the battle's backgrounds are painted in: the map's, but snow while it snows, as
+ * the map turns to its snow palette (Olaf's Blizzard); Dual Strike's kit has the snow tileset's
+ * backgrounds.
+ */
+export function battleLandscape(spec: Pick<BattleSpec, 'landscape' | 'weather'>): Landscape | undefined {
+  return spec.weather === 'snow' ? 'snow' : spec.landscape;
 }
 
 /** The other side's index. */

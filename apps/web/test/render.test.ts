@@ -6,7 +6,7 @@ import { ANGRY, HAPPY, moods, NORMAL, pickLine } from '../src/render/battle/co.j
 import { globeFill, hpFigure } from '../src/render/battle/panel.js';
 import { brighten, putRgb } from '../src/render/battle/pictures.js';
 import { backgroundShift, groundKey, skyKey } from '../src/render/battle/background.js';
-import { otherSide, type BattleSideSpec, type BattleSpec } from '../src/render/battle/spec.js';
+import { battleLandscape, otherSide, type BattleSideSpec, type BattleSpec } from '../src/render/battle/spec.js';
 import { effectKinds } from '../src/audio/effects.js';
 import { FADE_MS, showOnScreen, startFade, stepFade, veilOf } from '../src/render/fade.js';
 
@@ -86,6 +86,13 @@ describe('battle screen helpers', () => {
     expect(skyKey(side({ terrain: 'silo' }))).toBe('city');
     expect(skyKey(side())).toBe('plain');
     expect([backgroundShift(side({ type: 'fighter' }), 7), backgroundShift(side({ terrain: 'reef' }), 7), backgroundShift(side(), 7)]).toEqual([3, 1, 0]);
+  });
+
+  it("paints the backgrounds in the snow while it snows (Olaf's Blizzard), else in the map's landscape", () => {
+    expect(battleLandscape({ weather: 'snow' })).toBe('snow');
+    expect(battleLandscape({ landscape: 'desert', weather: 'snow' })).toBe('snow');
+    expect(battleLandscape({ landscape: 'desert', weather: 'rain' })).toBe('desert');
+    expect(battleLandscape({})).toBeUndefined();
   });
 });
 

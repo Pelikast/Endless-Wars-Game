@@ -1,9 +1,12 @@
 import type { Texture } from 'three';
+import { pixelCanvas } from '../../brand/pixels.js';
+import type { CornerMark } from '../theme.js';
 import { sharpTexture } from './pictures.js';
 
 /**
  * Our own little pixel figures (3x5, drawn here, nothing from the games) for the diorama's hit
- * points and the numbers that pop up, outlined so they read over any ground.
+ * points and the numbers that pop up, outlined so they read over any ground; and the marks of a
+ * unit's corner (capture, cargo), the classic board's badges in pixels.
  */
 const DIGITS: Record<string, string[]> = {
   '0': ['###', '#.#', '#.#', '#.#', '###'],
@@ -68,4 +71,21 @@ const figures: Texture[] = [];
 /** A unit's hit points (1 to 9) as the diorama shows them. */
 export function hpFigure(hp: number): Texture {
   return (figures[hp] ??= pixelText(String(hp), 'hp'));
+}
+
+/** The corner marks, 7x7 like the classic board's badges: a cross on ink for a loaded transport, a flag on white for a capture. */
+const CORNER_ROWS: Record<CornerMark, string[]> = {
+  cargo: ['.kkkkk.', 'kkkwkkk', 'kkkwkkk', 'kwwwwwk', 'kkkwkkk', 'kkkwkkk', '.kkkkk.'],
+  capture: ['.wwwww.', 'wkkkwww', 'wkkkkkw', 'wkkkwww', 'wkwwwww', 'wkwwwww', '.wwwww.'],
+};
+/** Side of a corner mark (pixels). */
+export const CORNER_SIZE = 7;
+
+const corners = new Map<CornerMark, Texture>();
+
+/** A unit's corner mark as the diorama shows it. */
+export function cornerFigure(mark: CornerMark): Texture {
+  let t = corners.get(mark);
+  if (!t) corners.set(mark, (t = sharpTexture(pixelCanvas(CORNER_ROWS[mark], { w: STYLES.hp[0], k: STYLES.hp[1] }))));
+  return t;
 }

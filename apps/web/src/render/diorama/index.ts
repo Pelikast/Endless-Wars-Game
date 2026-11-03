@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Vector2, Vector3 } from 'three';
+import type { Container } from 'pixi.js';
 import { unitById } from '@awm/engine';
 import type { Tile } from '@awm/ai';
 import { battleAir, battleSea } from '@awm/rom';
@@ -6,10 +7,11 @@ import type { Controller } from '../../game/controller.js';
 import type { BoardView } from '../board.js';
 import type { Camera } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
+import { cornerMark } from '../theme.js';
 import { setViewport } from './billboard.js';
 import { SceneryCards } from './cards.js';
 import { aroundTile } from './facing.js';
-import { hpFigure } from './glyphs.js';
+import { CORNER_SIZE, cornerFigure, hpFigure } from './glyphs.js';
 import { Lights } from './light.js';
 import { panelBox, projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
 import { CameraOrb } from './orb.js';
@@ -96,6 +98,7 @@ export class Diorama {
   private marks: readonly TileMark[] = [];
   private markColours = new Map<number, readonly [number, number]>();
   private readonly walked = new Map<number, number>();
+  private readonly cornerKeys = new WeakMap<Container, object>();
   private readonly bufferSize = new Vector2();
   private readonly viewProjection = new Matrix4();
   private readonly focus: Focus = { depth: 60, range: 1, span: 1, strength: 0 };
@@ -271,9 +274,13 @@ export class Diorama {
       m.mirror(c, size, 'unit', lift);
       const u = unitById(this.ctrl.session.state, id);
       if (u && c.visible && battleSea(u.type)) m.reflect(c, size, WATER_LEVEL - 0.004);
-      const hp = u && c.visible ? this.board.look(u).shownHp : 10;
-      // In the tile's bottom right corner as the camera sees it, standing where the unit stands.
-      if (hp < 10) m.beside(c, hpFigure(hp), 0.28, 5 / 16, 7 / 16);
+      const look = u && c.visible ? this.board.look(u) : null;
+      if (!look) return;
+      // The classic board's badges, in the tile's bottom corners as the camera sees them, standing
+      // where the unit stands: the HP right, the capture or cargo mark left.
+      if (look.shownHp < 10) m.beside(c, hpFigure(look.shownHp), 0.28, 5 / 16, 7 / 16);
+      const corner = cornerMark(look);
+      if (corner) m.beside(this.cornerKey(c), cornerFigure(corner), -0.28, CORNER_SIZE / 16, CORNER_SIZE / 16);
     });
     this.dustDue -= dt;
     scene.walkers.forEach((c, id) => {
@@ -294,6 +301,13 @@ export class Diorama {
     m.mirror(scene.effects, size, 'effect');
     m.mirror(scene.numbers, size, 'mark');
     m.end(this.stage.yaw);
+  }
+
+  /** The key of the corner mark's panel beside unit picture `c` (its HP figure's is `c` itself). */
+  private cornerKey(c: Container): object {
+    let key = this.cornerKeys.get(c);
+    if (!key) this.cornerKeys.set(c, (key = {}));
+    return key;
   }
 
   /** How far unit `id` stands above its ground: aircraft fly, ships rock on the water. */

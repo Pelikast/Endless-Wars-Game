@@ -4,8 +4,9 @@ import { backgroundShift, paintBackground } from './background.js';
 import { globeFill, hpFigure, paintPanel } from './panel.js';
 import { ARMY_COLOURS } from './pictures.js';
 import { H, screenPoint, W } from './screen.js';
-import type { BattleSideSpec, BattleSpec } from './spec.js';
+import { battleLandscape, type BattleSideSpec, type BattleSpec } from './spec.js';
 import type { BattleSideView, BattleView } from './view.js';
+import { BattleWeather } from './weather.js';
 
 /**
  * Paints the battle screen of Dual Strike on its 256x192 canvas from what the battle's
@@ -19,6 +20,8 @@ export class BattlePainter {
   private groundAt = [-1, -1];
   /** Per side: the panel drawn for its HP figure and globe, the key it was drawn for. */
   private panels: { key: string; c: HTMLCanvasElement }[] = [];
+  /** The weather falling over the battlefield (none in clear skies, nor under the HD-2D battle, which has its own). */
+  private readonly weather: BattleWeather | null;
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -27,6 +30,8 @@ export class BattlePainter {
     private readonly world = true,
   ) {
     ctx.imageSmoothingEnabled = false;
+    const w = spec.weather ?? 'clear';
+    this.weather = world && w !== 'clear' ? new BattleWeather(kit.weather, w) : null;
   }
 
   paint(view: BattleView): void {
@@ -68,6 +73,7 @@ export class BattlePainter {
         ctx.restore();
       }
       ctx.globalAlpha = 1;
+      this.weather?.paint(ctx, view.t);
     }
     // The CO's line once the fight is over: a bubble under the figures, over them in the air.
     const said = side.line;
@@ -84,7 +90,7 @@ export class BattlePainter {
     const cached = this.grounds[i];
     if (cached && this.groundAt[i] === shift) return cached;
     const c = cached ?? document.createElement('canvas');
-    paintBackground(c, this.kit, this.spec.landscape, side.spec, i, shift, side.rail);
+    paintBackground(c, this.kit, battleLandscape(this.spec), side.spec, i, shift, side.rail);
     this.grounds[i] = c;
     this.groundAt[i] = shift;
     return c;

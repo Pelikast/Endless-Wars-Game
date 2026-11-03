@@ -289,7 +289,7 @@ export class GameScreen {
       const d = side(def, def.x, def.y, e.defenderHp, atk);
       // The attacker stands on the side it comes from on the map.
       const left = ax < def.x || (ax === def.x && ay < def.y) ? 0 : 1;
-      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered, ...(this.ctrl.session.setup.map.landscape ? { landscape: this.ctrl.session.setup.map.landscape } : {}) };
+      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered, ...(this.ctrl.session.setup.map.landscape ? { landscape: this.ctrl.session.setup.map.landscape } : {}), ...(s.weather !== 'clear' ? { weather: s.weather } : {}) };
       if (!BattleScene.canShow(kit, spec)) continue;
       this.battles.push({ spec, units: [e.attacker, e.defender] });
       this.board.keepDrawn(atk, [ax, ay]);

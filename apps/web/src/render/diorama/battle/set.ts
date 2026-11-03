@@ -4,7 +4,7 @@ import { battleSea, type BattleKit } from '@awm/rom';
 import { BattleScene } from '../../battle-scene.js';
 import { BattlePainter } from '../../battle/paint.js';
 import { H, W } from '../../battle/screen.js';
-import type { BattleSpec } from '../../battle/spec.js';
+import { battleLandscape, type BattleSpec } from '../../battle/spec.js';
 import type { BoardTheme } from '../../theme.js';
 import type { Focus } from '../post.js';
 import { WATER_LEVEL } from '../relief.js';
@@ -84,7 +84,7 @@ export class BattleSet {
     const plans = sides.map((s) => plinthPlan(s.spec.type, s.spec.terrain, s.reach));
     this.layout = battleLayout(plans[0]!, plans[1]!);
     this.plinths = [0, 1].map((i) => new Plinth(theme, game, plans[i]!, sides[i]!.spec.tileArmy, drawnShadow)) as [Plinth, Plinth];
-    this.backdrop = new Backdrop(kit, spec.landscape, [sides[0].spec, sides[1].spec], this.layout);
+    this.backdrop = new Backdrop(kit, battleLandscape(spec), [sides[0].spec, sides[1].spec], this.layout);
     // Each side one block: its board stands on its plinth's back edge and moves with it.
     this.plinths.forEach((p, i) => p.group.add(this.backdrop.sides[i]!));
     this.group.add(this.plinths[0].group, this.plinths[1].group, this.figures.group);

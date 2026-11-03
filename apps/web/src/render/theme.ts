@@ -240,6 +240,14 @@ export function drawStructures(
   return layer;
 }
 
+/** The mark in a unit's bottom-left corner: capturing a property, or carrying units (a transport). */
+export type CornerMark = 'capture' | 'cargo';
+
+/** Which corner mark a unit shows, if any (capturing first, as a transport never captures). */
+export function cornerMark(look: Pick<UnitLook, 'capturing' | 'loaded'>): CornerMark | null {
+  return look.capturing ? 'capture' : look.loaded ? 'cargo' : null;
+}
+
 /** HP, capture and cargo marks drawn over a unit. */
 export function drawBadges(c: Container, look: UnitLook, size: number): void {
   const g = new Graphics();
@@ -252,9 +260,11 @@ export function drawBadges(c: Container, look: UnitLook, size: number): void {
     hp.position.set(Math.round(12.75 * u), Math.round(12.9 * u));
     c.addChild(hp);
   }
-  if (look.capturing || look.loaded) {
-    g.roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(look.capturing ? 0xffffff : 0x222222);
-    const mark = label(look.capturing ? '⚑' : '+', 5 * u, look.capturing ? 0x222222 : 0xffffff);
+  const corner = cornerMark(look);
+  if (corner) {
+    const capture = corner === 'capture';
+    g.roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(capture ? 0xffffff : 0x222222);
+    const mark = label(capture ? '⚑' : '+', 5 * u, capture ? 0x222222 : 0xffffff);
     mark.anchor.set(0.5);
     mark.position.set(Math.round(3.25 * u), Math.round(12.9 * u));
     c.addChild(mark);

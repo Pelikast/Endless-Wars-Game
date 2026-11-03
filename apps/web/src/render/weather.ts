@@ -1,20 +1,17 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { Landscape, Weather } from '@awm/engine';
-import type { SpriteObject, WeatherKit } from '@awm/rom';
-import { pixelCanvas } from '../brand/pixels.js';
+import type { WeatherKit } from '@awm/rom';
 import type { Camera } from './camera.js';
 import { cellBounds, cellCanvas, texture } from './sprite-cells.js';
 import { stepAt, type TileAnimation } from './tile-effects.js';
-import { DRAWN_COLOURS, DRAWN_PICTURES, DRAWN_SPEEDS } from './weather/drawn.js';
 import { fieldCopies, pixels, seedBirds, seedParticles, stepBirds, stepParticles, type Bird, type Particle } from './weather/field.js';
+import { PARTICLE_ALPHA, particlePictures, particleSpeeds } from './weather/pictures.js';
 
 const FRAME_MS = 1000 / 60;
 /** Frames caught up at most in one update (a tab left in the background does not storm ahead). */
 const MAX_STEP = 4;
 /** Game pixels in a map tile. */
 const TILE = 16;
-/** The game draws half of the particles each frame, alternating: on a screen that keeps its picture, half their colour. */
-const PARTICLE_ALPHA = 0.5;
 
 /** The pictures of one weather's particles, by the speed table's frame. */
 interface Pictures {
@@ -79,7 +76,7 @@ export class WeatherLayer {
   private start(weather: Weather, mapW: number, mapH: number): void {
     this.weather = weather;
     this.seeded = { w: mapW, h: mapH };
-    this.particles = weather === 'clear' ? [] : seedParticles(weather, this.kit?.speeds ?? DRAWN_SPEEDS, this.random);
+    this.particles = weather === 'clear' ? [] : seedParticles(weather, particleSpeeds(this.kit), this.random);
     this.birds = this.kit ? seedBirds(this.kit.birdSpeeds, mapW, mapH, this.random) : [];
   }
 
@@ -87,17 +84,8 @@ export class WeatherLayer {
   private picturesOf(weather: Exclude<Weather, 'clear'>): Pictures {
     const hit = this.pictures.get(weather);
     if (hit) return hit;
-    let made: Pictures;
-    if (this.kit) {
-      const part = this.kit.particles[weather];
-      const palette = this.kit.palette;
-      made = {
-        textures: part.frames.map((o: SpriteObject) => texture(cellCanvas([o], part.tiles, palette, cellBounds([[o]])))),
-        origins: part.frames.map((o) => [-o.x, -o.y]),
-      };
-    } else {
-      made = { textures: DRAWN_PICTURES[weather].map((rows) => texture(pixelCanvas([...rows], DRAWN_COLOURS))), origins: DRAWN_PICTURES[weather].map(() => [0, 0]) };
-    }
+    const { canvases, origins } = particlePictures(this.kit, weather);
+    const made = { textures: canvases.map(texture), origins };
     this.pictures.set(weather, made);
     return made;
   }

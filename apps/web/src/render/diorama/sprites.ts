@@ -170,8 +170,10 @@ export class SpriteMirror {
     const nsy = sy * c.scale.y;
     const a = alpha * c.alpha;
     const t = c.tint !== 0xffffff ? c.tint : tint;
-    if (c instanceof Text) this.number(c, x, y, size);
-    else if (c instanceof Sprite) this.picture(c, x, y, nsx, nsy, a, t, size, role, lift);
+    // A unit's texts are the classic board's badges: the diorama stands its own beside it (`beside`).
+    if (c instanceof Text) {
+      if (role !== 'unit') this.number(c, x, y, size);
+    } else if (c instanceof Sprite) this.picture(c, x, y, nsx, nsy, a, t, size, role, lift);
     for (const child of c.children) this.walk(child, x, y, nsx, nsy, a, t, size, role, lift);
   }
 
