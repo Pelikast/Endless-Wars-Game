@@ -39,6 +39,49 @@ export function textureImages(px: Uint8Array, w: number, h: number): Uint8Array 
   return out;
 }
 
+/** Map objects (Black Cannon, Black Obelisk, volcano...): 64x64 over 8 drawing slots, from these slots. */
+const OBJECTS = [23, 31, 39, 47, 55, 63, 71];
+
+/**
+ * The map's texture files of each set (MapGfx_LoadTextures): flat 16x16 drawings, the first
+ * image of the animated ones (sea, shores), the 16x32 ones. The normal and snow landscapes
+ * share the first set; desert and wasteland draw with the second (rocky mountains, bushes,
+ * sand shores), as the files' contents show.
+ */
+const TEXTURE_SETS = { normal: ['00c', '020', '015'], dry: ['010', '011', '016'] } as const;
+/** BG palettes (16 rows of 16) of the landscapes, chosen like the textures by their contents (`/bmap/014` is left out: an unused yellow-sea desert). */
+const LANDSCAPE_PALETTES = { normal: '00e', snow: '00f', desert: '012', wasteland: '013' } as const;
+
+/** Where the drawings sit in the kit's tiles (`ArtKit.bgTiles` layout). */
+interface TileLayout {
+  flatCount: number;
+  tallFirst: number;
+  hqFirst: number;
+  objFirst: number;
+}
+
+/**
+ * The map's tiles from one texture set: the flat drawings (4 tiles each), then the tall ones (8),
+ * then the HQs (8), then the map objects (64).
+ */
+function mapTiles(flatPx: Uint8Array, animPx: Uint8Array, tallPx: Uint8Array, hqs: Uint8Array[]): { tiles: Uint8Array; layout: TileLayout } {
+  const flatAndAnim = new Uint8Array(flatPx.length + animPx.length);
+  flatAndAnim.set(flatPx);
+  flatAndAnim.set(animPx, flatPx.length);
+  const flat = textureImages(flatAndAnim, 16, 16);
+  const flatCount = flat.length / 128;
+  const tallFirst = flatCount * 4;
+  const tall = textureImages(tallPx.subarray(0, DS_FLAT_FIRST * 256), 16, 32);
+  const hqFirst = tallFirst + DS_FLAT_FIRST * 8;
+  const objFirst = hqFirst + hqs.length * 8;
+  const tiles = new Uint8Array((objFirst + OBJECTS.length * 64) * 32);
+  OBJECTS.forEach((g, i) => tiles.set(textureTiles(tallPx.subarray(g * 256, g * 256 + 2048), 64, 64), (objFirst + i * 64) * 32));
+  tiles.set(flat);
+  tiles.set(tall, tallFirst * 32);
+  hqs.forEach((h, a) => tiles.set(textureTiles(h.subarray(0, 256), 16, 32), (hqFirst + a * 8) * 32));
+  return { tiles, layout: { flatCount, tallFirst, hqFirst, objFirst } };
+}
+
 /**
  * Dual Strike map graphics (sturmds decompilation: MapGfx_LoadTextures,
  * Map3d_LoadTextures, Map3d_DrawMapTile, Unit3d_GetTextureOffset). The map is
@@ -48,6 +91,8 @@ export function textureImages(px: Uint8Array, w: number, h: number): Uint8Array 
  * (data_02157bc4) in its terrain's palette (data_02157ae4, plus the owner's
  * army for buildings) of /bmap/00e. HQs come from one file per army
  * (/bmap/017-01b). Units are 32x32 (/bmap/01d-01f, three frames) drawn at tile size.
+ * The other landscapes (map header +0x1A) change the palette, and desert and wasteland
+ * the textures too (`TEXTURE_SETS`, `LANDSCAPE_PALETTES`).
  */
 export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, number, number][]): ArtKit | null {
   const arm9 = nds.arm9();
@@ -55,37 +100,22 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     const raw = nds.file(`bmap/${name}`);
     return raw && (raw[0] === 0x10 ? lz77File(raw) : raw);
   };
-  const tallPx = file('015');
-  const flatPx = file('00c');
-  const animPx = file('020');
-  const palPx = file('00e');
+  const sets = { normal: TEXTURE_SETS.normal.map(file), dry: TEXTURE_SETS.dry.map(file) };
+  const palFiles = { normal: file(LANDSCAPE_PALETTES.normal), snow: file(LANDSCAPE_PALETTES.snow), desert: file(LANDSCAPE_PALETTES.desert), wasteland: file(LANDSCAPE_PALETTES.wasteland) };
   const frames = ['01d', '01e', '01f'].map(file);
   const hqs = ['017', '018', '019', '01a', '01b'].map(file);
   const tp = arm9.find(DS_TERRAIN_PALETTES);
   const unitRow = arm9.find(DS_UNIT_ROW);
   const armies = arm9.find(DS_ARMY_PALETTE);
-  if (!tallPx || !flatPx || !animPx || !palPx || frames.some((f) => !f) || hqs.some((f) => !f) || tp < 0 || unitRow < 16 || armies < 0) return null;
+  const [flatPx, animPx, tallPx] = sets.normal;
+  if (!flatPx || !animPx || !tallPx || !palFiles.normal || frames.some((f) => !f) || hqs.some((f) => !f) || tp < 0 || unitRow < 16 || armies < 0) return null;
   const terrainPal = (code: number) => arm9.u16(tp + code * 2);
   const tallKind = (g: number) => arm9.u8(tp + 0x40 + g * 2);
   const model = (cell: number) => (cell < 480 ? arm9.u16(tp + 0xe0 + cell * 2) & 0x3fff : DS_FLAT_FIRST);
 
-  // Tiles: the flat drawings (4 tiles each), then the tall ones (8), then the HQs (8).
-  const flatAndAnim = new Uint8Array(flatPx.length + animPx.length);
-  flatAndAnim.set(flatPx);
-  flatAndAnim.set(animPx, flatPx.length);
-  const flat = textureImages(flatAndAnim, 16, 16);
-  const flatCount = flat.length / 128;
-  const tallFirst = flatCount * 4;
-  const tall = textureImages(tallPx.subarray(0, DS_FLAT_FIRST * 256), 16, 32);
-  const hqFirst = tallFirst + DS_FLAT_FIRST * 8;
-  // Map objects (Black Cannon, Black Obelisk, volcano...): 64x64 over 8 drawing slots, from these slots.
-  const OBJECTS = [23, 31, 39, 47, 55, 63, 71];
-  const objFirst = hqFirst + 5 * 8;
-  const bgTiles = new Uint8Array((objFirst + OBJECTS.length * 64) * 32);
-  OBJECTS.forEach((g, i) => bgTiles.set(textureTiles(tallPx.subarray(g * 256, g * 256 + 2048), 64, 64), (objFirst + i * 64) * 32));
-  bgTiles.set(flat);
-  bgTiles.set(tall, tallFirst * 32);
-  hqs.forEach((h, a) => bgTiles.set(textureTiles(h!.subarray(0, 256), 16, 32), (hqFirst + a * 8) * 32));
+  const hqTiles = hqs.map((h) => h!);
+  const { tiles: bgTiles, layout } = mapTiles(flatPx, animPx, tallPx, hqTiles);
+  const { flatCount, tallFirst, hqFirst, objFirst } = layout;
   const flatTile = (g: number) => (g - DS_FLAT_FIRST < flatCount ? (g - DS_FLAT_FIRST) * 4 : 0);
 
   // Blocks per tile code: the flat drawing, or plain ground under a tall one.
@@ -123,7 +153,8 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
   }
   structures.destroyed = [objFirst + OBJECTS.indexOf(39) * 64, terrainPal(26), 64, 64];
 
-  const palette = u16s(palPx, 0, 256).map((c) => c & 0x7fff);
+  const palette = (raw: Uint8Array) => u16s(raw, 0, 256).map((c) => c & 0x7fff);
+  const landscapes = dryLandscapes(sets.dry, hqTiles, layout, palFiles.desert, palFiles.wasteland, palette);
   const armyPalettes = new Uint16Array(160);
   for (let i = 0; i < 160; i++) armyPalettes[i] = arm9.u16(armies + i * 2) & 0x7fff;
 
@@ -149,7 +180,8 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     version: ART_VERSION,
     bgTiles,
     blocks,
-    bgPalettes: [palette, palette, palette],
+    // Snow is the snow landscape's palette (Dual Strike's weather leaves the map as it is); no rain palette.
+    bgPalettes: palFiles.snow ? [palette(palFiles.normal), palette(palFiles.snow)] : [palette(palFiles.normal)],
     armyPalettes,
     buildings: {},
     unitTiles,
@@ -160,7 +192,24 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     tallBuildings,
     unitSize: 32,
     structures,
+    ...(landscapes ? { landscapes } : {}),
   };
+}
+
+/** The desert and wasteland grounds: the second texture set, laid out like the first, in their palettes. */
+function dryLandscapes(
+  [flatPx, animPx, tallPx]: (Uint8Array | null)[],
+  hqs: Uint8Array[],
+  layout: TileLayout,
+  desert: Uint8Array | null,
+  wasteland: Uint8Array | null,
+  palette: (raw: Uint8Array) => Uint16Array,
+): ArtKit['landscapes'] {
+  if (!flatPx || !animPx || !tallPx || !desert || !wasteland) return undefined;
+  const dry = mapTiles(flatPx, animPx, tallPx, hqs);
+  // The kit's tile numbers must point at the same drawings in both sets.
+  if (Object.entries(layout).some(([k, v]) => dry.layout[k as keyof TileLayout] !== v)) return undefined;
+  return { tiles: dry.tiles, palettes: { desert: palette(desert), wasteland: palette(wasteland) } };
 }
 
 /** Dual Strike terrain codes of the buildings (owner colours), and their kinds. */

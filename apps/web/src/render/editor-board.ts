@@ -62,7 +62,7 @@ export class EditorBoard {
     const s = previewState(m, ed.rules());
     const armies = s.players.map((p) => p.army);
     for (const c of this.terrain.removeChildren()) c.destroy({ children: true });
-    this.terrain.addChild(this.theme.terrain(s, armies, size));
+    this.terrain.addChild(this.theme.terrain(s, armies, size, m.landscape));
     for (const c of this.units.removeChildren()) c.destroy({ children: true });
     const draw = (list: typeof s.units, alpha: number) => {
       for (const u of list.filter((x) => x.carriedBy === null).sort((a, b) => a.y - b.y)) {

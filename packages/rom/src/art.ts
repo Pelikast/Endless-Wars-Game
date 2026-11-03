@@ -1,5 +1,5 @@
 import type { BattleFace } from './battle.js';
-import type { GameId, TerrainId, UnitTypeId } from '@awm/engine';
+import { TERRAINS, type GameId, type Landscape, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { ARMIES, TERRAIN_CODE_OF } from './gba.js';
 
 /**
@@ -38,7 +38,10 @@ export interface ArtKit {
   bgTiles: Uint8Array;
   /** Four tilemap entries (top left, top right, bottom left, bottom right) per map tile id. */
   blocks: Uint16Array;
-  /** BG palettes per weather (clear, snow, rain), 128 BGR555 colours each. */
+  /**
+   * BG palettes per weather: clear, snow, rain (128 BGR555 colours each on GBA). Dual Strike has
+   * no rain palette, and its snow one is the snow landscape's (its weather leaves the map as it is).
+   */
   bgPalettes: Uint16Array[];
   /** 16-colour palettes: the five armies, then the same five dimmed (units that have moved). */
   armyPalettes: Uint16Array;
@@ -79,7 +82,22 @@ export interface ArtKit {
   portraits?: Record<string, BattleFace>;
   /** Dual Strike: the walking drawings of the units on the move (`readDsWalk`). */
   walk?: UnitWalk;
+  /**
+   * Dual Strike: the ground of the desert and wasteland landscapes (map header +0x1A,
+   * `MapDef.landscape`): their own tiles, laid out like `bgTiles`, and BG palettes. Absent from
+   * kits read before.
+   */
+  landscapes?: { tiles: Uint8Array; palettes: Partial<Record<Landscape, Uint16Array>> };
 }
+
+/** What a map is drawn with: the tiles (`bgTiles` layout) and BG palette of its landscape and weather. */
+export interface MapLook {
+  tiles: Uint8Array;
+  palette: ArrayLike<number>;
+}
+
+/** The kit's clear look: its own tiles in the clear palette. */
+export const clearLook = (kit: ArtKit): MapLook => ({ tiles: kit.bgTiles, palette: kit.bgPalettes[0]! });
 
 /** One step of a walking cycle: frame in `UnitWalk.tiles` counted from the unit's first, mirrored, length in 1/60 s. */
 export type WalkStep = [frame: number, mirrored: boolean, ticks: number];
@@ -101,7 +119,7 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 3;
+export const ART_VERSION = 4;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];
@@ -177,14 +195,26 @@ export class AutotileLearner {
   }
 }
 
+/** The terrain code a kit draws an engine terrain with (Dual Strike has a com tower of its own, code 22). */
+function terrainCode(kit: ArtKit, t: TerrainId): number {
+  return t === 'comTower' && kit.game === 'awds' ? 22 : (TERRAIN_CODE_OF[t] ?? 1);
+}
+
+/**
+ * Terrains a kit has no drawing of: no block learned from its game's maps (`terrainBlocks` draws
+ * a plain instead) and no building (AW1: pipes, seams, silos, labs, the ground of Black Hole's
+ * structures).
+ */
+export function undrawnTerrains(kit: ArtKit): Set<TerrainId> {
+  const codes = new Set(Object.keys(kit.autotile).map((k) => k.split(/[:|]/)[0]));
+  const building = (t: TerrainId) => kit.buildings[t] !== undefined || !!kit.tallBuildings?.[t] || !!kit.tallBuildings?.[`${t}:neutral`];
+  return new Set(TERRAINS.filter((t) => !codes.has(String(terrainCode(kit, t))) && !building(t)));
+}
+
 /** Map tile ids to draw a grid of engine terrains (`structure` cells get their own blocks too). */
 export function terrainBlocks(kit: ArtKit, w: number, h: number, terrainAt: (i: number) => TerrainId): Uint16Array {
   const codes = new Int8Array(w * h);
-  for (let i = 0; i < w * h; i++) {
-    const t = terrainAt(i);
-    // Dual Strike has a com tower of its own (code 22).
-    codes[i] = t === 'comTower' && kit.game === 'awds' ? 22 : (TERRAIN_CODE_OF[t] ?? 1);
-  }
+  for (let i = 0; i < w * h; i++) codes[i] = terrainCode(kit, terrainAt(i));
   const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : codes[y * w + x]!);
   const out = new Uint16Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -227,13 +257,12 @@ function putTile(out: Uint8ClampedArray, tiles: Uint8Array, tile: number, pal: A
   }
 }
 
-/** RGBA pixels (16x16) of a map tile id in a weather (0 clear, 1 snow, 2 rain). */
-export function blockPixels(kit: ArtKit, id: number, weather = 0): Uint8ClampedArray {
+/** RGBA pixels (16x16) of a map tile id, in a look (`MapLook`; clear by default). */
+export function blockPixels(kit: ArtKit, id: number, look: MapLook = clearLook(kit)): Uint8ClampedArray {
   const out = new Uint8ClampedArray(16 * 16 * 4);
-  const pal = kit.bgPalettes[weather] ?? kit.bgPalettes[0]!;
   for (let q = 0; q < 4; q++) {
     const e = kit.blocks[id * 4 + q] ?? 0;
-    putTile(out, kit.bgTiles, e & 0x3ff, pal, (e >> 12) * 16, (q & 1) * 8, (q >> 1) * 8, !!(e & 0x400), !!(e & 0x800), false);
+    putTile(out, look.tiles, e & 0x3ff, look.palette, (e >> 12) * 16, (q & 1) * 8, (q >> 1) * 8, !!(e & 0x400), !!(e & 0x800), false);
   }
   return out;
 }
@@ -279,10 +308,13 @@ export function walkPixels(walk: UnitWalk, frame: number, pal: ArrayLike<number>
   return out;
 }
 
-/** RGBA pixels (16x32, or `w`x`h`) of a Dual Strike drawing, tiles in rows, in BG palette `palette` (colour 0 transparent). */
-export function tallPixels(kit: ArtKit, first: number, palette: number, w = 16, h = 32): Uint8ClampedArray {
+/**
+ * RGBA pixels (16x32, or `w`x`h`) of a standing drawing (Dual Strike's, AW1's buildings), tiles in
+ * rows, in BG palette row `palette` of a look (clear by default; colour 0 transparent).
+ */
+export function tallPixels(kit: ArtKit, first: number, palette: number, w = 16, h = 32, look: MapLook = clearLook(kit)): Uint8ClampedArray {
   const out = new Uint8ClampedArray(w * h * 4);
   const cols = w / 8;
-  for (let q = 0; q < (w * h) / 64; q++) putTile(out, kit.bgTiles, first + q, kit.bgPalettes[0]!, palette * 16, (q % cols) * 8, Math.floor(q / cols) * 8, false, false, true, w);
+  for (let q = 0; q < (w * h) / 64; q++) putTile(out, look.tiles, first + q, look.palette, palette * 16, (q % cols) * 8, Math.floor(q / cols) * 8, false, false, true, w);
   return out;
 }

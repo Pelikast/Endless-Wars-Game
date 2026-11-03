@@ -61,7 +61,7 @@ export class BoardDisplay {
         this.theatreType = BattleTheatre;
         if (this.closed || !hd2dWanted() || this.diorama) return;
         const d = new Diorama(this.host, this.board, this.ctrl, this.camera, {
-          ...(app.theme.drawnShadow ? { drawnShadow: app.theme.drawnShadow } : {}),
+          ...(app.theme.drawnShadows ? { drawnShadows: app.theme.drawnShadows } : {}),
           orbLabel: () => t('hud.cameraOrb'),
         });
         this.diorama = d;
@@ -109,7 +109,7 @@ export class BoardDisplay {
     if (!type || battleStage(!!this.diorama, this.theatreFailed, spec) === 'classic') return null;
     try {
       this.theatre ??= new type(this.host);
-      return this.theatre.show(kit, spec, sound, app.theme, this.ctrl.session.state, app.theme.drawnShadow);
+      return this.theatre.show(kit, spec, sound, app.theme, this.ctrl.session.state);
     } catch (e) {
       // The battle screen of Dual Strike shows this fight and the next ones.
       this.theatreFailed = true;

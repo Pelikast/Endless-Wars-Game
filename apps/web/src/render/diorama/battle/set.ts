@@ -73,7 +73,6 @@ export class BattleSet {
     sound: (seq: number) => void,
     theme: BoardTheme,
     game: GameState,
-    drawnShadow: readonly [number, number, number] | undefined,
   ) {
     this.el = theatre.el;
     this.battle = new BattleScene(kit, spec, sound);
@@ -83,7 +82,7 @@ export class BattleSet {
     const sides = this.battle.view.sides;
     const plans = sides.map((s) => plinthPlan(s.spec.type, s.spec.terrain, s.reach));
     this.layout = battleLayout(plans[0]!, plans[1]!);
-    this.plinths = [0, 1].map((i) => new Plinth(theme, game, plans[i]!, sides[i]!.spec.tileArmy, drawnShadow)) as [Plinth, Plinth];
+    this.plinths = [0, 1].map((i) => new Plinth(theme, game, plans[i]!, sides[i]!.spec.tileArmy, spec.landscape)) as [Plinth, Plinth];
     this.backdrop = new Backdrop(kit, battleLandscape(spec), [sides[0].spec, sides[1].spec], this.layout);
     // Each side one block: its board stands on its plinth's back edge and moves with it.
     this.plinths.forEach((p, i) => p.group.add(this.backdrop.sides[i]!));

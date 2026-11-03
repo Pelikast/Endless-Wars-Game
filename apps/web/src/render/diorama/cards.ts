@@ -6,6 +6,7 @@ import { panelBox, screenBox, type ScreenBox } from './occlusion.js';
 import { sharpTexture } from './pictures.js';
 import { PLANE } from './sprites.js';
 import { drawingTile } from './voxels.js';
+import { shadowTest, type DrawnShadows } from '../drawn-shadow.js';
 
 /**
  * The board's scenery as cards: every picture the theme draws standing (woods, mountains,
@@ -74,8 +75,8 @@ export class SceneryCards {
   private placedYaw = NaN;
 
   constructor(
-    /** The colour the theme paints its drawings' shadows with (left out: the diorama casts real ones). */
-    private readonly drawnShadow: readonly [number, number, number] | undefined,
+    /** The colours the theme paints its drawings' shadows with (left out: the diorama casts real ones). */
+    private readonly drawnShadows: DrawnShadows | undefined,
   ) {}
 
   /** Follows the theme's terrain layer `theme` (drawn at `size` pixels per tile); true when it was rebuilt. */
@@ -173,7 +174,7 @@ export class SceneryCards {
   private deck(texture: PixiTexture): Deck | null {
     const hit = this.decks.get(texture);
     if (hit) return hit;
-    const map = cardTexture(texture, this.drawnShadow);
+    const map = cardTexture(texture, this.drawnShadows);
     if (!map) return null;
     const material = cardMaterial(map);
     const deck: Deck = {
@@ -239,7 +240,7 @@ const colourOf = (hex: number): Color => colour.setHex(hex);
 const textures = new WeakMap<PixiTexture, Texture>();
 
 /** Picture `texture` as a sharp texture of its own, its painted shadow left out (the diorama casts real ones), or null when it is not a canvas. */
-function cardTexture(texture: PixiTexture, drawnShadow: readonly [number, number, number] | undefined): Texture | null {
+function cardTexture(texture: PixiTexture, drawnShadows: DrawnShadows | undefined): Texture | null {
   const hit = textures.get(texture);
   if (hit) return hit;
   const resource: unknown = texture.source.resource;
@@ -251,10 +252,11 @@ function cardTexture(texture: PixiTexture, drawnShadow: readonly [number, number
   const g = canvas.getContext('2d');
   if (!g) return null;
   g.drawImage(resource, x, y, width, height, 0, 0, width, height);
-  if (drawnShadow) {
+  if (drawnShadows?.length) {
+    const isShadow = shadowTest(drawnShadows);
     const image = g.getImageData(0, 0, width, height);
     const px = image.data;
-    for (let i = 0; i < px.length; i += 4) if (px[i] === drawnShadow[0] && px[i + 1] === drawnShadow[1] && px[i + 2] === drawnShadow[2]) px[i + 3] = 0;
+    for (let i = 0; i < px.length; i += 4) if (isShadow(px[i]!, px[i + 1]!, px[i + 2]!)) px[i + 3] = 0;
     g.putImageData(image, 0, 0);
   }
   const t = sharpTexture(canvas);

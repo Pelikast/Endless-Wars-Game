@@ -1,6 +1,9 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { WalkHeading } from '@awm/rom';
-import { shownHp, type GameState, type StructureState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { shownHp, type GameState, type Landscape, type StructureState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import type { DrawnShadows } from './drawn-shadow.js';
+import { drawnWeather, tintColour } from './map-look.js';
+import { graphicsPen, type TilePen } from './tile-pen.js';
 
 /**
  * Graphic theme: the only code that knows what tiles and units look like.
@@ -19,8 +22,8 @@ export interface UnitLook {
 }
 
 export interface BoardTheme {
-  /** The whole terrain layer, `size` pixels per tile. */
-  terrain(state: GameState, armies: string[], size: number): Container;
+  /** The whole terrain layer, `size` pixels per tile, in the state's weather on the map's `landscape` (normal when absent). */
+  terrain(state: GameState, armies: string[], size: number, landscape?: Landscape): Container;
   /** One unit, drawn in a size x size box at (0, 0). */
   unit(unit: Unit, look: UnitLook, size: number): Container;
   /**
@@ -32,11 +35,8 @@ export interface BoardTheme {
   armyColor(army: string): number;
   /** Pixel-art theme: tiles are drawn at a whole multiple of this many source pixels (16). */
   pixelSize?: number;
-  /**
-   * The colour the theme's standing drawings paint their shadow with on the ground beside them;
-   * a renderer that casts real shadows (the HD-2D diorama) leaves those pixels out.
-   */
-  drawnShadow?: readonly [number, number, number];
+  /** The colours the theme's standing drawings paint their shadow with on the ground beside them. */
+  drawnShadows?: DrawnShadows;
 }
 
 /**
@@ -271,79 +271,121 @@ export function drawBadges(c: Container, look: UnitLook, size: number): void {
   }
 }
 
+/** Terrains a road joins, and those a pipe does. */
+const ROAD_LINKS = new Set<TerrainId>(['road', 'bridge', ...(Object.keys(PROPERTY_LETTERS) as TerrainId[])]);
+const PIPE_LINKS = new Set<TerrainId>(['pipe', 'pipeSeam', 'brokenSeam']);
+
+/**
+ * A band `t` sixteenths wide through the tile's centre towards each neighbour `linked` says it
+ * joins (a lone tile gets a dot; a tile joined only up or down, a vertical band).
+ */
+function drawLinks(pen: TilePen, linked: (dx: number, dy: number) => boolean, px: number, py: number, u: number, t: number, colour: number): { h: boolean; v: boolean } {
+  const [left, right, up, down] = [linked(-1, 0), linked(1, 0), linked(0, -1), linked(0, 1)];
+  const h = left || right;
+  const v = up || down;
+  const lo = (8 - t / 2) * u;
+  const hi = (8 + t / 2) * u;
+  if (h || !v) pen.rect(left ? px : px + lo, py + lo, (right ? 16 * u : hi) - (left ? 0 : lo), t * u, colour);
+  if (v) pen.rect(px + lo, up ? py : py + lo, t * u, (down ? 16 * u : hi) - (up ? 0 : lo), colour);
+  return { h, v };
+}
+
+/** The terrain of the tile (dx, dy) away (one step at most), null past the map's edge. */
+export type Neighbour = (dx: number, dy: number) => TerrainId | null;
+
+/** The neighbours of tile (x, y) of a state. */
+export const neighbourOf =
+  (s: GameState, x: number, y: number): Neighbour =>
+  (dx, dy) => {
+    const nx = x + dx;
+    const ny = y + dy;
+    return nx >= 0 && ny >= 0 && nx < s.width && ny < s.height ? s.tiles[ny * s.width + nx]!.terrain : null;
+  };
+
+/**
+ * The built-in drawing of a tile's ground at (px, py), `size` pixels, its colours through `paint`
+ * (the weather's tint): the built-in theme's terrain, and the terrains a ROM's kit has no drawing
+ * of (AW1's pipes and silos).
+ */
+export function drawTerrainTile(pen: TilePen, terrain: TerrainId, neighbour: Neighbour, px: number, py: number, size: number, paint: (colour: number) => number): void {
+  const u = size / 16; // drawing unit: 1/16 of a tile
+  const near = (links: ReadonlySet<TerrainId>) => (dx: number, dy: number) => {
+    const n = neighbour(dx, dy);
+    return n !== null && links.has(n);
+  };
+  pen.rect(px, py, size, size, paint(TERRAIN_COLORS[terrain] ?? 0xff00ff));
+  switch (terrain) {
+    case 'wood':
+      for (const [cx, cy] of [
+        [5, 9],
+        [11, 7],
+        [8, 13],
+      ] as const) {
+        pen.poly([px + (cx - 3) * u, py + (cy + 2) * u, px + cx * u, py + (cy - 4) * u, px + (cx + 3) * u, py + (cy + 2) * u], paint(0x2f6f2a));
+      }
+      break;
+    case 'mountain':
+      pen.poly([px + 2 * u, py + 14 * u, px + 8 * u, py + 3 * u, px + 14 * u, py + 14 * u], paint(0x8a6a4c));
+      pen.poly([px + 6 * u, py + 6.6 * u, px + 8 * u, py + 3 * u, px + 10 * u, py + 6.6 * u], paint(0xf2f2f2));
+      break;
+    case 'road':
+      // Centre line towards each neighbouring road, bridge or property.
+      drawLinks(pen, near(ROAD_LINKS), px, py, u, 1, paint(0xb3a988));
+      break;
+    case 'bridge':
+      for (let i = 1; i < 16; i += 3) pen.rect(px + i * u, py + 2 * u, u, 12 * u, paint(0x9c7e52));
+      break;
+    case 'river':
+      pen.rect(px, py + 6 * u, size, 4 * u, paint(0x4d93db));
+      break;
+    case 'reef':
+      for (const [cx, cy] of [
+        [4, 5],
+        [11, 4],
+        [7, 11],
+        [12, 12],
+      ] as const) pen.circle(px + cx * u, py + cy * u, 1.5 * u, paint(0x7a6a52));
+      break;
+    case 'shoal':
+      pen.rect(px, py + 12 * u, size, 4 * u, paint(0x9ec8ef));
+      break;
+    case 'pipe':
+    case 'pipeSeam': {
+      // The pipe runs towards its neighbouring pipes; a seam is a light band across it.
+      const { h, v } = drawLinks(pen, near(PIPE_LINKS), px, py, u, 6, paint(0x55555e));
+      if (terrain === 'pipeSeam') {
+        if (v && !h) pen.rect(px + 4 * u, py + 7 * u, 8 * u, 2 * u, paint(0xd0d0d8));
+        else pen.rect(px + 7 * u, py + 4 * u, 2 * u, 8 * u, paint(0xd0d0d8));
+      }
+      break;
+    }
+    case 'silo':
+    case 'siloUsed':
+      pen.roundRect(px + 4 * u, py + 3 * u, 8 * u, 11 * u, 2 * u, paint(0x6b6b60));
+      if (terrain === 'silo') pen.poly([px + 6 * u, py + 9 * u, px + 8 * u, py + 2 * u, px + 10 * u, py + 9 * u], 0xd04040);
+      break;
+    default:
+      break;
+  }
+}
+
 export const placeholderTheme: BoardTheme = {
   armyColor: (army) => ARMY_COLORS[army] ?? 0x999999,
 
-  terrain(s, armies, size) {
+  terrain(s, armies, size, landscape) {
     const layer = new Container();
     const g = new Graphics();
     layer.addChild(g);
-    const u = size / 16; // drawing unit: 1/16 of a tile
+    const weather = drawnWeather(s.weather, landscape);
+    const paint = (c: number) => tintColour(c, weather);
+    const pen = graphicsPen(g);
     for (let y = 0; y < s.height; y++) {
       for (let x = 0; x < s.width; x++) {
-        const tile = s.tiles[y * s.width + x]!;
+        const owner = s.tiles[y * s.width + x]!.owner;
         const px = x * size;
         const py = y * size;
-        const owner = tile.owner;
-        const ownerColor = owner !== null ? this.armyColor(armies[owner] ?? '') : null;
-        g.rect(px, py, size, size).fill(TERRAIN_COLORS[tile.terrain] ?? 0xff00ff);
-        switch (tile.terrain) {
-          case 'wood':
-            for (const [cx, cy] of [
-              [5, 9],
-              [11, 7],
-              [8, 13],
-            ] as const) {
-              g.poly([px + (cx - 3) * u, py + (cy + 2) * u, px + cx * u, py + (cy - 4) * u, px + (cx + 3) * u, py + (cy + 2) * u]).fill(0x2f6f2a);
-            }
-            break;
-          case 'mountain':
-            g.poly([px + 2 * u, py + 14 * u, px + 8 * u, py + 3 * u, px + 14 * u, py + 14 * u]).fill(0x8a6a4c);
-            g.poly([px + 6 * u, py + 6.6 * u, px + 8 * u, py + 3 * u, px + 10 * u, py + 6.6 * u]).fill(0xf2f2f2);
-            break;
-          case 'road': {
-            // Centre line towards each neighbouring road, bridge or property.
-            const linked = (nx: number, ny: number) => {
-              const n = nx >= 0 && ny >= 0 && nx < s.width && ny < s.height ? s.tiles[ny * s.width + nx]!.terrain : null;
-              return n === 'road' || n === 'bridge' || (n !== null && n in PROPERTY_LETTERS);
-            };
-            const h = linked(x - 1, y) || linked(x + 1, y);
-            const v = linked(x, y - 1) || linked(x, y + 1);
-            if (h || !v) g.rect(linked(x - 1, y) ? px : px + 7.5 * u, py + 7.5 * u, (linked(x - 1, y) ? 8.5 : 1) * u + (linked(x + 1, y) ? 7.5 * u : 0), u).fill(0xb3a988);
-            if (v) g.rect(px + 7.5 * u, linked(x, y - 1) ? py : py + 7.5 * u, u, (linked(x, y - 1) ? 8.5 : 1) * u + (linked(x, y + 1) ? 7.5 * u : 0)).fill(0xb3a988);
-            break;
-          }
-          case 'bridge':
-            for (let i = 1; i < 16; i += 3) g.rect(px + i * u, py + 2 * u, u, 12 * u).fill(0x9c7e52);
-            break;
-          case 'river':
-            g.rect(px, py + 6 * u, size, 4 * u).fill(0x4d93db);
-            break;
-          case 'reef':
-            for (const [cx, cy] of [
-              [4, 5],
-              [11, 4],
-              [7, 11],
-              [12, 12],
-            ] as const) g.circle(px + cx * u, py + cy * u, 1.5 * u).fill(0x7a6a52);
-            break;
-          case 'shoal':
-            g.rect(px, py + 12 * u, size, 4 * u).fill(0x9ec8ef);
-            break;
-          case 'pipe':
-          case 'pipeSeam':
-            g.rect(px + 5 * u, py, 6 * u, size).fill(0x55555e);
-            if (tile.terrain === 'pipeSeam') g.rect(px + 4 * u, py + 7 * u, 8 * u, 2 * u).fill(0xd0d0d8);
-            break;
-          case 'silo':
-          case 'siloUsed':
-            g.roundRect(px + 4 * u, py + 3 * u, 8 * u, 11 * u, 2 * u).fill(0x6b6b60);
-            if (tile.terrain === 'silo') g.poly([px + 6 * u, py + 9 * u, px + 8 * u, py + 2 * u, px + 10 * u, py + 9 * u]).fill(0xd04040);
-            break;
-          default:
-            break;
-        }
-        drawPropertyBadge(layer, g, tile.terrain, ownerColor, px, py, size);
+        drawTerrainTile(pen, s.tiles[y * s.width + x]!.terrain, neighbourOf(s, x, y), px, py, size, paint);
+        drawPropertyBadge(layer, g, s.tiles[y * s.width + x]!.terrain, owner !== null ? this.armyColor(armies[owner] ?? '') : null, px, py, size);
         // Thin grid line: tiles stay readable at every zoom.
         g.rect(px, py, size, 1).fill({ color: 0x000000, alpha: 0.12 });
         g.rect(px, py, 1, size).fill({ color: 0x000000, alpha: 0.12 });

@@ -1,6 +1,6 @@
 import { Group } from 'three';
 import { Container } from 'pixi.js';
-import type { GameState, TileState } from '@awm/engine';
+import type { GameState, Landscape, TileState } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
 import type { BoardTheme } from '../../theme.js';
 import { TILE_PX } from '../relief.js';
@@ -22,14 +22,17 @@ export class Plinth {
   private readonly water = new Water(true);
   private readonly state: GameState;
 
-  /** `game`: the game being played (its weather and rules); `owner`: the army (`ARMY_ORDER`) holding the side's buildings, -1 for none. */
-  constructor(theme: BoardTheme, game: GameState, plan: PlinthPlan, owner: number, drawnShadow: readonly [number, number, number] | undefined) {
+  /**
+   * `game`: the game being played (its weather and rules); `owner`: the army (`ARMY_ORDER`) holding
+   * the side's buildings, -1 for none; `landscape`: the map's.
+   */
+  constructor(theme: BoardTheme, game: GameState, plan: PlinthPlan, owner: number, landscape: Landscape | undefined) {
     const tiles: TileState[] = plan.tiles.map((terrain) => ({ terrain, owner: owner >= 0 ? owner : null, capturePoints: 20, hp: 0 }));
     // The players are the armies in their order, so a tile's owner is its army.
     this.state = { ...game, width: plan.width, height: plan.rows, tiles, units: [], structures: [] };
-    const drawn = this.layer.addChild(theme.terrain(this.state, [...ARMY_ORDER], TILE_PX));
-    this.terrain = new Terrain(drawnShadow, false);
-    this.scenery = new Scenery(drawnShadow);
+    const drawn = this.layer.addChild(theme.terrain(this.state, [...ARMY_ORDER], TILE_PX, landscape));
+    this.terrain = new Terrain(theme.drawnShadows, false);
+    this.scenery = new Scenery(theme.drawnShadows);
     this.terrain.update(this.layer, TILE_PX, this.state);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
     this.scenery.follow(drawn, TILE_PX, plan.width, plan.rows, (i) => tiles[i]!.terrain, stand);

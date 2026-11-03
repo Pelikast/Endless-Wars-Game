@@ -4,6 +4,7 @@ import type { GameState, TerrainId } from '@awm/engine';
 import { clearDrawnShadows, paintGround, waterPixels } from './ground.js';
 import { sharpTexture } from './pictures.js';
 import { buildRelief, heightAt, SUBDIVISIONS, WATER_LEVEL, type Relief } from './relief.js';
+import type { DrawnShadows } from '../drawn-shadow.js';
 
 /** Bottom of the diorama's block, where it stands on the table. */
 export const BASE_Y = -1.1;
@@ -37,8 +38,8 @@ export class Terrain {
   private width = 0;
 
   constructor(
-    /** The colour the theme paints drawings' shadows with (`BoardTheme.drawnShadow`). */
-    private readonly drawnShadow: readonly [number, number, number] | undefined,
+    /** The colours the theme paints drawings' shadows with (`BoardTheme.drawnShadows`). */
+    private readonly drawnShadows: DrawnShadows | undefined,
     /** Stands on its own table (a battle's two plinths share one). */
     table = true,
   ) {
@@ -54,7 +55,7 @@ export class Terrain {
     if (!theme || theme === this.paintedFor || !tileSize) return false;
     this.paintedFor = theme;
     paintGround(this.atlas, layer, tileSize, s.width, s.height);
-    if (this.drawnShadow) clearDrawnShadows(this.atlas, this.drawnShadow);
+    if (this.drawnShadows?.length) clearDrawnShadows(this.atlas, this.drawnShadows);
     this.atlasTexture.needsUpdate = true;
     const key = s.tiles.map((t) => t.terrain).join();
     if (key !== this.reliefKey) {

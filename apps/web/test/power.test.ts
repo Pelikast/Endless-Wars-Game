@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Unit } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
-import { powerTiles, takesUnit } from '../src/game/power-targets.js';
+import { DS_COS } from '@awm/rom';
+import { effectCo, powerTiles, takesUnit } from '../src/game/power-targets.js';
 import { cutinAt, ease, totalFrames } from '../src/render/power/timeline.js';
 import { letterLayout } from '../src/render/power/pictures.js';
 import { POWER_STEPS } from '../src/render/power-effects.js';
@@ -85,5 +86,11 @@ describe('power effect on the map', () => {
     expect(powerTiles(before, s, session.rules, 0, 'foot')).toHaveLength(foot.length + 1);
     // Eagle: only the non-foot units that had acted.
     expect(mine.some((u) => takesUnit('nonFootWaited', session.rules, u, { ...u, done: false }))).toBe(false);
+  });
+
+  it("plays Von Bolt's effect for Sturm, whom Dual Strike lacks (his meteor used to show nothing)", () => {
+    expect(effectCo('sturm')).toBe(DS_COS.indexOf('vonBolt'));
+    expect(effectCo('olaf')).toBe(DS_COS.indexOf('olaf'));
+    expect(effectCo('nobody')).toBe(-1);
   });
 });

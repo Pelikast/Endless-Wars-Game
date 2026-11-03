@@ -217,7 +217,7 @@ export class BoardView {
     if (logLen !== this.terrainLog) {
       this.terrainLog = logLen;
       for (const c of this.terrain.removeChildren()) c.destroy({ children: true });
-      const layer = this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size));
+      const layer = this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size, ctrl.session.setup.map.landscape));
       this.terrainFog = terrainFogs.get(layer) ?? null;
     }
     const ghost = ctrl.ghost();

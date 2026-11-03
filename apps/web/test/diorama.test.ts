@@ -223,7 +223,7 @@ describe('scenery voxels', () => {
     it('leaves out the painted shadow and the transparent pixels', () => {
     const { rgba, w, h } = drawing(['..', 'ss']);
     const shadow = [rgba[8]!, rgba[9]!, rgba[10]!] as const;
-    expect(voxelize(rgba, w, h, 'building', shadow).indices.length).toBe(0);
+    expect(voxelize(rgba, w, h, 'building', [shadow]).indices.length).toBe(0);
     expect(voxelize(rgba, w, h, 'building').indices.length).toBeGreaterThan(0);
   });
 });

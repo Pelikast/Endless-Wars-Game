@@ -1,3 +1,5 @@
+import { shadowTest, type DrawnShadows } from '../drawn-shadow.js';
+
 /**
  * The scenery's drawings as volumes of pixels, pure: each opaque pixel of a mountain, wood or
  * building drawing becomes small boxes of its colour, so the diorama's relief is made of the
@@ -76,15 +78,16 @@ type Pixels = (x: number, u: number) => number;
 
 /**
  * The volume of a `w` x `h` RGBA drawing of `kind`, standing on its bottom edge. `skip`: a colour
- * left out (the drawing's painted shadow, where the diorama casts a real one).
+ * left out (the drawing's painted shadows, where the diorama casts real ones).
  */
-export function voxelize(rgba: Uint8ClampedArray, w: number, h: number, kind: VoxelKind, skip?: readonly [number, number, number]): VoxelMesh {
+export function voxelize(rgba: Uint8ClampedArray, w: number, h: number, kind: VoxelKind, skip?: DrawnShadows): VoxelMesh {
+  const isShadow = shadowTest(skip);
   const depth = Math.max(PX, w);
   const at = (x: number, u: number): number => {
     const o = ((h - 1 - u) * w + x) * 4;
     if (u < 0 || u >= h || rgba[o + 3]! < 128) return 0;
     const rgb = (rgba[o]! << 16) | (rgba[o + 1]! << 8) | rgba[o + 2]!;
-    return skip && rgb === ((skip[0] << 16) | (skip[1] << 8) | skip[2]) ? 0 : rgb + 1;
+    return isShadow(rgba[o]!, rgba[o + 1]!, rgba[o + 2]!) ? 0 : rgb + 1;
   };
   const spans: ([number, number] | null)[] = [];
   for (let x = 0; x < w; x++) {

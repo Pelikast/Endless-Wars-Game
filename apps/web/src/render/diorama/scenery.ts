@@ -3,6 +3,7 @@ import { Container, Sprite, type Texture as PixiTexture } from 'pixi.js';
 import type { TerrainId } from '@awm/engine';
 import { collect } from './cards.js';
 import { drawingTile, voxelize, type VoxelKind, type VoxelMesh } from './voxels.js';
+import type { DrawnShadows } from '../drawn-shadow.js';
 
 /**
  * The scenery standing on a battle's plinths: every mountain, wood, building and structure the
@@ -28,8 +29,8 @@ export class Scenery {
   private builtFor: Container | null = null;
 
   constructor(
-    /** The colour the land's drawings paint their shadow with (left out: the diorama casts real ones). */
-    private readonly drawnShadow: readonly [number, number, number] | undefined,
+    /** The colours the land's drawings paint their shadow with (left out: the diorama casts real ones). */
+    private readonly drawnShadows: DrawnShadows | undefined,
   ) {}
 
   /** Follows the theme's terrain layer `theme` (drawn at `size` pixels per tile); true when it was rebuilt. */
@@ -61,7 +62,7 @@ export class Scenery {
   private model(texture: PixiTexture, kind: VoxelKind): Model | null {
     const hit = this.models.get(texture);
     if (hit) return hit;
-    const voxels = volumeOf(texture, kind, this.drawnShadow);
+    const voxels = volumeOf(texture, kind, this.drawnShadows);
     if (!voxels) return null;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(voxels.positions, 3));
@@ -103,7 +104,7 @@ export class Scenery {
 const volumes = new WeakMap<PixiTexture, VoxelMesh>();
 
 /** The volume of picture `texture` drawing a `kind`, or null when it is not a canvas of the theme. */
-function volumeOf(texture: PixiTexture, kind: VoxelKind, drawnShadow: readonly [number, number, number] | undefined): VoxelMesh | null {
+function volumeOf(texture: PixiTexture, kind: VoxelKind, drawnShadows: DrawnShadows | undefined): VoxelMesh | null {
   const hit = volumes.get(texture);
   if (hit) return hit;
   const resource: unknown = texture.source.resource;
@@ -111,7 +112,7 @@ function volumeOf(texture: PixiTexture, kind: VoxelKind, drawnShadow: readonly [
   const { x, y, width, height } = texture.frame;
   const pixels = resource.getContext('2d')?.getImageData(x, y, width, height).data;
   if (!pixels) return null;
-  const voxels = voxelize(pixels, width, height, kind, drawnShadow);
+  const voxels = voxelize(pixels, width, height, kind, drawnShadows);
   volumes.set(texture, voxels);
   return voxels;
 }

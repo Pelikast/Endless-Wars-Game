@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, walkPixels } from '../src/index.js';
+import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, undrawnTerrains, walkPixels } from '../src/index.js';
 import { decodeDsTiles, readDs } from '../src/ds.js';
 import { lz77File, NdsRom } from '../src/nds.js';
 import { readAw1 } from '../src/aw1.js';
@@ -28,6 +28,7 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     expect(a.unitTiles.length).toBe(a.frames[1]! * 3 * 128);
     const opaque = (px: Uint8ClampedArray) => px.filter((_, i) => i % 4 === 3 && px[i] === 255).length;
     expect(opaque(blockPixels(a, 1))).toBe(256);
+    expect(undrawnTerrains(a).size).toBe(0);
     expect(opaque(spritePixels(a, a.units.tank![0]!, armyPalette(a, 0)))).toBeGreaterThan(60);
     expect(opaque(buildingPixels(a, a.buildings.city!, armyPalette(a, -1)))).toBeGreaterThan(60);
   });
@@ -97,6 +98,8 @@ describe.skipIf(!has1)('AW1 map graphics', () => {
       }
     });
     expect(same / total).toBeGreaterThan(0.9);
+    // AW1 has no pipes, silos, labs or Black Hole structures: the client draws them itself instead of a plain.
+    expect([...undrawnTerrains(a)].sort()).toEqual(['lab', 'pipe', 'pipeSeam', 'silo', 'siloUsed', 'structure']);
   });
 });
 
@@ -120,6 +123,26 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
     expect(Object.keys(a.tall!).length).toBeGreaterThan(5);
     expect(alpha(tallPixels(a, a.tallBuildings!['hq:blueMoon']![0], a.tallBuildings!['hq:blueMoon']![1] + 2))).toBeGreaterThan(150);
     expect(a.tallBuildings!.city).toBeDefined();
+    expect(undrawnTerrains(a).size).toBe(0);
+  });
+
+  it('has the snow landscape palette for the snow, and the desert and wasteland grounds', () => {
+    const a = art!;
+    // The kit used to hold the clear palette three times: Olaf's Blizzard left the map green.
+    expect(a.bgPalettes.length).toBe(2);
+    const [clear, snow] = a.bgPalettes as [Uint16Array, Uint16Array];
+    const light = (p: Uint16Array) => [...p.subarray(0, 112)].reduce((s, c) => s + (c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31), 0);
+    expect(light(snow)).toBeGreaterThan(light(clear) * 1.2);
+    // The buildings' rows (6: neutral, 7-11: the armies) keep their colours, but for the ground around them (1-3).
+    const walls = (p: Uint16Array) => [6, 7, 8, 9, 10, 11].flatMap((row) => [...p.subarray(row * 16 + 4, row * 16 + 16)]);
+    expect(walls(snow)).toEqual(walls(clear));
+    const dry = a.landscapes!;
+    expect(dry.tiles.length).toBe(a.bgTiles.length);
+    expect(dry.tiles).not.toEqual(a.bgTiles);
+    expect(dry.palettes.desert).not.toEqual(dry.palettes.wasteland);
+    // A mountain stands drawn in every look.
+    const [first, pal] = Object.values(a.tall!)[0]!;
+    for (const look of [{ tiles: a.bgTiles, palette: snow }, { tiles: dry.tiles, palette: dry.palettes.desert! }]) expect(alpha(tallPixels(a, first, pal, 16, 32, look))).toBeGreaterThan(100);
   });
 
   it('finds the walking drawings: left, right (left mirrored), down and up for every unit but the Oozium', () => {

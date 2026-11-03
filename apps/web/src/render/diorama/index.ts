@@ -26,6 +26,7 @@ import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
 import { Water } from './water.js';
+import type { DrawnShadows } from '../drawn-shadow.js';
 
 export { BattleTheatre } from './battle/theatre.js';
 
@@ -69,8 +70,8 @@ export interface PointerCamera {
 
 /** The diorama's settings, read each frame. */
 export interface DioramaOptions {
-  /** The theme's painted shadows (`BoardTheme.drawnShadow`). */
-  drawnShadow?: readonly [number, number, number];
+  /** The theme's painted shadows (`BoardTheme.drawnShadows`). */
+  drawnShadows?: DrawnShadows;
   /** The camera orb's name for screen readers. */
   orbLabel: () => string;
 }
@@ -115,8 +116,8 @@ export class Diorama {
     private readonly camera: Camera,
     options: DioramaOptions,
   ) {
-    this.terrain = new Terrain(options.drawnShadow);
-    this.scenery = new SceneryCards(options.drawnShadow);
+    this.terrain = new Terrain(options.drawnShadows);
+    this.scenery = new SceneryCards(options.drawnShadows);
     this.quality = pickQuality(host.clientWidth, host.clientHeight, matchMedia('(pointer: coarse)').matches);
     this.stage = new Stage(this.quality.maxPixelRatio);
     this.lights = new Lights(this.quality.shadowMap);

@@ -76,10 +76,10 @@ export class BattleTheatre {
   }
 
   /** A battle shown in the theatre; it plays the battle screen's own timeline (`BattleScene`). */
-  show(kit: BattleKit, spec: BattleSpec, sound: (seq: number) => void, theme: BoardTheme, game: GameState, drawnShadow: readonly [number, number, number] | undefined): BattleSet {
+  show(kit: BattleKit, spec: BattleSpec, sound: (seq: number) => void, theme: BoardTheme, game: GameState): BattleSet {
     this.resize();
     this.current?.ended();
-    this.current = new BattleSet(this, kit, spec, sound, theme, game, drawnShadow);
+    this.current = new BattleSet(this, kit, spec, sound, theme, game);
     return this.current;
   }
 

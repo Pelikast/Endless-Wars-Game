@@ -1,6 +1,6 @@
 import type { DialogueLine, GameEvent, Unit } from '@awm/engine';
 import { ARMY_ORDER, DS_COS, type PowerKit } from '@awm/rom';
-import { powerTiles } from '../game/power-targets.js';
+import { effectCo, powerTiles } from '../game/power-targets.js';
 import type { Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import type { BoardView } from '../render/board.js';
@@ -18,7 +18,8 @@ const animations = new Map<string, TileAnimation>();
 /**
  * The cut-in of a power that just went off, made when its turn to show comes: Dual Strike's
  * screen when its battle kit has the CO (any game's CO of the same name), ours otherwise; then
- * the effect on the units it touches (Dual Strike's only). `before`: the units before the power.
+ * the effect on the units it touches (Dual Strike's only; Sturm's is Von Bolt's, `effectCo`).
+ * `before`: the units before the power.
  */
 export function powerShow(e: Extract<GameEvent, { type: 'power' }>, session: Session, before: ReadonlyMap<number, Unit>, board: BoardView): Show | null {
   const s = session.state;
@@ -34,11 +35,12 @@ export function powerShow(e: Extract<GameEvent, { type: 'power' }>, session: Ses
       ? romPictures(kit, co, co.names[which], army)
       : drawnPictures(portraitSource(app.artKits, app.battleKit?.portraits ?? null)(`${p.co.game}:${name}`), t(`hud.${e.which}`), army);
   const scene: Show = new PowerScene(e.which, pictures);
-  if (!kit || !co) return scene;
+  const onMap = kit?.cos[effectCo(name)];
+  if (!kit || !onMap) return scene;
   // The Super's map sprite is another format (TileSpriteTask_CreateSprite): it plays the CO Power's.
-  const effect = co.effects[which].effect && kit.effects[co.effects[which].effect] ? co.effects[which] : co.effects[0];
+  const effect = onMap.effects[which].effect && kit.effects[onMap.effects[which].effect] ? onMap.effects[which] : onMap.effects[0];
   const frames = effectFrames(kit, effect.effect, effect.colour);
-  const tiles = powerTiles(before, s, session.rules, e.player, co.effects[which].targets);
+  const tiles = powerTiles(before, s, session.rules, e.player, onMap.effects[which].targets);
   scene.ended = () => {
     if (frames) playPowerEffect(board.effects, frames, tiles);
   };

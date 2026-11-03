@@ -1,6 +1,7 @@
 import { Sprite, type Container } from 'pixi.js';
 import type { GameState, TerrainId } from '@awm/engine';
 import { mayShowWater, TILE_PX } from './relief.js';
+import { shadowTest, type DrawnShadows } from '../drawn-shadow.js';
 
 /**
  * The ground's picture: the theme's ground blocks (and flat buildings) as the flat board lays
@@ -65,18 +66,19 @@ export function waterPixels(atlas: HTMLCanvasElement, s: Pick<GameState, 'width'
 }
 
 /**
- * Paints over the ground's pixels of colour `shadow` (the shadows the land's drawings paint on
+ * Paints over the ground's pixels of the `shadows` colours (the shadows the land's drawings paint on
  * the plain beside them: the diorama casts real ones), with the ground at the same place of a
  * neighbouring tile (the same plain), else the nearest other pixel of the row.
  */
-export function clearDrawnShadows(atlas: HTMLCanvasElement, shadow: readonly [number, number, number]): void {
+export function clearDrawnShadows(atlas: HTMLCanvasElement, shadows: DrawnShadows): void {
+  const shadow = shadowTest(shadows);
   const ctx = atlas.getContext('2d')!;
   const { width: w, height: h } = atlas;
   const img = ctx.getImageData(0, 0, w, h);
   const d = img.data;
   const isShadow = (x: number, y: number) => {
     const o = (y * w + x) * 4;
-    return d[o] === shadow[0] && d[o + 1] === shadow[1] && d[o + 2] === shadow[2];
+    return shadow(d[o]!, d[o + 1]!, d[o + 2]!);
   };
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
