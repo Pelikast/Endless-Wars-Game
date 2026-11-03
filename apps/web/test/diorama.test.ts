@@ -3,6 +3,7 @@ import { MathUtils, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three
 import type { TerrainId } from '@awm/engine';
 import { projectBox, screenBox, Watched } from '../src/render/diorama/occlusion.js';
 import { pickQuality } from '../src/render/diorama/quality.js';
+import { liquidPixels } from '../src/render/diorama/ground.js';
 import { buildRelief, heightAt, landLift, SUBDIVISIONS, TILE_PX, WATER_LEVEL } from '../src/render/diorama/relief.js';
 import { groundAt, panFor, pickTile, placeCamera, poseFor, TOP, tileAt, type FlatView } from '../src/render/diorama/rig.js';
 import { drawingTile, greedy, SKIRT, voxelize } from '../src/render/diorama/voxels.js';
@@ -43,6 +44,36 @@ describe('diorama relief', () => {
     expect(heightAt(r, 1.5, 1.5)).toBe(0);
     expect(heightAt(r, 2, 1.5)).toBeGreaterThan(shore);
     expect(heightAt(r, 2, 1.5)).toBeLessThan(0);
+  });
+});
+
+describe("the ground's sea and rivers", () => {
+  /** The ground picture of `m` (RGBA), its plains in grass and its sea tiles in `sea`'s colours, alternating by pixel. */
+  function picture(m: ReturnType<typeof map>, sea: number[]): Uint8ClampedArray {
+    const pxW = m.w * TILE_PX;
+    const d = new Uint8ClampedArray(pxW * m.h * TILE_PX * 4);
+    for (let i = 0; i < pxW * m.h * TILE_PX; i++) {
+      const [px, py] = [i % pxW, Math.floor(i / pxW)];
+      const wet = m.terrains[Math.floor(py / TILE_PX) * m.w + Math.floor(px / TILE_PX)] === 'sea';
+      const c = wet ? sea[(px + py) % sea.length]! : 0x58b030;
+      d.set([c >> 16, (c >> 8) & 255, c & 255, 255], i * 4);
+    }
+    return d;
+  }
+  const m = map(['ppppp', 'pssss', 'pssss', 'pssss']);
+  const state = { width: m.w, height: m.h, tiles: m.terrains.map((terrain) => ({ terrain, owner: null, capturePoints: 20, hp: 0 })) };
+
+  it('finds the water where the sea tiles show it', () => {
+    const liquid = liquidPixels(picture(m, [0x3a78d0, 0x63a9ee, 0xf0f8f8]), state);
+    expect(liquid.lava).toBe(false);
+    expect(Array.from(liquid.pixels)).toEqual(Array.from(m.water));
+  });
+
+  it("tells Dual Strike's wasteland lava from water (it must not sink under the water's surface)", () => {
+    // The wasteland's sea: bright and dark reds, a few dark crust pixels.
+    const liquid = liquidPixels(picture(m, [0xf88830, 0xd04018, 0x902010, 0x302020]), state);
+    expect(liquid.lava).toBe(true);
+    expect(Array.from(liquid.pixels)).toEqual(Array.from(m.water));
   });
 });
 

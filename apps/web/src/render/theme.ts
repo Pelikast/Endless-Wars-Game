@@ -1,8 +1,9 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Text, type Sprite } from 'pixi.js';
 import type { WalkHeading } from '@awm/rom';
 import { shownHp, type GameState, type Landscape, type StructureState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import type { DrawnShadows } from './drawn-shadow.js';
 import { drawnWeather, tintColour } from './map-look.js';
+import { LABEL_FONT, labelFontSize, labelOutline, markSprite, paintBox, paintLabel, type MarkBox } from './marks.js';
 import { graphicsPen, type TilePen } from './tile-pen.js';
 
 /**
@@ -166,34 +167,47 @@ function shade(color: number, f: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-
 function label(text: string, size: number, color: number, stroke?: number): Text {
   return new Text({
     text,
     style: {
-      fontFamily: FONT,
+      fontFamily: LABEL_FONT,
       fontWeight: '700',
-      fontSize: Math.max(7, Math.round(size)),
+      fontSize: labelFontSize(size),
       fill: color,
-      ...(stroke !== undefined ? { stroke: { color: stroke, width: Math.max(2, Math.round(size / 4)) } } : {}),
+      ...(stroke !== undefined ? { stroke: { color: stroke, width: labelOutline(size) } } : {}),
     },
   });
 }
 
-/** Built-in drawing of a property (rounded square in the owner's colour, with its letter); false for other terrains. */
-export function drawPropertyBadge(layer: Container, g: Graphics, terrain: TerrainId, ownerColor: number | null, px: number, py: number, size: number): boolean {
+/**
+ * Built-in badge of a property at (px, py) (a rounded square in the owner's colour, with its
+ * letter), or null for other terrains: the built-in theme's buildings, and those a ROM's kit
+ * has no drawing of (AW1's labs).
+ */
+export function propertyBadge(terrain: TerrainId, ownerColor: number | null, px: number, py: number, size: number): Sprite | null {
   const letter = PROPERTY_LETTERS[terrain];
-  if (!letter) return false;
+  if (!letter) return null;
   const u = size / 16;
   const fill = ownerColor ?? 0xe6e6e6;
-  g.roundRect(px + 2 * u, py + 2 * u, 12 * u, 12 * u, 2 * u).fill(shade(fill, ownerColor ? 1.15 : 1)).stroke({ width: Math.max(1, u), color: shade(fill, 0.55) });
-  const t = label(letter, 6.5 * u, shade(fill, 0.45));
-  t.anchor.set(0.5);
-  t.position.set(Math.round(px + 8 * u), Math.round(py + 8 * u));
-  layer.addChild(t);
-  return true;
+  return markSprite(`badge:${letter}:${fill}:${ownerColor !== null}:${size}`, px, py, tileBox(size), (ctx) => {
+    paintBox(ctx, 2 * u, 2 * u, 12 * u, 12 * u, 2 * u, shade(fill, ownerColor !== null ? 1.15 : 1), { width: Math.max(1, u), colour: shade(fill, 0.55) });
+    paintLabel(ctx, letter, Math.round(8 * u), Math.round(8 * u), 6.5 * u, shade(fill, 0.45));
+  });
 }
+
+/** A whole tile of `size` pixels. */
+const tileBox = (size: number): MarkBox => ({ left: 0, top: 0, right: size, bottom: size });
+
+/** The label of a structure without a drawing: its short name (and where a cannon fires), a cross once destroyed. */
+const structureLabel = (st: StructureState): string =>
+  st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : '');
+
+/** Where a structure's hit points show, on the middle tile of its bottom row: that tile's bottom-right corner. */
+export const structureHpBox = (size: number): MarkBox => ({ left: size / 2, top: size / 2, right: size, bottom: size });
+
+/** The tile (its x, y) of a structure that carries its hit points. */
+export const structureHpTile = (st: Pick<StructureState, 'x' | 'y' | 'width' | 'height'>): [number, number] => [st.x + Math.floor(st.width / 2), st.y + st.height - 1];
 
 /**
  * Black Hole's structures: the ROM's drawing when given, else one block over their footprint
@@ -208,34 +222,32 @@ export function drawStructures(
   drawing?: (st: StructureState) => Container | null,
 ): Container {
   const layer = new Container();
-  const g = new Graphics();
-  layer.addChild(g);
   const u = size / 16;
   for (const st of s.structures) {
-    const px = st.x * size;
-    const py = st.y * size;
     const pic = drawing?.(st);
+    // The drawings under every mark (a big one reaches over its neighbours' tiles).
     if (pic) layer.addChildAt(pic, 0);
     else {
       const color = st.owner !== null ? armyColor(armies[st.owner] ?? '') : 0x8a5a3a;
-      const fill = st.destroyed ? 0x3a3a3a : shade(color, 0.55);
-      g.roundRect(px + u, py + u, st.width * size - 2 * u, st.height * size - 2 * u, 3 * u)
-        .fill(fill)
-        .stroke({ width: Math.max(1, u), color: st.destroyed ? 0x222222 : shade(color, 0.3) });
-      const big = Math.min(st.width, st.height);
-      const name = label(st.destroyed ? '✕' : STRUCTURE_ABBR[st.type] + (st.type === 'minicannon' || st.type === 'blackCannon' ? FACING_ARROW[st.facing] : ''), (big > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
-      name.anchor.set(0.5);
-      name.position.set(Math.round(px + (st.width * size) / 2), Math.round(py + (st.height * size) / 2));
-      layer.addChild(name);
+      const [w, h] = [st.width * size, st.height * size];
+      const name = structureLabel(st);
+      const key = `structure:${name}:${st.destroyed ? 0 : color}:${st.width}x${st.height}:${size}`;
+      layer.addChild(
+        markSprite(key, st.x * size, st.y * size, { left: 0, top: 0, right: w, bottom: h }, (ctx) => {
+          paintBox(ctx, u, u, w - 2 * u, h - 2 * u, 3 * u, st.destroyed ? 0x3a3a3a : shade(color, 0.55), { width: Math.max(1, u), colour: st.destroyed ? 0x222222 : shade(color, 0.3) });
+          paintLabel(ctx, name, Math.round(w / 2), Math.round(h / 2), (Math.min(st.width, st.height) > 1 ? 9 : 5.5) * u, 0xffffff, 0x000000);
+        }),
+      );
     }
     if (st.destroyed || st.maxHp === 0) continue;
-    const tx = (st.x + Math.floor(st.width / 2)) * size;
-    const ty = (st.y + st.height - 1) * size;
-    g.roundRect(tx + 8.5 * u, ty + 9.5 * u, 7.5 * u, 6.5 * u, u).fill(0x111111);
-    const hp = label(String(shownHp(st.hp)), 5 * u, 0xffd24a);
-    hp.anchor.set(0.5);
-    hp.position.set(Math.round(tx + 12.25 * u), Math.round(ty + 12.9 * u));
-    layer.addChild(hp);
+    const hp = shownHp(st.hp);
+    const [tx, ty] = structureHpTile(st);
+    layer.addChild(
+      markSprite(`structureHp:${hp}:${size}`, tx * size, ty * size, structureHpBox(size), (ctx) => {
+        paintBox(ctx, 8.5 * u, 9.5 * u, 7.5 * u, 6.5 * u, u, 0x111111);
+        paintLabel(ctx, String(hp), Math.round(12.25 * u), Math.round(12.9 * u), 5 * u, 0xffd24a);
+      }),
+    );
   }
   return layer;
 }
@@ -385,7 +397,8 @@ export const placeholderTheme: BoardTheme = {
         const px = x * size;
         const py = y * size;
         drawTerrainTile(pen, s.tiles[y * s.width + x]!.terrain, neighbourOf(s, x, y), px, py, size, paint);
-        drawPropertyBadge(layer, g, s.tiles[y * s.width + x]!.terrain, owner !== null ? this.armyColor(armies[owner] ?? '') : null, px, py, size);
+        const badge = propertyBadge(s.tiles[y * s.width + x]!.terrain, owner !== null ? this.armyColor(armies[owner] ?? '') : null, px, py, size);
+        if (badge) layer.addChild(badge);
         // Thin grid line: tiles stay readable at every zoom.
         g.rect(px, py, size, 1).fill({ color: 0x000000, alpha: 0.12 });
         g.rect(px, py, 1, size).fill({ color: 0x000000, alpha: 0.12 });

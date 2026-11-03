@@ -13,7 +13,9 @@ import { shadowTest, type DrawnShadows } from '../drawn-shadow.js';
  * buildings, structures) stands as itself, a panel of its own pixels facing the camera like the
  * units (`billboard.ts`), its bottom edge on the near edge of its tile. Seen from straight above,
  * the view the board starts in, each card covers exactly the pixels the classic board shows, in
- * the classic board's order (a building's top over the tile behind it, the units over all of it),
+ * the classic board's order (a building's top over the tile behind it, what the theme draws over
+ * every row, as structures and the marks of `render/marks.ts`, over all of them, the units over
+ * all of it),
  * so its colours and its army read at once; tilted, the cards stand up in the lit model, as 2D
  * sprites do in HD-2D games, and cast their shadows. One instanced mesh per picture; cards that
  * hide a unit, the cursor or a marked tile fade in a pixel dither; those of marked tiles take the
@@ -33,6 +35,15 @@ const MARK_GLOW = 0.45;
  */
 const CARD_DEPTH = 0.4;
 const ROW_DEPTH = 0.002;
+
+/**
+ * A card's depth (`CARD_DEPTH` from its foot, raised over the ground's height `base`), nearer by
+ * `along` tiles towards the camera (its row's place), and nearer than every row when the theme
+ * draws it over them all (`over`) on a board of `span` (its width and height, in tiles).
+ */
+export function cardRaise(base: number, along: number, over: boolean, span: number): number {
+  return CARD_DEPTH - base + ROW_DEPTH * (along + (over ? span : 0));
+}
 
 /** The cards of one picture: their mesh and their fade, mark and depth per instance. */
 interface Deck {
@@ -58,6 +69,8 @@ interface Card {
   height: number;
   /** Height of the ground it stands on. */
   base: number;
+  /** Drawn over every row of the board (structures, marks). */
+  over: boolean;
   fade: number;
   tint: number;
   box: ScreenBox;
@@ -73,6 +86,8 @@ export class SceneryCards {
   private builtFor: Container | null = null;
   /** The camera's turn the cards were last placed for. */
   private placedYaw = NaN;
+  /** The board's width and height (tiles). */
+  private span = 0;
 
   constructor(
     /** The colours the theme paints its drawings' shadows with (left out: the diorama casts real ones). */
@@ -84,11 +99,17 @@ export class SceneryCards {
     if (theme === this.builtFor) return false;
     this.builtFor = theme;
     for (const d of this.decks.values()) d.used = 0;
-    const standing: { sprite: Sprite; x: number; y: number }[] = [];
-    // Pictures standing in the layer (flat ones, below 0, are the ground's picture).
-    for (const c of theme.children) if (c.zIndex >= 0) collect(c, theme.x, theme.y, standing);
+    this.span = width + height;
+    const standing: { sprite: Sprite; x: number; y: number; over: boolean }[] = [];
+    // Pictures standing in the layer (flat ones, below 0, are the ground's picture), and those drawn over every row.
+    for (const c of theme.children) {
+      if (c.zIndex < 0) continue;
+      const pictures: { sprite: Sprite; x: number; y: number }[] = [];
+      collect(c, theme.x, theme.y, pictures);
+      for (const p of pictures) standing.push({ ...p, over: c.zIndex >= height });
+    }
     this.cards = [];
-    for (const { sprite, x, y } of standing) {
+    for (const { sprite, x, y, over } of standing) {
       const w = (sprite.texture.frame.width * Math.abs(sprite.scale.x)) / size;
       const h = (sprite.texture.frame.height * Math.abs(sprite.scale.y)) / size;
       const left = x / size;
@@ -99,7 +120,7 @@ export class SceneryCards {
       if (!deck) continue;
       // Its footprint: as deep as it is wide, from its bottom edge back.
       const half = w / 2;
-      const card: Card = { sprite, deck, slot: deck.used++, tile: ty * width + tx, cx: left + half, cz: front - half, half, width: w, height: h, base: 0, fade: 1, tint: -1, box: screenBox() };
+      const card: Card = { sprite, deck, slot: deck.used++, tile: ty * width + tx, cx: left + half, cz: front - half, half, width: w, height: h, base: 0, over, fade: 1, tint: -1, box: screenBox() };
       card.base = stand(card.cx, card.cz);
       this.cards.push(card);
     }
@@ -162,7 +183,7 @@ export class SceneryCards {
       matrix.makeScale(c.width, c.height, 1).setPosition(c.cx + dx, c.base, c.cz + dz);
       c.deck.mesh.setMatrixAt(c.slot, matrix);
       // Its depth from one height for all (the relief would order the rows otherwise), a little nearer the nearer its row.
-      c.deck.raise.setX(c.slot, CARD_DEPTH - c.base + ROW_DEPTH * (c.cx * toX + c.cz * toZ));
+      c.deck.raise.setX(c.slot, cardRaise(c.base, c.cx * toX + c.cz * toZ, c.over, this.span));
     }
     for (const d of this.decks.values()) {
       d.mesh.instanceMatrix.needsUpdate = true;

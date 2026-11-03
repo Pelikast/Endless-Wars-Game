@@ -18,8 +18,11 @@ export const graphicsPen = (g: Graphics): TilePen => ({
   circle: (x, y, radius, colour) => void g.circle(x, y, radius).fill(colour),
 });
 
+/** A 0xRRGGBB colour as a canvas style. */
+export const cssColour = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
+
 export function canvasPen(ctx: CanvasRenderingContext2D): TilePen {
-  const ink = (colour: number) => (ctx.fillStyle = `#${colour.toString(16).padStart(6, '0')}`);
+  const ink = (colour: number) => (ctx.fillStyle = cssColour(colour));
   return {
     rect: (x, y, w, h, colour) => {
       ink(colour);

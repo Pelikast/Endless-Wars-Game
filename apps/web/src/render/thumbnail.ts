@@ -1,5 +1,6 @@
 import { PROPERTY_TERRAINS, type MapDef } from '@awm/engine';
 import { ARMY_COLORS, TERRAIN_COLORS } from './theme.js';
+import { cssColour } from './tile-pen.js';
 
 /**
  * Small picture of a map for the console screens' previews and pages:
@@ -8,8 +9,6 @@ import { ARMY_COLORS, TERRAIN_COLORS } from './theme.js';
  * per map object.
  */
 const cache = new WeakMap<MapDef, Map<number, string>>();
-
-const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** The map at `px` image pixels per tile (cached). */
 function mapThumbnail(map: MapDef, px: number): string {
@@ -27,7 +26,7 @@ function mapThumbnail(map: MapDef, px: number): string {
     const x = (i % map.width) * px;
     const y = Math.floor(i / map.width) * px;
     const owned = tile.owner !== undefined && tile.owner !== null && PROPERTY_TERRAINS.has(tile.terrain);
-    g.fillStyle = css(owned ? armyColor(tile.owner) : TERRAIN_COLORS[tile.terrain] ?? 0xff00ff);
+    g.fillStyle = cssColour(owned ? armyColor(tile.owner) : TERRAIN_COLORS[tile.terrain] ?? 0xff00ff);
     g.fillRect(x, y, px, px);
   });
   const dot = Math.max(1, Math.round(px * 0.6));
@@ -35,7 +34,7 @@ function mapThumbnail(map: MapDef, px: number): string {
   for (const u of map.units) {
     g.fillStyle = '#111';
     g.fillRect(u.x * px + off - 1, u.y * px + off - 1, dot + 2, dot + 2);
-    g.fillStyle = css(armyColor(u.owner));
+    g.fillStyle = cssColour(armyColor(u.owner));
     g.fillRect(u.x * px + off, u.y * px + off, dot, dot);
   }
   const url = canvas.toDataURL('image/png');

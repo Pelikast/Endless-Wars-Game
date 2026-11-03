@@ -1,8 +1,9 @@
-import { AnimatedSprite, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { AnimatedSprite, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { ARMY_ORDER, armyPalette, blockPixels, buildingPixels, spritePixels, tallPixels, terrainBlocks, undrawnTerrains, walkPixels, WALK_HEADINGS, type ArtKit } from '@awm/rom';
 import type { GameState, StructureState, TerrainId, Weather } from '@awm/engine';
 import { lookShadows, mapLook, tintColour, type ThemeLook } from './map-look.js';
-import { drawBadges, drawPropertyBadge, drawStructures, drawTerrainTile, neighbourOf, placeholderTheme, terrainFogs, type BoardTheme, type Neighbour, type TerrainFog } from './theme.js';
+import { markSprite, paintLabel, paintPicture } from './marks.js';
+import { drawBadges, drawStructures, drawTerrainTile, neighbourOf, placeholderTheme, propertyBadge, terrainFogs, type BoardTheme, type Neighbour, type TerrainFog } from './theme.js';
 import { canvasPen } from './tile-pen.js';
 
 /** Idle animation of the units: frames 0, 1, 2, 1, each shown this long. */
@@ -124,6 +125,20 @@ export function romTheme(kit: ArtKit, fallback: BoardTheme = placeholderTheme): 
     }
   };
 
+  /**
+   * A com tower without its own drawing (GBA kits): a city with a T. Painted into a standing city
+   * (the HD-2D board stands it up with it); its own picture over a flat one.
+   */
+  const towerLetter = (city: Texture, x: number, y: number, size: number): Sprite => {
+    const scale = size / 16;
+    const h = (city.height / 16) * size;
+    const top = city.height > 16 ? -size : 0;
+    return markSprite(`tower:${city.height > 16 ? city.uid : 'flat'}:${size}`, x, y, { left: 0, top, right: size, bottom: top + h }, (ctx) => {
+      if (city.height > 16) paintPicture(ctx, city, 0, top, size, h);
+      paintLabel(ctx, 'T', Math.round(8 * scale), Math.round(top + 9 * scale), 7 * scale, 0xffffff, 0x000000);
+    });
+  };
+
   /** Properties and com towers: the kit's drawings in their owner's colours, else the built-in badge. */
   const buildings = (layer: Container, fog: TerrainFog, s: GameState, armies: string[], size: number, look: ThemeLook) => {
     const scale = size / 16;
@@ -132,34 +147,35 @@ export function romTheme(kit: ArtKit, fallback: BoardTheme = placeholderTheme): 
       const comTower = tile.terrain === 'comTower';
       if (!PROPERTIES.has(tile.terrain) && !comTower) continue;
       const army = tile.owner !== null ? armies[tile.owner] : undefined;
-      // A com tower without its own drawing (GBA kits) is a city with a mark.
+      const [x, y] = [(i % s.width) * size, Math.floor(i / s.width) * size];
       const towerArt = !!kit.tallBuildings?.comTower;
       const t = building(comTower && !towerArt ? 'city' : tile.terrain, army, look);
       if (!t) {
-        // No drawing in this ROM's kit (AW1 has no labs or silos): the built-in badge.
-        const badge = layer.addChild(new Container());
+        // No drawing in this ROM's kit (AW1 has no labs or silos): the built-in badge, over everything.
+        const badge = propertyBadge(tile.terrain, army ? theme.armyColor(army) : null, x, y, size);
+        if (!badge) continue;
         badge.zIndex = s.height + 1;
+        layer.addChild(badge);
         fog.parts.push([badge, i]);
-        drawPropertyBadge(badge, badge.addChild(new Graphics()), tile.terrain, army ? theme.armyColor(army) : null, (i % s.width) * size, Math.floor(i / s.width) * size, size);
         continue;
       }
-      const sp = new Sprite(t);
-      sp.scale.set(scale);
-      sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - (t.height > 16 ? 1 : 0)) * size);
       // Standing drawings mix with the mountains row by row; flat ones lie on the ground.
       const standing = t.height > 16;
+      const lettered = comTower && !towerArt;
+      let sp: Sprite;
+      if (lettered && standing) sp = towerLetter(t, x, y, size);
+      else {
+        sp = new Sprite(t);
+        sp.scale.set(scale);
+        sp.position.set(x, y - (standing ? size : 0));
+      }
       sp.zIndex = standing ? Math.floor(i / s.width) : -1;
       layer.addChild(sp);
       if (standing) fog.parts.push([sp, i]);
-      if (comTower && towerArt) continue;
-      // Dual Strike's com tower has no GBA drawing: a city with a mark.
-      if (comTower) {
-        const mark = new Text({ text: 'T', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: Math.max(7, Math.round(7 * scale)), fill: 0xffffff, stroke: { color: 0x000000, width: Math.max(2, Math.round(scale * 1.5)) } } });
-        mark.anchor.set(0.5);
-        mark.position.set(Math.round(sp.x + 8 * scale), Math.round(sp.y + 9 * scale));
-        mark.zIndex = sp.zIndex;
-        layer.addChild(mark);
-        if (standing) fog.parts.push([mark, i]);
+      if (lettered && !standing) {
+        const letter = layer.addChild(towerLetter(t, x, y, size));
+        letter.zIndex = s.height + 1;
+        fog.parts.push([letter, i]);
       }
     }
   };

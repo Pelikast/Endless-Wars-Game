@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshLambertMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, type Material } from 'three';
 import type { Container } from 'pixi.js';
 import type { GameState, TerrainId } from '@awm/engine';
-import { clearDrawnShadows, paintGround, waterPixels } from './ground.js';
+import { clearDrawnShadows, liquidPixels, paintGlow, paintGround, type Liquid } from './ground.js';
 import { sharpTexture } from './pictures.js';
 import { buildRelief, heightAt, SUBDIVISIONS, WATER_LEVEL, type Relief } from './relief.js';
 import type { DrawnShadows } from '../drawn-shadow.js';
@@ -14,18 +14,24 @@ const PLINTH_RISE = 0.09;
 const PLINTHS = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'comTower', 'silo', 'siloUsed']);
 /** The table's side (tiles): to the horizon, the camera seeing past any edge from low down (the fog fades it out). */
 const HORIZON = 4000;
+/** How much lava shines of its own colours: it keeps them in the shade and glows a little in the sun (the bloom catches it). */
+const LAVA_GLOW = 0.15;
 
 /**
- * The diorama's land: the ground's picture on its relief, the buildings' plinths, the block's
- * earth and glass sides, and the table it stands on. Rebuilt when the ground's picture or the
- * terrain changes (a capture repaints a building's ground, a broken seam changes the relief).
+ * The diorama's land: the ground's picture on its relief (lava glowing in it), the buildings'
+ * plinths, the block's earth and glass sides, and the table it stands on. Rebuilt when the
+ * ground's picture or the terrain changes (a capture repaints a building's ground, a broken seam
+ * changes the relief, the snow turns lava to water).
  */
 export class Terrain {
   readonly group = new Group();
   relief: Relief | null = null;
   private readonly atlas = document.createElement('canvas');
   private readonly atlasTexture = sharpTexture(this.atlas);
-  private readonly groundMaterial = new MeshLambertMaterial({ map: this.atlasTexture });
+  /** Lava's own light: the ground's picture where it shows lava, black elsewhere (1 black pixel without lava). */
+  private readonly glow = blackPixel();
+  private readonly glowTexture = sharpTexture(this.glow);
+  private readonly groundMaterial = new MeshLambertMaterial({ map: this.atlasTexture, emissive: 0xffffff, emissiveIntensity: LAVA_GLOW, emissiveMap: this.glowTexture });
   private readonly stone = new MeshLambertMaterial({ color: 0xd8d0bc, side: DoubleSide });
   private readonly earth = new MeshLambertMaterial({ map: strata(), vertexColors: true, side: DoubleSide });
   private readonly glass = new MeshLambertMaterial({ color: 0x2a6fb0, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
@@ -57,10 +63,15 @@ export class Terrain {
     paintGround(this.atlas, layer, tileSize, s.width, s.height);
     if (this.drawnShadows?.length) clearDrawnShadows(this.atlas, this.drawnShadows);
     this.atlasTexture.needsUpdate = true;
-    const key = s.tiles.map((t) => t.terrain).join();
+    const { width, height } = this.atlas;
+    const picture = this.atlas.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const liquid = liquidPixels(picture, s);
+    this.paintGlow(picture, liquid, width, height);
+    const key = `${s.tiles.map((t) => t.terrain).join()}|${liquid.lava}`;
     if (key !== this.reliefKey) {
       this.reliefKey = key;
-      this.build(s);
+      // Lava neither sinks nor takes the water's surface: it lies flat and glows.
+      this.build(s, liquid.lava ? new Uint8Array(liquid.pixels.length) : liquid.pixels);
     }
     return true;
   }
@@ -73,12 +84,23 @@ export class Terrain {
     return Math.max(heightAt(this.relief, x, z), WATER_LEVEL, top);
   }
 
-  private build(s: GameState): void {
+  /** Paints lava's glow from the ground's `picture` (`width` x `height`), or blacks it out without lava. */
+  private paintGlow(picture: Uint8ClampedArray, liquid: Liquid, width: number, height: number): void {
+    if (!liquid.lava && this.glow.width === 1) return;
+    const [w, h] = liquid.lava ? [width, height] : [1, 1];
+    // A texture keeps the size it was first sent to the GPU with: a new size needs a new one.
+    if (w !== this.glow.width || h !== this.glow.height) this.glowTexture.dispose();
+    paintGlow(this.glow, picture, liquid.lava ? liquid.pixels : new Uint8Array(1), w, h);
+    this.glowTexture.needsUpdate = true;
+  }
+
+  /** Builds the relief from the map's terrain and the ground pixels that show `water`. */
+  private build(s: GameState, water: Uint8Array): void {
     for (const m of this.meshes) {
       this.group.remove(m);
       m.geometry.dispose();
     }
-    const relief = buildRelief(s.width, s.height, s.tiles.map((t) => t.terrain), waterPixels(this.atlas, s));
+    const relief = buildRelief(s.width, s.height, s.tiles.map((t) => t.terrain), water);
     this.relief = relief;
     this.width = s.width;
     const ground = new Mesh(groundGeometry(relief, s.width, s.height), this.groundMaterial);
@@ -131,6 +153,7 @@ export class Terrain {
     for (const m of [this.groundMaterial, this.stone, this.earth, this.glass, this.table.material]) m.dispose();
     this.earth.map?.dispose();
     this.atlasTexture.dispose();
+    this.glowTexture.dispose();
   }
 }
 
@@ -211,6 +234,17 @@ function sideGeometries(r: Relief): [BufferGeometry, BufferGeometry] {
   g.setAttribute('position', new BufferAttribute(new Float32Array(glass), 3));
   g.computeVertexNormals();
   return [e, g];
+}
+
+/** A canvas of one black pixel. */
+function blackPixel(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 1;
+  c.height = 1;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, 1, 1);
+  return c;
 }
 
 /** Our own pixel drawing of earth strata for the block's sides (16 pixels per tile, tiling). */
