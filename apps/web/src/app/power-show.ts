@@ -1,15 +1,18 @@
 import type { DialogueLine, GameEvent, Unit } from '@awm/engine';
 import { ARMY_ORDER, DS_COS, type PowerKit } from '@awm/rom';
-import { effectCo, powerTiles } from '../game/power-targets.js';
+import { powerTiles } from '../game/power-targets.js';
 import type { Session } from '../game/session.js';
+import { powerStrikes, strikes } from '../game/strikes.js';
 import { t } from '../i18n/index.js';
 import type { BoardView } from '../render/board.js';
+import type { Camera } from '../render/camera.js';
 import { playPowerEffect, powerAnimation } from '../render/power-effects.js';
 import type { TileAnimation } from '../render/tile-effects.js';
 import { PowerScene } from '../render/power-scene.js';
 import { drawnPictures, romPictures } from '../render/power/pictures.js';
 import { portraitSource } from '../ui/dialogue-box.js';
 import { app } from './context.js';
+import { playShots } from './map-shots.js';
 import type { Show } from './show.js';
 
 /** Effect frames by "effect:colour", made once. */
@@ -18,10 +21,18 @@ const animations = new Map<string, TileAnimation>();
 /**
  * The cut-in of a power that just went off, made when its turn to show comes: Dual Strike's
  * screen when its battle kit has the CO (any game's CO of the same name), ours otherwise; then
- * the effect on the units it touches (Dual Strike's only; Sturm's is Von Bolt's, `effectCo`).
- * `before`: the units before the power.
+ * what it does on the map: the strikes of the powers that strike (`powerStrikes`), or the effect
+ * on the units it touches (Dual Strike's only). `before`: the units before the power; `sound`
+ * plays a sound kit effect.
  */
-export function powerShow(e: Extract<GameEvent, { type: 'power' }>, session: Session, before: ReadonlyMap<number, Unit>, board: BoardView): Show | null {
+export function powerShow(
+  e: Extract<GameEvent, { type: 'power' }>,
+  session: Session,
+  before: ReadonlyMap<number, Unit>,
+  board: BoardView,
+  camera: Camera,
+  sound: (use: string) => void,
+): Show | null {
   const s = session.state;
   const p = s.players[e.player];
   if (!p?.co || e.which === 'none') return null;
@@ -35,12 +46,17 @@ export function powerShow(e: Extract<GameEvent, { type: 'power' }>, session: Ses
       ? romPictures(kit, co, co.names[which], army)
       : drawnPictures(portraitSource(app.artKits, app.battleKit?.portraits ?? null)(`${p.co.game}:${name}`), t(`hud.${e.which}`), army);
   const scene: Show = new PowerScene(e.which, pictures);
-  const onMap = kit?.cos[effectCo(name)];
-  if (!kit || !onMap) return scene;
+  // The strikes play whatever the kits: each falls back to our own pictures.
+  if (strikes(e, s)) {
+    const shots = powerStrikes(e, s, before, session.view());
+    scene.ended = () => playShots(board, camera, shots, sound);
+    return scene;
+  }
+  if (!kit || !co) return scene;
   // The Super's map sprite is another format (TileSpriteTask_CreateSprite): it plays the CO Power's.
-  const effect = onMap.effects[which].effect && kit.effects[onMap.effects[which].effect] ? onMap.effects[which] : onMap.effects[0];
+  const effect = co.effects[which].effect && kit.effects[co.effects[which].effect] ? co.effects[which] : co.effects[0];
   const frames = effectFrames(kit, effect.effect, effect.colour);
-  const tiles = powerTiles(before, s, session.rules, e.player, onMap.effects[which].targets);
+  const tiles = powerTiles(before, s, session.rules, e.player, co.effects[which].targets);
   scene.ended = () => {
     if (frames) playPowerEffect(board.effects, frames, tiles);
   };

@@ -10,7 +10,7 @@ export interface ShotHit {
 
 /** What fires at the map during an action, in the order it shows. */
 export type Shot =
-  /** A silo's missile: the launch from the silo (null when out of sight), the fall on the target (null when out of sight). */
+  /** A silo's missile: the launch from the silo (null when out of sight, or for Rachel's missiles, which only fall), the fall on the target (null when out of sight). */
   | { kind: 'silo'; from: Tile | null; to: Tile | null; hits: ShotHit[] }
   /** A Black Bomb going off where it stands. */
   | { kind: 'bomb'; at: Tile; hits: ShotHit[] }
@@ -19,7 +19,11 @@ export type Shot =
   /** The volcano's rocks on the tiles of the day's list. */
   | { kind: 'volcano'; at: Tile; tiles: Tile[]; hits: ShotHit[] }
   /** The laser's and the Deathray's beams (AW2's, which Dual Strike has not): every tile hit at once. */
-  | { kind: 'beam'; at: Tile; tiles: Tile[]; hits: ShotHit[] };
+  | { kind: 'beam'; at: Tile; tiles: Tile[]; hits: ShotHit[] }
+  /** Von Bolt's bolt (Ex Machina) on the centre of the diamond it strikes. */
+  | { kind: 'bolt'; at: Tile; hits: ShotHit[] }
+  /** Sturm's meteor on the centre of the diamond it strikes. */
+  | { kind: 'meteor'; at: Tile; hits: ShotHit[] };
 
 /** Tiles a silo's missile and a Black Bomb reach (`Map_AddTileOffset` lists 1 and 3: diamonds). */
 const SILO_RANGE = 2;

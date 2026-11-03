@@ -2,6 +2,7 @@ import { GAME_RULES, type GameId } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
 import { readGbaPortraits } from './gbadialogue.js';
+import { readGbaMeteor } from './gbameteor.js';
 import { ART_VERSION, type ArtKit } from './art.js';
 import { readDsArt } from './dsart.js';
 import { readDsWalk } from './dswalk.js';
@@ -23,6 +24,8 @@ export * from './battle.js';
 export type { CaptureKit, SpriteAnimation, SpriteCell } from './dscapture.js';
 export type { SpriteObject, SpriteSheet } from './dsanim.js';
 export { CANNON_FACING_ANIMATION, ERUPTION_OFFSET, MISSILE_FALL, MISSILE_RISE, MUZZLE_OFFSET, ROCK_FALL, ROCK_GAP, type ShotKit } from './dsshots.js';
+export { METEOR_FRAMES, METEOR_HEIGHT, METEOR_SCREEN, METEOR_SHAKE_STEPS, METEOR_SIZE, METEOR_SIZE_STEP, METEOR_START_SIZE, type MeteorKit } from './gbameteor.js';
+export type { BoltKit } from './dsbolt.js';
 export { WEATHER_BIRDS, WEATHER_FIELD, WEATHER_PARTICLES, type WeatherKit } from './dsweather.js';
 export { DAY_BAND_SIZE, type DayKit } from './dsday.js';
 export type { LabelKit } from './dslabels.js';
@@ -129,6 +132,8 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
         art = !tiles ? null : game === 'aw2' ? readAw2Art(rom, tiles, maps) : readAw1Art(rom, tiles, maps);
         const portraits = art && readGbaPortraits(rom, game);
         if (art && portraits) art.portraits = portraits;
+        const meteor = art && readGbaMeteor(rom);
+        if (art && meteor) art.meteor = meteor;
       } catch {
         // Graphics are optional: the game falls back to the built-in theme.
       }

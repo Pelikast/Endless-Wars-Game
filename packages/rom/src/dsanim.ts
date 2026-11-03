@@ -112,18 +112,18 @@ export function objectFromOam(attr0: number, attr1: number, attr2: number): Spri
 }
 
 /**
- * The animation file at `anim` with the LZ77 tiles of `/bmap/<tiles>` and the 16 colours of each
- * `/bmap/<palette>` file (32 bytes each; a longer file holds the next rows too), every animation
+ * The animation file at `anim` with the LZ77 tiles of `/<dir>/<tiles>` and the 16 colours of each
+ * `/<dir>/<palette>` file (32 bytes each; a longer file holds the next rows too), every animation
  * played at `speed`. Null when a file is missing, short of the tiles the cells use, or an animation is empty.
  */
-export function readSpriteSheet(nds: NdsRom, anim: number, tiles: string, palettes: string[], speed?: number): SpriteSheet | null {
-  const raw = nds.file(`bmap/${tiles}`);
+export function readSpriteSheet(nds: NdsRom, anim: number, tiles: string, palettes: string[], speed?: number, dir = 'bmap'): SpriteSheet | null {
+  const raw = nds.file(`${dir}/${tiles}`);
   const bytes = raw && lz77File(raw);
   const file = readSpriteFile(nds.arm9(), anim);
   if (!bytes || !file || tileBytesUsed(file.sets) > bytes.length) return null;
   const rows: Uint16Array[] = [];
   for (const name of palettes) {
-    const colours = nds.file(`bmap/${name}`);
+    const colours = nds.file(`${dir}/${name}`);
     if (!colours || colours.length < 32) return null;
     for (let o = 0; o + 32 <= colours.length; o += 32) rows.push(u16s(colours, o, 16));
   }

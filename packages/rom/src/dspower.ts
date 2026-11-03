@@ -1,4 +1,5 @@
 import { u16s, type GbaRom } from './bytes.js';
+import { readDsBolt, type BoltKit } from './dsbolt.js';
 import { dialogueText, findTextBanks } from './ds.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { layoutLayer } from './ui.js';
@@ -27,6 +28,8 @@ export interface PowerKit {
   effects: (Uint8Array | null)[];
   /** The effects' 16 colours by `PowerCo.effects[].colour`. */
   effectPalettes: (Uint16Array | null)[];
+  /** Von Bolt's Ex Machina on the map; absent from kits read before. */
+  bolt?: BoltKit;
 }
 
 /** The units a power's effect plays on (`CoPowerBlock.affectsUnit`); none for the rest. */
@@ -129,7 +132,8 @@ export function readDsPowers(nds: NdsRom, coRow: number): PowerKit | undefined {
     effectPalettes.push(pal && pal.length >= 32 ? u16s(pal, 0, 16) : null);
   }
   const superLayers = readSuperLayers(nds);
-  return { backdrop, font, cos, effects, effectPalettes, ...(superLayers ? { superLayers } : {}) };
+  const bolt = readDsBolt(nds);
+  return { backdrop, font, cos, effects, effectPalettes, ...(superLayers ? { superLayers } : {}), ...(bolt ? { bolt } : {}) };
 }
 
 function readBackdrop(nds: NdsRom): PowerKit['backdrop'] | null {

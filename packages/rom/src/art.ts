@@ -1,6 +1,7 @@
 import type { BattleFace } from './battle.js';
 import { TERRAINS, type GameId, type Landscape, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { ARMIES, TERRAIN_CODE_OF } from './gba.js';
+import type { MeteorKit } from './gbameteor.js';
 
 /**
  * Map graphics read from the player's ROM (terrain tiles, buildings, unit
@@ -88,6 +89,8 @@ export interface ArtKit {
    * kits read before.
    */
   landscapes?: { tiles: Uint8Array; palettes: Partial<Record<Landscape, Uint16Array>> };
+  /** AW1 / AW2: Sturm's meteor (`readGbaMeteor`). Absent from kits read before. */
+  meteor?: MeteorKit;
 }
 
 /** What a map is drawn with: the tiles (`bgTiles` layout) and BG palette of its landscape and weather. */
@@ -119,7 +122,7 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 4;
+export const ART_VERSION = 5;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];

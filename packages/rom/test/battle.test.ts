@@ -197,6 +197,7 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
 
   it('reads the shots on the map: silo missile, cannon flashes and impacts, eruption and rocks, bomb blast', () => {
     const sh = kit!.shots!;
+    expect(kit!.powers?.bolt?.impact.animations).toHaveLength(1);
     // The launch flash plays once, the missile loops while it rises and falls, the blast lasts 54 frames.
     expect(sh.silo.animations.map((a) => a.reduce((n, [f]) => n + f, 0))).toEqual([42, 4, 4, 54]);
     expect(sh.silo.palettes).toHaveLength(1);

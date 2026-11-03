@@ -15,6 +15,8 @@ export interface TileAnimation {
   readonly zoom?: readonly number[];
   /** Game pixels the pictures move from the tile on each frame from the start, the last one held (a missile rising or falling). */
   readonly offsets?: readonly (readonly [number, number])[];
+  /** Opacity on each frame from the start, the last one held (none: 1): a picture blended in and out. */
+  readonly alpha?: readonly number[];
 }
 
 /** Frames an animation lasts. */
@@ -46,6 +48,10 @@ export function stepAt(steps: TileAnimation['steps'], frame: number): number {
   return -1;
 }
 
+/** A per-frame value of an animation on `frame`, its last one held, `none` without values. */
+function held<T>(values: readonly T[] | undefined, frame: number, none: T): T {
+  return values?.length ? (values[Math.min(frame, values.length - 1)] ?? none) : none;
+}
 
 interface Playing {
   anim: TileAnimation;
@@ -86,12 +92,13 @@ export class TileEffects {
       p.view ??= this.layer.addChild(new Sprite());
       const texture = p.anim.textures[picture] ?? Texture.EMPTY;
       p.view.texture = texture;
-      const zoom = p.anim.zoom ? (p.anim.zoom[Math.min(frame, p.anim.zoom.length - 1)] ?? 1) : 1;
+      const zoom = held(p.anim.zoom, frame, 1);
+      p.view.alpha = held(p.anim.alpha, frame, 1);
       const px = scale * zoom;
       p.view.width = texture.width * px;
       p.view.height = texture.height * px;
       const [ox, oy] = p.anim.origin;
-      const [dx, dy] = p.anim.offsets?.[Math.min(frame, p.anim.offsets.length - 1)] ?? [0, 0];
+      const [dx, dy] = held(p.anim.offsets, frame, [0, 0] as const);
       p.view.position.set(Math.round((p.tile[0] + 0.5) * size + dx * scale - ox * px), Math.round((p.tile[1] + 1) * size + dy * scale - oy * px));
     }
     this.playing = this.playing.filter((p) => {

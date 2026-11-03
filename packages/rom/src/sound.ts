@@ -45,7 +45,7 @@ export interface GbaSoundKit {
   effects: Record<string, number>;
 }
 
-export const SOUND_VERSION = 8;
+export const SOUND_VERSION = 9;
 
 /** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
 const GBA_COS = {
@@ -149,6 +149,9 @@ const EFFECTS: Record<string, string> = {
   minicannon: 'SE_MINI_CANON_SHOT1',
   volcano: 'SE_VOLCANISM1',
   'volcano:rock': 'SE_VOLCANIC_ROCK_HIT1',
+  // Von Bolt's Ex Machina (gExMachinaBoltScript plays 0xE4 as the bolt gathers, 0xE5 as it strikes).
+  'bolt:charge': 'SE_S_BREAK_HAGEVOLT3',
+  bolt: 'SE_S_BREAK_HAGEVOLT1',
   missile: 'SE_MISSILE_SHOT1',
   'missile:hit': 'SE_MISSILE_HIT1',
   structureDestroyed: 'SE_BLACK_CANNON_DESTROY',

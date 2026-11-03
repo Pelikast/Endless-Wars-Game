@@ -226,7 +226,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 9;
+export const BATTLE_VERSION = 10;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];

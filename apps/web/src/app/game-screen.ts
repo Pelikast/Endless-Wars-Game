@@ -172,7 +172,7 @@ export class GameScreen {
     for (const e of events) {
       if (e.type === 'turn') this.queueDay();
       if (e.type === 'power') {
-        this.shows.push(() => powerShow(e, session, before, this.board));
+        this.shows.push(() => powerShow(e, session, before, this.board, this.camera, (use) => music.effect(use)));
         const quote = powerQuote(e, session);
         if (quote) this.talk.say([quote]);
       }

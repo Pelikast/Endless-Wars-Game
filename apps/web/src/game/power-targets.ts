@@ -1,16 +1,5 @@
 import type { GameState, PlayerIndex, Ruleset, Unit } from '@awm/engine';
-import { DS_COS, type PowerTargets } from '@awm/rom';
-
-/** Dual Strike's stand-ins for the COs it lacks: Sturm's meteor plays Von Bolt's map effect, as he takes Von Bolt's music. */
-const EFFECT_STAND_INS: Readonly<Record<string, string>> = { sturm: 'vonBolt' };
-
-/** The Dual Strike CO (`DS_COS` index, -1: none) whose map effect a CO's power plays: its own, else its stand-in's. */
-export function effectCo(name: string): number {
-  const cos = DS_COS as readonly (string | null)[];
-  const own = cos.indexOf(name);
-  const standIn = EFFECT_STAND_INS[name];
-  return own > 0 ? own : standIn ? cos.indexOf(standIn) : -1;
-}
+import type { PowerTargets } from '@awm/rom';
 
 /** Does a power's `affectsUnit` filter take this unit (sturmds `unit_highlight_*.c`)? */
 export function takesUnit(targets: PowerTargets, rules: Ruleset, u: Unit, before: Unit | undefined): boolean {

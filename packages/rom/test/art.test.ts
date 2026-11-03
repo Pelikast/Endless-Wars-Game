@@ -24,6 +24,7 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     expect(a.bgPalettes.map((p) => p.length)).toEqual([128, 128, 128]);
     expect(a.armyPalettes.length).toBe(160);
     expect(Object.keys(a.units).length).toBe(19);
+    expect(a.meteor?.tiles.length).toBe(2048);
     for (const row of Object.values(a.units)) for (const n of row!) expect(n).toBeLessThan(a.frames[1]!);
     expect(a.unitTiles.length).toBe(a.frames[1]! * 3 * 128);
     const opaque = (px: Uint8ClampedArray) => px.filter((_, i) => i % 4 === 3 && px[i] === 255).length;

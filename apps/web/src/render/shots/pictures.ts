@@ -21,7 +21,7 @@ const made = new WeakMap<SpriteSheet, Map<string, TileAnimation>>();
  * sheet: the sprite's origin at the tile's bottom centre (`SpriteAnimTask_Start` at x * 16 + 8,
  * y * 16 + 16) or at its centre (the Black Bomb's blast, the landed rock at y * 16 + 8).
  */
-function sheetAnimation(sheet: SpriteSheet, index: number, anchor: Anchor): TileAnimation | null {
+export function sheetAnimation(sheet: SpriteSheet, index: number, anchor: Anchor): TileAnimation | null {
   const key = `${index}:${anchor}`;
   let cache = made.get(sheet);
   if (!cache) made.set(sheet, (cache = new Map()));
