@@ -9,19 +9,18 @@ describe('screen machine', () => {
     expect(historyStep('game', 'menu')).toBe('back');
     expect(historyStep('menu', 'title')).toBe('back');
     // The pages of the main menu, and back.
-    for (const page of ['campaign', 'versus', 'maps', 'options', 'credits'] as const) {
+    for (const page of ['campaign', 'online', 'maps', 'options', 'credits'] as const) {
       expect(historyStep('menu', page)).toBe('push');
       expect(historyStep(page, 'menu')).toBe('back');
     }
     // A game started from a page takes the page's entry: going back leads to the menu.
-    expect(historyStep('versus', 'game')).toBe('replace');
     expect(historyStep('campaign', 'game')).toBe('replace');
     expect(historyStep('maps', 'editor')).toBe('replace');
   });
 
-  it('lists the main menu entries, Continue only with a saved game', () => {
-    expect(menuEntries(false)).toEqual(['campaign', 'versus', 'editor', 'online', 'options', 'credits']);
-    expect(menuEntries(true)[0]).toBe('continue');
+  it('lists the five main menu entries (no free battle), Continue only with a saved game', () => {
+    expect(menuEntries(false)).toEqual(['campaign', 'online', 'editor', 'options', 'credits']);
+    expect(menuEntries(true)).toEqual(['continue', ...menuEntries(false)]);
     for (const e of menuEntries(true)) expect(SCREEN_PARENT[ENTRY_SCREEN[e]]).toBe('menu');
   });
 
@@ -39,6 +38,8 @@ describe('screen machine', () => {
   it('reads only our history entries', () => {
     expect(screenOfState({ screen: 'menu' })).toBe('menu');
     expect(screenOfState({ screen: 'nowhere' })).toBe(null);
+    // The free battle screen of older versions, left in the history of an open tab.
+    expect(screenOfState({ screen: 'versus' })).toBe(null);
     expect(screenOfState(null)).toBe(null);
     expect(screenOfState('menu')).toBe(null);
     // Every screen leads back to the title or out of the game.

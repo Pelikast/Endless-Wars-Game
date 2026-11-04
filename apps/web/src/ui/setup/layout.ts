@@ -1,4 +1,4 @@
-/** Where the parts of the campaign and free battle screens go, for any screen size (logical pixels). */
+/** Where the parts of the pick screens go, for any screen size (logical pixels). */
 import type { Box } from '../widgets/parts.js';
 import { ROW } from '../widgets/list.js';
 import { isTall, type Insets } from '../viewport.js';

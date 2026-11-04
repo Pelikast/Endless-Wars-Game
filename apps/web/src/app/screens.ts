@@ -22,7 +22,6 @@ import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
 import { MapsScreen } from '../ui/setup/maps.js';
-import { VersusScreen } from '../ui/setup/versus.js';
 import { ImportScreen } from '../ui/import-screen.js';
 import { MainMenu } from '../ui/main-menu.js';
 import { OnlineScreen } from '../ui/online/screen.js';
@@ -74,7 +73,7 @@ function leaveGame(): void {
   else void showHome();
 }
 
-/** The online screen (maps shared by players, sign-in, publishing); null when another screen opened meanwhile. */
+/** The community maps screen (maps shared by players, sign-in, publishing); null when another screen opened meanwhile. */
 async function showOnline(list = true): Promise<OnlineScreen | null> {
   const follow = followingHistory();
   const scene = await menuScene();
@@ -192,7 +191,6 @@ export async function showHome(): Promise<void> {
         app.lastEntry = e;
         if (e === 'continue') resumeGame();
         else if (e === 'campaign') void showCampaign();
-        else if (e === 'versus') void showVersus();
         else if (e === 'editor') void showMaps();
         else if (e === 'online') void showOnline();
         else if (e === 'options') void showOptions();
@@ -237,13 +235,6 @@ async function menuScene(): Promise<{ platform: 'gba' | 'nds'; source: SceneSour
   return { platform: mainRom() === 'awds' ? 'nds' : 'gba', source: app.menuSource.source };
 }
 
-/** What the campaign and free battle screens share: sounds, back to the menu, play, army colours. */
-const pickHooks = () => ({
-  ...screenHooks(),
-  start: startGame,
-  armyColor: (army: string) => app.theme.armyColor(army),
-});
-
 async function showCampaign(): Promise<void> {
   const follow = followingHistory();
   const scene = await menuScene();
@@ -252,22 +243,10 @@ async function showCampaign(): Promise<void> {
   enter('campaign', follow);
   app.editorReturn = null;
   showPages();
-  app.screens.campaign = new CampaignScreen(dom.home, scene.platform, scene.source, pickHooks());
-  music.playSong('menu');
-}
-
-async function showVersus(): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
-  if (!scene) return;
-  closeScreens();
-  enter('versus', follow);
-  app.editorReturn = null;
-  showPages();
-  app.screens.versus = new VersusScreen(dom.home, scene.platform, scene.source, {
-    ...pickHooks(),
-    edit: (map, id) => openEditor(map, id),
-    myMaps: listMaps,
+  app.screens.campaign = new CampaignScreen(dom.home, scene.platform, scene.source, {
+    ...screenHooks(),
+    start: startGame,
+    armyColor: (army) => app.theme.armyColor(army),
   });
   music.playSong('menu');
 }
@@ -353,7 +332,6 @@ export function openFromHistory(next: Screen): void {
   else if (next === 'game' && resumeGame()) return;
   else if (next === 'online') void showOnline();
   else if (next === 'campaign') void showCampaign();
-  else if (next === 'versus') void showVersus();
   else if (next === 'maps') void showMaps();
   else if (next === 'options') void showOptions();
   else if (next === 'credits') void showCredits();
@@ -371,8 +349,8 @@ export const keyTarget: KeyTarget = {
   },
   anyButton: () => !!app.screens.title?.key('Enter'),
   modalKey: (key) => {
-    const { title, import: importing, menu, campaign, versus, maps, options, credits, online: onlineScreen, editor, game } = app.screens;
-    const screen = title ?? importing ?? menu ?? campaign ?? versus ?? maps ?? options ?? credits ?? onlineScreen;
+    const { title, import: importing, menu, campaign, maps, options, credits, online: onlineScreen, editor, game } = app.screens;
+    const screen = title ?? importing ?? menu ?? campaign ?? maps ?? options ?? credits ?? onlineScreen;
     if (screen) return screen.key(key);
     if (editor) return editor.ui.key(key);
     // A window opened from the top bar takes the keys, even over a dialogue.

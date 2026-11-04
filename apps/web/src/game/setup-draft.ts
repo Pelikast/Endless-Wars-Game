@@ -1,9 +1,9 @@
 /**
- * The game being prepared on the campaign and free battle screens: the map,
- * the base game, who plays each army and their COs, as rows of values that
+ * The game being prepared in the setup window of a mission: the map, the
+ * base game, who plays each army and their COs, as rows of values that
  * ← → walk through. Pure: the screens only show it and send the steps.
  */
-import { GAMES, type GameId, type MapDef } from '@awm/engine';
+import type { GameId, MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { DEMO_MAPS } from '../maps/index.js';
 import { rulesFor, type GameSetup } from './session.js';
@@ -26,8 +26,11 @@ export interface SetupDraft {
   aiLevel: AiLevel[];
 }
 
-/** One line of the setup window: the base game, or one setting of one army. */
-export type SetupRow = { kind: 'base' } | { kind: 'who' | 'level' | 'co' | 'tag'; player: number };
+/** One line of the setup window: one setting of one army. */
+export interface SetupRow {
+  kind: 'who' | 'level' | 'co' | 'tag';
+  player: number;
+}
 
 const DEFAULT_COS = ['andy', 'olaf', 'eagle', 'kanbei'];
 
@@ -47,8 +50,10 @@ function withDefaultCos(d: SetupDraft): SetupDraft {
 
 /**
  * Who the computer plays when a map is picked: every army but the first,
- * whatever the map file says (the player switches them in the setup window),
- * except the other armies the player commands in the original mission.
+ * whatever the map file says (the player switches them in the setup window
+ * for a game between friends), except the other armies the player commands
+ * in the original mission (`RomMission.humans`: AW1's first Field Training
+ * missions hand the enemy too, the AW2 and DS campaigns their allies).
  */
 export function computerArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
   return map.players.map((_, k) => k > 0 && !humans.includes(k));
@@ -59,17 +64,24 @@ export function mapArmies(map: Pick<MapDef, 'players'>): boolean[] {
   return map.players.map((p, k) => p.ai ?? k > 0);
 }
 
-/**
- * A fresh draft for a map: `ai` tells who the computer plays, `levels` keeps
- * the difficulties chosen for the previous map.
- */
-export function draftFor(mapId: string, map: MapDef, ai: boolean[], base: GameId = map.rules.base, levels: AiLevel[] = []): SetupDraft {
-  return withDefaultCos({ mapId, map, base, ai, aiLevel: map.players.map((_, i) => levels[i] ?? 'normal'), cos: [], tagCos: [] });
+interface DraftOptions {
+  /** The rules' base game (the mission's game); the map's by default. */
+  base?: GameId;
+  /** The other armies the player commands (`computerArmies`). */
+  humans?: readonly number[];
+  /** Difficulty per army; Normal by default. */
+  levels?: readonly AiLevel[];
 }
 
-/** The rows of the setup window, in order: base game (free battle only), then per army who, level, CO, partner. */
-export function setupRows(d: SetupDraft, withBase: boolean): SetupRow[] {
-  const rows: SetupRow[] = withBase ? [{ kind: 'base' }] : [];
+/** A fresh draft for a map: the computer plays every army but the player's (`computerArmies`). */
+export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [] }: DraftOptions = {}): SetupDraft {
+  const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
+  return withDefaultCos({ mapId, map, base, ai: computerArmies(map, humans), aiLevel, cos: [], tagCos: [] });
+}
+
+/** The rows of the setup window, in order: per army who, level, CO, partner. */
+export function setupRows(d: SetupDraft): SetupRow[] {
+  const rows: SetupRow[] = [];
   d.map.players.forEach((_, player) => {
     rows.push({ kind: 'who', player });
     if (d.ai[player]) rows.push({ kind: 'level', player });
@@ -81,8 +93,6 @@ export function setupRows(d: SetupDraft, withBase: boolean): SetupRow[] {
 /** The values a row walks through ('' is "no CO" / "no partner"). */
 export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
-    case 'base':
-      return [...GAMES];
     case 'who':
       return ['human', 'computer'];
     case 'level':
@@ -96,8 +106,6 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
 
 export function rowValue(d: SetupDraft, row: SetupRow): string {
   switch (row.kind) {
-    case 'base':
-      return d.base;
     case 'who':
       return d.ai[row.player] ? 'computer' : 'human';
     case 'level':
@@ -109,9 +117,8 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
   }
 }
 
-/** The draft with one row set to `value`; a new base game picks the COs again. */
+/** The draft with one row set to `value`. */
 function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
-  if (row.kind === 'base') return withDefaultCos({ ...d, base: value as GameId });
   const at = <T>(list: T[], v: T) => list.map((x, i) => (i === row.player ? v : x));
   switch (row.kind) {
     case 'who':

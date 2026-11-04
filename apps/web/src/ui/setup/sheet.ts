@@ -1,7 +1,7 @@
 /**
  * The setup window opened on a mission or a map: what to know before
  * playing, who plays each army and with which CO (value pickers), then the
- * buttons (rules, editor, play). The rules of the map show in the same window.
+ * buttons (rules, play). The rules of the map show in the same window.
  */
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
@@ -13,21 +13,17 @@ import { hintsHtml } from '../page.js';
 import { keepInView, markScroll } from '../widgets/list.js';
 import { pickerHtml } from '../widgets/parts.js';
 
-type SheetAction = 'rules' | 'editMap' | 'play';
+type SheetAction = 'rules' | 'play';
 
 export interface SheetOptions {
   title: string;
   /** Html shown above the armies (objectives, warnings), already escaped. */
   notes: string;
-  /** Free battle: the base game is a row too. */
-  withBase: boolean;
-  actions: SheetAction[];
   playable: boolean;
 }
 
 interface SheetHooks {
   play(d: SetupDraft): void;
-  editMap?(d: SetupDraft): void;
   close(): void;
   sound(use: string): void;
   armyColor(army: string): number;
@@ -40,14 +36,14 @@ type Item = { row: SetupRow } | { action: SheetAction | 'closeRules' };
 /** The army's name labels its first line (who plays it). */
 function rowLabel(d: SetupDraft, row: SetupRow): string {
   if (row.kind === 'who') return armyName(d.map.players[row.player]?.army ?? '');
-  return t({ base: 'home.baseGame', level: 'home.level', co: 'setup.co', tag: 'home.tagCo' }[row.kind]);
+  return t({ level: 'home.level', co: 'setup.co', tag: 'home.tagCo' }[row.kind]);
 }
 
 /** Html of the armies: one block of lines per army, in its colour. */
 function armiesHtml(draft: SetupDraft, rows: SetupRow[], picker: (row: SetupRow) => string, color: (army: string) => number): string {
   return draft.map.players
     .map((p, i) => {
-      const own = rows.filter((r) => r.kind !== 'base' && r.player === i);
+      const own = rows.filter((r) => r.player === i);
       return `<div class="ew-player" style="--army:${hex(color(p.army))}">${own.map(picker).join('')}</div>`;
     })
     .join('');
@@ -55,8 +51,6 @@ function armiesHtml(draft: SetupDraft, rows: SetupRow[], picker: (row: SetupRow)
 
 function valueLabel(row: SetupRow, v: string): string {
   switch (row.kind) {
-    case 'base':
-      return t(`games.${v}`);
     case 'who':
       return t(`home.${v}`);
     case 'level':
@@ -132,7 +126,7 @@ export class SetupSheet {
 
   private render(): void {
     const { draft, opts } = this;
-    const actions = opts.actions.filter((a) => a !== 'play' || opts.playable);
+    const actions: SheetAction[] = opts.playable ? ['rules', 'play'] : ['rules'];
     let body: string;
     let bar: string;
     if (this.rules) {
@@ -141,19 +135,18 @@ export class SetupSheet {
       bar = `<button class="ew-cmd" data-cmd="closeRules" data-item="0">${esc(t('rules.close'))}</button>`;
       this.items = [{ action: 'closeRules' }];
     } else {
-      const rows = setupRows(draft, opts.withBase);
+      const rows = setupRows(draft);
       this.items = [...rows.map((row) => ({ row })), ...actions.map((action) => ({ action }))];
       const picker = (row: SetupRow) => {
         const k = rows.indexOf(row);
         return pickerHtml(String(k), rowLabel(draft, row), valueLabel(row, rowValue(draft, row)), k === this.focus, row.kind === 'who' ? 'ew-armyline' : '');
       };
-      const base = opts.withBase && rows[0] ? picker(rows[0]) : '';
       const armies = armiesHtml(draft, rows, picker, this.hooks.armyColor);
-      body = `${opts.notes}${base}${armies}${opts.playable ? '' : `<p class="ew-warn">${esc(t('rom.notPlayable'))}</p>`}`;
+      body = `${opts.notes}${armies}${opts.playable ? '' : `<p class="ew-warn">${esc(t('rom.notPlayable'))}</p>`}`;
       bar = actions
         .map((a) => {
           const k = rows.length + actions.indexOf(a);
-          const label = { rules: 'home.viewRules', editMap: 'home.editMap', play: 'home.play' }[a];
+          const label = { rules: 'home.viewRules', play: 'home.play' }[a];
           return `<button class="ew-cmd${a === 'play' ? ' primary' : ''}${k === this.focus ? ' on' : ''}" data-cmd="${a}" data-item="${k}">${esc(t(label))}</button>`;
         })
         .join('');
@@ -195,8 +188,7 @@ export class SetupSheet {
 
   private step(row: SetupRow, dir: 1 | -1): void {
     this.hooks.sound('ui:menuCursor');
-    const rows = setupRows(this.draft, this.opts.withBase);
-    const at = rows.findIndex((r) => r.kind === row.kind && (r.kind === 'base' || (row.kind !== 'base' && r.player === row.player)));
+    const at = setupRows(this.draft).findIndex((r) => r.kind === row.kind && r.player === row.player);
     this.draft = stepRow(this.draft, row, dir);
     // A computer player gains a difficulty line: the focus stays on the same line.
     this.focus = at;
@@ -206,7 +198,6 @@ export class SetupSheet {
   private press(action: SheetAction | 'closeRules'): void {
     this.hooks.sound(action === 'closeRules' ? 'ui:close' : 'ui:confirm');
     if (action === 'play') this.hooks.play(this.draft);
-    else if (action === 'editMap') this.hooks.editMap?.(this.draft);
     else {
       this.rules = action === 'rules';
       this.render();

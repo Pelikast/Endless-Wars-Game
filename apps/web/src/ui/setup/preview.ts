@@ -1,4 +1,4 @@
-/** The preview window of the campaign and free battle screens: minimap, name, size, armies. */
+/** The preview window of the pick screens (campaigns, editor maps): minimap, name, size, armies. */
 import type { MapDef } from '@awm/engine';
 import { t } from '../../i18n/index.js';
 import { armyName } from '../../names.js';

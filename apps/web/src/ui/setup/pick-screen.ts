@@ -27,7 +27,7 @@ interface ScreenWindow {
   destroy(): void;
 }
 
-/** The screens that start a game (campaign, free battle). */
+/** The screens that start a game (the campaigns). */
 export interface PickHooks extends ScreenHooks {
   start(setup: GameSetup): void;
   armyColor(army: string): number;
@@ -100,11 +100,10 @@ export abstract class PickScreen extends ConsoleScreen {
   }
 
   /** Opens the setup window on a draft; Play starts the game with a new seed. */
-  protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks, editMap?: (d: SetupDraft) => void): void {
+  protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks): void {
     const { hooks } = this;
     this.openWindow((el) => new SetupSheet(el, draft, opts, {
       play: (d) => game.start(gameSetup(d, (Math.random() * 2 ** 31) | 0)),
-      editMap,
       close: () => {
         hooks.sound('ui:close');
         this.closeSheet();

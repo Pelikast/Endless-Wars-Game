@@ -8,7 +8,6 @@ export const pt: Messages = {
     loading: 'A carregar…',
   },
   home: {
-    online: 'Mapas online',
     map: 'Mapa',
     baseGame: 'Jogo base',
     players: 'Oficiais comandantes',
@@ -45,8 +44,7 @@ export const pt: Messages = {
     hints: { move: 'Escolher', change: 'Mudar', ok: 'Confirmar', back: 'Voltar', tabs: 'Aba', scroll: 'Deslocar' },
     about: {
       continue: 'Retomar o jogo guardado onde parou.',
-      campaign: 'Jogar as missões dos teus jogos, uma a uma.',
-      versus: 'Um mapa, exércitos, COs: joga contra o computador ou com amigos.',
+      campaign: 'As campanhas, treinos e salas de guerra dos teus jogos, missão a missão.',
       editor: 'Desenha os teus próprios mapas e experimenta-os.',
       online: 'Mapas partilhados pelos jogadores, classificações.',
       options: 'Som, gráficos, idioma e ROMs.',
@@ -54,10 +52,9 @@ export const pt: Messages = {
     },
     entries: {
       continue: 'Continuar',
-      campaign: 'Campanha',
-      versus: 'Batalha livre',
-      editor: 'Editor',
-      online: 'Online',
+      campaign: 'Campanhas AW',
+      editor: 'Editor de mapas',
+      online: 'Mapas da comunidade',
       options: 'Opções',
       credits: 'Créditos',
     },
@@ -656,7 +653,7 @@ export const pt: Messages = {
     houseRules: 'Regras da casa',
   },
   online: {
-    title: 'Online',
+    title: 'Mapas da comunidade',
     tabs: { maps: 'Mapas', account: 'Conta' },
     sortBy: 'Ordem',
     name: 'Nome',

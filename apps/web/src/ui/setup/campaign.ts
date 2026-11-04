@@ -2,7 +2,7 @@ import type { GameId } from '@awm/engine';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, seriesOf, type Series } from '../../game/campaign-list.js';
-import { computerArmies, draftFor } from '../../game/setup-draft.js';
+import { draftFor } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName } from '../../names.js';
 import { loadRecords } from '../../records.js';
@@ -192,11 +192,11 @@ export class CampaignScreen extends PickScreen {
     const m = this.shown()[i];
     if (!m) return;
     this.campaign.sound('ui:confirm');
-    const draft = draftFor(m.id, m.map, computerArmies(m.map, m.humans), m.game);
+    const draft = draftFor(m.id, m.map, { base: m.game, humans: m.humans });
     const team = m.map.players[0]?.team ?? 1;
     const goals = m.map.objectives?.length || m.map.events?.length || m.map.captureLimit ? objectiveLines(m.map, team) : [];
     const notes = notesHtml(t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
-    this.openSetup(draft, { title: m.name, notes, withBase: false, actions: ['rules', 'play'], playable: m.playable }, this.campaign);
+    this.openSetup(draft, { title: m.name, notes, playable: m.playable }, this.campaign);
   }
 
   protected back(): void {

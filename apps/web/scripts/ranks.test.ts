@@ -19,7 +19,7 @@ import { it } from 'vitest';
 import type { Action, GameId } from '@awm/engine';
 import { nextAiAction, type AiLevel } from '@awm/ai';
 import { readRom, type RomMission } from '@awm/rom';
-import { computerArmies, draftFor, gameSetup } from '../src/game/setup-draft.js';
+import { draftFor, gameSetup } from '../src/game/setup-draft.js';
 import { Session } from '../src/game/session.js';
 import { missionScore, scoringPlayer, tallyBattle, type MissionScore } from '../src/game/mission-score.js';
 
@@ -75,7 +75,7 @@ function robotArmies(m: RomMission): number[] {
 }
 
 function play(m: RomMission, seed: number): GameResult {
-  const draft = draftFor(m.id, m.map, computerArmies(m.map, robotArmies(m)), m.game, m.map.players.map(() => OPPONENT));
+  const draft = draftFor(m.id, m.map, { base: m.game, humans: robotArmies(m), levels: m.map.players.map(() => OPPONENT) });
   const revision = process.env.AI_REVISION;
   const session = new Session({ ...gameSetup(draft, seed), ...(revision ? { aiRevision: Number(revision) } : {}) });
   const s = () => session.state;

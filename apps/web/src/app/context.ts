@@ -12,7 +12,6 @@ import type { MenuEntry } from '../ui/boot.js';
 import type { CreditsScreen } from '../ui/credits.js';
 import type { MapsScreen } from '../ui/setup/maps.js';
 import type { CampaignScreen } from '../ui/setup/campaign.js';
-import type { VersusScreen } from '../ui/setup/versus.js';
 import type { ImportScreen } from '../ui/import-screen.js';
 import type { MainMenu } from '../ui/main-menu.js';
 import type { OnlineScreen } from '../ui/online/screen.js';
@@ -35,7 +34,6 @@ export interface OpenScreens {
   title: TitleScreen | null;
   menu: MainMenu | null;
   campaign: CampaignScreen | null;
-  versus: VersusScreen | null;
   /** The editor's maps. */
   maps: MapsScreen | null;
   options: OptionsScreen | null;
@@ -82,7 +80,7 @@ export const app: AppState = {
   roms: { records: [], extracted: [], missing: [], status: '' },
   kitsReady: Promise.resolve(),
   menuSource: null,
-  screens: { title: null, menu: null, campaign: null, versus: null, maps: null, options: null, credits: null, import: null, game: null, editor: null, online: null },
+  screens: { title: null, menu: null, campaign: null, maps: null, options: null, credits: null, import: null, game: null, editor: null, online: null },
   nav: 0,
   lastEntry: null,
   onlineReturn: null,

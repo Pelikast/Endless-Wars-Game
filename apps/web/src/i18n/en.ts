@@ -6,7 +6,6 @@ export const en = {
     loading: 'Loading…',
   },
   home: {
-    online: 'Online maps',
     map: 'Map',
     baseGame: 'Base game',
     players: 'Commanding officers',
@@ -43,8 +42,7 @@ export const en = {
     hints: { move: 'Choose', change: 'Change', ok: 'Confirm', back: 'Back', tabs: 'Tab', scroll: 'Scroll' },
     about: {
       continue: 'Pick up the saved game where it stopped.',
-      campaign: 'Play the missions of your games, one by one.',
-      versus: 'A map, armies, COs: play the computer or friends.',
+      campaign: 'Your games\' campaigns, Field Training and War Room, mission by mission.',
       editor: 'Draw your own maps and try them out.',
       online: 'Maps shared by players, leaderboards.',
       options: 'Sound, graphics, language and ROMs.',
@@ -52,10 +50,9 @@ export const en = {
     },
     entries: {
       continue: 'Continue',
-      campaign: 'Campaign',
-      versus: 'Free battle',
+      campaign: 'AW Campaigns',
       editor: 'Map editor',
-      online: 'Online',
+      online: 'Community maps',
       options: 'Options',
       credits: 'Credits',
     },
@@ -654,7 +651,7 @@ export const en = {
     houseRules: 'House Rules',
   },
   online: {
-    title: 'Online',
+    title: 'Community maps',
     tabs: { maps: 'Maps', account: 'Account' },
     sortBy: 'Sort',
     name: 'Name',

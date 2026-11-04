@@ -52,33 +52,46 @@ describe('campaign list', () => {
 
 describe('setup draft', () => {
   it('starts with the map COs or defaults, the computer on the other armies', () => {
-    const d = draftFor('island', island, [false, true]);
+    const d = draftFor('island', island);
     expect(d.base).toBe(island.rules.base);
+    expect(d.ai).toEqual([false, true]);
     expect(d.cos.every((c) => c === null || coChoices(d.base).includes(c))).toBe(true);
-    expect(setupRows(d, false).map((r) => r.kind)).toEqual(['who', 'co', 'tag', 'who', 'level', 'co', 'tag']);
-    expect(setupRows(d, true)[0]).toEqual({ kind: 'base' });
+    expect(setupRows(d).map((r) => r.kind)).toEqual(['who', 'co', 'tag', 'who', 'level', 'co', 'tag']);
   });
 
-  it('walks the values with wrapping and picks the COs again for a new base game', () => {
-    let d = draftFor('island', island, [false, true]);
+  it('never defaults an opponent to a human, whatever the map file says', () => {
+    // A map saved with every army human (an editor map set for friends, a community map).
+    const map: MapDef = { ...island, players: [...island.players, { army: 'yellowComet' }].map((p) => ({ ...p, ai: false })) };
+    expect(draftFor('my:x', map).ai).toEqual([false, true, true]);
+    // The armies the player commands in the original mission stay the player's (AW1's first Field Training).
+    expect(draftFor('aw1:115', map, { base: 'aw1', humans: [1] })).toMatchObject({ base: 'aw1', ai: [false, false, true] });
+    // A seat still switches to a human for a game between friends.
+    expect(stepRow(draftFor('my:x', map), { kind: 'who', player: 2 }, 1).ai).toEqual([false, true, false]);
+  });
+
+  it('walks the values with wrapping', () => {
+    let d = draftFor('island', island, { levels: ['hard', 'normal'] });
+    expect(d.aiLevel).toEqual(['hard', 'normal']);
     d = stepRow(d, { kind: 'who', player: 0 }, 1);
     expect(d.ai).toEqual([true, true]);
-    expect(setupRows(d, false).filter((r) => r.kind === 'level')).toHaveLength(2);
+    expect(setupRows(d).filter((r) => r.kind === 'level')).toHaveLength(2);
     d = stepRow(d, { kind: 'level', player: 1 }, -1);
     expect(d.aiLevel[1]).toBe('easy');
     const co = { kind: 'co', player: 0 } as const;
     expect(rowChoices(d, co)[0]).toBe('');
     d = stepRow(stepRow(d, co, 1), co, -1);
     expect(rowValue(d, co)).toBe(d.cos[0] ?? '');
-    const aw1 = stepRow({ ...d, base: 'awds' }, { kind: 'base' }, 1);
-    expect(aw1.base).toBe('aw1');
-    expect(aw1.cos.every((c) => c === null || c.startsWith('aw1:'))).toBe(true);
-    expect(gameSetup(aw1, 5)).toMatchObject({ mapId: 'island', base: 'aw1', seed: 5, ai: [true, true] });
+    expect(gameSetup(d, 5)).toMatchObject({ mapId: 'island', base: island.rules.base, seed: 5, ai: [true, true] });
+  });
+
+  it('picks the COs of the base game', () => {
+    const d = draftFor('island', island, { base: 'aw1' });
+    expect(d.cos.every((c) => c === null || c.startsWith('aw1:'))).toBe(true);
   });
 
   it('never changes the map', () => {
     const map: MapDef = island;
-    const d = stepRow(draftFor('island', map, [false, false]), { kind: 'tag', player: 1 }, 1);
+    const d = stepRow(draftFor('island', map), { kind: 'tag', player: 1 }, 1);
     expect(d.map).toBe(map);
     expect(d.tagCos[1]).toMatch(/^awds:/);
   });

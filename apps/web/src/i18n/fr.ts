@@ -7,7 +7,6 @@ export const fr: Messages = {
     loading: 'Chargement…',
   },
   home: {
-    online: 'Cartes en ligne',
     map: 'Carte',
     baseGame: 'Jeu de base',
     players: 'Commandants (COs)',
@@ -44,8 +43,7 @@ export const fr: Messages = {
     hints: { move: 'Choisir', change: 'Changer', ok: 'Valider', back: 'Retour', tabs: 'Onglet', scroll: 'Défiler' },
     about: {
       continue: 'Reprendre la partie sauvegardée là où elle s’est arrêtée.',
-      campaign: 'Jouer les missions de vos jeux, une à une.',
-      versus: 'Une carte, des armées, des COs : jouer contre l’ordinateur ou entre amis.',
+      campaign: 'Les campagnes, entraînements et salles de guerre de vos jeux, mission par mission.',
       editor: 'Dessiner ses propres cartes et les essayer.',
       online: 'Cartes partagées par les joueurs, classements.',
       options: 'Son, graphismes, langue et ROMs.',
@@ -53,10 +51,9 @@ export const fr: Messages = {
     },
     entries: {
       continue: 'Continuer',
-      campaign: 'Campagne',
-      versus: 'Combat libre',
-      editor: 'Éditeur',
-      online: 'En ligne',
+      campaign: 'Campagnes AW',
+      editor: 'Éditeur de carte',
+      online: 'Cartes communautaires',
       options: 'Options',
       credits: 'Crédits',
     },
@@ -662,7 +659,7 @@ export const fr: Messages = {
     houseRules: 'Règles maison',
   },
   online: {
-    title: 'En ligne',
+    title: 'Cartes communautaires',
     tabs: { maps: 'Cartes', account: 'Compte' },
     sortBy: 'Tri',
     name: 'Nom',

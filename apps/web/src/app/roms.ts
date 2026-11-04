@@ -63,7 +63,6 @@ export function kitsChanged(): Promise<void> {
 
 function renderRomScreens(): void {
   app.screens.campaign?.render();
-  app.screens.versus?.render();
   app.screens.maps?.render();
   app.screens.options?.render();
 }

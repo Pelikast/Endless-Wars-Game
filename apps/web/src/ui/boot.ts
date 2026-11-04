@@ -3,11 +3,11 @@ import type { BoardDisplay } from '../settings.js';
 
 /**
  * The game's screens: import (no game on the device yet), title, menu (the
- * main menu), then the screens opened from the menu: the pages (campaign,
- * free battle, maps for the editor, options, credits) and the game, the
- * editor and the online screens.
+ * main menu), then the screens opened from the menu: the pages (campaigns,
+ * maps for the editor, options, credits) and the game, the editor and the
+ * community maps (`online`).
  */
-export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'versus' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online';
+export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online';
 
 /** Where going back (browser button, Escape / B) leads from each screen; null: out of the game. */
 export const SCREEN_PARENT: Record<Screen, Screen | null> = {
@@ -15,7 +15,6 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   title: null,
   menu: 'title',
   campaign: 'menu',
-  versus: 'menu',
   maps: 'menu',
   options: 'menu',
   credits: 'menu',
@@ -24,18 +23,22 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   online: 'menu',
 };
 
-/** The main menu's entries, in order; `continue` only when a game is saved. */
-export type MenuEntry = 'continue' | 'campaign' | 'versus' | 'editor' | 'online' | 'options' | 'credits';
+/**
+ * The main menu's entries, in order (owner's decision, 04/11/2026: the
+ * games' campaigns, the community maps, the editor, options, credits; no
+ * free battle, the campaigns give enough freedom); `continue` comes first,
+ * only when a game is saved (it also resumes a ranked game).
+ */
+export type MenuEntry = 'continue' | 'campaign' | 'online' | 'editor' | 'options' | 'credits';
 
 export function menuEntries(hasSave: boolean): MenuEntry[] {
-  return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'versus', 'editor', 'online', 'options', 'credits'];
+  return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'online', 'editor', 'options', 'credits'];
 }
 
 /** The screen each entry opens (`continue` opens the saved game). */
 export const ENTRY_SCREEN: Record<MenuEntry, Screen> = {
   continue: 'game',
   campaign: 'campaign',
-  versus: 'versus',
   editor: 'maps',
   online: 'online',
   options: 'options',
