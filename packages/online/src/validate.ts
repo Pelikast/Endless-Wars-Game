@@ -1,4 +1,4 @@
-import { applyAction, mapIssues, MapFileError, parseMapFile, type Action, type GameState, type MapDef } from '@awm/engine';
+import { applyAction, mapIssues, MapFileError, parseMapFile, withoutRomDialogues, type Action, type GameState, type MapDef } from '@awm/engine';
 import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import { fogTrap, rulesFor, startGame, type GameSetup } from './game.js';
 import type { MapMeta, RunScore, RunSubmission } from './types.js';
@@ -43,12 +43,7 @@ export function checkPublish(map: unknown): Checked<MapDef> {
     return { ok: false, reason: e instanceof MapFileError ? `file.${e.message}` : 'file' };
   }
   if (!parsed.name.trim()) return { ok: false, reason: 'noName' };
-  // Dialogue read from a player's ROM stays on their device.
-  if (parsed.dialogues) {
-    const own = parsed.dialogues.filter((d) => !d.rom);
-    if (own.length) parsed.dialogues = own;
-    else delete parsed.dialogues;
-  }
+  parsed = withoutRomDialogues(parsed);
   const { rules } = rulesFor(parsed, parsed.rules.base);
   const blocking = mapIssues(parsed, rules).filter((i) => i.blocking);
   if (blocking.length) return { ok: false, reason: `issue.${blocking[0]!.code}`, detail: blocking[0]!.detail };

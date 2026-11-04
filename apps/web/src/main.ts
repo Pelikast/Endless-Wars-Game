@@ -5,6 +5,7 @@
  */
 import { Application } from 'pixi.js';
 import { applyStartSettings } from './app/apply-settings.js';
+import { startCloudSaves } from './app/cloud-saves.js';
 import { app, dom, music } from './app/context.js';
 import { followHistory } from './app/history.js';
 import { pinPage } from './app/page-pin.js';
@@ -76,6 +77,7 @@ async function boot(): Promise<void> {
   dom.stage.appendChild(pixi.canvas);
   pixi.ticker.maxFPS = app.settings.fps;
   attachKeyboard(keyTarget);
+  startCloudSaves();
   startFrameLoop(pixi);
   followLayout(pixi);
   await refreshRoms();

@@ -1,6 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
+import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
@@ -29,6 +30,8 @@ const MAX_RESUMES = 80;
 
 const SUMMARY =
   'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles!maps_owner_fkey(id,name)';
+
+const SAVE_COLUMNS = 'slot,revision,format,data,updated_at';
 
 type Row = Record<string, any>;
 
@@ -291,6 +294,31 @@ export class SupabaseService implements OnlineService {
     const rows: Row[] = await this.call('POST', '/rest/v1/rpc/leaderboard', { p_map: mapId, p_level: level, p_limit: limit });
     return rows.map((r) => ({ rank: Number(r.rank), player: { id: r.user_id, name: r.name }, days: r.days, unitsLost: r.units_lost, timeMs: r.time_ms ?? 0, at: r.at }));
   }
+
+  async listSaves(): Promise<CloudSave[]> {
+    const me = this.user();
+    if (!me) throw new OnlineError('signedOut');
+    const rows: Row[] = await this.call('GET', `/rest/v1/saves?user_id=eq.${encodeURIComponent(me.id)}&select=${SAVE_COLUMNS}`, undefined, 'required');
+    return rows.map(cloudSave).filter((s): s is CloudSave => s !== null);
+  }
+  async putSave(save: CloudSave): Promise<CloudSave | null> {
+    const me = this.user();
+    if (!me) throw new OnlineError('signedOut');
+    const checked = checkCloudSave(save);
+    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+    const { slot, revision, format, data } = checked.value;
+    // The table's trigger skips a stale revision: the upsert then returns no row.
+    const rows: Row[] = await this.call('POST', `/rest/v1/saves?on_conflict=user_id,slot&select=${SAVE_COLUMNS}`, { user_id: me.id, slot, revision, format, data }, 'required', {
+      Prefer: 'resolution=merge-duplicates,return=representation',
+    });
+    return rows[0] ? cloudSave(rows[0]) : null;
+  }
+}
+
+/** A `saves` row read back: kept only when every field checks (a damaged row is left out). */
+function cloudSave(r: Row): CloudSave | null {
+  const checked = checkCloudSave({ slot: r.slot, revision: Number(r.revision), format: r.format, data: r.data, updatedAt: r.updated_at });
+  return checked.ok ? checked.value : null;
 }
 
 /** The real service when a project is configured, otherwise `fallback` (the on-device one). */

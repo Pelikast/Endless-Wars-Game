@@ -5,6 +5,7 @@ import type { Settings } from '../settings.js';
 import { esc } from './dom.js';
 import { acceptAttr, isIos, isStandalone } from './import-screen.js';
 import { OPTION_ROWS, optionAbout, optionLabel, optionValue, stepOption, valueLabel, type OptionGroup, type OptionRow } from './options-ui.js';
+import { SAVE_ROWS, savePreview, saveRows, type SavesView } from './options-saves.js';
 import type { Hint } from './page.js';
 import { romEntries, type RomEntry, type RomsView } from './roms-ui.js';
 import { PickScreen, type ScreenHooks } from './setup/pick-screen.js';
@@ -17,10 +18,16 @@ interface OptionsHooks extends ScreenHooks {
   /** Options > ROMs commands (`romMain`, `romRe`, `romRemove`), asked first when they remove something. */
   romCommand(cmd: string, game: GameId): void;
   addRoms(files: File[]): void;
+  saves(): SavesView;
+  /** Save tab: `saveSync` tries the cloud again, `saveExport` downloads a save file. */
+  saveCommand(cmd: 'saveSync' | 'saveExport'): void;
+  /** A save file picked to import: once read and checked, the question to ask before `apply`; null when refused (`saves().message` says why). */
+  readSave(file: File): Promise<{ text: string; apply(): void } | null>;
 }
 
-type Tab = OptionGroup | 'roms';
-const TABS: Tab[] = ['sound', 'display', 'game', 'roms'];
+type Tab = OptionGroup | 'saves' | 'roms';
+const TABS: Tab[] = ['sound', 'display', 'game', 'saves', 'roms'];
+const TAB_LABELS: Record<Tab, string> = { sound: 'settings.tabs.sound', display: 'settings.tabs.display', game: 'settings.tabs.game', saves: 'saves.tab', roms: 'roms.title' };
 
 /** The arrows on a setting's row: buttons of the screen (`step`), the row stays chosen. */
 const arrow = (dir: 1 | -1) =>
@@ -31,7 +38,8 @@ const arrow = (dir: 1 | -1) =>
  * the ROMs. A setting's row shows its value between two arrows: ← → (or a
  * tap on an arrow, or A) changes it at once, the preview says what it does.
  * The ROMs tab lists the ROMs on this device, then Add; A on a ROM asks
- * what to do with it (main ROM, read again, remove).
+ * what to do with it (main ROM, read again, remove). The Save tab shows the
+ * cloud save's status and exports or imports a save file.
  */
 export class OptionsScreen extends PickScreen {
   private tab: Tab = 'sound';
@@ -45,7 +53,10 @@ export class OptionsScreen extends PickScreen {
     private options: OptionsHooks,
   ) {
     super(root, platform, source, 'ew-options', options);
-    this.screen.insertAdjacentHTML('beforeend', `<input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip')} multiple hidden>`);
+    this.screen.insertAdjacentHTML(
+      'beforeend',
+      `<input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip')} multiple hidden><input type="file" class="progressfile"${acceptAttr('.json,application/json')} hidden>`,
+    );
     this.el.addEventListener('change', this.onFile);
     this.refresh(0);
     this.begin();
@@ -65,7 +76,7 @@ export class OptionsScreen extends PickScreen {
   }
 
   protected tabs() {
-    return { tabs: TABS.map((id) => ({ id, label: t(id === 'roms' ? 'roms.title' : `settings.tabs.${id}`) })), current: this.tab };
+    return { tabs: TABS.map((id) => ({ id, label: t(TAB_LABELS[id]) })), current: this.tab };
   }
 
   protected pickTab(id: string): void {
@@ -77,7 +88,13 @@ export class OptionsScreen extends PickScreen {
     return esc(t('mainMenu.entries.options'));
   }
 
+  /** A tab of settings: ← → step the chosen value (the other tabs open their rows with A). */
+  private settingTab(): boolean {
+    return this.tab !== 'roms' && this.tab !== 'saves';
+  }
+
   protected rows(): ListRow[] {
+    if (this.tab === 'saves') return saveRows(this.options.saves());
     if (this.tab === 'roms') {
       const roms = this.roms().map((r) => ({
         html: `<span class="ew-name">${esc(t(`gamesShort.${r.game}`))}</span>${r.main ? `<span class="ew-mark">${esc(t('roms.main'))}</span>` : ''}`,
@@ -92,6 +109,7 @@ export class OptionsScreen extends PickScreen {
   }
 
   protected preview(i: number): string {
+    if (this.tab === 'saves') return savePreview(i, this.options.saves());
     if (this.tab !== 'roms') {
       const row = this.settingRows()[i];
       return row ? `<p class="ew-pname">${esc(optionLabel(row))}</p><p class="ew-ptext">${esc(optionAbout(row))}</p>` : '';
@@ -105,15 +123,16 @@ export class OptionsScreen extends PickScreen {
   }
 
   protected hints(): Hint[] {
-    return this.tab === 'roms' ? ['move', 'ok', 'back', 'tabs'] : ['move', 'change', 'back', 'tabs'];
+    return this.settingTab() ? ['move', 'change', 'back', 'tabs'] : ['move', 'ok', 'back', 'tabs'];
   }
 
   /** ← → change the chosen setting (the tabs are L / R). */
   protected override side(dir: 1 | -1): void {
-    if (this.tab !== 'roms') this.step(this.list.index, dir);
+    if (this.settingTab()) this.step(this.list.index, dir);
   }
 
   protected open(i: number): void {
+    if (this.tab === 'saves') return this.openSave(i);
     if (this.tab !== 'roms') return this.step(i, 1);
     const rom = this.roms()[i];
     this.options.sound('ui:confirm');
@@ -130,6 +149,30 @@ export class OptionsScreen extends PickScreen {
     this.ask({ title: t(`games.${rom.game}`), text: rom.note, choices }, (id) => {
       if (id === 'romRemove') this.confirmRemove(rom.game);
       else if (id && id !== 'cancel') this.options.romCommand(id, rom.game);
+    });
+  }
+
+  private openSave(i: number): void {
+    const row = SAVE_ROWS[i];
+    if (!row) return;
+    this.options.sound('ui:confirm');
+    if (row === 'saveImport') this.el.querySelector<HTMLInputElement>('.progressfile')?.click();
+    else this.options.saveCommand(row);
+    this.render();
+  }
+
+  private async importSave(file: File): Promise<void> {
+    const question = await this.options.readSave(file);
+    if (this.gone) return;
+    this.render();
+    if (!question) return;
+    const choices = [
+      { id: 'no', label: t('menu.cancel') },
+      { id: 'yes', label: t('saves.confirm'), primary: true },
+    ];
+    this.ask({ title: t('saves.confirmTitle'), text: question.text, choices }, (id) => {
+      if (id === 'yes') question.apply();
+      this.render();
     });
   }
 
@@ -161,8 +204,10 @@ export class OptionsScreen extends PickScreen {
 
   private onFile = (e: Event) => {
     const input = e.target as HTMLInputElement;
-    if (!input.classList.contains('romfile') || !input.files?.length) return;
-    this.options.addRoms([...input.files]);
+    const files = [...(input.files ?? [])];
     input.value = '';
+    if (!files[0]) return;
+    if (input.classList.contains('romfile')) this.options.addRoms(files);
+    else if (input.classList.contains('progressfile')) void this.importSave(files[0]);
   };
 }

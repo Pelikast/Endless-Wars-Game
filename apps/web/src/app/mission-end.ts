@@ -1,5 +1,6 @@
 import { missionScore, scoringPlayer, tallyBattle } from '../game/mission-score.js';
 import type { Session } from '../game/session.js';
+import { recordsSaved } from './cloud-saves.js';
 import { keepRecord, loadRecords, recordOf } from '../records.js';
 import { loadMissions } from '../rom/store.js';
 import type { MissionResult } from '../ui/mission-result.js';
@@ -21,5 +22,6 @@ export async function finishMission(session: Session, startedAt: number, now: Da
   const score = missionScore({ game: mission.game, group: mission.group, rule, state, tally, player });
   const rec = recordOf(score, state.day, tally.lost[player] ?? 0, now.getTime() - startedAt, now);
   const best = keepRecord(mission.id, rec);
+  if (best) recordsSaved();
   return { score, result: rec, record: best ? rec : loadRecords()[mission.id] ?? rec, best };
 }

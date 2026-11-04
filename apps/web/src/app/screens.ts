@@ -29,6 +29,7 @@ import { OptionsScreen } from '../ui/options-screen.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
 import { TitleScreen } from '../ui/title-screen.js';
 import { applySettings } from './apply-settings.js';
+import { saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
 import { GameScreen } from './game-screen.js';
@@ -287,6 +288,7 @@ async function showOptions(): Promise<void> {
     roms: romsView,
     romCommand: (cmd: string, game: GameId) => void romCommand(cmd, game, showImport),
     addRoms: (files: File[]) => void addRoms(files),
+    ...saveOptions(),
   });
   music.playSong('menu');
 }

@@ -25,6 +25,7 @@ import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
 import { finishMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
+import { gameSaved } from './cloud-saves.js';
 import { dayShow } from './day-show.js';
 import { FadedShow } from './fade-show.js';
 import { playBlasts } from './map-blasts.js';
@@ -205,6 +206,7 @@ export class GameScreen {
     const over = events.some((e) => e.type === 'gameOver');
     const ranked = this.ranked;
     saveGame(over ? null : { setup: session.setup, log: session.log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });
+    gameSaved(session.log.at(-1), over);
     if (over && ranked) void this.submit(ranked);
     if (over && !ranked) void this.rank();
   }

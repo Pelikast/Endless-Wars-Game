@@ -10,6 +10,7 @@ import { attachPointer } from '../input/pointer.js';
 import { Camera } from '../render/camera.js';
 import { EditorBoard } from '../render/editor-board.js';
 import { portraitSource } from '../ui/dialogue-box.js';
+import { downloadJson } from '../ui/dom.js';
 import { EditorUI } from '../ui/editor-ui.js';
 import { app, dom } from './context.js';
 
@@ -75,14 +76,7 @@ export class EditorScreen {
         this.ctrl.load(m);
         this.savedVersion = -1;
       },
-      exportFile: () => {
-        const blob = new Blob([mapFileText(this.ctrl.map)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = mapFileName(this.ctrl.map);
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      },
+      exportFile: () => downloadJson(mapFileName(this.ctrl.map), mapFileText(this.ctrl.map)),
       importFile: async (file) => {
         try {
           const m = parseMapFile(await file.text());

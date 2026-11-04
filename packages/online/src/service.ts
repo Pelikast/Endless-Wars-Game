@@ -1,5 +1,6 @@
 import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
+import type { CloudSave } from './saves.js';
 import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
 
 /**
@@ -34,6 +35,14 @@ export interface OnlineService {
   /** Sends the finished game; the server replays it before ranking it (`onProgress`: actions checked so far, for long replays). */
   submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult>;
   leaderboard(mapId: string, level: AiLevel, limit?: number): Promise<LeaderboardEntry[]>;
+
+  /** The signed-in player's cloud saves (every slot they ever wrote). */
+  listSaves(): Promise<CloudSave[]>;
+  /**
+   * Overwrites a slot of the signed-in player's cloud saves; null when the cloud already holds
+   * this revision or a newer one (another device saved first: read the slots again and reconcile).
+   */
+  putSave(save: CloudSave): Promise<CloudSave | null>;
 }
 
 export type OnlineErrorCode = 'signedOut' | 'notFound' | 'notOwner' | 'invalid' | 'badCode' | 'network' | 'server';

@@ -1,6 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, compareRuns, isEmail, MAX_REPORT, OnlineError, ratingScore, type OnlineService } from './service.js';
+import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunScore, type RunSubmission, type RunTicket } from './types.js';
 
@@ -30,6 +31,8 @@ export interface LocalData {
   runs: Record<string, StoredRun>;
   reports: { map: string; user: string; reason: string }[];
   next: number;
+  /** Cloud saves per user id, then per slot (absent in data kept before cloud saves). */
+  saves?: Record<string, Partial<Record<CloudSave['slot'], CloudSave>>>;
 }
 
 export interface LocalStorageLike {
@@ -270,6 +273,24 @@ export class LocalService implements OnlineService {
       .sort((a, b) => compareRuns(entry(a), entry(b)))
       .slice(0, limit)
       .map((r, i) => ({ rank: i + 1, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, ...entry(r), at: r.at! }));
+  }
+
+  async listSaves(): Promise<CloudSave[]> {
+    const me = this.me();
+    return Object.values(this.d.saves?.[me.id] ?? {}).map((s) => structuredClone(s));
+  }
+  async putSave(save: CloudSave): Promise<CloudSave | null> {
+    const me = this.me();
+    const checked = checkCloudSave(save);
+    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+    const mine = ((this.d.saves ??= {})[me.id] ??= {});
+    const old = mine[checked.value.slot];
+    // As the table's trigger: an older or equal revision is skipped.
+    if (old && old.revision >= checked.value.revision) return null;
+    const stored = { ...structuredClone(checked.value), updatedAt: this.now() };
+    mine[stored.slot] = stored;
+    this.save();
+    return structuredClone(stored);
   }
 }
 

@@ -46,3 +46,13 @@ export function focusNav(root: HTMLElement, key: string, back?: () => void): boo
   }
   return false;
 }
+
+/** Hands the player a JSON file to save (map files, save files). */
+export function downloadJson(name: string, text: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  // The click starts the download at once; the address is let go a little later (Safari reads it after the click).
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

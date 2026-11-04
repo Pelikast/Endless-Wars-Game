@@ -94,7 +94,7 @@ export function saveSettings(s: Settings): void {
 }
 
 /** A saved game is its setup and its actions: replaying them rebuilds it exactly. */
-interface SavedGame {
+export interface SavedGame {
   setup: GameSetup;
   log: Action[];
   /** Ranked online game: sent for checking when it ends. */

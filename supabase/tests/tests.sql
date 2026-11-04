@@ -134,3 +134,70 @@ select pg_temp.check((select count(*) from search_maps()) = 1, 'its creator stil
 delete from maps;
 select pg_temp.check((select count(*) from maps) = 0, 'creators delete their maps');
 reset role;
+
+-- Cloud saves: each person reads and overwrites their own slots, newer revisions only.
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+insert into saves (user_id, slot, revision, format, data) values (:ann, 'game', 1, 1, '{"game":null}');
+insert into saves as s (user_id, slot, revision, format, data) values (:ann, 'game', 3, 1, '{"game":{"seed":1}}')
+  on conflict (user_id, slot) do update set user_id = excluded.user_id, slot = excluded.slot, revision = excluded.revision, format = excluded.format, data = excluded.data;
+select pg_temp.check((select revision = 3 and data -> 'game' ->> 'seed' = '1' from saves), 'a newer revision overwrites the slot');
+insert into saves as s (user_id, slot, revision, format, data) values (:ann, 'game', 2, 1, '{"game":null}')
+  on conflict (user_id, slot) do update set user_id = excluded.user_id, slot = excluded.slot, revision = excluded.revision, format = excluded.format, data = excluded.data;
+select pg_temp.check((select revision = 3 and data -> 'game' ->> 'seed' = '1' from saves), 'an older revision is skipped');
+update saves set revision = 3, data = '{"game":null}';
+select pg_temp.check((select data -> 'game' ->> 'seed' = '1' from saves), 'an equal revision is skipped');
+do $$ begin
+  update saves set slot = 'records', revision = 9;
+  raise exception 'FAILED: a save cannot change slot';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  insert into saves (user_id, slot, revision, format, data) values (auth.uid(), 'settings', 1, 1, '{}');
+  raise exception 'FAILED: unknown slots are refused';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into saves (user_id, slot, revision, format, data) values (auth.uid(), 'records', 1, 1, '[]');
+  raise exception 'FAILED: the payload is an object';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into saves (user_id, slot, revision, format, data) values (auth.uid(), 'records', 0, 1, '{}');
+  raise exception 'FAILED: revisions start at 1';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into saves (user_id, slot, revision, format, data)
+    values (auth.uid(), 'records', 1, 1, jsonb_build_object('x', (select string_agg(md5(i::text), '') from generate_series(1, 140000) i)));
+  raise exception 'FAILED: payloads are size-limited';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into saves (user_id, slot, revision, format, data) values ('00000000-0000-0000-0000-00000000000b', 'records', 1, 1, '{}');
+  raise exception 'FAILED: cannot write someone else''s save';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  update saves set window_writes = 0;
+  raise exception 'FAILED: the rate limit columns are not the client''s';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  delete from saves;
+  raise exception 'FAILED: saves are never deleted';
+exception when insufficient_privilege then null; end $$;
+-- Writes are limited to 600 an hour per slot.
+do $$ declare i int; begin
+  for i in 4..601 loop update saves set revision = i where slot = 'game'; end loop;
+end $$;
+do $$ begin
+  update saves set revision = 602 where slot = 'game';
+  raise exception 'FAILED: writes are rate-limited';
+exception when sqlstate 'PT429' then null; end $$;
+select pg_temp.check((select revision from saves where slot = 'game') = 601, 'the refused write left the slot as it was');
+select set_config('request.jwt.claim.sub', :bob, false);
+select pg_temp.check((select count(*) from saves) = 0, 'saves are private');
+update saves set revision = 1000, data = '{}';
+reset role;
+select pg_temp.check((select revision from saves where user_id = :ann) = 601, 'nobody else overwrites a save');
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+do $$ begin
+  perform 1 from saves;
+  raise exception 'FAILED: signed out visitors cannot read saves';
+exception when insufficient_privilege then null; end $$;
+reset role;

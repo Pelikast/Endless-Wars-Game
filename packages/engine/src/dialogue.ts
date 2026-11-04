@@ -18,6 +18,14 @@ export interface MapDialogue {
   rom?: boolean;
 }
 
+/** The map without the dialogue read from the player's ROM (`rom`), which never leaves the device (publishing, cloud saves, save files). */
+export function withoutRomDialogues(map: MapDef): MapDef {
+  if (!map.dialogues?.some((d) => d.rom)) return map;
+  const { dialogues, ...rest } = map;
+  const own = dialogues.filter((d) => !d.rom);
+  return own.length ? { ...rest, dialogues: own } : rest;
+}
+
 /**
  * - `start`: before the first turn (the mission briefing).
  * - `turn`: when that player's turn starts on that day (absent: any player / any day).

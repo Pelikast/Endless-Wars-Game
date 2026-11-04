@@ -45,6 +45,9 @@ export function parseRecords(raw: unknown): Records {
 
 export const loadRecords = (): Records => parseRecords(store.load());
 
+/** Replaces the device's records (with a cloud save's or a save file's, already merged with these). */
+export const saveRecords = (all: Records): void => store.save(all);
+
 /** Whether `a` beats `b`: higher score, then fewer days, fewer units lost, less time. */
 export function beats(a: MissionRecord, b: MissionRecord): boolean {
   return (b.score - a.score || a.days - b.days || a.unitsLost - b.unitsLost || a.timeMs - b.timeMs) < 0;
@@ -61,6 +64,6 @@ export function keepRecord(id: string, rec: MissionRecord): boolean {
   const all = loadRecords();
   const old = all[id];
   if (old && !beats(rec, old)) return false;
-  store.save({ ...all, [id]: rec });
+  saveRecords({ ...all, [id]: rec });
   return true;
 }
