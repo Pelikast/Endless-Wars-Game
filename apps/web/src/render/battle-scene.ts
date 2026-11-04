@@ -1,15 +1,15 @@
-import { battleAir, battleFrameBounds, type BattleKit, type BattleLayer, type BattleUnit } from '@awm/rom';
-import { shownHp } from '@awm/engine';
+import { battleAir, battleFrameBounds, type BattleKit, type BattleLayer } from '@awm/rom';
 import { battleCast } from './battle/co.js';
 import { ADVANCE, centre, railOf } from './battle/formation.js';
 import { BattlePainter } from './battle/paint.js';
 import type { Effect, Figure, Pose, Shot, Side, SideShown } from './battle/parts.js';
-import { BattlePictures, put } from './battle/pieces.js';
+import { BattlePictures, isBlank, put } from './battle/pieces.js';
 import { brighten } from './battle/pictures.js';
 import { Script } from './battle/script.js';
 import { depthScale, H, W } from './battle/screen.js';
 import { otherSide, type BattleSideSpec, type BattleSpec } from './battle/spec.js';
 import { impactDelay } from './battle/timing.js';
+import { figuresFor, fireKind, matchup, shotsFired, shotTargets } from './battle/volley.js';
 import type { BattleView } from './battle/view.js';
 
 export type { BattleSideSpec, BattleSpec } from './battle/spec.js';
@@ -27,7 +27,10 @@ export { tilePicture } from './battle/pictures.js';
 /** The game's frame rate: scripts and choreography step at this rate whatever the display's. */
 const FPS = 60;
 
-const figuresFor = (u: BattleUnit, hp: number) => (hp <= 0 ? 0 : u.single ? 1 : Math.ceil(shownHp(hp) / 2));
+/** The weapon a side fires (0 primary, 1 secondary), as the engine picked it (`pickWeapon`). */
+const weaponOf = (side: Side): 0 | 1 => (side.spec.secondary ? 1 : 0);
+/** A side's HP now: after the shot that hit it. */
+const hpNow = (side: Side): number => (side.impact >= 0 ? side.spec.hpAfter : side.spec.hpBefore);
 
 export class BattleScene {
   readonly el: HTMLCanvasElement;
@@ -105,11 +108,12 @@ export class BattleScene {
       blast: null,
     }));
     const air = battleAir(spec.type);
-    const shown: SideShown = { spec, air, lift: 0, shake: 0, impact: -1, reach: 0, rail: null, faces: null, line: null, pieces: [] };
-    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0, lift: 0, spread: 0.85, reach: 0, view: shown };
+    const shown: SideShown = { spec, air, lift: 0, sink: 0, shake: 0, impact: -1, reach: 0, rail: null, faces: null, line: null, pieces: [] };
+    const side: Side = { spec, unit, layers, figures, shown: n, flash: 0, shake: 0, impact: -1, offset: 0, lift: 0, sink: 0, spread: 0.85, reach: 0, view: shown };
     for (const f of figures) this.pose(side, f, 'idle');
     centre(this.kit, side, this.advances(side));
     shown.lift = side.lift;
+    shown.sink = side.sink;
     shown.reach = side.reach;
     return side;
   }
@@ -119,13 +123,9 @@ export class BattleScene {
     return side.spec === this.spec.sides[this.spec.attacker] && !side.unit.single && side.layers.some((l) => l.move !== l.idle);
   }
 
-  /** 0: same altitude, 1: ground at air, 2: air at ground (`Battle_GetAirGroundMatchup`). */
+  /** The side's matchup against the other (`matchup`). */
   private matchup(side: Side): 0 | 1 | 2 {
-    // Undefined while the sides are being built (idle poses do not ask).
-    const other = this.sides?.[otherSide(this.sides.indexOf(side) as 0 | 1)];
-    const meAir = battleAir(side.spec.type);
-    const themAir = other ? battleAir(other.spec.type) : false;
-    return meAir === themAir ? 0 : meAir ? 2 : 1;
+    return matchup(side.spec.type, this.spec.sides[otherSide(this.spec.sides.indexOf(side.spec) as 0 | 1)].type);
   }
 
   private pose(side: Side, f: Figure, pose: Pose): void {
@@ -255,21 +255,22 @@ export class BattleScene {
 
   private startFire(phase: 'fire' | 'counter' = 'fire'): void {
     const side = this.sides[this.shooter];
-    const shot = side.unit.shots[side.spec.secondary ? 1 : 0] ?? null;
+    const w = weaponOf(side);
+    const shot = side.unit.shots[w] ?? null;
     const sideIndex = this.sides.indexOf(side) as 0 | 1;
+    const fl = side.unit.flashes?.[w];
+    const fs = fl && this.kit.sprites[fl.sprite]?.scripts[fl.scripts[this.matchup(side)]];
+    // A large figure fires once per 2 HP, each shot from its own gun, one after the other.
+    const flashes = fl?.perShot ? shotsFired(side.unit, side.shown, hpNow(side)) : 1;
     side.figures.forEach((f, i) => {
       if (f.gone || f.pose === 'destroyed') return;
       f.delay = side.unit.single ? 0 : (i * 5 + Math.floor(Math.random() * 4)) % 14;
       this.pose(side, f, 'fire');
-      const fl = side.unit.flashes?.[side.spec.secondary ? 1 : 0];
-      const fs = fl && this.kit.sprites[fl.sprite]?.scripts[fl.scripts[this.matchup(side)]];
       if (fl && fs) {
         const scale = side.unit.single ? side.unit.scale : depthScale(f.z);
-        // A large figure fires once per 2 HP, each shot from its own gun, one after the other.
-        const shots = fl.perShot ? Math.min(5, Math.ceil(shownHp(side.spec.hpBefore) / 2)) : 1;
-        for (let k = 0; k < shots; k++) {
+        for (let k = 0; k < flashes; k++) {
           const [ox, oy] = (fl.perShot ? fl.offsets[k] : fl.offsets[side.spec.army]) ?? fl.offsets[0] ?? [0, 0];
-          this.effects.push({ role: 'muzzle', sprite: fl.sprite, script: new Script(fs), x: f.x - f.dx, y: f.y, z: f.z, delay: f.delay + k * 12, side: sideIndex, age: 0, at: { ox, oy, scale } });
+          this.effects.push({ role: fireKind(side.unit, w, 'muzzle'), sprite: fl.sprite, script: new Script(fs), x: f.x - f.dx, y: f.y, z: f.z, delay: f.delay + k * 12, side: sideIndex, age: 0, at: { ox, oy, scale } });
         }
       }
       const sc = shot && this.kit.sprites[shot.sprite]?.scripts[0];
@@ -291,32 +292,34 @@ export class BattleScene {
         });
       }
     });
-    const w = side.spec.secondary ? 1 : 0;
     this.impactAt = impactDelay(side.spec.type, side.unit.gun[w] ?? 1, !!side.unit.shots[w]);
     const looping = side.layers.length && side.figures[0]?.scripts.every((s) => s.loops);
     // Large figures fire through effect sprites we do not draw: a flash and the sound mark the shot.
     if (looping) {
       side.flash = 6;
-      this.play(side.unit.sounds.fire[side.spec.secondary ? 1 : 0] ?? side.unit.sounds.fire[0]);
+      this.play(side.unit.sounds.fire[w] ?? side.unit.sounds.fire[0]);
     }
     this.setPhase(phase);
   }
 
-  /** The shot lands: the target flashes and shakes, figures fall, the HP drops. */
+  /** The shots land: one per shot fired, each on its figure of the target (`shotTargets`), which flashes and shakes; figures fall, the HP drops. */
   private hit(from: Side, to: Side): void {
     to.impact = this.t;
-    const gun = from.unit.gun[from.spec.secondary ? 1 : 0] ?? 1;
+    const w = weaponOf(from);
+    const gun = from.unit.gun[w] ?? 1;
     to.flash = gun === 2 ? 24 : 4;
     to.shake = 14;
-    const w = from.spec.secondary ? 1 : 0;
     const spark = (from.unit.fx.hit[w] ?? null) ?? from.unit.fx.shell[w] ?? null;
     const toIndex = this.sides.indexOf(to) as 0 | 1;
     const standing = to.figures.filter((f) => !f.gone && f.pose !== 'destroyed');
     const shot = from.unit.shots[w] ?? null;
     const incoming = shot && this.kit.sprites[shot.sprite]?.scripts[1];
+    const sparkKind = fireKind(from.unit, w, 'spark');
     // Sparks on the target's figures (when the projectile gets there); their scripts' cues give the hit sounds.
-    standing.forEach((f, i) => {
-      const sparkle = () => spark !== null && this.effect('spark', spark, 0, toIndex, f, 0);
+    shotTargets(shotsFired(from.unit, from.shown, hpNow(from)), standing.length).forEach((target, i) => {
+      const f = standing[target];
+      if (!f) return;
+      const sparkle = () => spark !== null && this.effect(sparkKind, spark, 0, toIndex, f, 0);
       if (shot && incoming) {
         const tx = f.x - f.dx;
         const ty = f.y - this.midHeight(toIndex, f);
@@ -331,12 +334,12 @@ export class BattleScene {
           vy: shot.direction[1],
           ax: shot.turn[0],
           ay: shot.turn[1],
-          // One hit per shooter, 5 frames apart like their shots (the profiles' key offsets).
+          // One hit per shot, 5 frames apart like the shots (the profiles' key offsets).
           delay: i * 5,
           age: 0,
           target: { x: tx, y: ty, hx: Math.sign(shot.turn[0] || shot.direction[0]), hy: Math.sign(shot.turn[1] || shot.direction[1]), arrive: sparkle },
         });
-      } else if (spark !== null) this.effect('spark', spark, 0, toIndex, f, i * 3 + (i % 2) * 2);
+      } else if (spark !== null) this.effect(sparkKind, spark, 0, toIndex, f, i * 3 + (i % 2) * 2);
     });
     if (spark === null) this.play(gun === 2 ? (to.unit.sounds.hitLight ?? to.unit.sounds.hit) : to.unit.sounds.hit);
     const left = figuresFor(to.unit, to.spec.hpAfter);
@@ -382,7 +385,7 @@ export class BattleScene {
     }
   }
 
-  private effect(role: 'spark' | 'blast', sprite: number, script: number, side: 0 | 1, f: Figure, delay: number, at: [number, number] = [0, 0]): void {
+  private effect(role: Effect['role'], sprite: number, script: number, side: 0 | 1, f: Figure, delay: number, at: [number, number] = [0, 0]): void {
     const sc = this.kit.sprites[sprite]?.scripts[script] ?? this.kit.sprites[sprite]?.scripts[0];
     if (!sc) return;
     const jitter = () => Math.round((Math.random() - 0.5) * 10);
@@ -444,7 +447,7 @@ export class BattleScene {
   private effectCue(e: Effect, cue: number): void {
     const side = this.sides[e.side];
     const other = this.sides[otherSide(e.side)];
-    const gun = other.unit.gun[other.spec.secondary ? 1 : 0] ?? 1;
+    const gun = other.unit.gun[weaponOf(other)] ?? 1;
     const hit = gun === 2 ? (side.unit.sounds.hitLight ?? side.unit.sounds.hit) : side.unit.sounds.hit;
     if (cue === 0x21) this.play(hit);
     else if (cue >= 0x2a && cue <= 0x2e && other.shown === 5 - (cue - 0x2a)) this.play(hit);
@@ -454,7 +457,7 @@ export class BattleScene {
 
   private cue(side: Side, cue: number): void {
     const own = side.shown;
-    const fire = side.unit.sounds.fire[side.spec.secondary ? 1 : 0] ?? side.unit.sounds.fire[0];
+    const fire = side.unit.sounds.fire[weaponOf(side)] ?? side.unit.sounds.fire[0];
     if (cue === 0x20 || cue === 0x23) this.play(fire);
     else if (cue >= 0x25 && cue <= 0x29 && own === 5 - (cue - 0x25)) this.play(fire);
     else if (cue === 0x02) side.shake = 10;
@@ -477,17 +480,18 @@ export class BattleScene {
       side.layers.forEach((layer, li) => {
         const s = f.scripts[li];
         const sp = layer.sprites[side.spec.army] ?? layer.sprites[0];
-        if (!s || sp === null || sp === undefined) return;
+        if (!s || sp === null || sp === undefined || isBlank(this.kit, sp, s.frame)) return;
         const picture = this.pictures.frame(sp, s.frame, flashing ? pal[1] : pal[0], `${i}${flashing ? 'b' : ''}`);
         put(out, n++, 'figure', s, picture, this.distance(side, f.x - f.dx), f.y + bob, f.z, scale, 0, 0, alpha);
       });
     }
     for (const sh of this.shots) {
-      if (sh.side !== i || sh.age <= 0) continue;
+      if (sh.side !== i || sh.age <= 0 || isBlank(this.kit, sh.sprite, sh.script.frame)) continue;
       put(out, n++, 'shot', sh, this.pictures.frame(sh.sprite, sh.script.frame, this.kit.fxPalette, 'fx'), this.distance(side, sh.x), sh.y, sh.z, depthScale(sh.z), 0, 0, 1);
     }
     for (const e of this.effects) {
-      if (e.side !== i || e.delay > 0) continue;
+      // Nothing shows before an effect's first drawn frame (a muzzle flash waits on empty frames for its figure's shot).
+      if (e.side !== i || e.delay > 0 || isBlank(this.kit, e.sprite, e.script.frame)) continue;
       const picture = this.pictures.frame(e.sprite, e.script.frame, this.kit.fxPalette, 'fx');
       put(out, n++, e.role, e, picture, this.distance(side, e.x), e.y, e.z, e.at?.scale ?? depthScale(e.z), e.at?.ox ?? 0, e.at?.oy ?? 0, 1);
     }

@@ -1,4 +1,4 @@
-import { battleAir, battleFrameBounds, type BattleKit } from '@awm/rom';
+import { battleAir, battleFrameBounds, battleSea, type BattleKit } from '@awm/rom';
 import type { Rail } from './background.js';
 import type { Side } from './parts.js';
 import { AIR_GROUND, DEPTH_Y, depthScale, FLOOR_ROWS, GROUND, HORIZON } from './screen.js';
@@ -16,7 +16,8 @@ const RAIL_WIDTH = 1;
 /**
  * Places the formation: its drawings (all five places, idle frames) centred in their half of
  * the screen once it has advanced (so it starts further out, `advances`); a large figure wider
- * than its half shows its front whole and runs off the outer edge, a flying one stands up in the sky.
+ * than its half shows its front whole and runs off the outer edge, a flying one stands up in the
+ * sky, one on land notes how far its drawing reaches below its foot (`sink`).
  */
 export function centre(kit: BattleKit, side: Side, advances: boolean): void {
   let near = Infinity;
@@ -44,6 +45,8 @@ export function centre(kit: BattleKit, side: Side, advances: boolean): void {
   side.offset = (far - near > 124 ? 7 - near : centred) + (advances ? ADVANCE : 0);
   side.reach = side.offset + far;
   if (side.unit.single && battleAir(side.spec.type)) side.lift = AIR_CENTRE - (AIR_GROUND + (top + bottom) / 2);
+  // A ship's hull and wake are drawn below its foot on purpose: the sea takes them.
+  else if (side.unit.single && !battleSea(side.spec.type)) side.sink = Math.max(0, bottom);
 }
 
 /** Extent of each place's idle drawing: distances from the middle, heights from the foot. */

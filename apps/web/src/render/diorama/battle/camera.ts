@@ -36,7 +36,7 @@ const ORBIT_MS = 7000;
 const SHAKE = 0.05;
 const SHAKE_FRAMES = 14;
 
-/** Battle screen rows each panel strip of an upright screen shows: the top rows (ground units' panels, flying units' lines), the bottom ones (flying units' panels, ground units' lines). */
+/** Battle screen rows of the panels each strip of an upright screen shows: the top rows (ground units' panels), the bottom ones (flying units' panels). */
 export const STRIP_TOP = 60;
 export const STRIP_BOTTOM = 120;
 /** CSS pixels between the strips and the safe area's edges. */

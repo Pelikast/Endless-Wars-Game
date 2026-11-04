@@ -27,6 +27,11 @@ export class BattlePictures {
   }
 }
 
+/** True when frame `frame` of sprite `spriteId` shows nothing (a pause: the scripts wait on empty cell lists). */
+export function isBlank(kit: BattleKit, spriteId: number, frame: number): boolean {
+  return !kit.sprites[spriteId]?.frames[frame]?.length;
+}
+
 /** Reuses (or makes) piece `n` of `out` for this frame. */
 export function put(out: BattlePiece[], n: number, kind: PieceKind, key: object, picture: BattlePicture, d: number, y: number, z: number, scale: number, ox: number, oy: number, alpha: number): void {
   const p = (out[n] ??= { kind, key, picture, d, y, z, scale, ox, oy, alpha });

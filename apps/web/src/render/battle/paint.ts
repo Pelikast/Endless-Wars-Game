@@ -3,7 +3,7 @@ import { shownHp } from '@awm/engine';
 import { backgroundShift, paintBackground } from './background.js';
 import { globeFill, hpFigure, paintPanel } from './panel.js';
 import { ARMY_COLOURS } from './pictures.js';
-import { H, screenPoint, W } from './screen.js';
+import { H, linePlace, screenPoint, W } from './screen.js';
 import { battleLandscape, type BattleSideSpec, type BattleSpec } from './spec.js';
 import type { BattleSideView, BattleView } from './view.js';
 import { BattleWeather } from './weather.js';
@@ -75,12 +75,12 @@ export class BattlePainter {
       ctx.globalAlpha = 1;
       this.weather?.paint(ctx, view.t);
     }
-    // The CO's line once the fight is over: a bubble under the figures, over them in the air.
+    // The CO's line once the fight is over, next to the CO's face.
     const said = side.line;
     if (said && view.saying) {
-      const y = side.air ? 6 : 124;
-      ctx.drawImage(said.bubble, x0 + 32, y);
-      ctx.drawImage(said.line, x0 + 32, y);
+      const [x, y] = linePlace(i, side.air);
+      ctx.drawImage(said.bubble, x, y);
+      ctx.drawImage(said.line, x, y);
     }
   }
 

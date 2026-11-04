@@ -26,9 +26,9 @@ export interface Figure {
   blast: number | null;
 }
 
-/** An effect sprite (sparks, explosion, dust) playing one script where it was started. */
+/** An effect sprite (muzzle flash, sparks, explosion, dust) playing one script where it was started. */
 export interface Effect {
-  role: Extract<PieceKind, 'muzzle' | 'spark' | 'blast' | 'dust'>;
+  role: Exclude<PieceKind, 'figure' | 'shot'>;
   sprite: number;
   script: Script;
   x: number;
@@ -73,6 +73,8 @@ export interface Side {
   offset: number;
   /** Large flying figure: how far it is moved to stand up in the sky. */
   lift: number;
+  /** Large figure on land: how far its drawing reaches below its foot (`BattleSideView.sink`). */
+  sink: number;
   /** Spacing of the figures across (the game's x times this), less for wide figures. */
   spread: number;
   /** The farthest its idle formation reaches from the middle. */
@@ -86,6 +88,7 @@ export interface SideShown {
   spec: BattleSideSpec;
   air: boolean;
   lift: number;
+  sink: number;
   shake: number;
   impact: number;
   reach: number;

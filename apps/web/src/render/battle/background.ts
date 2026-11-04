@@ -93,6 +93,31 @@ export function paintBackground(c: HTMLCanvasElement, kit: BattleKit, landscape:
   c.getContext('2d')!.putImageData(img, 0, 0);
 }
 
+/** The floor texel row the battle screen shows at its front (its bottom row: `paintBackground` at `far` 1). */
+const FRONT_TEXEL_ROW = (FLOOR_ROWS / 2) & 127;
+
+/**
+ * Side `i`'s floor laid flat (`width` x `depth` texels, one per pixel, the back row first) on `c`,
+ * as the battle screen runs it: its columns counted from the middle of the screen, its front row
+ * the one the screen shows at its bottom. False (nothing painted) for a side shown without land.
+ */
+export function paintFloor(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec, i: 0 | 1, width: number, depth: number): boolean {
+  const { land } = sources(kit, landscape, spec);
+  if (!land) return false;
+  c.width = width;
+  c.height = depth;
+  const img = new ImageData(width, depth);
+  for (let y = 0; y < depth; y++) {
+    const v = (FRONT_TEXEL_ROW + depth - 1 - y) & 127;
+    for (let x = 0; x < width; x++) {
+      const u = (i === 0 ? width - 1 - x : x) & 127;
+      putRgb(img.data, (y * width + x) * 4, land.floorPalette[texel(land.floor, 128, u, v)] ?? 0);
+    }
+  }
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  return true;
+}
+
 /**
  * What a side's background is painted from: the game's sky layer (scrolled with the ground,
  * each side's way; absent from kits read before) and its land (backdrop and floor), none when

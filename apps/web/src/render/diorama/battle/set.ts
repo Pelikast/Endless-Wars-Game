@@ -5,9 +5,10 @@ import { BattleScene } from '../../battle-scene.js';
 import { BattlePainter } from '../../battle/paint.js';
 import { H, W } from '../../battle/screen.js';
 import { battleLandscape, type BattleSpec } from '../../battle/spec.js';
+import { paintFloor } from '../../battle/background.js';
 import type { BoardTheme } from '../../theme.js';
 import type { Focus } from '../post.js';
-import { WATER_LEVEL } from '../relief.js';
+import { TILE_PX, WATER_LEVEL } from '../relief.js';
 import { BASE_Y } from '../terrain.js';
 import { FOV } from '../rig.js';
 import { Backdrop } from './backdrop.js';
@@ -82,7 +83,12 @@ export class BattleSet {
     const sides = this.battle.view.sides;
     const plans = sides.map((s) => plinthPlan(s.spec.type, s.spec.terrain, s.reach));
     this.layout = battleLayout(plans[0]!, plans[1]!);
-    this.plinths = [0, 1].map((i) => new Plinth(theme, game, plans[i]!, sides[i]!.spec.tileArmy, spec.landscape)) as [Plinth, Plinth];
+    const floor = (i: 0 | 1): HTMLCanvasElement | null => {
+      const plan = plans[i]!;
+      const c = document.createElement('canvas');
+      return plan.paved && paintFloor(c, kit, battleLandscape(spec), sides[i].spec, i, plan.width * TILE_PX, plan.rows * TILE_PX) ? c : null;
+    };
+    this.plinths = ([0, 1] as const).map((i) => new Plinth(theme, game, plans[i]!, sides[i].spec.tileArmy, spec.landscape, floor(i))) as [Plinth, Plinth];
     this.backdrop = new Backdrop(kit, battleLandscape(spec), [sides[0].spec, sides[1].spec], this.layout);
     // Each side one block: its board stands on its plinth's back edge and moves with it.
     this.plinths.forEach((p, i) => p.group.add(this.backdrop.sides[i]!));

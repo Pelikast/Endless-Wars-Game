@@ -14,8 +14,12 @@ export interface BattlePicture {
   oy: number;
 }
 
-/** What a piece is: a figure's layer, a projectile, or one of the effects (muzzle flash, sparks, an explosion, dust). */
-export type PieceKind = 'figure' | 'shot' | 'muzzle' | 'spark' | 'blast' | 'dust';
+/**
+ * What a piece is: a figure's layer, a projectile, or one of the effects (muzzle flash, sparks,
+ * an explosion, dust); a rapid-fire weapon's flashes and sparks are `gunfire` (`BattleUnit.gun` 2,
+ * which the game hits with its light hit sound): small fire, which the HD-2D battle does not light up with.
+ */
+export type PieceKind = 'figure' | 'shot' | 'muzzle' | 'spark' | 'gunfire' | 'blast' | 'dust';
 
 /** One picture drawn this frame, where the game draws it. */
 export interface BattlePiece {
@@ -50,6 +54,12 @@ export interface BattleSideView {
   readonly air: boolean;
   /** A large flying figure: how far it is moved to stand up in the sky. */
   readonly lift: number;
+  /**
+   * A large figure on land: how far its drawing reaches below its foot (sprite pixels at its
+   * scale; the game draws them in a box centred on the foot). The battle screen's floor runs on
+   * below it; the HD-2D plinth stands it on the bottom of its drawing.
+   */
+  readonly sink: number;
   /** Frames the side still shakes (a hit, a fall). */
   readonly shake: number;
   /** The frame the shot landed on this side, -1 before. */

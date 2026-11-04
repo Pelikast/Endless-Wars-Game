@@ -9,21 +9,33 @@ import { FOV } from '../src/render/diorama/rig.js';
 import { BASE_Y } from '../src/render/diorama/terrain.js';
 
 const row = (tiles: TerrainId[], width: number, r: number) => tiles.slice(r * width, (r + 1) * width);
+const LAND = { air: false, lift: 0, sink: 0 };
 const side = (type: UnitTypeId, terrain: TerrainId): BattleSideSpec => ({ type, army: 0, hpBefore: 100, hpAfter: 50, terrain, secondary: false, tileArmy: -1 });
 const spec = (a: TerrainId, b: TerrainId): BattleSpec => ({ sides: [side('infantry', a), side('tank', b)], attacker: 0, countered: true });
 
 describe('HD-2D battle plinths', () => {
   it('stands the terrain\'s scenery on the back row, a plain before it', () => {
-    for (const t of ['wood', 'mountain', 'city'] as const) {
+    for (const t of ['wood', 'mountain'] as const) {
       const tiles = plinthTiles('infantry', t, 4);
       expect(tiles).toHaveLength(4 * PLINTH_ROWS);
       expect(row(tiles, 4, 0)).toEqual([t, t, t, t]);
       for (let r = 1; r < PLINTH_ROWS; r++) expect(row(tiles, 4, r).every((x) => x === 'plain')).toBe(true);
+      expect(plinthPlan('infantry', t, 120).paved).toBe(false);
     }
   });
 
-  it('puts an HQ in the middle of a street of houses, a road or river across under the formation', () => {
-    expect(row(plinthTiles('infantry', 'hq', 5), 5, 0)).toEqual(['city', 'city', 'hq', 'city', 'city']);
+  it('paves a building\'s plinth with the battle screen\'s floor, its houses only on the backdrop (no city models on the plinth)', () => {
+    for (const t of ['city', 'hq', 'base', 'airport', 'port', 'lab', 'comTower', 'silo'] as const) {
+      const plan = plinthPlan('infantry', t, 120);
+      expect(plan.tiles.every((x) => x === 'plain'), t).toBe(true);
+      expect(plan.paved, t).toBe(true);
+    }
+    // Ships in a port float on the sea, the port behind them.
+    expect(plinthPlan('lander', 'port', 120).paved).toBe(false);
+    expect(plinthPlan('tank', 'road', 120).paved).toBe(false);
+  });
+
+  it('runs a road or river across under the formation', () => {
     const road = plinthTiles('tank', 'road', 4);
     const under = Math.floor(FORMATION_Z);
     expect(row(road, 4, under)).toEqual(['road', 'road', 'road', 'road']);
@@ -63,26 +75,32 @@ describe('HD-2D battle: the battle screen in 3D', () => {
   const out: [number, number, number] = [0, 0, 0];
 
   it('mirrors the halves: each side\'s feet on its own plinth, farther out the farther from the middle', () => {
-    const [lx] = footAt(l, 0, 64, 0, 0, false, 0, out);
+    const [lx] = footAt(l, 0, LAND, 64, 0, 0, out);
     expect(lx).toBeCloseTo(l.middle - GAP / 2 - 64 / PX_PER_TILE);
-    const [rx] = footAt(l, 1, 64, 0, 0, false, 0, out);
+    const [rx] = footAt(l, 1, LAND, 64, 0, 0, out);
     expect(rx).toBeCloseTo(l.middle + GAP / 2 + 64 / PX_PER_TILE);
     expect(lx).toBeGreaterThanOrEqual(0);
     expect(rx).toBeLessThanOrEqual(l.width);
   });
 
   it('turns the screen\'s depth into rows of the plinth, its height into height', () => {
-    expect(footAt(l, 0, 64, 0, -80, false, 0, out)[2]).toBeCloseTo(FORMATION_Z - 80 * DEPTH_PER_UNIT);
-    expect(footAt(l, 0, 64, 0, 80, false, 0, out)[2]).toBeCloseTo(FORMATION_Z + 80 * DEPTH_PER_UNIT);
+    expect(footAt(l, 0, LAND, 64, 0, -80, out)[2]).toBeCloseTo(FORMATION_Z - 80 * DEPTH_PER_UNIT);
+    expect(footAt(l, 0, LAND, 64, 0, 80, out)[2]).toBeCloseTo(FORMATION_Z + 80 * DEPTH_PER_UNIT);
     // The whole formation stands on its plinth's floor, before the back row.
     expect(FORMATION_Z - 80 * DEPTH_PER_UNIT).toBeGreaterThan(1);
     expect(FORMATION_Z + 80 * DEPTH_PER_UNIT).toBeLessThan(PLINTH_ROWS);
-    expect(footAt(l, 0, 64, -32, 0, false, 0, out)[1]).toBeCloseTo(1);
+    expect(footAt(l, 0, LAND, 64, -32, 0, out)[1]).toBeCloseTo(1);
+  });
+
+  it('stands a large land figure on the bottom of its drawing, not sunk into the plinth (an APC\'s box hangs 64 pixels below its foot)', () => {
+    expect(footAt(l, 1, { air: false, lift: 0, sink: 64 }, 64, 0, 0, out)[1]).toBeCloseTo(64 / PX_PER_TILE);
+    // Its drawing's bottom row, 64 pixels down the picture, meets the floor.
+    expect(footAt(l, 1, { air: false, lift: 0, sink: 64 }, 64, 64, 0, out)[1]).toBeCloseTo(0);
   });
 
   it('flies aircraft above their plinth, a large one raised by its lift', () => {
-    expect(footAt(l, 1, 64, 0, 0, true, 0, out)[1]).toBeCloseTo(HOVER / PX_PER_TILE);
-    expect(footAt(l, 1, 64, 0, 0, true, -16, out)[1]).toBeCloseTo((HOVER + 16) / PX_PER_TILE);
+    expect(footAt(l, 1, { air: true, lift: 0, sink: 0 }, 64, 0, 0, out)[1]).toBeCloseTo(HOVER / PX_PER_TILE);
+    expect(footAt(l, 1, { air: true, lift: -16, sink: 0 }, 64, 0, 0, out)[1]).toBeCloseTo((HOVER + 16) / PX_PER_TILE);
   });
 });
 

@@ -1,5 +1,6 @@
 import { PROPERTY_TERRAINS, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { battleSea } from '@awm/rom';
+import type { BattleSideView } from '../../battle/view.js';
 
 /**
  * The HD-2D battle's set, pure: the two tiles that fight as two small plinths of land facing each
@@ -38,6 +39,8 @@ export interface PlinthPlan {
   width: number;
   rows: number;
   tiles: TerrainId[];
+  /** Its floor is the battle screen's paved one (a city's street, a base's yard: `paintFloor`), laid over its plain. */
+  paved: boolean;
 }
 
 /** The two plinths side by side across the gap: their widths, and where the halves meet. */
@@ -50,16 +53,17 @@ export interface BattleLayout {
   middle: number;
 }
 
-/** Terrains that hold up their own scenery on the back row (their drawings stand). */
+/** Buildings: the battle screen shows them on its backdrop (streets, yards, an airfield, an HQ) and paves its floor (`groundKey`). */
 const BUILDINGS: ReadonlySet<TerrainId> = new Set([...PROPERTY_TERRAINS, 'silo', 'siloUsed']);
 /** A one-tile line running across the floor, under the formation: the figures stand on and around it. */
 const LINES: ReadonlySet<TerrainId> = new Set(['road', 'river', 'pipe', 'pipeSeam', 'brokenSeam', 'bridge']);
 
 /**
  * The terrains of a plinth `width` tiles wide for a `type` standing on `terrain`: the sea for
- * ships (a port's buildings behind them), woods, peaks or buildings on the back row with a plain
- * before them, a road, river or pipe running across under the formation, a beach on the sea's
- * edge; any other terrain (a structure's tile) is a plain.
+ * ships (a port's buildings behind them), woods or peaks on the back row with a plain before them,
+ * a road, river or pipe running across under the formation, a beach on the sea's edge; any other
+ * terrain (a building's or a structure's tile) is a plain: a building stands on the backdrop
+ * behind, as on the battle screen, and the plinth takes its paved floor (`PlinthPlan.paved`).
  */
 export function plinthTiles(type: UnitTypeId, terrain: TerrainId, width: number): TerrainId[] {
   const rows: TerrainId[][] = [];
@@ -75,21 +79,15 @@ export function plinthTiles(type: UnitTypeId, terrain: TerrainId, width: number)
   return rows.flat();
 }
 
-/** The back row: the terrain's own scenery (an HQ or a lab in the middle of a street of houses). */
+/** The back row: the woods' trees or the mountain's peaks. */
 function backRow(terrain: TerrainId, width: number): TerrainId[] {
-  const out = new Array<TerrainId>(width).fill('plain');
-  if (terrain === 'wood' || terrain === 'mountain') return out.fill(terrain);
-  if (!BUILDINGS.has(terrain)) return out;
-  if (terrain !== 'hq' && terrain !== 'lab') return out.fill(terrain);
-  out.fill('city');
-  out[Math.floor(width / 2)] = terrain;
-  return out;
+  return new Array<TerrainId>(width).fill(terrain === 'wood' || terrain === 'mountain' ? terrain : 'plain');
 }
 
 /** The plinth for a side standing on `terrain` whose formation reaches `reach` battle pixels from the middle. */
 export function plinthPlan(type: UnitTypeId, terrain: TerrainId, reach: number): PlinthPlan {
   const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.ceil((reach + OUTER_MARGIN) / PX_PER_TILE - GAP / 2)));
-  return { width, rows: PLINTH_ROWS, tiles: plinthTiles(type, terrain, width) };
+  return { width, rows: PLINTH_ROWS, tiles: plinthTiles(type, terrain, width), paved: BUILDINGS.has(terrain) && !battleSea(type) };
 }
 
 /** The two plinths side by side, `GAP` apart: the two armies face each other across it. */
@@ -101,14 +99,15 @@ export function battleLayout(left: PlinthPlan, right: PlinthPlan): BattleLayout 
 export const plinthX = (layout: BattleLayout, i: 0 | 1): number => (i === 0 ? 0 : layout.widths[0] + GAP);
 
 /**
- * Where a foot of the battle screen stands on side `i`: `d` battle pixels from the middle, `y`
- * up (negative), `z` towards the viewer; `air`: a flying side, `lift`: its large figure's rise.
- * Returns x, the height above the ground under it, and z (tiles), in `out`.
+ * Where a foot of the battle screen stands on side `i` (`side`: flying, a large flying figure's
+ * rise, a large land figure's drawing reaching below its foot): `d` battle pixels from the middle,
+ * `y` up (negative), `z` towards the viewer. A large figure on land stands on the bottom of its
+ * drawing, never sunk into the plinth. Returns x, the height above the ground under it, and z (tiles), in `out`.
  */
-export function footAt(layout: BattleLayout, i: 0 | 1, d: number, y: number, z: number, air: boolean, lift: number, out: [number, number, number]): [number, number, number] {
+export function footAt(layout: BattleLayout, i: 0 | 1, side: Pick<BattleSideView, 'air' | 'lift' | 'sink'>, d: number, y: number, z: number, out: [number, number, number]): [number, number, number] {
   const across = GAP / 2 + d / PX_PER_TILE;
   out[0] = layout.middle + (i === 0 ? -across : across);
-  out[1] = (air ? HOVER - y - lift : -y) / PX_PER_TILE;
+  out[1] = (side.air ? HOVER - y - side.lift : side.sink - y) / PX_PER_TILE;
   out[2] = FORMATION_Z + z * DEPTH_PER_UNIT;
   return out;
 }

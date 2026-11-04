@@ -226,7 +226,7 @@ export interface BattleShot {
   turn: [number, number];
 }
 
-export const BATTLE_VERSION = 10;
+export const BATTLE_VERSION = 11;
 
 const AIR: UnitTypeId[] = ['fighter', 'bomber', 'bCopter', 'tCopter', 'stealth', 'blackBomb'];
 const SEA: UnitTypeId[] = ['battleship', 'cruiser', 'lander', 'sub', 'carrier', 'blackBoat'];
@@ -322,8 +322,8 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     const blocks = textures[tex]!.length >> 5;
     const frames: BattleCell[][] = [];
     for (let f = 0; f < 256; f++) {
-      // A null entry is a blank frame.
-      if (rom.u32(framesAt + f * 4) === 0 && f) {
+      // A null entry is a blank frame, the first one too (the Carrier's missile waits on two).
+      if (rom.u32(framesAt + f * 4) === 0) {
         frames.push([]);
         continue;
       }

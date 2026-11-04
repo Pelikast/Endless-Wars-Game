@@ -88,7 +88,7 @@ export class Figures {
     const left = (p.ox - pic.ox) * p.scale;
     const across = i === 0 ? -(left + w / 2) : left + w / 2;
     const bottom = (p.oy - pic.oy) * p.scale + h;
-    footAt(layout, i, p.d, p.y, p.z, side.air, side.lift, foot);
+    footAt(layout, i, side, p.d, p.y, p.z, foot);
     const fx = foot[0] + (i === 0 ? -shift : shift);
     const ground = stand(fx, foot[2]);
     // Dust is lit like the figures it rises from; the rest is fire and glows.
@@ -102,7 +102,8 @@ export class Figures {
     // A picture drawn below its foot (a ship's hull and wake: the battle screen lifts far figures by their depth) takes its depth from its foot, not under the sea floor.
     panel.raise.value = (glow ? RAISE.effect : RAISE.figure) + Math.max(0, -rise);
     m.material.opacity = p.alpha;
-    if (!glow) return panel;
+    // Gunfire glows but is too small to light the set (no flare, no sparks flying).
+    if (!glow || p.kind === 'gunfire') return panel;
     this.effects++;
     this.lastEffect.copy(m.position).addScaledVector(this.up, h / PX_PER_TILE / 2);
     if (!this.isNew(p.key)) return panel;

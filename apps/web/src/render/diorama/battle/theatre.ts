@@ -9,13 +9,20 @@ import { Particles } from '../particles.js';
 import { Post, type Focus } from '../post.js';
 import { pickQuality, type DioramaQuality } from '../quality.js';
 import { FOV } from '../rig.js';
-import { H, W } from '../../battle/screen.js';
+import { H, lineRows, W } from '../../battle/screen.js';
 import { BASE_Y } from '../terrain.js';
 import { STRIP_BOTTOM, STRIP_GAP, STRIP_TOP, type BattleScreen, type Insets } from './camera.js';
 import { BattleSet } from './set.js';
 
 /** The table's side (tiles): it fades into the room far around the blocks. */
 const TABLE = 400;
+/**
+ * The battle screen rows each strip copies: the panels' (`STRIP_TOP`, `STRIP_BOTTOM`) and, hanging
+ * over the view, the COs' lines next to their faces (ground units' under the top panels, flying
+ * units' over the bottom ones).
+ */
+const TOP_ROWS = Math.max(STRIP_TOP, lineRows(false)[1]);
+const BOTTOM_FROM = Math.min(STRIP_BOTTOM, lineRows(true)[0]);
 
 /**
  * The HD-2D battle's theatre: its own canvas, renderer, light, particles and post-processing,
@@ -51,8 +58,8 @@ export class BattleTheatre {
     this.hud.className = 'battle-scene';
     this.safe.className = 'battle-safe';
     this.el.append(this.canvas, this.hud, ...this.strips, this.safe);
-    this.strips[0].height = STRIP_TOP;
-    this.strips[1].height = H - STRIP_BOTTOM;
+    this.strips[0].height = TOP_ROWS;
+    this.strips[1].height = H - BOTTOM_FROM;
     for (const s of this.strips) {
       s.className = 'battle-strip';
       s.width = W;
@@ -128,7 +135,7 @@ export class BattleTheatre {
   /**
    * Shows the panels painted on `hud`: in the battle screen's box, or upright in their two strips
    * across the screen against the blocks: the top one over the boards (`above`), the bottom one
-   * under the plinths (`under`; CSS pixels from the top), within the safe area.
+   * under the plinths (`under`; CSS pixels from the top), within the safe area; the lines' rows hang over the view.
    */
   showHud(screen: BattleScreen, above: number, under: number): void {
     this.hud.hidden = screen.upright;
@@ -140,9 +147,9 @@ export class BattleTheatre {
       s.style.width = `${W * screen.hudScale}px`;
     }
     top.style.top = `${Math.max(screen.stripTop, above - STRIP_GAP - STRIP_TOP * screen.hudScale)}px`;
-    bottom.style.top = `${Math.min(screen.stripBottom, under + STRIP_GAP)}px`;
+    bottom.style.top = `${Math.min(screen.stripBottom, under + STRIP_GAP) - (STRIP_BOTTOM - BOTTOM_FROM) * screen.hudScale}px`;
     copyRows(this.hud, top, 0);
-    copyRows(this.hud, bottom, STRIP_BOTTOM);
+    copyRows(this.hud, bottom, BOTTOM_FROM);
   }
 
   /** Fogs the table beyond `distance` (the camera's from the plinths), the empty room in the lights' background colour. */

@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { Container } from 'pixi.js';
+import { Container, Sprite, Texture } from 'pixi.js';
 import type { GameState, Landscape, TileState } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
 import type { BoardTheme } from '../../theme.js';
@@ -12,7 +12,8 @@ import type { PlinthPlan } from './layout.js';
 /**
  * One plinth of the HD-2D battle: a little map of its plan's terrains, drawn by the board's theme
  * like any map and stood up as the board diorama stands up the board (`Terrain`: the ground on its
- * relief and the block's thick sides; `Scenery`: volumes of the drawings' pixels; `Water`).
+ * relief and the block's thick sides; `Scenery`: volumes of the drawings' pixels; `Water`); a paved
+ * plinth's ground is the battle screen's floor, laid over the theme's plain before it is stood up.
  */
 export class Plinth {
   readonly group = new Group();
@@ -21,16 +22,25 @@ export class Plinth {
   private readonly scenery: Scenery;
   private readonly water = new Water(true);
   private readonly state: GameState;
+  /** A paved plinth's floor picture, made for it. */
+  private readonly paving: Texture | null;
 
   /**
    * `game`: the game being played (its weather and rules); `owner`: the army (`ARMY_ORDER`) holding
-   * the side's buildings, -1 for none; `landscape`: the map's.
+   * the side's buildings, -1 for none; `landscape`: the map's; `floor`: a paved plinth's floor (`TILE_PX` pixels a tile), null for none.
    */
-  constructor(theme: BoardTheme, game: GameState, plan: PlinthPlan, owner: number, landscape: Landscape | undefined) {
+  constructor(theme: BoardTheme, game: GameState, plan: PlinthPlan, owner: number, landscape: Landscape | undefined, floor: HTMLCanvasElement | null) {
     const tiles: TileState[] = plan.tiles.map((terrain) => ({ terrain, owner: owner >= 0 ? owner : null, capturePoints: 20, hp: 0 }));
     // The players are the armies in their order, so a tile's owner is its army.
     this.state = { ...game, width: plan.width, height: plan.rows, tiles, units: [], structures: [] };
     const drawn = this.layer.addChild(theme.terrain(this.state, [...ARMY_ORDER], TILE_PX, landscape));
+    this.paving = floor && Texture.from(floor);
+    if (this.paving) {
+      // Over the theme's ground blocks, which lie below 0 (`paintGround`).
+      const paving = new Sprite(this.paving);
+      paving.zIndex = -1;
+      this.layer.addChild(new Container()).addChild(paving);
+    }
     this.terrain = new Terrain(theme.drawnShadows, false);
     this.scenery = new Scenery(theme.drawnShadows);
     this.terrain.update(this.layer, TILE_PX, this.state);
@@ -59,5 +69,6 @@ export class Plinth {
     this.scenery.dispose();
     this.water.dispose();
     this.layer.destroy({ children: true });
+    this.paving?.destroy(true);
   }
 }

@@ -45,6 +45,29 @@ describe.skipIf(!existsSync(path))('Dual Strike battle screen', () => {
     expect(kit!.units.tank!.flashes![0]!.perShot).toBeUndefined();
   });
 
+  it('reads every sprite a unit plays with frames and scripts (the Carrier\'s missile starts on two null frames)', () => {
+    for (const [type, u] of Object.entries(kit!.units)) {
+      const used = [...u!.weapons.flat().flatMap((l) => l.sprites), ...u!.shots.map((s) => s?.sprite), ...u!.fx.hit, ...u!.fx.shell, u!.fx.blast, u!.fx.dust, ...(u!.flashes ?? []).map((f) => f?.sprite)];
+      for (const id of used) {
+        if (id === null || id === undefined) continue;
+        expect(kit!.sprites[id]!.frames.some((f) => f.length), `${type} ${id}`).toBe(true);
+        expect(kit!.sprites[id]!.scripts.length, `${type} ${id}`).toBeGreaterThan(0);
+      }
+    }
+    const missile = kit!.sprites[kit!.units.carrier!.shots[0]!.sprite]!;
+    expect(missile.frames.slice(0, 2)).toEqual([[], []]);
+  });
+
+  it('gives the Anti-Air one firing pose, its flash telling ground from air (the only per-target pictures the kit has for it)', () => {
+    const aa = kit!.units.antiAir!;
+    const body = aa.weapons[0]![0]!;
+    expect(new Set(body.fire).size).toBe(1);
+    const fl = aa.flashes![0]!;
+    expect(fl.scripts[0]).not.toBe(fl.scripts[1]);
+    // The infantry aims its rifle at aircraft (its own firing script by matchup).
+    expect(new Set(kit!.units.infantry!.weapons[0]![0]!.fire).size).toBe(3);
+  });
+
   it('reads the sky layer of each kind (air, woods, mountains, buildings, plain)', () => {
     expect(Object.keys(kit!.skies!).sort()).toEqual([...BATTLE_SKIES].sort());
     for (const sky of Object.values(kit!.skies!)) {
