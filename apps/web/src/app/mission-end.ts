@@ -1,5 +1,4 @@
 import { missionScore, scoringPlayer, tallyBattle } from '../game/mission-score.js';
-import { rankRule } from '../game/rank-adjust.js';
 import type { Session } from '../game/session.js';
 import { keepRecord, loadRecords, recordOf } from '../records.js';
 import { loadMissions } from '../rom/store.js';
@@ -13,7 +12,7 @@ import type { MissionResult } from '../ui/mission-result.js';
 export async function finishMission(session: Session, startedAt: number, now: Date): Promise<MissionResult | null> {
   const { setup, state } = session;
   const mission = (await loadMissions()).find((m) => m.id === setup.mapId);
-  const rule = mission && rankRule(mission);
+  const rule = mission?.rank;
   if (!mission || !rule) return null;
   const player = scoringPlayer(mission.game, state);
   const me = state.players[player];

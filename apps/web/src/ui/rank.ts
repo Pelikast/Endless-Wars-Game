@@ -1,7 +1,6 @@
 /** A mission's rank and record as the campaign list and the end-of-mission window show them. */
 import type { RomMission } from '@awm/rom';
 import type { Rank } from '../game/mission-score.js';
-import { rankRule } from '../game/rank-adjust.js';
 import { t } from '../i18n/index.js';
 import type { MissionRecord } from '../records.js';
 import { esc } from './dom.js';
@@ -19,9 +18,7 @@ export function recordLines(r: MissionRecord): string[] {
   return [t('score.record', { rank: r.rank, score: r.score }), resultLine(r)];
 }
 
-/** The par line of a mission not played yet; a relaxed par shows the game's beside it. */
-export function parLines(m: Pick<RomMission, 'id' | 'rank'>): string[] {
-  const rule = rankRule(m);
-  if (!rule || !m.rank) return [];
-  return [rule.par === m.rank.par ? t('score.par', { n: rule.par }) : t('score.parAdjusted', { n: rule.par, game: m.rank.par })];
+/** The par line of a mission not played yet: the game's own par (Normal keeps each game's ranks, owner, 03/11/2026). */
+export function parLines(m: Pick<RomMission, 'rank'>): string[] {
+  return m.rank ? [t('score.par', { n: m.rank.par })] : [];
 }

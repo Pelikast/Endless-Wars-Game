@@ -156,10 +156,8 @@ Numeric targets (each checked before the level is accepted):
 - **Time**: Normal ≤ 10 ms per action on average on campaign maps (the GBA AI is simpler than DS);
   searching levels under 2 s per action as today (`scripts/speed.test.ts`).
 
-S-rank pars: decision C1 applies the original conditions in Normal and Easy. The pars proposed for
-AW1 and AW2 in `apps/web/src/game/rank-adjust.ts` were measured against the **Dual Strike** AI:
-they become obsolete and must be measured again once Normal is the GBA AI; the original pars were
-tuned against the GBA AI, so far more AW1/AW2 S ranks should be provable.
+S-rank pars: Normal keeps each game's original conditions, with no relaxed par (owner, 04/11/2026:
+the original AI makes the original pars right by construction; `rank-adjust.ts` was removed).
 
 ## 6. Effects outside `packages/ai`
 

@@ -1,5 +1,12 @@
 # Banc des rangs : le rang S est-il atteignable contre Normal ?
 
+> **Décision du propriétaire du 04/11/2026, qui remplace celle du 29/10 ci-dessous** : en Normal, chaque jeu joue
+> son IA d'origine, donc **les rangs gardent exactement les conditions du jeu d'origine** (par, formules), comme
+> dans le jeu. Aucun par n'est adapté : les « pars proposés » de ce document sont **abandonnés** et
+> `rank-adjust.ts` est retiré. Un robot qui n'obtient pas le S montre la limite du robot, pas celle du par. Le
+> banc ne sert plus qu'à vérifier la fidélité : un S **démontré impossible** (pas seulement manqué par le robot)
+> signalerait un écart de fidélité à corriger (règles, IA, score), jamais un par à changer.
+
 Décision du propriétaire du 29/10 (chantier « IA fidèle et rangs », points C1 et D1 de `docs/PLAN.md`) : le
 rang S doit être **atteignable sur toutes les missions en mode Normal** ; les conditions d'origine (jours cibles
 J, formules) ne s'adaptent que là où le banc montre le S hors d'atteinte. Chaque mission finit avec l'une de

@@ -221,7 +221,6 @@ export const de: Messages = {
     record: 'Rekord: Rang {rank}, {score} Punkte',
     newRecord: 'Neuer Rekord!',
     par: 'Volles Tempo in höchstens {n} Tag(en)',
-    parAdjusted: 'Volles Tempo in höchstens {n} Tag(en) (Spiel: {game})',
   },
   rules: {
     title: 'Regeln dieser Karte',

@@ -3,7 +3,6 @@ import { nextAiAction } from '@awm/ai';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session, type GameSetup } from '../src/game/session.js';
 import { missionScore, powerScore, rankOf, scoringPlayer, speedScore, tallyBattle, techniqueScore, type BattleTally } from '../src/game/mission-score.js';
-import { PAR_ADJUSTMENTS, rankRule } from '../src/game/rank-adjust.js';
 import { t } from '../src/i18n/index.js';
 import { parLines } from '../src/ui/rank.js';
 import { beats, keepRecord, loadRecords, parseRecords, recordOf, type MissionRecord } from '../src/records.js';
@@ -126,26 +125,9 @@ describe('mission records', () => {
   });
 });
 
-describe('pars relaxed by the rank bench (game/rank-adjust.ts)', () => {
-  it('scores with a relaxed par only once the owner confirmed it', () => {
-    const [id, adjusted] = Object.entries(PAR_ADJUSTMENTS)[0]!;
-    expect(rankRule({ id, rank: { par: 1 } })).toEqual({ par: adjusted.confirmed ? adjusted.par : 1 });
-    expect(rankRule({ id: 'awds:224', rank: { par: 7 } })).toEqual({ par: 7 });
-    expect(rankRule({ id, rank: undefined })).toBeUndefined();
-  });
-
-  it('every relaxed par is a whole day count with its reason', () => {
-    for (const [id, a] of Object.entries(PAR_ADJUSTMENTS)) {
-      expect(id).toMatch(/^(awds|aw2|aw1):\d+(:hard)?$/);
-      expect(Number.isInteger(a.par) && a.par > 0).toBe(true);
-      expect(a.why.length).toBeGreaterThan(10);
-    }
-  });
-
-  it('the mission card shows a confirmed relaxed par beside the game’s', () => {
-    const [id, adjusted] = Object.entries(PAR_ADJUSTMENTS)[0]!;
-    expect(parLines({ id, rank: { par: 1 } })).toEqual([adjusted.confirmed ? t('score.parAdjusted', { n: adjusted.par, game: 1 }) : t('score.par', { n: 1 })]);
-    expect(parLines({ id: 'awds:224', rank: { par: 7 } })).toEqual([t('score.par', { n: 7 })]);
-    expect(parLines({ id: 'awds:224' })).toEqual([]);
+describe('the mission card’s par line', () => {
+  it('shows the game’s own par, and nothing for an unranked mission', () => {
+    expect(parLines({ rank: { par: 7 } })).toEqual([t('score.par', { n: 7 })]);
+    expect(parLines({})).toEqual([]);
   });
 });

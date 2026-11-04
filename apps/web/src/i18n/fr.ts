@@ -220,7 +220,6 @@ export const fr: Messages = {
     record: 'Record : rang {rank}, {score} points',
     newRecord: 'Nouveau record !',
     par: 'Vitesse maximale en {n} jour(s) ou moins',
-    parAdjusted: 'Vitesse maximale en {n} jour(s) ou moins (jeu : {game})',
   },
   rules: {
     title: 'Règles de cette carte',

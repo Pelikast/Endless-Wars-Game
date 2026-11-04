@@ -22,7 +22,6 @@ import { readRom, type RomMission } from '@awm/rom';
 import { computerArmies, draftFor, gameSetup } from '../src/game/setup-draft.js';
 import { Session } from '../src/game/session.js';
 import { missionScore, scoringPlayer, tallyBattle, type MissionScore } from '../src/game/mission-score.js';
-import { rankRule } from '../src/game/rank-adjust.js';
 
 const ROMS: Record<GameId, string> = { awds: 'AdvanceWars3.nds', aw2: 'AdvanceWars2.gba', aw1: 'AdvanceWars1.gba' };
 const GAME = (process.env.GAME ?? 'awds') as GameId;
@@ -125,8 +124,8 @@ function play(m: RomMission, seed: number): GameResult {
   const tally = tallyBattle(session.setup, session.log);
   const team = (i: number) => state.players[i]?.team === me?.team;
   const lost = tally.lost.reduce((n, v, i) => (team(i) && (m.game === 'awds' || i === player) ? n + v : n), 0);
-  // Scored with the par the client uses: the game's, or the relaxed one (game/rank-adjust.ts).
-  const rule = rankRule(m);
+  // Scored with the game's own par, as the client does.
+  const rule = m.rank;
   const score = outcome === 'won' && rule ? missionScore({ game: m.game, group: m.group, rule, state, tally, player: scoringPlayer(m.game, state) }) : null;
   if (score && process.env.LOGS) writeFileSync(join(process.env.LOGS, `${m.id.replace(/:/g, '-')}-${PLAYER}-${seed}.json`), JSON.stringify({ setup: session.setup, log: session.log }));
   return { seed, outcome, day: state.day, lost, score, robotMs, robotActions, ms: performance.now() - start };
