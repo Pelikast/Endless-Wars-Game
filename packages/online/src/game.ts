@@ -34,6 +34,11 @@ export interface GameSetup {
   ai?: boolean[];
   /** Difficulty of each computer player (default: normal). */
   aiLevel?: AiLevel[];
+  /**
+   * Computer players that never act and only end their turns (absent: none): the enemy army
+   * AW1's first Field Training missions hand to the player, who leaves it idle in the game.
+   */
+  passive?: boolean[];
   seed: number;
   /** The computer player's revision (AI_REVISION of @awm/ai): a ranked game keeps the one it started with; absent: the latest. */
   aiRevision?: number;

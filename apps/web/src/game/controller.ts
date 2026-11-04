@@ -113,11 +113,14 @@ export class Controller {
   }
 
   /**
-   * Start of a turn: the computer plays at once; between two humans sharing the
-   * device, the "day N" screen hides the board (the game screen shows the day banner otherwise).
+   * Start of a turn: the computer plays at once (a passive army only ends its
+   * turn); between two humans sharing the device, the "day N" screen hides the
+   * board (the game screen shows the day banner otherwise).
    */
   private beginTurn(): void {
-    if (this.session.isAi()) {
+    if (this.session.isPassive()) {
+      this.endTurn(true);
+    } else if (this.session.isAi()) {
       this.mode = { kind: 'ai' };
     } else if (this.session.humans() > 1) {
       this.mode = { kind: 'turnStart' };

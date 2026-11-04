@@ -23,6 +23,8 @@ export interface SetupDraft {
   tagCos: (string | null)[];
   /** Who plays each army: true for the computer. */
   ai: boolean[];
+  /** Computer armies that only end their turns (`passiveArmies`): no level, never a human. */
+  passive: boolean[];
   aiLevel: AiLevel[];
 }
 
@@ -48,15 +50,29 @@ function withDefaultCos(d: SetupDraft): SetupDraft {
   return { ...d, cos, tagCos };
 }
 
+/** Is army `k` on the first army's team (the player's)? */
+function playerAlly(map: Pick<MapDef, 'players'>, k: number): boolean {
+  return (map.players[k]?.team ?? k) === (map.players[0]?.team ?? 0);
+}
+
 /**
  * Who the computer plays when a map is picked: every army but the first,
  * whatever the map file says (the player switches them in the setup window
- * for a game between friends), except the other armies the player commands
- * in the original mission (`RomMission.humans`: AW1's first Field Training
- * missions hand the enemy too, the AW2 and DS campaigns their allies).
+ * for a game between friends), except the allies the player commands in the
+ * original mission (`RomMission.humans`: The Final Battle!, the AW2 and DS
+ * campaigns).
  */
 export function computerArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
-  return map.players.map((_, k) => k > 0 && !humans.includes(k));
+  return map.players.map((_, k) => k > 0 && !(humans.includes(k) && playerAlly(map, k)));
+}
+
+/**
+ * The enemy armies the original mission hands to the player (AW1's first
+ * Field Training missions set Blue Moon's controller to the player's): the
+ * player never moves them there, so the computer only ends their turns.
+ */
+function passiveArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
+  return map.players.map((_, k) => humans.includes(k) && !playerAlly(map, k));
 }
 
 /** Who the computer plays as the map itself says (the editor's test games), every army but the first where it says nothing. */
@@ -73,10 +89,12 @@ interface DraftOptions {
   levels?: readonly AiLevel[];
 }
 
-/** A fresh draft for a map: the computer plays every army but the player's (`computerArmies`). */
+/** A fresh draft for a map: the computer plays every army but the player's (`computerArmies`, `passiveArmies`). */
 export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [] }: DraftOptions = {}): SetupDraft {
   const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
-  return withDefaultCos({ mapId, map, base, ai: computerArmies(map, humans), aiLevel, cos: [], tagCos: [] });
+  const passive = passiveArmies(map, humans);
+  const ai = computerArmies(map, humans);
+  return withDefaultCos({ mapId, map, base, ai, passive, aiLevel, cos: [], tagCos: [] });
 }
 
 /** The rows of the setup window, in order: per army who, level, CO, partner. */
@@ -84,7 +102,7 @@ export function setupRows(d: SetupDraft): SetupRow[] {
   const rows: SetupRow[] = [];
   d.map.players.forEach((_, player) => {
     rows.push({ kind: 'who', player });
-    if (d.ai[player]) rows.push({ kind: 'level', player });
+    if (d.ai[player] && !d.passive[player]) rows.push({ kind: 'level', player });
     rows.push({ kind: 'co', player }, { kind: 'tag', player });
   });
   return rows;
@@ -94,7 +112,7 @@ export function setupRows(d: SetupDraft): SetupRow[] {
 export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
     case 'who':
-      return ['human', 'computer'];
+      return d.passive[row.player] ? ['computer'] : ['human', 'computer'];
     case 'level':
       return [...AI_LEVELS];
     case 'co':
@@ -147,5 +165,6 @@ export const gameSetup = (d: SetupDraft, seed: number): GameSetup => ({
   tagCos: d.tagCos,
   ai: d.ai,
   aiLevel: d.aiLevel,
+  ...(d.passive.some(Boolean) ? { passive: d.passive } : {}),
   seed,
 });

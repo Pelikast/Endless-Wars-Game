@@ -33,6 +33,11 @@ export class Session {
     return this.state.players[player]?.ai ?? false;
   }
 
+  /** A computer player that only ends its turns (`GameSetup.passive`). */
+  isPassive(player = this.state.current): boolean {
+    return this.setup.passive?.[player] ?? false;
+  }
+
   aiLevel(player = this.state.current): AiLevel {
     return this.setup.aiLevel?.[player] ?? 'normal';
   }

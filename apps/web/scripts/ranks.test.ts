@@ -11,7 +11,7 @@
 // commands every allied army already, `RomMission.humans`); OPPONENT (the computer's level, normal by default);
 // AI_REVISION (the computer player's revision, latest by default: 0 measures Dual Strike's AI at Normal as before session 54);
 // MINUTES (each game's time limit: past it the game stops undecided, 'time'). An enemy army the game hands to the person
-// (AW1's first three trainings) only ends its turns.
+// (AW1's first three trainings) only ends its turns, as in the client (`GameSetup.passive`).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +80,6 @@ function play(m: RomMission, seed: number): GameResult {
   const session = new Session({ ...gameSetup(draft, seed), ...(revision ? { aiRevision: Number(revision) } : {}) });
   const s = () => session.state;
   const par = m.rank?.par ?? 1;
-  const team0 = s().players[0]?.team;
   const kinds = new Map<string, number>();
   const start = performance.now();
   let robotMs = 0;
@@ -101,9 +100,7 @@ function play(m: RomMission, seed: number): GameResult {
     const t = performance.now();
     let a: Action;
     try {
-      // An enemy army the game hands to the person (AW1's first trainings set Olaf's controller to 1): the
-      // robot only ends its turns, as a player chasing the rank would at least do, instead of fighting itself.
-      a = robot && s().players[s().current]?.team !== team0 ? { type: 'endTurn' } : nextAiAction(s(), session.rules, robot ? PLAYER : session.aiLevel());
+      a = session.isPassive() ? { type: 'endTurn' } : nextAiAction(s(), session.rules, robot ? PLAYER : session.aiLevel());
       session.apply(a);
     } catch (e) {
       outcome = `error (${robot ? 'robot' : 'computer'}, day ${s().day}): ${e instanceof Error ? e.message : String(e)}`;
