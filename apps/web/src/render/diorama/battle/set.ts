@@ -1,5 +1,5 @@
 import { Group, Vector3 } from 'three';
-import type { GameState } from '@awm/engine';
+import type { GameState, UnitTypeId } from '@awm/engine';
 import { battleSea, type BattleKit } from '@awm/rom';
 import { BattleScene } from '../../battle-scene.js';
 import { BattlePainter } from '../../battle/paint.js';
@@ -81,7 +81,9 @@ export class BattleSet {
     theatre.hud.height = H;
     this.painter = new BattlePainter(theatre.hud.getContext('2d')!, kit, spec, false);
     const sides = this.battle.view.sides;
-    const plans = sides.map((s) => plinthPlan(s.spec.type, s.spec.terrain, s.reach));
+    // A large figure stands at its own depth (the five figures' middle is at 0).
+    const depth = (type: UnitTypeId) => (kit.units[type]?.single ? (kit.units[type]?.cells[0]?.[2] ?? 0) : 0);
+    const plans = sides.map((s) => plinthPlan(s.spec.type, s.spec.terrain, s.reach, depth(s.spec.type)));
     this.layout = battleLayout(plans[0]!, plans[1]!);
     const floor = (i: 0 | 1): HTMLCanvasElement | null => {
       const plan = plans[i]!;

@@ -61,11 +61,12 @@ const LINES: ReadonlySet<TerrainId> = new Set(['road', 'river', 'pipe', 'pipeSea
 /**
  * The terrains of a plinth `width` tiles wide for a `type` standing on `terrain`: the sea for
  * ships (a port's buildings behind them), woods or peaks on the back row with a plain before them,
- * a road, river or pipe running across under the formation, a beach on the sea's edge; any other
+ * a road, river or pipe running across under the formation (its middle `depth` deep), a beach on the sea's edge; any other
  * terrain (a building's or a structure's tile) is a plain: a building stands on the backdrop
  * behind, as on the battle screen, and the plinth takes its paved floor (`PlinthPlan.paved`).
  */
-export function plinthTiles(type: UnitTypeId, terrain: TerrainId, width: number): TerrainId[] {
+export function plinthTiles(type: UnitTypeId, terrain: TerrainId, width: number, depth = 0): TerrainId[] {
+  const under = Math.floor(FORMATION_Z + depth * DEPTH_PER_UNIT);
   const rows: TerrainId[][] = [];
   const row = (t: TerrainId) => new Array<TerrainId>(width).fill(t);
   const sea = battleSea(type) || terrain === 'sea' || terrain === 'reef';
@@ -73,7 +74,7 @@ export function plinthTiles(type: UnitTypeId, terrain: TerrainId, width: number)
     if (sea) rows.push(row(r === 0 && (terrain === 'reef' || terrain === 'port') ? terrain : 'sea'));
     else if (r === 0) rows.push(backRow(terrain, width));
     else if (terrain === 'shoal') rows.push(row(r === PLINTH_ROWS - 1 ? 'sea' : 'shoal'));
-    else if (LINES.has(terrain) && r === Math.floor(FORMATION_Z)) rows.push(row(terrain === 'bridge' ? 'road' : terrain));
+    else if (LINES.has(terrain) && r === under) rows.push(row(terrain === 'bridge' ? 'road' : terrain));
     else rows.push(row('plain'));
   }
   return rows.flat();
@@ -84,10 +85,14 @@ function backRow(terrain: TerrainId, width: number): TerrainId[] {
   return new Array<TerrainId>(width).fill(terrain === 'wood' || terrain === 'mountain' ? terrain : 'plain');
 }
 
-/** The plinth for a side standing on `terrain` whose formation reaches `reach` battle pixels from the middle. */
-export function plinthPlan(type: UnitTypeId, terrain: TerrainId, reach: number): PlinthPlan {
+/**
+ * The plinth for a side standing on `terrain` whose formation reaches `reach` battle pixels from
+ * the middle, its middle `depth` deep on the battle screen (a large figure's own: a Piperunner
+ * stands back, on its pipe).
+ */
+export function plinthPlan(type: UnitTypeId, terrain: TerrainId, reach: number, depth = 0): PlinthPlan {
   const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.ceil((reach + OUTER_MARGIN) / PX_PER_TILE - GAP / 2)));
-  return { width, rows: PLINTH_ROWS, tiles: plinthTiles(type, terrain, width), paved: BUILDINGS.has(terrain) && !battleSea(type) };
+  return { width, rows: PLINTH_ROWS, tiles: plinthTiles(type, terrain, width, depth), paved: BUILDINGS.has(terrain) && !battleSea(type) };
 }
 
 /** The two plinths side by side, `GAP` apart: the two armies face each other across it. */

@@ -43,6 +43,14 @@ describe('HD-2D battle plinths', () => {
     expect(row(plinthTiles('infantry', 'river', 3), 3, under)).toEqual(['river', 'river', 'river']);
   });
 
+  it('runs a large figure\'s pipe under its own foot: the Piperunner stands back, on it', () => {
+    const plan = plinthPlan('piperunner', 'pipe', 120, -64);
+    const row1 = Math.floor(FORMATION_Z - 64 * DEPTH_PER_UNIT);
+    expect(row1).toBeLessThan(Math.floor(FORMATION_Z));
+    expect(row(plan.tiles, plan.width, row1).every((t) => t === 'pipe')).toBe(true);
+    expect(plan.tiles.filter((t) => t === 'pipe')).toHaveLength(plan.width);
+  });
+
   it('floats ships on the sea (a port behind them), and a beach runs down to it', () => {
     expect(plinthTiles('cruiser', 'sea', 3).every((t) => t === 'sea')).toBe(true);
     const port = plinthTiles('lander', 'port', 3);
