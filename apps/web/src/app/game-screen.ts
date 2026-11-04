@@ -6,7 +6,7 @@ import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
-import { DialogueDirector } from '../game/dialogues.js';
+import { DialogueDirector, endTurnMoment } from '../game/dialogues.js';
 import { unitLabels } from '../game/service.js';
 import { mapShots } from '../game/shots.js';
 import { drops } from '../game/unloads.js';
@@ -97,9 +97,8 @@ export class GameScreen {
       onRequest: (r) => (r === 'quit' ? hooks.leave() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
       beforeEndTurn: () => {
-        const s = session.state;
-        if (!s.units.some((u) => u.owner === s.current && !u.done)) return false;
-        if (!this.talk.moment(s, { type: 'endTurn', day: s.day, player: s.current })) return false;
+        const moment = endTurnMoment(session);
+        if (!moment || !this.talk.moment(session.state, moment)) return false;
         this.afterTalk = () => this.ctrl.endTurn(true);
         return true;
       },
@@ -115,6 +114,7 @@ export class GameScreen {
       quit: () => hooks.leave(),
       hd2d: () => this.display.hd2d,
       toggleTop: () => this.display.toggleTop(),
+      tileRect: (x, y) => this.display.tileRect(x, y),
       replay: () => {
         if (!ranked) return hooks.start({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 });
         void online()
@@ -437,6 +437,7 @@ export class GameScreen {
     }
     this.board.frame(dt);
     this.display.frame(dt, !this.scene && !this.box && !this.ui.boardCovered);
+    this.ui.placePanel();
     this.runShows(dt);
     this.runDialogue(dt);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {

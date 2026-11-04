@@ -3,7 +3,7 @@ import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, typ
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
 import { cleanGbaAiProfile, GBA_AI_MODE_COUNT, type GbaUnitAi } from './gbaai.js';
 import { validateCustomRules } from './custom.js';
-import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDialogue } from './dialogue.js';
+import { DIALOGUE_LIMITS, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDialogue } from './dialogue.js';
 import { createGame } from './game.js';
 import type { MapEvent } from './objectives.js';
 import { cargoFits } from './units.js';
@@ -253,6 +253,21 @@ function heldOf(v: unknown, nPlayers: number, w: number, h: number): Pick<MapEve
   return tiles.length === r.tiles.length ? { held: { player: r.player, tiles } } : {};
 }
 
+/** An End scene's groups of order tests (`DialogueOrderTest`), or undefined when there are none worth keeping. */
+function cleanOrderTests(v: unknown): DialogueOrderTest[][] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const groups = v.slice(0, DIALOGUE_LIMITS.marks).flatMap((g: unknown) => {
+    if (!Array.isArray(g)) return [];
+    const tests = g.slice(0, DIALOGUE_LIMITS.marks).flatMap((t: unknown) => {
+      const o = t as Partial<DialogueOrderTest> | null;
+      if (!o || !UNIT_TYPES.includes(o.unit as UnitTypeId)) return [];
+      return [{ unit: o.unit as UnitTypeId, ...(isInt(o.count, 2, 99) ? { count: o.count } : {}), ...(o.fewer === true ? { fewer: true } : {}) }];
+    });
+    return tests.length ? [tests] : [];
+  });
+  return groups.length ? groups : undefined;
+}
+
 function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapDialogue | null {
   const r = d as Partial<MapDialogue> | null;
   const wh = r?.when as Record<string, unknown> | undefined;
@@ -265,7 +280,11 @@ function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapD
   else if (wh.type === 'build') {
     const unit = UNIT_TYPES.includes(wh.unit as UnitTypeId) ? { unit: wh.unit as UnitTypeId } : {};
     when = { type: 'build', ...unit, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
-  } else if (wh.type === 'capture' || wh.type === 'endTurn') when = { type: wh.type, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  } else if (wh.type === 'capture') when = { type: wh.type, ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player) };
+  else if (wh.type === 'endTurn') {
+    const orders = cleanOrderTests(wh.orders);
+    when = { type: 'endTurn', ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player), ...(orders ? { orders } : {}) };
+  }
   else if (wh.type === 'meter' || wh.type === 'power' || wh.type === 'fuel' || wh.type === 'hurt') {
     const at = { ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...pl(wh.player), ...(wh.onTurn === true ? { onTurn: true } : {}) };
     const of = isInt(wh.of, 0, nPlayers - 1) ? { of: wh.of } : {};

@@ -1,24 +1,28 @@
 import { unitStats, type GameEvent, type Ruleset, type UnitTypeId } from '@awm/engine';
+import { walkMs } from '../render/unit-walks.js';
 
 /**
  * The sound effects of a game action's events (`SoundKit.effects` uses: `move:foot`,
- * `explode:vehicle`, `turn`...), each once; `types` holds the unit types before the action
- * (destroyed units are gone from the state).
+ * `explode:vehicle`, `turn`...), each once, with how long each may sound in ms (Infinity: to
+ * its end); `types` holds the unit types before the action (destroyed units are gone from the
+ * state). Dual Strike's engine, tread, rotor and wake sounds (`SE_TANK_MOVE01_1`...) never end
+ * by themselves: the game stops them when the unit stops, so they last as long as the walk.
  */
-export function effectKinds(events: GameEvent[], rules: Ruleset, types: Map<number, UnitTypeId>): Set<string> {
-  const kinds = new Set<string>();
+export function effectKinds(events: GameEvent[], rules: Ruleset, types: Map<number, UnitTypeId>): Map<string, number> {
+  const kinds = new Map<string, number>();
+  const add = (use: string, ms = Infinity) => kinds.set(use, Math.max(ms, kinds.get(use) ?? 0));
   for (const e of events) {
     if (e.type === 'moved' && e.path.length) {
       const type = types.get(e.unit);
-      if (type) kinds.add(`move:${moveSound(rules, type)}`);
-    } else if (e.type === 'battle') kinds.add('attack');
+      if (type) add(`move:${moveSound(rules, type)}`, walkMs(e.path.length));
+    } else if (e.type === 'battle') add('attack');
     else if (e.type === 'destroyed') {
       const type = types.get(e.unit);
-      if (type) kinds.add(`explode:${explodeSound(rules, type)}`);
-    } else if (e.type === 'turn') kinds.add('turn');
-    else if (e.type === 'power') kinds.add('power');
+      if (type) add(`explode:${explodeSound(rules, type)}`);
+    } else if (e.type === 'turn') add('turn');
+    else if (e.type === 'power') add('power');
     // A structure's shots make their sounds as they show (`playShots`).
-    else if (e.type === 'structureDestroyed') kinds.add('structureDestroyed');
+    else if (e.type === 'structureDestroyed') add('structureDestroyed');
   }
   return kinds;
 }

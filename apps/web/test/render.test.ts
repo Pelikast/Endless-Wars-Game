@@ -100,7 +100,7 @@ describe('sound effects of an action', () => {
   it("leaves a structure's shots to the shot show, and sounds its destruction", () => {
     const fired = (structure: number) => [{ type: 'structureFired', structure, tiles: [], hits: [] }] as GameEvent[];
     expect([...effectKinds(fired(2), {} as Ruleset, new Map())]).toEqual([]);
-    expect([...effectKinds([{ type: 'structureDestroyed', structure: 1 }], {} as Ruleset, new Map())]).toEqual(['structureDestroyed']);
+    expect([...effectKinds([{ type: 'structureDestroyed', structure: 1 }], {} as Ruleset, new Map()).keys()]).toEqual(['structureDestroyed']);
   });
 });
 

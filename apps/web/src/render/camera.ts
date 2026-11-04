@@ -1,3 +1,11 @@
+/** A rectangle on the screen, in CSS pixels from the board's top-left corner. */
+export interface ScreenRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 /**
  * Camera over the board, in CSS pixels. The zoom is free (a pinch follows the
  * fingers exactly); the board is drawn at the nearest allowed tile size
@@ -137,6 +145,12 @@ export class Camera {
     const mid = (this.insetTop + this.viewH - this.insetBottom) / 2;
     this.x = Math.min(this.viewW / 2, Math.max(this.viewW / 2 - this.mapW * this.tile, this.x));
     this.y = Math.min(mid, Math.max(mid - this.mapH * this.tile, this.y));
+  }
+
+  /** Where tile (x, y) is on the screen. */
+  tileRect(tx: number, ty: number): ScreenRect {
+    const t = this.tile;
+    return { left: this.x + tx * t, top: this.y + ty * t, right: this.x + (tx + 1) * t, bottom: this.y + (ty + 1) * t };
   }
 
   /** Scrolls just enough to keep a tile (plus a margin) in view. */

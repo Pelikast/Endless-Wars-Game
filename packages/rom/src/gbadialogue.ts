@@ -1,4 +1,4 @@
-import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
+import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
 import { lz77Size, lz77, type GbaRom } from './bytes.js';
 import type { BattleFace } from './battle.js';
 import { ARMIES, COS, UNITS } from './gba.js';
@@ -14,7 +14,7 @@ import { ARMIES, COS, UNITS } from './gba.js';
  * - 0x30 takes the window colour of player `a`, 0x31 of army `a` (Black Hole's: picture on the
  *   right, as in Dual Strike);
  * - 0x14 moves the view to tile `a & 0xffff, a >> 16`, 0x28 puts an arrow on map pixel
- *   `a & 0xffff, a >> 16`, 0x29 takes it away;
+ *   `a & 0xffff, a >> 16` (a tile's corner; off the grid, a window of the game), 0x29 takes it away;
  * - AW2 0x43: the next `b` commands run only when player `a & 0xffff` has CO `a >> 16`;
  * - 0x1d jumps, 0x1e jumps when function `b` says so (followed only for the hard campaign's
  *   test), 0x3e jumps when story flag `a` is set (flags mark scenes seen: read as clear).
@@ -156,9 +156,12 @@ function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): Dialogue
         if (onMap(a & 0xffff, a >>> 16)) w.focus = { x: a & 0xffff, y: a >>> 16 };
         break;
       case OP.arrow: {
-        const x = (a & 0xffff) >> 4;
-        const y = a >>> 20;
-        if (onMap(x, y) && w.marks.length < 16) w.marks = [...w.marks, { x, y }];
+        // Off the 16-pixel grid it points at one of the game's windows on the screen (Cleanup's
+        // Cursor Intel window at 56, 80; Max's funds), not at a tile: our board has none there.
+        const px = a & 0xffff;
+        const py = a >>> 16;
+        if (px % 16 || py % 16) break;
+        if (onMap(px >> 4, py >> 4) && w.marks.length < 16) w.marks = [...w.marks, { x: px >> 4, y: py >> 4 }];
         break;
       }
       case OP.arrowsOff:
@@ -229,14 +232,41 @@ export function hardTest(rom: GbaRom, scripts: number[]): number | null {
 
 const REC = 8;
 
+/** A record of an AW2 trigger list: a test (types 0-6), or (7) what a group of tests runs. */
+interface TriggerRec {
+  type: number;
+  arg: number;
+  day: number;
+  ptr: number;
+}
+
+/** Tests, then the record (type 7) that runs a script (`ptr`) or, without one, sets script flag `arg`. */
+interface TriggerGroup {
+  conds: TriggerRec[];
+  rec: TriggerRec;
+}
+
+/** The groups of trigger list `list` of an AW2 entry (+0x04), in order. */
+function triggerGroups(rom: GbaRom, events: number, list: number): TriggerGroup[] {
+  const out: TriggerGroup[] = [];
+  let at = rom.ptrAt(events + list * 4);
+  let conds: TriggerRec[] = [];
+  for (let i = 0; at !== null && i < 256 && at + REC <= rom.size && rom.u8(at) !== 8; i++, at += REC) {
+    const rec = { type: rom.u8(at), arg: rom.u8(at + 1), day: rom.u16(at + 2), ptr: rom.u32(at + 4) };
+    if (rec.type !== 7) conds.push(rec);
+    else {
+      out.push({ conds, rec });
+      conds = [];
+    }
+  }
+  return out;
+}
+
 /** The scripts the trigger lists of an AW2 entry (+0x04) run. */
 export function triggerScripts(rom: GbaRom, events: number | null): number[] {
   const out: number[] = [];
   for (let list = 0; events !== null && list < 6; list++) {
-    let at = rom.ptrAt(events + list * 4);
-    for (let i = 0; at !== null && i < 256 && at + REC <= rom.size && rom.u8(at) !== 8; i++, at += REC) {
-      if (rom.u8(at) === 7 && rom.isPtr(rom.u32(at + 4))) out.push(rom.u32(at + 4));
-    }
+    for (const g of triggerGroups(rom, events, list)) if (rom.isPtr(g.rec.ptr)) out.push(g.rec.ptr);
   }
   return out;
 }
@@ -250,7 +280,10 @@ const EVENT_CAPTURE = 24;
 const EVENT_END_WITH_IDLE_UNITS = 41;
 const LIST_END_OF_GAME = 5;
 const OP_WIN = 0x40;
-/** Test types of the lists: function `ptr` says true (5) / false (6). */
+/** Test types of the lists: the acting or selected unit's type is `arg` (1), script flag `arg` is set (2) / clear (3), function `ptr` says true (5) / false (6). */
+const TEST_UNIT = 1;
+const TEST_FLAG_SET = 2;
+const TEST_FLAG_CLEAR = 3;
 const TEST_TRUE = 5;
 const TEST_FALSE = 6;
 
@@ -294,6 +327,47 @@ function winnerOf(rom: GbaRom, script: number): number | null {
   return null;
 }
 
+/**
+ * The script flags the after-action list (3) sets as units are given orders, as order tests: a
+ * group testing only the acting unit's type (and maybe a flag set by that type's k-th order)
+ * sets its flag on that type's first (k + 1-th) order. Cleanup counts its infantry so (flags 3,
+ * 4, 5) and marks its APC's first order (flag 6).
+ */
+function orderFlags(rom: GbaRom, groups: TriggerGroup[]): Map<number, DialogueOrderTest> {
+  const rules = groups.flatMap(({ conds, rec }) => {
+    const units = conds.filter((c) => c.type === TEST_UNIT);
+    const after = conds.filter((c) => c.type === TEST_FLAG_SET);
+    const type = units.length === 1 ? UNITS[units[0]!.arg] : undefined;
+    if (!type || rom.isPtr(rec.ptr) || after.length > 1 || after.length + 1 !== conds.length) return [];
+    return [{ type, flag: rec.arg, after: after[0]?.arg ?? null }];
+  });
+  const flags = new Map<number, DialogueOrderTest>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const r of rules) {
+      const prior = r.after === null ? null : flags.get(r.after);
+      if (flags.has(r.flag) || prior === undefined || (prior && prior.unit !== r.type)) continue;
+      const count = prior ? (prior.count ?? 1) + 1 : 1;
+      flags.set(r.flag, { unit: r.type, ...(count > 1 ? { count } : {}) });
+      grew = true;
+    }
+  }
+  return flags;
+}
+
+/**
+ * An End scene (event 41): AW2's tutorials hold it with flag tests (Cleanup: until an infantry and
+ * the APC were given orders, `orderFlags`), kept as order tests; a flag set otherwise leaves them out.
+ */
+function endTurnWhen(conds: TriggerRec[], flags: ReadonlyMap<number, DialogueOrderTest>): DialogueWhen {
+  const tests = conds.filter((c) => c.type === TEST_FLAG_SET || c.type === TEST_FLAG_CLEAR);
+  const orders = tests.flatMap((c) => {
+    const f = flags.get(c.arg);
+    return f ? [c.type === TEST_FLAG_CLEAR ? { ...f, fewer: true } : f] : [];
+  });
+  return tests.length && orders.length === tests.length ? { type: 'endTurn', orders: [orders] } : { type: 'endTurn' };
+}
+
 export interface GbaDialogues {
   dialogues: MapDialogue[];
   /** Scenes whose moment is not one we place yet (event codes, tests, flags set...). */
@@ -304,15 +378,27 @@ export interface GbaDialogues {
  * AW2: the briefing (entry +0x08) at the start, then the trigger lists' scenes: lists 0 and 1
  * (player and day) at the start of that turn, list 2 (unit type) when such a unit is selected,
  * list 3 scenes of a script that makes a player win, list 4 events (unit deployed, capture
- * started, End chosen with units waiting) and list 5 (the first player won / lost) at the end.
+ * started, End chosen with units waiting, maybe held by order tests) and list 5 (the first
+ * player won / lost) at the end.
  */
 export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: number | null, o: GbaScriptOpts): GbaDialogues {
   const res: GbaDialogues = { dialogues: [], unplaced: 0 };
   const players = o.map.players;
   const seen = new Set<string>();
+  /** The End scenes held by order tests, by their lines: the groups of one script are one scene. */
+  const held = new Map<string, DialogueOrderTest[][]>();
   const add = (when: DialogueWhen, lines: DialogueLine[], repeat = false) => {
-    // The same scene under tests we leave out (type 2): once is enough. A state scene both at
-    // the turn start and after actions: the first one.
+    if (when.type === 'endTurn' && when.orders) {
+      const text = JSON.stringify(lines);
+      const groups = held.get(text);
+      if (groups) {
+        groups.push(...when.orders);
+        return;
+      }
+      held.set(text, when.orders);
+    }
+    // The same scene under tests we leave out: once is enough. A state scene both at the turn
+    // start and after actions: the first one.
     const key = STATE_MOMENTS.includes(when.type) ? JSON.stringify([when.type, lines.map((l) => l.text)]) : JSON.stringify([when, lines]);
     if (seen.has(key)) return;
     seen.add(key);
@@ -320,66 +406,64 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
   };
   if (briefing !== null) add({ type: 'start' }, readGbaDialogue(rom, briefing, o));
   if (events === null) return res;
+  const flags = orderFlags(rom, triggerGroups(rom, events, LIST_ACTION));
   for (let list = 0; list < 6; list++) {
-    let at = rom.ptrAt(events + list * 4);
-    let conds: { type: number; arg: number; day: number; ptr: number }[] = [];
-    for (let i = 0; at !== null && i < 256 && at + REC <= rom.size; i++, at += REC) {
-      const type = rom.u8(at);
-      if (type === 8) break;
-      const rec = { type, arg: rom.u8(at + 1), day: rom.u16(at + 2), ptr: rom.u32(at + 4) };
-      if (type !== 7) {
-        conds.push(rec);
-        continue;
-      }
-      // A flag still clear: the scene not shown yet (each plays once anyway).
-      const tests = conds.filter((c) => c.type !== 3 && !(c.type === 0 && !c.arg && !c.day));
-      conds = [];
-      const lines = rom.isPtr(rec.ptr) ? readGbaDialogue(rom, rec.ptr, o) : [];
+    for (const g of triggerGroups(rom, events, list)) {
+      const lines = rom.isPtr(g.rec.ptr) ? readGbaDialogue(rom, g.rec.ptr, o) : [];
       if (!lines.length) continue;
-      const days = tests.filter((c) => c.type === 0);
-      const units = tests.filter((c) => c.type === 1);
-      const day = days[0];
-      const at2 = day?.day ? { day: day.day } : {};
-      const who = day && day.arg >= 1 && day.arg <= players.length ? { player: day.arg - 1 } : {};
-      const once = rec.arg !== 0xff;
-      let when: DialogueWhen | null = null;
-      const fns = tests.filter((c) => c.type === TEST_TRUE || c.type === TEST_FALSE);
-      if ((LIST_TURN.includes(list) || list === LIST_ACTION) && fns.length && days.length <= 1 && days.length + fns.length === tests.length) {
-        when = stateWhen(fns, { ...at2, ...who }, list !== LIST_ACTION);
-      } else if (LIST_TURN.includes(list) && days.length === 1 && tests.length === 1) when = { type: 'turn', ...at2, ...who };
-      else if (list === LIST_SELECT && units.length === 1 && days.length + units.length === tests.length && days.length <= 1) {
-        const unit = UNITS[units[0]!.arg];
-        if (unit) when = { type: 'select', unit, ...at2, ...who };
-      } else if (list === LIST_ACTION) {
-        const win = winnerOf(rom, rec.ptr);
-        if (win !== null && win >= 1 && win <= players.length) when = { type: 'end', winner: win - 1 };
-      } else if (list === LIST_EVENT) {
-        // Type 2 tests (a unit of the map not moved yet, it seems) are left out: the moment says it.
-        const ev = tests.filter((c) => c.type === 4);
-        const rest = tests.filter((c) => c.type !== 4 && c.type !== 2 && c.type !== 1);
-        const code = ev.length === 1 && !rest.length ? ev[0]!.arg : -1;
-        if (code === EVENT_CAPTURE && !units.length) when = { type: 'capture' };
-        else if (code === EVENT_END_WITH_IDLE_UNITS && !units.length) when = { type: 'endTurn' };
-        else if (code === EVENT_BUILT && units.length <= 1) {
-          const unit = units.length ? UNITS[units[0]!.arg] : undefined;
-          if (!units.length || unit) when = { type: 'build', ...(unit ? { unit } : {}) };
-        }
-      } else if (list === LIST_END_OF_GAME && tests.length === 1 && (tests[0]!.type === 5 || tests[0]!.type === 6)) {
-        // The end-of-game test: the first player's team won (5) or not (6).
-        const team = (p: number) => players[p]?.team ?? p + 1;
-        const other = players.findIndex((_, p) => team(p) !== team(0));
-        when = tests[0]!.type === 5 ? { type: 'end', winner: 0 } : other >= 0 ? { type: 'end', winner: other } : null;
-      }
+      const when = groupWhen(rom, list, g, players, flags);
       if (!when) {
         res.unplaced++;
         continue;
       }
       // State scenes play once (looked at after every action).
       const anyDay = when.type !== 'end' && when.type !== 'start' && !STATE_MOMENTS.includes(when.type) && when.day === undefined;
-      add(when, lines, anyDay && !once);
+      add(when, lines, anyDay && g.rec.arg === 0xff);
     }
   }
   return res;
+}
+
+/** The moment of a trigger group's scene, or null when it is not one we place. */
+function groupWhen(rom: GbaRom, list: number, g: TriggerGroup, players: MapDef['players'], flags: ReadonlyMap<number, DialogueOrderTest>): DialogueWhen | null {
+  // A flag still clear: the scene not shown yet (each plays once anyway).
+  const tests = g.conds.filter((c) => c.type !== TEST_FLAG_CLEAR && !(c.type === 0 && !c.arg && !c.day));
+  const days = tests.filter((c) => c.type === 0);
+  const units = tests.filter((c) => c.type === TEST_UNIT);
+  const day = days[0];
+  const at = day?.day ? { day: day.day } : {};
+  const who = day && day.arg >= 1 && day.arg <= players.length ? { player: day.arg - 1 } : {};
+  const fns = tests.filter((c) => c.type === TEST_TRUE || c.type === TEST_FALSE);
+  if ((LIST_TURN.includes(list) || list === LIST_ACTION) && fns.length && days.length <= 1 && days.length + fns.length === tests.length) {
+    return stateWhen(fns, { ...at, ...who }, list !== LIST_ACTION);
+  }
+  if (LIST_TURN.includes(list) && days.length === 1 && tests.length === 1) return { type: 'turn', ...at, ...who };
+  if (list === LIST_SELECT && units.length === 1 && days.length + units.length === tests.length && days.length <= 1) {
+    const unit = UNITS[units[0]!.arg];
+    return unit ? { type: 'select', unit, ...at, ...who } : null;
+  }
+  if (list === LIST_ACTION) {
+    const win = winnerOf(rom, g.rec.ptr);
+    return win !== null && win >= 1 && win <= players.length ? { type: 'end', winner: win - 1 } : null;
+  }
+  if (list === LIST_EVENT) {
+    // Flag tests (2, 3) say how far a tutorial got: End's become order tests, the others are left out.
+    const ev = tests.filter((c) => c.type === 4);
+    const rest = tests.filter((c) => c.type !== 4 && c.type !== TEST_FLAG_SET && c.type !== TEST_UNIT);
+    const code = ev.length === 1 && !rest.length ? ev[0]!.arg : -1;
+    if (code === EVENT_CAPTURE && !units.length) return { type: 'capture' };
+    if (code === EVENT_END_WITH_IDLE_UNITS && !units.length) return endTurnWhen(g.conds, flags);
+    if (code !== EVENT_BUILT || units.length > 1) return null;
+    const unit = units.length ? UNITS[units[0]!.arg] : undefined;
+    return !units.length || unit ? { type: 'build', ...(unit ? { unit } : {}) } : null;
+  }
+  if (list === LIST_END_OF_GAME && tests.length === 1 && (tests[0]!.type === TEST_TRUE || tests[0]!.type === TEST_FALSE)) {
+    // The end-of-game test: the first player's team won (5) or not (6).
+    const team = (p: number) => players[p]?.team ?? p + 1;
+    const other = players.findIndex((_, p) => team(p) !== team(0));
+    return tests[0]!.type === TEST_TRUE ? { type: 'end', winner: 0 } : other >= 0 ? { type: 'end', winner: other } : null;
+  }
+  return null;
 }
 
 /** AW1: the setup script's scenes before the first turn, the end script's after a victory. */

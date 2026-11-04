@@ -7,22 +7,21 @@ import {
   structureFireTiles,
   structureHealTiles,
   type Action,
-  tileIndex, unitById, type GameEvent, type PowerState, type Reach, type Then, type Unit, type UnitTypeId } from '@awm/engine';
+  tileIndex, unitById, type GameEvent, type PowerState, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import {
   adjacentAllies,
   attackTargets,
   availableActions,
   buildOptions,
-  destinations,
   dropTiles,
   readyUnits,
-  threatTiles,
   visibleUnitAt,
   type ActionId,
   type Tile,
 } from '@awm/ai';
 import { nextAiAction } from '@awm/ai';
 import type { Session } from './session.js';
+import { unitRange, type UnitRange } from './unit-range.js';
 
 /**
  * The player's side of a turn, as a state machine with no graphics: what is
@@ -62,8 +61,8 @@ export type Mode =
   /** The computer plays this turn: inputs only move the camera. */
   | { kind: 'ai' }
   | { kind: 'idle' }
-  | { kind: 'selected'; unit: number; reach: Map<number, Reach>; ends: Set<number>; threat: Set<number> }
-  | { kind: 'inspect'; unit: number; reach: Map<number, Reach>; ends: Set<number>; threat: Set<number> }
+  | ({ kind: 'selected'; unit: number } & UnitRange)
+  | ({ kind: 'inspect'; unit: number } & UnitRange)
   /** A structure's next shot (red) or heal (green) zone, like a unit's range. */
   | { kind: 'structure'; id: number; fire: Set<number>; heal: Set<number> }
   | { kind: 'menu'; menu: Menu; pending?: Pending }
@@ -252,11 +251,8 @@ export class Controller {
     const again = same(this.cursor, x, y);
     this.cursor = [x, y];
     if (u) {
-      const { reach, ends } = destinations(this.s, this.rules, u, view);
-      const threat = threatTiles(this.s, this.rules, u, ends);
-      for (const i of ends) threat.delete(i);
       const mine = u.owner === this.s.current && !u.done;
-      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, reach, ends, threat };
+      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...unitRange(this.s, this.rules, u, view) };
       return;
     }
     const st = this.s.structures.find((o) => !o.destroyed && structureCovers(o, x, y));
@@ -422,10 +418,7 @@ export class Controller {
       this.mode = { kind: 'idle' };
       return;
     }
-    const { reach, ends } = destinations(this.s, this.rules, u, this.session.view());
-    const threat = threatTiles(this.s, this.rules, u, ends);
-    for (const i of ends) threat.delete(i);
-    this.mode = { kind: 'selected', unit: id, reach, ends, threat };
+    this.mode = { kind: 'selected', unit: id, ...unitRange(this.s, this.rules, u, this.session.view()) };
     this.cursor = cursor;
   }
 

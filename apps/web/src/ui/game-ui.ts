@@ -16,14 +16,17 @@ import {
   type StructureState,
   type Unit,
 } from '@awm/engine';
-import { forecast, visibleUnitAt } from '@awm/ai';
+import { forecast, visibleUnitAt, type Tile } from '@awm/ai';
 import type { Controller, Menu } from '../game/controller.js';
+import { tilesInSight } from '../game/sight.js';
 import { language, t } from '../i18n/index.js';
 import { armyName, coName, terrainName, unitName } from '../names.js';
+import type { ScreenRect } from '../render/camera.js';
 import type { BoardTheme } from '../render/theme.js';
 import { esc, focusNav, hex, setHtml } from './dom.js';
 import { gameEndHtml, type MissionResult } from './mission-result.js';
 import { objectiveLines } from './objectives.js';
+import { PANEL_PLACES, pickPanelPlace, type PanelPlace } from './panel-place.js';
 import { summarizeRules } from './rules-text.js';
 
 type Modal = 'rules' | 'settings' | null;
@@ -43,6 +46,8 @@ interface GameUiHooks {
   /** The HD-2D board is on screen: the top bar has its top view's button. */
   hd2d(): boolean;
   toggleTop(): void;
+  /** Where tile (x, y) and what stands on it are on the screen. */
+  tileRect(x: number, y: number): ScreenRect;
 }
 
 /**
@@ -62,6 +67,10 @@ export class GameUI {
   private ended = false;
   /** Destroyed: a late result (ranked game sent) must not draw any more. */
   private closed = false;
+  /** The places the open menu or forecast may take, measured when its content changes (none: it is not placed). */
+  private places: { place: PanelPlace; rect: ScreenRect }[] = [];
+  /** The tiles the panel must leave in sight, for a controller version. */
+  private sight: { version: number; tiles: Tile[] } = { version: -1, tiles: [] };
 
   constructor(
     private root: HTMLElement,
@@ -254,8 +263,7 @@ export class GameUI {
               <span>${esc(this.menuLabel(menu, it.id))}</span>${it.cost !== undefined ? `<span class="cost">${esc(this.num.format(it.cost))}</span>` : ''}</button>`,
         )
         .join('');
-      setHtml(
-        this.els.panel,
+      this.setPanel(
         `<div class="menu ${menu.kind}" role="menu">${title ? `<h2>${esc(title)}</h2>` : ''}<div class="items">${items}</div>
         <button class="item cancel" data-cmd="cancel">${esc(t('menu.cancel'))}</button></div>`,
       );
@@ -269,14 +277,47 @@ export class GameUI {
       const confirm = onTarget && (m.purpose === 'attack' || m.purpose === 'launch');
       body += `<div class="row">${confirm ? `<button class="primary" data-cmd="confirm">${esc(t(m.purpose === 'attack' ? 'forecast.fire' : 'actions.launch'))}</button>` : ''}
         <button data-cmd="cancel">${esc(t('menu.cancel'))}</button></div>`;
-      setHtml(this.els.panel, `<div class="menu target">${body}</div>`);
+      this.setPanel(`<div class="menu target">${body}</div>`);
       return;
     }
-    if (m.kind === 'ai') {
-      setHtml(this.els.panel, `<div class="menu ai"><p class="hint">${esc(t('hud.aiTurn'))}</p></div>`);
+    // The computer's turn: one line in the bottom right corner, under the HD-2D camera's orb.
+    this.setPanel(m.kind === 'ai' ? `<div class="menu ai"><p class="hint">${esc(t('hud.aiTurn'))}</p></div>` : '', m.kind === 'ai' ? 'corner' : null);
+  }
+
+  /**
+   * Fills the panel. A menu or a forecast (`fixed` null with content) stands where it hides
+   * neither the unit about to act nor what it can pick (`placePanel`); its places are measured
+   * again when its content changes.
+   */
+  private setPanel(html: string, fixed: 'corner' | null = null): void {
+    const panel = this.els.panel;
+    if (!setHtml(panel, html)) return;
+    this.places = [];
+    if (fixed || !html) {
+      if (fixed) panel.dataset.place = fixed;
+      else delete panel.dataset.place;
       return;
     }
-    setHtml(this.els.panel, '');
+    const current = panel.dataset.place;
+    const box = this.root.getBoundingClientRect();
+    this.root.style.setProperty('--hud-height', `${this.els.hud.offsetHeight}px`);
+    for (const place of PANEL_PLACES) {
+      panel.dataset.place = place;
+      const r = panel.getBoundingClientRect();
+      this.places.push({ place, rect: { left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top } });
+    }
+    panel.dataset.place = PANEL_PLACES.find((p) => p === current) ?? PANEL_PLACES[0];
+    this.placePanel();
+  }
+
+  /** Moves the open menu or forecast off the tiles it must leave in sight (called each frame: the view moves under it). */
+  placePanel(): void {
+    if (!this.places.length) return;
+    if (this.sight.version !== this.ctrl.version) this.sight = { version: this.ctrl.version, tiles: tilesInSight(this.ctrl) };
+    const panel = this.els.panel;
+    const current = PANEL_PLACES.find((p) => p === panel.dataset.place) ?? null;
+    const place = pickPanelPlace(this.places, this.sight.tiles.map(([x, y]) => this.hooks.tileRect(x, y)), current);
+    if (place !== current) panel.dataset.place = place;
   }
 
   private forecastHtml(unitId: number, x: number, y: number): string {

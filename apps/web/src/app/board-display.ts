@@ -13,7 +13,7 @@ import type { Controller } from '../game/controller.js';
 import { attachPointer } from '../input/pointer.js';
 import type { BattleSpec } from '../render/battle/spec.js';
 import type { BoardView } from '../render/board.js';
-import type { Camera } from '../render/camera.js';
+import type { Camera, ScreenRect } from '../render/camera.js';
 import { battleStage } from '../render/diorama/battle/choice.js';
 import type { BattleTheatre, Diorama } from '../render/diorama/index.js';
 import { t } from '../i18n/index.js';
@@ -122,6 +122,11 @@ export class BoardDisplay {
   ensureVisible(x: number, y: number, margin = 1): void {
     if (this.diorama) this.diorama.follow(x, y, margin);
     else this.camera.ensureVisible(x, y, margin);
+  }
+
+  /** Where tile (x, y) and what stands on it are on the screen (the HD-2D board turned any way). */
+  tileRect(x: number, y: number): ScreenRect {
+    return this.diorama ? this.diorama.tileRect(x, y) : this.camera.tileRect(x, y);
   }
 
   /** The gamepad's right stick held at (x, y) for `dt` ms: true when it turned the HD-2D camera (the classic board pans). */

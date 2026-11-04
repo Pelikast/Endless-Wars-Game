@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, dueDialogues, dialogueLines, GAME_RULES, parseMapFile, resolveRuleset, type MapDef } from '../src/index.js';
+import { createGame, dueDialogues, dialogueLines, GAME_RULES, parseMapFile, resolveRuleset, type MapDef, type UnitTypeId } from '../src/index.js';
 
 function map(dialogues: MapDef['dialogues']): MapDef {
   const w = 5;
@@ -89,9 +89,26 @@ describe('mission dialogue', () => {
     expect(dueDialogues(own, g, { type: 'build', unit: 'tank', day: 1, player: 1 })).toEqual([]);
     expect(dueDialogues(own, g, { type: 'capture', day: 1, player: 0 })).toEqual([]);
     expect(dueDialogues(own, g, { type: 'capture', day: 2, player: 1 })).toEqual([2]);
-    expect(dueDialogues(own, g, { type: 'endTurn', day: 5, player: 1 })).toEqual([3]);
+    expect(dueDialogues(own, g, { type: 'endTurn', day: 5, player: 1, orders: new Map() })).toEqual([3]);
     expect(dueDialogues(own, g, { type: 'turn', day: 5, player: 1 })).toEqual([]);
     expect(parseMapFile(JSON.stringify(own)).dialogues).toEqual(own.dialogues);
+  });
+
+  it("holds AW2's tutorial End scene while its order tests hold (Cleanup: until an infantry and the APC were given orders)", () => {
+    const tutorial = map([
+      {
+        when: { type: 'endTurn', orders: [[{ unit: 'infantry' }, { unit: 'apc', fewer: true }], [{ unit: 'infantry', fewer: true }]] },
+        lines: [{ face: 'aw2:nell', text: 'You chose End.' }],
+        repeat: true,
+      },
+    ]);
+    const g = createGame(tutorial, resolveRuleset({ base: 'aw2' }, GAME_RULES), 1);
+    const end = (orders: [UnitTypeId, number][]) => dueDialogues(tutorial, g, { type: 'endTurn', day: 2, player: 0, orders: new Map(orders) });
+    expect(end([])).toEqual([0]);
+    expect(end([['infantry', 1]])).toEqual([0]);
+    expect(end([['apc', 1]])).toEqual([0]);
+    expect(end([['infantry', 3], ['apc', 1]])).toEqual([]);
+    expect(parseMapFile(JSON.stringify(tutorial)).dialogues).toEqual(tutorial.dialogues);
   });
 
   it('looks at the game state for meter, power, fuel and hurt scenes', () => {

@@ -5,6 +5,9 @@ import { headingOf } from './heading.js';
 
 const MOVE_MS_PER_TILE = 70;
 
+/** How long a walk of `tiles` steps lasts on the board. */
+export const walkMs = (tiles: number): number => tiles * MOVE_MS_PER_TILE;
+
 /** A walking drawing on the board, made for one heading at one tile size. */
 interface Walker {
   id: number;
@@ -22,7 +25,7 @@ interface Walk {
 /** Position and heading at `t` ms along a path of neighbouring tiles. */
 export function pathPoint(points: readonly Tile[], t: number): { x: number; y: number; heading: WalkHeading; done: boolean } {
   const segs = points.length - 1;
-  const pos = Math.max(0, Math.min(segs, t / MOVE_MS_PER_TILE));
+  const pos = Math.max(0, Math.min(segs, t / walkMs(1)));
   const i = Math.max(0, Math.min(segs - 1, Math.floor(pos)));
   const f = pos - i;
   const [ax, ay] = points[i] ?? [0, 0];
@@ -50,7 +53,7 @@ export class UnitWalks {
   /** Walks unit `id` along `points` after `delay` tiles' time, hidden until then (a unit dropped once its transport arrives). */
   start(id: number, points: Tile[], delay = 0): void {
     this.drop(this.walks.get(id)?.walker ?? null);
-    this.walks.set(id, { points, t: -delay * MOVE_MS_PER_TILE, walker: null });
+    this.walks.set(id, { points, t: -walkMs(delay), walker: null });
   }
 
   /** True while a unit is on its way. */

@@ -47,6 +47,30 @@ describe('selection', () => {
     expect(ctrl.mode.kind).toBe('idle');
   });
 
+  it("shows an enemy artillery's fire range from where it stands, over its move tiles (AW2's B-held range)", () => {
+    const { ctrl } = start();
+    const s = ctrl.session.state;
+    ctrl.tap(10, 5);
+    if (ctrl.mode.kind !== 'inspect') throw new Error('not inspecting');
+    const ring: number[] = [];
+    for (let y = 0; y < s.height; y++) {
+      for (let x = 0; x < s.width; x++) {
+        const d = Math.abs(x - 10) + Math.abs(y - 5);
+        if (d >= 2 && d <= 3) ring.push(tileIndex(s, x, y));
+      }
+    }
+    expect([...ctrl.mode.threat].sort((a, b) => a - b)).toEqual(ring);
+    // Its move tiles show too, and some of them lie in that range.
+    expect(ring.some((i) => ctrl.mode.kind === 'inspect' && ctrl.mode.ends.has(i))).toBe(true);
+    // A direct unit's red tiles stay the ring around its reach.
+    ctrl.cancel();
+    ctrl.tap(7, 4);
+    if (ctrl.mode.kind !== 'inspect') throw new Error('not inspecting');
+    const { ends, threat } = ctrl.mode;
+    expect(threat.size).toBeGreaterThan(0);
+    expect([...threat].some((i) => ends.has(i))).toBe(false);
+  });
+
   it('cancels back step by step and puts the unit back', () => {
     const { ctrl, session } = start();
     ctrl.tap(4, 3);

@@ -1,4 +1,6 @@
 import { dialogueLines, dueDialogues, type DialogueLine, type DialogueMoment, type GameState, type MapDef } from '@awm/engine';
+import { readyUnits } from '@awm/ai';
+import type { Session } from './session.js';
 
 /**
  * Which mission dialogue to show and when: scenes are queued at their moments (in map order) and
@@ -72,6 +74,15 @@ export class DialogueDirector {
     this.scenes.shift();
     return this.active;
   }
+}
+
+/**
+ * The moment a person's End makes while some of their units still wait for orders, or null. A
+ * unit aboard a transport waits for nothing (only its transport takes orders).
+ */
+export function endTurnMoment(session: Session): Extract<DialogueMoment, { type: 'endTurn' }> | null {
+  const s = session.state;
+  return readyUnits(s).length ? { type: 'endTurn', day: s.day, player: s.current, orders: session.orders } : null;
 }
 
 /** A line's pages ("\f" starts a new page of the box). */

@@ -1,4 +1,4 @@
-import { ActionError, applyAction, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset } from '@awm/engine';
+import { ActionError, applyAction, unitById, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
 import { fogTrap, startGame, type GameSetup } from '@awm/online';
 import type { AiLevel, View } from '@awm/ai';
 
@@ -14,6 +14,8 @@ export class Session {
   readonly exactRules: Ruleset;
   state: GameState;
   readonly log: Action[] = [];
+  /** Orders given so far, by anyone, by unit type (AW2's tutorial End scenes test them: `DialogueOrderTest`). */
+  readonly orders = new Map<UnitTypeId, number>();
 
   constructor(readonly setup: GameSetup) {
     const { rules, exact, state } = startGame(setup);
@@ -77,8 +79,10 @@ export class Session {
     const before = structuredClone(this.state);
     try {
       // In place: the screen and the tests keep a reference to the state.
+      const type = action.type === 'move' ? unitById(this.state, action.unit)?.type : undefined;
       const events = applyAction(this.state, this.rules, action);
       this.log.push(action);
+      if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
       return { events, action, trapped };
     } catch (e) {
       this.state = before;

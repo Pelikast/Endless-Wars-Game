@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
-import { DialogueDirector, dialoguePages } from '../src/game/dialogues.js';
+import { DialogueDirector, dialoguePages, endTurnMoment } from '../src/game/dialogues.js';
+import { DEMO_MAPS } from '../src/maps/index.js';
+import { Session } from '../src/game/session.js';
 import { facePicture } from '../src/ui/dialogue-box.js';
 
 const w = 4;
@@ -73,5 +75,20 @@ describe('dialogue director', () => {
     expect(facePicture('soldier:orangeStar')).toBe(28);
     expect(facePicture('soldier:blackHole')).toBe(32);
     expect(facePicture('aw2:nobody')).toBeNull();
+  });
+});
+
+describe("the End scene's moment", () => {
+  it('counts the orders given by unit type, and comes only while a unit still waits for orders', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'aw2', cos: [null, null], seed: 1 });
+    const st = session.state;
+    const [infantry, tank, mech] = st.units;
+    if (!infantry || !tank || !mech) throw new Error('island units');
+    session.apply({ type: 'move', unit: tank.id, path: [], then: { type: 'wait' } });
+    expect(endTurnMoment(session)).toEqual({ type: 'endTurn', day: 1, player: 0, orders: new Map([['tank', 1]]) });
+    mech.done = true;
+    // Day 2 of Cleanup: everything moved, an infantry aboard the APC (not done, as every unit at a turn's start).
+    infantry.carriedBy = tank.id;
+    expect(endTurnMoment(session)).toBeNull();
   });
 });

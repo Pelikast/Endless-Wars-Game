@@ -32,7 +32,8 @@ export function withoutRomDialogues(map: MapDef): MapDef {
  * - `select`: when a player selects one of their units of that type (on that day).
  * - `build`: when a player deploys a unit (of that type) from a base, airport or port.
  * - `capture`: when one of a player's units starts capturing a property.
- * - `endTurn`: when a player chooses End while some of their units have not acted yet.
+ * - `endTurn`: when a player chooses End while some of their units have not acted yet; with
+ *   `orders`, only while one of these groups of tests all hold.
  * - `end`: when the game ends and `winner`'s team won (absent: whoever won).
  * State scenes, looked at when a turn starts and after each of a player's actions (`onTurn`: only
  * when the turn starts), `player` being whose turn it is:
@@ -49,12 +50,23 @@ export type DialogueWhen =
   | { type: 'select'; unit: UnitTypeId; day?: number; player?: number }
   | { type: 'build'; unit?: UnitTypeId; day?: number; player?: number }
   | { type: 'capture'; day?: number; player?: number }
-  | { type: 'endTurn'; day?: number; player?: number }
+  | { type: 'endTurn'; day?: number; player?: number; orders?: DialogueOrderTest[][] }
   | { type: 'meter'; full?: boolean; of?: number; day?: number; player?: number; onTurn?: boolean }
   | { type: 'power'; of?: number; day?: number; player?: number; onTurn?: boolean }
   | { type: 'fuel'; unit?: UnitTypeId; half?: boolean; day?: number; player?: number; onTurn?: boolean }
   | { type: 'hurt'; unit?: UnitTypeId; day?: number; player?: number; onTurn?: boolean }
   | { type: 'end'; winner?: number };
+
+/**
+ * The orders given so far in the game, by anyone, to units of a type: at least `count` (1 when
+ * absent), or with `fewer`, fewer than that. AW2's tutorial End scenes test its script flags,
+ * which its after-action list sets as units of a type are given orders (one more flag per order).
+ */
+export interface DialogueOrderTest {
+  unit: UnitTypeId;
+  count?: number;
+  fewer?: boolean;
+}
 
 /** Moments looked at from the game state (`DialogueMoment` `state`). */
 export const STATE_MOMENTS: readonly DialogueWhen['type'][] = ['meter', 'power', 'fuel', 'hurt'];
@@ -120,7 +132,8 @@ export type DialogueMoment =
   | { type: 'select'; unit: UnitTypeId; day: number; player: number }
   | { type: 'build'; unit: UnitTypeId; day: number; player: number }
   | { type: 'capture'; day: number; player: number }
-  | { type: 'endTurn'; day: number; player: number }
+  /** `orders`: how many orders units of each type were given so far in the game. */
+  | { type: 'endTurn'; day: number; player: number; orders: ReadonlyMap<UnitTypeId, number> }
   /** A turn started (`turnStart`) or `player` acted: the state scenes are looked at. */
   | { type: 'state'; day: number; player: number; turnStart: boolean; rules: Ruleset }
   | { type: 'end'; winnerTeam: number | null };
@@ -139,6 +152,11 @@ function stateHolds(s: GameState, w: DialogueWhen, m: Extract<DialogueMoment, { 
   if (w.type === 'fuel') return units.length > 0 && units.every((u) => u.fuel <= 0);
   if (w.type === 'hurt') return units.some((u) => (!w.unit || u.type === w.unit) && shownHp(u.hp) < 10);
   return false;
+}
+
+function ordersHold(o: DialogueOrderTest, orders: ReadonlyMap<UnitTypeId, number>): boolean {
+  const given = (orders.get(o.unit) ?? 0) >= (o.count ?? 1);
+  return o.fewer ? !given : given;
 }
 
 /**
@@ -162,6 +180,7 @@ export function dueDialogues(map: MapDef, s: GameState, m: DialogueMoment, playe
     } else if (w.type !== 'end' && m.type === w.type && 'day' in m) {
       const unit = 'unit' in w ? w.unit : undefined;
       hit = (w.day === undefined || w.day === m.day) && (w.player === undefined || w.player === m.player) && (unit === undefined || ('unit' in m && unit === m.unit));
+      if (w.type === 'endTurn' && w.orders && m.type === 'endTurn') hit &&= w.orders.some((group) => group.every((o) => ordersHold(o, m.orders)));
     } else if (w.type === 'end' && m.type === 'end') {
       hit = w.winner === undefined || (m.winnerTeam !== null && s.players[w.winner]?.team === m.winnerTeam);
     }

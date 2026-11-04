@@ -5,7 +5,7 @@ import type { Tile } from '@awm/ai';
 import { battleAir, battleSea } from '@awm/rom';
 import type { Controller } from '../../game/controller.js';
 import type { BoardView } from '../board.js';
-import type { Camera } from '../camera.js';
+import type { Camera, ScreenRect } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
 import { cornerMark } from '../theme.js';
 import { setViewport } from './billboard.js';
@@ -173,6 +173,14 @@ export class Diorama {
     }
     if (best && best[0] >= 0 && best[1] >= 0 && best[0] < s.width && best[1] < s.height) return best;
     return pickTile(cam, this.camera.viewW, this.camera.viewH, sx, sy, s.width, s.height, (x, z) => this.terrain.standHeight(x, z));
+  }
+
+  /** Where tile (x, y) and a unit standing on it are on the screen, as last drawn. */
+  tileRect(x: number, y: number): ScreenRect {
+    const h = this.terrain.standHeight(x + 0.5, y + 0.5);
+    const b = projectBox(this.viewProjection.elements, x, h, y, x + 1, h + 1, y + 1, this.panelBox);
+    const { viewW, viewH } = this.camera;
+    return { left: ((b.x0 + 1) / 2) * viewW, right: ((b.x1 + 1) / 2) * viewW, top: ((1 - b.y1) / 2) * viewH, bottom: ((1 - b.y0) / 2) * viewH };
   }
 
   /** The flat camera for the pointer: drags move the ground under the finger, zooms keep the point under it. */

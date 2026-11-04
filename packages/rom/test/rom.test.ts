@@ -297,6 +297,21 @@ describe('readRom', () => {
     expect(cleanup.find((d) => d.when.type === 'select' && d.when.unit === 'apc')!.lines[1]).toMatchObject({ face: 'aw2:andy', mood: 2, text: 'Oh, weak!' });
     expect(cleanup.find((d) => d.when.type === 'end' && d.when.winner === 0)!.lines[1]).toMatchObject({ face: 'aw2:nell', mood: 1, text: 'You did it, Andy!\nThis area has been liberated!' });
     expect(cleanup.find((d) => d.when.type === 'end' && d.when.winner === 1)!.lines[0]!.face).toBe('aw2:nell');
+    // Its End scene holds until an infantry and the APC were given orders (script flags 3 and 6,
+    // set by the after-action list), not whenever a unit is left.
+    expect(cleanup.find((d) => d.when.type === 'endTurn')!.when).toEqual({
+      type: 'endTurn',
+      orders: [
+        [{ unit: 'infantry' }, { unit: 'apc', fewer: true }],
+        [{ unit: 'infantry', fewer: true }, { unit: 'apc' }],
+        [{ unit: 'infantry', fewer: true }, { unit: 'apc', fewer: true }],
+      ],
+    });
+    // The arrows at the game's Cursor Intel window (pixel 56, 80, off the tile grid) are not put on the map.
+    const intel = cleanup.flatMap((d) => d.lines).filter((l) => /Cursor Intel window|Capture Number/.test(l.text));
+    expect(intel).toHaveLength(3);
+    expect(intel.some((l) => l.marks)).toBe(false);
+    expect(cleanup.flatMap((d) => d.lines).flatMap((l) => l.marks ?? [])).toEqual([{ x: 2, y: 7 }, { x: 1, y: 8 }, { x: 0, y: 5 }, { x: 2, y: 9 }, { x: 12, y: 2 }, { x: 2, y: 8 }]);
     // The CO the player picks has their own line.
     const lab = campaign.find((m) => m.name === 'Neotanks!?')!.map.dialogues!.flatMap((d) => d.lines).filter((l) => l.if);
     expect(lab.slice(0, 3).map((l) => [l.face, l.if])).toEqual([

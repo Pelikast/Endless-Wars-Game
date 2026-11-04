@@ -7,6 +7,8 @@ import { loadSounds } from '../rom/store.js';
 import type { MusicSource } from '../settings.js';
 
 const FADE = 0.6;
+/** Seconds a sound effect cut short takes to fade out (a hard stop would click). */
+const EFFECT_FADE = 0.03;
 /** Rendered songs kept in memory (about 30 MB each for three minutes). */
 const KEEP = 3;
 
@@ -165,10 +167,13 @@ export class Music {
     if (this.out) this.out.sfx.gain.setTargetAtTime(v, this.out.ctx.currentTime, 0.05);
   }
 
-  /** Plays a sound effect once (`turn`, `move:foot`...); see `SoundKit.effects`. */
-  effect(use: string): void {
+  /**
+   * Plays a sound effect once (`turn`, `move:foot`...; see `SoundKit.effects`), cut after `ms`
+   * when it would sound longer.
+   */
+  effect(use: string, ms = Infinity): void {
     const id = this.kits.get('awds')?.effects[use];
-    if (id !== undefined) this.effectSeq(id);
+    if (id !== undefined) this.effectSeq(id, false, ms);
     else if (!this.kits.has('awds')) this.synth(use);
   }
 
@@ -200,16 +205,27 @@ export class Music {
 
   /**
    * Plays a Dual Strike sequence once as a sound effect (an `arcSeqId` for archived ones).
-   * `restart`: a new start cuts the one still playing, as the game's sound effect player does.
+   * `restart`: a new start cuts the one still playing, as the game's sound effect player does;
+   * `ms`: it fades out that long after this call (a sequence that loops until the game stops
+   * it), however long its first rendering takes.
    */
-  effectSeq(id: number, restart = false): void {
+  effectSeq(id: number, restart = false, ms = Infinity): void {
     if (!this.kits.has('awds') || !this.sfxVolume || !this.worker) return;
     const ref = `awds:${id}`;
+    const due = performance.now() + ms;
     const play = (b: AudioBuffer) => {
+      const left = (due - performance.now()) / 1000;
+      if (left <= 0) return;
       const { ctx, sfx } = this.audio();
       const node = ctx.createBufferSource();
       node.buffer = b;
-      node.connect(sfx);
+      const cut = left < b.duration;
+      if (cut) {
+        const fade = ctx.createGain();
+        fade.gain.setValueAtTime(1, ctx.currentTime + left);
+        fade.gain.linearRampToValueAtTime(0, ctx.currentTime + left + EFFECT_FADE);
+        node.connect(fade).connect(sfx);
+      } else node.connect(sfx);
       if (restart) {
         try {
           this.sounding.get(id)?.stop();
@@ -222,6 +238,7 @@ export class Music {
         };
       }
       node.start();
+      if (cut) node.stop(ctx.currentTime + left + EFFECT_FADE);
     };
     const hit = this.effects.get(ref);
     if (hit) return play(hit);
@@ -241,7 +258,7 @@ export class Music {
 
   /** The effects of a game action's events; `types` are the unit types before the action. */
   effectsFor(events: GameEvent[], rules: Ruleset, types: Map<number, UnitTypeId>): void {
-    for (const k of effectKinds(events, rules, types)) this.effect(k);
+    for (const [use, ms] of effectKinds(events, rules, types)) this.effect(use, ms);
   }
 
   /** A named song (`menu`, `editor`, `victory`...). */

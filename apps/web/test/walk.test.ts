@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { facesRight, headingOf, restingHeading } from '../src/render/heading.js';
-import { pathPoint } from '../src/render/unit-walks.js';
+import { pathPoint, walkMs } from '../src/render/unit-walks.js';
+import { effectKinds } from '../src/audio/effects.js';
 import { impactDelay } from '../src/render/battle/timing.js';
 import type { GameEvent } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
@@ -51,5 +52,21 @@ describe('units dropped by a transport', () => {
     expect(drops([moved], s, before)).toEqual([{ unit: inf!.id, path: [[apc!.x, apc!.y], [inf!.x, inf!.y]], wait: 2 }]);
     // Still aboard, or never aboard: nothing.
     expect(drops([moved], s, new Map(s.units.map((u) => [u.id, { ...u }])))).toEqual([]);
+  });
+});
+
+describe('move sounds', () => {
+  it('last as long as the walk on the board: the engine and tread sounds loop until the game stops them', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const path: [number, number][] = [[1, 0], [2, 0], [3, 0], [3, 1]];
+    const moved: GameEvent = { type: 'moved', unit: 7, path, trapped: false };
+    const battle: GameEvent = { type: 'battle', attacker: 7, defender: 8, attackerHp: 100, defenderHp: 40, countered: false };
+    const kinds = effectKinds([moved, battle], session.rules, new Map([[7, 'tank']]));
+    expect(kinds.get('move:treads')).toBe(280);
+    // The walk is over exactly then.
+    expect(pathPoint([[0, 0], ...path], walkMs(path.length)).done).toBe(true);
+    expect(pathPoint([[0, 0], ...path], walkMs(path.length) - 1).done).toBe(false);
+    // Other effects play to their end.
+    expect(kinds.get('attack')).toBe(Infinity);
   });
 });
