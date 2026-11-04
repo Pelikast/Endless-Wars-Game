@@ -1,7 +1,5 @@
 import type { Application } from 'pixi.js';
-import type { AiLevel } from '@awm/ai';
 import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type TileState, type Unit, type UnitTypeId, type Weather } from '@awm/engine';
-import type { PublishedMap } from '@awm/online';
 import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
@@ -38,10 +36,8 @@ import type { Show } from './show.js';
 export interface GameScreenHooks {
   /** Leaves the game: back to the editor, the map's online page or the menu. */
   leave(): void;
-  /** Play again: a new game with this setup. */
-  start(setup: GameSetup): void;
-  /** Play again after a ranked game: a new ranked game on the same published map. */
-  playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void>;
+  /** Play again, Restart: this game anew from its beginning (`startAgain`). */
+  again(setup: GameSetup, ranked: RankedGame | null): Promise<void>;
   /** A button of the settings window. */
   setting(el: HTMLElement): void;
 }
@@ -86,7 +82,7 @@ export class GameScreen {
     private pixi: Application,
     session: Session,
     readonly ranked: RankedGame | null,
-    hooks: GameScreenHooks,
+    private hooks: GameScreenHooks,
     /** When the game began (ms since 1970): the mission record's time. */
     private startedAt: number,
   ) {
@@ -94,7 +90,8 @@ export class GameScreen {
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
     this.ctrl = new Controller(session, {
       onAction: (events) => this.acted(events),
-      onRequest: (r) => (r === 'quit' ? hooks.leave() : this.ui.openModal(r)),
+      onUndo: () => this.undone(),
+      onRequest: (r) => (r === 'quit' ? hooks.leave() : r === 'restart' ? this.restart() : this.ui.openModal(r)),
       onError: (msg) => console.warn('action refused:', msg),
       beforeEndTurn: () => {
         const moment = endTurnMoment(session);
@@ -115,13 +112,7 @@ export class GameScreen {
       hd2d: () => this.display.hd2d,
       toggleTop: () => this.display.toggleTop(),
       tileRect: (x, y) => this.display.tileRect(x, y),
-      replay: () => {
-        if (!ranked) return hooks.start({ ...session.setup, seed: (Math.random() * 2 ** 31) | 0 });
-        void online()
-          .get(ranked.ticket.mapId)
-          .then((m) => m && hooks.playRanked(m, ranked.ticket.level, session.setup.cos[0] ?? null))
-          .catch((e: unknown) => this.ui.setResult(onlineErrorText(e)));
-      },
+      replay: () => this.restart(),
     });
     // The CO's theme on its turns, power themes, the result at the end.
     const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
@@ -164,6 +155,7 @@ export class GameScreen {
   /** An action was played: board, dialogue scenes, battle screens, sounds, the save (and a ranked game sent at the end). */
   private acted(events: GameEvent[]): void {
     const session = this.ctrl.session;
+    this.talk.checkpoint();
     const before = new Map(this.before);
     const shown = this.queueBattles(events, before);
     this.board.onEvents(events, before, shown);
@@ -204,11 +196,46 @@ export class GameScreen {
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
     music.effectsFor(quiet, session.rules, this.unitTypes);
     const over = events.some((e) => e.type === 'gameOver');
-    const ranked = this.ranked;
-    saveGame(over ? null : { setup: session.setup, log: session.log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });
+    this.save(over);
     gameSaved(session.log.at(-1), over);
-    if (over && ranked) void this.submit(ranked);
-    if (over && !ranked) void this.rank();
+    if (over && this.ranked) void this.submit(this.ranked);
+    if (over && !this.ranked) void this.rank();
+  }
+
+  /** The game in progress kept on the device (none once it is over). */
+  private save(over: boolean): void {
+    const { setup, log } = this.ctrl.session;
+    const ranked = this.ranked;
+    saveGame(over ? null : { setup, log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });
+  }
+
+  /**
+   * The last action was taken back (`Controller.undo`): the battles, shows and scenes it set
+   * going stop, the board draws the game as it was, and the device's save follows. The cloud is
+   * not told: it is sent at turn ends, and an action taken back was never one.
+   */
+  private undone(): void {
+    this.scene?.el.remove();
+    this.scene = null;
+    this.battles = [];
+    this.shows = [];
+    this.board.reset();
+    // An End chosen while a scene was due waited for it: taking the last action back cancels it too.
+    this.afterTalk = null;
+    // The window stays on a line said before the action (on its page); one the action brought goes.
+    const line = this.talk.line;
+    this.talk.rollback();
+    if (this.box && this.talk.line !== line) this.closeDialogue();
+    this.save(false);
+  }
+
+  /** Starts this game again from its beginning (Play again on the result screen, Restart in the menu). */
+  private restart(): void {
+    void this.hooks.again(this.ctrl.session.setup, this.ranked).catch((e: unknown) => {
+      const text = onlineErrorText(e);
+      if (this.ctrl.over) this.ui.setResult(text);
+      else this.ui.notice(text);
+    });
   }
 
   /**

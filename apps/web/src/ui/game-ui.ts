@@ -260,12 +260,12 @@ export class GameUI {
         .map(
           (it, i) =>
             `<button class="item${i === menu.index ? ' focus' : ''}" data-cmd="choose" data-id="${esc(it.id)}" ${it.enabled ? '' : 'disabled'}>
-              <span>${esc(this.menuLabel(menu, it.id))}</span>${it.cost !== undefined ? `<span class="cost">${esc(this.num.format(it.cost))}</span>` : ''}</button>`,
+              <span>${esc(this.menuLabel(menu, it.id))}${it.note ? `<small class="note">${esc(t(it.note))}</small>` : ''}</span>${it.cost !== undefined ? `<span class="cost">${esc(this.num.format(it.cost))}</span>` : ''}</button>`,
         )
         .join('');
       this.setPanel(
         `<div class="menu ${menu.kind}" role="menu">${title ? `<h2>${esc(title)}</h2>` : ''}<div class="items">${items}</div>
-        <button class="item cancel" data-cmd="cancel">${esc(t('menu.cancel'))}</button></div>`,
+        ${menu.items.some((it) => it.id === 'cancel') ? '' : `<button class="item cancel" data-cmd="cancel">${esc(t('menu.cancel'))}</button>`}</div>`,
       );
       return;
     }
@@ -453,7 +453,12 @@ export class GameUI {
     const s = this.ctrl.session.state;
     const who = playerAt(s, this.ctrl.toastPlayer ?? s.current);
     this.ctrl.toastPlayer = null;
-    this.els.toast.textContent = t(key, { day: s.day, army: armyName(who.army) });
+    this.notice(t(key, { day: s.day, army: armyName(who.army) }));
+  }
+
+  /** Shows a line briefly over the board (an event, a game that could not start again). */
+  notice(text: string): void {
+    this.els.toast.textContent = text;
     this.els.toast.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1600);

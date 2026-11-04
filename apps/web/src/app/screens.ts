@@ -5,11 +5,12 @@
  */
 import type { AiLevel } from '@awm/ai';
 import type { GameId, MapDef } from '@awm/engine';
-import { computerArmies, isMissionId, rankedSetup, type PublishedMap } from '@awm/online';
+import { computerArmies, isMissionId, OnlineError, rankedSetup, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
+import { restartOf } from '../game/restart.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
@@ -29,7 +30,7 @@ import { OptionsScreen } from '../ui/options-screen.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
 import { TitleScreen } from '../ui/title-screen.js';
 import { applySettings } from './apply-settings.js';
-import { saveOptions } from './cloud-saves.js';
+import { gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
 import { GameScreen } from './game-screen.js';
@@ -115,6 +116,7 @@ async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): P
   const ranked: RankedGame = { ticket, startedAt: Date.now() };
   app.onlineReturn = { id: m.id, level };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
+  gameStarted();
   openSession(new Session(setup), ranked, ranked.startedAt);
 }
 
@@ -324,7 +326,20 @@ function openGame(setup: GameSetup): void {
   const session = new Session(setup);
   const startedAt = Date.now();
   saveGame({ setup, log: [], startedAt });
+  gameStarted();
   openSession(session, null, startedAt);
+}
+
+/**
+ * The game on screen anew from its beginning (Play again, Restart, `restartOf`), through the
+ * path a game of its kind starts by: `playRanked` for a ranked game, `startGame` for any other.
+ */
+async function startAgain(setup: GameSetup, ranked: RankedGame | null): Promise<void> {
+  const again = restartOf(setup, ranked, randomSeed());
+  if (again.kind === 'local') return startGame(again.setup);
+  const m = await online().get(again.mapId);
+  if (!m) throw new OnlineError('notFound');
+  await playRanked(m, again.level, again.co);
 }
 
 function openSession(session: Session, ranked: RankedGame | null, startedAt: number): void {
@@ -333,8 +348,7 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
   showBoard();
   const game = new GameScreen(pixi(), session, ranked, {
     leave: leaveGame,
-    start: startGame,
-    playRanked,
+    again: startAgain,
     setting: (el) => {
       const next = applySettingsClick(app.settings, el);
       if (next) applySettings(next);

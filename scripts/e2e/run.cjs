@@ -63,6 +63,25 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   const menuBtn = await page.$('[data-cmd="menu"]'); if (menuBtn) { await menuBtn.click(); await page.waitForTimeout(500); }
   await shot('09-game-menu');
+  // Undo: a unit waits where it stands, Undo in the menu takes it back. Then Restart: the same mission from its first day.
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  const played = () => page.evaluate(() => window.awm.ctrl.session.log.length);
+  const before = await page.evaluate(() => {
+    const c = window.awm.ctrl; const s = c.session.state;
+    const u = s.units.find((v) => v.owner === s.current && !v.done && v.carriedBy === null);
+    if (u) { c.tap(u.x, u.y); c.tap(u.x, u.y); c.choose('wait'); }
+    return c.session.log.length;
+  });
+  await page.click('[data-cmd="menu"]'); await page.waitForTimeout(400);
+  await page.click('[data-id="undo"]:not([disabled])'); await page.waitForTimeout(500);
+  if ((await played()) !== before - 1) errors.push('[e2e] Undo did not take the last action back');
+  await page.click('[data-cmd="menu"]'); await page.waitForTimeout(400);
+  const game = await page.evaluateHandle(() => window.awm);
+  await page.click('[data-id="restart"]'); await page.waitForTimeout(300);
+  await page.click('[data-id="restartYes"]');
+  await page.waitForFunction((old) => window.awm && window.awm !== old && window.awm.ctrl.session.log.length === 0, game, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  log('undone, restarted'); await shot('09b-restarted');
   await page.goBack(); await page.waitForTimeout(800);
   await page.waitForSelector('[data-entry="editor"]', { timeout: 20000 }).catch(() => {});
   if (!(await page.$('[data-entry="editor"]'))) { await page.goBack(); await page.waitForTimeout(800); }

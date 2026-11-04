@@ -164,6 +164,26 @@ export class BoardView {
     }
   }
 
+  /**
+   * Forgets what the board was showing of the actions played (the last one was taken back): the
+   * walks, effects, held units and numbers stop, and the board draws the state anew.
+   */
+  reset(): void {
+    this.walks.clear();
+    this.effects.clear();
+    this.cues.clear();
+    this.afterMoves = [];
+    for (const c of this.ghosts.removeChildren()) c.destroy({ children: true });
+    this.kept.clear();
+    this.heldHp.clear();
+    for (const f of this.fx) f.view?.destroy();
+    this.fx = [];
+    this.shaking = { frames: 0, amplitude: 0 };
+    this.flashing = 0;
+    this.terrainLog = -1;
+    this.unitsKey = '';
+  }
+
   /** Pops the HP left at a tile, as a shot lands there. */
   popHp(tile: Tile, hp: number): void {
     this.fx.push({ x: tile[0], y: tile[1], text: `${shownHp(hp)}`, t: 0, view: null });

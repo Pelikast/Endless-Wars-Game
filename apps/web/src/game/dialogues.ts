@@ -9,6 +9,8 @@ import type { Session } from './session.js';
 export class DialogueDirector {
   private played = new Set<number>();
   private scenes: DialogueLine[][] = [];
+  /** At the last action: the scenes seen before it, and those queued since (`rollback`). */
+  private mark: { played: Set<number>; queued: DialogueLine[][] } | null = null;
 
   /** `shown` false (the Dialogue setting): scenes pass as seen without showing. */
   constructor(
@@ -41,7 +43,7 @@ export class DialogueDirector {
       if (!scene || !this.shown()) continue;
       const lines = dialogueLines(s, scene);
       if (!lines.length) continue;
-      this.scenes.push(lines);
+      this.queue(lines);
       queued = true;
     }
     return queued;
@@ -49,7 +51,26 @@ export class DialogueDirector {
 
   /** Queues lines that are not the map's (a CO's words when a power goes off), unless dialogue is off. */
   say(lines: DialogueLine[]): void {
-    if (lines.length && this.shown()) this.scenes.push(lines);
+    if (lines.length && this.shown()) this.queue(lines);
+  }
+
+  private queue(lines: DialogueLine[]): void {
+    this.scenes.push(lines);
+    this.mark?.queued.push(lines);
+  }
+
+  /** An action is played: `rollback` can take the scenes back to this point. */
+  checkpoint(): void {
+    this.mark = { played: new Set(this.played), queued: [] };
+  }
+
+  /** The action since the checkpoint was taken back: the scenes it brought are unseen again and leave the queue. */
+  rollback(): void {
+    const mark = this.mark;
+    if (!mark) return;
+    this.played = mark.played;
+    this.scenes = this.scenes.filter((scene) => !mark.queued.includes(scene));
+    this.mark = null;
   }
 
   get active(): boolean {

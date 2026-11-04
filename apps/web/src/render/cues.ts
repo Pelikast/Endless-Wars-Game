@@ -25,4 +25,9 @@ export class Cues {
   get busy(): boolean {
     return this.pending.length > 0;
   }
+
+  /** Drops the cues still due (the action they belong to was taken back). */
+  clear(): void {
+    this.pending = [];
+  }
 }

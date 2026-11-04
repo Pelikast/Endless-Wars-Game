@@ -112,4 +112,13 @@ export class TileEffects {
   get busy(): boolean {
     return this.playing.length > 0;
   }
+
+  /** Stops every animation at once, without running their ends (the action they belong to was taken back). */
+  clear(): void {
+    for (const p of this.playing) {
+      p.view?.destroy();
+      p.until?.destroy({ children: true });
+    }
+    this.playing = [];
+  }
 }

@@ -46,6 +46,9 @@ export function gameSaved(action: Action | undefined, over: boolean): void {
   if (over || action?.type === 'endTurn') cloud().changed('game');
 }
 
+/** A new game replaced the one in progress on the device (a start, Restart, Play again): the cloud gets it now, not at its first turn end. */
+export const gameStarted = (): void => cloud().changed('game');
+
 /** A mission's record was kept on the device. */
 export const recordsSaved = (): void => cloud().changed('records');
 

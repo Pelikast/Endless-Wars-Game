@@ -138,6 +138,7 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .menu .item.focus { background: #3b4458; }
 .menu .cancel { margin-top: 6px; color: var(--muted); font-weight: 400; }
 .menu .cost { color: #ffe08a; font-variant-numeric: tabular-nums; }
+.menu .note { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .menu .hint { margin: 4px 6px 8px; font-weight: 700; }
 .forecast h3 { margin: 0 6px 6px; font-size: 13px; color: var(--muted); }
 .forecast .sides { display: flex; gap: 6px; align-items: center; }

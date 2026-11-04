@@ -6,20 +6,18 @@ import {
   structureCovers,
   structureFireTiles,
   structureHealTiles,
+  tileIndex,
+  unitById,
   type Action,
-  tileIndex, unitById, type GameEvent, type PowerState, type Then, type Unit, type UnitTypeId } from '@awm/engine';
-import {
-  adjacentAllies,
-  attackTargets,
-  availableActions,
-  buildOptions,
-  dropTiles,
-  readyUnits,
-  visibleUnitAt,
-  type ActionId,
-  type Tile,
-} from '@awm/ai';
-import { nextAiAction } from '@awm/ai';
+  type GameEvent,
+  type PowerState,
+  type Then,
+  type Unit,
+  type UnitTypeId,
+} from '@awm/engine';
+import { buildOptions, nextAiAction, readyUnits, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
+import { confirmItems, mainMenuItems } from './main-menu.js';
+import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
 import type { Session } from './session.js';
 import { unitRange, type UnitRange } from './unit-range.js';
 
@@ -36,6 +34,8 @@ export interface MenuItem {
   enabled: boolean;
   /** Price, for the build menu. */
   cost?: number;
+  /** Message key of the entry's help line (what Undo and Restart do, why Undo is not offered). */
+  note?: string;
 }
 export interface Menu {
   kind: MenuKind;
@@ -70,10 +70,12 @@ export type Mode =
   | { kind: 'gameOver' };
 
 /** Requests the controller cannot serve itself: screens owned by the UI. */
-export type UiRequest = 'rules' | 'settings' | 'quit';
+export type UiRequest = 'rules' | 'settings' | 'quit' | 'restart';
 
 export interface ControllerHooks {
   onAction?: (events: GameEvent[], trapped: boolean) => void;
+  /** The last action was taken back (`undo`): what it set going on screen stops. */
+  onUndo?: () => void;
   onRequest?: (r: UiRequest) => void;
   onError?: (message: string) => void;
   /**
@@ -310,7 +312,7 @@ export class Controller {
       case 'drop': {
         if (m.cargo === undefined) break;
         const pending = { ...m.pending, drops: [...m.pending.drops, { unit: m.cargo, x, y }] };
-        if (this.droppable(pending).length) {
+        if (droppableCargo(this.session, pending).length) {
           this.openMenu(
             { kind: 'unloadMore', index: 0, items: [{ id: 'unload', enabled: true }, { id: 'wait', enabled: true }] },
             pending,
@@ -454,18 +456,27 @@ export class Controller {
 
   openMainMenu(): void {
     if (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure' && this.mode.kind !== 'selected') return;
-    const p = this.s.players[this.s.current];
-    if (!p) return;
-    const items: MenuItem[] = [{ id: 'endTurn', enabled: true }];
-    if (p.co && this.rules.general.powers) {
-      if (p.co.powerStars) items.push({ id: 'power', enabled: this.canPower('power') });
-      if (p.co.superStars) items.push({ id: 'superPower', enabled: this.canPower('superPower') });
-      if (p.tag) items.push({ id: 'tagPower', enabled: this.canTagPower() });
+    this.openMenu({ kind: 'main', index: 0, items: mainMenuItems(this.session) }, undefined);
+    this.changed();
+  }
+
+  /**
+   * Takes back the last action (`Session.undo`): nothing is selected, and the cursor goes to
+   * where the action began (the unit that moved, the base that deployed).
+   */
+  undo(): void {
+    if (this.session.undoBlock()) return;
+    const a = this.session.undo();
+    this.mode = { kind: 'idle' };
+    this.info = null;
+    this.toast = null;
+    const u = a.type === 'move' ? unitById(this.s, a.unit) : undefined;
+    const at: Tile | null = u ? [u.x, u.y] : a.type === 'build' ? [a.x, a.y] : null;
+    if (at) {
+      this.cursor = at;
+      this.follow = true;
     }
-    // Dual Strike: swap the COs (ends the turn), or hand over to the partner in a tag power.
-    if (p.tag && p.tagHalf !== 'back') items.splice(1, 0, { id: p.tagHalf === 'front' ? 'tagSwap' : 'swap', enabled: true });
-    items.push({ id: 'rules', enabled: true }, { id: 'settings', enabled: true }, { id: 'resign', enabled: true }, { id: 'quit', enabled: true });
-    this.openMenu({ kind: 'main', index: 0, items }, undefined);
+    this.hooks.onUndo?.();
     this.changed();
   }
 
@@ -490,105 +501,61 @@ export class Controller {
         if (p) this.chooseAction(id as ActionId, p);
         break;
       case 'unloadPick':
-        if (p) this.pickDrop(p, Number(id));
+        if (p) this.enter(dropMode(this.session, p, Number(id)));
         break;
       case 'unloadMore':
         if (p && id === 'wait') this.play(p, { type: 'unload', drops: p.drops });
-        else if (p) this.startUnload(p);
+        else if (p) this.enter(unloadMode(this.session, p));
         break;
       case 'build':
         if (at) this.run({ type: 'build', x: at[0], y: at[1], unitType: id as UnitTypeId });
         break;
-      case 'main':
+      case 'main': {
         this.mode = { kind: 'idle' };
+        const confirm = confirmItems(id);
         if (id === 'endTurn') this.endTurn();
-        // Resigning asks again: the same menu with only the confirmation and Cancel.
-        else if (id === 'resign') this.openMenu({ kind: 'main', index: 0, items: [{ id: 'resignYes', enabled: true }, { id: 'cancel', enabled: true }] }, undefined);
+        // Resigning and restarting ask again: the same menu with only the confirmation and Cancel.
+        else if (confirm) this.openMenu({ kind: 'main', index: 0, items: confirm }, undefined);
         else if (id === 'resignYes') this.run({ type: 'resign' });
+        else if (id === 'restartYes') this.hooks.onRequest?.('restart');
+        else if (id === 'undo') return this.undo();
         else if (id === 'cancel') return this.changed();
         else if (id === 'power' || id === 'superPower') this.run({ type: 'power', which: id });
         else if (id === 'tagPower') this.run({ type: 'tagPower' });
         else if (id === 'swap' || id === 'tagSwap') this.swapCo();
         else this.hooks.onRequest?.(id as 'rules' | 'settings' | 'quit');
         break;
+      }
     }
     this.changed();
   }
 
   private chooseAction(id: ActionId, p: Pending): void {
-    const u = unitById(this.s, p.unit);
-    if (!u) return;
-    const view = this.session.view();
-    const moved = u.x !== p.x || u.y !== p.y;
     switch (id) {
-      case 'attack': {
-        const tiles = attackTargets(this.s, this.rules, u, p.x, p.y, moved, view);
-        this.mode = { kind: 'target', purpose: 'attack', tiles, pending: p };
-        this.aimAt(tiles);
-        this.follow = true;
+      case 'attack':
+      case 'repair':
+      case 'launch':
+        this.enter(targetMode(this.session, id, p));
+        if (id === 'attack') this.follow = true;
         break;
-      }
-      case 'repair': {
-        const tiles = adjacentAllies(this.s, u, p.x, p.y).map((o) => [o.x, o.y] as Tile);
-        this.mode = { kind: 'target', purpose: 'repair', tiles, pending: p };
-        this.aimAt(tiles);
-        break;
-      }
-      case 'launch': {
-        const tiles: Tile[] = [];
-        for (let y = 0; y < this.s.height; y++) for (let x = 0; x < this.s.width; x++) tiles.push([x, y]);
-        this.mode = { kind: 'target', purpose: 'launch', tiles, pending: p };
-        break;
-      }
       case 'unload':
-        this.startUnload(p);
+        this.enter(unloadMode(this.session, p));
         break;
       default:
         this.play(p, { type: id } as Then);
     }
   }
 
-  /** The cursor on the first of the tiles a target mode offers (the engine's options always offer one). */
-  private aimAt(tiles: Tile[]): void {
-    const first = tiles[0];
+  /** Enters a unit order's next mode; a target mode puts the cursor on its first tile (a silo's blast follows the cursor). */
+  private enter(mode: Mode | null): void {
+    if (!mode) return;
+    this.mode = mode;
+    const first = mode.kind === 'target' && mode.purpose !== 'launch' ? mode.tiles[0] : undefined;
     if (first) this.cursor = [first[0], first[1]];
   }
 
-  /** Cargo still aboard that has somewhere to go. */
-  private droppable(p: Pending): Unit[] {
-    const u = unitById(this.s, p.unit);
-    if (!u) return [];
-    const view = this.session.view();
-    const taken = p.drops.map((d) => [d.x, d.y] as Tile);
-    return u.cargo
-      .filter((id) => !p.drops.some((d) => d.unit === id))
-      .flatMap((id) => unitById(this.s, id) ?? [])
-      .filter((c) => dropTiles(this.s, this.rules, u, c, p.x, p.y, view, taken).length > 0);
-  }
-
-  private startUnload(p: Pending): void {
-    const cargo = this.droppable(p);
-    const only = cargo.length === 1 ? cargo[0] : undefined;
-    if (only) this.pickDrop(p, only.id);
-    else this.openMenu({ kind: 'unloadPick', index: 0, items: cargo.map((c) => ({ id: String(c.id), enabled: true })) }, p);
-  }
-
-  private pickDrop(p: Pending, cargoId: number): void {
-    const u = unitById(this.s, p.unit);
-    const c = unitById(this.s, cargoId);
-    if (!u || !c) return;
-    const taken = p.drops.map((d) => [d.x, d.y] as Tile);
-    const tiles = dropTiles(this.s, this.rules, u, c, p.x, p.y, this.session.view(), taken);
-    this.mode = { kind: 'target', purpose: 'drop', tiles, pending: p, cargo: cargoId };
-    this.aimAt(tiles);
-  }
-
   private openActions(p: Pending): void {
-    const u = unitById(this.s, p.unit);
-    if (!u) return;
-    const items = availableActions(this.s, this.rules, u, p.x, p.y, this.session.view()).map((id) => ({ id, enabled: true }));
-    if (!items.length) return;
-    this.openMenu({ kind: 'actions', index: 0, items }, p);
+    this.enter(actionsMode(this.session, p));
   }
 
   private openMenu(menu: Menu, pending: Pending | undefined): void {

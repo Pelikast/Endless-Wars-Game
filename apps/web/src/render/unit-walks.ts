@@ -61,6 +61,12 @@ export class UnitWalks {
     return this.walks.size > 0;
   }
 
+  /** Stops every walk at once (the move was taken back): the units show where they rest. */
+  clear(): void {
+    for (const w of this.walks.values()) this.drop(w.walker);
+    this.walks.clear();
+  }
+
   /**
    * Moves the walking units by `dt` ms. `views` are the resting views of the units drawn on the
    * board (a unit without one is hidden, and stays so); a view is hidden while its walker shows.

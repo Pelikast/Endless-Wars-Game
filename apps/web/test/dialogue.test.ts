@@ -60,6 +60,21 @@ describe('dialogue director', () => {
     expect(d.moment(s, { type: 'start' })).toBe(false);
   });
 
+  it('takes back the scenes of an action taken back, and only those', () => {
+    const d = new DialogueDirector(map);
+    d.moment(s, { type: 'start' });
+    d.checkpoint();
+    expect(d.moment(s, { type: 'turn', day: 1, player: 0 })).toBe(true);
+    d.say([{ face: 'awds:jake', text: 'quote' }]);
+    d.rollback();
+    // The briefing queued before the action still shows; the action's scene and quote are gone and due again.
+    expect(d.line?.text).toBe('A');
+    d.skip();
+    expect(d.active).toBe(false);
+    expect(d.moment(s, { type: 'start' })).toBe(false);
+    expect(d.moment(s, { type: 'turn', day: 1, player: 0 })).toBe(true);
+  });
+
   it('does not show again what a game taken up again has shown', () => {
     const d = new DialogueDirector(map);
     d.resume({ ...s, day: 1, current: 1 });

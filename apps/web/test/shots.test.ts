@@ -4,7 +4,8 @@ import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { mapShots } from '../src/game/shots.js';
 import { Cues } from '../src/render/cues.js';
-import { loopedSteps, stepAt } from '../src/render/tile-effects.js';
+import { loopedSteps, stepAt, TileEffects } from '../src/render/tile-effects.js';
+import { UnitWalks } from '../src/render/unit-walks.js';
 import { birdWrap, fieldCopies, pixels, seedBirds, seedParticles, stepBirds, stepParticles } from '../src/render/weather/field.js';
 
 function game() {
@@ -66,6 +67,24 @@ describe('shots on the map', () => {
     cues.step(200);
     expect(ran).toEqual(['soon', 'chained', 'later']);
     expect(cues.busy).toBe(false);
+  });
+
+  it('stops every cue, effect and walk at once when the action that started them is taken back', () => {
+    const cues = new Cues();
+    const ran: string[] = [];
+    cues.at(2, () => ran.push('cue'));
+    const effects = new TileEffects();
+    effects.play({ textures: [], steps: [[10, 0]], origin: [8, 16] }, [1, 1], 0, null, () => ran.push('ended'));
+    const walks = new UnitWalks(() => null);
+    walks.start(1, [[0, 0], [3, 0]]);
+    for (const board of [cues, effects, walks]) {
+      expect(board.busy).toBe(true);
+      board.clear();
+      expect(board.busy).toBe(false);
+    }
+    cues.step(100);
+    effects.step(100, 16);
+    expect(ran).toEqual([]);
   });
 });
 
