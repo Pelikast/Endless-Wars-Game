@@ -1,5 +1,5 @@
 /** The end-of-game window: who won and, after a ranked mission, its rank, three scores and record. */
-import type { MissionScore } from '../game/mission-score.js';
+import type { MissionScore } from '@awm/engine';
 import { t } from '../i18n/index.js';
 import type { MissionRecord } from '../records.js';
 import { consoleStyle } from './console.js';

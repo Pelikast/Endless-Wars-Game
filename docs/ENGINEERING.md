@@ -12,7 +12,7 @@ Monorepo npm, TypeScript strict (`strict`, `noUncheckedIndexedAccess`), modules 
 
 | Paquet | Rôle | Dépend de | Règle clé |
 | --- | --- | --- | --- |
-| `packages/engine` | règles du jeu, état, actions, moteur pur et déterministe | rien | aucune dépendance au DOM, au réseau, au temps ou à `Math.random` |
+| `packages/engine` | règles du jeu, état, actions, moteur pur et déterministe ; score de fin de bataille des jeux (`score.ts`, que le serveur recalcule) | rien | aucune dépendance au DOM, au réseau, au temps ou à `Math.random` |
 | `packages/ai` | adversaire ordinateur, options d'action partagées avec l'interface | engine | déterministe : même état → même action, à tous les niveaux |
 | `packages/rom` | lecture des ROMs GBA/DS (cartes, scripts, graphismes, son, sauvegardes) | engine (types et règles) | pur sur un `Uint8Array` ; rien n'est envoyé ; robuste aux ROMs modifiées |
 | `packages/online` | service en ligne (interface `OnlineService`), vérifications partagées client/serveur, rejeu | engine, ai | tout ce que le serveur accepte passe par `validate.ts` ; le client fait les mêmes vérifications avant d'envoyer |
@@ -46,7 +46,8 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
    - impose de **redéployer les fonctions edge** (`CLAUDE.md`, « Production »).
    Avant de toucher `engine`, `ai` ou `online` : relancer les étalons (§ 4).
 2. **Données des joueurs.** Formats stockés sur l'appareil : `localStorage` `awm.settings`, `awm.save`,
-   `awm-online-local`, `awm-online-session`, `awm-published` ; IndexedDB `awm-maps`, `awm-rom`
+   `awm-online-local`, `awm-online-session`, `awm-published`, `awm.missionRun` (ticket d'une partie de
+   mission classée en cours) ; IndexedDB `awm-maps`, `awm-rom`
    (`roms`, `romBytes`) ; OPFS ; `MapDef`/`.awm.json` (`formatVersion`) ; `GameState` (sauvegarde et
    point de reprise serveur `runs.checkpoint`) ; kits de ROM (`ArtKit`, `SoundKit`, `BattleKit`,
    `UiKit`, `RomMission`). On n'enlève ni ne renomme un champ ; on ajoute un champ **facultatif** avec une

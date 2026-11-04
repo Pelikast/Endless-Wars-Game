@@ -218,6 +218,17 @@ export const fr: Messages = {
     newRecord: 'Nouveau record !',
     par: 'Vitesse maximale en {n} jour(s) ou moins',
   },
+  missionBoard: {
+    open: 'Classement',
+    counts: 'Cette partie comptera au classement (ordinateur : {level}).',
+    signIn: 'Connecte-toi (Cartes communautaires › Compte) pour que tes victoires comptent au classement.',
+    offline: 'Hors ligne : cette partie garde son record sur l’appareil mais ne compte pas au classement.',
+    changed: 'Réglages modifiés : hors classement (le classement se joue avec les armées et les COs de la mission, tous les ordinateurs au même niveau).',
+    rule: 'Meilleure victoire de chaque joueur : score, puis jours, unités perdues et temps. Ordinateur de la version actuelle seulement.',
+    points: '{score} pts',
+    back: 'Préparer la partie',
+    tooLong: 'Vérification trop longue : cette partie n’est pas classée.',
+  },
   rules: {
     title: 'Règles de cette carte',
     exact: 'Cette carte utilise les règles exactes de {game}.',

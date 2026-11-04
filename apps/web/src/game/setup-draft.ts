@@ -5,6 +5,7 @@
  */
 import type { GameId, MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import { computerArmies, passiveArmies } from '@awm/online';
 import { DEMO_MAPS } from '../maps/index.js';
 import { rulesFor, type GameSetup } from './session.js';
 
@@ -48,31 +49,6 @@ function withDefaultCos(d: SetupDraft): SetupDraft {
   const ds = coChoices('awds');
   const tagCos = d.map.players.map((p) => (p.tagCo && ds.includes(p.tagCo) ? p.tagCo : null));
   return { ...d, cos, tagCos };
-}
-
-/** Is army `k` on the first army's team (the player's)? */
-function playerAlly(map: Pick<MapDef, 'players'>, k: number): boolean {
-  return (map.players[k]?.team ?? k) === (map.players[0]?.team ?? 0);
-}
-
-/**
- * Who the computer plays when a map is picked: every army but the first,
- * whatever the map file says (the player switches them in the setup window
- * for a game between friends), except the allies the player commands in the
- * original mission (`RomMission.humans`: The Final Battle!, the AW2 and DS
- * campaigns).
- */
-export function computerArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
-  return map.players.map((_, k) => k > 0 && !(humans.includes(k) && playerAlly(map, k)));
-}
-
-/**
- * The enemy armies the original mission hands to the player (AW1's first
- * Field Training missions set Blue Moon's controller to the player's): the
- * player never moves them there, so the computer only ends their turns.
- */
-function passiveArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
-  return map.players.map((_, k) => humans.includes(k) && !playerAlly(map, k));
 }
 
 /** Who the computer plays as the map itself says (the editor's test games), every army but the first where it says nothing. */

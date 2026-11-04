@@ -1,6 +1,8 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, compareRuns, isEmail, MAX_REPORT, OnlineError, ratingScore, type OnlineService } from './service.js';
+import { compareMissionResults, verifyMissionRun, type MissionLeaderboardEntry, type MissionRunResult, type MissionRunScore, type MissionRunSubmission, type MissionRunTicket } from './mission-runs.js';
+import { checkMissionContent, missionHash } from './missions.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunScore, type RunSubmission, type RunTicket } from './types.js';
@@ -22,6 +24,16 @@ interface StoredRun extends RunTicket {
   at?: string;
 }
 
+interface StoredMissionRun extends MissionRunTicket {
+  user: string;
+  status: 'started' | 'verified' | 'rejected';
+  /** `missionHash` of the mission it was played on. */
+  hash?: string;
+  score?: MissionRunScore;
+  timeMs?: number;
+  at?: string;
+}
+
 /** Everything a `LocalService` keeps (plain JSON, to save wherever suits). */
 export interface LocalData {
   profiles: Record<string, Profile & { email: string }>;
@@ -31,6 +43,8 @@ export interface LocalData {
   runs: Record<string, StoredRun>;
   reports: { map: string; user: string; reason: string }[];
   next: number;
+  /** Leaderboard games on the ROMs' missions (absent in data kept before they existed). */
+  missionRuns?: Record<string, StoredMissionRun>;
   /** Cloud saves per user id, then per slot (absent in data kept before cloud saves). */
   saves?: Record<string, Partial<Record<CloudSave['slot'], CloudSave>>>;
 }
@@ -273,6 +287,60 @@ export class LocalService implements OnlineService {
       .sort((a, b) => compareRuns(entry(a), entry(b)))
       .slice(0, limit)
       .map((r, i) => ({ rank: i + 1, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, ...entry(r), at: r.at! }));
+  }
+
+  async startMissionRun(missionId: string, level: AiLevel): Promise<MissionRunTicket> {
+    const me = this.me();
+    const seed = this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
+    const run: StoredMissionRun = { runId: this.id('q'), missionId, seed, level, aiRevision: AI_REVISION, user: me.id, status: 'started' };
+    (this.d.missionRuns ??= {})[run.runId] = run;
+    this.save();
+    const { user: _u, status: _s, ...ticket } = run;
+    return ticket;
+  }
+  async submitMissionRun(sub: MissionRunSubmission): Promise<MissionRunResult> {
+    const me = this.me();
+    const run = this.d.missionRuns?.[sub.runId];
+    if (!run || run.user !== me.id) throw new OnlineError('notFound');
+    if (run.status !== 'started') throw new OnlineError('invalid', 'submitted');
+    const mission = checkMissionContent(sub.mission, run.missionId);
+    if (!mission.ok) throw new OnlineError('invalid', `mission.${mission.reason}`);
+    const r = verifyMissionRun(mission.value, run.seed, run.level, run.aiRevision, sub);
+    if (!r.ok) {
+      run.status = 'rejected';
+      this.save();
+      return { ok: false, reason: r.reason };
+    }
+    Object.assign(run, { status: 'verified', hash: await missionHash(mission.value), score: r.value, timeMs: Math.max(0, Math.round(sub.timeMs) || 0), at: this.now() });
+    this.save();
+    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, 100) : [];
+    return { ok: true, score: r.value, position: board.find((e) => e.player.id === me.id)?.position ?? null };
+  }
+  async missionLeaderboard(missionId: string, level: AiLevel, limit = 20): Promise<MissionLeaderboardEntry[]> {
+    const done = Object.values(this.d.missionRuns ?? {}).filter((r) => r.missionId === missionId && r.status === 'verified');
+    // The mission as most players' ROMs give it (as the server's mission_leaderboard): players per hash.
+    // Equal counts: the content verified first.
+    const contents = new Map<string, { users: Set<string>; first: string }>();
+    for (const r of done) {
+      if (!r.hash) continue;
+      const c = contents.get(r.hash) ?? { users: new Set<string>(), first: r.at ?? '' };
+      c.users.add(r.user);
+      if ((r.at ?? '') < c.first) c.first = r.at ?? '';
+      contents.set(r.hash, c);
+    }
+    const majority = [...contents].sort(([, a], [, b]) => b.users.size - a.users.size || a.first.localeCompare(b.first))[0]?.[0];
+    const best = new Map<string, MissionLeaderboardEntry>();
+    for (const r of done) {
+      if (r.hash !== majority || r.level !== level || r.aiRevision !== AI_REVISION || !r.score?.won) continue;
+      const e = { position: 0, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, score: r.score.total, rank: r.score.rank, days: r.score.days, unitsLost: r.score.unitsLost, timeMs: r.timeMs ?? 0, at: r.at ?? '' };
+      const cur = best.get(r.user);
+      if (!cur || compareMissionResults(e, cur) < 0) best.set(r.user, e);
+    }
+    const me = this.user()?.id;
+    return [...best.values()]
+      .sort(compareMissionResults)
+      .map((e, i) => ({ ...e, position: i + 1 }))
+      .filter((e) => e.position <= limit || e.player.id === me);
   }
 
   async listSaves(): Promise<CloudSave[]> {

@@ -60,6 +60,29 @@ describe('SupabaseService', () => {
     expect(progress).toEqual([5, 10]);
   });
 
+  it("starts, sends and lists mission leaderboard games, carrying a long replay's checkpoint back", async () => {
+    let saved: string | null = JSON.stringify({ access: 'a1', refresh: 'r1', expires: 9e15, profile: { id: 'u1', name: 'ann' } });
+    const store = { get: () => saved, set: (v: string | null) => (saved = v) };
+    let left = 2;
+    const { http, calls } = fake({
+      '/rest/v1/rpc/start_mission_run': () => [200, [{ run_id: 'q', mission_id: 'aw2:140', seed: 7, level: 'hard', ai_revision: 1 }]],
+      '/functions/v1/submit-mission-run': () =>
+        left-- > 0 ? [200, { ok: false, reason: 'pending', done: 5, total: 20, checkpoint: `c${left}` }] : [200, { ok: true, score: { won: true, total: 280 }, position: 3 }],
+      '/rest/v1/rpc/mission_leaderboard': () => [200, [{ place: 3, user_id: 'u1', name: 'ann', score: 280, grade: 'S', days: 8, units_lost: 1, time_ms: null, at: 'x' }]],
+    });
+    const s = new SupabaseService(cfg, store, http);
+    expect(await s.startMissionRun('aw2:140', 'hard')).toEqual({ runId: 'q', missionId: 'aw2:140', seed: 7, level: 'hard', aiRevision: 1 });
+    expect(calls[0]!.body).toMatchObject({ p_mission: 'aw2:140', p_level: 'hard' });
+    const mission = { id: 'aw2:140' } as never;
+    const sub = { runId: 'q', mission, cos: ['aw2:andy'], actions: [], timeMs: 5 };
+    expect(await s.submitMissionRun(sub)).toEqual({ ok: true, score: { won: true, total: 280 }, position: 3 });
+    expect(calls.slice(1, 4).map((c) => c.body)).toEqual([sub, { runId: 'q', resume: true, mission, checkpoint: 'c1' }, { runId: 'q', resume: true, mission, checkpoint: 'c0' }]);
+    expect(await s.missionLeaderboard('aw2:140', 'hard')).toEqual([{ position: 3, player: { id: 'u1', name: 'ann' }, score: 280, rank: 'S', days: 8, unitsLost: 1, timeMs: 0, at: 'x' }]);
+    // A replay still pending after every call: the checkpoint stays on the device's side of the service.
+    left = 1000;
+    expect(await s.submitMissionRun(sub)).toEqual({ ok: false, reason: 'pending', done: 5, total: 20 });
+  });
+
   it('maps rows and errors', async () => {
     const row = { id: 'm1', name: 'Duel', tags: ['quick'], base: 'aw2', custom: false, width: 6, height: 5, players: 2, version: 1, created_at: 't', updated_at: 't', plays: 3, ratings: 2, avg_fun: 4.5, avg_balance: null, avg_looks: 3, avg_difficulty: null, owner: { id: 'u2', name: 'Bob' } };
     const { http, calls } = fake({

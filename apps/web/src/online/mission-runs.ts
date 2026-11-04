@@ -1,0 +1,96 @@
+/**
+ * Leaderboard games on the missions of the player's ROMs, on the device's side. A mission game started
+ * while signed in and online, with the mission's own setup, gets its seed from the server (the ticket is
+ * kept here until the game ends); its victory is then sent to the mission's leaderboard, where the server
+ * replays and scores it. Offline, signed out or with a changed setup, the game is played and recorded on
+ * the device as before and never sent.
+ */
+import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import type { Action } from '@awm/engine';
+import { isMissionId, missionContentOf, missionRunLevel, missionSetup, type MissionLeaderboardEntry, type MissionRunTicket, type Profile } from '@awm/online';
+import type { RomMission } from '@awm/rom';
+import type { GameSetup } from '../game/session.js';
+import { t } from '../i18n/index.js';
+import { localJson } from '../storage.js';
+import { onlineErrorText } from '../ui/online/text.js';
+import { online } from './client.js';
+
+const TICKET_KEY = 'awm.missionRun';
+/** How long Play waits for the server's seed before starting the game off the leaderboard. */
+const START_TIMEOUT_MS = 8000;
+
+const ticketStore = localJson<unknown>(TICKET_KEY);
+
+/** Whether a mission game started now can count: signed in, and the device online. */
+export type MissionRunState = 'ready' | 'signedOut' | 'offline';
+
+export function missionRunState(): MissionRunState {
+  if (navigator.onLine === false) return 'offline';
+  return online().user() ? 'ready' : 'signedOut';
+}
+
+/** The kept ticket, or null when there is none or it is damaged. */
+function keptTicket(): MissionRunTicket | null {
+  const v = ticketStore.load();
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const level = AI_LEVELS.find((l) => l === r.level);
+  const ok = typeof r.runId === 'string' && isMissionId(r.missionId) && Number.isInteger(r.seed) && Number.isInteger(r.aiRevision) && level;
+  return ok ? { runId: r.runId as string, missionId: r.missionId as string, seed: r.seed as number, level, aiRevision: r.aiRevision as number } : null;
+}
+
+/** Rejects after `ms` (a request the network leaves hanging). */
+const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
+
+/**
+ * The setup a game on `mission` starts with: the mission's own one with the server's seed when it counts
+ * for a leaderboard (its ticket kept until the end), else `setup` unchanged.
+ */
+export async function rankedMissionSetup(setup: GameSetup, mission: RomMission): Promise<GameSetup> {
+  const content = missionContentOf(mission);
+  const level = content && missionRunLevel(setup, content);
+  if (!content || !level || missionRunState() !== 'ready') return setup;
+  let ticket: MissionRunTicket;
+  try {
+    ticket = await Promise.race([online().startMissionRun(content.id, level), timeout(START_TIMEOUT_MS)]);
+  } catch {
+    // No seed from the server (network, rate limit): the game is played off the leaderboard.
+    return setup;
+  }
+  ticketStore.save(ticket);
+  // The device plays the mission's full map (its dialogues too); the server replays the same game without them.
+  return missionSetup({ ...content, map: setup.map }, ticket.seed, ticket.level, ticket.aiRevision, setup.cos, setup.tagCos);
+}
+
+/**
+ * Sends a won mission game to its leaderboard when it was started with a ticket (same mission, seed and
+ * revision); `report` gets the line the end window shows (sent, checked, place, refusal).
+ */
+export async function sendMissionRun(setup: GameSetup, log: readonly Action[], mission: RomMission, timeMs: number, report: (text: string) => void): Promise<void> {
+  const ticket = keptTicket();
+  const content = missionContentOf(mission);
+  if (!ticket || !content || ticket.missionId !== setup.mapId || ticket.seed !== setup.seed || ticket.aiRevision !== setup.aiRevision) return;
+  ticketStore.save(null);
+  report(t('online.submitting'));
+  try {
+    const sub = { runId: ticket.runId, mission: content, cos: setup.cos, ...(setup.tagCos ? { tagCos: setup.tagCos } : {}), actions: [...log], timeMs };
+    const res = await online().submitMissionRun(sub, (done, total) => report(t('online.checking', { pct: Math.floor((100 * done) / total) })));
+    if (res.ok) report(res.position ? t('online.ranked_ok', { rank: res.position }) : t('online.checked'));
+    else report(res.reason === 'pending' ? t('missionBoard.tooLong') : t('online.rejected', { why: res.reason }));
+  } catch (e) {
+    report(onlineErrorText(e));
+  }
+}
+
+/** What the campaign screen shows of the missions' leaderboards. */
+export interface MissionBoards {
+  state(): MissionRunState;
+  me(): Profile | null;
+  leaderboard(missionId: string, level: AiLevel): Promise<MissionLeaderboardEntry[]>;
+}
+
+export const missionBoards = (): MissionBoards => ({
+  state: missionRunState,
+  me: () => online().user(),
+  leaderboard: (id, level) => online().missionLeaderboard(id, level),
+});

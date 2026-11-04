@@ -219,6 +219,17 @@ export const es: Messages = {
     newRecord: '¡Nuevo récord!',
     par: 'Velocidad máxima en {n} día(s) o menos',
   },
+  missionBoard: {
+    open: 'Clasificación',
+    counts: 'Esta partida contará para la clasificación (ordenador: {level}).',
+    signIn: 'Inicia sesión (Mapas de la comunidad › Cuenta) para que tus victorias cuenten en la clasificación.',
+    offline: 'Sin conexión: esta partida guarda su récord en el dispositivo pero no cuenta para la clasificación.',
+    changed: 'Ajustes cambiados: fuera de clasificación (la clasificación se juega con los ejércitos y los OJ de la misión, todos los ordenadores al mismo nivel).',
+    rule: 'Mejor victoria de cada jugador: puntuación, luego días, unidades perdidas y tiempo. Solo el ordenador de la versión actual.',
+    points: '{score} pts',
+    back: 'Preparar la partida',
+    tooLong: 'La verificación tardó demasiado: esta partida no se clasifica.',
+  },
   rules: {
     title: 'Reglas de este mapa',
     exact: 'Este mapa usa las reglas exactas de {game}.',

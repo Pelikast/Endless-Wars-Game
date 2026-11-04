@@ -5,15 +5,15 @@
  */
 import type { AiLevel } from '@awm/ai';
 import type { GameId, MapDef } from '@awm/engine';
-import { rankedSetup, type PublishedMap } from '@awm/online';
+import { computerArmies, isMissionId, rankedSetup, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
-import { computerArmies } from '../game/setup-draft.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
+import { missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
 import { mapPicture } from '../render/map-picture.js';
 import type { BoardTheme } from '../render/theme.js';
 import { loadMissions } from '../rom/store.js';
@@ -248,6 +248,7 @@ async function showCampaign(): Promise<void> {
     ...screenHooks(),
     start: startGame,
     armyColor: (army) => app.theme.armyColor(army),
+    boards: missionBoards(),
   });
   music.playSong('menu');
 }
@@ -304,7 +305,22 @@ async function showCredits(): Promise<void> {
   music.playSong('menu');
 }
 
+/** Starts a game; on a mission of the player's ROM, the server's seed first when it counts for its leaderboard. */
 function startGame(setup: GameSetup): void {
+  if (!isMissionId(setup.mapId)) return openGame(setup);
+  const nav = app.nav;
+  void loadMissions()
+    .then((list) => {
+      const mission = list.find((m) => m.id === setup.mapId);
+      return mission ? rankedMissionSetup(setup, mission) : setup;
+    })
+    .then((ranked) => {
+      // Another screen opened while the server was asked: that choice stands.
+      if (nav === app.nav) openGame(ranked);
+    });
+}
+
+function openGame(setup: GameSetup): void {
   const session = new Session(setup);
   const startedAt = Date.now();
   saveGame({ setup, log: [], startedAt });

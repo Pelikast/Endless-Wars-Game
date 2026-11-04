@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
+import { missionScore, scoringPlayer, type Action, type MapDef } from '@awm/engine';
+import { readFileSync } from 'node:fs';
+import {
+  canonicalJson,
+  checkMissionContent,
+  LocalService,
+  missionContentOf,
+  missionHash,
+  missionRunLevel,
+  missionSetup,
+  playAction,
+  startGame,
+  tallyBattle,
+  verifyMissionRun,
+  type GameSetup,
+  type LocalData,
+  type MissionCheckpoint,
+  type MissionContent,
+  type MissionSource,
+} from '../src/index.js';
+
+const river = () => JSON.parse(readFileSync(new URL('../../../apps/web/src/maps/river.json', import.meta.url), 'utf8')) as MapDef;
+
+/** 6x5 plains, an HQ each; two tanks against an infantry: a mission won in a few days. */
+function duel(): MapDef {
+  const tiles = Array.from({ length: 30 }, () => ({ terrain: 'plain' as const }));
+  return {
+    formatVersion: 1,
+    name: 'Duel',
+    width: 6,
+    height: 5,
+    tiles: tiles.map((t, i) => (i === 0 ? { terrain: 'hq' as const, owner: 0 } : i === 29 ? { terrain: 'hq' as const, owner: 1 } : t)),
+    units: [
+      { type: 'tank', owner: 0, x: 0, y: 4 },
+      { type: 'tank', owner: 0, x: 1, y: 4 },
+      { type: 'infantry', owner: 1, x: 5, y: 0 },
+    ],
+    players: [{ army: 'orangeStar' }, { army: 'blueMoon', co: 'aw2:olaf' }],
+    rules: { base: 'aw2' },
+    dialogues: [{ when: { type: 'start' }, lines: [{ face: 'aw2:andy', text: 'From the ROM.' }], rom: true }],
+  };
+}
+
+const source = (map = duel()): MissionSource => ({ id: 'aw2:140', game: 'aw2', group: 'campaign', map, rank: { par: 4 }, coChoice: [0], playable: true, reader: 19 });
+const content = (map = duel()): MissionContent => missionContentOf(source(map))!;
+
+/** Plays a mission game, the person's moves chosen by the computer too; passive armies only end their turns. */
+function playMission(setup: GameSetup) {
+  let { rules, state } = startGame(setup);
+  const actions: Action[] = [];
+  for (let n = 0; n < 3000 && state.winnerTeam === null; n++) {
+    const p = state.current;
+    const a: Action = setup.passive?.[p] ? { type: 'endTurn' } : nextAiAction(state, rules, setup.ai?.[p] ? setup.aiLevel?.[p] ?? 'normal' : 'hard');
+    const r = playAction(state, rules, a);
+    state = r.state;
+    actions.push(r.action);
+  }
+  return { actions, state };
+}
+
+const won = (c: MissionContent, seed: number, level: AiLevel, cos: (string | null)[] = ['aw2:andy']) => {
+  const setup = missionSetup(c, seed, level, AI_REVISION, cos);
+  return { setup, ...playMission(setup) };
+};
+
+describe('mission content', () => {
+  it('leaves out what the ROM writes (dialogues, name) and only takes ranked, playable missions', () => {
+    const c = content();
+    expect(c.map.dialogues).toBeUndefined();
+    expect(c.map.name).toBe('');
+    expect(missionContentOf({ ...source(), playable: false })).toBeNull();
+    expect(missionContentOf({ ...source(), rank: undefined })).toBeNull();
+    expect(missionContentOf({ ...source(), group: 'design' })).toBeNull();
+    expect(missionContentOf({ ...source(), reader: undefined })).toBeNull();
+    expect(missionContentOf({ ...source(), id: 'aw2:design:1' })).toBeNull();
+  });
+
+  it('checks every field the device sends', () => {
+    const c = content();
+    expect(checkMissionContent(JSON.parse(JSON.stringify(c)), 'aw2:140')).toEqual({ ok: true, value: c });
+    const refused = (v: unknown, id = 'aw2:140') => {
+      const r = checkMissionContent(v, id);
+      return r.ok ? 'ok' : r.reason;
+    };
+    expect(refused(c, 'aw2:141')).toBe('id');
+    expect(refused({ ...c, id: 'aw2:140;x' }, 'aw2:140;x')).toBe('id');
+    expect(refused({ ...c, game: 'aw1' })).toBe('game');
+    expect(refused({ ...c, group: 'versus' })).toBe('group');
+    expect(refused({ ...c, rank: { par: 0 } })).toBe('rank');
+    expect(refused({ ...c, rank: { par: 4, fullPower: 'yes' } })).toBe('rank');
+    expect(refused({ ...c, reader: 0 })).toBe('reader');
+    expect(refused({ ...c, map: 'x' })).toBe('map');
+    expect(refused({ ...c, map: { ...c.map, width: 500 } })).toBe('map.size');
+    expect(refused({ ...c, map: { ...c.map, rules: { base: 'awds' } } })).toBe('rules');
+    expect(refused({ ...c, map: { ...c.map, rules: { base: 'aw2', custom: { general: { luck: 0 } } } } })).toBe('rules');
+    expect(refused({ ...c, map: { ...c.map, players: [{ army: 'orangeStar', team: 1 }, { army: 'blueMoon', team: 1 }] } })).toBe('issue.oneTeam');
+    expect(refused({ ...c, coChoice: [0, 0] })).toBe('slots');
+    expect(refused({ ...c, coChoice: [2] })).toBe('slots');
+    expect(refused({ ...c, humans: [-1] })).toBe('slots');
+    expect(refused(null)).toBe('mission');
+    expect(checkMissionContent({ ...c, rank: { par: 4, fullPower: true, extra: 1 } }, 'aw2:140')).toMatchObject({ ok: true, value: { rank: { par: 4, fullPower: true } } });
+  });
+
+  it('fingerprints what the mission plays, whatever the key order or the ROM text', async () => {
+    const c = content();
+    const reordered = JSON.parse(canonicalJson(c)) as MissionContent;
+    expect(await missionHash(reordered)).toBe(await missionHash(c));
+    const named = content({ ...duel(), name: 'Other language', dialogues: [] });
+    expect(await missionHash(named)).toBe(await missionHash(c));
+    expect(await missionHash({ ...c, reader: 20 })).toBe(await missionHash(c));
+    const dumped = duel();
+    dumped.units[0] = { ...dumped.units[0]!, x: 2 };
+    expect(await missionHash(content(dumped))).not.toBe(await missionHash(c));
+    expect(await missionHash({ ...c, rank: { par: 5 } })).not.toBe(await missionHash(c));
+    expect(await missionHash(c)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('the leaderboard setup of a mission', () => {
+  it('plays the mission’s armies and COs, every computer at the level, the player’s own CO where the game lets them pick', () => {
+    const s = missionSetup(content(), 9, 'hard', AI_REVISION, ['aw2:andy', 'aw2:hawke']);
+    expect(s).toMatchObject({ mapId: 'aw2:140', base: 'aw2', cos: ['aw2:andy', 'aw2:olaf'], ai: [false, true], aiLevel: ['hard', 'hard'], seed: 9, aiRevision: AI_REVISION });
+    expect(s.passive).toBeUndefined();
+  });
+
+  it('tells the level a game set up on the device counts for, or that it does not count', () => {
+    const c = content();
+    const base = missionSetup(c, 1, 'extreme', AI_REVISION, ['aw2:sami']);
+    expect(missionRunLevel(base, c)).toBe('extreme');
+    expect(missionRunLevel({ ...base, aiLevel: ['normal', 'easy'] }, c)).toBe('easy');
+    expect(missionRunLevel({ ...base, cos: ['aw2:sami', 'aw2:sturm'] }, c)).toBeNull();
+    expect(missionRunLevel({ ...base, cos: ['awds:sami', 'aw2:olaf'] }, c)).toBeNull();
+    expect(missionRunLevel({ ...base, cos: [null, 'aw2:olaf'] }, c)).toBeNull();
+    expect(missionRunLevel({ ...base, ai: [false, false] }, c)).toBeNull();
+    expect(missionRunLevel({ ...base, mapId: 'aw2:141' }, c)).toBeNull();
+    expect(missionRunLevel({ ...base, tagCos: ['awds:sami', null] }, c)).toBeNull();
+  });
+});
+
+describe('mission replays', () => {
+  it('counts the units had, lost and the best turn of kills by replaying the game', () => {
+    const map = river();
+    const setup = { mapId: 'river', map, base: 'aw2' as const, cos: [null, null], ai: [true, true], seed: 7 };
+    const start = tallyBattle(setup, []);
+    const { state: s0 } = startGame(setup);
+    expect(start.built).toEqual([0, 1].map((p) => s0.units.filter((u) => u.owner === p).length));
+    const { actions, state } = playMission({ ...setup, aiLevel: ['easy', 'easy'] });
+    const t = tallyBattle(setup, actions);
+    expect(t.lost).toEqual(state.stats.unitsLost);
+    for (const p of [0, 1]) expect(t.built[p]).toBe(start.built[p]! + state.stats.unitsBuilt[p]!);
+    // Every unit lost by one side was destroyed by the other (no structures on this map).
+    expect(t.bestTurnKills[0]! + t.bestTurnKills[1]!).toBeGreaterThan(0);
+    expect(t.bestTurnKills[0]!).toBeLessThanOrEqual(t.lost[1]!);
+  });
+
+  it('replays a won mission game and scores it as the device does, never from what the device says', () => {
+    const c = content();
+    const { setup, actions, state } = won(c, 5, 'normal');
+    expect(state.winnerTeam).toBe(state.players[0]!.team);
+    const r = verifyMissionRun(c, 5, 'normal', AI_REVISION, { cos: ['aw2:andy'], actions });
+    const player = scoringPlayer('aw2', state);
+    const tally = tallyBattle(setup, actions);
+    const score = missionScore({ game: 'aw2', group: 'campaign', rule: { par: 4 }, state, tally, player });
+    expect(r).toEqual({ ok: true, value: { ...score, won: true, days: state.day, unitsLost: tally.lost[0] } });
+    expect(verifyMissionRun(c, 5, 'normal', AI_REVISION, { cos: ['aw2:nobody'], actions })).toMatchObject({ ok: false, reason: 'co' });
+    expect(verifyMissionRun(c, 5, 'normal', AI_REVISION, { cos: ['awds:andy'], actions })).toMatchObject({ ok: false, reason: 'co' });
+    expect(verifyMissionRun(c, 5, 'godlike' as AiLevel, AI_REVISION, { cos: ['aw2:andy'], actions })).toMatchObject({ ok: false, reason: 'level' });
+    const firstAi = actions.findIndex((_, i) => i > 0 && actions[i - 1]!.type === 'endTurn');
+    const weak = [...actions.slice(0, firstAi), { type: 'endTurn' } as Action];
+    expect(verifyMissionRun(c, 5, 'normal', AI_REVISION, { cos: ['aw2:andy'], actions: weak })).toMatchObject({ ok: false });
+  });
+
+  it('carries a long replay on from its checkpoint, through JSON as the device carries it back', () => {
+    const map = river();
+    map.players = map.players.map((p, i) => ({ ...p, co: i ? 'aw2:olaf' : undefined }));
+    const c = content(map);
+    const { actions } = won(c, 3, 'easy');
+    const whole = verifyMissionRun(c, 3, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions });
+    expect(whole.ok).toBe(true);
+    let from: MissionCheckpoint | undefined;
+    let r: ReturnType<typeof verifyMissionRun>;
+    let calls = 0;
+    do {
+      r = verifyMissionRun(c, 3, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions }, { deadline: -1, ...(from ? { from } : {}) });
+      if (!r.ok && 'checkpoint' in r) from = JSON.parse(JSON.stringify(r.checkpoint));
+      calls++;
+    } while (!r.ok && r.reason === 'timeout' && calls < 1000);
+    expect(calls).toBeGreaterThan(2);
+    expect(r).toEqual(whole);
+  });
+
+  it('lets a passive army only end its turns (AW1’s first Field Training)', () => {
+    const map = duel();
+    map.players = [{ army: 'orangeStar' }, { army: 'blueMoon', co: 'aw2:olaf', team: 2 }, { army: 'greenEarth', co: 'aw2:eagle', team: 3 }];
+    map.units.push({ type: 'infantry', owner: 2, x: 5, y: 2 });
+    const c = { ...content(map), humans: [2] };
+    const { setup, actions } = won(c, 4, 'easy');
+    expect(setup.passive).toEqual([false, false, true]);
+    expect(verifyMissionRun(c, 4, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions }).ok).toBe(true);
+  });
+});
+
+describe('LocalService mission leaderboards', () => {
+  const store = () => {
+    let saved: LocalData | null = null;
+    return { load: () => (saved ? structuredClone(saved) : null), save: (d: LocalData) => (saved = structuredClone(d)) };
+  };
+
+  it('hands out a seed, scores the game itself and ranks the mission as most players have it', async () => {
+    const s = new LocalService(store(), { seed: () => 5, now: () => new Date(Date.UTC(2026, 10, 4)) });
+    await expect(s.startMissionRun('aw2:140', 'normal')).rejects.toMatchObject({ code: 'signedOut' });
+    await s.verifyCode('ann@example.com', '1');
+    const c = content();
+    const { actions } = won(c, 5, 'normal');
+    const ticket = await s.startMissionRun('aw2:140', 'normal');
+    expect(ticket).toMatchObject({ missionId: 'aw2:140', seed: 5, level: 'normal', aiRevision: AI_REVISION });
+    await expect(s.submitMissionRun({ runId: ticket.runId, mission: { ...c, id: 'aw2:141' }, cos: ['aw2:andy'], actions, timeMs: 1 })).rejects.toMatchObject({ reason: 'mission.id' });
+    const res = await s.submitMissionRun({ runId: ticket.runId, mission: c, cos: ['aw2:andy'], actions, timeMs: 90000 });
+    expect(res).toMatchObject({ ok: true, position: 1, score: { won: true } });
+    await expect(s.submitMissionRun({ runId: ticket.runId, mission: c, cos: ['aw2:andy'], actions, timeMs: 1 })).rejects.toMatchObject({ reason: 'submitted' });
+    expect(await s.missionLeaderboard('aw2:140', 'normal')).toMatchObject([{ position: 1, player: { name: 'ann' }, timeMs: 90000 }]);
+    expect(await s.missionLeaderboard('aw2:140', 'hard')).toEqual([]);
+
+    // Two players with another dump: theirs becomes the mission most players have.
+    const other = duel();
+    other.units.push({ type: 'infantry', owner: 1, x: 5, y: 1 });
+    const oc = content(other);
+    const game = won(oc, 5, 'normal');
+    for (const who of ['bob@example.com', 'cy@example.com']) {
+      await s.verifyCode(who, '1');
+      const t = await s.startMissionRun('aw2:140', 'normal');
+      expect((await s.submitMissionRun({ runId: t.runId, mission: oc, cos: ['aw2:andy'], actions: game.actions, timeMs: 1000 })).ok).toBe(true);
+    }
+    expect((await s.missionLeaderboard('aw2:140', 'normal')).map((e) => e.player.name)).toEqual(['bob', 'cy']);
+    // The top is cut; the signed-in player's own place stays.
+    expect((await s.missionLeaderboard('aw2:140', 'normal', 1)).map((e) => [e.position, e.player.name])).toEqual([[1, 'bob'], [2, 'cy']]);
+  });
+});

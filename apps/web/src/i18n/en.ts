@@ -217,6 +217,17 @@ export const en = {
     newRecord: 'New record!',
     par: 'Full speed score within {n} day(s)',
   },
+  missionBoard: {
+    open: 'Leaderboard',
+    counts: 'This game will count on the leaderboard (computer: {level}).',
+    signIn: 'Sign in (Community maps › Account) for your wins to count on the leaderboard.',
+    offline: 'Offline: this game keeps its record on this device but does not count on the leaderboard.',
+    changed: 'Setup changed: not ranked (the leaderboard plays the mission’s own armies and COs, every computer at the same level).',
+    rule: 'Each player’s best win: score, then days, units lost and time. Current computer player only.',
+    points: '{score} pts',
+    back: 'Prepare the game',
+    tooLong: 'The check took too long: this game is not ranked.',
+  },
   rules: {
     title: 'Rules of this map',
     exact: 'This map uses the exact rules of {game}.',

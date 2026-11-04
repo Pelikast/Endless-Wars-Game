@@ -219,6 +219,17 @@ export const de: Messages = {
     newRecord: 'Neuer Rekord!',
     par: 'Volles Tempo in höchstens {n} Tag(en)',
   },
+  missionBoard: {
+    open: 'Rangliste',
+    counts: 'Diese Partie zählt für die Rangliste (Computer: {level}).',
+    signIn: 'Melde dich an (Community-Karten › Konto), damit deine Siege in der Rangliste zählen.',
+    offline: 'Offline: Diese Partie behält ihren Rekord auf dem Gerät, zählt aber nicht für die Rangliste.',
+    changed: 'Einstellungen geändert: nicht gewertet (die Rangliste spielt mit den Armeen und KOs der Mission, alle Computer auf derselben Stufe).',
+    rule: 'Bester Sieg jedes Spielers: Punkte, dann Tage, verlorene Einheiten und Zeit. Nur der aktuelle Computergegner.',
+    points: '{score} Pkt.',
+    back: 'Partie vorbereiten',
+    tooLong: 'Die Prüfung dauerte zu lange: Diese Partie wird nicht gewertet.',
+  },
   rules: {
     title: 'Regeln dieser Karte',
     exact: 'Diese Karte nutzt die Originalregeln von {game}.',

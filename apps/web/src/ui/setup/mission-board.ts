@@ -1,0 +1,136 @@
+/**
+ * A mission's leaderboard, in a window over the campaign screen: the computer level as a value picker
+ * (← → walk the five levels), the best win of each player at that level and the player's own place
+ * (L / R scroll it), then the button back to the game's setup. `missionBoardSpec` is pure; the window asks for the entries.
+ */
+import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import type { MissionLeaderboardEntry, Profile } from '@awm/online';
+import { t } from '../../i18n/index.js';
+import type { MissionBoards, MissionRunState } from '../../online/mission-runs.js';
+import { esc } from '../dom.js';
+import { hintsHtml } from '../page.js';
+import { onlineErrorText } from '../online/text.js';
+import { stepIn } from '../online/windows.js';
+import { rankHtml, resultLine } from '../rank.js';
+import { FormWindow, type FormSpec } from '../widgets/form.js';
+
+export interface MissionBoardPage {
+  name: string;
+  level: AiLevel;
+  /** null while it loads. */
+  entries: MissionLeaderboardEntry[] | null;
+  me: Profile | null;
+  state: MissionRunState;
+  status: string;
+}
+
+/** The entries in order; a gap before the player's own place when it is below the others. */
+function entriesHtml(list: MissionLeaderboardEntry[], me: Profile | null): string {
+  if (!list.length) return `<p class="ew-ptext ew-dim">${esc(t('online.noScores'))}</p>`;
+  let last = 0;
+  const rows = list.map((e) => {
+    const gap = e.position > last + 1 ? '<li class="ew-dim" aria-hidden="true">…</li>' : '';
+    last = e.position;
+    const mine = me && e.player.id === me.id ? ' class="ew-me"' : '';
+    return `${gap}<li${mine}><b>${esc(`${e.position}. ${e.player.name}`)}</b> ${rankHtml(e.rank)} <span>${esc(t('missionBoard.points', { score: e.score }))}</span> <span class="ew-dim">${esc(resultLine(e))}</span></li>`;
+  });
+  return `<ol class="ew-plist ew-board">${rows.join('')}</ol>`;
+}
+
+/** Why a game started now would not count (signed out, offline), or null when it can. */
+export function stateNote(state: MissionRunState): string | null {
+  return state === 'ready' ? null : t(state === 'offline' ? 'missionBoard.offline' : 'missionBoard.signIn');
+}
+
+export function missionBoardSpec(p: MissionBoardPage): FormSpec {
+  const note = stateNote(p.state);
+  const para = (s: string) => ({ kind: 'text' as const, html: `<p class="ew-ptext ew-dim">${esc(s)}</p>` });
+  return {
+    title: `${t('missionBoard.open')} · ${p.name}`,
+    lines: [
+      { kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) },
+      ...(p.entries ? [{ kind: 'text' as const, html: entriesHtml(p.entries, p.me) }] : []),
+      para(t('missionBoard.rule')),
+      ...(note ? [para(note)] : []),
+    ],
+    buttons: [{ id: 'setup', label: t('missionBoard.back'), primary: true }],
+    status: p.status,
+    focus: 'level',
+  };
+}
+
+interface BoardHooks {
+  /** Back to the game's setup (the button, B). */
+  back(): void;
+  sound(use: string): void;
+  changed(): void;
+}
+
+/** The window: it loads the level's entries, again at each level picked (a late answer for another level is dropped). */
+export class MissionBoardWindow {
+  private readonly form: FormWindow;
+  private entries: MissionLeaderboardEntry[] | null = null;
+  private status = '';
+  private asked = 0;
+  private gone = false;
+
+  constructor(
+    private readonly el: HTMLElement,
+    private readonly mission: { id: string; name: string },
+    private level: AiLevel,
+    private readonly boards: MissionBoards,
+    hooks: BoardHooks,
+  ) {
+    this.form = new FormWindow(el, this.spec(), {
+      step: (_id, dir) => {
+        this.level = stepIn(AI_LEVELS, this.level, dir);
+        void this.load();
+      },
+      press: () => hooks.back(),
+      close: () => hooks.back(),
+      sound: hooks.sound,
+      changed: hooks.changed,
+    });
+    void this.load();
+  }
+
+  /** The form's keys, and L / R (Page ↑ ↓) to scroll a long leaderboard, as the credits. */
+  key(key: string): boolean {
+    if (key !== 'PageUp' && key !== 'PageDown') return this.form.key(key);
+    const body = this.el.querySelector<HTMLElement>('.ew-sheetbody');
+    if (body) body.scrollTop += (key === 'PageDown' ? 1 : -1) * Math.max(16, body.clientHeight - 32);
+    return true;
+  }
+  hints(): string {
+    return hintsHtml(['move', 'change', 'back', 'scroll']);
+  }
+  owns(el: HTMLElement): boolean {
+    return this.form.owns(el);
+  }
+  destroy(): void {
+    this.gone = true;
+    this.form.destroy();
+  }
+
+  private spec(): FormSpec {
+    const { boards } = this;
+    return missionBoardSpec({ name: this.mission.name, level: this.level, entries: this.entries, me: boards.me(), state: boards.state(), status: this.status });
+  }
+
+  private async load(): Promise<void> {
+    const asked = ++this.asked;
+    this.entries = null;
+    this.status = t('online.loading');
+    this.form.update(this.spec());
+    try {
+      const entries = await this.boards.leaderboard(this.mission.id, this.level);
+      if (this.gone || asked !== this.asked) return;
+      this.entries = entries;
+      this.status = '';
+    } catch (e) {
+      if (this.gone || asked !== this.asked) return;
+      this.status = onlineErrorText(e);
+    }
+    this.form.update(this.spec());
+  }
+}

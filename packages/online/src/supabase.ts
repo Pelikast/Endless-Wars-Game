@@ -1,6 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
+import type { MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
@@ -34,6 +35,9 @@ const SUMMARY =
 const SAVE_COLUMNS = 'slot,revision,format,data,updated_at';
 
 type Row = Record<string, any>;
+
+/** What an edge function that replays a game answers; "pending": call again (`resume`) to carry on. */
+type ReplayAnswer = { ok: boolean; reason?: string; done?: number; total?: number };
 
 /** A session read back from the store, or null when it is missing or not in the expected shape. */
 function readSession(saved: string | null | undefined): AuthSession | null {
@@ -281,18 +285,48 @@ export class SupabaseService implements OnlineService {
     if (!r) throw new OnlineError('notFound');
     return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level, aiRevision: r.ai_revision };
   }
-  async submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult> {
-    let r: RunResult = await this.call('POST', '/functions/v1/submit-run', sub, 'required');
-    // A long replay goes on over several calls (each one gets a short CPU budget on the server).
+  /** Calls an edge function that replays a game, again while it answers "pending" (each call gets a short CPU budget on the server). */
+  private async untilReplayed<R extends ReplayAnswer>(fn: string, body: unknown, resume: (r: R) => unknown, onProgress?: (done: number, total: number) => void): Promise<R> {
+    let r: R = await this.call('POST', `/functions/v1/${fn}`, body, 'required');
     for (let i = 0; i < MAX_RESUMES && !r.ok && r.reason === 'pending'; i++) {
       if (r.total) onProgress?.(r.done ?? 0, r.total);
-      r = await this.call('POST', '/functions/v1/submit-run', { runId: sub.runId, resume: true }, 'required');
+      r = await this.call('POST', `/functions/v1/${fn}`, resume(r), 'required');
     }
     return r;
+  }
+  submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult> {
+    return this.untilReplayed<RunResult>('submit-run', sub, () => ({ runId: sub.runId, resume: true }), onProgress);
   }
   async leaderboard(mapId: string, level: AiLevel, limit = 50): Promise<LeaderboardEntry[]> {
     const rows: Row[] = await this.call('POST', '/rest/v1/rpc/leaderboard', { p_map: mapId, p_level: level, p_limit: limit });
     return rows.map((r) => ({ rank: Number(r.rank), player: { id: r.user_id, name: r.name }, days: r.days, unitsLost: r.units_lost, timeMs: r.time_ms ?? 0, at: r.at }));
+  }
+
+  async startMissionRun(missionId: string, level: AiLevel): Promise<MissionRunTicket> {
+    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/start_mission_run', { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION }, 'required');
+    const r = rows[0];
+    if (!r) throw new OnlineError('notFound');
+    return { runId: r.run_id, missionId: r.mission_id, seed: r.seed, level: r.level, aiRevision: r.ai_revision };
+  }
+  async submitMissionRun(sub: MissionRunSubmission, onProgress?: (done: number, total: number) => void): Promise<MissionRunResult> {
+    // The server keeps only the hash of where a long replay stopped: the device carries the checkpoint back, with the mission.
+    type Answer = MissionRunResult & { checkpoint?: string };
+    const resume = (r: Answer) => ({ runId: sub.runId, resume: true, mission: sub.mission, ...(typeof r.checkpoint === 'string' ? { checkpoint: r.checkpoint } : {}) });
+    const { checkpoint: _checkpoint, ...r } = await this.untilReplayed<Answer>('submit-mission-run', sub, resume, onProgress);
+    return r;
+  }
+  async missionLeaderboard(missionId: string, level: AiLevel, limit = 20): Promise<MissionLeaderboardEntry[]> {
+    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/mission_leaderboard', { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit });
+    return rows.map((r) => ({
+      position: Number(r.place),
+      player: { id: r.user_id, name: r.name },
+      score: r.score,
+      rank: r.grade,
+      days: r.days,
+      unitsLost: r.units_lost,
+      timeMs: r.time_ms ?? 0,
+      at: r.at,
+    }));
   }
 
   async listSaves(): Promise<CloudSave[]> {

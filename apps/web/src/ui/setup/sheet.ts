@@ -13,17 +13,21 @@ import { hintsHtml } from '../page.js';
 import { keepInView, markScroll } from '../widgets/list.js';
 import { pickerHtml } from '../widgets/parts.js';
 
-type SheetAction = 'rules' | 'play';
+type SheetAction = 'rules' | 'board' | 'play';
 
 export interface SheetOptions {
   title: string;
   /** Html shown above the armies (objectives, warnings), already escaped. */
   notes: string;
   playable: boolean;
+  /** A line under the armies about the game as set up (whether it counts for the mission's leaderboard). */
+  note?: (d: SetupDraft) => string;
 }
 
 interface SheetHooks {
   play(d: SetupDraft): void;
+  /** The mission's leaderboard, over the window (absent: no Leaderboard button); it comes back with this draft. */
+  board?(d: SetupDraft): void;
   close(): void;
   sound(use: string): void;
   armyColor(army: string): number;
@@ -126,7 +130,7 @@ export class SetupSheet {
 
   private render(): void {
     const { draft, opts } = this;
-    const actions: SheetAction[] = opts.playable ? ['rules', 'play'] : ['rules'];
+    const actions: SheetAction[] = ['rules', ...(this.hooks.board ? ['board' as const] : []), ...(opts.playable ? ['play' as const] : [])];
     let body: string;
     let bar: string;
     if (this.rules) {
@@ -142,11 +146,12 @@ export class SetupSheet {
         return pickerHtml(String(k), rowLabel(draft, row), valueLabel(row, rowValue(draft, row)), k === this.focus, row.kind === 'who' ? 'ew-armyline' : '');
       };
       const armies = armiesHtml(draft, rows, picker, this.hooks.armyColor);
-      body = `${opts.notes}${armies}${opts.playable ? '' : `<p class="ew-warn">${esc(t('rom.notPlayable'))}</p>`}`;
+      const note = opts.note?.(draft);
+      body = `${opts.notes}${armies}${note ? `<p class="ew-ptext ew-dim" role="note">${esc(note)}</p>` : ''}${opts.playable ? '' : `<p class="ew-warn">${esc(t('rom.notPlayable'))}</p>`}`;
       bar = actions
         .map((a) => {
           const k = rows.length + actions.indexOf(a);
-          const label = { rules: 'home.viewRules', play: 'home.play' }[a];
+          const label = { rules: 'home.viewRules', board: 'missionBoard.open', play: 'home.play' }[a];
           return `<button class="ew-cmd${a === 'play' ? ' primary' : ''}${k === this.focus ? ' on' : ''}" data-cmd="${a}" data-item="${k}">${esc(t(label))}</button>`;
         })
         .join('');
@@ -198,6 +203,7 @@ export class SetupSheet {
   private press(action: SheetAction | 'closeRules'): void {
     this.hooks.sound(action === 'closeRules' ? 'ui:close' : 'ui:confirm');
     if (action === 'play') this.hooks.play(this.draft);
+    else if (action === 'board') this.hooks.board?.(this.draft);
     else {
       this.rules = action === 'rules';
       this.render();

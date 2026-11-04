@@ -1,4 +1,5 @@
-import { RANKS, type MissionScore, type Rank } from './game/mission-score.js';
+import { RANKS, type MissionScore, type Rank } from '@awm/engine';
+import { compareMissionResults } from '@awm/online';
 import { localJson } from './storage.js';
 
 /** A mission's best result on this device. */
@@ -50,7 +51,7 @@ export const saveRecords = (all: Records): void => store.save(all);
 
 /** Whether `a` beats `b`: higher score, then fewer days, fewer units lost, less time. */
 export function beats(a: MissionRecord, b: MissionRecord): boolean {
-  return (b.score - a.score || a.days - b.days || a.unitsLost - b.unitsLost || a.timeMs - b.timeMs) < 0;
+  return compareMissionResults(a, b) < 0;
 }
 
 /** A victory's record. */

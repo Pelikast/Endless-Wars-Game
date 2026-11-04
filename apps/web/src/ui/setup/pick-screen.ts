@@ -99,11 +99,12 @@ export abstract class PickScreen extends ConsoleScreen {
     this.showHints();
   }
 
-  /** Opens the setup window on a draft; Play starts the game with a new seed. */
-  protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks): void {
+  /** Opens the setup window on a draft; Play starts the game with a new seed (`board`: its Leaderboard button). */
+  protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks, board?: (d: SetupDraft) => void): void {
     const { hooks } = this;
     this.openWindow((el) => new SetupSheet(el, draft, opts, {
       play: (d) => game.start(gameSetup(d, (Math.random() * 2 ** 31) | 0)),
+      ...(board ? { board } : {}),
       close: () => {
         hooks.sound('ui:close');
         this.closeSheet();

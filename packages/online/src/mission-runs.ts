@@ -1,0 +1,110 @@
+import { applyAction, missionScore, scoringPlayer, startTally, tallyEvents, unitOwners, wonBy, type Action, type BattleTally, type MissionScore, type Rank } from '@awm/engine';
+import type { AiLevel } from '@awm/ai';
+import { fogTrap, startGame, type GameSetup } from './game.js';
+import { checkMissionCos, missionSetup, type MissionContent } from './missions.js';
+import type { Profile } from './types.js';
+import { checkRunInputs, replayRanked, type Checked, type ReplayOptions, type RunCheckpoint } from './validate.js';
+
+/**
+ * Ranked games on the missions of the players' ROMs: the ticket the server
+ * hands out (its seed), what the device sends at the end, and the replay that
+ * scores it with the games' own formulas (`@awm/engine` score.ts), on the
+ * server as on the device.
+ */
+
+/** A leaderboard game on a mission, handed out by the server: the seed is chosen there. */
+export interface MissionRunTicket {
+  runId: string;
+  missionId: string;
+  seed: number;
+  level: AiLevel;
+  /** The computer player's revision the game is played and checked with (AI_REVISION of @awm/ai). */
+  aiRevision: number;
+}
+
+/** A won mission game sent to its leaderboard. */
+export interface MissionRunSubmission {
+  runId: string;
+  /** The mission as this device's ROM gives it (checked and hashed by the server, never kept). */
+  mission: MissionContent;
+  cos: (string | null)[];
+  tagCos?: (string | null)[];
+  actions: Action[];
+  /** Time the player spent, as measured on the device (the last tie-break, never the score). */
+  timeMs: number;
+}
+
+/** A mission game's score, as the server's replay finds it. */
+export interface MissionRunScore extends MissionScore {
+  won: boolean;
+  days: number;
+  unitsLost: number;
+}
+
+/** `position`: the player's place on the leaderboard (null when not among the first hundred). */
+export type MissionRunResult = { ok: true; score: MissionRunScore; position: number | null } | { ok: false; reason: string; done?: number; total?: number };
+
+/** One player's best game on a mission at one level. */
+export interface MissionLeaderboardEntry {
+  position: number;
+  player: Profile;
+  score: number;
+  rank: Rank;
+  days: number;
+  unitsLost: number;
+  timeMs: number;
+  at: string;
+}
+
+/** Where a mission replay stopped on its deadline: the score's counts go with the game (the server keeps only their hash). */
+export interface MissionCheckpoint extends RunCheckpoint {
+  tally: BattleTally;
+}
+
+export type MissionRunCheck = Checked<MissionRunScore> | { ok: false; reason: 'timeout'; checkpoint: MissionCheckpoint };
+
+/** Leaderboard order, as the device's records: higher score, then fewer days, fewer units lost, less time. */
+export function compareMissionResults(a: Pick<MissionLeaderboardEntry, 'score' | 'days' | 'unitsLost' | 'timeMs'>, b: Pick<MissionLeaderboardEntry, 'score' | 'days' | 'unitsLost' | 'timeMs'>): number {
+  return b.score - a.score || a.days - b.days || a.unitsLost - b.unitsLost || a.timeMs - b.timeMs;
+}
+
+/** Replays a game's actions to count what the score needs. */
+export function tallyBattle(setup: GameSetup, log: readonly Action[]): BattleTally {
+  const { rules, state } = startGame(setup);
+  const tally = startTally(state);
+  for (const a of log) {
+    const owners = unitOwners(state);
+    tallyEvents(tally, owners, applyAction(state, rules, fogTrap(state, rules, a).action), state);
+  }
+  return tally;
+}
+
+/**
+ * Replays a submitted mission game (`replayRanked`: every move legal, every computer move the AI's own) on
+ * the mission's setup (`missionSetup`) and scores it as the mission's game does.
+ */
+export function verifyMissionRun(
+  c: MissionContent,
+  seed: number,
+  level: AiLevel,
+  aiRevision: number,
+  sub: Pick<MissionRunSubmission, 'cos' | 'tagCos' | 'actions'>,
+  opts: Omit<ReplayOptions, 'from'> & { from?: MissionCheckpoint } = {},
+): MissionRunCheck {
+  const bad = checkRunInputs(level, aiRevision, sub);
+  if (bad) return { ok: false, reason: bad };
+  const setup = missionSetup(c, seed, level, aiRevision, sub.cos, sub.tagCos);
+  if (!checkMissionCos(c, setup)) return { ok: false, reason: 'co' };
+  let tally: BattleTally;
+  try {
+    tally = opts.from?.tally ?? startTally(startGame(setup).state);
+  } catch (e) {
+    return { ok: false, reason: 'setup', detail: e instanceof Error ? e.message : String(e) };
+  }
+  const r = replayRanked(setup, level, aiRevision, sub.actions, opts, (owners, events, state) => tallyEvents(tally, owners, events, state));
+  if (!r.ok) return 'checkpoint' in r ? { ok: false, reason: 'timeout', checkpoint: { ...r.checkpoint, tally } } : r;
+  const state = r.value;
+  const player = scoringPlayer(c.game, state);
+  const score = missionScore({ game: c.game, group: c.group, rule: c.rank, state, tally, player });
+  return { ok: true, value: { ...score, won: wonBy(state, player), days: state.day, unitsLost: tally.lost[player] ?? 0 } };
+}

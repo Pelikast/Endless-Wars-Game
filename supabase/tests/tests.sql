@@ -201,3 +201,99 @@ do $$ begin
   raise exception 'FAILED: signed out visitors cannot read saves';
 exception when insufficient_privilege then null; end $$;
 reset role;
+
+-- Mission leaderboards: runs handed out by start_mission_run, finished by the edge function only.
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+select run_id as m1 from start_mission_run('aw2:147:hard', 'normal', 1::smallint) \gset
+select pg_temp.check((select count(*) = 1 and bool_and(status = 'started' and seed is not null) from mission_runs), 'start_mission_run hands out a seed the player can read');
+do $$ begin
+  perform start_mission_run('aw2:147:hard;drop', 'normal', 1::smallint);
+  raise exception 'FAILED: mission ids are checked';
+exception when check_violation then null; end $$;
+do $$ begin
+  perform start_mission_run('aw2:147', 'godlike', 1::smallint);
+  raise exception 'FAILED: levels are checked';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into mission_runs (user_id, mission_id, level, ai_revision, seed) values (auth.uid(), 'aw1:130', 'easy', 1, 1);
+  raise exception 'FAILED: clients cannot insert mission runs';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  update mission_runs set status = 'verified', won = true, score = 999;
+  raise exception 'FAILED: clients cannot finish mission runs';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  delete from mission_runs;
+  raise exception 'FAILED: mission runs are never deleted by clients';
+exception when insufficient_privilege then null; end $$;
+select run_id as m2 from start_mission_run('aw2:147:hard', 'normal', 1::smallint) \gset
+select run_id as m3 from start_mission_run('aw2:147:hard', 'hard', 1::smallint) \gset
+select set_config('request.jwt.claim.sub', :bob, false);
+select pg_temp.check((select count(*) from mission_runs) = 0, 'mission runs are private');
+select run_id as m4 from start_mission_run('aw2:147:hard', 'normal', 1::smallint) \gset
+select run_id as m5 from start_mission_run('aw2:147:hard', 'normal', 0::smallint) \gset
+reset role;
+-- Five more players on the same mission, each with a verified game.
+insert into auth.users (id, email) select ('00000000-0000-0000-0000-00000000020' || i)::uuid, 'm' || i || '@x.org' from generate_series(1, 3) i;
+set role service_role;
+-- Ann: two wins at Normal (the best counts), one at Hard; Bob: a win at Normal, one with an older AI.
+update mission_runs set status = 'verified', map_hash = repeat('a', 64), won = true, score = 250, grade = 'A', days = 9, units_lost = 2, time_ms = 900, finished_at = now() where id = :'m1';
+update mission_runs set status = 'verified', map_hash = repeat('a', 64), won = true, score = 280, grade = 'S', days = 8, units_lost = 1, time_ms = 900, finished_at = now() where id = :'m2';
+update mission_runs set status = 'verified', map_hash = repeat('a', 64), won = true, score = 200, grade = 'B', days = 12, units_lost = 4, time_ms = 900, finished_at = now() where id = :'m3';
+update mission_runs set status = 'verified', map_hash = repeat('a', 64), won = true, score = 280, grade = 'S', days = 8, units_lost = 1, time_ms = 500, finished_at = now() where id = :'m4';
+update mission_runs set status = 'verified', map_hash = repeat('a', 64), won = true, score = 300, grade = 'S', days = 5, units_lost = 0, time_ms = 100, finished_at = now() where id = :'m5';
+-- Another dump of the ROM, played by one player only: kept, not listed.
+insert into mission_runs (user_id, mission_id, level, ai_revision, seed, status, map_hash, won, score, grade, days, units_lost, time_ms, finished_at)
+  values ('00000000-0000-0000-0000-000000000201', 'aw2:147:hard', 'normal', 1, 1, 'verified', repeat('b', 64), true, 999, 'S', 1, 0, 1, now());
+do $$ begin
+  insert into mission_runs (user_id, mission_id, level, ai_revision, seed, status) values ('00000000-0000-0000-0000-000000000202', 'aw1:1', 'normal', 1, 1, 'pending');
+  raise exception 'FAILED: a pending run has its mission hash';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into mission_runs (user_id, mission_id, level, ai_revision, seed, status, map_hash) values ('00000000-0000-0000-0000-000000000202', 'aw1:1', 'normal', 1, 1, 'verified', repeat('c', 64));
+  raise exception 'FAILED: a verified run has its score';
+exception when check_violation then null; end $$;
+reset role;
+
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = 2, 'one entry per player, current AI, majority content only');
+select pg_temp.check((select string_agg(name || ':' || score || ':' || time_ms, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = 'Player:280:500,Ann:280:900', 'ordered by score, days, losses, then time');
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'hard', 1::smallint)) = 1, 'one leaderboard per level');
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 0::smallint)) = 1, 'one leaderboard per AI revision');
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:148', 'normal', 1::smallint)) = 0, 'one leaderboard per mission');
+do $$ begin
+  perform 1 from mission_runs;
+  raise exception 'FAILED: signed out visitors cannot read mission runs';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform start_mission_run('aw2:147', 'normal', 1::smallint);
+  raise exception 'FAILED: signed out players cannot start a mission run';
+exception when insufficient_privilege then null; end $$;
+reset role;
+-- The other dump becomes the majority once more players have it.
+set role service_role;
+insert into mission_runs (user_id, mission_id, level, ai_revision, seed, status, map_hash, won, score, grade, days, units_lost, time_ms, finished_at)
+  select ('00000000-0000-0000-0000-00000000020' || i)::uuid, 'aw2:147:hard', 'easy', 1, 1, 'verified', repeat('b', 64), false, 0, 'C', 20, 9, 1, now() from generate_series(2, 3) i;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+select pg_temp.check((select string_agg(score::text, ',') from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = '999', 'the leaderboard follows the content most players have');
+reset role;
+-- The top is cut at p_limit, the caller's own place is added.
+set role service_role;
+update mission_runs set map_hash = repeat('a', 64) where map_hash = repeat('b', 64) and won;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+select pg_temp.check((select string_agg(place || ':' || name, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 1)) = '1:m1,3:Ann', 'the top and the caller''s own place');
+-- Rate limit: 60 mission runs an hour (Ann started 3 above).
+do $$ declare i int; begin
+  for i in 1..57 loop perform start_mission_run('aw1:1', 'easy', 1::smallint); end loop;
+end $$;
+do $$ begin
+  perform start_mission_run('aw1:1', 'easy', 1::smallint);
+  raise exception 'FAILED: mission runs are rate-limited';
+exception when sqlstate 'PT429' then null; end $$;
+reset role;

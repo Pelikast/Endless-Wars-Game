@@ -1,5 +1,6 @@
 import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
+import type { MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
 import type { CloudSave } from './saves.js';
 import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
 
@@ -35,6 +36,16 @@ export interface OnlineService {
   /** Sends the finished game; the server replays it before ranking it (`onProgress`: actions checked so far, for long replays). */
   submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult>;
   leaderboard(mapId: string, level: AiLevel, limit?: number): Promise<LeaderboardEntry[]>;
+
+  /** Starts a leaderboard game on a mission of the player's ROM (`aw2:147:hard`): the server picks the seed. */
+  startMissionRun(missionId: string, level: AiLevel): Promise<MissionRunTicket>;
+  /** Sends the won mission game; the server replays and scores it before ranking it (`onProgress` as `submitRun`). */
+  submitMissionRun(sub: MissionRunSubmission, onProgress?: (done: number, total: number) => void): Promise<MissionRunResult>;
+  /**
+   * The best game of each player on a mission at a level, with the current computer player and the
+   * mission as most players' ROMs give it: the first `limit`, and the signed-in player's own wherever it is.
+   */
+  missionLeaderboard(missionId: string, level: AiLevel, limit?: number): Promise<MissionLeaderboardEntry[]>;
 
   /** The signed-in player's cloud saves (every slot they ever wrote). */
   listSaves(): Promise<CloudSave[]>;

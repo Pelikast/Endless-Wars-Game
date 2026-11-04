@@ -1,16 +1,32 @@
-import type { Action, GameId, GameState } from '@awm/engine';
-import type { MissionGroup, RankRule } from '@awm/rom';
-import { Session, type GameSetup } from './session.js';
+import type { GameEvent } from './game.js';
+import type { GameId } from './ids.js';
+import type { GameState } from './state.js';
 
 /**
  * The games' end-of-battle score (speed, power, technique → rank), computed
- * beside the engine from a game's actions: the engine keeps no such counts
- * and its rules stay as they are. Sources: DS BattleScore_Speed / _Power /
- * _Technique / _Total and Score_ToRank (sturmds), AW2 sub_080263A4,
- * sub_08026424, sub_080264BC, sub_08026368, sub_08037D80 (aw2bhr), AW1
- * 0x080248BC, 0x08024944, 0x08024A1C, 0x08024880, 0x0803978C (see
- * docs/research/README.md, "Rang").
+ * beside the rules from a game's events: the engine keeps no such counts and
+ * its rules stay as they are. It lives here so that the server, which replays
+ * ranked missions, scores them with the very code the device uses. Sources:
+ * DS BattleScore_Speed / _Power / _Technique / _Total and Score_ToRank
+ * (sturmds), AW2 sub_080263A4, sub_08026424, sub_080264BC, sub_08026368,
+ * sub_08037D80 (aw2bhr), AW1 0x080248BC, 0x08024944, 0x08024A1C, 0x08024880,
+ * 0x0803978C (see docs/research/README.md, "Rang").
  */
+
+/** The mission groups the games rank. */
+const RANKED_GROUPS = ['campaign', 'training', 'warRoom'] as const;
+export type RankedGroup = (typeof RANKED_GROUPS)[number];
+export const isRankedGroup = (v: unknown): v is RankedGroup => RANKED_GROUPS.some((g) => g === v);
+
+/** What the score needs from the mission (read from the ROM with the mission). */
+export interface RankRule {
+  /** Days at or under which speed scores 100 (it falls to 0 at four times as many). */
+  par: number;
+  /** AW1: power scores 100 whatever the battle (Special Intel, Advance Campaign). */
+  fullPower?: boolean;
+  /** AW1 Advance Campaign: technique scores 100. */
+  fullTechnique?: boolean;
+}
 
 /** What the score counts per player, as the games count it. */
 export interface BattleTally {
@@ -20,6 +36,8 @@ export interface BattleTally {
   lost: number[];
   /** Most enemy units the player destroyed in battle since one of its turns began. */
   bestTurnKills: number[];
+  /** Kills since the player's current turn began (what `bestTurnKills` keeps the best of). */
+  turnKills: number[];
 }
 
 /** Rank letters; AW2 and DS only reach C at worst, AW1 goes down to E. */
@@ -35,37 +53,38 @@ export interface MissionScore {
   rank: Rank;
 }
 
-/** Replays a game's actions to count what the score needs. */
-export function tallyBattle(setup: GameSetup, log: readonly Action[]): BattleTally {
-  const session = new Session(setup);
-  const s = session.state;
-  const zero = () => s.players.map(() => 0);
+/** The tally of a game that starts: Player_CountUnitBuilt runs for the map's units too (Players_ApplyBattleSetup). */
+export function startTally(state: GameState): BattleTally {
+  const zero = () => state.players.map(() => 0);
   const built = zero();
-  const turnKills = zero();
-  const bestTurnKills = zero();
-  // Player_CountUnitBuilt runs for the map's units too (Players_ApplyBattleSetup).
-  for (const u of s.units) built[u.owner]!++;
+  for (const u of state.units) built[u.owner] = (built[u.owner] ?? 0) + 1;
+  return { built, lost: zero(), bestTurnKills: zero(), turnKills: zero() };
+}
+
+/** Each unit's owner, taken before an action: a unit destroyed by it is gone from the state after. */
+export const unitOwners = (state: GameState): Map<number, number> => new Map(state.units.map((u) => [u.id, u.owner]));
+
+/** Counts an action's events (`owners`: `unitOwners` before it, `state`: the game after it). */
+export function tallyEvents(tally: BattleTally, owners: ReadonlyMap<number, number>, events: readonly GameEvent[], state: GameState): void {
+  const add = (list: number[], player: number, n = 1) => (list[player] = (list[player] ?? 0) + n);
   const kill = (owner: number | undefined) => {
     if (owner === undefined) return;
-    turnKills[owner]!++;
-    bestTurnKills[owner] = Math.max(bestTurnKills[owner]!, turnKills[owner]!);
+    const n = add(tally.turnKills, owner);
+    tally.bestTurnKills[owner] = Math.max(tally.bestTurnKills[owner] ?? 0, n);
   };
-  for (const action of log) {
-    const owners = new Map(session.state.units.map((u) => [u.id, u.owner]));
-    for (const e of session.apply(action).events) {
-      if (e.type === 'built') {
-        const u = session.state.units.find((x) => x.id === e.unit);
-        if (u) built[u.owner]!++;
-      } else if (e.type === 'deployed') built[e.player]! += e.units.length;
-      else if (e.type === 'turn') turnKills[e.player] = 0;
-      else if (e.type === 'battle') {
-        // Combat_ApplyResult: a side at 0 HP is a kill for the other side's player.
-        if (e.defenderHp <= 0) kill(owners.get(e.attacker));
-        if (e.attackerHp <= 0) kill(owners.get(e.defender));
-      }
+  for (const e of events) {
+    if (e.type === 'built') {
+      const u = state.units.find((x) => x.id === e.unit);
+      if (u) add(tally.built, u.owner);
+    } else if (e.type === 'deployed') add(tally.built, e.player, e.units.length);
+    else if (e.type === 'turn') tally.turnKills[e.player] = 0;
+    else if (e.type === 'battle') {
+      // Combat_ApplyResult: a side at 0 HP is a kill for the other side's player.
+      if (e.defenderHp <= 0) kill(owners.get(e.attacker));
+      if (e.attackerHp <= 0) kill(owners.get(e.defender));
     }
   }
-  return { built, lost: [...session.state.stats.unitsLost], bestTurnKills };
+  tally.lost = [...state.stats.unitsLost];
 }
 
 /** 100 up to par, then down to 0 at four times par (integer division, as the games). */
@@ -91,7 +110,7 @@ export function techniqueScore(built: number, lost: number, bonus: number): numb
  * 0x0803978C gives the S only outside game mode 0 (settings+1, set to 0 by Field Training's menu entry,
  * 0x08038900): its training tops out at A, whose gold icon asks for A on all fourteen maps.
  */
-export function rankOf(game: GameId, total: number, group: MissionGroup): Rank {
+export function rankOf(game: GameId, total: number, group: RankedGroup): Rank {
   const steps = game === 'aw1' ? [250, 450, 650, 850, group === 'training' ? Infinity : 950] : [-Infinity, -Infinity, 200, 250, 280];
   return RANKS[steps.filter((s) => total >= s).length] ?? 'S';
 }
@@ -116,20 +135,26 @@ export function scoringPlayer(game: GameId, state: GameState): number {
   return other >= 0 ? other : first;
 }
 
+/** Whether `player`'s side won the game (the games give no score to a defeat: Player1Team_HasPlayerInGame). */
+export function wonBy(state: GameState, player: number): boolean {
+  const me = state.players[player];
+  return me !== undefined && !me.defeated && state.winnerTeam === me.team;
+}
+
 export interface ScoreInput {
   game: GameId;
-  group: MissionGroup;
+  group: RankedGroup;
   rule: RankRule;
   state: GameState;
-  tally: BattleTally;
+  tally: Pick<BattleTally, 'built' | 'lost' | 'bestTurnKills'>;
   /** The player whose score it is (the person playing). */
   player: number;
 }
 
-/** The end-of-battle score of `player`; all zero when its side lost (Player1Team_HasPlayerInGame). */
+/** The end-of-battle score of `player`; all zero when its side lost. */
 export function missionScore({ game, group, rule, state, tally, player }: ScoreInput): MissionScore {
   const me = state.players[player];
-  const won = me !== undefined && !me.defeated && state.winnerTeam === me.team;
+  const won = wonBy(state, player);
   const sum = (list: number[], keep: (i: number) => boolean) => list.reduce((n, v, i) => (keep(i) ? n + v : n), 0);
   const enemy = (i: number) => state.players[i]?.team !== me?.team;
   // DS counts the whole team's units; AW1 and AW2 the player's own.

@@ -1,10 +1,13 @@
+import type { AiLevel } from '@awm/ai';
 import type { GameId } from '@awm/engine';
+import { missionContentOf, missionRunLevel, type MissionContent } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, seriesOf, type Series } from '../../game/campaign-list.js';
-import { draftFor } from '../../game/setup-draft.js';
+import { draftFor, gameSetup, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName } from '../../names.js';
+import type { MissionBoards } from '../../online/mission-runs.js';
 import { loadRecords } from '../../records.js';
 import { loadKits, loadMissions, saveMissions } from '../../rom/store.js';
 import { esc } from '../dom.js';
@@ -14,6 +17,7 @@ import { parLines, rankHtml, recordLines } from '../rank.js';
 import type { Hint } from '../page.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
+import { MissionBoardWindow, stateNote } from './mission-board.js';
 import { PickScreen, type PickHooks } from './pick-screen.js';
 import { mapPreviewHtml } from './preview.js';
 
@@ -34,6 +38,11 @@ function issueText(i: MissionIssue): string {
     default:
       return t(`rom.issues.${i.type}`);
   }
+}
+
+/** What the campaign screen needs from the app: starting a game, and the missions' leaderboards. */
+export interface CampaignHooks extends PickHooks {
+  boards: MissionBoards;
 }
 
 const notesHtml = (title: string, lines: string[]) =>
@@ -64,7 +73,7 @@ export class CampaignScreen extends PickScreen {
     root: HTMLElement,
     platform: 'gba' | 'nds',
     source: SceneSource,
-    private campaign: PickHooks,
+    private campaign: CampaignHooks,
   ) {
     super(root, platform, source, 'ew-campaign', campaign);
     this.el.insertAdjacentHTML('beforeend', `<input type="file" class="savefile"${acceptAttr('.sav,.dsv,.srm,.fla,.bin')} hidden>`);
@@ -192,11 +201,34 @@ export class CampaignScreen extends PickScreen {
     const m = this.shown()[i];
     if (!m) return;
     this.campaign.sound('ui:confirm');
-    const draft = draftFor(m.id, m.map, { base: m.game, humans: m.humans });
+    this.openMission(m, draftFor(m.id, m.map, { base: m.game, humans: m.humans }));
+  }
+
+  /** The setup window of a mission; a ranked one has its leaderboard and says whether the game counts for it. */
+  private openMission(m: RomMission, draft: SetupDraft): void {
     const team = m.map.players[0]?.team ?? 1;
     const goals = m.map.objectives?.length || m.map.events?.length || m.map.captureLimit ? objectiveLines(m.map, team) : [];
     const notes = notesHtml(t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
-    this.openSetup(draft, { title: m.name, notes, playable: m.playable }, this.campaign);
+    const content = missionContentOf(m);
+    const note = content ? { note: (d: SetupDraft) => this.boardNote(content, d) } : {};
+    this.openSetup(draft, { title: m.name, notes, playable: m.playable, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
+  }
+
+  /** Whether the game as set up counts for the leaderboard, and why not. */
+  private boardNote(content: MissionContent, d: SetupDraft): string {
+    const level = missionRunLevel(gameSetup(d, 0), content);
+    if (!level) return t('missionBoard.changed');
+    return stateNote(this.campaign.boards.state()) ?? t('missionBoard.counts', { level: t(`aiLevels.${level}`) });
+  }
+
+  /** The leaderboard window, at the level the draft's computer plays; it goes back to the setup with the same draft. */
+  private openBoard(m: RomMission, draft: SetupDraft): void {
+    const level: AiLevel = draft.aiLevel.find((_, i) => draft.ai[i] && !draft.passive[i]) ?? 'normal';
+    this.openWindow((el) => new MissionBoardWindow(el, m, level, this.campaign.boards, {
+      back: () => this.openMission(m, draft),
+      sound: this.campaign.sound,
+      changed: () => this.showHints(),
+    }));
   }
 
   protected back(): void {

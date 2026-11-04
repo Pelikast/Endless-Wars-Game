@@ -1,4 +1,4 @@
-import { applyAction, mapIssues, MapFileError, parseMapFile, withoutRomDialogues, type Action, type GameState, type MapDef } from '@awm/engine';
+import { applyAction, mapIssues, MapFileError, parseMapFile, unitOwners, withoutRomDialogues, type Action, type GameEvent, type GameState, type MapDef, type Ruleset } from '@awm/engine';
 import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import { fogTrap, rulesFor, startGame, type GameSetup } from './game.js';
 import type { MapMeta, RunScore, RunSubmission } from './types.js';
@@ -87,35 +87,29 @@ export interface RunCheckpoint {
 
 export type RunCheck = Checked<RunScore> | { ok: false; reason: 'timeout'; checkpoint: RunCheckpoint };
 
+/** How a replay goes: its deadline (a `Date.now()` value), clock, and where it carries on from. */
+export interface ReplayOptions {
+  deadline?: number;
+  now?: () => number;
+  from?: RunCheckpoint;
+}
+
+/** Sees each action the replay plays: unit owners before it, its events, the game after it. */
+export type ReplayObserver = (owners: ReadonlyMap<number, number>, events: readonly GameEvent[], state: GameState) => void;
+
+/** A replay that went to the end of the game, or why it stopped. */
+export type Replayed = Checked<GameState> | { ok: false; reason: 'timeout'; checkpoint: RunCheckpoint };
+
 /**
- * Replays a submitted ranked game with the engine. Each of the person's
- * actions must be legal, and each computer action must be exactly what the
- * computer plays in that position (the AI is deterministic, at the revision
- * recorded when the run started), so a modified device cannot weaken its
- * opponent. `deadline` (a `Date.now()` value) stops
- * long replays with the reason "timeout" and a checkpoint; passing it back as
- * `from` carries on from there (each call plays at least 16 actions).
+ * Replays a ranked game's actions from its setup (or a checkpoint). Each of
+ * the person's actions must be legal, and each computer action must be exactly
+ * what the computer plays in that position (the AI is deterministic, at the
+ * revision recorded when the run started), so a modified device cannot weaken
+ * its opponent. `deadline` stops long replays with the reason "timeout" and a
+ * checkpoint; passing it back as `from` carries on from there (each call plays
+ * at least 16 actions).
  */
-export function verifyRun(
-  mapId: string,
-  map: MapDef,
-  seed: number,
-  level: AiLevel,
-  aiRevision: number,
-  sub: Pick<RunSubmission, 'cos' | 'tagCos' | 'actions'>,
-  opts: { deadline?: number; now?: () => number; from?: RunCheckpoint } = {},
-): RunCheck {
-  if (!AI_LEVELS.includes(level)) return { ok: false, reason: 'level' };
-  if (!Number.isInteger(aiRevision) || aiRevision < 0 || aiRevision > AI_REVISION) return { ok: false, reason: 'aiRevision' };
-  if (!Array.isArray(sub.actions) || sub.actions.length > MAX_ACTIONS) return { ok: false, reason: 'actions' };
-  if (!Array.isArray(sub.cos)) return { ok: false, reason: 'co' };
-  const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos);
-  const humanCo = setup.cos[0];
-  const humanTag = setup.tagCos?.[0];
-  const cos = rulesFor(map, map.rules.base).rules.cos;
-  // Own keys only: "constructor" or "__proto__" must not pass for a CO.
-  const known = (co: unknown) => typeof co === 'string' && Object.hasOwn(cos, co);
-  if ((humanCo !== null && !known(humanCo)) || (humanTag && !known(humanTag))) return { ok: false, reason: 'co' };
+export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: number, actions: readonly Action[], opts: ReplayOptions = {}, observe?: ReplayObserver): Replayed {
   let game: ReturnType<typeof startGame>;
   try {
     game = startGame(setup);
@@ -128,16 +122,17 @@ export function verifyRun(
   // A checkpoint written before revisions existed carries none: the run's own revision decides.
   state.aiRevision = aiRevision;
   const now = opts.now ?? Date.now;
-  for (let i = start; i < sub.actions.length; i++) {
+  for (let i = start; i < actions.length; i++) {
     if (state.winnerTeam !== null) return { ok: false, reason: 'afterEnd' };
     if (state.day > MAX_DAYS) return { ok: false, reason: 'days' };
     if (opts.deadline !== undefined && i > start && i % 16 === 0 && now() > opts.deadline) return { ok: false, reason: 'timeout', checkpoint: { index: i, state } };
-    const a = sub.actions[i]!;
+    const a = actions[i]!;
     if (!a || typeof a !== 'object') return { ok: false, reason: 'action', detail: String(i) };
     if (state.players[state.current]!.ai) {
       let expected: Action;
       try {
-        expected = fogTrap(state, rules, nextAiAction(state, rules, level)).action;
+        // A passive army (`GameSetup.passive`) only ends its turns, as the device plays it.
+        expected = setup.passive?.[state.current] ? { type: 'endTurn' } : fogTrap(state, rules, nextAiAction(state, rules, level)).action;
       } catch {
         return { ok: false, reason: 'ai', detail: String(i) };
       }
@@ -153,13 +148,51 @@ export function verifyRun(
       // The device records the Wait a trapped move turns into: anything else saw through the fog.
       if (trapped) return { ok: false, reason: 'fog', detail: String(i) };
     }
+    const owners = observe ? unitOwners(state) : null;
+    let events: GameEvent[];
     try {
-      applyAction(state, rules, a); // in place: a refused game is dropped anyway
+      events = applyAction(state, rules, a); // in place: a refused game is dropped anyway
     } catch (e) {
       return { ok: false, reason: 'illegal', detail: `${i}: ${e instanceof Error ? e.message : String(e)}` };
     }
+    if (observe && owners) observe(owners, events, state);
   }
   if (state.winnerTeam === null) return { ok: false, reason: 'unfinished' };
+  return { ok: true, value: state };
+}
+
+/** Own keys only: "constructor" or "__proto__" must not pass for a CO. */
+export const isKnownCo = (cos: Ruleset['cos'], co: unknown): co is string => typeof co === 'string' && Object.hasOwn(cos, co);
+
+/** What any ranked game's replay checks first (the level, revision, action list and CO list); null when they hold. */
+export function checkRunInputs(level: AiLevel, aiRevision: number, sub: Pick<RunSubmission, 'cos' | 'actions'>): string | null {
+  if (!AI_LEVELS.includes(level)) return 'level';
+  if (!Number.isInteger(aiRevision) || aiRevision < 0 || aiRevision > AI_REVISION) return 'aiRevision';
+  if (!Array.isArray(sub.actions) || sub.actions.length > MAX_ACTIONS) return 'actions';
+  if (!Array.isArray(sub.cos)) return 'co';
+  return null;
+}
+
+/** Replays a submitted ranked game on a shared map (`replayRanked`) and scores it. */
+export function verifyRun(
+  mapId: string,
+  map: MapDef,
+  seed: number,
+  level: AiLevel,
+  aiRevision: number,
+  sub: Pick<RunSubmission, 'cos' | 'tagCos' | 'actions'>,
+  opts: ReplayOptions = {},
+): RunCheck {
+  const bad = checkRunInputs(level, aiRevision, sub);
+  if (bad) return { ok: false, reason: bad };
+  const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos);
+  const humanCo = setup.cos[0];
+  const humanTag = setup.tagCos?.[0];
+  const cos = rulesFor(map, map.rules.base).rules.cos;
+  if ((humanCo !== null && !isKnownCo(cos, humanCo)) || (humanTag && !isKnownCo(cos, humanTag))) return { ok: false, reason: 'co' };
+  const r = replayRanked(setup, level, aiRevision, sub.actions, opts);
+  if (!r.ok) return r;
+  const state = r.value;
   return {
     ok: true,
     value: {

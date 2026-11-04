@@ -1,6 +1,6 @@
 /** A mission's rank and record as the campaign list and the end-of-mission window show them. */
 import type { RomMission } from '@awm/rom';
-import type { Rank } from '../game/mission-score.js';
+import type { Rank } from '@awm/engine';
 import { t } from '../i18n/index.js';
 import type { MissionRecord } from '../records.js';
 import { esc } from './dom.js';
