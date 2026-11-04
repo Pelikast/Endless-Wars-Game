@@ -14,7 +14,9 @@ import { computerArmies } from '../game/setup-draft.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
-import { loadMissions, loadUi } from '../rom/store.js';
+import { mapPicture } from '../render/map-picture.js';
+import type { BoardTheme } from '../render/theme.js';
+import { loadMissions } from '../rom/store.js';
 import { loadGame, saveGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
@@ -152,33 +154,23 @@ export function showImport(): void {
   screen.render();
 }
 
-/** One of the main ROM's campaign maps in its graphics, picked at random, else our grid. */
-async function mapSource(game: GameId | null): Promise<SceneSource> {
-  const art = app.artKits.find((k) => k.game === game);
-  const map = art && game ? pickTitleMap(await loadMissions(), game, Math.random) : null;
-  return art && map ? { kind: 'map', art, map } : { kind: 'none' };
+/** One of the missions of the player's ROMs, picked at random and drawn by `theme` (the board's), else our grid. */
+async function mapSource(theme: BoardTheme): Promise<SceneSource> {
+  const map = pickTitleMap(await loadMissions(), Math.random);
+  return map ? { kind: 'map', picture: mapPicture(pixi().renderer, theme, map) } : { kind: 'none' };
 }
 
-/** What the title shows behind the logo: Dual Strike's own menu wallpaper, else the menus' campaign map. */
-async function titleSource(game: GameId | null): Promise<SceneSource | null> {
-  const ui = game ? await loadUi(game) : null;
-  return ui?.backdrop ? { kind: 'backdrop', backdrop: ui.backdrop } : ((await menuScene())?.source ?? null);
-}
-
-/** The title screen, dressed by the main ROM; any key, button or touch goes on to the menu. */
+/** The title screen over the menus' map, in the main ROM's screen shape and music; any key, button or touch goes on to the menu. */
 export async function showTitle(): Promise<void> {
   const follow = followingHistory();
   if (bootScreen(romBoot()) === 'import') return showImport();
-  const nav = app.nav;
-  const game = mainRom();
-  const source = await titleSource(game);
-  // Another screen opened while the scene was read.
-  if (nav !== app.nav || !source) return;
+  const scene = await menuScene();
+  if (!scene) return;
   closeScreens();
   enter('title', follow);
   showPages();
-  app.screens.title = new TitleScreen(dom.home, game === 'awds' ? 'nds' : 'gba', source, () => void showHome());
-  music.playSongOf('title', game);
+  app.screens.title = new TitleScreen(dom.home, scene.platform, scene.source, () => void showHome());
+  music.playSongOf('title', mainRom());
 }
 
 /** The main menu, dressed by the main ROM like the title; B / Escape goes back to the title. */
@@ -230,19 +222,19 @@ function resumeGame(): boolean {
 }
 
 /**
- * The moving scene of the menus (and of the title, but on Dual Strike), a
- * campaign map picked once per main ROM; null when another screen opened
- * while it was read.
+ * The moving scene of the title and the menus, a mission map drawn once per
+ * board theme (a graphics setting or a ROM change makes a new one); null when
+ * another screen opened while it was read.
  */
 async function menuScene(): Promise<{ platform: 'gba' | 'nds'; source: SceneSource } | null> {
   const nav = app.nav;
-  const game = mainRom();
-  if (app.menuSource?.game !== game) {
-    const source = await mapSource(game);
+  const theme = app.theme;
+  if (app.menuSource?.theme !== theme) {
+    const source = await mapSource(theme);
     if (nav !== app.nav) return null;
-    app.menuSource = { game, source };
+    app.menuSource = { theme, source };
   }
-  return { platform: game === 'awds' ? 'nds' : 'gba', source: app.menuSource.source };
+  return { platform: mainRom() === 'awds' ? 'nds' : 'gba', source: app.menuSource.source };
 }
 
 /** What the campaign and free battle screens share: sounds, back to the menu, play, army colours. */

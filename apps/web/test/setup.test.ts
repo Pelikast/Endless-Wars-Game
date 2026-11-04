@@ -7,7 +7,7 @@ import { coChoices, computerArmies, draftFor, mapArmies, gameSetup, rowChoices, 
 import { firstInView } from '../src/ui/widgets/list.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
-import { pickTitleMap } from '../src/brand/title-maps.js';
+import { mosaicMap, pickTitleMap } from '../src/brand/title-maps.js';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const island = DEMO_MAPS.island;
@@ -134,13 +134,31 @@ describe('console list and pick screens', () => {
 });
 
 describe('title map', () => {
-  it("picks one of the main ROM's normal campaign maps, else any of its missions", () => {
+  it("picks any loaded game's missions, without the hard campaign's copies nor the player's Design Room maps", () => {
     // A map of its own for each mission, to tell which one was picked.
-    const list = [mission('aw1', 'campaign', 1), mission('aw1', 'campaign', 2, true), mission('aw1', 'versus', 3), mission('aw2', 'warRoom', 4), mission('aw1', 'campaign', 5)].map((m) => ({ ...m, map: { ...m.map } }));
-    const picked = (game: RomMission['game']) => new Set([0, 0.3, 0.6, 0.99].map((r) => list.find((m) => m.map === pickTitleMap(list, game, () => r))?.id));
-    expect(picked('aw1')).toEqual(new Set(['aw1:1', 'aw1:5']));
-    expect(picked('aw2')).toEqual(new Set(['aw2:4']));
-    expect(picked('awds')).toEqual(new Set([undefined]));
+    const list = [mission('aw1', 'campaign', 1), mission('aw1', 'campaign', 2, true), mission('aw1', 'design', 3), mission('aw2', 'warRoom', 4), mission('awds', 'versus', 5)].map((m) => ({ ...m, map: { ...m.map } }));
+    const picked = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((r) => list.find((m) => m.map === pickTitleMap(list, () => r))?.id));
+    expect(picked).toEqual(new Set(['aw1:1', 'aw2:4', 'awds:5']));
+    expect(pickTitleMap([], () => 0.5)).toBeNull();
+  });
+
+  it('lays the map out as a 3 x 3 mosaic whose middle copy is one seamless period', () => {
+    const map: MapDef = {
+      ...island,
+      width: 3,
+      height: 2,
+      tiles: [{ terrain: 'city', owner: 0 }, { terrain: 'sea' }, { terrain: 'mountain' }, { terrain: 'road' }, { terrain: 'wood' }, { terrain: 'structure' }],
+      units: [{ type: 'infantry', owner: 1, x: 2, y: 1 }],
+      structures: [{ type: 'blackCannon', x: 2, y: 1, facing: 'down' }],
+    };
+    const m = mosaicMap(map);
+    expect([m.width, m.height]).toEqual([9, 6]);
+    // Every tile is the map's tile at the same place in its copy: each edge meets the opposite edge.
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 9; x++) expect(m.tiles[y * 9 + x]).toBe(map.tiles[(y % 2) * 3 + (x % 3)]);
+    // The units only once, in the middle copy that is kept; the structures in every copy, as their drawings reach into the next one.
+    expect(m.units).toEqual([{ type: 'infantry', owner: 1, x: 5, y: 3 }]);
+    expect(m.structures?.map((s) => [s.x, s.y])).toEqual([0, 1, 2].flatMap((cy) => [0, 1, 2].map((cx) => [2 + cx * 3, 1 + cy * 2])));
+    expect(m.players).toBe(map.players);
   });
 });
 

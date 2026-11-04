@@ -13,6 +13,7 @@ export function applyStartSettings(): void {
 }
 
 export function applySettings(next: Settings): void {
+  const art = app.settings.art;
   app.settings = next;
   saveSettings(next);
   setLanguage(next.lang);
@@ -22,5 +23,7 @@ export function applySettings(next: Settings): void {
   music.setSource(next.musicSource);
   if (!next.showFps) app.screens.game?.ui.setFps(null);
   // Takes effect on the next board drawn (game or editor); a game on screen follows the board's display at once.
-  void pickTheme().then(() => app.screens.game?.display.follow());
+  // Only a new graphics choice makes a new theme: the menus' map is drawn once per theme.
+  const themed = next.art !== art ? pickTheme() : Promise.resolve();
+  void themed.then(() => app.screens.game?.display.follow());
 }

@@ -1,4 +1,4 @@
-import { ART_VERSION, BATTLE_VERSION, ROM_READER_VERSION, SOUND_VERSION, UI_VERSION, type ArtKit, type BattleKit, type RomMission, type SaveKit, type SoundKit, type UiKit } from '@awm/rom';
+import { ART_VERSION, BATTLE_VERSION, ROM_READER_VERSION, SOUND_VERSION, type ArtKit, type BattleKit, type RomMission, type SaveKit, type SoundKit, type UiKit } from '@awm/rom';
 import type { GameId } from '@awm/engine';
 import { ART, BATTLE, KITS, MISSIONS, SOUND, transact, UI } from './db.js';
 
@@ -80,12 +80,6 @@ export async function loadBattle(): Promise<BattleKit | null> {
 
 export async function saveUi(kit: UiKit): Promise<void> {
   await transact([UI], 'readwrite', (tx) => void tx.objectStore(UI).put(kit));
-}
-
-/** The title and menu kit of a game's ROM, if it was read by the current reader. */
-export async function loadUi(game: GameId): Promise<UiKit | null> {
-  const kit = await readOne<UiKit>(UI, game);
-  return kit?.version === UI_VERSION ? kit : null;
 }
 
 export async function loadMissions(all = false): Promise<RomMission[]> {

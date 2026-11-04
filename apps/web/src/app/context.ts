@@ -60,8 +60,8 @@ export interface AppState {
   roms: { records: RomRecord[]; extracted: GameId[]; missing: GameId[]; status: string };
   /** Settles once the kits read again after the last ROM change are in place. */
   kitsReady: Promise<void>;
-  /** What the menus show behind their windows (a campaign map of the main ROM), kept until the kits change. */
-  menuSource: { game: GameId | null; source: SceneSource } | null;
+  /** What the title and the menus show behind their windows (a mission map), kept while the board theme stays. */
+  menuSource: { theme: BoardTheme; source: SceneSource } | null;
   screens: OpenScreens;
   /** Bumped on every screen change: a screen still loading what it shows gives up once another opened. */
   nav: number;
