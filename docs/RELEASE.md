@@ -4,7 +4,7 @@ Demande du propriétaire : « où en est-on avant une version publique ? Tout pa
 complexes, et il y a pas mal de bugs. Que ferais-tu ? Fais-moi un plan complet. »
 
 Ce document donne le bilan (ce qui a été regardé, ce qui a été trouvé) puis le plan par lots. Rien n'est
-commencé : **le plan attend les décisions du propriétaire** (§ 3). `docs/PLAN.md` y renvoie.
+commencé le 03/12 au soir, sur les décisions du propriétaire (§ 3). `docs/PLAN.md` y renvoie.
 
 ## 1. Bilan
 
@@ -207,18 +207,24 @@ Parties en ligne entre joueurs, IA amphibie sur les cartes d'îles, écran de co
 modes Survie et Combat de DS, cadres et police d'AW1 / AW2, restes d'animations (étape 6 du
 chantier « Interface console »), profils publics et commentaires.
 
-## 3. Décisions attendues du propriétaire
+## 3. Décisions du propriétaire (03/12/2026, 16 h 20)
 
-- **D1. Périmètre de la version publique.** Proposé : campagnes des ROMs, éditeur, cartes communautaires
-  et classements, sur téléphone d'abord ; gel des nouvelles fonctions jusqu'à la bêta.
-- **D2. Sans ROM.** (a) rien, comme aujourd'hui ; (b) tutoriel et quelques cartes d'essai avec nos propres
-  dessins — **recommandé** : c'est ce qui permet à quelqu'un de comprendre le jeu avant de chercher sa
-  cartouche.
-- **D3. Interface de la partie.** Tout passer en style console (lot 3) — **recommandé** — ou seulement
-  corriger les débordements.
-- **D4. ROMs européennes et japonaises.** Les prendre en charge (il faut les fichiers) ou afficher « US
-  seulement » pour la sortie.
-- **D5. Voix des textes** : tu ou vous.
-- **D6. Ordre.** Proposé : lot 1, puis 2, 3, 4, 5, 6. Le lot 5 (légal, serveur) peut avancer en parallèle
-  des lots 3 et 4.
-- **D7. La liste de ses bugs**, même en vrac, avec l'appareil utilisé.
+- **D1. Périmètre** : accepté tel que proposé (campagnes des ROMs, éditeur, cartes communautaires,
+  classements, téléphone d'abord ; gel des nouvelles fonctions jusqu'à la bêta).
+- **D2. Sans ROM : rien.** L'écran d'importation reste la seule entrée ; le tutoriel (lot 4) demande une
+  ROM mais a nos propres textes, dans la langue du joueur.
+- **D3. Toute l'interface passe en style console** (partie et éditeur).
+- **D4. ROMs européennes et japonaises : plus tard.** Pour la sortie, message net « version non prise en
+  charge » plutôt qu'un jeu à moitié lu.
+- **D5. Voix des textes : « tu »** partout.
+- **D6. Ordre** : libre ; le propriétaire demande de tout faire en autonomie avec des agents, jusqu'au
+  04/12 à midi, et si possible une bêta prête à sortir.
+- **D7. Pas de liste de bugs fournie** : à nous de les trouver (essais exploratoires, `docs/BUGS.md`).
+- **Autorisations données pour ce chantier** : publier sur `production` à chaque lot vérifié ; appliquer
+  de nouvelles migrations (ajouts seulement) et redéployer les fonctions edge sur le projet Supabase ;
+  avancer la branche par défaut de GitHub jusqu'à `production` et la tenir à jour.
+- **Suppression de compte (RGPD)** : exception décidée à la règle « jamais de suppression de données des
+  joueurs » : à la demande du joueur lui-même, son compte, son e-mail, ses sauvegardes cloud, ses scores
+  et ses notes sont effacés ; ses cartes publiées restent jouables sous le nom « joueur supprimé ».
+- **Restent au propriétaire** : valider les textes juridiques, choisir un service d'envoi d'e-mails à la
+  place de Gmail, inviter les testeurs de la bêta.
