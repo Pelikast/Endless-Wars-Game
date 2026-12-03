@@ -228,3 +228,32 @@ chantier « Interface console »), profils publics et commentaires.
   et ses notes sont effacés ; ses cartes publiées restent jouables sous le nom « joueur supprimé ».
 - **Restent au propriétaire** : valider les textes juridiques, choisir un service d'envoi d'e-mails à la
   place de Gmail, inviter les testeurs de la bêta.
+
+## 4. Avancement (travail autonome du 03/12 au 04/12/2026)
+
+Travail fait par des agents en parallèle, chacun dans sa copie du dépôt, fusionnés et vérifiés un par un
+(typecheck, tests, étalons, scénario de bout en bout, captures regardées sur téléphone).
+
+### Fait et fusionné
+
+| Lot | Constat | Ce qui a changé |
+|---|---|---|
+| 3.5 | F7 | **Éditeur en style console** : barre courte en haut, outils et palettes en images en bas, menu ☰ sans doublon, panneaux en fenêtres à pages, confirmations en deux temps à la place des trois `confirm()` (`ui/editor/`, `editor.css`, `render/palette-art.ts`). |
+| 2 | F4, F5, F6, F8, B1 | **Menus simplifiés** : une mission de ROM ne montre que la difficulté et « Jouer » (armées et COs sous « Options avancées », partenaire de tag seulement sur DS) ; Campagnes s'ouvre sur la prochaine mission à gagner (première mission en 3 touchers) ; Options en Essentiel / Avancé, même liste pendant la partie ; **Retour = un niveau à la fois** par tous les moyens (B1 corrigé, tests) ; français au « tu », pluriels `{n:jour|jours}` dans `t()` ; filtres des cartes communautaires en lignes à valeur (`ui/menus.css`). |
+| 3.2 à 3.4 | F1, F3, F4, B3, B4 | **Écran de partie en style console** (`ui/game/`, `game.css`) : plaque du haut, plaque de case et d'unité, fenêtres d'action, de construction (dessin de l'unité et prix), de prévision, dialogue, fiche d'infos, règles, résultat. **Menu de partie : Fin de tour, Pouvoir, Annuler, Options, Quitter** (→ Recommencer / Abandonner / Retour au menu) ; les règles de la carte se lisent depuis la fiche d'infos (toucher la plaque de case, puis « Règles »). B3 vérifié : le résultat vient après le dialogue de fin. |
+| 3.1 | F2 | **Plateau à taille de doigt sur écran tactile** : cases de ≈ 43 px au lieu de 16 sur un téléphone (plus petite échelle entière ≥ 40 px), vue centrée sur l'armée du joueur, la caméra suit les coups de l'ordinateur visibles, bouton « Toute la carte / Vue rapprochée » au-dessus de l'orbe (touche M, bouton Back de la manette), pincement retenu. À la souris : inchangé. |
+| 1 | (nouveau) | **Bug du toucher corrigé** : un toucher sur le plateau ouvrait le menu d'action, puis le clic du même toucher tombait sur le fond du menu et le refermait. Présent dans la version en ligne du 03/12 ; invisible pour le scénario automatique, qui ne touchait pas vraiment l'écran. Deux protections : le canvas annule le clic synthétisé, et l'interface de partie n'accepte qu'un clic dont l'appui a commencé sur elle. |
+| 5 | RGPD, B8 | **Suppression de compte** (migration `20261203120000_account_deletion.sql`, fonction edge `delete-account`, onglet Compte : confirmation en écrivant son nom) : compte, e-mail, sauvegardes cloud, scores, notes et signalements effacés ; cartes publiées gardées sous « joueur supprimé ». **Page « Confidentialité et règles »** dans les six langues (Crédits, onglet Compte, fenêtre de connexion). **B8** : `parseMapFile` valide les objectifs et les cibles des volcans ; taille d'une carte publiée bornée (`PUBLISH_LIMITS`, raison `size`). |
+
+### Serveur (fait le 03/12/2026 au soir)
+
+- Migration `20261203120000_account_deletion.sql` **appliquée** à la base de production et inscrite ; vérifié : `maps.owner` accepte l'absence d'auteur, la clé étrangère passe à « set null », `delete_account` n'est appelable que par le rôle de service.
+- Fonctions edge **redéployées** : `submit-run` (14), `publish-map` (13), `submit-mission-run` (2), `delete-account` (1, nouvelle). Vérifié : sans connexion, `delete-account` répond 401 ; un corps sans `confirm` répond 400.
+- Étalon `golden:replay` identique à la référence après fusion (le moteur n'a gagné que des validations).
+
+### En cours
+
+- Lot 1 : erreurs visibles, garde contre un tour d'ordinateur bloqué, fichier « Signaler un problème », scénario tactile automatique, passage de toutes les missions (agent « safety »).
+- Lot 1 : chasse aux bugs par un testeur (agent « qa », rapport → `docs/BUGS.md`).
+- Lot 4 : écran d'importation qui s'explique, message pour les ROM non prises en charge, « Mission suivante », conseil d'installation sur l'écran d'accueil, version et avis de mise à jour (agent « first »).
+- Lot 5 : limite de publication, outil de modération pour le propriétaire, envoi d'un rapport de problème sur demande (agent « server-b »).
