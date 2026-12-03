@@ -22,7 +22,7 @@ type Section = (typeof SECTIONS)[number];
 const PARAGRAPHS: Record<Section, string[]> = {
   stored: ['privacy.stored', 'privacy.storedWhere'],
   device: ['privacy.device', 'privacy.deviceToo'],
-  nothing: ['privacy.nothing'],
+  nothing: ['privacy.nothing', 'privacy.problemReport'],
   duration: ['privacy.duration'],
   delete: ['privacy.delete', 'privacy.deleteDevice'],
   contact: ['privacy.contact'],

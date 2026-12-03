@@ -3,6 +3,7 @@ import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
 import type { MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
+import { checkProblemReport } from './problems.js';
 import { checkPublish, cleanMeta } from './validate.js';
 import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
@@ -352,6 +353,16 @@ export class SupabaseService implements OnlineService {
       Prefer: 'resolution=merge-duplicates,return=representation',
     });
     return rows[0] ? cloudSave(rows[0]) : null;
+  }
+
+  async sendProblemReport(text: string, document: object): Promise<string> {
+    // Same checks as the server, to explain a refusal without a round trip.
+    const checked = checkProblemReport({ message: text, document });
+    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+    // The token goes along when the player is signed in, so the report is erased with their account.
+    const r = await this.call('POST', '/functions/v1/report-problem', { message: checked.value.message, document: checked.value.document });
+    if (typeof r?.id !== 'string') throw new OnlineError('server', 'report');
+    return r.id;
   }
 }
 

@@ -1,7 +1,7 @@
 import { GAMES, isRankedGroup, mapIssues, MapFileError, parseMapFile, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from './game.js';
-import { isKnownCo, MAX_MAP_CHARS, type Checked } from './validate.js';
+import { isKnownCo, isObject, MAX_MAP_CHARS, type Checked } from './validate.js';
 
 /**
  * The missions of the players' ROMs (campaign, training, War Room) as ranked
@@ -47,7 +47,6 @@ export interface MissionSource {
   reader?: number;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /** The map without the text a ROM gives it (dialogues, name), which the engine's rules never read. */

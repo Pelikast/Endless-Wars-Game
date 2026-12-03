@@ -23,7 +23,7 @@ export interface OnlineService {
   rename(name: string): Promise<Profile>;
   /**
    * Erases the signed-in player's account at their own request, then signs out: profile, e-mail,
-   * cloud saves, ranked and mission games, marks and reports. Their published maps stay, with no
+   * cloud saves, ranked and mission games, marks, reports and problem reports. Their published maps stay, with no
    * author (`MapSummary.owner` null), so other players' leaderboards on them survive. Nothing kept
    * only on this device (maps, ROMs, saved games, settings) is touched.
    */
@@ -61,6 +61,15 @@ export interface OnlineService {
    * this revision or a newer one (another device saved first: read the slots again and reconcile).
    */
   putSave(save: CloudSave): Promise<CloudSave | null>;
+
+  /**
+   * Sends a problem report the player asked to send ("Report a problem", then "Send"; nothing is ever
+   * sent on its own): their short text and the document the game made, a JSON object (an interface
+   * type too, hence `object`; `checkProblemReport` refuses anything else).
+   * Signed in or not; a signed-in player's reports are erased with their account. Returns the
+   * report's id, which the player can quote when writing to the project.
+   */
+  sendProblemReport(text: string, document: object): Promise<string>;
 }
 
 export type OnlineErrorCode = 'signedOut' | 'notFound' | 'notOwner' | 'invalid' | 'badCode' | 'network' | 'server';

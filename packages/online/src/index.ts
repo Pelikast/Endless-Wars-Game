@@ -5,5 +5,6 @@ export * from './service.js';
 export * from './local.js';
 export * from './supabase.js';
 export * from './saves.js';
+export * from './problems.js';
 export * from './missions.js';
 export * from './mission-runs.js';

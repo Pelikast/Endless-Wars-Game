@@ -31,6 +31,9 @@ export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0
 /** Postgres error code of a failed check constraint (size limits on `maps.data` and `runs.actions`). */
 export const CHECK_VIOLATION = '23514';
 
+/** Postgres error code the database raises past a rate limit (its message is the reason the client shows). */
+export const TOO_MANY = 'PT429';
+
 /** Service-role client (bypasses row level security: every write is checked here first). */
 export function admin(): SupabaseClient {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });

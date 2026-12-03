@@ -13,5 +13,6 @@ trap 'as "pg_ctl -D $dir/db stop -m immediate >/dev/null"; rm -rf "$dir"' EXIT
 psql="psql -h $dir -p 54329 -U postgres -v ON_ERROR_STOP=1 -q"
 $psql -f "$here/stub-auth.sql"
 for f in "$here"/../migrations/*.sql; do $psql -f "$f"; done
-for t in tests.sql account-deletion.sql; do $psql -o /dev/null -f "$here/$t"; done
+for t in tests.sql account-deletion.sql moderation.sql problem-reports.sql; do $psql -o /dev/null -f "$here/$t"; done
+MODERATE_PSQL="$psql" bash "$here/moderate.sh"
 echo "supabase: all SQL tests passed"

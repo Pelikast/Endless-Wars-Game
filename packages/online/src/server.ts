@@ -3,4 +3,5 @@ export { checkPublish, cleanMeta, verifyRun, MAX_ACTIONS } from './validate.js';
 export { cleanName } from './service.js';
 export { checkMissionContent, missionHash, sha256Hex } from './missions.js';
 export { verifyMissionRun } from './mission-runs.js';
+export { checkProblemReport } from './problems.js';
 export { AI_LEVELS } from '@awm/ai';

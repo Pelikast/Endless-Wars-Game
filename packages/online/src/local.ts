@@ -375,6 +375,11 @@ export class LocalService implements OnlineService {
     this.save();
     return structuredClone(stored);
   }
+
+  async sendProblemReport(_text: string, _document: object): Promise<string> {
+    // No server to send to: nothing is kept here, the player keeps the report's file instead.
+    throw new OnlineError('invalid', 'noServer');
+  }
 }
 
 /** Removes the entries of `rec` that `drop` picks. */

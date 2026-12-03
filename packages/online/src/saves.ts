@@ -1,4 +1,4 @@
-import type { Checked } from './validate.js';
+import { isObject, type Checked } from './validate.js';
 
 /**
  * A player's cloud saves: one JSON payload per slot, overwritten with a higher
@@ -29,7 +29,6 @@ export interface CloudSave {
 }
 
 const isSlot = (v: unknown): v is SaveSlot => SAVE_SLOTS.some((s) => s === v);
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** A slot written or read back: known slot, positive revision, known format, a bounded JSON object. */
 export function checkCloudSave(raw: unknown): Checked<CloudSave> {

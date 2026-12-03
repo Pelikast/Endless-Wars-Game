@@ -19,6 +19,9 @@ const MAX_DAYS = 99;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string; detail?: string };
 
+/** A JSON object (not an array, not null): what every checked payload is made of. */
+export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /** Cleans what a creator wrote: trimmed description, short lowercase tags without duplicates. */
 export function cleanMeta(meta: Partial<MapMeta> | undefined): MapMeta {
   const description = typeof meta?.description === 'string' ? meta.description.trim().slice(0, MAX_DESCRIPTION) : '';
