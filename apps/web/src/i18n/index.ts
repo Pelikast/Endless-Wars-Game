@@ -51,11 +51,26 @@ function lookup(m: unknown, key: string): unknown {
   return v;
 }
 
-/** Translates a dotted key ("actions.wait") and fills {params}; falls back to English, then to the key. */
+const pluralRules = new Map<Lang, Intl.PluralRules>();
+
+/** The plural category of `n` in the current language (`one`, `other`...). */
+function pluralOf(n: number): Intl.LDMLPluralRule {
+  let rules = pluralRules.get(currentLang);
+  if (!rules) pluralRules.set(currentLang, (rules = new Intl.PluralRules(currentLang)));
+  return rules.select(n);
+}
+
+/**
+ * Translates a dotted key ("actions.wait") and fills {params}; falls back to English, then to the key.
+ * `{n:one|other}` is the word for the count `n` by the language's plural rules ("{n} {n:jour|jours}"),
+ * so that no text reads "jour(s)".
+ */
 export function t(key: string, params: Record<string, string | number> = {}): string {
-  let s = lookup(current, key) ?? lookup(en, key);
+  const s = lookup(current, key) ?? lookup(en, key);
   if (typeof s !== 'string') return key;
-  return s.replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? `{${k}}`));
+  return s
+    .replace(/\{(\w+):([^|{}]*)\|([^{}]*)\}/g, (_, k: string, one: string, other: string) => (pluralOf(Number(params[k])) === 'one' ? one : other))
+    .replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? `{${k}}`));
 }
 
 /** Translation if the key exists, otherwise `fallback` (CO ids, unknown armies...). */
