@@ -48,6 +48,7 @@ describe('actions the engine refuses', () => {
     expect(refused).toEqual([{ message: 'invalid path', computer: true }]);
     expect(session.log).toEqual([refusalFallback(bad)]);
     expect(unitAt(session.state, 2, 4)?.done).toBe(true);
+    expect(ctrl.cursor).toEqual([2, 4]); // on the unit that waited, not where the refused move went
     expect(ctrl.mode.kind).toBe('ai');
     expect(ctrl.toast).toBeNull();
   });

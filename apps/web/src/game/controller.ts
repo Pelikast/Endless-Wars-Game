@@ -148,15 +148,26 @@ export class Controller {
       this.endTurn();
       return;
     }
-    if (!this.run(a)) {
-      // Refused: computed again from the same position, it would be refused forever.
-      const fallback = refusalFallback(a);
-      if (!fallback || !this.run(fallback)) {
-        this.endTurn(true);
-        return;
-      }
-    }
+    const played = this.run(a) ? a : this.aiStandIn(a);
+    if (!played) return;
     if ((this.mode as Mode).kind === 'idle') this.mode = { kind: 'ai' };
+    this.followAi(played);
+    this.changed();
+  }
+
+  /**
+   * After the engine refused the computer's action (computed again from the same position, it would
+   * be refused forever): its unit waits where it stands, else the turn ends (null).
+   */
+  private aiStandIn(refused: Action): Action | null {
+    const fallback = refusalFallback(refused);
+    if (fallback && this.run(fallback)) return fallback;
+    this.endTurn(true);
+    return null;
+  }
+
+  /** The cursor, and the camera, go where the computer just moved or built. */
+  private followAi(a: Action): void {
     if (a.type === 'move' || a.type === 'build') {
       const seen = followed(this.s, this.session.view().vis, a);
       if (seen) {
@@ -165,7 +176,6 @@ export class Controller {
         this.follow = true;
       }
     }
-    this.changed();
   }
 
   subscribe(fn: () => void): () => void {
