@@ -64,8 +64,8 @@ export class ZoomButton {
   readonly el = document.createElement('button');
   private readonly whole = pixelCanvas(iconRows(WHOLE), KEY);
   private readonly close = pixelCanvas(iconRows(CLOSE), KEY);
-  /** What is shown, to touch the DOM only on a change. */
-  private shown = '';
+  /** What is shown, to touch the DOM only on a change (`update` runs every frame). */
+  private readonly shown = { on: false, whole: false, orb: false, dpr: 0 };
 
   constructor(host: HTMLElement, press: () => void) {
     this.el.type = 'button';
@@ -84,9 +84,9 @@ export class ZoomButton {
    */
   update(on: boolean, whole: boolean, orb: boolean): void {
     const dpr = window.devicePixelRatio || 1;
-    const state = `${on} ${whole} ${orb} ${dpr}`;
-    if (state === this.shown) return;
-    this.shown = state;
+    const was = this.shown;
+    if (was.on === on && was.whole === whole && was.orb === orb && was.dpr === dpr) return;
+    Object.assign(was, { on, whole, orb, dpr });
     this.el.hidden = !on;
     if (!on) return;
     // Whole device pixels per art pixel, about two CSS pixels: a 48-pixel button.
