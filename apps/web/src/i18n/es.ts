@@ -696,6 +696,8 @@ export const es: Messages = {
     mine: 'Mis mapas',
     sort: { top: 'Mejor valorados', new: 'Más recientes', plays: 'Más jugados' },
     noResults: 'No se encontró ningún mapa.',
+    filterHint: '← → cambian el orden o el juego: la lista se actualiza al instante.',
+    emptyHint: 'Aún no hay mapas aquí: cambia el orden o el juego, o publica el tuyo desde el editor.',
     by: 'por {name}',
     plays: '{n} {n:jugador|jugadores}',
     version: 'versión {n}',

@@ -696,6 +696,8 @@ export const it: Messages = {
     mine: 'Le mie mappe',
     sort: { top: 'Più votate', new: 'Più recenti', plays: 'Più giocate' },
     noResults: 'Nessuna mappa trovata.',
+    filterHint: '← → cambiano l’ordine o il gioco: l’elenco si aggiorna subito.',
+    emptyHint: 'Ancora nessuna mappa qui: cambia l’ordine o il gioco, oppure pubblica la tua dall’editor.',
     by: 'di {name}',
     plays: '{n} {n:giocatore|giocatori}',
     version: 'versione {n}',

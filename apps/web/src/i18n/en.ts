@@ -694,6 +694,8 @@ export const en = {
     mine: 'My maps',
     sort: { top: 'Best rated', new: 'Newest', plays: 'Most played' },
     noResults: 'No map found.',
+    filterHint: '← → change the sort or the game: the list follows at once.',
+    emptyHint: 'No map here yet: change the sort or the game, or publish your own from the editor.',
     by: 'by {name}',
     plays: '{n} {n:player|players}',
     version: 'version {n}',

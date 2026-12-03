@@ -13,7 +13,6 @@ import type { ListRow } from '../widgets/list.js';
 import { onlineErrorText } from './text.js';
 import {
   BASES,
-  baseLabel,
   mapFactsHtml,
   mapPageSpec,
   markOf,
@@ -44,14 +43,19 @@ interface OnlineHooks extends ScreenHooks {
 type Tab = 'maps' | 'mine' | 'account';
 const TABS: Tab[] = ['maps', 'mine', 'account'];
 
-type Entry = { kind: 'search' | 'signIn' | 'rename' | 'signOut' | 'none' } | { kind: 'map'; map: MapSummary };
+type Entry = { kind: 'sort' | 'base' | 'search' | 'signIn' | 'rename' | 'signOut' | 'none' } | { kind: 'map'; map: MapSummary };
+
+/** The arrows of a filter's row: buttons of the screen (`step`), as on the rows of Options. */
+const filterArrow = (dir: 1 | -1) =>
+  `<i class="ew-step" data-cmd="step" data-step="${dir}" aria-hidden="true"><i class="ew-arr${dir < 0 ? ' l' : ''}"></i></i>`;
 
 /** The window over the list; `then`: where signing in leads (back there when it is closed too). */
 type Win = { kind: 'search'; draft: Query } | { kind: 'signin'; then: Win | null } | { kind: 'rename' } | { kind: 'publish' } | { kind: 'map'; page: MapPage };
 
 /**
  * The online screen of the main menu: tabs for the maps shared by players
- * (a search first), the maps I published and my account. A on a map opens
+ * (first the sort and the game as value pickers that reload the list, and
+ * the search by words), the maps I published and my account. A on a map opens
  * its page in a window (ranked game, leaderboard per level, marks, report);
  * signing in with an e-mail code, the player's name, searching and
  * publishing a map from the editor are windows with real text fields.
@@ -168,7 +172,8 @@ export class OnlineScreen extends PickScreen {
     if (this.tab === 'mine' && !me) return [{ kind: 'signIn' }];
     const maps = (this.results[this.tab] ?? []).map((map): Entry => ({ kind: 'map', map }));
     const none: Entry[] = this.results[this.tab] && !maps.length ? [{ kind: 'none' }] : [];
-    return [...(this.tab === 'maps' ? [{ kind: 'search' } as const] : []), ...maps, ...none];
+    const filters: Entry[] = [{ kind: 'sort' }, { kind: 'base' }, { kind: 'search' }];
+    return [...(this.tab === 'maps' ? filters : []), ...maps, ...none];
   }
 
   protected tabs() {
@@ -183,15 +188,18 @@ export class OnlineScreen extends PickScreen {
 
   protected title(): string {
     if (this.tab === 'account') return esc(t('online.title'));
-    if (this.tab === 'mine') return esc(t('online.mine'));
-    const { text, sort, base } = this.query;
-    return esc([t(`online.sort.${sort}`), baseLabel(base), text ? `“${text}”` : ''].filter(Boolean).join(' · '));
+    return esc(t(this.tab === 'mine' ? 'online.mine' : 'online.title'));
   }
 
   protected rows(): ListRow[] {
     return this.entries().map((e): ListRow => {
       if (e.kind === 'map') return { html: `<span class="ew-name">${esc(e.map.name)}</span><span class="ew-count">${esc(t(`gamesShort.${e.map.base}`))}</span>`, cls: 'mapcard' };
       if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('online.noResults'))}</span>`, cls: 'off' };
+      if (e.kind === 'sort' || e.kind === 'base') {
+        const [label, value] = e.kind === 'sort' ? [t('online.sortBy'), t(`online.sort.${this.query.sort}`)] : [t('home.baseGame'), this.query.base ? t(`gamesShort.${this.query.base}`) : t('online.anyGame')];
+        return { html: `<span class="ew-name">${esc(label)}</span><span class="ew-pickval">${filterArrow(-1)}<output>${esc(value)}</output>${filterArrow(1)}</span>`, cls: 'ew-setting' };
+      }
+      if (e.kind === 'search' && this.query.text) return { html: `<span class="ew-name ew-action">${esc(t('online.searchRow'))}</span><span class="ew-count">“${esc(this.query.text)}”</span>`, cmd: e.kind };
       const label = { search: 'online.searchRow', signIn: 'online.signIn', rename: 'online.rename', signOut: 'online.signOut' }[e.kind];
       return { html: `<span class="ew-name ew-action">${esc(t(label))}</span>`, cmd: e.kind };
     });
@@ -204,10 +212,11 @@ export class OnlineScreen extends PickScreen {
     const local = this.service.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('online.localOnly'))}</p>`;
     const me = this.service.user();
     if (e?.kind === 'map') return head + mapFactsHtml(e.map);
-    if (e?.kind === 'search') {
-      const { sort, base } = this.query;
-      const facts = [`${t('online.sortBy')} : ${t(`online.sort.${sort}`)}`, `${t('home.baseGame')} : ${baseLabel(base)}`];
-      return `${head}<p class="ew-ptext">${esc(t('online.searchHint'))}</p><ul class="ew-plist">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>${local}`;
+    if (e?.kind === 'sort' || e?.kind === 'base' || e?.kind === 'search' || e?.kind === 'none') {
+      // Nothing found: one sentence on what to do; else what the line does.
+      const empty = this.results.maps?.length === 0;
+      const about = empty ? t('online.emptyHint') : e.kind === 'search' ? t('online.searchHint') : t('online.filterHint');
+      return `${head}<p class="ew-ptext">${esc(about)}</p>${local}`;
     }
     const about = me ? t('online.signedInAs', { name: me.name }) : t('online.signInHint');
     return `${head}<p class="ew-ptext">${esc(about)}</p>${local}`;
@@ -216,6 +225,7 @@ export class OnlineScreen extends PickScreen {
   protected open(i: number): void {
     const e = this.entries()[i];
     if (!e || e.kind === 'none' || this.busy) return;
+    if (e.kind === 'sort' || e.kind === 'base') return this.stepFilter(e.kind, 1);
     this.online.sound('ui:confirm');
     if (e.kind === 'map') void this.openMap(e.map.id);
     else if (e.kind === 'search') this.show({ kind: 'search', draft: { ...this.query } });
@@ -226,6 +236,27 @@ export class OnlineScreen extends PickScreen {
 
   protected back(): void {
     this.online.back();
+  }
+
+  /** ← → on a filter's row change it; on the other rows they change tabs. */
+  protected override side(dir: 1 | -1): void {
+    const e = this.entries()[this.list.index];
+    if (e?.kind === 'sort' || e?.kind === 'base') this.stepFilter(e.kind, dir);
+    else super.side(dir);
+  }
+
+  protected override command(cmd: string, el: HTMLElement): void {
+    const e = this.entries()[Number(el.closest<HTMLElement>('[data-i]')?.dataset.i)];
+    if (cmd === 'step' && (e?.kind === 'sort' || e?.kind === 'base')) this.stepFilter(e.kind, Number(el.dataset.step) < 0 ? -1 : 1);
+  }
+
+  /** The sort or the game of the list moved to its next value: the list is read again. */
+  private stepFilter(kind: 'sort' | 'base', dir: 1 | -1): void {
+    if (this.busy) return;
+    this.online.sound('ui:menuCursor');
+    const q = this.query;
+    this.query = kind === 'sort' ? { ...q, sort: stepIn(SORTS, q.sort, dir) } : { ...q, base: stepIn(BASES, q.base, dir) };
+    void this.browse();
   }
 
   // ---- The windows.

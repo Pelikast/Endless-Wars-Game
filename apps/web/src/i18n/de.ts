@@ -696,6 +696,8 @@ export const de: Messages = {
     mine: 'Meine Karten',
     sort: { top: 'Am besten bewertet', new: 'Neueste', plays: 'Meistgespielt' },
     noResults: 'Keine Karte gefunden.',
+    filterHint: '← → ändern Sortierung oder Spiel: die Liste folgt sofort.',
+    emptyHint: 'Hier gibt es noch keine Karte: ändere Sortierung oder Spiel oder veröffentliche deine eigene im Editor.',
     by: 'von {name}',
     plays: '{n} Spieler',
     version: 'Version {n}',
