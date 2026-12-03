@@ -254,4 +254,10 @@
 /* The focus mark lies over the padding: a tap moving the focus must not move the buttons between press and release. */
 .ew-endbtns .ew-btn { position: relative; padding: 0 calc(var(--u) * 12); }
 .ew-endbtns .ew-btn:focus-visible::before { position: absolute; left: calc(var(--u) * 2); margin: 0; }
+/* A phone held sideways: the window is wider and its buttons narrower, so the three of a won mission stay on one row above the fold. */
+@media (max-height: 480px) {
+  .ew-end > .ew { max-width: calc(var(--u) * 340); }
+  .ew-endbtns { gap: calc(var(--u) * 2); }
+  .ew-endbtns .ew-btn { padding: 0 calc(var(--u) * 7); }
+}
 @media (prefers-reduced-motion: reduce) { .ew-rank.big, .dialogue.more .dialogue-text::after, .gm-press { animation: none; } }
