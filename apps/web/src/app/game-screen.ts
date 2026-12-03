@@ -27,6 +27,7 @@ import { finishMission, followingMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { gameSaved } from './cloud-saves.js';
 import { dayShow } from './day-show.js';
+import { errorLog } from './error-log.js';
 import { FadedShow } from './fade-show.js';
 import { playBlasts } from './map-blasts.js';
 import { playLabels } from './map-labels.js';
@@ -102,7 +103,8 @@ export class GameScreen {
       onAction: (events) => this.acted(events),
       onUndo: () => this.undone(),
       onRequest: (r) => (r === 'quit' ? hooks.leave() : r === 'restart' ? this.restart() : this.ui.openModal(r)),
-      onError: (msg) => console.warn('action refused:', msg),
+      // The person reads why (the controller's toast); both are kept for a problem report.
+      onError: (msg, computer) => errorLog.record('refused', computer ? `computer: ${msg}` : msg),
       beforeEndTurn: () => {
         const moment = endTurnMoment(session);
         if (!moment || !this.talk.moment(session.state, moment)) return false;

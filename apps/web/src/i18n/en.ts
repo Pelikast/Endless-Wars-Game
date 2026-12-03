@@ -902,6 +902,27 @@ export const en = {
     wholeMap: 'Whole map',
     closeView: 'Close view',
   },
+  refused: {
+    other: "That order can't be carried out.",
+    funds: "Not enough funds.",
+    dropOccupied: "A unit is in the way: it can't be dropped there.",
+    occupied: "That space is taken.",
+    range: "The target is out of range.",
+    noEnemy: "There is no enemy there any more.",
+    acted: "That unit has already acted.",
+    blocked: "An enemy blocks the way.",
+    full: "The transport is full.",
+    power: "The CO Power is not ready.",
+    over: "The battle is over.",
+  },
+  report: {
+    entry: "Report a problem…",
+    hint: "Makes a file describing this device, your settings, the latest errors and the game in progress (its setup and moves, never any ROM data). Send it to us: we play your game again exactly as it went.",
+    ready: "Report file saved: send it to us.",
+    shared: "Report ready to share.",
+    failed: "The report could not be made.",
+    title: "Endless Wars problem report",
+  },
 };
 
 type Widen<T> = T extends string ? string : T extends readonly (infer U)[] ? Widen<U>[] : { [K in keyof T]: Widen<T[K]> };

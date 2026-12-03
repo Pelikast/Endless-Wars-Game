@@ -19,6 +19,7 @@ import { buildOptions, nextAiAction, readyUnits, visibleUnitAt, type ActionId, t
 import { followed } from './focus.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
 import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
+import { refusalFallback, refusalKey } from './refusals.js';
 import type { Session } from './session.js';
 import { unitRange, type UnitRange } from './unit-range.js';
 
@@ -78,7 +79,8 @@ export interface ControllerHooks {
   /** The last action was taken back (`undo`): what it set going on screen stops. */
   onUndo?: () => void;
   onRequest?: (r: UiRequest) => void;
-  onError?: (message: string) => void;
+  /** The engine refused an action (`ActionError`): the person's (a line is shown) or the computer's (it played a stand-in). */
+  onError?: (message: string, computer: boolean) => void;
   /**
    * A person chose End: true holds the turn (a dialogue scene shows first), and the screen calls
    * `endTurn(true)` once it is over.
@@ -146,7 +148,14 @@ export class Controller {
       this.endTurn();
       return;
     }
-    this.run(a);
+    if (!this.run(a)) {
+      // Refused: computed again from the same position, it would be refused forever.
+      const fallback = refusalFallback(a);
+      if (!fallback || !this.run(fallback)) {
+        this.endTurn(true);
+        return;
+      }
+    }
     if ((this.mode as Mode).kind === 'idle') this.mode = { kind: 'ai' };
     if (a.type === 'move' || a.type === 'build') {
       const seen = followed(this.s, this.session.view().vis, a);
@@ -599,21 +608,38 @@ export class Controller {
     this.cursor = [p.x, p.y];
   }
 
-  private run(a: Parameters<Session['apply']>[0]): void {
+  /** Plays an action; false when the engine refused it (the state is unchanged). */
+  private run(a: Parameters<Session['apply']>[0]): boolean {
+    let r: ReturnType<Session['apply']>;
     try {
-      const r = this.session.apply(a);
-      if (r.trapped) this.toast = 'hints.trapped';
-      const deployed = r.events.find((e) => e.type === 'deployed');
-      if (deployed?.type === 'deployed') {
-        this.toast = `events.${deployed.kind}`;
-        this.toastPlayer = deployed.player;
-      }
-      if (r.events.some((e) => e.type === 'gameOver')) this.over = true;
+      r = this.session.apply(a);
+    } catch (e) {
+      const message = e instanceof ActionError ? e.message : String(e);
+      const computer = this.session.isAi();
+      if (!computer) this.toast = refusalKey(message);
+      this.hooks.onError?.(message, computer);
+      this.mode = this.afterAction();
+      return false;
+    }
+    if (r.trapped) this.toast = 'hints.trapped';
+    const deployed = r.events.find((e) => e.type === 'deployed');
+    if (deployed?.type === 'deployed') {
+      this.toast = `events.${deployed.kind}`;
+      this.toastPlayer = deployed.player;
+    }
+    if (r.events.some((e) => e.type === 'gameOver')) this.over = true;
+    try {
       this.hooks.onAction?.(r.events, r.trapped);
     } catch (e) {
-      this.hooks.onError?.(e instanceof ActionError ? e.message : String(e));
+      // The action is played: a screen that failed to show it must not stop the game's flow.
+      console.error('action not shown', e);
     }
-    this.mode = this.over || this.s.winnerTeam !== null ? { kind: 'gameOver' } : { kind: 'idle' };
+    this.mode = this.afterAction();
+    return true;
+  }
+
+  private afterAction(): Mode {
+    return this.over || this.s.winnerTeam !== null ? { kind: 'gameOver' } : { kind: 'idle' };
   }
 }
 
