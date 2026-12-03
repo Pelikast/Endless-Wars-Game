@@ -54,6 +54,8 @@
 .gm-hudplate {
   display: grid; align-items: center; column-gap: calc(var(--u) * 6); row-gap: calc(var(--u) * 2); padding: calc(var(--u) * 2);
   grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: 'who stats power view cmds';
+  /* Rows as high as a key whatever they hold: the plate keeps its height (the board's inset) when a power key comes and goes. */
+  grid-auto-rows: max(44px, calc(var(--u) * 16));
   filter: drop-shadow(0 var(--u) 0 #10102880);
 }
 .gm-who { grid-area: who; position: relative; display: flex; flex-direction: column; min-width: 0; padding-left: calc(var(--u) * 6); white-space: nowrap; }
@@ -108,7 +110,12 @@
 .gm .panel[data-place^='bottom'], .gm .panel[data-place='corner'] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; }
 .gm .menu { display: flex; flex-direction: column; min-width: calc(var(--u) * 100); max-height: 100%; pointer-events: auto; }
 .gm .menu .gm-title { padding: 0 calc(var(--u) * 2); white-space: nowrap; }
-.gm .menu .items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* More entries below: a brass arrow at the bottom, covered by a strip of plate that scrolls with the list and reaches it at the end. */
+.gm .menu .items {
+  display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  background: linear-gradient(var(--ew-plate) 0 0) bottom / 100% calc(var(--u) * 10) no-repeat local,
+    var(--ew-cursor-d) right calc(var(--u) * 2) bottom calc(var(--u) * 2) / calc(var(--u) * 8) calc(var(--u) * 7) no-repeat scroll;
+}
 .gm .menu .items::-webkit-scrollbar { display: none; }
 .gm .menu .item {
   position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4); width: 100%; flex: none;
@@ -129,7 +136,7 @@
 .gm .menu .item:disabled .gm-note { color: #8890b8; }
 .gm-cost { color: var(--ew-brass); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gm-hint { margin: 0; color: var(--ew-paper); }
-.gm .menu.target { min-width: calc(var(--u) * 140); }
+.gm .menu.target { min-width: calc(var(--u) * 168); }
 .gm .menu.ai { min-width: 0; padding: 0 calc(var(--u) * 2); filter: drop-shadow(var(--u) var(--u) 0 #10102880); }
 .gm .menu.ai .gm-hint { white-space: nowrap; animation: gm-dim 1.6s steps(1, end) infinite; }
 @keyframes gm-dim { 62.5% { color: var(--ew-dim); } }
@@ -141,7 +148,7 @@
   background: var(--ew-ink); box-shadow: inset 0 calc(var(--u) * 3) 0 var(--army), inset 0 calc(var(--u) * -1) 0 #384070;
 }
 .gm-sidehead { display: flex; align-items: center; gap: calc(var(--u) * 2); color: var(--ew-paper); }
-.gm-sidehead b { min-width: 0; overflow-wrap: anywhere; }
+.gm-sidehead b { min-width: 0; overflow-wrap: break-word; }
 .gm-side small { color: var(--ew-dim); font-size: inherit; margin-top: calc(var(--u) * 2); }
 .gm-side strong { color: var(--ew-brass); font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); }
 .gm-forecast > .ew-arr { align-self: center; flex: none; }
