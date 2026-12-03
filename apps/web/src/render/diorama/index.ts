@@ -21,7 +21,7 @@ import { Particles } from './particles.js';
 import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
-import { followShift, FOV, groundAt, lowestPitch, panFor, pickTile, topness, type FlatView } from './rig.js';
+import { followShift, FOV, groundAt, lowestPitch, panFor, pickTile, poseFor, topness, type FlatView } from './rig.js';
 import { SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
@@ -221,8 +221,11 @@ export class Diorama {
 
   /** Keeps tile (x, y) and `margin` tiles around it in the view, turned as it is (the flat camera's own follow knows only its unturned screen). */
   follow(x: number, y: number, margin: number): void {
-    const [dx, dz] = followShift(this.stage.goal, this.flatView(), x, y, margin);
+    const goal = this.stage.goal;
+    const [dx, dz] = followShift(goal, this.flatView(), x, y, margin);
     this.camera.pan(-dx * this.camera.tile, -dz * this.camera.tile);
+    // The goal moves at once: a second follow in the same frame (a move's start, then its end) starts from there.
+    poseFor(this.flatView(), goal.yaw, goal.pitch, goal);
   }
 
   frame(dt: number): void {

@@ -407,7 +407,12 @@ export class GameScreen {
     const line = this.talk.line;
     if (!line || !this.box) return;
     const at = line.focus ?? line.marks?.[0];
-    if (at) this.display.ensureVisible(at.x, at.y, 3);
+    if (at) {
+      // The line's focus with room round it, then its other marks as far as the screen holds them (close up, not all may fit), the focus kept.
+      this.display.ensureVisible(at.x, at.y, 3);
+      for (const mark of line.marks ?? []) this.display.ensureVisible(mark.x, mark.y);
+      this.display.ensureVisible(at.x, at.y);
+    }
     this.board.marks = line.marks ?? [];
     const mark = line.marks?.[0];
     if (mark) this.ctrl.cursor = [mark.x, mark.y];
