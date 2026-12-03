@@ -55,6 +55,8 @@ export class GameUI {
   /** The tiles the panel must leave in sight, for a controller version. */
   private sight: { version: number; tiles: Tile[] } = { version: -1, tiles: [] };
   private readonly view: GameView;
+  /** The press under way began on the interface (not on the board under it). */
+  private pressedHere = false;
 
   constructor(
     private root: HTMLElement,
@@ -76,12 +78,14 @@ export class GameUI {
       picture: (type, owner) => this.hooks.unitPicture(type, playerAt(this.ctrl.session.state, owner).army),
     };
     root.addEventListener('click', this.onClick);
+    document.addEventListener('pointerdown', this.onPress, true);
   }
 
   destroy(): void {
     this.closed = true;
     clearTimeout(this.toastTimer);
     this.root.removeEventListener('click', this.onClick);
+    document.removeEventListener('pointerdown', this.onPress, true);
     this.root.innerHTML = '';
   }
 
@@ -257,7 +261,15 @@ export class GameUI {
     this.render();
   }
 
+  private onPress = (e: PointerEvent) => {
+    this.pressedHere = e.target instanceof Node && this.root.contains(e.target);
+  };
+
   private onClick = (e: MouseEvent) => {
+    // A tap on the board opens a menu or a screen when the finger lifts; touch browsers then send
+    // the click of that same tap to whatever now lies under the finger (the scrim, an entry), which
+    // closed the menu at once. Only a press that began on the interface counts (`detail` 0: keyboard).
+    if (e.detail !== 0 && !this.pressedHere) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
     if (!el || !this.root.contains(el)) return;
     // A click on a sheet's backdrop closes it; clicks inside the window don't.
