@@ -15,7 +15,9 @@
     "test:sql": "sh supabase/tests/run.sh",
     "verify:pending": "vite-node packages/online/scripts/verify-pending.ts",
     "golden:replay": "vite-node scripts/golden/replay.ts",
-    "golden:extract": "vite-node scripts/golden/extract.ts"
+    "golden:extract": "vite-node scripts/golden/extract.ts",
+    "golden:soak": "vite-node scripts/golden/soak.ts",
+    "replay:report": "vite-node scripts/replay-report.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
