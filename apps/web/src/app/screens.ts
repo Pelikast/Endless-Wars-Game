@@ -421,4 +421,5 @@ export const keyTarget: KeyTarget = {
   },
   menu: () => (app.screens.editor ? app.screens.editor.ui.open('menu') : app.screens.game?.ctrl.openMainMenu()),
   topView: () => app.screens.game?.display.toggleTop(),
+  wholeMap: () => (app.screens.editor ?? app.screens.game?.display)?.toggleWhole(),
 };

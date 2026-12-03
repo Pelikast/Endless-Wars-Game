@@ -20,6 +20,7 @@ import { t } from '../i18n/index.js';
 import { devBoard } from '../ui/boot.js';
 import { app } from './context.js';
 import type { Show } from './show.js';
+import { ZoomButton } from './zoom-button.js';
 
 /** The HD-2D board, asked for and possible: it stands up the pictures of a ROM's graphics (not the built-in drawings). */
 const hd2dWanted = () => (devBoard(location.search) ?? app.settings.board) === 'hd2d' && app.theme.pixelSize !== undefined;
@@ -36,6 +37,8 @@ export class BoardDisplay {
   private closed = false;
   /** The diorama could not be made (no WebGL): the classic board stays for this game. */
   private failed = false;
+  /** The whole-map control, with the HD-2D camera's orb. */
+  private readonly zoom: ZoomButton;
 
   constructor(
     private readonly pixi: Application,
@@ -47,6 +50,7 @@ export class BoardDisplay {
     private readonly onChange: () => void,
   ) {
     this.detach = attachPointer(pixi.canvas, camera, ctrl);
+    this.zoom = new ZoomButton(host, () => this.toggleWhole());
     this.follow();
   }
 
@@ -118,6 +122,11 @@ export class BoardDisplay {
     }
   }
 
+  /** The whole map, or back to the close view around the cursor (the control, M, the gamepad's Back). */
+  toggleWhole(): void {
+    this.camera.toggle(this.ctrl.cursor);
+  }
+
   /** Keeps tile (x, y) and `margin` tiles around it on the screen (the HD-2D board knows its own turned view). */
   ensureVisible(x: number, y: number, margin = 1): void {
     if (this.diorama) this.diorama.follow(x, y, margin);
@@ -137,6 +146,7 @@ export class BoardDisplay {
 
   /** Draws the board; `clear`: nothing of the interface covers it (the HD-2D camera's orb may show). */
   frame(dt: number, clear: boolean): void {
+    this.zoom.update(clear && this.camera.canToggle, this.camera.whole, !!this.diorama);
     if (this.diorama) this.diorama.boardClear = clear;
     // Under a battle the board is not seen.
     if (!this.theatre?.covering) this.diorama?.frame(dt);
@@ -151,5 +161,6 @@ export class BoardDisplay {
     this.closed = true;
     this.flat();
     this.detach();
+    this.zoom.destroy();
   }
 }

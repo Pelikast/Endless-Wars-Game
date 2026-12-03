@@ -16,6 +16,7 @@ import {
   type UnitTypeId,
 } from '@awm/engine';
 import { buildOptions, nextAiAction, readyUnits, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
+import { followed } from './focus.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
 import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
 import type { Session } from './session.js';
@@ -98,6 +99,8 @@ export class Controller {
   toastPlayer: number | null = null;
   /** Set when the cursor moved by keys or gamepad: the camera should follow it. */
   follow = false;
+  /** Where the computer's move the cursor follows started: the camera keeps it in view too when both fit. */
+  followFrom: Tile | null = null;
   /** The game ended (a draw leaves the engine's winnerTeam at null). */
   over = false;
   /** Bumped on every change, so views can skip redundant work. */
@@ -146,11 +149,10 @@ export class Controller {
     this.run(a);
     if ((this.mode as Mode).kind === 'idle') this.mode = { kind: 'ai' };
     if (a.type === 'move' || a.type === 'build') {
-      const dest = a.type === 'move' ? (a.path.at(-1) ?? null) : ([a.x, a.y] as Tile);
-      const u = a.type === 'move' ? unitById(this.s, a.unit) : null;
-      const at = dest ?? (u ? ([u.x, u.y] as Tile) : null);
-      if (at) {
-        this.cursor = [at[0], at[1]];
+      const seen = followed(this.s, this.session.view().vis, a);
+      if (seen) {
+        this.cursor = seen.at;
+        this.followFrom = seen.from;
         this.follow = true;
       }
     }

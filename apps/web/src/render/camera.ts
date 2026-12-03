@@ -6,6 +6,22 @@ export interface ScreenRect {
   bottom: number;
 }
 
+/** How the board frames the map: all of it, or close (tiles a finger can aim at, or the player's own zoom). */
+export type Zoom = 'whole' | 'close';
+
+/**
+ * CSS pixels per tile a fingertip aims at reliably: about Apple's 44-point touch target. The art's
+ * whole scales put the close view just above it on the usual phones: 42.7 px at 3 device pixels per
+ * CSS pixel (8 per art pixel; 32 px was still hard to hit, 48 px showed under 9 columns upright),
+ * 40 px at 2, 48 px at 1.
+ */
+export const FINGER_TILE = 40;
+/** The farthest a pinch zooms out (CSS px per tile) when the whole map is bigger at that size: a map too big for it still fits whole. */
+const MIN_TILE = 16;
+/** The closest the board zooms in, and the largest tile the whole map is shown at (CSS px). */
+const MAX_TILE = 160;
+const MAX_FIT_TILE = 72;
+
 /**
  * Camera over the board, in CSS pixels. The zoom is free (a pinch follows the
  * fingers exactly); the board is drawn at the nearest allowed tile size
@@ -21,9 +37,18 @@ export class Camera {
   tileDev = 48;
   viewW = 1;
   viewH = 1;
-  /** Screen space covered by the interface at the top and bottom. */
+  /** Screen space covered by the interface at the top and bottom, and by the screen's rounded corners and notch at the sides. */
   insetTop = 0;
   insetBottom = 0;
+  insetLeft = 0;
+  insetRight = 0;
+  /**
+   * The whole map is framed (`show`), and stays so through resizes (a phone turned, the bars
+   * redrawn); any zoom leaves it.
+   */
+  whole = false;
+  /** The close view's tile (CSS px): a finger's at first, then the zoom the player left before asking for the whole map. */
+  private closeTile = 0;
   /**
    * Set while the HD-2D board films this view turned any way: it keeps the board
    * on its screen itself (`render/diorama/rig.ts`), so here only the middle of the view stays on
@@ -55,12 +80,29 @@ export class Camera {
     return this.snap(this.tileDev) / this.dpr;
   }
 
+  /** The farthest zoom: `MIN_TILE`, or less when the whole map needs it (a pinch can always see all of it). */
   get minTileDev(): number {
-    return this.snap(16 * this.dpr, 1);
+    return Math.min(this.snap(MIN_TILE * this.dpr, 1), this.fitTileDev);
   }
 
   get maxTileDev(): number {
-    return this.snap(160 * this.dpr, -1);
+    return this.snap(MAX_TILE * this.dpr, -1);
+  }
+
+  /** The smallest whole scale at least `FINGER_TILE` CSS pixels wide (device px). */
+  get fingerTileDev(): number {
+    return Math.min(this.maxTileDev, this.snap(FINGER_TILE * this.dpr, 1));
+  }
+
+  /** The close view's tile (device px): never smaller than the whole map's, so a map that fits at a finger's size shows whole. */
+  private get closeTileDev(): number {
+    const dev = this.closeTile ? this.closeTile * this.dpr : this.fingerTileDev;
+    return Math.max(this.fitTileDev, Math.min(this.maxTileDev, dev));
+  }
+
+  /** The whole-map control has something to do: the close view is bigger than the whole map's, or the view is not the whole map. */
+  get canToggle(): boolean {
+    return !this.whole || this.closeTileDev > this.fitTileDev;
   }
 
   resize(w: number, h: number, dpr: number): void {
@@ -68,9 +110,9 @@ export class Camera {
     const cy = (this.viewH / 2 - this.y) / this.tile;
     const css = this.tile;
     this.dpr = dpr;
-    this.tileDev = Math.min(this.maxTileDev, Math.max(this.minTileDev, css * dpr));
     this.viewW = w;
     this.viewH = h;
+    this.tileDev = this.whole ? this.fitTileDev : Math.min(this.maxTileDev, Math.max(this.minTileDev, css * dpr));
     this.x = w / 2 - cx * this.tile;
     this.y = h / 2 - cy * this.tile;
     this.clamp();
@@ -87,19 +129,47 @@ export class Camera {
     return Math.max(100, this.viewH - this.insetTop - this.insetBottom);
   }
 
-  /** Largest tile size (device px) that shows the whole map, within sane bounds. */
+  /** Width left to the board between the screen's safe sides (CSS px). */
+  private get availW(): number {
+    return Math.max(100, this.viewW - this.insetLeft - this.insetRight);
+  }
+
+  /** Largest whole scale (device px per tile) that shows the whole map between the bars, up to `MAX_FIT_TILE`. */
   get fitTileDev(): number {
-    const css = Math.min(this.viewW / this.mapW, this.availH / this.mapH, 72);
-    return Math.max(this.minTileDev, this.snap(css * this.dpr, -1));
+    const css = Math.min(this.availW / this.mapW, this.availH / this.mapH, MAX_FIT_TILE);
+    return this.snap(css * this.dpr, -1);
   }
 
   /** Zooms out to `fitTileDev` and centres the map. */
   fit(): void {
-    const availH = this.availH;
-    this.tileDev = this.fitTileDev;
-    this.x = (this.viewW - this.mapW * this.tile) / 2;
-    this.y = this.insetTop + (availH - this.mapH * this.tile) / 2;
+    this.show('whole', [this.mapW / 2, this.mapH / 2]);
+  }
+
+  /**
+   * Frames the map: whole, or close (`closeTileDev`) with tile `focus` in the middle of the free
+   * area. Along an axis the map fits at that size, it is centred instead; along one it does not,
+   * the view stops at its edges (the margin past them is for pans, not a band to start with).
+   */
+  show(zoom: Zoom, focus: readonly [number, number]): void {
+    this.tileDev = zoom === 'whole' ? this.fitTileDev : this.closeTileDev;
+    // A map that fits at the close size is the whole map, and stays framed so.
+    this.whole = this.tileDev === this.fitTileDev;
+    const t = this.tile;
+    const place = (tiles: number, start: number, room: number, at: number) => {
+      const size = tiles * t;
+      if (size <= room) return start + (room - size) / 2;
+      return Math.min(start, Math.max(start + room - size, start + room / 2 - (Math.floor(at) + 0.5) * t));
+    };
+    this.x = place(this.mapW, this.insetLeft, this.availW, focus[0]);
+    this.y = place(this.mapH, this.insetTop, this.availH, focus[1]);
     this.clamp();
+  }
+
+  /** The whole-map control: the whole map, or back to the close view (the zoom the player left) around `focus`. */
+  toggle(focus: readonly [number, number]): void {
+    if (this.whole) return this.show('close', focus);
+    if (this.tileDev > this.fitTileDev) this.closeTile = this.tile;
+    this.show('whole', focus);
   }
 
   /** Zooms by `factor`, keeping the board point under (sx, sy) in place. */
@@ -109,6 +179,7 @@ export class Camera {
     const dev = Math.min(this.maxTileDev, Math.max(this.minTileDev, this.tileDev * factor));
     if (dev === this.tileDev) return;
     this.tileDev = dev;
+    this.whole = false;
     this.x = sx - wx * this.tile;
     this.y = sy - wy * this.tile;
     this.clamp();
@@ -134,8 +205,10 @@ export class Camera {
     const margin = this.tile;
     const top = this.insetTop;
     const bottom = this.viewH - this.insetBottom;
-    if (w + 2 * margin <= this.viewW) this.x = (this.viewW - w) / 2;
-    else this.x = Math.min(margin, Math.max(this.viewW - w - margin, this.x));
+    const left = this.insetLeft;
+    const right = this.viewW - this.insetRight;
+    if (w + 2 * margin <= right - left) this.x = left + (right - left - w) / 2;
+    else this.x = Math.min(left + margin, Math.max(right - w - margin, this.x));
     if (h + 2 * margin <= bottom - top) this.y = top + (bottom - top - h) / 2;
     else this.y = Math.min(top + margin, Math.max(bottom - h - margin, this.y));
   }
@@ -160,8 +233,8 @@ export class Camera {
     const right = (tx + 1 + margin) * t + this.x;
     const top = (ty - margin) * t + this.y;
     const bottom = (ty + 1 + margin) * t + this.y;
-    if (left < 0) this.x -= left;
-    else if (right > this.viewW) this.x -= right - this.viewW;
+    if (left < this.insetLeft) this.x += this.insetLeft - left;
+    else if (right > this.viewW - this.insetRight) this.x -= right - (this.viewW - this.insetRight);
     if (top < this.insetTop) this.y += this.insetTop - top;
     else if (bottom > this.viewH - this.insetBottom) this.y -= bottom - (this.viewH - this.insetBottom);
     this.clamp();

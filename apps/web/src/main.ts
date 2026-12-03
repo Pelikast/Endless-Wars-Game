@@ -20,6 +20,7 @@ import './editor.css';
 import './ui/menus.css';
 import './ui/privacy.css';
 import './ui/game/game.css';
+import './board.css';
 
 void pickBattle();
 applyStartSettings();

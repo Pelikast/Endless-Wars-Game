@@ -280,6 +280,31 @@ describe('playing the computer', () => {
     expect(session.viewerTeam()).toBe(0);
   });
 
+  it('follows with the cursor and the camera only the computer’s moves the human sees in fog', () => {
+    const session = new Session({ ...setup(), ai: [false, true] });
+    session.state.fog = true;
+    const ctrl = new Controller(session);
+    ctrl.endTurn();
+    const { width } = session.state;
+    let followed = 0;
+    let hidden = 0;
+    for (let steps = 0; ctrl.mode.kind === 'ai' && steps < 200; steps++) {
+      ctrl.follow = false;
+      const before = session.log.length;
+      ctrl.aiStep();
+      const a = session.log[before];
+      if (a?.type === 'move' && !ctrl.follow) hidden++;
+      if (!ctrl.follow || ctrl.mode.kind !== 'ai') continue;
+      followed++;
+      const [x, y] = ctrl.cursor;
+      expect(session.view().vis[y * width + x]).toBeTruthy();
+      // The walk's start is kept in view too, when it is seen.
+      if (a?.type === 'move' && ctrl.followFrom) expect(ctrl.followFrom).toEqual(a.path[0]);
+    }
+    expect(followed).toBeGreaterThan(0);
+    expect(hidden).toBeGreaterThan(0);
+  });
+
   it('plays a whole game computer against computer', () => {
     const session = new Session({ ...setup(), ai: [true, true] });
     const ctrl = new Controller(session);

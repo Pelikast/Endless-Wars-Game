@@ -1,0 +1,16 @@
+/* ---- The board's own controls (app/zoom-button.ts, app/safe-sides.ts) ---- */
+
+/* The whole-map control: a 24-pixel console window (its frame as the background, whole device pixels per
+   art pixel: --zoom-unit), in the camera orb's corner, above the orb on the HD-2D board. */
+#stage .board-zoom {
+  position: absolute; z-index: 1; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+  width: calc(var(--zoom-unit, 2px) * 24); height: calc(var(--zoom-unit, 2px) * 24); min-height: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent 0 0 / 100% 100% no-repeat; image-rendering: pixelated; touch-action: manipulation; cursor: pointer;
+}
+#stage .board-zoom.with-orb { right: calc(max(12px, env(safe-area-inset-right)) + 16px); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 148px); }
+#stage .board-zoom:hover:not(:disabled) { background-color: transparent; }
+#stage .board-zoom:active { transform: translate(var(--zoom-unit, 2px), var(--zoom-unit, 2px)); }
+#stage .board-zoom canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+
+/* The safe sides' probe: never seen. */
+#stage .board-safe { position: absolute; left: 0; top: 0; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); visibility: hidden; pointer-events: none; }

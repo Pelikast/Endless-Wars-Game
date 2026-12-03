@@ -168,6 +168,10 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
     else camera.zoomAt(Math.exp(-step), x, y);
   };
   const noMenu = (e: Event) => e.preventDefault();
+  // The board's pointer handlers did all a touch means: the click the browser sends after it would
+  // land on what the tap opened (the scrim under an action menu closes it on click). The end of a
+  // pinch cannot be cancelled (and needs not: it makes no click), and saying so would log an error.
+  const noClick = (e: Event) => e.cancelable && e.preventDefault();
 
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', move);
@@ -175,6 +179,7 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
   el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', wheel, { passive: false });
   el.addEventListener('contextmenu', noMenu);
+  el.addEventListener('touchend', noClick, { passive: false });
   return () => {
     // A press held while the screen closes must not open an info sheet on the next one.
     stopLong();
@@ -184,5 +189,6 @@ export function attachPointer(el: PointerSurface, camera: PointerCamera, ctrl: B
     el.removeEventListener('pointercancel', up);
     el.removeEventListener('wheel', wheel);
     el.removeEventListener('contextmenu', noMenu);
+    el.removeEventListener('touchend', noClick);
   };
 }

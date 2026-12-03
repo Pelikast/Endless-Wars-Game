@@ -874,4 +874,8 @@ export const de: Messages = {
     maps: 'Veröffentliche nur deine eigene Arbeit: nichts aus den ROMs der Spiele (der Server entfernt deren Dialoge ohnehin). Nichts Beleidigendes, Hasserfülltes oder Illegales, weder in der Karte noch in ihrem Namen oder ihrer Beschreibung.',
     mapsReport: 'Jeder Spieler kann eine Karte melden: Nach 5 Meldungen wird sie ausgeblendet, bis ein Moderator sie prüft. Eine Karte, die gegen diese Regeln verstößt, kann entfernt werden.',
   },
+  board: {
+    wholeMap: 'Ganze Karte',
+    closeView: 'Nahansicht',
+  },
 };

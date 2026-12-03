@@ -14,6 +14,8 @@ import { portraitSource } from '../ui/dialogue-box.js';
 import { downloadJson } from '../ui/dom.js';
 import { EditorUI } from '../ui/editor-ui.js';
 import { app, dom } from './context.js';
+import { SafeSides } from './safe-sides.js';
+import { startZoom } from './zoom-button.js';
 
 /** What the map editor on screen asks of the rest of the app. */
 export interface EditorScreenHooks {
@@ -32,6 +34,8 @@ const AUTOSAVE_MS = 700;
 export class EditorScreen {
   readonly ctrl: Editor;
   readonly camera: Camera;
+  /** The screen's notch and rounded corners at the sides, kept clear by the camera. */
+  private readonly sides = new SafeSides(dom.stage);
   readonly board: EditorBoard;
   readonly ui: EditorUI;
   private detachPointer: () => void;
@@ -108,7 +112,7 @@ export class EditorScreen {
     window.addEventListener('keydown', this.onKey);
     this.ui.render();
     this.layout();
-    this.camera.fit();
+    this.frameMap();
   }
 
   private changed(): void {
@@ -132,7 +136,17 @@ export class EditorScreen {
     this.camera.mapW = m.width;
     this.camera.mapH = m.height;
     this.layout();
-    this.camera.fit();
+    this.frameMap();
+  }
+
+  /** The whole map, or on a touch screen tiles a finger can aim at around its middle. */
+  private frameMap(): void {
+    this.camera.show(startZoom(), [this.camera.mapW / 2, this.camera.mapH / 2]);
+  }
+
+  /** The whole map, or back to the close view around the cursor (M, the gamepad's Back). */
+  toggleWhole(): void {
+    this.camera.toggle(this.ctrl.cursor);
   }
 
   /** Keeps the map on this device (IndexedDB). */
@@ -193,6 +207,7 @@ export class EditorScreen {
     const { top, bottom } = this.ui.insets();
     this.camera.insetTop = top;
     this.camera.insetBottom = bottom;
+    ({ left: this.camera.insetLeft, right: this.camera.insetRight } = this.sides.read());
     this.camera.resize(dom.stage.clientWidth, dom.stage.clientHeight, window.devicePixelRatio || 1);
   }
 
@@ -209,6 +224,7 @@ export class EditorScreen {
     this.closed = true;
     window.removeEventListener('keydown', this.onKey);
     this.detachPointer();
+    this.sides.destroy();
     this.unsubscribe();
     this.ui.destroy();
     this.pixi.stage.removeChild(this.board.root);

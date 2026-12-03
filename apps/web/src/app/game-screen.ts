@@ -8,6 +8,7 @@ import { DialogueDirector, endTurnMoment } from '../game/dialogues.js';
 import { unitLabels } from '../game/service.js';
 import { mapShots } from '../game/shots.js';
 import { drops } from '../game/unloads.js';
+import { startFocus } from '../game/focus.js';
 import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { online, type RankedGame } from '../online/client.js';
@@ -31,7 +32,9 @@ import { playBlasts } from './map-blasts.js';
 import { playLabels } from './map-labels.js';
 import { playShots } from './map-shots.js';
 import { powerQuote, powerShow } from './power-show.js';
+import { SafeSides } from './safe-sides.js';
 import type { Show } from './show.js';
+import { startZoom } from './zoom-button.js';
 
 /** What a game on screen asks of the rest of the app. */
 export interface GameScreenHooks {
@@ -47,6 +50,8 @@ export interface GameScreenHooks {
 export class GameScreen {
   readonly ctrl: Controller;
   readonly camera: Camera;
+  /** The screen's notch and rounded corners at the sides, kept clear by the camera. */
+  private readonly sides = new SafeSides(dom.stage);
   readonly board: BoardView;
   readonly ui: GameUI;
   /** The board on screen, flat or HD-2D, and the inputs on it. */
@@ -449,20 +454,32 @@ export class GameScreen {
     const { top, bottom } = this.ui.insets();
     this.camera.insetTop = top;
     this.camera.insetBottom = bottom;
+    ({ left: this.camera.insetLeft, right: this.camera.insetRight } = this.sides.read());
     dom.stage.style.setProperty('--map-top', `${top}px`);
     dom.stage.style.setProperty('--map-bottom', `${bottom}px`);
     this.camera.resize(dom.stage.clientWidth, dom.stage.clientHeight, window.devicePixelRatio || 1);
     if (!this.fitted) {
-      this.camera.fit();
+      this.camera.show(startZoom(), startFocus(this.ctrl.session.state, this.viewer));
       this.fitted = true;
     }
     this.display.resize();
   }
 
+  /** The army the camera starts on: the player to move, or the first human one while a computer plays. */
+  private get viewer(): number {
+    const s = this.ctrl.session;
+    const human = s.state.players.findIndex((p) => !p.ai);
+    return s.isAi() && human >= 0 ? human : s.state.current;
+  }
+
   frame(dt: number): void {
     if (this.ctrl.follow) {
+      // A computer's move: its start first, so the walk is seen whole when the screen holds it.
+      const from = this.ctrl.followFrom;
+      if (from) this.display.ensureVisible(from[0], from[1]);
       this.display.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
       this.ctrl.follow = false;
+      this.ctrl.followFrom = null;
     }
     this.board.frame(dt);
     this.display.frame(dt, !this.scene && !this.box && !this.ui.boardCovered);
@@ -513,6 +530,7 @@ export class GameScreen {
     this.box?.el.remove();
     this.worker?.terminate();
     this.display.destroy();
+    this.sides.destroy();
     this.unsubscribe();
     this.ui.destroy();
     this.pixi.stage.removeChild(this.board.root);

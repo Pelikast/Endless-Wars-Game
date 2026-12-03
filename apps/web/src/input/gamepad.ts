@@ -12,6 +12,7 @@ const LB = 4;
 const RB = 5;
 const LT = 6;
 const RT = 7;
+const BACK = 8;
 const START = 9;
 const UP = 12;
 const DOWN = 13;
@@ -21,7 +22,7 @@ const RIGHT = 15;
 /**
  * Gamepad API, polled once per frame: D-pad or left stick moves the cursor
  * (with key-like repeat), A confirms, B cancels, shoulders and triggers jump
- * between units, Y shows info, Start opens the menu, right stick pans (or turns the HD-2D
+ * between units, Y shows info, Start opens the menu, Back shows the whole map and goes back to the close view, right stick pans (or turns the HD-2D
  * board's camera: `orbit` says whether it took the stick).
  */
 export class GamepadInput {
@@ -60,6 +61,7 @@ export class GamepadInput {
     });
     if (edge(Y)) this.press('i', () => (ctrl().info ? ctrl().cancel() : ctrl().showInfo(ctrl().cursor[0], ctrl().cursor[1])));
     if (edge(START)) this.press('Start', () => this.target.menu());
+    if (edge(BACK)) this.press('m', () => this.target.wholeMap?.());
     if (edge(LB) || edge(LT)) this.press('PageUp', () => ctrl().cycleUnit(-1));
     if (edge(RB) || edge(RT)) this.press('PageDown', () => ctrl().cycleUnit(1));
 

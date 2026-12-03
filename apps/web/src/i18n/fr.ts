@@ -880,4 +880,8 @@ export const fr: Messages = {
     maps: 'Ne publie que ton propre travail : rien qui vienne des ROMs des jeux (le serveur retire de toute façon leurs dialogues). Rien d’offensant, de haineux ou d’illégal, ni dans la carte, ni dans son nom ou sa description.',
     mapsReport: 'Chaque joueur peut signaler une carte : après 5 signalements, elle est cachée jusqu’à ce qu’un modérateur la regarde. Une carte qui enfreint ces règles peut être retirée.',
   },
+  board: {
+    wholeMap: 'Toute la carte',
+    closeView: 'Vue rapprochée',
+  },
 };

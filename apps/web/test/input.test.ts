@@ -44,6 +44,29 @@ describe('gamepad', () => {
   });
 });
 
+describe('whole map control from the keys', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('switches with the gamepad Back button once per press, after the screens above the board', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const ctrl = new Controller(session);
+    let state = pad([8]);
+    vi.stubGlobal('navigator', { getGamepads: () => [state] });
+    let switches = 0;
+    let modal = false;
+    const input = new GamepadInput({ ctrl, modalKey: (key) => modal && key === 'm', zoom: () => {}, menu: () => {}, wholeMap: () => void switches++ }, () => {});
+    input.poll(0, 16);
+    input.poll(16, 16);
+    expect(switches).toBe(1);
+    state = pad([]);
+    input.poll(32, 16);
+    state = pad([8]);
+    modal = true;
+    input.poll(48, 16);
+    expect(switches).toBe(1);
+  });
+});
+
 describe('turning the free camera', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -86,6 +109,24 @@ describe('turning the free camera', () => {
     send('pointerup', 100, 100, 2);
     expect(cancels).toBe(1);
   });
+  it('keeps the click a touch makes from landing on what its tap opened', () => {
+    // A tap on a destination opens the action menu and its scrim under the finger; the click the
+    // browser sends after the touch closed it again (it reached the scrim, which cancels on click).
+    const el = Object.assign(new EventTarget(), { setPointerCapture: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+    const camera: PointerCamera = { tileDev: 32, screenToTile: () => [1, 1], pan: () => {}, zoomAt: () => {} };
+    const taps: number[][] = [];
+    const ctrl = { cursor: [0, 0] as [number, number], info: null, idle: true, tap: (x: number, y: number) => void taps.push([x, y]), hover: () => {}, moveCursor: () => {}, confirm: () => {}, cancel: () => true, cycleUnit: () => {}, showInfo: () => {} };
+    const detach = attachPointer(el, camera, ctrl);
+    const send = (type: string) => el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { pointerId: 1, pointerType: 'touch', button: 0, clientX: 40, clientY: 40 }));
+    send('pointerdown');
+    send('pointerup');
+    expect(taps).toEqual([[1, 1]]);
+    // Cancelling the touch's end is what stops the browser's click.
+    expect(send('touchend')).toBe(false);
+    detach();
+    expect(send('touchend')).toBe(true);
+  });
+
   it('zooms without turning until two fingers twist past 20° from the top view, 10° once turned', () => {
     const el = Object.assign(new EventTarget(), { setPointerCapture: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
     const twists: number[] = [];

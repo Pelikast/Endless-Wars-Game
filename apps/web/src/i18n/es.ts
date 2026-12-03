@@ -874,4 +874,8 @@ export const es: Messages = {
     maps: 'Publica solo tu propio trabajo: nada sacado de las ROMs de los juegos (el servidor quita sus diálogos de todos modos). Nada ofensivo, de odio o ilegal, ni en el mapa ni en su nombre o su descripción.',
     mapsReport: 'Cualquier jugador puede denunciar un mapa: tras 5 denuncias se oculta hasta que un moderador lo revise. Un mapa que incumpla estas normas puede retirarse.',
   },
+  board: {
+    wholeMap: 'Todo el mapa',
+    closeView: 'Vista cercana',
+  },
 };

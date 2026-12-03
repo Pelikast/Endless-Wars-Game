@@ -874,4 +874,8 @@ export const it: Messages = {
     maps: 'Pubblica solo il tuo lavoro: niente preso dalle ROM dei giochi (il server ne rimuove comunque i dialoghi). Niente di offensivo, d’odio o illegale, né nella mappa né nel suo nome o nella sua descrizione.',
     mapsReport: 'Ogni giocatore può segnalare una mappa: dopo 5 segnalazioni viene nascosta finché un moderatore non la controlla. Una mappa che viola queste regole può essere rimossa.',
   },
+  board: {
+    wholeMap: 'Tutta la mappa',
+    closeView: 'Vista ravvicinata',
+  },
 };

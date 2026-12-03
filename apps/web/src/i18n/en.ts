@@ -872,6 +872,10 @@ export const en = {
     maps: 'Publish only your own work: nothing taken from the games’ ROMs (the server removes their dialogue anyway). Nothing offensive, hateful or illegal, in the map, its name or its description.',
     mapsReport: 'Any player can report a map: after 5 reports it is hidden until a moderator looks at it. A map that breaks these rules can be removed.',
   },
+  board: {
+    wholeMap: 'Whole map',
+    closeView: 'Close view',
+  },
 };
 
 type Widen<T> = T extends string ? string : T extends readonly (infer U)[] ? Widen<U>[] : { [K in keyof T]: Widen<T[K]> };
