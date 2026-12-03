@@ -30,20 +30,48 @@ export function cleanMeta(meta: Partial<MapMeta> | undefined): MapMeta {
   return { description, tags: [...new Set(clean)].slice(0, MAX_TAGS) };
 }
 
+/** Longest map file read, in characters of JSON: checked before parsing, so a huge one costs nothing (the `maps.data` column holds 1 MiB). */
+export const MAX_MAP_CHARS = 1_000_000;
+
 /**
- * A map someone wants to publish: the file must read (`parseMapFile`, which
- * also validates custom rules), have a name, and have no blocking issue
- * (`mapIssues`: armies, teams, objectives, the engine accepts it).
+ * Bounds on a published map's lists, far above what the editor makes and the
+ * games' largest missions hold (112 units, 28 events and 59 units in them, 14
+ * structures, 2 objectives, 17 dialogue scenes), so checking and replaying one
+ * stays cheap. Units: one per tile at most, as the editor places them.
+ */
+export const PUBLISH_LIMITS = { events: 100, eventUnits: 2500, structures: 64, objectives: 16, scenes: 100 } as const;
+
+/** True when a parsed map's lists are within `PUBLISH_LIMITS`. */
+function withinLimits(m: MapDef): boolean {
+  const eventUnits = (m.events ?? []).reduce((n, e) => n + (e.units?.length ?? 0), 0);
+  return (
+    m.units.length <= m.width * m.height &&
+    (m.events?.length ?? 0) <= PUBLISH_LIMITS.events &&
+    eventUnits <= PUBLISH_LIMITS.eventUnits &&
+    (m.structures?.length ?? 0) <= PUBLISH_LIMITS.structures &&
+    (m.objectives?.length ?? 0) <= PUBLISH_LIMITS.objectives &&
+    (m.dialogues?.length ?? 0) <= PUBLISH_LIMITS.scenes
+  );
+}
+
+/**
+ * A map someone wants to publish: the file must be of a bounded size (reason
+ * `size`), read (`parseMapFile`, which also validates custom rules), have a
+ * name, and have no blocking issue (`mapIssues`: armies, teams, objectives,
+ * the engine accepts it).
  */
 export function checkPublish(map: unknown): Checked<MapDef> {
+  const text = typeof map === 'string' ? map : JSON.stringify(map) ?? '';
+  if (text.length > MAX_MAP_CHARS) return { ok: false, reason: 'size' };
   let parsed: MapDef;
   try {
-    parsed = parseMapFile(typeof map === 'string' ? map : JSON.stringify(map));
+    parsed = parseMapFile(text);
   } catch (e) {
     return { ok: false, reason: e instanceof MapFileError ? `file.${e.message}` : 'file' };
   }
   if (!parsed.name.trim()) return { ok: false, reason: 'noName' };
   parsed = withoutRomDialogues(parsed);
+  if (!withinLimits(parsed)) return { ok: false, reason: 'size' };
   const { rules } = rulesFor(parsed, parsed.rules.base);
   const blocking = mapIssues(parsed, rules).filter((i) => i.blocking);
   if (blocking.length) return { ok: false, reason: `issue.${blocking[0]!.code}`, detail: blocking[0]!.detail };

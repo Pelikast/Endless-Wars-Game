@@ -751,6 +751,7 @@ export const de: Messages = {
       rating: 'Bewertungen gehen von 1 bis 5.',
       tooMany: 'Zu viele Versuche: Versuche es später erneut.',
       submitted: 'Dieses Spiel wurde bereits gesendet.',
+      size: 'Diese Karte ist zu groß zum Veröffentlichen (zu viele Einheiten, Ereignisse oder Texte).',
       issue_onePlayer: 'Die Karte braucht mindestens zwei Armeen.',
       issue_oneTeam: 'Alle Armeen sind im selben Team.',
       issue_playerEmpty: 'Eine Armee hat weder Einheiten noch Gebäude.',

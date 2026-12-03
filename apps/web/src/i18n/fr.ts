@@ -757,6 +757,7 @@ export const fr: Messages = {
       rating: 'Les notes vont de 1 à 5.',
       tooMany: 'Trop d’essais : réessaie plus tard.',
       submitted: 'Cette partie a déjà été envoyée.',
+      size: 'Cette carte est trop grosse pour être publiée (trop d’unités, d’événements ou de textes).',
       issue_onePlayer: 'La carte doit avoir au moins deux armées.',
       issue_oneTeam: 'Toutes les armées sont dans la même équipe.',
       issue_playerEmpty: 'Une armée n’a ni unité ni bâtiment.',

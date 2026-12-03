@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import type { Action, MapDef } from '@awm/engine';
 import { readFileSync } from 'node:fs';
-import { checkPublish, LocalService, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
+import { checkPublish, LocalService, MAX_MAP_CHARS, PUBLISH_LIMITS, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
 
 const P = { terrain: 'plain' as const };
 /** 6x5 plains, an HQ each; two tanks against an infantry across the map: a ranked game lasts a few days. */
@@ -56,6 +56,39 @@ describe('server checks', () => {
     const oneTeam = { ...duel(), players: [{ army: 'orangeStar', team: 0 }, { army: 'blueMoon', team: 0 }] };
     expect(checkPublish(oneTeam)).toMatchObject({ ok: false, reason: 'issue.oneTeam' });
     expect(checkPublish({ ...duel(), rules: { base: 'aw2', custom: { general: { luck: 'nonsense' } } } })).toMatchObject({ ok: false, reason: 'file.rules' });
+  });
+
+  it('refuses a malformed objective as an incomplete one instead of failing (a capture without tiles threw)', () => {
+    const checked = checkPublish({ ...duel(), objectives: [{ type: 'capture', player: 0 }] });
+    expect(checked.ok && checked.value.objectives).toEqual([]);
+    expect(checkPublish({ ...duel(), objectives: [{ type: 'capture', player: 0, tiles: [] }] })).toMatchObject({ ok: false, reason: 'issue.objective' });
+  });
+
+  it('bounds the size of a published map', () => {
+    const reasonOf = (map: unknown) => {
+      const c = checkPublish(map);
+      return c.ok ? 'ok' : c.reason;
+    };
+    const big = { ...duel(), description: 'x'.repeat(MAX_MAP_CHARS) };
+    expect(checkPublish(big)).toEqual({ ok: false, reason: 'size' });
+    expect(checkPublish(JSON.stringify(big))).toEqual({ ok: false, reason: 'size' });
+    const m = duel();
+    // More units than tiles (one per tile at most, as the editor places them).
+    const crowd = { ...m, units: Array.from({ length: 31 }, () => ({ ...m.units[0]! })) };
+    expect(reasonOf(crowd)).toBe('size');
+    const event = { day: 2, units: [{ type: 'infantry', owner: 1, x: 5, y: 1 }] };
+    const lists = {
+      events: Array.from({ length: PUBLISH_LIMITS.events + 1 }, () => event),
+      structures: Array.from({ length: PUBLISH_LIMITS.structures + 1 }, () => ({ type: 'minicannon', x: 2, y: 2 })),
+      objectives: Array.from({ length: PUBLISH_LIMITS.objectives + 1 }, () => ({ type: 'destroySeams', player: 0 })),
+      dialogues: Array.from({ length: PUBLISH_LIMITS.scenes + 1 }, () => ({ when: { type: 'start' }, lines: [{ face: 'awds:jake', text: 'Hi' }] })),
+    };
+    for (const [k, v] of Object.entries(lists)) {
+      expect(reasonOf({ ...m, [k]: v }), k).toBe('size');
+      expect(reasonOf({ ...m, [k]: v.slice(1) }), k).not.toBe('size');
+    }
+    const manyEventUnits = Array.from({ length: 26 }, () => ({ day: 2, units: Array.from({ length: 100 }, () => event.units[0]!) }));
+    expect(reasonOf({ ...m, events: manyEventUnits })).toBe('size');
   });
 
   it("publishes a map's computer-player settings (rule numbers, not assets)", () => {

@@ -1,11 +1,11 @@
 import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type TerrainId, type UnitTypeId } from './ids.js';
 import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, type MapDef, type MapUnitPlacement, type UnitAi } from './state.js';
-import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES } from './structures.js';
+import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES, type MapStructure, type StructureType } from './structures.js';
 import { cleanGbaAiProfile, GBA_AI_MODE_COUNT, type GbaUnitAi } from './gbaai.js';
 import { validateCustomRules } from './custom.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDialogue } from './dialogue.js';
 import { createGame } from './game.js';
-import type { MapEvent } from './objectives.js';
+import type { MapEvent, Objective } from './objectives.js';
 import { cargoFits } from './units.js';
 import type { Ruleset } from './rules.js';
 
@@ -198,7 +198,7 @@ export function parseMapFile(text: string): MapDef {
         ...(o !== null ? { owner: o } : {}),
         ...(isInt(st.countdown, 0, 99) ? { countdown: st.countdown } : {}),
         ...(isInt(st.interval, 1, 99) ? { interval: st.interval } : {}),
-        ...(Array.isArray(st.targets) ? { targets: st.targets } : {}),
+        ...targetsOf(st.targets, w, h),
       };
     });
   }
@@ -209,7 +209,7 @@ export function parseMapFile(text: string): MapDef {
     const v = r[k];
     if (isInt(v, 0, 999990)) map[k] = v;
   }
-  if (Array.isArray(r.objectives)) map.objectives = r.objectives.filter((o) => o && typeof o.type === 'string' && isInt(o.player, 0, nPlayers - 1));
+  if (Array.isArray(r.objectives)) map.objectives = r.objectives.map((o) => objectiveOf(o, nPlayers, w, h)).filter((o) => o !== null);
   if (Array.isArray(r.events)) {
     map.events = r.events
       .filter((e) => e && isInt(e.day, 1, 999))
@@ -251,6 +251,64 @@ function heldOf(v: unknown, nPlayers: number, w: number, h: number): Pick<MapEve
   if (!r || !isInt(r.player, 0, nPlayers - 1) || !Array.isArray(r.tiles) || !r.tiles.length) return {};
   const tiles = r.tiles.map((t) => tileOf(t, w, h)).filter((t) => t !== null);
   return tiles.length === r.tiles.length ? { held: { player: r.player, tiles } } : {};
+}
+
+/** Tile lists of a volcano's days the ROM readers give at most (`tileList` stops at 64 tiles; the games have 2 or 3 lists). */
+const MAX_TARGET_LISTS = 16;
+const MAX_TARGET_TILES = 64;
+
+/** A volcano's tile lists when every list and every tile is on the map, else nothing (as `heldOf`: a malformed optional field is left out). */
+function targetsOf(v: unknown, w: number, h: number): Pick<MapStructure, 'targets'> {
+  if (!Array.isArray(v) || v.length > MAX_TARGET_LISTS) return {};
+  const lists: [number, number][][] = [];
+  for (const list of v) {
+    if (!Array.isArray(list) || list.length > MAX_TARGET_TILES) return {};
+    const tiles: [number, number][] = [];
+    for (const t of list) {
+      if (!Array.isArray(t) || t.length !== 2 || !isInt(t[0], 0, w - 1) || !isInt(t[1], 0, h - 1)) return {};
+      tiles.push([t[0], t[1]]);
+    }
+    lists.push(tiles);
+  }
+  return { targets: lists };
+}
+
+/** Largest unit index a `protectUnit` objective may hold; whether that unit exists is `mapIssues`' "objective" issue. */
+const MAX_UNIT_INDEX = MAX_SIZE * MAX_SIZE;
+
+/**
+ * An objective rebuilt with its type's fields only, or null when its type is unknown or one of its
+ * fields is malformed (the objective is then left out, as before for a bad player). A `capture`
+ * with no tile yet is kept: the editor saves it so, and `mapIssues` reports it as incomplete.
+ */
+function objectiveOf(v: unknown, nPlayers: number, w: number, h: number): Objective | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object' || !isInt(o.player, 0, nPlayers - 1)) return null;
+  const player = o.player;
+  const opt = (k: string, ok: boolean) => o[k] === undefined || ok;
+  switch (o.type) {
+    case 'destroyStructures':
+      if (!opt('kind', STRUCTURE_TYPES.includes(o.kind as StructureType)) || !opt('count', isInt(o.count, 1, 99))) return null;
+      return { type: o.type, player, ...(o.kind !== undefined ? { kind: o.kind as StructureType } : {}), ...(o.count !== undefined ? { count: o.count as number } : {}) };
+    case 'destroySeams':
+      return { type: o.type, player };
+    case 'capture': {
+      if (!Array.isArray(o.tiles) || o.tiles.length > w * h) return null;
+      const tiles = o.tiles.map((t) => tileOf(t, w, h)).filter((t) => t !== null);
+      return tiles.length === o.tiles.length ? { type: o.type, player, tiles } : null;
+    }
+    case 'reach':
+      return isInt(o.x, 0, w - 1) && isInt(o.y, 0, h - 1) ? { type: o.type, player, x: o.x, y: o.y } : null;
+    case 'day':
+      if (!isInt(o.day, 1, 999) || !opt('turn', isInt(o.turn, 0, nPlayers - 1))) return null;
+      return { type: o.type, player, day: o.day, ...(o.turn !== undefined ? { turn: o.turn as number } : {}) };
+    case 'protectUnit':
+      return isInt(o.unit, 0, MAX_UNIT_INDEX - 1) ? { type: o.type, player, unit: o.unit } : null;
+    case 'eliminateType':
+      return isInt(o.target, 0, nPlayers - 1) && UNIT_TYPES.includes(o.unit as UnitTypeId) ? { type: o.type, player, target: o.target, unit: o.unit as UnitTypeId } : null;
+    default:
+      return null;
+  }
 }
 
 /** An End scene's groups of order tests (`DialogueOrderTest`), or undefined when there are none worth keeping. */

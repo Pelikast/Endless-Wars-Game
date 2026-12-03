@@ -1,7 +1,7 @@
 import { GAMES, isRankedGroup, mapIssues, MapFileError, parseMapFile, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from './game.js';
-import { isKnownCo, type Checked } from './validate.js';
+import { isKnownCo, MAX_MAP_CHARS, type Checked } from './validate.js';
 
 /**
  * The missions of the players' ROMs (campaign, training, War Room) as ranked
@@ -15,8 +15,6 @@ import { isKnownCo, type Checked } from './validate.js';
 const MISSION_ID = /^(aw1|aw2|awds):\d{1,4}(:hard)?$/;
 export const isMissionId = (v: unknown): v is string => typeof v === 'string' && MISSION_ID.test(v);
 
-/** Longest map accepted, in characters of JSON (the ROM missions are under 40 000). */
-const MAX_MAP_CHARS = 1_000_000;
 /** Highest `ROM_READER_VERSION` accepted (it is only recorded). */
 const MAX_READER = 1000;
 

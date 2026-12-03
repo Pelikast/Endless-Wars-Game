@@ -751,6 +751,7 @@ export const it: Messages = {
       rating: 'I voti vanno da 1 a 5.',
       tooMany: 'Troppi tentativi: riprova più tardi.',
       submitted: 'Questa partita è già stata inviata.',
+      size: 'Questa mappa è troppo grande per essere pubblicata (troppe unità, eventi o testi).',
       issue_onePlayer: 'La mappa ha bisogno di almeno due eserciti.',
       issue_oneTeam: 'Tutti gli eserciti sono nella stessa squadra.',
       issue_playerEmpty: 'Un esercito non ha né unità né edifici.',

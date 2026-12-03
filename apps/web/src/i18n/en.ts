@@ -749,6 +749,7 @@ export const en = {
       rating: 'Marks go from 1 to 5.',
       tooMany: 'Too many attempts: try again later.',
       submitted: 'This game was already sent.',
+      size: 'This map is too large to publish (too many units, events or texts).',
       issue_onePlayer: 'The map needs at least two armies.',
       issue_oneTeam: 'All armies are on the same team.',
       issue_playerEmpty: 'An army has no unit and no building.',

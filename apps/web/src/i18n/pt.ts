@@ -751,6 +751,7 @@ export const pt: Messages = {
       rating: 'As notas vão de 1 a 5.',
       tooMany: 'Demasiadas tentativas: tenta mais tarde.',
       submitted: 'Este jogo já foi enviado.',
+      size: 'Este mapa é demasiado grande para publicar (demasiadas unidades, eventos ou textos).',
       issue_onePlayer: 'O mapa precisa de pelo menos dois exércitos.',
       issue_oneTeam: 'Todos os exércitos estão na mesma equipa.',
       issue_playerEmpty: 'Um exército não tem unidades nem edifícios.',
