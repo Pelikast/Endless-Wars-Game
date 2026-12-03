@@ -8,7 +8,7 @@ dist/
 *.gba
 *.nds
 *.zip
-roms/
+roms
 extracted/
 __pycache__/
 dist-single/
