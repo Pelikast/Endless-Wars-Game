@@ -1,0 +1,224 @@
+# Vers la version publique — bilan et plan (session 59, 03/12/2026)
+
+Demande du propriétaire : « où en est-on avant une version publique ? Tout paraît fouillis, les menus
+complexes, et il y a pas mal de bugs. Que ferais-tu ? Fais-moi un plan complet. »
+
+Ce document donne le bilan (ce qui a été regardé, ce qui a été trouvé) puis le plan par lots. Rien n'est
+commencé : **le plan attend les décisions du propriétaire** (§ 3). `docs/PLAN.md` y renvoie.
+
+## 1. Bilan
+
+### 1.1 Ce qui a été regardé
+
+Version examinée : `production` (commit `9fe253a`, session 58 du 04/11/2026), celle du site.
+
+| Vérification | Résultat |
+| --- | --- |
+| `npm run typecheck` | sans erreur |
+| `npm test` (5 paquets) | 684 tests passés, 4 ignorés |
+| Scénario `scripts/e2e/run.cjs` (import des 3 ROMs, titre, menu, mission, annuler, recommencer, éditeur) | passe, aucune erreur console |
+| Toutes les missions des 3 ROMs (655), ordinateur contre ordinateur au niveau Normal, 8 jours chacune | 124 714 actions, aucune exception, aucun état incohérent |
+| Parcours à la main dans Chromium, en français : téléphone tenu droit 393×852 (toucher, écran ×3) et ordinateur 1280×800 | constats ci-dessous |
+
+**Limites de cet examen** : pas de vrai iPhone (Safari, son, installation en appli, performances du
+plateau HD-2D), pas de ROM européenne ou japonaise, serveur non joint depuis la page d'essai (les écrans
+en ligne ont été vus vides). Les essais automatiques ne voient ni un son en retard ni une animation
+laide : ils trouvent les plantages, pas l'inconfort.
+
+### 1.2 Verdict
+
+Le **fond est solide et rare** : règles fidèles des trois jeux, 655 missions lues des ROMs avec leurs
+dialogues, l'IA d'origine, rangs, éditeur complet, cartes en ligne, classements vérifiés par le serveur,
+sauvegarde cloud, six langues, et une base de code tenue (tests, étalons, règles écrites).
+
+La **forme n'est pas prête pour le public**. Le jeu est une **alpha technique** : tout existe, mais
+58 sessions ont ajouté des fonctions une par une sans passe d'ensemble sur l'expérience. L'impression de
+fouillis est fondée et a des causes précises (§ 1.3). Les bugs que j'ai pu reproduire sont peu nombreux et
+surtout d'interface (§ 1.4) : ceux que le propriétaire rencontre viennent très probablement du toucher
+réel, de Safari et du plateau HD-2D, que mes essais ne voient pas. Il faut donc **sa liste**, et un moyen
+simple de la produire (lot 1).
+
+Distance estimée jusqu'à une **bêta publique** : lots 1 à 6, soit **13 à 18 sessions** (estimation, à
+≈ 25-30 $ la session). Aucune nouvelle fonction de jeu n'est nécessaire avant la sortie.
+
+### 1.3 D'où vient le « fouillis »
+
+- **F1. Deux interfaces dans le même jeu.** Les menus (titre, menu principal, campagnes, cartes
+  communautaires, options, crédits) sont en style console pixel. Mais **la partie elle-même** (barre du
+  haut, boutons « Menu » / « Fin de tour », menu d'actions, menu de partie, prévision de dégâts, fiche
+  d'infos, fenêtre de dialogue, écran de victoire) et **tout l'éditeur** sont restés dans l'ancien style
+  « appli web sombre » (police système, boutons arrondis). Les réglages ouverts en partie sont, eux, en
+  style console par-dessus. On passe 95 % du temps dans la partie : c'est elle qui donne l'impression
+  d'un prototype.
+- **F2. Sur téléphone, le plateau est minuscule.** Une carte de 19×12 tenue droite s'affiche avec des
+  cases de **16 px** (≈ 2,5 mm) et occupe **≈ 22 % de l'écran**, entre deux grandes zones vides. Cause :
+  la caméra montre toujours la carte entière au départ (`Camera.fit`) et arrondit vers le bas à un
+  multiple de 16 pixels physiques. Viser une unité au doigt est difficile.
+- **F3. Barre du haut en partie, sur téléphone** : « Orange Star » coupé, « Fin de tour » sur deux
+  lignes, bouton ▦ sans nom (vue de dessus), jauge de pouvoir détachée sous la barre, orbe de caméra en
+  bas à droite. Cinq commandes de styles différents autour du plateau.
+- **F4. Trop de choix montrés d'emblée.**
+  - Préparer une mission de campagne : 7 lignes (Humain / Ordinateur, CO, partenaire de tag, difficulté,
+    CO adverse, partenaire adverse) avant « Jouer », dont un partenaire de tag proposé pour AW1 et AW2,
+    qui n'en ont pas. Boutons « Règles », « Classement », « Jouer » alignés en escalier.
+  - Menu de partie : 9 entrées (Fin de tour, Annuler, Pouvoir, Règles, Réglages, Recommencer,
+    Abandonner, Retour au menu, Annuler).
+  - Options : 14 réglages, dont plusieurs techniques (inverser l'axe X / Y de la caméra, images par
+    seconde, compteur d'images, « Musique de », « Graphismes de la carte », « Plateau »).
+- **F5. Écrans qui débordent sur téléphone.** Onglets d'Options coupés (« Sauvegar… », l'onglet ROMs
+  hors de l'écran sans indication), libellés tronqués (« Graphismes d… », « Animations de c… »), réglages
+  en partie sur trois lignes par libellé avec le texte d'aide coupé en bas, menu de partie dont « Retour
+  au menu » passe sous « Annuler ». Sur chaque page, la fenêtre du haut prend ≈ 40 % de l'écran pour
+  deux lignes d'aide.
+- **F6. Voix et textes inégaux.** Tutoiement en ligne (« Indique ton adresse e-mail », « Connecte-toi »),
+  vouvoiement ailleurs (« vos ROMs », « Votre progression ») ; « 8 jour(s) » ; dialogues des missions en
+  anglais dans une interface en français (texte des ROMs US).
+- **F7. Éditeur.** Sur téléphone, le bouton ☰ ouvre une feuille qui mélange outils, liste des 19 terrains
+  en mots, et panneaux (Fichier, Carte, Joueurs…) ; les palettes sont des mots et non des images de
+  tuiles ; les panneaux sont de longs formulaires. Fonctionnel, mais d'un autre produit.
+- **F8. Écran « Cartes communautaires »** : la fenêtre du haut affiche les filtres comme du texte (« Tri :
+  Mieux notées »), la recherche apparaît deux fois, l'état vide n'explique pas quoi faire.
+
+### 1.4 Bugs et risques trouvés
+
+| # | Constat | Gravité |
+| --- | --- | --- |
+| B1 | **Bouton Retour du navigateur** : après un Retour depuis une page (« Cartes communautaires », Options…), le menu s'affiche mais son entrée d'historique porte le nom de la page quittée (`history.state` lu pendant l'essai ; cause probable dans `app/history.ts`, qui réécrit l'entrée avant que le menu soit ouvert). Après un passage par Campagnes, un Retour depuis une autre page a mené à l'écran titre au lieu du menu. Le Retour depuis la préparation d'une mission saute directement au menu, alors que le bouton ◀ à l'écran remonte d'un niveau. | gênant (Android, geste de Safari) |
+| B2 | **Action refusée par le moteur : rien à l'écran.** `onError` n'écrit qu'un `console.warn`. Pour le joueur, son ordre disparaît sans explication ; pour l'ordinateur, la même action peut être reproposée sans fin. Vu sur la version du 28/10 : débarquement sur un ennemi caché par le brouillard (« drop tile occupied », 3 missions d'AW1), tour de l'ordinateur bloqué. Pas reproduit avec l'IA actuelle, mais le moteur refuse toujours ce débarquement et rien ne protège la boucle. | bloquant quand il arrive |
+| B3 | L'écran de victoire s'affiche **en même temps** que le dialogue de fin de mission (vu sur la version du 28/10, à revérifier). | mineur |
+| B4 | Débordements de F5 (menu de partie, onglets, libellés, aide coupée). | gênant sur téléphone |
+| B5 | **Aucun essai automatique ne touche l'écran** : le scénario e2e joue au clavier et par `ctrl.tap()`. Le toucher, le plateau HD-2D et le téléphone ne sont couverts par rien, alors que c'est là que le propriétaire joue. | risque |
+| B6 | **ROMs** : tout code de jeu `AWR*` / `AW2*` est accepté, mais seules les ROMs US sont testées, et plusieurs lecteurs utilisent des adresses US (`rom/sound.ts`, scènes sur l'état de la partie, données de l'IA GBA). Résultat inconnu avec une cartouche européenne ou japonaise. | risque de lancement |
+| B7 | **Dépôt** : la branche par défaut de GitHub et `CLAUDE.md` désignaient `claude/great-cori-0k20w7`, en retard de 117 commits sur `production`. Cette session a démarré sur l'ancienne version. `CLAUDE.md` est corrigé ; la branche par défaut de GitHub reste à changer (réglage du dépôt). | risque de travail perdu |
+| B8 | Restes de `docs/REVIEW.md` (« Reste à faire ») : validation complète de `objectives` / `structures.targets` dans `parseMapFile`, taille maximale d'une carte publiée, `confirm()` du navigateur encore utilisé à 3 endroits, limites de mise à jour d'une carte, comptes jetables et signalements. | à traiter avant ouverture |
+
+### 1.5 Ce qui manque pour ouvrir au public (hors interface)
+
+- **Première visite.** Sans ROM, le site ne montre que l'écran d'importation : un visiteur ne peut rien
+  essayer et aucune page n'explique comment obtenir la copie de sa cartouche. Pas de tutoriel propre
+  (l'entraînement d'AW1 en tient lieu, seulement avec cette ROM, en anglais).
+- **Données personnelles (RGPD)** : des comptes par e-mail existent, mais ni page de confidentialité, ni
+  suppression de compte, ni conditions pour les cartes publiées.
+- **Modération** : 5 signalements cachent une carte, mais aucun outil pour le propriétaire (voir les
+  signalements, rétablir, bannir).
+- **Exploitation** : codes de connexion envoyés par un compte Gmail (quota quotidien) ; des limites de
+  débit existent pour les parties classées et les sauvegardes, pas pour la publication de cartes ; aucune
+  remontée des erreurs des joueurs ; une nouvelle version remplace l'ancienne sans prévenir (le service
+  worker prend la main seul) ; version figée à 0.1.0.
+- **Signalement de bug** : une partie est déjà « carte + graine + liste d'actions », mais rien ne permet
+  au joueur d'envoyer ce fichier.
+
+## 2. Plan
+
+Principe : **gel des nouvelles fonctions** jusqu'à la bêta. Chaque lot fait une ou deux sessions, se
+termine par les vérifications de `docs/ENGINEERING.md` § 4, des captures en 393×852, 852×393 et
+1280×800, et une publication sur `production` seulement à la demande du propriétaire.
+
+### Lot 1 — Stabiliser et rendre les bugs visibles (2 à 3 sessions)
+
+1. **Liste des bugs du propriétaire** dans `docs/BUGS.md` (un par ligne : où, quoi, appareil, état).
+2. **« Signaler un problème »** dans le menu de partie et Options : exporte un fichier (version, appareil,
+   réglages, carte, graine, journal d'actions, dernière erreur) que le propriétaire m'envoie ; je rejoue
+   la partie à l'identique. Aucune ROM dedans.
+3. **Erreurs visibles** (B2) : une action refusée affiche un message ; une action refusée de l'ordinateur
+   termine son tour au lieu de boucler ; erreurs inattendues gardées pour le rapport.
+4. **Essais au toucher** (B5) : scénario e2e sur téléphone (toucher réel sur le plateau HD-2D et
+   classique, menu d'actions, combat, fin de tour, Retour) ; l'essai des 655 missions ajouté aux étalons.
+5. Corrections : B1 (historique), B3, B4, puis la liste du propriétaire, chacune avec son test.
+6. Restes de la revue (B8) qui touchent la sécurité des cartes publiées.
+
+*Fini quand* : la liste du propriétaire est vide ou triée, les essais au toucher passent sur les trois
+formats.
+
+### Lot 2 — Simplifier (2 sessions)
+
+1. **Préparation d'une mission** : pour une mission de campagne, un écran « mission, rang obtenu,
+   difficulté, Jouer » ; le reste (qui joue chaque armée, COs, partenaires) derrière « Options avancées »,
+   et seulement ce que le jeu de la mission permet (pas de tag hors DS).
+2. **Menu de partie** à 5 entrées : Fin de tour, Pouvoir, Annuler l'action, Options, Quitter ; « Quitter »
+   ouvre Recommencer / Abandonner / Retour au menu ; « Règles de cette carte » rejoint la fiche d'infos.
+3. **Options** : l'essentiel (musique, bruitages, langue, vitesse de l'ordinateur, animations, dialogues)
+   et un onglet « Avancé » pour le reste ; **la même liste** en partie et dans le menu ; onglets qui
+   tiennent sur un téléphone.
+4. **Retour** : une seule règle partout (un niveau à la fois, à l'écran comme au navigateur).
+5. **Textes** : une seule voix (à décider : tu ou vous), pluriels, lexique des termes de jeu, relecture
+   des six langues sur les écrans changés.
+
+*Fini quand* : un nouveau joueur lance sa première mission en 3 touchers depuis le menu, sans lire.
+
+### Lot 3 — Une seule interface, pensée pour le téléphone (4 à 5 sessions)
+
+Le plus gros lot, et celui qui change le plus l'impression. À faire avec la compétence `pixel-art-ui`.
+
+1. **Plateau** (F2) : sur écran tactile, cases d'au moins ≈ 40 px au départ, carte qui défile et suit
+   l'action, bouton « voir toute la carte » ; plus de bandes vides ; paysage et encoches vérifiés.
+2. **Barre de partie en style console** (F1, F3) : armée, CO, jour, fonds, jauge de pouvoir dans une
+   plaque du haut ; fiche case + unité en bas comme dans les jeux ; « Fin de tour » et « Menu » en plaques.
+3. **Menus d'actions, d'achat et prévision de dégâts** en fenêtres console, avec le dessin de l'unité et
+   son prix dans le menu d'achat.
+4. **Fenêtre de dialogue, écran de victoire et rang, messages** en style console ; victoire après le
+   dialogue de fin.
+5. **Éditeur** (F7) : même style, palettes en images de tuiles et d'unités, barre d'outils courte, panneaux
+   découpés en pages courtes. Peut passer après la bêta si le temps manque (l'éditeur sert à moins de
+   joueurs que la partie).
+
+*Fini quand* : plus aucun écran dans l'ancien style ; une partie entière se joue à une main sur un
+téléphone tenu droit.
+
+### Lot 4 — La première visite (2 à 3 sessions)
+
+1. **Écran d'importation** : explication en trois phrases, lien vers une page « Comment copier ma
+   cartouche », messages clairs par cas (mauvais fichier, version non prise en charge, ROM déjà là).
+2. **Essayer sans ROM** (selon la décision D2) : quelques cartes d'essai avec nos propres dessins et nos
+   sons, pour voir le jeu avant d'importer.
+3. **Tutoriel propre** : 3 ou 4 petites cartes avec nos dialogues, dans la langue du joueur (déplacer,
+   attaquer, capturer, construire), jouables avec ou sans ROM.
+4. **Progression de campagne** : « Continuer la campagne » sur le menu, mission suivante proposée après
+   une victoire, pourcentage et rangs par série.
+5. **Compatibilité des ROMs** (B6) : essais avec les versions européennes et japonaises si le propriétaire
+   les fournit ; sinon, message net « version non prise en charge » au lieu d'un jeu à moitié lu.
+
+### Lot 5 — Prérequis d'ouverture (2 à 3 sessions)
+
+1. **Légal** : page de confidentialité, suppression de compte (fonction edge + migration), règles pour les
+   cartes publiées, mentions « jeu de fans, non affilié », adresse de contact. Le texte juridique est à
+   valider par le propriétaire.
+2. **Modération** : page réservée au propriétaire (signalements, cacher / rétablir, bloquer un compte),
+   filtre des noms et descriptions.
+3. **Serveur** : limite de débit sur la publication de cartes, envoi des e-mails par un service prévu pour
+   (au lieu de Gmail), sauvegardes de la base, remontée anonyme des erreurs, tableau de bord minimal.
+4. **Mises à jour** : numéro de version réel, journal des changements dans le jeu, annonce « nouvelle
+   version, recharger », relecture automatique des ROMs déjà en place.
+5. **Appareils** : iPhone Safari (installation, stockage, son), Android Chrome, ordinateur Chrome /
+   Firefox / Safari ; repli automatique sur le plateau classique si le HD-2D rame.
+6. **Dépôt** (B7) : une branche par défaut à jour, une seule branche de travail nommée dans `CLAUDE.md`.
+
+### Lot 6 — Bêta fermée, puis publique (1 à 2 sessions, plus les retours)
+
+1. Bêta fermée : 5 à 10 joueurs choisis par le propriétaire, deux semaines, retours par « Signaler un
+   problème ».
+2. Corrections, puis **feu vert** si : aucun bug bloquant ouvert ; première mission lancée sans aide par
+   chaque testeur ; une partie complète sur iPhone et Android sans erreur ; lot 5 terminé.
+3. Ouverture : annonce, surveillance des erreurs la première semaine.
+
+### Après la sortie (volontairement repoussé)
+
+Parties en ligne entre joueurs, IA amphibie sur les cartes d'îles, écran de combat propre à AW1 / AW2,
+modes Survie et Combat de DS, cadres et police d'AW1 / AW2, restes d'animations (étape 6 du
+chantier « Interface console »), profils publics et commentaires.
+
+## 3. Décisions attendues du propriétaire
+
+- **D1. Périmètre de la version publique.** Proposé : campagnes des ROMs, éditeur, cartes communautaires
+  et classements, sur téléphone d'abord ; gel des nouvelles fonctions jusqu'à la bêta.
+- **D2. Sans ROM.** (a) rien, comme aujourd'hui ; (b) tutoriel et quelques cartes d'essai avec nos propres
+  dessins — **recommandé** : c'est ce qui permet à quelqu'un de comprendre le jeu avant de chercher sa
+  cartouche.
+- **D3. Interface de la partie.** Tout passer en style console (lot 3) — **recommandé** — ou seulement
+  corriger les débordements.
+- **D4. ROMs européennes et japonaises.** Les prendre en charge (il faut les fichiers) ou afficher « US
+  seulement » pour la sortie.
+- **D5. Voix des textes** : tu ou vous.
+- **D6. Ordre.** Proposé : lot 1, puis 2, 3, 4, 5, 6. Le lot 5 (légal, serveur) peut avancer en parallèle
+  des lots 3 et 4.
+- **D7. La liste de ses bugs**, même en vrac, avec l'appareil utilisé.
