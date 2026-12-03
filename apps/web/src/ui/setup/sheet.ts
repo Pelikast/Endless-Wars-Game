@@ -172,7 +172,9 @@ export class SetupSheet {
     const title = this.page === 'advanced' ? t('setup.advanced') : opts.title;
     this.focus = Math.max(0, Math.min(this.focus, this.items.length - 1));
     const scroll = this.el.querySelector<HTMLElement>('.ew-sheetbody')?.scrollTop ?? 0;
-    this.el.innerHTML = `<h2 class="ew-wintitle">${esc(title)}</h2><div class="ew-sheetbody${this.page === 'rules' ? ' ew-rules' : ''}">${body}</div><div class="ew-sheetbar">${bar}</div>`;
+    // Upright, the mission's preview above the window already shows its name (`.over-list`).
+    const named = this.page === 'main' && opts.mission ? ' ew-named' : '';
+    this.el.innerHTML = `<h2 class="ew-wintitle${named}">${esc(title)}</h2><div class="ew-sheetbody${this.page === 'rules' ? ' ew-rules' : ''}">${body}</div><div class="ew-sheetbar">${bar}</div>`;
     const box = this.body();
     box.scrollTop = scroll;
     box.addEventListener('scroll', () => markScroll(box), { passive: true });

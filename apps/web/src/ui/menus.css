@@ -6,6 +6,10 @@
 .ew-setup .ew-entry .ew-picklabel { white-space: normal; }
 .ew-setup .ew-entry .ew-arr { flex: none; margin: 0 calc(var(--k) * 2) 0 auto; }
 .ew-setup .ew-entry:first-of-type { margin-top: calc(var(--k) * 4); }
+/* Upright, the window covers the list only: the mission's name already shows in the preview above. */
+.ew-setup.over-list .ew-named { display: none; }
+/* A value column that leaves a long name (German) on the same line as its value on a phone held upright. */
+.ew-setup .ew-pickval output { min-width: calc(var(--k) * 40); }
 /* Tabs wider than the screen (a phone held upright, a long language): an arrow plate on the side where more tabs hide. */
 .ew-tabs { position: relative; }
 .ew-tabs.more-left::before, .ew-tabs.more-right::after {

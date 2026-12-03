@@ -45,8 +45,9 @@ export interface CampaignHooks extends PickHooks {
   boards: MissionBoards;
 }
 
-const notesHtml = (title: string, lines: string[]) =>
-  lines.length ? `<div class="ew-notes"><p>${esc(title)}</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
+/** A list of notes under its title (none: the window's title names it). */
+const notesHtml = (title: string | null, lines: string[]) =>
+  lines.length ? `<div class="ew-notes">${title === null ? '' : `<p>${esc(title)}</p>`}<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
 
 /** A warning the player should see in the list: parts of the mission that do not play as in the game. */
 const warns = (m: RomMission) => m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
@@ -230,7 +231,8 @@ export class CampaignScreen extends PickScreen {
     const mission = isRankedGroup(m.group);
     // A mission always says what wins it; a free map only when it differs from the usual rules.
     const goals = mission || m.map.objectives?.length || m.map.events?.length || m.map.captureLimit ? objectiveLines(m.map, team) : [];
-    const notes = notesHtml(t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
+    // The short window's objectives need no heading: they come first, under the mission's name.
+    const notes = notesHtml(mission ? null : t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
     const content = missionContentOf(m);
     const note = content ? { note: (d: SetupDraft) => this.boardNote(content, d) } : {};
     this.openSetup(draft, { title: m.name, notes, playable: m.playable, mission, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
