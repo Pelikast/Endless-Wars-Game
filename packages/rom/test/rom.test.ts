@@ -398,7 +398,7 @@ describe('identifyRom', () => {
     const gba = new Uint8Array(0x100000);
     gba[0xb2] = 0x96;
     gba.set(new TextEncoder().encode('ADVANCEWARS2AW2E'), 0xa0);
-    expect(identifyRom(gba)).toEqual({ game: 'aw2', title: 'ADVANCEWARS2', code: 'AW2E', platform: 'gba' });
+    expect(identifyRom(gba)).toEqual({ game: 'aw2', title: 'ADVANCEWARS2', code: 'AW2E', platform: 'gba', supported: true });
     gba.set(new TextEncoder().encode('AWRE'), 0xac);
     expect(identifyRom(gba)?.game).toBe('aw1');
     gba.set(new TextEncoder().encode('ABCD'), 0xac);
@@ -408,6 +408,45 @@ describe('identifyRom', () => {
     expect(identifyRom(nds)?.game).toBe('awds');
     expect(identifyRom(new Uint8Array(16))).toBeNull();
     expect(EXTRACT_VERSION).toMatch(/^r\d+\.a\d+\.s\d+\.b\d+\.u\d+$/);
+  });
+
+  // Headers only, built here: European (P), Japanese (J) and German (D) region letters.
+  const header = (platform: 'gba' | 'nds', titleAndCode: string) => {
+    const b = new Uint8Array(platform === 'gba' ? 0x100000 : 0x200);
+    if (platform === 'gba') b[0xb2] = 0x96;
+    b.set(new TextEncoder().encode(titleAndCode), platform === 'gba' ? 0xa0 : 0);
+    return b;
+  };
+
+  it('recognises the other regions of our games and refuses them before reading anything', () => {
+    for (const [platform, head, game] of [
+      ['gba', 'ADVANCEWARS\0AWRP', 'aw1'],
+      ['gba', 'ADVANCEWARS2AW2P', 'aw2'],
+      ['gba', 'ADVANCEWARS2AW2D', 'aw2'],
+      ['nds', 'ADVANCEWARSPAWRP', 'awds'],
+      ['nds', 'FAMICOMWARS\0YW2J', 'awds'],
+    ] as const) {
+      const bytes = header(platform, head);
+      expect(identifyRom(bytes)).toMatchObject({ game, supported: false });
+      const error = (() => {
+        try {
+          readRom(bytes);
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(error).toBeInstanceOf(RomError);
+      expect((error as RomError).code).toBe('unsupported');
+    }
+    expect(identifyRom(header('gba', 'ADVANCEWARS\0AWRE'))?.supported).toBe(true);
+    expect(identifyRom(header('nds', 'ADVANCEWARSEAWRE'))?.supported).toBe(true);
+  });
+
+  it('calls a file that is none of our games unknown, never unsupported', () => {
+    for (const bytes of [header('gba', 'POKEMON EMERBPEE'), header('nds', 'NEW MARIO\0\0\0A2DE'), new Uint8Array(100)]) {
+      expect(identifyRom(bytes)).toBeNull();
+      expect(() => readRom(bytes)).toThrowError(expect.objectContaining({ code: 'unknown' }));
+    }
   });
 
   it.skipIf(!existsSync(romPath('AdvanceWars2.gba')))('reports the extraction steps in order', () => {

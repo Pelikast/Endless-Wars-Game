@@ -52,6 +52,18 @@ const isGbaHeader = (b: Uint8Array) => b.length >= 0x100000 && b[0xb2] === 0x96;
 const gbaGame = (code: string): 'aw1' | 'aw2' | null => (code.startsWith('AW2') ? 'aw2' : code.startsWith('AWR') ? 'aw1' : null);
 /** Nintendo DS header: title at 0x00 (12 bytes), game code at 0x0C (Dual Strike: AWR*, YW2* in Japan). */
 const isDsCode = (code: string) => code.startsWith('AWR') || code.startsWith('YW2');
+/**
+ * The only versions read so far: the North American cartridges (region letter E), the ones every
+ * reader was written and checked against (docs/research/README.md). Other regions have other texts,
+ * fonts and layouts, so they are recognised but refused rather than half read (owner's decision D4).
+ */
+const TESTED_CODES: Record<GameId, string> = { aw1: 'AWRE', aw2: 'AW2E', awds: 'AWRE' };
+const isTested = (game: GameId, code: string) => TESTED_CODES[game] === code;
+
+/** Refuses a version of one of our games that the readers were never checked against. */
+function checkTested(game: GameId, code: string): void {
+  if (!isTested(game, code)) throw new RomError('unsupported', `Untested version ${code}: only the North American ${TESTED_CODES[game]} is read`);
+}
 
 /**
  * Flags missions the engine cannot finish: an enemy team with no unit, HQ, lab or structure to destroy,
@@ -83,6 +95,8 @@ export interface RomId {
   title: string;
   code: string;
   platform: 'gba' | 'nds';
+  /** False for another region than the North American one: readRom refuses it. */
+  supported: boolean;
 }
 
 /** Recognises a ROM by its header, without reading anything else; null when it is not one of ours. */
@@ -90,11 +104,11 @@ export function identifyRom(bytes: Uint8Array): RomId | null {
   if (isGbaHeader(bytes)) {
     const code = ascii(bytes, 0xac, 4);
     const game = gbaGame(code);
-    return game && { game, title: ascii(bytes, 0xa0, 12), code, platform: 'gba' };
+    return game && { game, title: ascii(bytes, 0xa0, 12), code, platform: 'gba', supported: isTested(game, code) };
   }
   if (bytes.length >= 0x200) {
     const code = ascii(bytes, 0x0c, 4);
-    if (isDsCode(code)) return { game: 'awds', title: ascii(bytes, 0, 12), code, platform: 'nds' };
+    if (isDsCode(code)) return { game: 'awds', title: ascii(bytes, 0, 12), code, platform: 'nds', supported: isTested('awds', code) };
   }
   return null;
 }
@@ -112,7 +126,8 @@ export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
  * Recognises a ROM by its header and extracts its missions as engine maps.
  * Runs entirely on the given bytes (nothing is sent anywhere). Tables are found
  * by their content and followed through their pointers, so hacks that move
- * maps or tables still load. Throws RomError when the ROM is not one of ours.
+ * maps or tables still load. Throws RomError when the ROM is not one of ours
+ * ('unknown') or not the North American version ('unsupported').
  */
 export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () => {}): RomInfo {
   if (isGbaHeader(bytes)) {
@@ -120,6 +135,7 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
     const code = ascii(bytes, 0xac, 4);
     const game = gbaGame(code);
     if (game) {
+      checkTested(game, code);
       const rom = new GbaRom(bytes);
       const tiles = findTileTable(rom);
       const maps: [Uint16Array, number, number][] = [];
@@ -154,6 +170,7 @@ export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () 
     const title = ascii(bytes, 0, 12);
     const code = ascii(bytes, 0x0c, 4);
     if (isDsCode(code)) {
+      checkTested('awds', code);
       const nds = new NdsRom(bytes);
       const codes = nds.file('bmap/003');
       const tiles = codes && lz77File(codes);

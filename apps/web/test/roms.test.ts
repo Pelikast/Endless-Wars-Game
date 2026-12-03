@@ -114,6 +114,22 @@ describe('ROM files', () => {
     }
   });
 
+  it('keeps nothing of a file it refuses: another region, or a header of ours over unreadable data', async () => {
+    const gba = (code: string) => {
+      const b = new Uint8Array(0x100000);
+      b[0xb2] = 0x96;
+      b.set(new TextEncoder().encode(`ADVANCEWARS2${code}`), 0xa0);
+      return b;
+    };
+    const refused = async (bytes: Uint8Array) => importRom({ name: 'x.gba', bytes }).then(() => null, (e: unknown) => (e instanceof RomError ? e.code : e));
+    expect(await refused(gba('AW2P'))).toBe('unsupported');
+    expect(await refused(gba('ZZZE'))).toBe('unknown');
+    // Before, the file was kept before it was read: a failed read left a game with no missions behind.
+    expect(await refused(gba('AW2E'))).toBe('tablesNotFound');
+    expect(await listRoms()).toEqual([]);
+    expect(await extractedGames()).toEqual([]);
+  });
+
   it.skipIf(!existsSync(romPath('AdvanceWars1.gba')))('imports a ROM, then reads it again by itself when a reader changes', async () => {
     const steps: string[] = [];
     const bytes = new Uint8Array(readFileSync(romPath('AdvanceWars1.gba')));

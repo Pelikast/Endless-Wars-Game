@@ -57,8 +57,10 @@ export async function unpack(name: string, bytes: Uint8Array, onStep: (s: Import
 }
 
 /**
- * Imports one file: recognised by its header, kept on the device, then read
- * (in a worker) and its kits saved. Throws RomError when it is not one of our games.
+ * Imports one file: recognised by its header, read (in a worker), then kept on
+ * the device with its kits. Throws RomError when it is not one of our games
+ * ('unknown'), not a version we read ('unsupported') or cannot be read: then
+ * nothing is kept, so no half-imported game is left behind.
  */
 export async function importRom(
   file: { name: string; bytes: Uint8Array; handle?: FileSystemFileHandle },
@@ -68,14 +70,15 @@ export async function importRom(
   const { name, bytes } = await unpack(file.name, file.bytes, onStep);
   const id = identifyRom(bytes);
   if (!id) throw new RomError('unknown', 'Not one of our games');
+  if (!id.supported) throw new RomError('unsupported', `Version ${id.code} is not read yet`);
+  const info = await extract(bytes, onStep);
+  onStep('saving');
   let rec: RomRecord | null = null;
   try {
     rec = await keepRom({ game: id.game, name, size: bytes.length, title: id.title, code: id.code, ...(file.handle ? { handle: file.handle } : {}) }, bytes);
   } catch {
     // Storage full or blocked: the kits below still work on this visit.
   }
-  const info = await extract(bytes, onStep);
-  onStep('saving');
   await saveKits(info);
   if (rec) await putRomRecord({ ...rec, extracted: EXTRACT_VERSION });
   return { game: info.game, missions: info.missions.length, kept: !!rec };
