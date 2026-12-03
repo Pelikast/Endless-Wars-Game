@@ -9,7 +9,7 @@ import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type M
 
 interface StoredMap {
   id: string;
-  /** null: the author deleted their account (absent from data kept before accounts could be deleted). */
+  /** null once the author deleted their account (the map stays, with no author). */
   owner: string | null;
   meta: MapMeta;
   map: MapDef;
