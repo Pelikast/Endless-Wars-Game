@@ -490,6 +490,7 @@ export const de: Messages = {
     },
   },
   editor: {
+    ui: { general: 'Allgemein', game: 'Spiel', origin: 'Herkunft', eraseHint: 'Tippe auf ein Feld, um es zu löschen.', yesRemove: 'Ja, entfernen', yesDelete: 'Ja, löschen', yesExact: 'Ja, zurück', no: 'Nein' },
     publish: 'Online veröffentlichen',
     title: 'Karteneditor',
     untitled: 'Unbenannte Karte',

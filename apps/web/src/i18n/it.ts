@@ -490,6 +490,7 @@ export const it: Messages = {
     },
   },
   editor: {
+    ui: { general: 'Generale', game: 'Gioco', origin: 'Origine', eraseHint: 'Tocca una casella per cancellarla.', yesRemove: 'Sì, rimuovi', yesDelete: 'Sì, elimina', yesExact: 'Sì, torna', no: 'No' },
     publish: 'Pubblica online',
     title: 'Editor di mappe',
     untitled: 'Mappa senza nome',

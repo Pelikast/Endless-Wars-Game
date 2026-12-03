@@ -488,6 +488,7 @@ export const en = {
     },
   },
   editor: {
+    ui: { general: 'General', game: 'Game', origin: 'Origin', eraseHint: 'Tap a tile to erase it.', yesRemove: 'Yes, remove', yesDelete: 'Yes, delete', yesExact: 'Yes, go back', no: 'No' },
     publish: 'Publish online',
     title: 'Map editor',
     untitled: 'Untitled map',

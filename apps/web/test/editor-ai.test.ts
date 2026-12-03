@@ -83,7 +83,8 @@ describe("editor: the computer's orders of placed units", () => {
 
   it("sets the map's profile set in the map panel", () => {
     const ed = new Editor(playable());
-    expect(mapHtml(ed)).toContain('data-map="aiProfileSet"');
+    expect(mapHtml(ed, 'victory').body).toContain('data-map="aiProfileSet"');
+    expect(mapHtml(ed).page).toBe('general');
     setMapField(ed.map, 'aiProfileSet', '23');
     expect(ed.map.aiProfileSet).toBe(23);
     setMapField(ed.map, 'aiProfileSet', '99');

@@ -1,20 +1,28 @@
-import { GAME_RULES, resolveRuleset, type MapDef, type Objective, type Ruleset, type StructureType, type UnitTypeId } from '@awm/engine';
-import { addPlayer, mapIssues, mirrorMap, newMap, removePlayer, resizeMap, transformMap, type MapIssue, type MapTransform, type Symmetry } from '../editor/doc.js';
-import { TOOLS, type Editor, type Tool } from '../editor/editor.js';
+import { GAME_RULES, resolveRuleset, type MapDef, type Ruleset } from '@awm/engine';
+import { mapIssues, newMap, type MapIssue } from '../editor/doc.js';
+import { TOOLS, type Editor } from '../editor/editor.js';
 import type { SavedMap } from '../editor/store.js';
 import { t } from '../i18n/index.js';
+import type { PaletteArt } from '../render/palette-art.js';
 import type { BoardTheme } from '../render/theme.js';
+import { consoleStyle } from './console.js';
 import type { PortraitSource } from './dialogue-box.js';
 import { acceptAttr } from './import-screen.js';
-import { esc, focusNav, hex, setHtml } from './dom.js';
+import { focusNav, hex, setHtml } from './dom.js';
 import { bannerHtml, toolsHtml, topBarHtml } from './editor/bars.js';
-import { goalsHtml, newObjective, PICKED_OBJECTIVES, setEventField, setObjectiveField } from './editor/goals-panel.js';
-import { fileHtml, issuesHtml, mapHtml, menuHtml, playersHtml, setMapField, setPlayerField, type MapField } from './editor/panels.js';
+import { brushCommand, goalsCommand, mapCommand, type CommandContext } from './editor/commands.js';
+import { fileHtml } from './editor/file-panel.js';
+import { menuHtml, windowHtml, type PanelView } from './editor/frame.js';
+import { goalsHtml } from './editor/goals-panel.js';
+import { iconStyle } from './editor/icons.js';
+import { issuesHtml, mapHtml, playersHtml } from './editor/panels.js';
 import { RulesPanel } from './editor/rules-panel.js';
+import { onFieldChange } from './editor/fields.js';
 import { TalkPanel } from './editor/talk-panel.js';
-import { controlSelector, type EditorView, type Handled } from './editor/view.js';
+import { confirmKey, controlSelector, type EditorView, type Handled } from './editor/view.js';
 
 export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'talk' | 'rules' | 'issues' | null;
+type OpenPanel = Exclude<EditorPanel, null>;
 
 export interface EditorUiHooks {
   /** Plays the map against the computer. */
@@ -36,12 +44,18 @@ export interface EditorUiHooks {
   portraits(): PortraitSource;
 }
 
+/** Fields being typed into: a redraw must not take their focus, and only Escape leaves them. */
+const typing = (el: Element | null): boolean => el?.tagName === 'TEXTAREA' || (el instanceof HTMLInputElement && el.type !== 'checkbox');
+
+/** Commands that ask again before acting (`<cmd>Yes` acts); dropping custom rules (`custom` `off`) too, when there are changes. */
+const ASKING = new Set(['removePlayer', 'deleteMap']);
+
 /**
- * Interface of the map editor, in HTML above the board: top bar (file,
- * undo, panels, test), bottom bar (tools and the current brush), and the
- * panels (map, players, objectives and events, dialogue, rules, problems).
- * The HTML comes from the functions and panel classes of `ui/editor/`; this
- * class holds what is on screen and turns clicks and field changes into edits.
+ * Interface of the map editor, in the menus' console style above the board: a short top bar
+ * (back, the map's name opening the ☰ menu, undo / redo, problems, Try), the bottom area (tools,
+ * the palette in pictures, the brush's options) and the panels as console windows of short
+ * pages. The HTML comes from `ui/editor/`; this class holds what is on screen and routes
+ * clicks, keys and field changes.
  */
 export class EditorUI {
   panel: EditorPanel = null;
@@ -50,28 +64,57 @@ export class EditorUI {
   private rules: RulesPanel;
   private talk: TalkPanel;
   private saved: SavedMap[] = [];
+  /** The open page of each panel (`data-cmd="tab"`), kept while the editor is open. */
+  private pages: Partial<Record<OpenPanel, string>> = {};
+  /** The command waiting for its second press (`confirmKey`). */
+  private asking: string | null = null;
   /** Message at the top of the File panel (saved, import error). */
   private status = '';
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   private exactCache: { key: string; rules: Ruleset } | null = null;
+  private commands: CommandContext;
 
   constructor(
     private root: HTMLElement,
     private ed: Editor,
     private theme: BoardTheme,
     private hooks: EditorUiHooks,
+    art?: PaletteArt,
   ) {
-    root.innerHTML = `<header class="hud ed-top"></header><div class="ed-banner"></div><div class="ed-bar"></div><div class="modal"></div><div class="toast info"></div>`;
+    root.innerHTML = `<div class="ew ew-pickscreen ed-ui" style="${consoleStyle()};${iconStyle()}"><header class="ed-top"></header><div class="ed-banner"></div>
+      <div class="ew-box ed-bar"></div><div class="ed-modal"></div><div class="ed-toast" role="status"></div><input type="file" class="mapfile"${acceptAttr('.json,application/json')} hidden></div>`;
     const q = (c: string) => root.querySelector<HTMLElement>(`.${c}`)!;
-    this.els = { top: q('ed-top'), bar: q('ed-bar'), banner: q('ed-banner'), modal: q('modal'), toast: q('toast') };
-    this.view = { ed, color: (p) => this.color(p), exact: () => this.exact() };
+    this.els = { top: q('ed-top'), bar: q('ed-bar'), banner: q('ed-banner'), modal: q('ed-modal'), toast: q('ed-toast') };
+    const self = this;
+    this.view = {
+      ed,
+      art,
+      color: (p) => this.color(p),
+      exact: () => this.exact(),
+      get asking() {
+        return self.asking;
+      },
+    };
     this.rules = new RulesPanel(this.view);
     this.talk = new TalkPanel(ed, () => hooks.portraits(), root);
+    this.commands = {
+      size: (cls, current) => {
+        const v = root.querySelector<HTMLInputElement>(`.${cls}`)?.value.trim() ?? '';
+        return v === '' ? current : Number(v);
+      },
+      resized: () => hooks.resized(),
+      open: (p) => this.open(p),
+      close: () => this.close(),
+      page: (id) => {
+        if (this.panel) this.pages[this.panel] = id;
+      },
+    };
     root.addEventListener('click', this.onClick);
     root.addEventListener('change', this.onChange);
     root.addEventListener('input', this.onInput);
     root.addEventListener('focusin', this.onFocus);
     root.addEventListener('focusout', this.onFocus);
+    root.addEventListener('keydown', this.onFieldKey);
   }
 
   destroy(): void {
@@ -82,6 +125,7 @@ export class EditorUI {
     this.root.removeEventListener('input', this.onInput);
     this.root.removeEventListener('focusin', this.onFocus);
     this.root.removeEventListener('focusout', this.onFocus);
+    this.root.removeEventListener('keydown', this.onFieldKey);
     this.root.innerHTML = '';
   }
 
@@ -106,7 +150,7 @@ export class EditorUI {
   }
 
   private color(player: number | null): string {
-    return player === null ? '#8a8f9c' : hex(this.theme.armyColor(this.ed.map.players[player]?.army ?? ''));
+    return player === null ? '#8890b8' : hex(this.theme.armyColor(this.ed.map.players[player]?.army ?? ''));
   }
 
   issues(): MapIssue[] {
@@ -114,18 +158,39 @@ export class EditorUI {
   }
 
   render(): void {
-    setHtml(this.els.top, topBarHtml(this.ed, this.issues()));
+    const issues = this.issues();
+    setHtml(this.els.top, topBarHtml(this.ed, issues));
     setHtml(this.els.banner, bannerHtml(this.ed));
     this.els.banner.style.top = `${this.els.top.offsetHeight}px`;
-    setHtml(this.els.bar, toolsHtml(this.view));
-    this.renderModal();
+    this.renderBar();
+    this.renderModal(false, issues);
+  }
+
+  /** Draws the bottom area, keeping the palette where it was scrolled to and the chosen picture in view. */
+  private renderBar(): void {
+    const row = () => this.els.bar.querySelector<HTMLElement>('.ed-pics');
+    const before = { tool: this.els.bar.dataset.tool, left: row()?.scrollLeft ?? 0 };
+    if (!setHtml(this.els.bar, toolsHtml(this.view))) return;
+    const pics = row();
+    if (!pics) return;
+    this.els.bar.dataset.tool = this.ed.tool;
+    pics.scrollLeft = before.tool === this.ed.tool ? before.left : 0;
+    const on = pics.querySelector<HTMLElement>('.on');
+    if (!on) return;
+    const box = pics.getBoundingClientRect();
+    const r = on.getBoundingClientRect();
+    if (r.left < box.left) pics.scrollLeft -= box.left - r.left;
+    else if (r.right > box.right) pics.scrollLeft += r.right - box.right;
   }
 
   // ---- Panels ----
 
-  open(panel: EditorPanel): void {
+  /** Opens a panel (on `page` when given; else the page it was left on). */
+  open(panel: EditorPanel, page?: string): void {
     this.panel = panel;
     this.status = '';
+    this.asking = null;
+    if (panel && page) this.pages[panel] = page;
     if (panel === 'file') {
       void this.hooks.maps().then((list) => {
         this.saved = list;
@@ -133,11 +198,13 @@ export class EditorUI {
       });
     }
     this.render();
-    this.els.modal.querySelector<HTMLElement>('button, input, select')?.focus();
+    // The close button first: a text field focused here would keep Escape and open the phone's keyboard.
+    this.els.modal.querySelector<HTMLElement>('button')?.focus();
   }
 
   close(): void {
     this.panel = null;
+    this.asking = null;
     this.render();
   }
 
@@ -148,24 +215,25 @@ export class EditorUI {
     this.renderModal(true);
   }
 
-  private panelHtml(panel: Exclude<EditorPanel, null>): string {
+  private panelView(panel: OpenPanel, issues: MapIssue[]): PanelView {
+    const page = this.pages[panel];
     switch (panel) {
       case 'menu':
-        return menuHtml(this.view);
+        return menuHtml(this.ed, issues);
       case 'file':
-        return fileHtml(this.ed, this.saved, this.status, acceptAttr('.json,application/json'));
+        return fileHtml(this.ed, this.saved, this.status, this.asking, page);
       case 'map':
-        return mapHtml(this.ed);
+        return mapHtml(this.ed, page);
       case 'players':
-        return playersHtml(this.view);
+        return playersHtml(this.view, page);
       case 'goals':
-        return goalsHtml(this.view);
+        return goalsHtml(this.view, page);
       case 'talk':
-        return this.talk.html();
+        return { body: this.talk.html() };
       case 'rules':
-        return this.rules.html();
+        return this.rules.html(page);
       case 'issues':
-        return issuesHtml(this.ed, this.issues());
+        return { body: issuesHtml(this.ed, issues) };
     }
   }
 
@@ -175,25 +243,25 @@ export class EditorUI {
    * focused), or the panel's button matching a focused bar button. Not a text field: its
    * change comes when the focus is already leaving it (Tab, click elsewhere).
    */
-  private renderModal(force = false): void {
+  private renderModal(force = false, issues = this.issues()): void {
     const modal = this.els.modal;
     if (!this.panel) {
       setHtml(modal, '');
       return;
     }
-    const html = `<div class="screen" data-cmd="closeModal"><div class="box sheet ed-sheet">${this.panelHtml(this.panel)}<button data-cmd="closeModal">${esc(t('rules.close'))}</button></div></div>`;
-    const scroll = modal.querySelector('.ed-sheet')?.scrollTop ?? 0;
+    const title = this.panel === 'menu' ? t('editor.title') : t(`editor.panels.${this.panel}`);
+    const html = `<div class="ed-scrim" data-cmd="closeModal"></div>${windowHtml(title, this.panelView(this.panel, issues))}`;
+    const scroll = modal.querySelector('.ed-winbody')?.scrollTop ?? 0;
     const active = document.activeElement as HTMLElement | null;
-    const typing = active?.tagName === 'TEXTAREA' || (active instanceof HTMLInputElement && active.type !== 'checkbox');
-    const focusKey = !active?.dataset || typing ? null : modal.contains(active) ? controlSelector(active) : active.dataset.cmd ? controlSelector(active, ['cmd', 'id']) : null;
+    const focusKey = !active?.dataset || typing(active) ? null : modal.contains(active) ? controlSelector(active) : active.dataset.cmd ? controlSelector(active, ['cmd', 'id']) : null;
     if (force) (modal as HTMLElement & { _html?: string })._html = undefined;
     if (!setHtml(modal, html)) {
       this.talk.fillTexts(modal, false);
       return;
     }
-    const sheet = modal.querySelector('.ed-sheet');
+    const body = modal.querySelector('.ed-winbody');
     this.talk.fillTexts(modal, true);
-    if (sheet) sheet.scrollTop = scroll;
+    if (body) body.scrollTop = scroll;
     if (focusKey) {
       try {
         modal.querySelector<HTMLElement>(focusKey)?.focus();
@@ -207,9 +275,9 @@ export class EditorUI {
   key(key: string): boolean {
     if (this.talk.previewOn) return this.talk.previewKey(key);
     if (this.panel) {
-      const el = document.activeElement as HTMLElement | null;
+      const el = document.activeElement;
       // Typing in a field: only Escape leaves it.
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && key !== 'Escape') return true;
+      if (typing(el) && key !== 'Escape') return true;
       focusNav(this.els.modal, key, () => this.close());
       return true;
     }
@@ -230,31 +298,60 @@ export class EditorUI {
     return false;
   }
 
+  /**
+   * Escape in a field of an open panel closes the panel: the page's keyboard handler leaves
+   * the keys of text fields and selects alone, so they would otherwise keep the panel open.
+   */
+  private onFieldKey = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    if (e.key !== 'Escape' || !this.panel || this.talk.previewOn || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+    e.preventDefault();
+    el.blur();
+    this.close();
+  };
+
   // ---- Clicks ----
 
   private onClick = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const cmd = el.dataset.cmd ?? '';
-    // The backdrop closes the panel, not clicks inside the sheet.
-    if (cmd === 'closeModal' && el.classList.contains('screen') && e.target !== el) return;
     const id = el.dataset.id ?? '';
+    if (this.ask(cmd, id)) return;
     const done =
       (cmd.startsWith('talk') ? this.talk.click(cmd, id, el) : null) ??
-      this.panelClick(cmd, id) ??
-      this.brushClick(cmd, id) ??
+      this.panelClick(cmd, id, el) ??
+      brushCommand(this.ed, cmd, id) ??
       this.fileClick(cmd, id) ??
-      this.mapClick(cmd, id) ??
-      this.goalsClick(cmd, id, el) ??
+      mapCommand(this.ed, cmd, id, this.commands) ??
+      goalsCommand(this.ed, cmd, id, el, this.commands) ??
       this.rules.click(cmd, id);
     if (done === 'touch') this.ed.touch();
   };
 
-  /** Panels, undo / redo, Try. */
-  private panelClick(cmd: string, id: string): Handled {
+  /**
+   * The two-step confirmation: the first press of a command that asks shows its question in
+   * its place (true: nothing else to do); any other press forgets the question.
+   */
+  private ask(cmd: string, id: string): boolean {
+    const key = confirmKey(cmd, id);
+    const asks = key === 'custom:off' ? Object.keys(this.ed.map.rules.custom ?? {}).length > 0 : ASKING.has(cmd);
+    const before = this.asking;
+    this.asking = asks ? key : null;
+    if (this.asking !== before) this.renderModal();
+    return asks || cmd === 'askNo';
+  }
+
+  /** Panels and their pages, undo / redo, Try. */
+  private panelClick(cmd: string, id: string, el: HTMLElement): Handled {
     switch (cmd) {
       case 'panel':
-        this.open(id as EditorPanel);
+        this.open(id as EditorPanel, el.dataset.page);
+        return 'done';
+      case 'tab':
+        if (this.panel) this.pages[this.panel] = id;
+        this.renderModal();
+        this.els.modal.querySelector<HTMLElement>('[data-cmd="tab"].on')?.focus();
         return 'done';
       case 'closeModal':
         this.close();
@@ -273,70 +370,11 @@ export class EditorUI {
     return null;
   }
 
-  /** Tools, brushes and the selection's commands (bottom bar). */
-  private brushClick(cmd: string, id: string): Handled {
-    const ed = this.ed;
-    const owner = id === '' ? null : Number(id);
-    switch (cmd) {
-      case 'tool':
-        ed.setTool(id as Tool);
-        return 'touch';
-      case 'terrain':
-        ed.terrain = id as typeof ed.terrain;
-        if (ed.terrain === 'hq' && ed.owner === null) ed.owner = 0;
-        return 'touch';
-      case 'owner':
-        ed.owner = owner;
-        return 'touch';
-      case 'fill':
-        ed.fill = !ed.fill;
-        return 'touch';
-      case 'touchPaint':
-        ed.touchPaint = !ed.touchPaint;
-        return 'touch';
-      case 'copy':
-        ed.copy();
-        return 'done';
-      case 'cut':
-        ed.cut();
-        return 'done';
-      case 'paste':
-        if (ed.pasting) ed.cancel();
-        else ed.startPaste();
-        return 'done';
-      case 'clearArea':
-        ed.clearSelection();
-        return 'done';
-      case 'unitType':
-        ed.unitType = id as UnitTypeId;
-        return 'touch';
-      case 'unitOwner':
-        ed.unitOwner = Number(id);
-        return 'touch';
-      case 'structure':
-        ed.structure = id as StructureType;
-        return 'touch';
-      case 'structureOwner':
-        ed.structureOwner = owner;
-        return 'touch';
-      case 'facing':
-        ed.facing = id as typeof ed.facing;
-        return 'touch';
-      case 'unload':
-        ed.unload(Number(id));
-        return 'done';
-      case 'aiTarget':
-        ed.startAiTargetPick();
-        return 'done';
-    }
-    return null;
-  }
-
-  /** File panel: save, export, import, publish, quit, new map, my maps. */
+  /** File actions (☰ menu, File panel): save, export, import, publish, quit, new map, my maps. */
   private fileClick(cmd: string, id: string): Handled {
     switch (cmd) {
       case 'save':
-        void this.hooks.save().then(() => this.showStatus(t('editor.saved')));
+        void this.hooks.save().then(() => this.toast(t('editor.saved')));
         return 'done';
       case 'export':
         this.hooks.exportFile();
@@ -352,8 +390,8 @@ export class EditorUI {
         this.hooks.quit();
         return 'done';
       case 'newMap': {
-        const w = this.sizeField('newW', this.ed.map.width);
-        const h = this.sizeField('newH', this.ed.map.height);
+        const w = this.commands.size('newW', this.ed.map.width);
+        const h = this.commands.size('newH', this.ed.map.height);
         this.hooks.replace(newMap(w, h));
         this.close();
         return 'done';
@@ -364,132 +402,8 @@ export class EditorUI {
         this.close();
         return 'done';
       }
-      case 'deleteMap':
-        if (!confirm(t('editor.confirmDelete'))) return 'done';
+      case 'deleteMapYes':
         void this.hooks.remove(id).then(() => this.open('file'));
-        return 'done';
-    }
-    return null;
-  }
-
-  /** A width or height typed in a panel; an empty field keeps `current` (instead of the smallest size). */
-  private sizeField(cls: string, current: number): number {
-    const v = this.root.querySelector<HTMLInputElement>(`.${cls}`)?.value.trim() ?? '';
-    return v === '' ? current : Number(v);
-  }
-
-  /** Map and Players panels. */
-  private mapClick(cmd: string, id: string): Handled {
-    const ed = this.ed;
-    switch (cmd) {
-      case 'resize': {
-        const w = this.sizeField('resW', ed.map.width);
-        const h = this.sizeField('resH', ed.map.height);
-        if (ed.edit((m) => (w !== m.width || h !== m.height ? resizeMap(m, w, h) : false))) this.hooks.resized();
-        return 'touch';
-      }
-      case 'transform':
-        ed.edit((m) => transformMap(m, id as MapTransform));
-        if (id === 'rotateCW') this.hooks.resized();
-        return 'touch';
-      case 'mirror':
-        ed.edit((m) => mirrorMap(m, id as Symmetry));
-        return 'touch';
-      case 'fog':
-        ed.edit((m) => {
-          m.fog = !m.fog;
-        });
-        return 'touch';
-      case 'landscape':
-        ed.edit((m) => {
-          if (id === 'normal') delete m.landscape;
-          else m.landscape = id as typeof m.landscape;
-        });
-        return 'touch';
-      case 'weather':
-        ed.edit((m) => {
-          if (id === 'clear') delete m.weather;
-          else m.weather = id as typeof m.weather;
-        });
-        return 'touch';
-      case 'addPlayer':
-        ed.edit(addPlayer);
-        return 'touch';
-      case 'removePlayer':
-        if (!confirm(t('editor.confirmRemovePlayer'))) return 'done';
-        // Objectives and events may be dropped or renumbered: leave picking and the event layer.
-        if (ed.edit((m) => removePlayer(m, Number(id)))) {
-          ed.pick = null;
-          ed.layer = null;
-        }
-        return 'touch';
-    }
-    return null;
-  }
-
-  /** Goals panel (objectives, events) and the banner's Done buttons. */
-  private goalsClick(cmd: string, id: string, el: HTMLElement): Handled {
-    const ed = this.ed;
-    const num = Number(id);
-    switch (cmd) {
-      case 'who': {
-        const p = Number(el.dataset.player);
-        ed.edit((m) => {
-          const player = m.players[p];
-          if (!player) return false;
-          player.ai = id.startsWith('computer');
-        });
-        return 'touch';
-      }
-      case 'addObjective': {
-        const type = id as Objective['type'];
-        ed.edit((m) => {
-          (m.objectives ??= []).push(newObjective(ed, type));
-        });
-        if (PICKED_OBJECTIVES.includes(type)) {
-          ed.pick = { kind: 'objective', index: (ed.map.objectives?.length ?? 0) - 1 };
-          this.close();
-          return 'done';
-        }
-        return 'touch';
-      }
-      case 'removeObjective':
-        ed.removeObjective(num);
-        return 'touch';
-      case 'pick':
-        ed.pick = { kind: 'objective', index: num };
-        this.close();
-        return 'done';
-      case 'endPick': {
-        // Back to the goals panel after picking an objective's tiles; a unit's target needs no panel.
-        const objective = ed.pick?.kind === 'objective';
-        ed.pick = null;
-        if (!objective) return 'touch';
-        this.open('goals');
-        return 'done';
-      }
-      case 'addEvent':
-        ed.edit((m) => {
-          (m.events ??= []).push({ day: 2, player: 0, kind: 'reinforcements' });
-        });
-        return 'touch';
-      case 'removeEvent':
-        ed.edit((m) => {
-          if (!m.events?.[num]) return false;
-          m.events.splice(num, 1);
-          if (!m.events.length) delete m.events;
-        });
-        ed.layer = null;
-        return 'touch';
-      case 'layer':
-        ed.layer = num;
-        ed.setTool('unit');
-        this.close();
-        ed.touch();
-        return 'done';
-      case 'endLayer':
-        ed.layer = null;
-        this.open('goals');
         return 'done';
     }
     return null;
@@ -499,33 +413,13 @@ export class EditorUI {
 
   private onChange = (e: Event) => {
     const el = e.target as HTMLInputElement | HTMLSelectElement;
-    const ed = this.ed;
-    const d = el.dataset;
     if (el instanceof HTMLInputElement && el.classList.contains('mapfile')) {
       const file = el.files?.[0];
+      el.value = '';
       if (file) void this.hooks.importFile(file).then((err) => (err ? this.showStatus(err) : this.close()));
       return;
     }
-    const value = el.value;
-    if (d.set === 'unitHp') ed.unitHp = Number(value);
-    else if (d.set === 'unitOrder') ed.setUnitOrder(value === '' ? null : Number(value));
-    else if (d.map) {
-      const field = d.map as MapField;
-      ed.edit((m) => setMapField(m, field, value));
-    } else if (d.player !== undefined && d.pf) {
-      const i = Number(d.player);
-      const field = d.pf;
-      ed.edit((m) => setPlayerField(m, i, field, value));
-    } else if (d.obj !== undefined && d.of) {
-      const i = Number(d.obj);
-      const field = d.of;
-      ed.edit((m) => setObjectiveField(m, i, field, value));
-    } else if (d.ev !== undefined && d.ef) {
-      const i = Number(d.ev);
-      const field = d.ef;
-      ed.edit((m) => setEventField(m, i, field, value));
-    } else if (!this.talk.change(d, value, (el as HTMLInputElement).checked) && !this.rules.change(d, value)) return;
-    ed.touch();
+    if (onFieldChange(this.ed, el, this.talk, this.rules)) this.ed.touch();
   };
 
   /** Typing a dialogue line. */

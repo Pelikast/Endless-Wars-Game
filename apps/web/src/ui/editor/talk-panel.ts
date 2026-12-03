@@ -105,65 +105,65 @@ export class TalkPanel {
           const first = d.lines[0];
           const snippet = first ? `${speakerName(first.face)} : ${first.text.replace(/\s+/g, ' ').slice(0, 60)}` : '';
           return `<div class="ed-row"><button class="grow-btn" data-cmd="talkOpen" data-id="${i}"><b>${esc(this.momentLabel(d.when))}${d.rom ? ' · ROM' : ''}</b>
-            <span class="small">${esc(t('editor.talk.lines', { n: d.lines.length }))} — ${esc(snippet)}</span></button></div>`;
+            <span class="ed-note">${esc(t('editor.talk.lines', { n: d.lines.length }))} — ${esc(snippet)}</span></button></div>`;
         }
         return this.sceneHtml(scenes, d, i);
       })
       .join('');
     const full = scenes.length >= DIALOGUE_LIMITS.scenes;
-    return `<h2>${esc(t('editor.panels.talk'))}</h2><p class="small">${esc(t('editor.talk.hint'))}</p>
-      ${list || `<p class="small">${esc(t('editor.talk.none'))}</p>`}
-      <button data-cmd="talkAdd" ${full || lineCount >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.add'))}</button>`;
+    return `<p class="ed-note">${esc(t('editor.talk.hint'))}</p>
+      ${list || `<p class="ed-note">${esc(t('editor.talk.none'))}</p>`}
+      <button class="ed-chip" data-cmd="talkAdd" ${full || lineCount >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.add'))}</button>`;
   }
 
   /** The open scene: its moment's fields and its lines (read-only for a scene from a ROM). */
   private sceneHtml(scenes: MapDialogue[], d: MapDialogue, i: number): string {
     const m = this.ed.map;
     const w = d.when;
-    const tools = `<div class="row"><button data-cmd="talkScene" data-id="${i}">▶ ${esc(t('editor.talk.preview'))}</button>
-      <button data-cmd="talkUp" data-id="${i}" ${i > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
-      <button data-cmd="talkDown" data-id="${i}" ${i + 1 < scenes.length ? '' : 'disabled'} aria-label="▼">▼</button>
-      <button data-cmd="talkDel" data-id="${i}">${esc(t('editor.talk.remove'))}</button></div>`;
+    const tools = `<div class="ed-line"><button class="ed-chip" data-cmd="talkScene" data-id="${i}">▶ ${esc(t('editor.talk.preview'))}</button>
+      <button class="ed-chip" data-cmd="talkUp" data-id="${i}" ${i > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
+      <button class="ed-chip" data-cmd="talkDown" data-id="${i}" ${i + 1 < scenes.length ? '' : 'disabled'} aria-label="▼">▼</button>
+      <button class="ed-chip" data-cmd="talkDel" data-id="${i}">${esc(t('editor.talk.remove'))}</button></div>`;
     const head = `<button class="ed-fold" data-cmd="talkOpen" data-id="${i}"><b>▾ ${esc(this.momentLabel(w))}</b></button>`;
     if (d.rom) {
       const lines = d.lines
         .map((l) => `<div class="talk-line${l.right ? ' right' : ''}">${this.faceImg(l.face, l.mood ?? 0, !!l.right)}<div class="talk-main"><b>${esc(speakerName(l.face))}</b>
-          <p class="small">${esc(l.text.replace(/\f/g, '\n'))}</p></div></div>`)
+          <p class="ed-note">${esc(l.text.replace(/\f/g, '\n'))}</p></div></div>`)
         .join('');
-      return `<section class="ed-item talk-scene">${head}<p class="small">${esc(t('editor.talk.rom'))}</p>${lines}${tools}</section>`;
+      return `<section class="ed-item talk-scene">${head}<p class="ed-note">${esc(t('editor.talk.rom'))}</p>${lines}${tools}</section>`;
     }
     const opt = (v: string | number, label: string, on: boolean) => `<option value="${v}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
     const playerOpts = (cur: number | undefined, none: string) =>
       opt('', none, cur === undefined) + m.players.map((p, k) => opt(k, armyName(p.army), cur === k)).join('');
-    let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select data-talk="${i}" data-tf="type">${MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
+    let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select class="ed-select" data-talk="${i}" data-tf="type">${MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
     if (w.type === 'meter') {
       const v = w.full === undefined ? '' : String(w.full);
-      params += `<label class="ed-field">${esc(t('editor.talk.moments.meter'))} <select data-talk="${i}" data-tf="full">${opt('', t('editor.talk.meterAny'), v === '')}${opt('true', t('editor.talk.meterFull'), v === 'true')}${opt('false', t('editor.talk.meterCharging'), v === 'false')}</select></label>`;
+      params += `<label class="ed-field">${esc(t('editor.talk.moments.meter'))} <select class="ed-select" data-talk="${i}" data-tf="full">${opt('', t('editor.talk.meterAny'), v === '')}${opt('true', t('editor.talk.meterFull'), v === 'true')}${opt('false', t('editor.talk.meterCharging'), v === 'false')}</select></label>`;
     }
     if (w.type === 'meter' || w.type === 'power') {
-      params += `<label class="ed-field">${esc(t('editor.talk.of'))} <select data-talk="${i}" data-tf="of">${playerOpts(w.of, t('editor.talk.ofTurn'))}</select></label>`;
+      params += `<label class="ed-field">${esc(t('editor.talk.of'))} <select class="ed-select" data-talk="${i}" data-tf="of">${playerOpts(w.of, t('editor.talk.ofTurn'))}</select></label>`;
     }
-    if (w.type === 'fuel') params += `<label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="half" ${w.half ? 'checked' : ''}> ${esc(t('editor.talk.half'))}</label>`;
+    if (w.type === 'fuel') params += `<label class="ed-field ed-check"><input type="checkbox" data-talk="${i}" data-tf="half" ${w.half ? 'checked' : ''}> ${esc(t('editor.talk.half'))}</label>`;
     if (w.type === 'select' || w.type === 'build' || w.type === 'hurt' || (w.type === 'fuel' && w.half)) {
       const units = Object.keys(this.ed.rules().units) as UnitTypeId[];
       const any = w.type !== 'select' ? opt('', t('editor.talk.anyUnit'), !w.unit) : '';
-      params += `<label class="ed-field">${esc(t('info.unit'))} <select data-talk="${i}" data-tf="unit">${any}${units.map((u) => opt(u, unitName(u), w.unit === u)).join('')}</select></label>`;
+      params += `<label class="ed-field">${esc(t('info.unit'))} <select class="ed-select" data-talk="${i}" data-tf="unit">${any}${units.map((u) => opt(u, unitName(u), w.unit === u)).join('')}</select></label>`;
     }
     if (w.type !== 'start' && w.type !== 'end') {
-      params += `<label class="ed-field">${esc(t('editor.day'))} <input type="number" data-talk="${i}" data-tf="day" min="1" max="99" value="${w.day ?? ''}" placeholder="${esc(t('editor.talk.anyDay'))}"></label>
-        <label class="ed-field">${esc(t(w.type === 'turn' ? 'editor.turnOf' : 'editor.forPlayer'))} <select data-talk="${i}" data-tf="player">${playerOpts(w.player, t('editor.talk.anyPlayer'))}</select></label>
-        <label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="repeat" ${d.repeat ? 'checked' : ''}> ${esc(t('editor.talk.repeat'))}</label>`;
+      params += `<label class="ed-field">${esc(t('editor.day'))} <input type="number" class="ew-input ed-num" inputmode="numeric" enterkeyhint="done" data-talk="${i}" data-tf="day" min="1" max="99" value="${w.day ?? ''}" placeholder="${esc(t('editor.talk.anyDay'))}"></label>
+        <label class="ed-field">${esc(t(w.type === 'turn' ? 'editor.turnOf' : 'editor.forPlayer'))} <select class="ed-select" data-talk="${i}" data-tf="player">${playerOpts(w.player, t('editor.talk.anyPlayer'))}</select></label>
+        <label class="ed-field ed-check"><input type="checkbox" data-talk="${i}" data-tf="repeat" ${d.repeat ? 'checked' : ''}> ${esc(t('editor.talk.repeat'))}</label>`;
     }
     if (STATE_MOMENTS.includes(w.type)) {
       const on = (w as { onTurn?: boolean }).onTurn;
-      params += `<label class="ed-field"><input type="checkbox" data-talk="${i}" data-tf="onTurn" ${on ? 'checked' : ''}> ${esc(t('editor.talk.onTurn'))}</label>
-        <p class="small">${esc(t('editor.talk.stateHint'))}</p>`;
+      params += `<label class="ed-field ed-check"><input type="checkbox" data-talk="${i}" data-tf="onTurn" ${on ? 'checked' : ''}> ${esc(t('editor.talk.onTurn'))}</label>
+        <p class="ed-note">${esc(t('editor.talk.stateHint'))}</p>`;
     }
-    if (w.type === 'end') params += `<label class="ed-field">${esc(t('editor.talk.winner'))} <select data-talk="${i}" data-tf="winner">${playerOpts(w.winner, t('editor.talk.anyWinner'))}</select></label>`;
+    if (w.type === 'end') params += `<label class="ed-field">${esc(t('editor.talk.winner'))} <select class="ed-select" data-talk="${i}" data-tf="winner">${playerOpts(w.winner, t('editor.talk.anyWinner'))}</select></label>`;
     const total = scenes.reduce((n, x) => n + x.lines.length, 0);
     const lines = d.lines.map((l, j) => this.lineHtml(i, j, l, d.lines.length)).join('');
-    return `<section class="ed-item talk-scene">${head}<div class="row">${params}</div>${lines}
-      <button data-cmd="talkLineAdd" data-id="${i}" ${total >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.addLine'))}</button>${tools}</section>`;
+    return `<section class="ed-item talk-scene">${head}<div class="ed-line">${params}</div>${lines}
+      <button class="ed-chip" data-cmd="talkLineAdd" data-id="${i}" ${total >= DIALOGUE_LIMITS.lines ? 'disabled' : ''}>${esc(t('editor.talk.addLine'))}</button>${tools}</section>`;
   }
 
   private lineHtml(i: number, j: number, l: DialogueLine, n: number): string {
@@ -181,14 +181,14 @@ export class TalkPanel {
     }
     return `<div class="talk-line${l.right ? ' right' : ''}">
       <button class="talk-pick" data-cmd="talkFace" data-id="${id}" title="${esc(t('editor.talk.face'))}">${this.faceImg(l.face, l.mood ?? 0, !!l.right)}</button>
-      <div class="talk-main"><div class="row"><b>${esc(speakerName(l.face))}</b>
-        <select data-tl="${id}" data-lf="mood" aria-label="${esc(t('editor.talk.mood'))}">${moodOpts}</select>
-        <button class="chip" data-cmd="talkSide" data-id="${id}">${esc(t(l.right ? 'editor.talk.right' : 'editor.talk.left'))}</button>
-        <button data-cmd="talkPlay" data-id="${id}" aria-label="${esc(t('editor.talk.preview'))}">▶</button>
-        <button data-cmd="talkLineUp" data-id="${id}" ${j > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
-        <button data-cmd="talkLineDown" data-id="${id}" ${j + 1 < n ? '' : 'disabled'} aria-label="▼">▼</button>
-        <button data-cmd="talkLineDel" data-id="${id}" aria-label="✕">✕</button></div>
-        <textarea data-tl="${id}" data-lf="text" data-focus rows="3" maxlength="${DIALOGUE_LIMITS.text}" placeholder="${esc(t('editor.talk.text'))}"></textarea></div></div>${picker}`;
+      <div class="talk-main"><div class="ed-line"><b>${esc(speakerName(l.face))}</b>
+        <select class="ed-select" data-tl="${id}" data-lf="mood" aria-label="${esc(t('editor.talk.mood'))}">${moodOpts}</select>
+        <button class="ed-chip" data-cmd="talkSide" data-id="${id}">${esc(t(l.right ? 'editor.talk.right' : 'editor.talk.left'))}</button>
+        <button class="ed-chip" data-cmd="talkPlay" data-id="${id}" aria-label="${esc(t('editor.talk.preview'))}">▶</button>
+        <button class="ed-chip" data-cmd="talkLineUp" data-id="${id}" ${j > 0 ? '' : 'disabled'} aria-label="▲">▲</button>
+        <button class="ed-chip" data-cmd="talkLineDown" data-id="${id}" ${j + 1 < n ? '' : 'disabled'} aria-label="▼">▼</button>
+        <button class="ed-chip" data-cmd="talkLineDel" data-id="${id}" aria-label="✕">✕</button></div>
+        <textarea class="ew-input" data-tl="${id}" data-lf="text" data-focus rows="3" maxlength="${DIALOGUE_LIMITS.text}" placeholder="${esc(t('editor.talk.text'))}"></textarea></div></div>${picker}`;
   }
 
   /**

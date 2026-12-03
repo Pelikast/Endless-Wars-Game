@@ -24,12 +24,15 @@ import {
   textToLine,
   unitAt,
 } from '../src/editor/doc.js';
-import { Editor } from '../src/editor/editor.js';
+import { BRUSH_TERRAINS, Editor, TOOLS } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { bannerHtml, toolsHtml } from '../src/ui/editor/bars.js';
 import { setEventField, setObjectiveField } from '../src/ui/editor/goals-panel.js';
-import { issuesHtml, setMapField, setPlayerField } from '../src/ui/editor/panels.js';
+import { mapCommand } from '../src/ui/editor/commands.js';
+import { issuesHtml, playersHtml, setMapField, setPlayerField } from '../src/ui/editor/panels.js';
+import { menuHtml, pickPage } from '../src/ui/editor/frame.js';
+import { RulesPanel } from '../src/ui/editor/rules-panel.js';
 import { setSceneField, TalkPanel } from '../src/ui/editor/talk-panel.js';
 import { controlSelector, type EditorView } from '../src/ui/editor/view.js';
 import { Session } from '../src/game/session.js';
@@ -608,6 +611,63 @@ describe('editor panels', () => {
     expect(talk.html()).not.toContain('talk-scene');
     talk.click('talkOpen', '0', el);
     expect(talk.html()).toContain('talk-scene');
+  });
+});
+
+describe('editor windows, palettes and confirmations', () => {
+  const view = (ed: Editor, asking: string | null = null): EditorView => ({ ed, color: () => '#000', exact: () => exact, asking });
+  const count = (html: string, s: string) => html.split(s).length - 1;
+
+  it('opens the page asked for, else the first', () => {
+    const tabs = [
+      { id: 'a', label: 'A' },
+      { id: 'b', label: 'B' },
+    ];
+    expect(pickPage(tabs, 'b')).toBe('b');
+    expect(pickPage(tabs, 'gone')).toBe('a');
+    expect(pickPage(tabs, undefined)).toBe('a');
+  });
+
+  it('lists each panel and file action once in the menu, and no tool', () => {
+    const ed = new Editor(playable());
+    const html = menuHtml(ed, []).body;
+    for (const p of ['map', 'players', 'goals', 'talk', 'rules', 'issues']) expect(count(html, `data-cmd="panel" data-id="${p}"`)).toBe(1);
+    for (const c of ['save', 'import', 'export', 'publish', 'quit']) expect(count(html, `data-cmd="${c}"`)).toBe(1);
+    expect(html).not.toContain('data-cmd="tool"');
+    expect(html).not.toContain('data-cmd="terrain"');
+  });
+
+  it('shows the palette once, by name without pictures, and the tools once', () => {
+    const ed = new Editor(playable());
+    const html = toolsHtml(view(ed));
+    expect(count(html, 'data-cmd="terrain"')).toBe(BRUSH_TERRAINS.length);
+    expect(count(html, 'data-cmd="tool"')).toBe(TOOLS.length);
+    expect(html).toContain(`data-cmd="terrain" data-id="${ed.terrain}" aria-pressed="true"`);
+  });
+
+  it('asks twice before removing an army, then removes it', () => {
+    const ed = new Editor(playable());
+    ed.edit(addPlayer);
+    expect(playersHtml(view(ed), '2').body).toContain('data-cmd="removePlayer" data-id="2"');
+    expect(playersHtml(view(ed), '2').body).not.toContain('removePlayerYes');
+    const asked = playersHtml(view(ed, 'removePlayer:2'), '2').body;
+    expect(asked).toContain('data-cmd="removePlayerYes" data-id="2"');
+    expect(asked).toContain('data-cmd="askNo"');
+    const ctx = { size: (_: string, n: number) => n, resized: () => {}, open: () => {}, close: () => {}, page: () => {} };
+    expect(mapCommand(ed, 'removePlayerYes', '2', ctx)).toBe('touch');
+    expect(ed.map.players).toHaveLength(2);
+  });
+
+  it('pages the rules: the custom cards only with custom rules, dropping them asked twice', () => {
+    const ed = new Editor(playable());
+    const rules = (asking: string | null = null) => new RulesPanel(view(ed, asking));
+    expect(rules().html().tabs?.map((p) => p.id)).toEqual(['game', 'origin']);
+    ed.map.rules.custom = { general: { luck: 0 } };
+    expect(rules().html().tabs?.map((p) => p.id)).toEqual(['game', 'general', 'units', 'damage', 'terrains', 'moves', 'cos', 'origin']);
+    expect(rules().html('units').body).toContain('data-set="unitCard"');
+    expect(rules('custom:off').html('game').body).toContain('data-cmd="customYes"');
+    expect(rules().click('customYes', 'off')).toBe('touch');
+    expect(ed.map.rules.custom).toBeUndefined();
   });
 });
 

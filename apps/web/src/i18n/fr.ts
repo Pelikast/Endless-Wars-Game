@@ -496,6 +496,7 @@ export const fr: Messages = {
     },
   },
   editor: {
+    ui: { general: 'Général', game: 'Jeu', origin: 'Origine', eraseHint: 'Touche une case pour l’effacer.', yesRemove: 'Oui, retirer', yesDelete: 'Oui, supprimer', yesExact: 'Oui, revenir', no: 'Non' },
     publish: 'Publier en ligne',
     title: 'Éditeur de cartes',
     untitled: 'Carte sans nom',

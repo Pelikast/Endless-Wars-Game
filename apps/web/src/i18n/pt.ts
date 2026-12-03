@@ -490,6 +490,7 @@ export const pt: Messages = {
     },
   },
   editor: {
+    ui: { general: 'Geral', game: 'Jogo', origin: 'Origem', eraseHint: 'Toca numa casa para a apagar.', yesRemove: 'Sim, remover', yesDelete: 'Sim, apagar', yesExact: 'Sim, voltar', no: 'Não' },
     publish: 'Publicar online',
     title: 'Editor de mapas',
     untitled: 'Mapa sem nome',

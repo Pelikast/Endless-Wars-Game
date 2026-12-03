@@ -9,6 +9,7 @@ import { t } from '../i18n/index.js';
 import { attachPointer } from '../input/pointer.js';
 import { Camera } from '../render/camera.js';
 import { EditorBoard } from '../render/editor-board.js';
+import { PaletteArt } from '../render/palette-art.js';
 import { portraitSource } from '../ui/dialogue-box.js';
 import { downloadJson } from '../ui/dom.js';
 import { EditorUI } from '../ui/editor-ui.js';
@@ -101,7 +102,7 @@ export class EditorScreen {
         const id = this.mapId;
         void this.save().then(() => hooks.publish(structuredClone(m), id));
       },
-    });
+    }, new PaletteArt(pixi.renderer, app.theme));
     this.unsubscribe = this.ctrl.subscribe(() => this.changed());
     this.detachPointer = attachPointer(pixi.canvas, this.camera, this.ctrl);
     window.addEventListener('keydown', this.onKey);
@@ -114,6 +115,11 @@ export class EditorScreen {
     this.ui.render();
     const m = this.ctrl.map;
     if (`${m.width}x${m.height}` !== this.size) this.refit();
+    else {
+      // The bars' height follows the tool and its options: the board keeps to the space between them.
+      const { top, bottom } = this.ui.insets();
+      if (top !== this.camera.insetTop || bottom !== this.camera.insetBottom) this.layout();
+    }
     if (this.ctrl.mapVersion !== this.savedVersion) {
       clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(() => void this.save(), AUTOSAVE_MS);

@@ -16,6 +16,7 @@ import { attachKeyboard } from './input/keyboard.js';
 import { persistStorage } from './rom/files.js';
 import { bootScreen } from './ui/boot.js';
 import './style.css';
+import './editor.css';
 
 void pickBattle();
 applyStartSettings();
