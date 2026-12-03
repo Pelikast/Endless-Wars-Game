@@ -5,7 +5,7 @@ import type { Settings } from '../settings.js';
 import { esc } from './dom.js';
 import { acceptAttr, isIos, isStandalone } from './import-screen.js';
 import { groupLabel, optionAbout, optionLabel, optionLineHtml, optionRows, stepOption, type OptionGroup, type OptionRow } from './options-ui.js';
-import { SAVE_ROWS, savePreview, saveRows, type SavesView } from './options-saves.js';
+import { SAVE_ROWS, savePreview, saveRows, type SaveCommand, type SavesView } from './options-saves.js';
 import type { Hint } from './page.js';
 import { romEntries, type RomEntry, type RomsView } from './roms-ui.js';
 import { PickScreen, type ScreenHooks } from './setup/pick-screen.js';
@@ -19,8 +19,8 @@ interface OptionsHooks extends ScreenHooks {
   romCommand(cmd: string, game: GameId): void;
   addRoms(files: File[]): void;
   saves(): SavesView;
-  /** Save tab: `saveSync` tries the cloud again, `saveExport` downloads a save file. */
-  saveCommand(cmd: 'saveSync' | 'saveExport'): void;
+  /** Save tab: `saveSync` tries the cloud again, `saveExport` downloads a save file, `saveReport` makes a problem report. */
+  saveCommand(cmd: SaveCommand): void;
   /** A save file picked to import: once read and checked, the question to ask before `apply`; null when refused (`saves().message` says why). */
   readSave(file: File): Promise<{ text: string; apply(): void } | null>;
 }

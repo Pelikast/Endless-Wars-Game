@@ -50,7 +50,7 @@ export interface MissionSource {
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 /** The map without the text a ROM gives it (dialogues, name), which the engine's rules never read. */
-function romFreeMap(map: MapDef): MapDef {
+export function romFreeMap(map: MapDef): MapDef {
   const { dialogues: _dialogues, ...rest } = map;
   return { ...rest, name: '' };
 }

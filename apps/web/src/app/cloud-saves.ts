@@ -8,8 +8,9 @@ import { mergeRecords } from '../saves/reconcile.js';
 import { CloudSync } from '../saves/sync.js';
 import { loadGame, saveGame } from '../settings.js';
 import { downloadJson } from '../ui/dom.js';
-import type { SavesView } from '../ui/options-saves.js';
+import type { SaveCommand, SavesView } from '../ui/options-saves.js';
 import { app } from './context.js';
+import { reportProblem } from './problem-report.js';
 
 /**
  * The app's cloud saves: one `CloudSync` on the device's slots, reconciled at
@@ -52,12 +53,21 @@ export const gameStarted = (): void => cloud().changed('game');
 /** A mission's record was kept on the device. */
 export const recordsSaved = (): void => cloud().changed('records');
 
+/** Report a problem from Options: its outcome in the tab's message. */
+async function reported(): Promise<void> {
+  const outcome = await reportProblem();
+  const key = { shared: 'report.shared', saved: 'report.ready', failed: 'report.failed', cancelled: null }[outcome];
+  message = key === null ? null : { text: t(key), error: outcome === 'failed' };
+  app.screens.options?.render();
+}
+
 /** What the Save tab of Options needs. */
 export function saveOptions() {
   return {
     saves: (): SavesView => ({ status: cloud().status(), message }),
-    saveCommand: (cmd: 'saveSync' | 'saveExport') => {
+    saveCommand: (cmd: SaveCommand) => {
       if (cmd === 'saveSync') return cloud().sync();
+      if (cmd === 'saveReport') return void reported();
       const now = new Date();
       downloadJson(saveFileName(now), saveFileText({ game: loadGame(), records: loadRecords() }, now));
       message = { text: t('saves.exported'), error: false };
