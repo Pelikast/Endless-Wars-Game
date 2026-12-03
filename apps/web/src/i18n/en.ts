@@ -32,7 +32,7 @@ export const en = {
     demoMaps: 'Demo maps',
     newMapAbout: 'An empty 20×14 map to draw: terrain, buildings, units, armies, rules and dialogue.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options' },
   mainMenu: {
     title: 'Main menu',
     back: 'Back',

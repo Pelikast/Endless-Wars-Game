@@ -29,9 +29,12 @@ export interface SetupDraft {
   aiLevel: AiLevel[];
 }
 
-/** One line of the setup window: one setting of one army. */
+/**
+ * One line of the setup window: one setting of one army, or the difficulty of the whole
+ * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
+ */
 export interface SetupRow {
-  kind: 'who' | 'level' | 'co' | 'tag';
+  kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty';
   player: number;
 }
 
@@ -73,15 +76,28 @@ export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, hu
   return withDefaultCos({ mapId, map, base, ai, passive, aiLevel, cos: [], tagCos: [] });
 }
 
-/** The rows of the setup window, in order: per army who, level, CO, partner. */
+/** Computer armies that play (passive ones only end their turns: no level). */
+const playingComputers = (d: SetupDraft) => d.map.players.flatMap((_, i) => (d.ai[i] && !d.passive[i] ? [i] : []));
+
+/**
+ * The rows of the setup window, in order: per army who, level, CO, and a tag partner
+ * where the rules' game has tag battles (Dual Strike only).
+ */
 export function setupRows(d: SetupDraft): SetupRow[] {
   const rows: SetupRow[] = [];
   d.map.players.forEach((_, player) => {
     rows.push({ kind: 'who', player });
     if (d.ai[player] && !d.passive[player]) rows.push({ kind: 'level', player });
-    rows.push({ kind: 'co', player }, { kind: 'tag', player });
+    rows.push({ kind: 'co', player });
+    if (d.base === 'awds') rows.push({ kind: 'tag', player });
   });
   return rows;
+}
+
+/** The one line of a mission's short setup: its difficulty, when a computer army plays. */
+export function missionRows(d: SetupDraft): SetupRow[] {
+  const first = playingComputers(d)[0];
+  return first === undefined ? [] : [{ kind: 'difficulty', player: first }];
 }
 
 /** The values a row walks through ('' is "no CO" / "no partner"). */
@@ -90,6 +106,7 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
     case 'who':
       return d.passive[row.player] ? ['computer'] : ['human', 'computer'];
     case 'level':
+    case 'difficulty':
       return [...AI_LEVELS];
     case 'co':
       return ['', ...coChoices(d.base)];
@@ -103,6 +120,7 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
     case 'who':
       return d.ai[row.player] ? 'computer' : 'human';
     case 'level':
+    case 'difficulty':
       return d.aiLevel[row.player] ?? 'normal';
     case 'co':
       return d.cos[row.player] ?? '';
@@ -119,6 +137,10 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
       return { ...d, ai: at(d.ai, value === 'computer') };
     case 'level':
       return { ...d, aiLevel: at(d.aiLevel, value as AiLevel) };
+    case 'difficulty': {
+      const playing = playingComputers(d);
+      return { ...d, aiLevel: d.aiLevel.map((l, i) => (playing.includes(i) ? (value as AiLevel) : l)) };
+    }
     case 'co':
       return { ...d, cos: at(d.cos, value || null) };
     case 'tag':

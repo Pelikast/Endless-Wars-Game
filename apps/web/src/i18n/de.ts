@@ -34,7 +34,7 @@ export const de: Messages = {
     demoMaps: 'Demokarten',
     newMapAbout: 'Eine leere Karte mit 20×14 Feldern zum Zeichnen: Gelände, Gebäude, Einheiten, Armeen, Regeln und Dialoge.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} Missionen', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} Missionen', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen' },
   mainMenu: {
     title: 'Hauptmenü',
     back: 'Zurück',

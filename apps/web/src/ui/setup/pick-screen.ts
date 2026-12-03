@@ -48,6 +48,9 @@ export abstract class PickScreen extends ConsoleScreen {
   protected previewBox: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** Where the windows opened over the list go. */
   protected sheetBox: Box = { x: 0, y: 0, w: 0, h: 0 };
+  /** What the open window covers: the whole screen, or the list only (the preview stays in view). */
+  private sheetOver: 'screen' | 'list' = 'screen';
+  private listBox: Box = { x: 0, y: 0, w: 0, h: 0 };
 
   constructor(root: HTMLElement, platform: 'gba' | 'nds', source: SceneSource, cls: string, protected hooks: ScreenHooks) {
     super(
@@ -99,7 +102,10 @@ export abstract class PickScreen extends ConsoleScreen {
     this.showHints();
   }
 
-  /** Opens the setup window on a draft; Play starts the game with a new seed (`board`: its Leaderboard button). */
+  /**
+   * Opens the setup window on a draft; Play starts the game with a new seed (`board`: its
+   * Leaderboard entry). A mission's short window covers the list only: its preview stays.
+   */
   protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks, board?: (d: SetupDraft) => void): void {
     const { hooks } = this;
     this.openWindow((el) => new SetupSheet(el, draft, opts, {
@@ -112,13 +118,15 @@ export abstract class PickScreen extends ConsoleScreen {
       sound: hooks.sound,
       armyColor: game.armyColor,
       changed: () => this.showHints(),
-    }));
+    }), opts.mission ? 'list' : 'screen');
   }
 
-  /** Opens a window over the list and the preview (`make` fills the window's element). */
-  protected openWindow(make: (el: HTMLElement) => ScreenWindow): void {
+  /** Opens a window over the list and the preview, or the list only (`make` fills the window's element). */
+  protected openWindow(make: (el: HTMLElement) => ScreenWindow, over: 'screen' | 'list' = 'screen'): void {
     this.sheet?.destroy();
     const el = this.part('.ew-setup');
+    this.sheetOver = over;
+    place(el, boxCss(over === 'list' ? this.listBox : this.sheetBox));
     el.hidden = false;
     this.sheet = make(el);
     this.showHints();
@@ -243,11 +251,12 @@ export abstract class PickScreen extends ConsoleScreen {
     place(this.part('.ew-top'), boxCss(l.top));
     place(this.part('.ew-listwin'), boxCss(l.list));
     place(this.part('.ew-preview'), boxCss(l.preview));
-    place(this.part('.ew-setup'), boxCss(l.sheet));
+    place(this.part('.ew-setup'), boxCss(this.sheetOver === 'list' ? l.list : l.sheet));
     place(this.part('.ew-band'), { bottom: insets.bottom, 'padding-left': 6 + insets.left });
     this.el.classList.toggle('tall', l.tall);
     this.previewBox = l.preview;
     this.sheetBox = l.sheet;
+    this.listBox = l.list;
     this.showPreview(this.list.index);
     this.list.scrollTo();
     this.showTab();

@@ -1,5 +1,5 @@
 import type { AiLevel } from '@awm/ai';
-import type { GameId } from '@awm/engine';
+import { isRankedGroup, type GameId } from '@awm/engine';
 import { missionContentOf, missionRunLevel, type MissionContent } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
@@ -51,6 +51,9 @@ const notesHtml = (title: string, lines: string[]) =>
 /** A warning the player should see in the list: parts of the mission that do not play as in the game. */
 const warns = (m: RomMission) => m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
 
+/** Where the player last opened a mission, during this visit: the campaigns open there again. */
+let lastPlace: { game: GameId; group: MissionGroup; hard: boolean } | null = null;
+
 /**
  * The campaign: the missions of the player's ROMs, sorted as the games do.
  * Tabs are the games; the list shows the game's series (campaign, training,
@@ -95,14 +98,30 @@ export class CampaignScreen extends PickScreen {
     if (!this.gone && !this.sheet) this.refresh(this.list.index);
   }
 
+  /**
+   * The first time, the screen opens on the missions of the series last played (else the first
+   * game's first series), the cursor on the next mission to win: Campaign, the mission, Play.
+   */
   private setMissions(list: RomMission[]): void {
     this.missions = list;
     const games = campaignGames(list);
-    if (!this.game || !games.includes(this.game)) {
-      this.game = games[0] ?? null;
-      this.level = 'series';
+    const fresh = !this.game || !games.includes(this.game);
+    if (fresh) {
+      const last = lastPlace && games.includes(lastPlace.game) ? lastPlace : null;
+      this.game = last?.game ?? games[0] ?? null;
+      const series = this.series().find((s) => s.group === last?.group) ?? this.series()[0];
+      this.level = series ? 'missions' : 'series';
+      if (series) this.group = series.group;
+      this.hard = !!(last && series?.group === last.group && series.hard && last.hard);
     }
-    if (!this.sheet) this.refresh(this.level === 'series' ? 0 : this.list.index);
+    if (this.sheet) return;
+    this.refresh(fresh ? this.nextMission() : this.level === 'series' ? 0 : this.list.index);
+  }
+
+  /** The first mission of the list without a record on this device (the first when all are won). */
+  private nextMission(): number {
+    if (this.level !== 'missions') return 0;
+    return Math.max(0, this.shown().findIndex((m) => m.playable && !this.records[m.id]));
   }
 
   private series(): Series[] {
@@ -199,19 +218,22 @@ export class CampaignScreen extends PickScreen {
       return;
     }
     const m = this.shown()[i];
-    if (!m) return;
+    if (!m || !this.game) return;
     this.campaign.sound('ui:confirm');
+    lastPlace = { game: this.game, group: this.group, hard: this.hard };
     this.openMission(m, draftFor(m.id, m.map, { base: m.game, humans: m.humans }));
   }
 
   /** The setup window of a mission; a ranked one has its leaderboard and says whether the game counts for it. */
   private openMission(m: RomMission, draft: SetupDraft): void {
     const team = m.map.players[0]?.team ?? 1;
-    const goals = m.map.objectives?.length || m.map.events?.length || m.map.captureLimit ? objectiveLines(m.map, team) : [];
+    const mission = isRankedGroup(m.group);
+    // A mission always says what wins it; a free map only when it differs from the usual rules.
+    const goals = mission || m.map.objectives?.length || m.map.events?.length || m.map.captureLimit ? objectiveLines(m.map, team) : [];
     const notes = notesHtml(t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
     const content = missionContentOf(m);
     const note = content ? { note: (d: SetupDraft) => this.boardNote(content, d) } : {};
-    this.openSetup(draft, { title: m.name, notes, playable: m.playable, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
+    this.openSetup(draft, { title: m.name, notes, playable: m.playable, mission, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
   }
 
   /** Whether the game as set up counts for the leaderboard, and why not. */

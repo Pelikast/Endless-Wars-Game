@@ -33,7 +33,7 @@ export const fr: Messages = {
     demoMaps: 'Cartes de démo',
     newMapAbout: 'Une carte vide de 20×14 cases à dessiner : terrain, bâtiments, unités, armées, règles et dialogues.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} missions', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile', advanced: 'Options avancées' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Retour',

@@ -1,0 +1,11 @@
+/* Menus made simple (release lot 2): the mission's short setup window, its entries and its one button. */
+
+/* An entry to another page of the setup window (Advanced options, Leaderboard, Rules): a line like the pickers, an arrow at the end. */
+.ew-setup .ew-entry { width: 100%; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: var(--ew-text); text-align: left; -webkit-tap-highlight-color: transparent; }
+.ew-setup .ew-entry.on { color: var(--ew-paper); background: #384878; }
+.ew-setup .ew-entry .ew-picklabel { white-space: normal; }
+.ew-setup .ew-entry .ew-arr { flex: none; margin: 0 calc(var(--k) * 2) 0 auto; }
+.ew-setup .ew-entry:first-of-type { margin-top: calc(var(--k) * 4); }
+/* The window's one button (Play, or Back on its other pages) takes the whole width, under the thumb. */
+.ew-sheetbar:empty { display: none; }
+.ew-sheetbar .ew-cmd { flex: 1; }

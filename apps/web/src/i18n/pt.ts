@@ -34,7 +34,7 @@ export const pt: Messages = {
     demoMaps: 'Mapas de demonstração',
     newMapAbout: 'Um mapa vazio de 20×14 casas para desenhar: terreno, edifícios, unidades, exércitos, regras e diálogos.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} missões', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} missões', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil', advanced: 'Opções avançadas' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Voltar',

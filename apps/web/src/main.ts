@@ -17,6 +17,7 @@ import { persistStorage } from './rom/files.js';
 import { bootScreen } from './ui/boot.js';
 import './style.css';
 import './editor.css';
+import './ui/menus.css';
 
 void pickBattle();
 applyStartSettings();

@@ -34,7 +34,7 @@ export const it: Messages = {
     demoMaps: 'Mappe dimostrative',
     newMapAbout: 'Una mappa vuota di 20×14 caselle da disegnare: terreno, edifici, unità, eserciti, regole e dialoghi.',
   },
-  setup: { co: 'CO', normal: 'Normale', count: '{n} missioni', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile' },
+  setup: { co: 'CO', normal: 'Normale', count: '{n} missioni', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile', advanced: 'Opzioni avanzate' },
   mainMenu: {
     title: 'Menu principale',
     back: 'Indietro',

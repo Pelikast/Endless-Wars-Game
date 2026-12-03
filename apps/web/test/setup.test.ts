@@ -6,7 +6,7 @@ import { campaignGames, missionsOf, seriesOf } from '../src/game/campaign-list.j
 import { Controller } from '../src/game/controller.js';
 import { Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
-import { coChoices, draftFor, mapArmies, gameSetup, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
+import { coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { firstInView } from '../src/ui/widgets/list.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
@@ -86,6 +86,18 @@ describe('setup draft', () => {
     d = stepRow(stepRow(d, co, 1), co, -1);
     expect(rowValue(d, co)).toBe(d.cos[0] ?? '');
     expect(gameSetup(d, 5)).toMatchObject({ mapId: 'island', base: island.rules.base, seed: 5, ai: [true, true] });
+  });
+
+  it('sets the difficulty of every computer army that plays from the short mission page', () => {
+    const three: MapDef = { ...island, players: [...island.players, { army: 'yellowComet' }] };
+    let d = draftFor('aw2:1', three, { base: 'aw2', levels: ['normal', 'easy', 'normal'] });
+    expect(missionRows(d)).toEqual([{ kind: 'difficulty', player: 1 }]);
+    expect(rowValue(d, { kind: 'difficulty', player: 1 })).toBe('easy');
+    d = stepRow(d, { kind: 'difficulty', player: 1 }, 1);
+    expect(d.aiLevel).toEqual(['normal', 'normal', 'normal']);
+    // The tag partner is a Dual Strike line only.
+    expect(setupRows(d).some((r) => r.kind === 'tag')).toBe(false);
+    expect(setupRows({ ...d, base: 'awds' }).filter((r) => r.kind === 'tag')).toHaveLength(3);
   });
 
   it('picks the COs of the base game', () => {
@@ -198,7 +210,10 @@ describe('passive armies (AW1\'s first Field Training)', () => {
 
   it('shows the enemy army as the computer, with no level and no switch to a human', () => {
     expect(draft).toMatchObject({ ai: [false, true], passive: [false, true] });
-    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'tag', 'who', 'co', 'tag']);
+    // AW1 has no tag battles: no partner line.
+    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'co']);
+    // Nothing to choose on the mission's short page: no computer army plays.
+    expect(missionRows(draft)).toEqual([]);
     const who = { kind: 'who', player: 1 } as const;
     expect(rowChoices(draft, who)).toEqual(['computer']);
     expect(stepRow(draft, who, 1).ai).toEqual([false, true]);
