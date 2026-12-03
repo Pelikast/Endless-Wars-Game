@@ -1,6 +1,7 @@
 import { isRankedGroup, missionScore, scoringPlayer, wonBy } from '@awm/engine';
 import { tallyBattle } from '@awm/online';
-import type { Session } from '../game/session.js';
+import { nextMissionSetup } from '../game/next-mission.js';
+import type { GameSetup, Session } from '../game/session.js';
 import { sendMissionRun } from '../online/mission-runs.js';
 import { recordsSaved } from './cloud-saves.js';
 import { app } from './context.js';
@@ -33,4 +34,17 @@ export async function finishMission(session: Session, startedAt: number, now: Da
     if (game?.ctrl.session === session) game.ui.setResult(text);
   });
   return { score, result: rec, record: best ? rec : loadRecords()[mission.id] ?? rec, best };
+}
+
+/**
+ * The game "Next mission" starts after a won mission of the player's ROMs: the following
+ * mission of its series at the same difficulty; null after a defeat, after the series' last
+ * mission, and for maps that are no mission (the editor's, the community's).
+ */
+export async function followingMission(session: Session): Promise<GameSetup | null> {
+  const { setup, state } = session;
+  const missions = await loadMissions();
+  const mission = missions.find((m) => m.id === setup.mapId);
+  if (!mission || !wonBy(state, scoringPlayer(mission.game, state))) return null;
+  return nextMissionSetup(missions, setup, (Math.random() * 2 ** 31) | 0);
 }

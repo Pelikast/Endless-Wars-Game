@@ -1,0 +1,57 @@
+/* ---- First visit: the import screen (ui/import-screen.ts), the first screen a newcomer sees, in the console style of the
+   menus (--u: CSS size of one logical pixel, 2 on phones, 3 on large screens; ui/console.ts). Upright: one
+   column, the button to pick the files above the fold; landscape phones: two columns. */
+.ew-col { width: 100%; max-width: calc(var(--u) * 232); display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+.ew-import .ew-col[hidden] { display: none; }
+.ew-logo { display: flex; justify-content: center; padding: calc(var(--u) * 4) 0 0; min-height: calc(var(--u) * 40); }
+.ew-intro { color: var(--ew-text); }
+.ew-intro .ew-lead { color: var(--ew-paper); }
+.ew-drop { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 4); text-align: center; }
+.ew.dragging .ew-drop { border-image-source: var(--ew-frame-hi); }
+.ew-progress { display: flex; gap: var(--u); height: calc(var(--u) * 6); }
+.ew-progress:not(.busy) { display: none; }
+.ew-progress i { width: calc(var(--u) * 8); background: var(--ew-ink); box-shadow: inset 0 0 0 var(--u) #384070; }
+.ew-progress i.on { background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -2) 0 #b06020; }
+/* The three games, ticked once imported: a check, the game's name, its console. */
+.ew-slots { list-style: none; padding: 0; margin: calc(var(--u) * 6) 0 0; display: grid; gap: calc(var(--u) * 2); }
+.ew-slot { display: grid; grid-template-columns: calc(var(--u) * 10) 1fr auto; column-gap: calc(var(--u) * 4); align-items: center; min-height: calc(var(--u) * 12); }
+.ew-slot b { font-weight: normal; color: var(--ew-paper); }
+.ew-slot.on b { color: var(--ew-ok); }
+.ew-check { width: calc(var(--u) * 10); height: calc(var(--u) * 10); background: var(--ew-check) 0 0 / 100% 100%; }
+.ew-slot.on .ew-check { background-image: var(--ew-check-on); }
+.ew-note { margin: 0; color: var(--ew-dim); text-align: center; }
+/* "How do I get my game's file?": a text button, still a 44-pixel touch target. */
+.ew-link {
+  font: inherit; color: var(--ew-brass); background: none; border: 0; padding: 0 calc(var(--u) * 4); min-height: 44px; align-self: center;
+  text-decoration: underline; text-decoration-thickness: var(--u); text-underline-offset: calc(var(--u) * 2); cursor: pointer;
+}
+.ew-link:focus-visible { outline: var(--u) solid var(--ew-brass); outline-offset: 0; border-radius: 0; }
+/* The shared status line is brass (menus); a refused file reads as an error here. */
+.ew-import .ew-status.error { color: var(--ew-red) !important; }
+/* Touch screens have nothing to drop files from. */
+@media (hover: none) and (pointer: coarse) { .ew-drop > .ew-dim { display: none; } }
+.ew-howto h1 { margin: 0 0 calc(var(--u) * 6); font: inherit; color: var(--ew-brass); }
+.ew-howto p { color: var(--ew-paper); }
+@media (min-width: 900px) and (min-height: 700px) {
+  .ew-col { max-width: calc(var(--u) * 256); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .ew-col:not(.ew-howtocol) { max-width: calc(var(--u) * 400); display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; align-items: start; column-gap: calc(var(--u) * 8); }
+  /* Left: the text and the games, beside the whole right column (the logo, then where to tap). */
+  .ew-intro { grid-area: 1 / 1 / span 5; }
+  .ew-logo, .ew-drop, .ew-note, .ew-link, .ew-col > .ew-btn { grid-column: 2; }
+  .ew-howtocol { max-width: calc(var(--u) * 320); }
+}
+
+/* ---- The banner over the main menu (ui/menu-banner.ts): a new version, or the hint to install the game.
+   At the top, over the logo (upright) or beside the menu's window (wide), never over the entries. */
+.ew.ew-banner {
+  position: fixed; z-index: 30; min-height: 0; display: block; background: none; padding: 0;
+  top: max(calc(var(--u) * 4), env(safe-area-inset-top)); right: max(calc(var(--u) * 4), env(safe-area-inset-right));
+  width: min(calc(100% - var(--u) * 8), calc(var(--u) * 184));
+}
+.ew-banner .ew-lead { color: var(--ew-paper); }
+.ew-bannerrow { display: flex; align-items: center; gap: calc(var(--u) * 4); }
+.ew-banner .ew-lead + .ew-bannerrow { margin-top: calc(var(--u) * 4); }
+.ew-bannerrow p { flex: 1; }
+.ew-bannerrow .ew-btn { flex: none; }

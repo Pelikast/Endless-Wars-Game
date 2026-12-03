@@ -8,9 +8,11 @@ import { applyStartSettings } from './app/apply-settings.js';
 import { startCloudSaves } from './app/cloud-saves.js';
 import { app, dom, music } from './app/context.js';
 import { followHistory } from './app/history.js';
+import { newVersionReady } from './app/menu-notes.js';
 import { pinPage } from './app/page-pin.js';
 import { pickBattle, pickTheme, refreshRoms, romBoot, updateStaleRoms } from './app/roms.js';
 import { historyFollower, keyTarget, showHome, showImport, showTitle } from './app/screens.js';
+import { startUpdates } from './app/updates.js';
 import { GamepadInput } from './input/gamepad.js';
 import { attachKeyboard } from './input/keyboard.js';
 import { persistStorage } from './rom/files.js';
@@ -19,6 +21,7 @@ import './style.css';
 import './editor.css';
 import './ui/menus.css';
 import './ui/privacy.css';
+import './ui/first-visit.css';
 import './ui/game/game.css';
 import './board.css';
 
@@ -104,6 +107,4 @@ async function boot(): Promise<void> {
 boot().catch((e: unknown) => console.error('the game did not start', e));
 
 // The single-file build (`vite build --mode single`) has no service worker to register.
-if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-}
+if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') startUpdates(newVersionReady);

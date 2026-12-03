@@ -26,6 +26,17 @@ export interface GameEnd {
   mission: MissionResult | null;
   /** A ranked online game's state (sent, checked, rank). */
   status: string | null;
+  /** The player lost: Try again comes first. */
+  lost: boolean;
+  /** A won mission of a series that goes on: Next mission comes first. */
+  next: boolean;
+}
+
+/** The buttons, the likeliest choice first (`data-cmd` next / replay / quit). */
+function buttonsHtml(e: GameEnd): string {
+  const button = (cmd: string, key: string, primary: boolean) => `<button class="ew-btn${primary ? ' primary' : ''}" data-cmd="${cmd}">${esc(t(key))}</button>`;
+  const first = e.next ? button('next', 'victory.next', true) : '';
+  return `${first}${button('replay', e.lost ? 'victory.retry' : 'victory.again', !e.next)}${button('quit', 'victory.home', false)}`;
 }
 
 /** Ten cells per score, as a console gauge: whole cells, the number gives the exact value. */
@@ -46,13 +57,13 @@ function missionHtml(m: MissionResult): string {
     <p class="${m.best ? 'ew-status' : 'ew-dim'}">${esc(record)}</p>`;
 }
 
-/** The window over the board at the end of a game (`data-cmd` replay / quit). */
+/** The window over the board at the end of a game. */
 export function gameEndHtml(e: GameEnd): string {
   return `<div class="gm-screen victory ew-end" style="--army:${e.color}"><div class="ew" style="${gameStyle()}"><div class="ew-win ew-endwin" role="dialog" aria-label="${esc(e.title)}">
     <h1>${esc(e.title)}</h1>
     ${e.winner ? `<p class="ew-endarmy">${esc(e.winner)}</p>` : ''}
     ${e.mission ? missionHtml(e.mission) : `<p>${esc(t('victory.days', { n: e.days }))}</p>`}
     ${e.status ? `<p class="ew-status" role="status">${esc(e.status)}</p>` : ''}
-    <div class="ew-endbtns"><button class="ew-btn primary" data-cmd="replay">${esc(t('victory.again'))}</button><button class="ew-btn" data-cmd="quit">${esc(t('victory.home'))}</button></div>
+    <div class="ew-endbtns">${buttonsHtml(e)}</div>
   </div></div></div>`;
 }

@@ -25,6 +25,8 @@ interface GameUiHooks {
   onSettingsClick(el: HTMLElement): void;
   quit(): void;
   replay(): void;
+  /** Starts the next mission of the series (offered by `setNext`). */
+  next(): void;
   /** The HD-2D board is on screen: the top bar has its top view's button. */
   hd2d(): boolean;
   toggleTop(): void;
@@ -46,6 +48,7 @@ export class GameUI {
   /** Line under the result of a ranked game (sent, checked, rank). */
   private result: string | null = null;
   private mission: MissionResult | null = null;
+  private hasNext = false;
   /** The game is over and its last fight and scenes have been shown: the victory screen shows. */
   private ended = false;
   /** Destroyed: a late result (ranked game sent) must not draw any more. */
@@ -110,6 +113,12 @@ export class GameUI {
   /** The rank, scores and record of the mission just won. */
   setMission(m: MissionResult | null): void {
     this.mission = m;
+    this.render();
+  }
+
+  /** Whether the result screen offers the next mission of the series. */
+  setNext(on: boolean): void {
+    this.hasNext = on;
     this.render();
   }
 
@@ -208,6 +217,8 @@ export class GameUI {
         days: s.day,
         mission: lost ? null : this.mission,
         status: this.result,
+        lost: !!lost,
+        next: !lost && this.hasNext,
       });
     } else if (ctrl.info) html = infoHtml(this.view, ctrl.info[0], ctrl.info[1]);
     if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
@@ -318,6 +329,9 @@ export class GameUI {
         break;
       case 'replay':
         this.hooks.replay();
+        break;
+      case 'next':
+        this.hooks.next();
         break;
       case 'quit':
         this.hooks.quit();

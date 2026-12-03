@@ -3,7 +3,7 @@ import { t } from '../i18n/index.js';
 import { esc } from './dom.js';
 import type { Hint } from './page.js';
 import { PickScreen, type ScreenHooks } from './setup/pick-screen.js';
-import { APP_VERSION } from './title-screen.js';
+import { APP_BUILD, APP_VERSION } from './title-screen.js';
 import type { ListRow } from './widgets/list.js';
 
 /** The original games, named here only (the rest of the interface says AW1, AW2, DS). */
@@ -57,7 +57,7 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected rows(): ListRow[] {
-    const label: Record<Section, string> = { about: `Endless Wars v${APP_VERSION}`, games: t('credits.games'), thanks: t('credits.thanks'), privacy: t('privacy.title') };
+    const label: Record<Section, string> = { about: `Endless Wars v${APP_VERSION} · ${APP_BUILD}`, games: t('credits.games'), thanks: t('credits.thanks'), privacy: t('privacy.title') };
     return SECTIONS.map((s) => ({ html: `<span class="ew-name${s === 'privacy' ? ' ew-action' : ''}">${esc(label[s])}</span>`, ...(s === 'privacy' ? { cmd: 'privacy' } : {}) }));
   }
 

@@ -136,8 +136,6 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   background: var(--ew-night) var(--ew-bg) 0 0 / calc(var(--u) * 32) repeat; image-rendering: pixelated;
   font-family: 'Chakra Petch', system-ui, sans-serif; font-weight: 500; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 12); color: var(--ew-text);
 }
-.ew-col { width: 100%; max-width: calc(var(--u) * 232); display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
-.ew-logo { display: flex; justify-content: center; padding: calc(var(--u) * 8) 0 calc(var(--u) * 4); min-height: calc(var(--u) * 48); }
 .ew canvas.logo { image-rendering: pixelated; display: block; }
 .ew-win {
   border: calc(var(--u) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch;
@@ -145,10 +143,7 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 }
 .ew-win p { margin: 0; }
 .ew-win p + p { margin-top: calc(var(--u) * 6); }
-.ew-intro { color: var(--ew-paper); }
 .ew-dim { color: var(--ew-dim); }
-.ew-drop { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 4); text-align: center; }
-.ew.dragging .ew-drop { border-image-source: var(--ew-frame-hi); }
 .ew-btn {
   font: inherit; color: var(--ew-paper); min-height: max(44px, calc(var(--u) * 24)); padding: 0 calc(var(--u) * 8); border-radius: 0;
   border: calc(var(--u) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch; background: none;
@@ -161,35 +156,12 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-btn:focus-visible { outline: var(--u) solid var(--ew-brass); outline-offset: calc(var(--u) * -3); border-image-source: var(--ew-frame-hi); }
 .ew-btn:focus-visible::before { content: '▶'; color: var(--ew-brass); margin-right: calc(var(--u) * 4); animation: ew-nudge 0.5s steps(2) infinite; }
 @keyframes ew-nudge { 50% { transform: translateX(var(--u)); } }
-.ew-progress { display: flex; gap: var(--u); height: calc(var(--u) * 6); visibility: hidden; }
-.ew-progress.busy { visibility: visible; }
-.ew-progress i { width: calc(var(--u) * 8); background: var(--ew-ink); box-shadow: inset 0 0 0 var(--u) #384070; }
-.ew-progress i.on { background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -2) 0 #b06020; }
 .ew-status { color: var(--ew-paper); overflow-wrap: anywhere; }
 .ew-status.error { color: var(--ew-red); }
-.ew-slots { list-style: none; padding: 0; margin: 0; display: grid; gap: calc(var(--u) * 4); }
-.ew-slot { display: grid; grid-template-columns: calc(var(--u) * 10) auto 1fr; column-gap: calc(var(--u) * 4); align-items: center; }
-.ew-slot b { font-weight: normal; color: var(--ew-paper); font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 12); }
-.ew-slot .ew-dim { justify-self: end; }
-.ew-slot p { grid-column: 1 / -1; margin-top: calc(var(--u) * 4); }
-.ew-slot.on b { color: var(--ew-ok); }
-.ew-check { width: calc(var(--u) * 10); height: calc(var(--u) * 10); background: var(--ew-check) 0 0 / 100% 100%; }
-.ew-slot.on .ew-check { background-image: var(--ew-check-on); }
-.ew-note { margin: 0; color: var(--ew-dim); text-align: center; }
-@media (min-width: 900px) and (min-height: 700px) {
-  .ew-col { max-width: calc(var(--u) * 320); }
-  .ew-slots { grid-template-columns: repeat(3, 1fr); }
-  .ew-slot { align-content: start; }
-}
 @media (prefers-reduced-motion: reduce) { .ew-btn:focus-visible::before { animation: none; } }
 .romrow { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; }
 .romrow .hint { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 #notice { position: absolute; z-index: 20; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100% - 16px); padding: 6px 12px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); font-size: 14px; pointer-events: none; }
-@media (orientation: landscape) and (max-height: 540px) {
-  .ew-col { max-width: calc(var(--u) * 400); display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; align-items: start; column-gap: calc(var(--u) * 8); }
-  .ew-logo, .ew-intro, .ew-note { grid-column: 1; }
-  .ew-drop, .ew-slots, .ew-col > .ew-btn { grid-column: 2; }
-}
 
 /* ---- Title screen and main menu: one console screen covering the whole window at a whole number of
    device pixels per pixel (--k: CSS size of one logical pixel; ui/viewport.ts). Text is real text in Chakra Petch. */

@@ -6,9 +6,12 @@ import { ConsoleScreen } from './console-screen.js';
 import type { Fit, Insets } from './viewport.js';
 
 declare const __APP_VERSION__: string;
+declare const __APP_BUILD__: string;
 
 /** The app's version, written at build time (package.json). */
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+/** The day the app was built (vite.config.ts): two builds of one version differ by it. */
+export const APP_BUILD = typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev';
 
 /** Keys that do not count as "a key" on their own (Alt-Tab, a screenshot...). */
 const MODIFIERS = ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'Tab', 'CapsLock', 'OS'];

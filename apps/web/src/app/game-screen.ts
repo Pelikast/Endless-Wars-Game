@@ -23,7 +23,7 @@ import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
-import { finishMission } from './mission-end.js';
+import { finishMission, followingMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { gameSaved } from './cloud-saves.js';
 import { dayShow } from './day-show.js';
@@ -42,6 +42,8 @@ export interface GameScreenHooks {
   leave(): void;
   /** Play again, Restart: this game anew from its beginning (`startAgain`). */
   again(setup: GameSetup, ranked: RankedGame | null): Promise<void>;
+  /** Next mission: the game of the following mission of the series (`followingMission`). */
+  next(setup: GameSetup): void;
   /** A button of the settings window. */
   setting(el: HTMLElement): void;
 }
@@ -83,6 +85,8 @@ export class GameScreen {
   private weatherBefore: Weather = 'clear';
   /** The tiles before each action: a capture shows the points and owner it started from. */
   private tilesBefore: TileState[] = [];
+  /** The following mission of the series, offered once this one is won. */
+  private next: GameSetup | null = null;
 
   constructor(
     private pixi: Application,
@@ -119,6 +123,9 @@ export class GameScreen {
       toggleTop: () => this.display.toggleTop(),
       tileRect: (x, y) => this.display.tileRect(x, y),
       replay: () => this.restart(),
+      next: () => {
+        if (this.next) hooks.next(this.next);
+      },
       unitPicture: unitPictures(pixi.renderer, app.theme),
     });
     // The CO's theme on its turns, power themes, the result at the end.
@@ -207,6 +214,7 @@ export class GameScreen {
     gameSaved(session.log.at(-1), over);
     if (over && this.ranked) void this.submit(this.ranked);
     if (over && !this.ranked) void this.rank();
+    if (over && !this.ranked) void this.offerNext();
   }
 
   /** The game in progress kept on the device (none once it is over). */
@@ -265,6 +273,17 @@ export class GameScreen {
     } catch (e) {
       // The victory screen stays without its rank; the game itself is over and saved.
       console.error('mission not ranked', e);
+    }
+  }
+
+  /** Next mission on the result screen, when this mission was won and its series goes on. */
+  private async offerNext(): Promise<void> {
+    try {
+      this.next = await followingMission(this.ctrl.session);
+      this.ui.setNext(this.next !== null);
+    } catch (e) {
+      // The result screen keeps Play again and Back.
+      console.error('next mission not read', e);
     }
   }
 

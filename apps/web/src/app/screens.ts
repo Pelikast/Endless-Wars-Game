@@ -36,6 +36,7 @@ import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
 import { GameScreen } from './game-screen.js';
 import { enter, followingHistory, type HistoryFollower } from './history.js';
+import { hideMenuBanner, showMenuBanner, welcomed, welcomeNext, welcoming } from './menu-notes.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
 
 /** The Pixi application, which `boot` creates before any screen with a board opens. */
@@ -47,6 +48,7 @@ function pixi() {
 /** Closes the screen on view; a screen still loading what it shows gives up (`app.nav`). */
 function closeScreens(): void {
   app.nav++;
+  hideMenuBanner();
   const open = app.screens;
   for (const screen of Object.values(open)) screen?.destroy();
   for (const key of Object.keys(open) as (keyof typeof open)[]) open[key] = null;
@@ -149,8 +151,11 @@ export function showImport(): void {
     dom.home,
     {
       imported: () => void kitsChanged(),
-      // The title is dressed by the ROMs just imported: their kits first.
-      done: () => void app.kitsReady.then(() => showTitle()),
+      // The title is dressed by the ROMs just imported: their kits first; the menu then welcomes the player.
+      done: () => {
+        welcomeNext();
+        void app.kitsReady.then(() => showTitle());
+      },
     },
     [],
   );
@@ -194,6 +199,7 @@ export async function showHome(): Promise<void> {
     {
       pick: (e) => {
         app.lastEntry = e;
+        welcomed();
         if (e === 'continue') resumeGame();
         else if (e === 'campaign') void showCampaign();
         else if (e === 'editor') void showMaps();
@@ -204,8 +210,10 @@ export async function showHome(): Promise<void> {
       back: () => void showTitle(),
       sound: (use) => music.effect(use),
     },
-    app.lastEntry,
+    welcoming() ? 'campaign' : app.lastEntry,
+    welcoming(),
   );
+  showMenuBanner(app.roms.records.length > 0 || app.roms.extracted.length > 0);
   music.playSong('menu');
 }
 
@@ -363,6 +371,7 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
   const game = new GameScreen(pixi(), session, ranked, {
     leave: leaveGame,
     again: startAgain,
+    next: startGame,
     setting: (el) => {
       const next = applySettingsClick(app.settings, el);
       if (next) applySettings(next);

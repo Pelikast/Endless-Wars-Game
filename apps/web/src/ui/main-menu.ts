@@ -75,6 +75,8 @@ export class MainMenu extends ConsoleScreen {
     private entries: MenuEntry[],
     private hooks: { pick(e: MenuEntry): void; back(): void; sound(use: string): void },
     focus: MenuEntry | null = null,
+    /** After the first import: the phrase under the menu says where to begin while the cursor is on the campaigns. */
+    private welcome = false,
   ) {
     const items = entries
       .map((e, i) => `<li><button class="ew-item" data-entry="${e}" data-i="${i}" style="top:calc(var(--k) * ${i * ROW})">${esc(t(`mainMenu.entries.${e}`))}</button></li>`)
@@ -130,7 +132,8 @@ export class MainMenu extends ConsoleScreen {
     cursor.style.top = `calc(var(--k) * ${i * ROW + 4})`;
     buttons[i]?.focus({ preventScroll: true });
     const about = this.el.querySelector<HTMLElement>('.ew-about');
-    if (about) about.textContent = t(`mainMenu.about.${this.entries[i]}`);
+    const entry = this.entries[i];
+    if (about) about.textContent = this.welcome && entry === 'campaign' ? t('welcome.line') : t(`mainMenu.about.${entry}`);
   }
 
   private open(i: number): void {

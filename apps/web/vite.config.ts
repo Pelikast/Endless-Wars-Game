@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+/** The day this build was made (UTC), shown with the version in the Credits: it tells two builds apart. */
+const built = new Date().toISOString().slice(0, 10);
 
 /**
  * Writes the service worker with the list of every built file, so the game
@@ -43,7 +45,7 @@ self.addEventListener('fetch', (e) => {
 export default defineConfig(({ mode }) => ({
   // Relative paths: the build runs from any folder (GitHub Pages, a sub-path, a single file).
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(built) },
   plugins: mode === 'single' ? [] : [serviceWorker()],
   build: {
     outDir: mode === 'single' ? 'dist-single' : 'dist',

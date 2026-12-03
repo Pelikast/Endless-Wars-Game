@@ -65,11 +65,31 @@ export const isStandalone = () =>
   typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true);
 
 const PLATFORM: Record<GameId, string> = { aw1: 'gba', aw2: 'gba', awds: 'nds' };
+/** The games' own names: the player must know which cartridge to copy (the rest of the interface says AW1, AW2, DS). */
+const GAME_NAMES: Record<GameId, string> = { aw1: 'Advance Wars', aw2: 'Advance Wars 2: Black Hole Rising', awds: 'Advance Wars: Dual Strike' };
+
+/** One game of the list, ticked once imported. */
+function slotHtml(game: GameId, on: boolean): string {
+  return `<li class="ew-slot${on ? ' on' : ''}">
+    <span class="ew-check" role="img" aria-label="${esc(t(on ? 'import.imported' : 'import.missing'))}"></span>
+    <b>${esc(GAME_NAMES[game])}</b><span class="ew-dim">${PLATFORM[game].toUpperCase()}</span></li>`;
+}
+
+/** The short page "How do I get my game's file?": copying one's own cartridge is the only way described. */
+function howtoHtml(): string {
+  const lines = (['what', 'copy', 'move', 'own'] as const).map((k) => `<p>${esc(t(`import.howto.${k}`))}</p>`).join('');
+  return `<div class="ew-col ew-howtocol"><section class="ew-win ew-howto" role="dialog" aria-labelledby="ew-howto-title">
+      <h1 id="ew-howto-title">${esc(t('import.howto.title'))}</h1>${lines}
+    </section>
+    <button class="ew-btn wide" data-cmd="back">${esc(t('mainMenu.back'))}</button></div>`;
+}
 
 /**
- * First screen when no game is on this device: the player imports their own
- * copies (file picker, drag and drop, zip), each recognised by its header, with
- * the progress of the extraction and a slot per game ticked once imported.
+ * First screen when no game is on this device, so all a newcomer sees of the
+ * game at first: what it is, which games' files it needs, that they stay on
+ * the device, and where to tap. The player imports their own copies (file
+ * picker, drag and drop, zip), each recognised by its header, with the
+ * progress of the extraction and each game ticked once imported.
  */
 export class ImportScreen {
   private logo: LogoView;
@@ -77,6 +97,8 @@ export class ImportScreen {
   private busy: { name: string; step: ImportStep } | null = null;
   private messages: { text: string; error?: boolean }[] = [];
   private dragging = false;
+  /** The page "How do I get my game's file?" is on screen instead. */
+  private howto = false;
   /** Destroyed: an import still running must not draw over the next screen. */
   private closed = false;
 
@@ -112,43 +134,47 @@ export class ImportScreen {
     this.root.querySelector<HTMLElement>('.ew')?.style.setProperty('--s', String(consoleScale()));
   };
 
-  /** At most about a quarter of the screen's height (landscape phones). */
-  private logoWidth = () => Math.min(this.root.clientWidth - 32, 83 * 6, ((innerHeight * 0.28) / 40) * 83);
+  /** At most a sixth of an upright screen's height (the button to pick the files stays above the fold), a quarter of a wide one's. */
+  private logoWidth = () => Math.min(this.root.clientWidth - 32, 83 * 5, ((innerHeight * (innerWidth > innerHeight ? 0.25 : 0.17)) / 40) * 83);
 
   render(): void {
     if (this.closed) return;
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.cmd;
     const step = this.busy ? IMPORT_STEPS.indexOf(this.busy.step) + 1 : 0;
     const segments = IMPORT_STEPS.map((_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('');
-    const slots = GAMES.map((g) => {
-      const on = this.have.has(g);
-      return `<li class="ew-win ew-slot${on ? ' on' : ''}">
-        <span class="ew-check" role="img" aria-label="${esc(t(on ? 'import.imported' : 'import.missing'))}"></span>
-        <b>${esc(t(`gamesShort.${g}`))}</b><span class="ew-dim">${PLATFORM[g].toUpperCase()} · .${PLATFORM[g]}</span>
-        <p>${esc(t(`import.brings.${g}`))}</p></li>`;
-    }).join('');
     const status = this.busy
       ? `<p class="ew-status" role="status">${esc(this.busy.name)} — ${esc(t(`import.steps.${this.busy.step}`))}</p>`
       : this.messages.map((m) => `<p class="ew-status${m.error ? ' error' : ''}" role="status">${esc(m.text)}</p>`).join('');
-    const ios = isIos() && !isStandalone() ? `<p class="ew-note">${esc(t('import.ios'))}</p>` : '';
+    // The page "How do I get my game's file?" hides the screen rather than replacing it: the file input stays.
     this.root.innerHTML = `<div class="ew ew-import${this.dragging ? ' dragging' : ''}" style="${consoleStyle()}">
-      <div class="ew-col">
+      <div class="ew-col"${this.howto ? ' hidden' : ''}>
         <div class="ew-logo"></div>
-        <section class="ew-win ew-intro"><p>${esc(t('import.intro'))}</p><p>${esc(t('import.intro2'))}</p></section>
+        <section class="ew-win ew-intro">
+          <p class="ew-lead">${esc(t('import.what'))}</p>
+          <p>${esc(t('import.need'))}</p>
+          <ul class="ew-slots">${GAMES.map((g) => slotHtml(g, this.have.has(g))).join('')}</ul>
+        </section>
         <section class="ew-win ew-drop">
-          <button class="ew-btn primary" data-cmd="pick"${this.busy ? ' disabled' : ''}>${esc(t('import.pick'))}</button>
+          <button class="ew-btn primary wide" data-cmd="pick"${this.busy ? ' disabled' : ''}>${esc(t('import.pick'))}</button>
           <p class="ew-dim">${esc(t(this.dragging ? 'import.dropNow' : 'import.drop'))}</p>
           <div class="ew-progress${this.busy ? ' busy' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="${IMPORT_STEPS.length}" aria-valuenow="${step}">${segments}</div>
           ${status}
           <input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip,.bin')} multiple hidden>
         </section>
-        <ul class="ew-slots">${slots}</ul>
+        <p class="ew-note">${esc(t('import.privacy'))}</p>
+        <button class="ew-link" data-cmd="howto">${esc(t('import.howto.title'))}</button>
         <button class="ew-btn wide" data-cmd="continue"${this.have.size && !this.busy ? '' : ' disabled'}>${esc(t('import.continue'))}</button>
-        <p class="ew-note">${esc(t('import.privacy'))}</p>${ios}
-      </div></div>`;
+      </div>${this.howto ? howtoHtml() : ''}</div>`;
     this.root.querySelector('.ew-logo')?.appendChild(this.logo.canvas);
     this.logo.fit(this.logoWidth());
     if (focused) this.root.querySelector<HTMLElement>(`[data-cmd="${focused}"]:not([disabled])`)?.focus();
+  }
+
+  /** Opens or closes the page "How do I get my game's file?" (the focus goes to its button, then back to the link). */
+  private showHowto(open: boolean): void {
+    this.howto = open;
+    this.render();
+    this.root.querySelector<HTMLElement>(open ? '[data-cmd="back"]' : '[data-cmd="howto"]')?.focus();
   }
 
   /** Imports files one after the other. */
@@ -179,14 +205,20 @@ export class ImportScreen {
   }
 
   key(key: string): boolean {
+    if (this.howto && (key === 'Escape' || key === 'Backspace')) {
+      this.showHowto(false);
+      return true;
+    }
     return focusNav(this.root, key) || true;
   }
 
   private onClick = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
     if (!el) return;
-    if (el.dataset.cmd === 'pick') void pickFiles(this.root.querySelector('.romfile')).then((f) => f && this.importFiles(f));
-    else if (el.dataset.cmd === 'continue' && this.have.size) this.hooks.done();
+    const cmd = el.dataset.cmd;
+    if (cmd === 'pick') void pickFiles(this.root.querySelector('.romfile')).then((f) => f && this.importFiles(f));
+    else if (cmd === 'howto' || cmd === 'back') this.showHowto(cmd === 'howto');
+    else if (cmd === 'continue' && this.have.size) this.hooks.done();
   };
 
   private onChange = (e: Event) => {
