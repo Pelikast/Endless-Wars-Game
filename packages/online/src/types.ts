@@ -28,7 +28,8 @@ export interface MapMeta {
 /** A published map as listed by a search (without its tiles). */
 export interface MapSummary {
   id: string;
-  owner: Profile;
+  /** null: the author deleted their account (the map stays, shown as by a "deleted player"). */
+  owner: Profile | null;
   name: string;
   description: string;
   tags: string[];

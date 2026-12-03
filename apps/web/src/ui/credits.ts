@@ -18,23 +18,28 @@ const THANKS: [string, string][] = [
   ['PixiJS', 'MIT'],
 ];
 
-type Section = 'about' | 'games' | 'thanks';
-const SECTIONS: Section[] = ['about', 'games', 'thanks'];
+type Section = 'about' | 'games' | 'thanks' | 'privacy';
+const SECTIONS: Section[] = ['about', 'games', 'thanks', 'privacy'];
+
+interface CreditsHooks extends ScreenHooks {
+  /** Opens the privacy and rules page. */
+  privacy(): void;
+}
 
 const list = (items: string[]) => `<ul class="ew-plist">${items.join('')}</ul>`;
 
 /**
  * Credits: the one screen that names the original games, their makers and
- * the notice that this is an unofficial fan game. Three rows (this game, the
- * original games, thanks), the text of the chosen one in the preview, which
- * L / R scroll when it is long.
+ * the notice that this is an unofficial fan game. Four rows (this game, the
+ * original games, thanks, and privacy and rules, which A opens), the text of
+ * the chosen one in the preview, which L / R scroll when it is long.
  */
 export class CreditsScreen extends PickScreen {
   constructor(
     root: HTMLElement,
     platform: 'gba' | 'nds',
     source: SceneSource,
-    private credits: ScreenHooks,
+    private credits: CreditsHooks,
   ) {
     super(root, platform, source, 'ew-credits', credits);
     this.refresh(0);
@@ -52,8 +57,8 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected rows(): ListRow[] {
-    const label: Record<Section, string> = { about: `Endless Wars v${APP_VERSION}`, games: t('credits.games'), thanks: t('credits.thanks') };
-    return SECTIONS.map((s) => ({ html: `<span class="ew-name">${esc(label[s])}</span>` }));
+    const label: Record<Section, string> = { about: `Endless Wars v${APP_VERSION}`, games: t('credits.games'), thanks: t('credits.thanks'), privacy: t('privacy.title') };
+    return SECTIONS.map((s) => ({ html: `<span class="ew-name${s === 'privacy' ? ' ew-action' : ''}">${esc(label[s])}</span>`, ...(s === 'privacy' ? { cmd: 'privacy' } : {}) }));
   }
 
   protected preview(i: number): string {
@@ -62,16 +67,22 @@ export class CreditsScreen extends PickScreen {
         return `${list(GAMES.map((g) => `<li>${esc(g)}</li>`))}<p class="ew-ptext ew-dim">${esc(t('credits.trademarks'))}</p>`;
       case 'thanks':
         return list(THANKS.map(([a, b]) => `<li><b>${esc(a)}</b> <span class="ew-dim">${esc(b)}</span></li>`));
+      case 'privacy':
+        return `<p class="ew-ptext">${esc(t('privacy.hint'))}</p>`;
       default:
         return `<p class="ew-ptext">${esc(t('credits.notice'))}</p><p class="ew-ptext ew-dim">${esc(t('credits.made'))}</p>`;
     }
   }
 
   protected hints(): Hint[] {
-    return ['move', 'back', 'scroll'];
+    return ['move', 'ok', 'back', 'scroll'];
   }
 
-  protected open(): void {}
+  protected open(i: number): void {
+    if (SECTIONS[i] !== 'privacy') return;
+    this.credits.sound('ui:confirm');
+    this.credits.privacy();
+  }
 
   protected back(): void {
     this.credits.back();

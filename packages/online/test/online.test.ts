@@ -227,4 +227,54 @@ describe('LocalService', () => {
     expect(v2.version).toBe(2);
     expect(await again.leaderboard(pub.id, 'normal')).toEqual([]);
   });
+
+  it("deletes an account: the player's own data goes, their maps stay with no author", async () => {
+    const storage = store();
+    const s = new LocalService(storage, { seed: () => 5 });
+    const win = async (mapId: string) => {
+      const ticket = await s.startRun(mapId, 'normal');
+      expect(await s.submitRun({ runId: ticket.runId, cos: [null], actions: playRanked(duel(), ticket.seed, 'normal').actions, timeMs: 1000 })).toMatchObject({ ok: true });
+    };
+    await s.verifyCode('bob@example.com', '1');
+    const bobs = await s.publish({ ...duel(), name: 'Bob Bay' }, { description: '', tags: [] });
+    const ann = await s.verifyCode('ann@example.com', '1');
+    const anns = await s.publish({ ...duel(), name: 'Ann Atoll' }, { description: '', tags: [] });
+    await s.rate(bobs.id, { fun: 5 });
+    await s.report(bobs.id, 'ann');
+    await win(bobs.id);
+    await s.startMissionRun('aw1:7', 'normal');
+    await s.putSave({ slot: 'records', revision: 1, format: 1, data: {} });
+    await s.verifyCode('bob@example.com', '1');
+    await s.rate(anns.id, { fun: 2 });
+    await win(anns.id);
+    await s.verifyCode('ann@example.com', '1');
+
+    const seen: unknown[] = [];
+    s.onUserChange((p) => seen.push(p));
+    await s.deleteAccount();
+    expect(s.user()).toBeNull();
+    expect(seen).toEqual([null]);
+    const kept = storage.load()!;
+    expect(kept.profiles[ann.id]).toBeUndefined();
+    expect(Object.values(kept.runs).filter((r) => r.user === ann.id)).toEqual([]);
+    expect(Object.values(kept.missionRuns ?? {}).filter((r) => r.user === ann.id)).toEqual([]);
+    expect(kept.reports).toEqual([]);
+    expect(kept.saves?.[ann.id]).toBeUndefined();
+    // Her map is still listed and playable, with no author; Bob's leaderboard and mark on it stay.
+    const [listed] = await s.search({ text: 'atoll' });
+    expect(listed).toMatchObject({ id: anns.id, owner: null, ratings: 1 });
+    expect(await s.search({ text: 'ann' })).toHaveLength(1);
+    expect((await s.get(anns.id))?.map.name).toBe('Ann Atoll');
+    expect((await s.leaderboard(anns.id, 'normal')).map((e) => e.player.name)).toEqual(['bob']);
+    // She left Bob's map: no mark, no score.
+    expect(await s.get(bobs.id)).toMatchObject({ ratings: 0, owner: { name: 'bob' } });
+    expect(await s.leaderboard(bobs.id, 'normal')).toEqual([]);
+
+    // A second call needs an account; the same e-mail address later makes a new one, which owns nothing.
+    await expect(s.deleteAccount()).rejects.toMatchObject({ code: 'signedOut' });
+    const anew = await s.verifyCode('ann@example.com', '1');
+    expect(anew.id).not.toBe(ann.id);
+    expect(await s.listSaves()).toEqual([]);
+    await expect(s.unpublish(anns.id)).rejects.toMatchObject({ code: 'notOwner' });
+  });
 });

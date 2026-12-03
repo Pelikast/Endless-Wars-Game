@@ -7,7 +7,7 @@ import type { BoardDisplay } from '../settings.js';
  * maps for the editor, options, credits) and the game, the editor and the
  * community maps (`online`).
  */
-export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online';
+export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'privacy';
 
 /** Where going back (browser button, Escape / B) leads from each screen; null: out of the game. */
 export const SCREEN_PARENT: Record<Screen, Screen | null> = {
@@ -21,6 +21,8 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   game: 'menu',
   editor: 'menu',
   online: 'menu',
+  // Also opened from the online screen, where its back button leads; the browser's goes by the Credits.
+  privacy: 'credits',
 };
 
 /**

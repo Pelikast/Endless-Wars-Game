@@ -1,5 +1,5 @@
 #!/bin/sh
-# Loads the migrations into a throw-away PostgreSQL (16+) and runs tests.sql.
+# Loads the migrations into a throw-away PostgreSQL (16+) and runs the test files, in order, on it.
 # Usage: sh supabase/tests/run.sh   (needs initdb/postgres on the machine; run as root it uses the postgres user)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,5 +13,5 @@ trap 'as "pg_ctl -D $dir/db stop -m immediate >/dev/null"; rm -rf "$dir"' EXIT
 psql="psql -h $dir -p 54329 -U postgres -v ON_ERROR_STOP=1 -q"
 $psql -f "$here/stub-auth.sql"
 for f in "$here"/../migrations/*.sql; do $psql -f "$f"; done
-$psql -o /dev/null -f "$here/tests.sql"
+for t in tests.sql account-deletion.sql; do $psql -o /dev/null -f "$here/$t"; done
 echo "supabase: all SQL tests passed"

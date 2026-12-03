@@ -1,0 +1,2 @@
+/* The privacy and rules page (ui/privacy.ts): the contact address is a mail link in the paper's colour. */
+.ew-mail { color: var(--ew-paper); text-decoration: underline; text-underline-offset: calc(var(--k) * 2); overflow-wrap: anywhere; }

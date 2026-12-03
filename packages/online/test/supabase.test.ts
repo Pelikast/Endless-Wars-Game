@@ -163,6 +163,26 @@ describe('SupabaseService', () => {
     await expect(s.report('m1', 'spam')).resolves.toBeUndefined();
   });
 
+  it("deletes the account through the edge function, then signs out; a map's missing author reads as null", async () => {
+    let saved: string | null = JSON.stringify({ access: 'a1', refresh: 'r1', expires: 9e15, profile: { id: 'u1', name: 'ann' } });
+    let answer: [number, unknown] = [500, { error: 'server' }];
+    const row = { id: 'm1', name: 'Duel', base: 'aw2', width: 6, height: 5, players: 2, version: 1, created_at: 't', updated_at: 't', owner: null };
+    const { http, calls } = fake({ '/functions/v1/delete-account': () => answer, '/rest/v1/rpc/search_maps': () => [200, [row]] });
+    const s = new SupabaseService(cfg, { get: () => saved, set: (v) => (saved = v) }, http);
+    await expect(s.deleteAccount()).rejects.toMatchObject({ code: 'server' });
+    expect(s.user()).toEqual({ id: 'u1', name: 'ann' });
+    answer = [200, { ok: true }];
+    await s.deleteAccount();
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', body: { confirm: true } });
+    expect(calls.at(-1)!.headers.Authorization).toBe('Bearer a1');
+    expect(s.user()).toBeNull();
+    expect(saved).toBeNull();
+    // No logout call: the sign-in went with the account.
+    expect(calls.every((c) => !c.url.includes('/auth/v1/logout'))).toBe(true);
+    await expect(s.deleteAccount()).rejects.toMatchObject({ code: 'signedOut' });
+    expect((await s.search({}))[0]!.owner).toBeNull();
+  });
+
   it('falls back to the device when no project is configured', () => {
     expect(createOnlineService(undefined, () => new LocalService()).remote).toBe(false);
     expect(createOnlineService({ url: 'https://x', anonKey: 'k' }, () => new LocalService()).remote).toBe(true);

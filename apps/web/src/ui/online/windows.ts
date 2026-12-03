@@ -1,11 +1,12 @@
 /**
  * What the windows of the online screen hold (pure: state → lines and
  * buttons of a `FormWindow`): searching, signing in, the player's name,
- * publishing a map, and a shared map's page with its leaderboard.
+ * deleting the account, publishing a map, and a shared map's page with its
+ * leaderboard.
  */
 import type { AiLevel } from '@awm/ai';
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
-import { RATING_KEYS, type LeaderboardEntry, type MapSort, type MapSummary, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
+import { cleanName, RATING_KEYS, type LeaderboardEntry, type MapSort, type MapSummary, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
 import { coChoices } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
@@ -61,7 +62,7 @@ export function signInSpec(s: SignIn, remote: boolean, status: string): FormSpec
   return {
     title: t('online.signIn'),
     lines,
-    buttons: [button('sendCode', t('online.sendCode'), !s.codeSent), ...(s.codeSent ? [button('verify', t('online.verify'), true)] : [])],
+    buttons: [button('sendCode', t('online.sendCode'), !s.codeSent), ...(s.codeSent ? [button('verify', t('online.verify'), true)] : []), button('privacy', t('privacy.title'))],
     status,
     ...(s.codeSent ? { focus: 'code' } : {}),
   };
@@ -75,6 +76,31 @@ export function renameSpec(me: Profile, status: string): FormSpec {
     status,
   };
 }
+
+/**
+ * Deleting the account: what is erased, what stays, and the player's name to
+ * type before the button acts (the project has no `confirm()`: typing the name
+ * is the deliberate second step).
+ */
+export function deleteAccountSpec(me: Profile, status: string): FormSpec {
+  return {
+    title: t('account.delete'),
+    lines: [
+      para(t('account.erased')),
+      para(t('account.kept')),
+      para(t('account.device'), 'ew-ptext ew-dim'),
+      para(t('account.typeName', { name: me.name })),
+      { kind: 'field', id: 'name', label: t('online.name'), value: '', max: 24, submit: 'deleteAccount' },
+    ],
+    buttons: [button('privacy', t('privacy.title')), button('deleteAccount', t('account.confirm'))],
+    status,
+    // The cursor starts away from the field and the deleting button: the window opens on its first lines.
+    focus: 'privacy',
+  };
+}
+
+/** True when the name typed to confirm the deletion is the player's (spaces and letter case aside). */
+export const confirmsDeletion = (typed: string, me: Profile): boolean => cleanName(typed)?.toLowerCase() === me.name.toLowerCase();
 
 export interface Publishing {
   map: MapDef;
@@ -103,7 +129,7 @@ export function publishSpec(p: Publishing, remote: boolean, status: string): For
 
 /** Name (`named`; a page has it as its title), author, size, game, version and the marks of a shared map. */
 export function mapFactsHtml(m: MapSummary, named = true): string {
-  const facts = [t('online.by', { name: m.owner.name }), t('home.size', { w: m.width, h: m.height }), t(`games.${m.base}`), t('online.version', { n: m.version })];
+  const facts = [t('online.by', { name: m.owner?.name ?? t('account.deletedPlayer') }), t('home.size', { w: m.width, h: m.height }), t(`games.${m.base}`), t('online.version', { n: m.version })];
   const marks = [m.custom ? t('home.customBadge') : '', ...m.tags.map((x) => `#${x}`)].filter(Boolean);
   const avg = RATING_KEYS.map((k) => {
     const v = m.averages[k];
@@ -151,7 +177,7 @@ function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string
 /** The page of a shared map; `mini` is its minimap (html), drawn by the screen for the window's size. */
 export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status: string): FormSpec {
   const m = p.map;
-  const own = me?.id === m.owner.id;
+  const own = !!me && me.id === m.owner?.id;
   const heading = (s: string) => text(`<h3 class="ew-formhead">${esc(s)}</h3>`);
   const lines: FormLine[] = [
     text(`<div class="ew-mini ew-pagemini">${mini}</div>${mapFactsHtml(m, false)}`),

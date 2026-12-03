@@ -13,6 +13,8 @@ import type { ListRow } from '../widgets/list.js';
 import { onlineErrorText } from './text.js';
 import {
   BASES,
+  confirmsDeletion,
+  deleteAccountSpec,
   mapFactsHtml,
   mapPageSpec,
   markOf,
@@ -38,19 +40,21 @@ interface OnlineHooks extends ScreenHooks {
   edit(m: PublishedMap): void;
   /** A map was published from the editor: remember its id for the next version. */
   published(localId: string, id: string): void;
+  /** Opens the privacy and rules page. */
+  privacy(): void;
 }
 
 type Tab = 'maps' | 'mine' | 'account';
 const TABS: Tab[] = ['maps', 'mine', 'account'];
 
-type Entry = { kind: 'sort' | 'base' | 'search' | 'signIn' | 'rename' | 'signOut' | 'none' } | { kind: 'map'; map: MapSummary };
+type Entry = { kind: 'sort' | 'base' | 'search' | 'signIn' | 'rename' | 'signOut' | 'deleteAccount' | 'privacy' | 'none' } | { kind: 'map'; map: MapSummary };
 
 /** The arrows of a filter's row: buttons of the screen (`step`), as on the rows of Options. */
 const filterArrow = (dir: 1 | -1) =>
   `<i class="ew-step" data-cmd="step" data-step="${dir}" aria-hidden="true"><i class="ew-arr${dir < 0 ? ' l' : ''}"></i></i>`;
 
 /** The window over the list; `then`: where signing in leads (back there when it is closed too). */
-type Win = { kind: 'search'; draft: Query } | { kind: 'signin'; then: Win | null } | { kind: 'rename' } | { kind: 'publish' } | { kind: 'map'; page: MapPage };
+type Win = { kind: 'search'; draft: Query } | { kind: 'signin'; then: Win | null } | { kind: 'rename' } | { kind: 'delete' } | { kind: 'publish' } | { kind: 'map'; page: MapPage };
 
 /**
  * The online screen of the main menu: tabs for the maps shared by players
@@ -168,7 +172,7 @@ export class OnlineScreen extends PickScreen {
 
   private entries(): Entry[] {
     const me = this.service.user();
-    if (this.tab === 'account') return me ? [{ kind: 'rename' }, { kind: 'signOut' }] : [{ kind: 'signIn' }];
+    if (this.tab === 'account') return me ? [{ kind: 'rename' }, { kind: 'signOut' }, { kind: 'deleteAccount' }, { kind: 'privacy' }] : [{ kind: 'signIn' }, { kind: 'privacy' }];
     if (this.tab === 'mine' && !me) return [{ kind: 'signIn' }];
     const maps = (this.results[this.tab] ?? []).map((map): Entry => ({ kind: 'map', map }));
     const none: Entry[] = this.results[this.tab] && !maps.length ? [{ kind: 'none' }] : [];
@@ -200,7 +204,7 @@ export class OnlineScreen extends PickScreen {
         return { html: `<span class="ew-name">${esc(label)}</span><span class="ew-pickval">${filterArrow(-1)}<output>${esc(value)}</output>${filterArrow(1)}</span>`, cls: 'ew-setting' };
       }
       if (e.kind === 'search' && this.query.text) return { html: `<span class="ew-name ew-action">${esc(t('online.searchRow'))}</span><span class="ew-count">“${esc(this.query.text)}”</span>`, cmd: e.kind };
-      const label = { search: 'online.searchRow', signIn: 'online.signIn', rename: 'online.rename', signOut: 'online.signOut' }[e.kind];
+      const label = { search: 'online.searchRow', signIn: 'online.signIn', rename: 'online.rename', signOut: 'online.signOut', deleteAccount: 'account.delete', privacy: 'privacy.title' }[e.kind];
       return { html: `<span class="ew-name ew-action">${esc(t(label))}</span>`, cmd: e.kind };
     });
   }
@@ -212,6 +216,8 @@ export class OnlineScreen extends PickScreen {
     const local = this.service.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('online.localOnly'))}</p>`;
     const me = this.service.user();
     if (e?.kind === 'map') return head + mapFactsHtml(e.map);
+    if (e?.kind === 'deleteAccount') return `${head}<p class="ew-ptext">${esc(t('account.erased'))}</p><p class="ew-ptext">${esc(t('account.kept'))}</p>`;
+    if (e?.kind === 'privacy') return `${head}<p class="ew-ptext">${esc(t('privacy.hint'))}</p>`;
     if (e?.kind === 'sort' || e?.kind === 'base' || e?.kind === 'search' || e?.kind === 'none') {
       // Nothing found: one sentence on what to do; else what the line does.
       const empty = this.results.maps?.length === 0;
@@ -231,6 +237,8 @@ export class OnlineScreen extends PickScreen {
     else if (e.kind === 'search') this.show({ kind: 'search', draft: { ...this.query } });
     else if (e.kind === 'signIn') this.show({ kind: 'signin', then: null });
     else if (e.kind === 'rename') this.show({ kind: 'rename' });
+    else if (e.kind === 'deleteAccount') this.show({ kind: 'delete' });
+    else if (e.kind === 'privacy') this.online.privacy();
     else void this.run(() => this.service.signOut());
   }
 
@@ -267,6 +275,7 @@ export class OnlineScreen extends PickScreen {
     const me = this.service.user();
     if (win?.kind === 'search') return searchSpec(win.draft);
     if (win?.kind === 'rename' && me) return renameSpec(me, status);
+    if (win?.kind === 'delete' && me) return deleteAccountSpec(me, status);
     if (win?.kind === 'publish' && this.publishing) return publishSpec(this.publishing, this.service.remote, status);
     if (win?.kind === 'map') return mapPageSpec(win.page, me, this.minimap(win.page.map.map), status);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.service.remote, status);
@@ -341,6 +350,8 @@ export class OnlineScreen extends PickScreen {
     const win = this.win;
     if (this.busy || !win) return;
     if (win.kind === 'map') return this.pressOnMap(id, win.page);
+    if (id === 'privacy') return this.online.privacy();
+    if (id === 'deleteAccount') return this.deleteAccount(values.name ?? '');
     if (id === 'search' && win.kind === 'search') {
       this.query = { ...win.draft, text: values.q?.trim() ?? '' };
       this.tab = 'maps';
@@ -370,14 +381,34 @@ export class OnlineScreen extends PickScreen {
     } else if (id === 'publish') this.sendMap(values);
   }
 
+  /** Deletes the account once the player typed their name: signed out after, this device's data untouched. */
+  private deleteAccount(typed: string): void {
+    const me = this.service.user();
+    if (!me) return;
+    if (!confirmsDeletion(typed, me)) {
+      this.status = t('account.wrongName');
+      return this.render();
+    }
+    void this.run(async () => {
+      await this.service.deleteAccount();
+      this.results.mine = null;
+      this.closeSheet();
+      this.status = t('account.deletedOk');
+    });
+  }
+
   private sendMap(values: Record<string, string>): void {
     const p = this.publishing;
     if (!p) return;
     p.description = values.description ?? '';
     p.tags = values.tags ?? '';
     void this.run(async () => {
-      const tags = p.tags.split(/[,#\s]+/).filter(Boolean);
-      const s = await this.service.publish(p.map, { description: p.description, tags }, p.id);
+      const meta = { description: p.description, tags: p.tags.split(/[,#\s]+/).filter(Boolean) };
+      // A map published from an account since deleted (or another one) is published anew, as this player's.
+      const s = await this.service.publish(p.map, meta, p.id).catch((e: unknown) => {
+        if (p.id && e instanceof OnlineError && e.code === 'notOwner') return this.service.publish(p.map, meta);
+        throw e;
+      });
       this.online.published(p.localId, s.id);
       this.publishing = null;
       await this.loadMap(s.id);

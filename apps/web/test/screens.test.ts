@@ -42,11 +42,11 @@ describe('screen machine', () => {
     expect(screenOfState({ screen: 'versus' })).toBe(null);
     expect(screenOfState(null)).toBe(null);
     expect(screenOfState('menu')).toBe(null);
-    // Every screen leads back to the title or out of the game.
+    // Every screen leads back to the title or out of the game (privacy is the deepest: credits, menu, title).
     for (const s of Object.keys(SCREEN_PARENT) as (keyof typeof SCREEN_PARENT)[]) {
       let n = 0;
       for (let p = SCREEN_PARENT[s]; p; p = SCREEN_PARENT[p]) n++;
-      expect(n).toBeLessThan(3);
+      expect(n).toBeLessThan(4);
     }
   });
 });

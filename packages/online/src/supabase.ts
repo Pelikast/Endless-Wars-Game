@@ -59,7 +59,8 @@ function readSession(saved: string | null | undefined): AuthSession | null {
 function summary(r: Row): MapSummary {
   return {
     id: r.id,
-    owner: { id: r.owner?.id ?? '', name: r.owner?.name ?? '?' },
+    // The author deleted their account: `maps.owner` is null, and so is its embedded profile.
+    owner: typeof r.owner?.id === 'string' ? { id: r.owner.id, name: r.owner.name ?? '?' } : null,
     name: r.name,
     description: r.description ?? '',
     tags: r.tags ?? [],
@@ -222,6 +223,11 @@ export class SupabaseService implements OnlineService {
     const profile = { id: me.id, name: n };
     this.keep({ ...this.session!, profile });
     return profile;
+  }
+  async deleteAccount(): Promise<void> {
+    await this.call('POST', '/functions/v1/delete-account', { confirm: true }, 'required');
+    // The sign-in went with the account: nothing to tell the auth server.
+    this.keep(null);
   }
 
   async publish(map: MapDef, meta: MapMeta, id?: string): Promise<MapSummary> {

@@ -7,7 +7,7 @@ garde tout sur l'appareil (`LocalService`, mêmes vérifications).
 ## Contenu
 
 - `migrations/` : tables, règles d'accès (RLS), fonctions SQL (`start_run`, `leaderboard`, `search_maps`,
-  `start_mission_run`, `mission_leaderboard`).
+  `start_mission_run`, `mission_leaderboard`, `delete_account`).
   Une migration s'applique **avant** de publier le client qui en dépend.
 - `functions/publish-map`, `functions/submit-run` : fonctions edge (Deno). Elles exécutent les
   vérifications du moteur (`packages/online/src/validate.ts`) : `checkPublish` (lecture du fichier,
@@ -20,10 +20,16 @@ garde tout sur l'appareil (`LocalService`, mêmes vérifications).
   une donnée de la ROM : elle n'est **jamais gardée**, seulement son empreinte (sha-256 du JSON canonique)
   et la version du lecteur. Un long rejeu s'arrête sur un point de reprise rendu à l'appareil, qui le
   renvoie avec la mission ; le serveur n'en garde que l'empreinte et refuse tout autre point de reprise.
+- `functions/delete-account` : suppression du compte, à la demande du joueur lui-même (décision du
+  03/12/2026, `docs/RELEASE.md` § 3). La fonction vérifie le jeton, appelle `delete_account` (une
+  transaction : profil, sauvegardes cloud, parties classées et de missions, notes, signalements) puis
+  supprime l'utilisateur par l'API d'administration de l'authentification. Les cartes publiées restent,
+  sans auteur (`maps.owner` nul, « joueur supprimé » dans l'appli), avec leurs classements.
 - `functions/_shared/awm.js` : moteur + vérifications en un fichier, **généré** par `npm run build:functions`
   (non commité).
 - `tests/` : `npm run test:sql` charge les migrations dans un PostgreSQL local jetable et vérifie les
-  règles d'accès (il faut PostgreSQL 16 installé).
+  règles d'accès (`tests.sql`) et la suppression de compte (`account-deletion.sql`) ; il faut
+  PostgreSQL 16 installé.
 
 ## Mise en route (propriétaire)
 
@@ -51,6 +57,7 @@ garde tout sur l'appareil (`LocalService`, mêmes vérifications).
    supabase functions deploy publish-map
    supabase functions deploy submit-run
    supabase functions deploy submit-mission-run
+   supabase functions deploy delete-account
    ```
    Plus simple pour le propriétaire : autoriser l'environnement cloud de Claude à joindre `api.supabase.com`
    et `zzaqfkwehwphuzzwtbhy.supabase.co`, puis donner un jeton d'accès personnel temporaire

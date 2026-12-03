@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { PublishedMap } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { formatTime } from '../src/ui/online/text.js';
-import { mapPageSpec, markOf, publishSpec, searchSpec, signInSpec, stepIn, type MapPage } from '../src/ui/online/windows.js';
+import { confirmsDeletion, deleteAccountSpec, mapFactsHtml, mapPageSpec, markOf, publishSpec, searchSpec, signInSpec, stepIn, type MapPage } from '../src/ui/online/windows.js';
+import { privacySectionHtml } from '../src/ui/privacy.js';
 
 const map = DEMO_MAPS.island;
 const owner = { id: 'u1', name: 'Ann' };
@@ -52,9 +53,9 @@ describe('online windows', () => {
 
   it('asks for the code once it is sent', () => {
     const before = signInSpec({ email: 'a@b.c', codeSent: false }, false, '');
-    expect(ids(before)).toEqual(['sendCode']);
+    expect(ids(before)).toEqual(['sendCode', 'privacy']);
     const after = signInSpec({ email: 'a@b.c', codeSent: true }, true, '');
-    expect(ids(after)).toEqual(['sendCode', 'verify']);
+    expect(ids(after)).toEqual(['sendCode', 'verify', 'privacy']);
     expect(after.focus).toBe('code');
   });
 
@@ -63,6 +64,30 @@ describe('online windows', () => {
     expect(s.lines[0]).toMatchObject({ kind: 'field', id: 'q', value: 'naval' });
     const p = publishSpec({ map, localId: 'x', id: 'm1', description: 'd', tags: 't' }, true, '');
     expect(p.lines.filter((l) => l.kind === 'field').map((l) => (l.kind === 'field' ? l.value : ''))).toEqual(['d', 't']);
+  });
+
+  it("names a deleted author's map as by a deleted player, which nobody owns", () => {
+    const orphan = { ...published, owner: null };
+    expect(mapFactsHtml(orphan)).toContain('deleted player');
+    expect(mapFactsHtml(published)).toContain('Ann');
+    expect(ids(mapPageSpec({ ...page, map: orphan }, owner, '', ''))).toEqual(['ranked', 'free', 'edit', 'sendRating', 'report']);
+  });
+
+  it('deletes the account only once the player typed their name', () => {
+    const spec = deleteAccountSpec(owner, '');
+    expect(ids(spec)).toEqual(['privacy', 'deleteAccount']);
+    expect(spec.buttons.some((b) => b.primary)).toBe(false);
+    expect(spec.lines.at(-1)).toMatchObject({ kind: 'field', id: 'name', value: '', submit: 'deleteAccount' });
+    expect(spec.lines.some((l) => l.kind === 'text' && l.html.includes('Ann'))).toBe(true);
+    expect(confirmsDeletion(' ann ', owner)).toBe(true);
+    expect(confirmsDeletion('An', owner)).toBe(false);
+    expect(confirmsDeletion('', owner)).toBe(false);
+  });
+
+  it("names the deletion button's place and the contact address on the privacy page", () => {
+    expect(privacySectionHtml('delete')).toContain('Community maps → Account → Delete my account');
+    expect(privacySectionHtml('contact')).toContain('href="mailto:endlesswars.thegame@gmail.com"');
+    expect(privacySectionHtml('fan')).toContain('Unofficial');
   });
 
   it('writes times as a clock', () => {

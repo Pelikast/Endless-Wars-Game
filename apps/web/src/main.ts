@@ -18,6 +18,7 @@ import { bootScreen } from './ui/boot.js';
 import './style.css';
 import './editor.css';
 import './ui/menus.css';
+import './ui/privacy.css';
 
 void pickBattle();
 applyStartSettings();

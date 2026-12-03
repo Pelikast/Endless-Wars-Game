@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../supabase/functions" || exit 1
 : "${SUPABASE_ACCESS_TOKEN:?SUPABASE_ACCESS_TOKEN is not set}"
 project=zzaqfkwehwphuzzwtbhy
 names=("$@")
-[ ${#names[@]} -eq 0 ] && names=(submit-run publish-map)
+[ ${#names[@]} -eq 0 ] && names=(submit-run publish-map submit-mission-run delete-account)
 status=0
 for name in "${names[@]}"; do
   ok=0

@@ -21,6 +21,13 @@ export interface OnlineService {
   verifyCode(email: string, code: string): Promise<Profile>;
   signOut(): Promise<void>;
   rename(name: string): Promise<Profile>;
+  /**
+   * Erases the signed-in player's account at their own request, then signs out: profile, e-mail,
+   * cloud saves, ranked and mission games, marks and reports. Their published maps stay, with no
+   * author (`MapSummary.owner` null), so other players' leaderboards on them survive. Nothing kept
+   * only on this device (maps, ROMs, saved games, settings) is touched.
+   */
+  deleteAccount(): Promise<void>;
 
   /** Publishes a map, or a new version of one of the player's maps (`id`): leaderboards restart with each version. */
   publish(map: MapDef, meta: MapMeta, id?: string): Promise<MapSummary>;

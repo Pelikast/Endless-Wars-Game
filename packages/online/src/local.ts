@@ -9,7 +9,8 @@ import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type M
 
 interface StoredMap {
   id: string;
-  owner: string;
+  /** null: the author deleted their account (absent from data kept before accounts could be deleted). */
+  owner: string | null;
   meta: MapMeta;
   map: MapDef;
   version: number;
@@ -129,6 +130,21 @@ export class LocalService implements OnlineService {
     this.emit();
     return { id: me.id, name: n };
   }
+  async deleteAccount(): Promise<void> {
+    const me = this.me();
+    const d = this.d;
+    // As the server's delete_account: the player's own rows go, their maps stay with no author.
+    for (const marks of Object.values(d.ratings)) delete marks[me.id];
+    d.reports = d.reports.filter((r) => r.user !== me.id);
+    if (d.saves) delete d.saves[me.id];
+    dropWhere(d.runs, (r) => r.user === me.id);
+    dropWhere(d.missionRuns, (r) => r.user === me.id);
+    for (const m of Object.values(d.maps)) if (m.owner === me.id) m.owner = null;
+    delete d.profiles[me.id];
+    d.current = null;
+    this.save();
+    this.emit();
+  }
 
   private summary(m: StoredMap): MapSummary {
     const marks = Object.values(this.d.ratings[m.id] ?? {});
@@ -139,10 +155,9 @@ export class LocalService implements OnlineService {
       }),
     ) as MapSummary['averages'];
     const players = new Set(Object.values(this.d.runs).filter((r) => r.mapId === m.id && r.status === 'verified').map((r) => r.user));
-    const owner = this.d.profiles[m.owner];
     return {
       id: m.id,
-      owner: { id: m.owner, name: owner?.name ?? '?' },
+      owner: m.owner === null ? null : { id: m.owner, name: this.d.profiles[m.owner]?.name ?? '?' },
       name: m.map.name,
       description: m.meta.description,
       tags: m.meta.tags,
@@ -195,8 +210,8 @@ export class LocalService implements OnlineService {
         if (q.base && s.base !== q.base) return false;
         if (q.players && s.players !== q.players) return false;
         if (q.custom !== undefined && s.custom !== q.custom) return false;
-        if (q.owner && s.owner.id !== q.owner) return false;
-        const hay = `${s.name} ${s.description} ${s.tags.join(' ')} ${s.owner.name}`.toLowerCase();
+        if (q.owner && s.owner?.id !== q.owner) return false;
+        const hay = `${s.name} ${s.description} ${s.tags.join(' ')} ${s.owner?.name ?? ''}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
     const sort = q.sort ?? 'top';
@@ -360,6 +375,12 @@ export class LocalService implements OnlineService {
     this.save();
     return structuredClone(stored);
   }
+}
+
+/** Removes the entries of `rec` that `drop` picks. */
+function dropWhere<T>(rec: Record<string, T> | undefined, drop: (v: T) => boolean): void {
+  if (!rec) return;
+  for (const [k, v] of Object.entries(rec)) if (drop(v)) delete rec[k];
 }
 
 const entry = (r: StoredRun) => ({ days: r.score!.days, unitsLost: r.score!.unitsLost, timeMs: r.timeMs ?? 0 });

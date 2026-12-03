@@ -27,6 +27,7 @@ import { ImportScreen } from '../ui/import-screen.js';
 import { MainMenu } from '../ui/main-menu.js';
 import { OnlineScreen } from '../ui/online/screen.js';
 import { OptionsScreen } from '../ui/options-screen.js';
+import { PrivacyScreen } from '../ui/privacy.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
 import { TitleScreen } from '../ui/title-screen.js';
 import { applySettings } from './apply-settings.js';
@@ -102,6 +103,7 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     },
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
+    privacy: () => void showPrivacy(() => void showOnline()),
   });
   app.screens.online = screen;
   window.awmOnline = screen;
@@ -303,7 +305,19 @@ async function showCredits(): Promise<void> {
   closeScreens();
   enter('credits', follow);
   showPages();
-  app.screens.credits = new CreditsScreen(dom.home, scene.platform, scene.source, screenHooks());
+  app.screens.credits = new CreditsScreen(dom.home, scene.platform, scene.source, { ...screenHooks(), privacy: () => void showPrivacy(() => void showCredits()) });
+  music.playSong('menu');
+}
+
+/** Privacy and rules; `back` returns where it was opened from (the Credits or the online screen). */
+async function showPrivacy(back: () => void): Promise<void> {
+  const follow = followingHistory();
+  const scene = await menuScene();
+  if (!scene) return;
+  closeScreens();
+  enter('privacy', follow);
+  showPages();
+  app.screens.privacy = new PrivacyScreen(dom.home, scene.platform, scene.source, { ...screenHooks(), back });
   music.playSong('menu');
 }
 
@@ -367,6 +381,7 @@ function openFromHistory(next: Screen): void {
   else if (next === 'maps') void showMaps();
   else if (next === 'options') void showOptions();
   else if (next === 'credits') void showCredits();
+  else if (next === 'privacy') void showPrivacy(() => void showCredits());
   else void showHome();
 }
 
@@ -393,8 +408,8 @@ export const keyTarget: KeyTarget = {
   },
   anyButton: () => !!app.screens.title?.key('Enter'),
   modalKey: (key) => {
-    const { title, import: importing, menu, campaign, maps, options, credits, online: onlineScreen, editor, game } = app.screens;
-    const screen = title ?? importing ?? menu ?? campaign ?? maps ?? options ?? credits ?? onlineScreen;
+    const { title, import: importing, menu, campaign, maps, options, credits, privacy, online: onlineScreen, editor, game } = app.screens;
+    const screen = title ?? importing ?? menu ?? campaign ?? maps ?? options ?? credits ?? privacy ?? onlineScreen;
     if (screen) return screen.key(key);
     if (editor) return editor.ui.key(key);
     // A window opened from the top bar takes the keys, even over a dialogue.
