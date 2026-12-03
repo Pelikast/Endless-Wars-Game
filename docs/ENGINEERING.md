@@ -47,7 +47,7 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
    Avant de toucher `engine`, `ai` ou `online` : relancer les étalons (§ 4).
 2. **Données des joueurs.** Formats stockés sur l'appareil : `localStorage` `awm.settings`, `awm.save`,
    `awm-online-local`, `awm-online-session`, `awm-published`, `awm.missionRun` (ticket d'une partie de
-   mission classée en cours) ; IndexedDB `awm-maps`, `awm-rom`
+   mission classée en cours), `awm-install-hint` (conseil d'installation déjà fermé) ; IndexedDB `awm-maps`, `awm-rom`
    (`roms`, `romBytes`) ; OPFS ; `MapDef`/`.awm.json` (`formatVersion`) ; `GameState` (sauvegarde et
    point de reprise serveur `runs.checkpoint`) ; kits de ROM (`ArtKit`, `SoundKit`, `BattleKit`,
    `UiKit`, `RomMission`). On n'enlève ni ne renomme un champ ; on ajoute un champ **facultatif** avec une
