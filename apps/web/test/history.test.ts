@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Screen } from '../src/ui/boot.js';
 
 /** A browser history with entries and popstate (node has none). */
@@ -25,6 +25,7 @@ function fakeHistory() {
   vi.stubGlobal('addEventListener', (type: string, f: (e: { state: unknown }) => void) => type === 'popstate' && (onPop = f));
   return {
     entries: () => entries.slice(0, at + 1),
+    current: () => entries[at],
     /** The browser's own Back button. */
     pressBack: () => {
       at--;
@@ -33,15 +34,60 @@ function fakeHistory() {
   };
 }
 
+/** Lets the screens opened after an await (their scene) and the browser's own popstates through. */
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+type HistoryModule = typeof import('../src/app/history.js');
+
+/**
+ * The app's screens as `app/screens.ts` opens them: after awaiting their scene, with the
+ * following flag read before. `levels` are the levels inside the screen on view (a window,
+ * the missions of a series) that Back and the on-screen ◀ go up first.
+ */
+function screens(h: HistoryModule) {
+  const opened: Screen[] = [];
+  let levels = 0;
+  const show = (s: Screen, inner = 0) => {
+    const follow = h.followingHistory();
+    void Promise.resolve().then(() => {
+      h.enter(s, follow);
+      levels = inner;
+      opened.push(s);
+    });
+  };
+  h.followHistory({
+    open: (s) => show(s),
+    stepBack: () => (levels > 0 ? (levels--, true) : false),
+  });
+  return {
+    opened,
+    show,
+    levels: () => levels,
+    deeper: () => void levels++,
+    /** The on-screen ◀ (Escape, B): one level up, else the parent screen. */
+    back: (parent: Screen) => (levels > 0 ? void levels-- : show(parent)),
+  };
+}
+
 describe('browser history', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    return () => vi.unstubAllGlobals();
+  });
+
   it('pushes deeper screens, goes back to parents and follows the Back button', async () => {
     const browser = fakeHistory();
     const { enter, followHistory, followingHistory } = await import('../src/app/history.js');
     const opened: Screen[] = [];
-    followHistory((s) => {
-      expect(followingHistory()).toBe(true);
-      opened.push(s);
-      enter(s);
+    followHistory({
+      open: (s) => {
+        expect(followingHistory()).toBe(true);
+        opened.push(s);
+        enter(s);
+      },
+      stepBack: () => false,
     });
     enter('title');
     enter('menu');
@@ -54,7 +100,7 @@ describe('browser history', () => {
     ]);
     // Leaving the game for the menu goes back one entry; its popstate is ours and ignored.
     enter('menu');
-    await Promise.resolve();
+    await settle();
     expect(opened).toEqual([]);
     expect(browser.entries()).toEqual([
       { screen: 'title', depth: 0 },
@@ -64,6 +110,85 @@ describe('browser history', () => {
     browser.pressBack();
     expect(opened).toEqual(['title']);
     expect(followingHistory()).toBe(false);
-    vi.unstubAllGlobals();
+  });
+
+  it('keeps the menu entry named menu after the Back button from a page (B1)', async () => {
+    const browser = fakeHistory();
+    const app = screens(await import('../src/app/history.js'));
+    for (const s of ['title', 'menu', 'options'] as const) {
+      app.show(s);
+      await settle();
+    }
+    browser.pressBack();
+    await settle();
+    expect(browser.current()).toEqual({ screen: 'menu', depth: 1 });
+    // Through the campaigns and back on screen, then another page: Back is the menu, never the title.
+    app.show('campaign');
+    await settle();
+    app.back('menu');
+    await settle();
+    app.show('online');
+    await settle();
+    browser.pressBack();
+    await settle();
+    expect(app.opened.at(-1)).toBe('menu');
+    expect(browser.entries()).toEqual([
+      { screen: 'title', depth: 0 },
+      { screen: 'menu', depth: 1 },
+    ]);
+  });
+
+  it('goes up one level at a time inside a screen, as the on-screen back button does', async () => {
+    const browser = fakeHistory();
+    const app = screens(await import('../src/app/history.js'));
+    for (const s of ['title', 'menu', 'campaign'] as const) {
+      app.show(s);
+      await settle();
+    }
+    // Campaign: a series opened, then a mission's setup window.
+    app.deeper();
+    app.deeper();
+    browser.pressBack();
+    await settle();
+    expect(app.levels()).toBe(1);
+    expect(app.opened.at(-1)).toBe('campaign');
+    expect(browser.current()).toEqual({ screen: 'campaign', depth: 2 });
+    browser.pressBack();
+    await settle();
+    expect(app.levels()).toBe(0);
+    expect(browser.current()).toEqual({ screen: 'campaign', depth: 2 });
+    browser.pressBack();
+    await settle();
+    expect(app.opened.at(-1)).toBe('menu');
+    expect(browser.entries()).toEqual([
+      { screen: 'title', depth: 0 },
+      { screen: 'menu', depth: 1 },
+    ]);
+    // The on-screen button leaves a screen through the same entries.
+    app.show('campaign');
+    await settle();
+    app.deeper();
+    app.back('menu');
+    app.back('menu');
+    await settle();
+    expect(app.opened.at(-1)).toBe('menu');
+    expect(browser.entries()).toEqual([
+      { screen: 'title', depth: 0 },
+      { screen: 'menu', depth: 1 },
+    ]);
+  });
+
+  it('names the entry after the screen that really opened (the editor cannot open again)', async () => {
+    const browser = fakeHistory();
+    const h = await import('../src/app/history.js');
+    h.followHistory({ open: () => h.enter('menu'), stepBack: () => false });
+    h.enter('title');
+    h.enter('menu');
+    h.enter('editor');
+    // A page over the editor's entry (as after Forward): Back to the editor's entry opens the menu, and the entry says so.
+    history.pushState({ screen: 'credits', depth: 3 }, '');
+    h.enter('credits', true);
+    browser.pressBack();
+    expect(browser.current()).toEqual({ screen: 'menu', depth: 2 });
   });
 });

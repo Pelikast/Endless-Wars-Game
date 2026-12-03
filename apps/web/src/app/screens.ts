@@ -34,7 +34,7 @@ import { gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
 import { GameScreen } from './game-screen.js';
-import { enter, followingHistory } from './history.js';
+import { enter, followingHistory, type HistoryFollower } from './history.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
 
 /** The Pixi application, which `boot` creates before any screen with a board opens. */
@@ -359,7 +359,7 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
 }
 
 /** The screen of a history entry the browser went back or forward to. */
-export function openFromHistory(next: Screen): void {
+function openFromHistory(next: Screen): void {
   if (next === 'title' || next === 'import') void showTitle();
   else if (next === 'game' && resumeGame()) return;
   else if (next === 'online') void showOnline();
@@ -369,6 +369,18 @@ export function openFromHistory(next: Screen): void {
   else if (next === 'credits') void showCredits();
   else void showHome();
 }
+
+/**
+ * The browser's Back and Forward buttons: Back first goes up the levels of the page on view
+ * (a window, a question, a series' missions) as its ◀ and Escape do, then leaves it.
+ */
+export const historyFollower: HistoryFollower = {
+  open: openFromHistory,
+  stepBack: () => {
+    const { campaign, maps, options, credits, online: onlineScreen } = app.screens;
+    return (campaign ?? maps ?? options ?? credits ?? onlineScreen)?.stepBack() ?? false;
+  },
+};
 
 /** What the keyboard and the gamepad drive: the screen on view. */
 export const keyTarget: KeyTarget = {

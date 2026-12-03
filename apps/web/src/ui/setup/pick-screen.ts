@@ -153,6 +153,18 @@ export abstract class PickScreen extends ConsoleScreen {
     if (!this.sheet) this.list.select(this.list.index, false);
   }
 
+  /** True when the list itself is a level below another (a series' missions): Back returns to it first. */
+  protected deeper(): boolean {
+    return false;
+  }
+
+  /** The browser's Back: one level up as Escape goes (a question, a window, a deeper list); false at the first level. */
+  stepBack(): boolean {
+    if (this.gone || !(this.choice || this.sheet || this.deeper())) return false;
+    this.key('Escape');
+    return true;
+  }
+
   key(key: string): boolean {
     if (this.gone) return true;
     if (this.choice) return this.choice.key(key);

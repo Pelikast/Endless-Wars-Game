@@ -231,6 +231,10 @@ export class CampaignScreen extends PickScreen {
     }));
   }
 
+  protected override deeper(): boolean {
+    return this.level === 'missions';
+  }
+
   protected back(): void {
     if (this.level === 'missions') {
       this.level = 'series';

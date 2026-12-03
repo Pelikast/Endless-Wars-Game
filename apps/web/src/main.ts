@@ -10,7 +10,7 @@ import { app, dom, music } from './app/context.js';
 import { followHistory } from './app/history.js';
 import { pinPage } from './app/page-pin.js';
 import { pickBattle, pickTheme, refreshRoms, romBoot, updateStaleRoms } from './app/roms.js';
-import { keyTarget, openFromHistory, showHome, showImport, showTitle } from './app/screens.js';
+import { historyFollower, keyTarget, showHome, showImport, showTitle } from './app/screens.js';
 import { GamepadInput } from './input/gamepad.js';
 import { attachKeyboard } from './input/keyboard.js';
 import { persistStorage } from './rom/files.js';
@@ -22,7 +22,7 @@ void pickBattle();
 applyStartSettings();
 pinPage();
 window.awmMusic = music;
-followHistory(openFromHistory);
+followHistory(historyFollower);
 
 /** Rendering runs at the chosen frame rate; game logic only moves on input, and animations use elapsed time. */
 function startFrameLoop(pixi: Application): void {
