@@ -12,6 +12,13 @@ import type { Fit, Insets } from '../viewport.js';
 import { pickLayout } from './layout.js';
 import { SetupSheet, type SheetOptions } from './sheet.js';
 
+/** Marks the tabs' window with the sides where tabs are scrolled out of view (`more-left`, `more-right`). */
+function markTabScroll(row: HTMLElement): void {
+  const tabs = row.parentElement;
+  tabs?.classList.toggle('more-left', row.scrollLeft > 1);
+  tabs?.classList.toggle('more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+}
+
 /** What every screen of the menu needs from the app. */
 export interface ScreenHooks {
   sound(use: string): void;
@@ -67,8 +74,9 @@ export abstract class PickScreen extends ConsoleScreen {
     const ul = this.part('.ew-list');
     this.list = new CursorList(ul, { select: (i) => this.showPreview(i), open: (i) => this.open(i), sound: hooks.sound });
     this.el.addEventListener('click', this.onClick);
-    // The preview's body is drawn again for each row: its scrolling is caught on the window.
+    // The preview's body is drawn again for each row: its scrolling is caught on the window; the same for the tabs.
     this.part('.ew-preview').addEventListener('scroll', (e) => markScroll(e.target as HTMLElement), { capture: true, passive: true });
+    this.part('.ew-tabs').addEventListener('scroll', (e) => markTabScroll(e.target as HTMLElement), { capture: true, passive: true });
   }
 
   /** The tabs and the one on view (a single tab is the screen's title). */
@@ -91,6 +99,8 @@ export abstract class PickScreen extends ConsoleScreen {
   }
   /** The part of the width the list takes when the screen is wide. */
   protected listShare = 0.54;
+  /** The preview's height upright at most, in logical pixels (a map's preview by default). */
+  protected previewMax = 144;
 
   /** Draws the tabs, the title, the rows (cursor on `index`) and the hints again. */
   protected refresh(index: number): void {
@@ -198,7 +208,7 @@ export abstract class PickScreen extends ConsoleScreen {
     return el;
   }
 
-  /** Tabs wider than a phone held upright scroll sideways: the chosen one is kept in view. */
+  /** Tabs wider than a phone held upright scroll sideways: the chosen one is kept in view, an arrow shows the hidden ones. */
   private showTab(): void {
     const row = this.el.querySelector<HTMLElement>('.ew-tabrow');
     const on = row?.querySelector<HTMLElement>('.ew-tab.on');
@@ -206,6 +216,7 @@ export abstract class PickScreen extends ConsoleScreen {
     const left = on.offsetLeft - row.offsetLeft;
     if (left < row.scrollLeft) row.scrollLeft = left;
     else if (left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + on.offsetWidth - row.clientWidth;
+    markTabScroll(row);
   }
 
   private stepTab(dir: 1 | -1): void {
@@ -247,7 +258,7 @@ export abstract class PickScreen extends ConsoleScreen {
   protected command(_cmd: string, _el: HTMLElement): void {}
 
   protected arrange(fit: Fit, insets: Insets): number {
-    const l = pickLayout(fit, insets, this.listShare);
+    const l = pickLayout(fit, insets, this.listShare, this.previewMax);
     place(this.part('.ew-top'), boxCss(l.top));
     place(this.part('.ew-listwin'), boxCss(l.list));
     place(this.part('.ew-preview'), boxCss(l.preview));

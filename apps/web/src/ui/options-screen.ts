@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Settings } from '../settings.js';
 import { esc } from './dom.js';
 import { acceptAttr, isIos, isStandalone } from './import-screen.js';
-import { OPTION_ROWS, optionAbout, optionLabel, optionValue, stepOption, valueLabel, type OptionGroup, type OptionRow } from './options-ui.js';
+import { groupLabel, optionAbout, optionLabel, optionLineHtml, optionRows, stepOption, type OptionGroup, type OptionRow } from './options-ui.js';
 import { SAVE_ROWS, savePreview, saveRows, type SavesView } from './options-saves.js';
 import type { Hint } from './page.js';
 import { romEntries, type RomEntry, type RomsView } from './roms-ui.js';
@@ -26,25 +26,27 @@ interface OptionsHooks extends ScreenHooks {
 }
 
 type Tab = OptionGroup | 'saves' | 'roms';
-const TABS: Tab[] = ['sound', 'display', 'game', 'saves', 'roms'];
-const TAB_LABELS: Record<Tab, string> = { sound: 'settings.tabs.sound', display: 'settings.tabs.display', game: 'settings.tabs.game', saves: 'saves.tab', roms: 'roms.title' };
+const TABS: Tab[] = ['main', 'advanced', 'saves', 'roms'];
+const tabLabel = (tab: Tab) => (tab === 'saves' ? t('saves.tab') : tab === 'roms' ? t('roms.title') : groupLabel(tab));
 
 /** The arrows on a setting's row: buttons of the screen (`step`), the row stays chosen. */
 const arrow = (dir: 1 | -1) =>
   `<i class="ew-step" data-cmd="step" data-step="${dir}" aria-hidden="true"><i class="ew-arr${dir < 0 ? ' l' : ''}"></i></i>`;
 
 /**
- * Options, opened from the main menu: tabs for sound, display, the game and
- * the ROMs. A setting's row shows its value between two arrows: ← → (or a
+ * Options, opened from the main menu: tabs for the essential settings (sound,
+ * language, the game's pace and scenes), the advanced ones, the save and the
+ * ROMs. A setting's row shows its value between two arrows: ← → (or a
  * tap on an arrow, or A) changes it at once, the preview says what it does.
  * The ROMs tab lists the ROMs on this device, then Add; A on a ROM asks
  * what to do with it (main ROM, read again, remove). The Save tab shows the
  * cloud save's status and exports or imports a save file.
  */
 export class OptionsScreen extends PickScreen {
-  private tab: Tab = 'sound';
-  // Rows hold a name and a value: the list takes most of a wide screen.
+  private tab: Tab = 'main';
+  // Rows hold a name and a value: the list takes most of a wide screen; upright, a few lines of help leave it the room.
   protected override listShare = 0.66;
+  protected override previewMax = 80;
 
   constructor(
     root: HTMLElement,
@@ -68,7 +70,7 @@ export class OptionsScreen extends PickScreen {
   }
 
   private settingRows(): OptionRow[] {
-    return OPTION_ROWS.filter((r) => r.group === this.tab);
+    return this.tab === 'main' || this.tab === 'advanced' ? optionRows(this.tab) : [];
   }
 
   private roms(): RomEntry[] {
@@ -76,11 +78,11 @@ export class OptionsScreen extends PickScreen {
   }
 
   protected tabs() {
-    return { tabs: TABS.map((id) => ({ id, label: t(TAB_LABELS[id]) })), current: this.tab };
+    return { tabs: TABS.map((id) => ({ id, label: tabLabel(id) })), current: this.tab };
   }
 
   protected pickTab(id: string): void {
-    this.tab = TABS.find((tab) => tab === id) ?? 'sound';
+    this.tab = TABS.find((tab) => tab === id) ?? 'main';
     this.refresh(0);
   }
 
@@ -103,7 +105,7 @@ export class OptionsScreen extends PickScreen {
     }
     const s = this.options.settings();
     return this.settingRows().map((row) => ({
-      html: `<span class="ew-name">${esc(optionLabel(row))}</span><span class="ew-pickval">${arrow(-1)}<output>${esc(valueLabel(row, optionValue(s, row)))}</output>${arrow(1)}</span>`,
+      html: optionLineHtml(s, row, arrow),
       cls: 'ew-setting',
     }));
   }

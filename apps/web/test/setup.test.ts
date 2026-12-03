@@ -155,6 +155,15 @@ describe('console list and pick screens', () => {
     expect(wide.preview.x).toBe(wide.list.x + wide.list.w + 2);
   });
 
+  it('leaves the room to the list upright when the preview is a few lines of help (options)', () => {
+    const fit = fitScreen(393, 852, 3, SHORT_SIDE.gba);
+    const map = pickLayout(fit, none);
+    const help = pickLayout(fit, none, 0.66, 80);
+    expect(help.preview.h).toBe(80);
+    expect(help.list.h).toBeGreaterThan(map.list.h + 3 * 16 - 1);
+    expect(help.list.y).toBe(help.preview.y + help.preview.h + 2);
+  });
+
   it('sizes the minimap on whole pixels per tile', () => {
     expect(minimapTile({ width: 30, height: 20 }, { w: 120, h: 90 })).toBe(4);
     expect(minimapTile({ width: 50, height: 50 }, { w: 40, h: 40 })).toBe(1);

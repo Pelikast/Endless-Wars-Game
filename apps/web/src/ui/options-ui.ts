@@ -4,8 +4,12 @@ import { applySettingsClick } from './settings-ui.js';
 import { esc } from './dom.js';
 import { consoleStyle } from './console.js';
 
-/** The tabs of Options the settings are sorted in. */
-export type OptionGroup = 'sound' | 'display' | 'game';
+/**
+ * The two lists of settings: the ones a player looks for first (sound, language, the game's
+ * pace and scenes), then the technical ones. Options shows them as two tabs, the sheet opened
+ * during a game one after the other: same lines, same order.
+ */
+export type OptionGroup = 'main' | 'advanced';
 
 /** A line of Options: a setting and the values it takes, in the order ← → walks them. */
 export interface OptionRow {
@@ -15,20 +19,34 @@ export interface OptionRow {
 }
 
 export const OPTION_ROWS: OptionRow[] = [
-  { key: 'music', values: MUSIC_CHOICES.map(String), group: 'sound' },
-  { key: 'sfx', values: MUSIC_CHOICES.map(String), group: 'sound' },
-  { key: 'musicSource', values: [...MUSIC_SOURCES], group: 'sound' },
-  { key: 'art', values: [...ART_CHOICES], group: 'display' },
-  { key: 'board', values: [...BOARD_DISPLAYS], group: 'display' },
-  { key: 'camInvertX', values: ['true', 'false'], group: 'display' },
-  { key: 'camInvertY', values: ['true', 'false'], group: 'display' },
-  { key: 'battle', values: ['true', 'false'], group: 'display' },
-  { key: 'dialogue', values: ['true', 'false'], group: 'game' },
-  { key: 'aiSpeed', values: Object.keys(AI_SPEEDS), group: 'game' },
-  { key: 'fps', values: FPS_CHOICES.map(String), group: 'display' },
-  { key: 'showFps', values: ['true', 'false'], group: 'display' },
-  { key: 'lang', values: Object.keys(LANGUAGES), group: 'game' },
+  { key: 'music', values: MUSIC_CHOICES.map(String), group: 'main' },
+  { key: 'sfx', values: MUSIC_CHOICES.map(String), group: 'main' },
+  { key: 'lang', values: Object.keys(LANGUAGES), group: 'main' },
+  { key: 'aiSpeed', values: Object.keys(AI_SPEEDS), group: 'main' },
+  { key: 'battle', values: ['true', 'false'], group: 'main' },
+  { key: 'dialogue', values: ['true', 'false'], group: 'main' },
+  { key: 'board', values: [...BOARD_DISPLAYS], group: 'advanced' },
+  { key: 'art', values: [...ART_CHOICES], group: 'advanced' },
+  { key: 'musicSource', values: [...MUSIC_SOURCES], group: 'advanced' },
+  { key: 'camInvertX', values: ['true', 'false'], group: 'advanced' },
+  { key: 'camInvertY', values: ['true', 'false'], group: 'advanced' },
+  { key: 'fps', values: FPS_CHOICES.map(String), group: 'advanced' },
+  { key: 'showFps', values: ['true', 'false'], group: 'advanced' },
 ];
+
+/** The settings of a group, in order. */
+export const optionRows = (group: OptionGroup) => OPTION_ROWS.filter((r) => r.group === group);
+
+/** The name of a group (the tabs of Options, the parts of the sheet in a game). */
+export const groupLabel = (group: OptionGroup) => t(`settings.tabs.${group}`);
+
+/**
+ * A setting's line, the same in Options and in the sheet during a game: its name, then its
+ * value between the two arrows `arrow` draws (a key of the screen, or a button of the sheet).
+ */
+export function optionLineHtml(s: Settings, row: OptionRow, arrow: (dir: 1 | -1) => string): string {
+  return `<span class="ew-name">${esc(optionLabel(row))}</span><span class="ew-pickval">${arrow(-1)}<output>${esc(valueLabel(row, optionValue(s, row)))}</output>${arrow(1)}</span>`;
+}
 
 /** The name of a setting. */
 export const optionLabel = (row: OptionRow) => t(`settings.${row.key === 'lang' ? 'language' : row.key}`);
@@ -84,21 +102,20 @@ export function valueLabel(row: OptionRow, v: string): string {
 }
 
 /**
- * The settings window during a game, in the console style: the same lines as
- * Options, each arrow a `set` button with the value it leads to (handled by
- * `applySettingsClick` like the old chips), then the close button.
+ * The settings window during a game, in the console style: the lines of Options, in the same
+ * order, the advanced ones under their title; each arrow a `set` button with the value it leads
+ * to (handled by `applySettingsClick`), then the close button.
  */
 export function optionsSheetHtml(s: Settings): string {
-  const rows = OPTION_ROWS.map((row) => {
-    const v = optionValue(s, row);
+  const line = (row: OptionRow) => {
     const label = optionLabel(row);
-    const i = row.values.indexOf(v);
-    const to = (dir: number) => row.values[(i + dir + row.values.length) % row.values.length] ?? v;
-    const arrow = (dir: number) =>
+    const i = row.values.indexOf(optionValue(s, row));
+    const to = (dir: number) => row.values[(i + dir + row.values.length) % row.values.length] ?? '';
+    const arrow = (dir: 1 | -1) =>
       `<button class="ew-step" data-cmd="set" data-set="${row.key}" data-value="${esc(to(dir))}" aria-label="${esc(`${label} : ${valueLabel(row, to(dir))}`)}"><i class="ew-arr${dir < 0 ? ' l' : ''}"></i></button>`;
-    return `<div class="ew-opt" role="group" aria-label="${esc(label)}"><span class="ew-opt-name">${esc(label)}</span>
-      <span class="ew-opt-val">${arrow(-1)}<output>${esc(valueLabel(row, v))}</output>${arrow(1)}</span></div>`;
-  }).join('');
-  return `<div class="ew ew-page ew-sheet" style="${consoleStyle()}"><div class="ew-page-body"><h1>${esc(t('settings.title'))}</h1><div class="ew-opts">${rows}</div><p class="ew-dim">${esc(t('settings.musicHint'))}</p>
+    return `<div class="ew-setting" role="group" aria-label="${esc(label)}">${optionLineHtml(s, row, arrow)}</div>`;
+  };
+  const group = (g: OptionGroup) => `<h2>${esc(groupLabel(g))}</h2><div class="ew-opts">${optionRows(g).map(line).join('')}</div>`;
+  return `<div class="ew ew-page ew-sheet" style="${consoleStyle()}"><div class="ew-page-body"><h1>${esc(t('settings.title'))}</h1>${group('main')}${group('advanced')}
     <button class="primary" data-cmd="closeModal">${esc(t('settings.close'))}</button></div></div>`;
 }

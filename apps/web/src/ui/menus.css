@@ -6,6 +6,28 @@
 .ew-setup .ew-entry .ew-picklabel { white-space: normal; }
 .ew-setup .ew-entry .ew-arr { flex: none; margin: 0 calc(var(--k) * 2) 0 auto; }
 .ew-setup .ew-entry:first-of-type { margin-top: calc(var(--k) * 4); }
+/* Tabs wider than the screen (a phone held upright, a long language): an arrow plate on the side where more tabs hide. */
+.ew-tabs { position: relative; }
+.ew-tabs.more-left::before, .ew-tabs.more-right::after {
+  content: ''; position: absolute; top: 0; z-index: 1; width: calc(var(--k) * 12); height: calc(var(--k) * 16); pointer-events: none;
+  background: var(--ew-cursor) center / calc(var(--k) * 7) calc(var(--k) * 8) no-repeat, var(--ew-ink); image-rendering: pixelated;
+}
+.ew-tabs.more-left::before { left: 0; background-image: var(--ew-cursor-l); background-color: var(--ew-ink); }
+.ew-tabs.more-right::after { right: 0; }
+/* Options' rows: a narrower value column, so that a setting's name is never cut on a phone held upright. */
+.ew-list .ew-setting output { min-width: calc(var(--k) * 32); }
+.ew-list .ew-setting .ew-step { width: calc(var(--k) * 8); }
 /* The window's one button (Play, or Back on its other pages) takes the whole width, under the thumb. */
 .ew-sheetbar:empty { display: none; }
 .ew-sheetbar .ew-cmd { flex: 1; }
+
+/* The settings sheet during a game (optionsSheetHtml): the lines of Options, the advanced ones under their title.
+   Its lines are not rows of a fixed height: a long name takes two lines rather than being cut. */
+.ew-sheet h2 { margin: calc(var(--u) * 6) 0 calc(var(--u) * 2); font: inherit; font-weight: normal; color: var(--ew-dim); }
+.ew-sheet .ew-opts { display: grid; gap: var(--u); }
+.ew-sheet .ew-setting { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4); min-height: calc(var(--u) * 16); padding: 0 0 0 calc(var(--u) * 12); }
+.ew-sheet .ew-setting:focus-within { background: #384878; color: var(--ew-paper); }
+.ew-sheet .ew-setting:focus-within::before { content: ''; position: absolute; left: calc(var(--u) * 2); top: calc(50% - var(--u) * 4); width: calc(var(--u) * 7); height: calc(var(--u) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; image-rendering: pixelated; }
+.ew-sheet .ew-name { flex: 1; min-width: 0; line-height: calc(var(--u) * 12); overflow-wrap: anywhere; }
+.ew-sheet .ew-pickval { display: flex; align-items: center; flex: none; }
+.ew-sheet .ew-pickval output { min-width: calc(var(--u) * 32); text-align: center; color: var(--ew-brass); white-space: nowrap; }

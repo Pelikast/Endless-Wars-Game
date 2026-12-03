@@ -350,22 +350,14 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   padding: 0 calc(var(--u) * 6); box-shadow: inset 0 0 0 var(--u) #384070, inset var(--u) var(--u) 0 calc(var(--u) * 1) #303868;
 }
 .ew-page button:hover:not(:disabled) { background: #283058; }
-.ew-page button:focus-visible, .ew-page select:focus-visible, .ew-opt:focus-visible { outline: var(--u) solid var(--ew-brass); outline-offset: 0; }
+.ew-page button:focus-visible, .ew-page select:focus-visible { outline: var(--u) solid var(--ew-brass); outline-offset: 0; }
 .ew-page button.primary { color: var(--ew-ink); background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -2) 0 #b06020; font-weight: normal; }
 .ew-page button.primary:hover:not(:disabled) { background: #f8e078; }
 .ew-page button:disabled { color: #586898; background: var(--ew-ink); box-shadow: none; opacity: 1; }
 
-/* Options: one line per setting, the value between two arrows. */
-.ew-opts { display: grid; gap: var(--u); }
-.ew-opt { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); min-height: calc(var(--u) * 16); padding: 0 calc(var(--u) * 4) 0 calc(var(--u) * 12); position: relative; outline: none; }
-.ew-opt:focus, .ew-opt:focus-within { background: #384878; color: var(--ew-paper); }
-.ew-opt:focus::before { content: ''; position: absolute; left: calc(var(--u) * 2); top: calc(50% - var(--u) * 4); width: calc(var(--u) * 7); height: calc(var(--u) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; animation: ew-nudge 0.5s steps(2) infinite; }
-.ew-opt-val { display: flex; align-items: center; gap: calc(var(--u) * 4); }
-.ew-opt output { min-width: calc(var(--u) * 48); text-align: center; color: var(--ew-brass); }
 .ew-page .ew-step { min-height: 0; min-width: 0; width: calc(var(--u) * 12); height: calc(var(--u) * 12); padding: 0; background: none; box-shadow: none; display: grid; place-items: center; }
 .ew-page .ew-step:hover { background: none; filter: brightness(1.2); }
 @media (pointer: coarse) { .ew-page .ew-step { width: max(32px, calc(var(--u) * 16)); height: max(32px, calc(var(--u) * 16)); } }
-@media (prefers-reduced-motion: reduce) { .ew-opt:focus::before { animation: none; } }
 
 /* Screen transitions (ui/wipe.ts): 8-pixel bands closing by steps, never taking input. */
 .ew-wipe { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: flex; flex-direction: column; overflow: hidden; }
@@ -377,12 +369,10 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .box.sheet:has(> .ew-sheet) { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; max-width: 600px; }
 .ew-sheet { min-height: 0; padding: 0; background: none; }
 .ew-sheet h1 { margin: 0 0 calc(var(--u) * 4); font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); color: var(--ew-paper); font-weight: normal; }
-.ew-sheet .ew-opt:focus-within::before { content: ''; position: absolute; left: calc(var(--u) * 2); top: calc(50% - var(--u) * 4); width: calc(var(--u) * 7); height: calc(var(--u) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; }
 .ew-sheet button[data-cmd="closeModal"] { margin-top: calc(var(--u) * 4); width: 100%; }
 /* Landscape: the phrase may take two lines; the footer goes to the hints' place, only where the hints are hidden (touch). */
 .ew-menufoot.low { display: none; }
 @media (pointer: coarse) and (hover: none) { .ew-menufoot.low { display: flex; } }
-.ew-sheet .ew-opt output { min-width: calc(var(--u) * 40); }
 
 /* ---- The screens of the menu (ui/setup/pick-screen.ts: campaign, free battle, editor, options, credits): console screens of windows in nine slices (--k: CSS size of
    one logical pixel). Tabs along the top, a list of 16-pixel rows with the cursor, the preview, the setup window. */

@@ -24,11 +24,13 @@ const down8 = (n: number) => Math.floor(n / 8) * 8;
 /**
  * Wide: the list on the left, the preview of the chosen entry on the right.
  * Upright: the preview at the top, the list under it taking the rest.
- * `listShare`: the part of the width the list takes when wide. The
+ * `listShare`: the part of the width the list takes when wide; `previewMax`:
+ * the preview's height upright at most (a few lines of help leave the room
+ * to the list). The
  * list window holds whole rows; everything keeps clear of the notch and the
  * home bar.
  */
-export function pickLayout(fit: { w: number; h: number }, insets: Insets, listShare = 0.54): PickLayout {
+export function pickLayout(fit: { w: number; h: number }, insets: Insets, listShare = 0.54, previewMax = 144): PickLayout {
   const plate = 13 + insets.bottom;
   const left = insets.left + M;
   const width = fit.w - insets.right - M - left;
@@ -39,7 +41,7 @@ export function pickLayout(fit: { w: number; h: number }, insets: Insets, listSh
   let list: Box;
   let preview: Box;
   if (tall) {
-    const ph = down8(Math.min(144, room * 0.42));
+    const ph = down8(Math.min(previewMax, room * 0.42));
     preview = { x: left, y, w: width, h: ph };
     list = { x: left, y: y + ph + 2, w: width, h: listHeight(room - ph - 2) };
   } else {
