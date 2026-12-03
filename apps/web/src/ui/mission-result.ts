@@ -48,7 +48,7 @@ function missionHtml(m: MissionResult): string {
 
 /** The window over the board at the end of a game (`data-cmd` replay / quit). */
 export function gameEndHtml(e: GameEnd): string {
-  return `<div class="screen victory ew-end" style="--army:${e.color}"><div class="ew" style="${consoleStyle()}"><div class="ew-win ew-endwin" role="dialog" aria-label="${esc(e.title)}">
+  return `<div class="gm-screen victory ew-end" style="--army:${e.color}"><div class="ew" style="${consoleStyle()}"><div class="ew-win ew-endwin" role="dialog" aria-label="${esc(e.title)}">
     <h1>${esc(e.title)}</h1>
     ${e.winner ? `<p class="ew-endarmy">${esc(e.winner)}</p>` : ''}
     ${e.mission ? missionHtml(e.mission) : `<p>${esc(t('victory.days', { n: e.days }))}</p>`}

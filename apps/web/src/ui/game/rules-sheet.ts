@@ -1,0 +1,22 @@
+/** The "rules of this map" text, in a game's window and in the mission setup window. */
+import { t } from '../../i18n/index.js';
+import { esc } from '../dom.js';
+import { summarizeRules } from '../rules-text.js';
+
+type RulesArgs = Parameters<typeof summarizeRules>;
+
+/** The rules of a map without a close button (the setup window has its own). */
+export function rulesBodyHtml(rules: RulesArgs[0], exact: RulesArgs[1]): string {
+  const sum = summarizeRules(rules, exact);
+  const badge = sum.custom ? `<span class="badge custom">${esc(t('home.customBadge'))}</span>` : `<span class="badge">${esc(t('home.exactRules'))}</span>`;
+  let html = `<h2>${esc(t('rules.title'))} ${badge}</h2><p>${esc(t(sum.custom ? 'rules.custom' : 'rules.exact', { game: sum.game }))}</p>`;
+  for (const sec of sum.sections) html += `<h3>${esc(sec.title)}</h3><ul>${sec.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  if (sum.origins.length) html += `<h3>${esc(t('rules.units'))}</h3><ul>${sum.origins.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  return html;
+}
+
+/** The rules sheet of a game: the mission's objectives (`objectives`, HTML), the rules, and Close. */
+export function rulesSheetHtml(objectives: string, rules: RulesArgs[0], exact: RulesArgs[1]): string {
+  return `<div class="gm-screen" data-cmd="closeModal"><div class="gm-win gm-sheet gm-rules" role="dialog" aria-label="${esc(t('rules.title'))}"><div class="gm-sheetbody">${objectives}${rulesBodyHtml(rules, exact)}</div>
+    <div class="gm-row"><button class="gm-cmd primary" data-cmd="closeModal">${esc(t('rules.close'))}</button></div></div></div>`;
+}

@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import { armyName, coName } from '../names.js';
 import { tilePicture } from '../render/battle-scene.js';
 import { dialoguePages } from '../game/dialogues.js';
+import { gameStyle } from './game/scale.js';
 
 /** Characters typed per second. */
 const TYPE_SPEED = 45;
@@ -68,7 +69,9 @@ export class DialogueBox {
   ) {
     this.el = document.createElement('div');
     this.el.className = 'dialogue';
-    this.el.innerHTML = `<div class="dialogue-box"><div class="dialogue-face"></div><div class="dialogue-body"><div class="dialogue-name"></div><div class="dialogue-text"></div></div><button class="dialogue-skip" type="button"></button></div>`;
+    // The console style of the game's windows (`ui/game/game.css`).
+    this.el.setAttribute('style', gameStyle());
+    this.el.innerHTML = `<div class="dialogue-box" role="dialog"><div class="dialogue-face"></div><div class="dialogue-body"><div class="dialogue-name"></div><div class="dialogue-text"></div></div><button class="gm-cmd dialogue-skip" type="button"></button></div>`;
     this.face = this.el.querySelector('.dialogue-face')!;
     this.name = this.el.querySelector('.dialogue-name')!;
     this.text = this.el.querySelector('.dialogue-text')!;

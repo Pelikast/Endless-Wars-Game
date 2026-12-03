@@ -48,22 +48,6 @@ body {
 /* A capture: drawn at the property over the map, which stays visible; a tap anywhere skips it. */
 #stage .capture-scene { position: absolute; inset: 0; z-index: 8; cursor: pointer; touch-action: none; }
 #stage .capture-scene canvas { position: absolute; image-rendering: pixelated; }
-/* Mission dialogue: the whole screen takes the taps (but the top bar and the windows it opens, above it
-   at z-index 7); the window sits at the bottom. Battle and other scenes cover everything (z-index 8). */
-#stage .dialogue, #ui .dialogue.ed-preview { pointer-events: auto; position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; padding: 0 8px calc(12px + env(safe-area-inset-bottom)); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
-.dialogue-box { position: relative; display: flex; gap: 12px; align-items: flex-start; width: min(100%, 720px); padding: 10px 12px; background: var(--panel); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
-.dialogue.right .dialogue-box { flex-direction: row-reverse; }
-.dialogue-face { flex: none; width: 96px; height: 96px; border-radius: 8px; background: #3a4356; display: grid; place-items: center; font-size: 40px; font-weight: 700; overflow: hidden; }
-.dialogue-face canvas { width: 96px; height: 96px; image-rendering: pixelated; }
-.dialogue-body { flex: 1; min-width: 0; }
-.dialogue.right .dialogue-body { text-align: right; }
-.dialogue-name { font-weight: 700; color: var(--accent); margin-bottom: 4px; }
-.dialogue-text { white-space: pre-line; line-height: 1.4; min-height: 2.8em; font-size: 17px; }
-.dialogue.more .dialogue-text::after { content: ' ▼'; color: var(--accent); animation: dialogue-blink 0.8s steps(2) infinite; }
-@keyframes dialogue-blink { 50% { opacity: 0; } }
-.dialogue-skip { position: absolute; top: -34px; right: 0; padding: 4px 12px; font-size: 14px; }
-.dialogue.right .dialogue-skip { right: auto; left: 0; }
-@media (min-width: 600px) { .dialogue-face, .dialogue-face canvas { width: 144px; height: 144px; } .dialogue-text { font-size: 19px; } }
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #ui > .modal { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
 #home { position: absolute; inset: 0; overflow: auto; }
@@ -83,8 +67,6 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #39414f; color: var(--muted); vertical-align: middle; }
 .badge.custom { background: #6d3df0; color: #fff; }
 .badge.warn { background: #b7791f; color: #fff; }
-.screen .objectives ul { margin: 6px 0 0; padding-left: 20px; text-align: left; }
-.screen .objectives h2 { font-size: 1rem; margin: 8px 0 0; }
 
 /* ---- Top bar ---- */
 .hud {
@@ -94,58 +76,7 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 }
 .hud .who { display: flex; flex-direction: column; padding-left: 10px; border-left: 6px solid var(--army); line-height: 1.15; }
 .hud .who span { color: var(--muted); font-size: 13px; }
-.hud .stats { display: flex; gap: 10px; }
-.hud .stat { font-weight: 700; white-space: nowrap; }
-.hud .funds { color: #ffe08a; }
-.hud .grow { flex: 1; }
-.hud .fps { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-/* The HD-2D board's top view button: on a phone, a grid seen from above instead of its name. */
-.hud .top-view .icon { display: none; width: 14px; height: 14px; background: linear-gradient(currentColor 0 0) 50% / 2px 100% no-repeat, linear-gradient(currentColor 0 0) 50% / 100% 2px no-repeat; border: 2px solid currentColor; box-sizing: border-box; }
-.power { display: flex; align-items: center; gap: 6px; }
-.meter { display: inline-flex; gap: 2px; }
-.star { width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #ffd23f var(--f), #3a4152 var(--f)); }
-.star.big { width: 16px; height: 16px; border-radius: 50%; }
-.power .active { color: #ffd23f; font-weight: 700; font-size: 13px; }
-.pow { background: #ffd23f; color: #241a00; border-color: transparent; font-weight: 800; min-height: 36px; animation: glow 1.2s ease-in-out infinite alternate; }
-@keyframes glow { to { box-shadow: 0 0 12px #ffd23f; } }
 
-/* ---- Cursor card ---- */
-.card {
-  pointer-events: none; position: absolute; left: max(8px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom));
-  display: flex; gap: 6px;
-}
-.card:empty { display: none; }
-.card > div { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; display: flex; gap: 8px; align-items: baseline; }
-.card .unit { border-left: 6px solid var(--army); }
-.card .stars { color: #ffd23f; letter-spacing: -1px; }
-.card span { color: var(--muted); font-size: 13px; }
-
-/* ---- Menus ---- */
-.scrim { position: absolute; inset: 0; z-index: 7; pointer-events: auto; touch-action: none; }
-.panel { position: absolute; z-index: 7; right: max(10px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); max-height: 80%; }
-/* Placed off the unit about to act and what it can pick (`ui/panel-place.ts`); the computer's line keeps the bottom right corner, under the HD-2D camera's orb. */
-.panel[data-place="left"], .panel[data-place$="Left"] { left: max(10px, env(safe-area-inset-left)); right: auto; }
-.panel[data-place^="top"] { top: calc(var(--hud-height, 56px) + 8px); transform: none; }
-.panel[data-place^="bottom"], .panel[data-place="corner"] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; }
-.menu.ai { min-width: 0; padding: 2px 10px; border-radius: 10px; }
-.menu.ai .hint { margin: 4px 0; white-space: nowrap; }
-.menu { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px; min-width: 210px; box-shadow: 0 8px 30px #0009; display: flex; flex-direction: column; max-height: 80vh; }
-.menu h2 { font-size: 15px; margin: 4px 6px 8px; color: var(--muted); }
-.menu .items { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
-.menu .item { display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; width: 100%; font-weight: 600; }
-/* Inside the scrolled list the outline goes inward: outside, the list would cut it. */
-.menu .item.focus, .menu .item:focus-visible { outline-offset: -3px; }
-.menu .item.focus { background: #3b4458; }
-.menu .cancel { margin-top: 6px; color: var(--muted); font-weight: 400; }
-.menu .cost { color: #ffe08a; font-variant-numeric: tabular-nums; }
-.menu .note { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
-.menu .hint { margin: 4px 6px 8px; font-weight: 700; }
-.forecast h3 { margin: 0 6px 6px; font-size: 13px; color: var(--muted); }
-.forecast .sides { display: flex; gap: 6px; align-items: center; }
-.forecast .side { flex: 1; display: flex; flex-direction: column; border-top: 5px solid var(--army); background: #262b37; border-radius: 8px; padding: 6px 8px; }
-.forecast .side span, .forecast .side small { color: var(--muted); }
-.forecast .side strong { font-size: 24px; }
-.forecast .vs { font-size: 20px; }
 
 /* ---- Full-screen layers ---- */
 .screen { pointer-events: auto; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0008; padding: 16px; }
@@ -153,9 +84,6 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .box h1 { margin: 0 0 6px; font-size: 30px; }
 .box .army { font-size: 20px; font-weight: 700; color: var(--army); filter: brightness(1.3); margin: 4px 0; }
 .box .small { color: var(--muted); font-size: 13px; }
-.screen.turn .box { border-top: 8px solid var(--army); }
-.screen.victory .box { border-top: 8px solid var(--army); }
-.screen.victory .row { justify-content: center; }
 .sheet { text-align: left; max-height: calc(100% - 20px); overflow: auto; }
 .sheet h2 { margin: 0 0 8px; font-size: 20px; }
 .sheet h3 { margin: 14px 0 6px; font-size: 15px; color: var(--muted); }
@@ -177,34 +105,18 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .player .level { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .player .level select { flex: 1; }
 
-/* ---- Small screens: menus become bottom sheets ---- */
+/* ---- Small screens ---- */
 @media (max-width: 640px) {
   body { font-size: 14px; }
   .hud { gap: 6px 8px; flex-wrap: nowrap; }
   .hud button { padding: 0 10px; }
-  .hud .top-view .label { display: none; }
-  .hud .top-view .icon { display: block; }
   .hud .who { max-width: 34vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .hud .stats { flex-direction: column; gap: 0; line-height: 1.2; }
-  /* The power meter moves under the CO name; its buttons stay reachable. */
-  .hud .power { position: absolute; left: 16px; top: 100%; margin-top: 6px; background: var(--panel); padding: 4px 8px; border-radius: 0 0 10px 10px; }
-  .hud .power:not(:has(i, button)) { display: none; }
-  .panel { left: 8px; right: 8px; top: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; }
-  .panel[data-place] { left: 8px; right: 8px; }
-  .panel[data-place^="top"] { bottom: auto; }
-  .panel[data-place="corner"] { left: auto; right: max(8px, env(safe-area-inset-right)); }
-  /* Too narrow for both: the computer's line takes the tile card's place while it plays. */
-  #ui:has(.panel[data-place="corner"]) .card { display: none; }
-  .menu { min-width: 0; max-height: 55vh; }
-  .menu .items { display: grid; grid-template-columns: 1fr 1fr; }
-  .menu.build .items, .menu.main .items { grid-template-columns: 1fr; }
 }
 
 /* Text fields (the map editor has its own, editor.css). */
 input[type='number'], input[type='text'] { font: inherit; color: var(--text); background: #2a303d; border: 1px solid var(--line); border-radius: var(--radius); min-height: 40px; padding: 0 10px; width: 7.5em; }
 input[type='text'] { width: 100%; }
 input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
-.victory .status { font-weight: 700; }
 
 /* ---- Console-style screens (import screen; title and menus later). Pixel art drawn in code
    (brand/pixels.ts), scaled by whole numbers (--s). Text in Chakra Petch (SIL OFL 1.1, fonts/OFL-ChakraPetch.txt):
@@ -212,10 +124,13 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
    29/10/2026); Tiny5 (fonts/OFL-Tiny5.txt) stays for the words drawn pixel by pixel in the canvases. */
 @font-face { font-family: 'Tiny5'; font-display: block; src: url('./fonts/tiny5-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra Petch'; font-weight: 500; font-display: block; src: url('./fonts/chakra-petch-latin-500-normal.woff2') format('woff2'); }
-.ew {
+/* The console palette, also for the game's windows over the board (ui/game/game.css). */
+.ew, .gm, .dialogue {
   --ew-ink: #181830; --ew-night: #202848; --ew-plate: #283860; --ew-paper: #f0f0e0; --ew-text: #c8d0e8;
   --ew-dim: #98a8c8; --ew-brass: #f8d048; --ew-ok: #88d048; --ew-red: #f87858;
   --u: calc(var(--s) * 1px);
+}
+.ew {
   min-height: 100%; display: flex; justify-content: center;
   padding: max(calc(var(--u) * 8), env(safe-area-inset-top)) max(calc(var(--u) * 8), env(safe-area-inset-right)) max(calc(var(--u) * 16), env(safe-area-inset-bottom)) max(calc(var(--u) * 8), env(safe-area-inset-left));
   background: var(--ew-night) var(--ew-bg) 0 0 / calc(var(--u) * 32) repeat; image-rendering: pixelated;
@@ -510,31 +425,3 @@ textarea.ew-input { padding: calc(var(--k) * 2) calc(var(--k) * 4); resize: none
 .ew-rank.r-C { color: var(--ew-text); }
 .ew-list .ew-rank { min-width: calc(var(--k) * 8); text-align: center; }
 .ew-pline { color: var(--ew-paper); line-height: calc(var(--k) * 10); }
-/* The end-of-game window (ui/mission-result.ts): a console window over the board, the rank stamped by whole-number steps. */
-.screen.ew-end { background: rgb(24 24 48 / 0.5); padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-.ew-end > .ew { min-height: 0; padding: 0; background: none; display: block; width: 100%; max-width: calc(var(--u) * 240); }
-.ew-endwin { text-align: center; padding: calc(var(--u) * 2) calc(var(--u) * 4); max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: none; }
-.ew-endwin h1 { margin: 0; font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); color: var(--ew-paper); font-weight: normal; }
-.ew-endwin p, .ew-endwin p + p { margin: calc(var(--u) * 2) 0 0; }
-.ew-endarmy { color: var(--army); }
-.ew-rscore { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * 4) calc(var(--u) * 12); margin-top: calc(var(--u) * 4); }
-.ew-rrank { display: flex; flex-direction: column; align-items: center; color: var(--ew-dim); }
-.ew-rank.big {
-  width: calc(var(--u) * 48); height: calc(var(--u) * 48); display: grid; place-items: center; font-size: calc(var(--u) * 32); line-height: calc(var(--u) * 32);
-  border: calc(var(--u) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch; animation: ew-stamp 360ms steps(1, end) 400ms both;
-}
-@keyframes ew-stamp { 0% { opacity: 0; transform: scale(3); } 1% { opacity: 1; transform: scale(3); } 33% { transform: scale(2); } 66%, 100% { opacity: 1; transform: scale(1); } }
-.ew-gauges { display: grid; gap: var(--u); min-width: 0; }
-.ew-gauge { display: flex; align-items: center; gap: calc(var(--u) * 4); text-align: left; }
-.ew-gauge > span:first-child { flex: 1; min-width: calc(var(--u) * 40); white-space: nowrap; }
-.ew-cells { display: flex; gap: var(--u); }
-.ew-cells i { width: calc(var(--u) * 5); height: calc(var(--u) * 6); background: var(--ew-ink); box-shadow: inset 0 0 0 var(--u) #384070; }
-.ew-cells i.on { background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -1) 0 #b06020; }
-.ew-gauge output { min-width: calc(var(--u) * 16); text-align: right; color: var(--ew-paper); }
-.ew-gauge.total { border-top: var(--u) solid #384070; padding-top: var(--u); }
-.ew-gauge.total output { color: var(--ew-brass); }
-.ew-endbtns { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
-/* The focus mark lies over the padding: a tap moving the focus must not move the buttons between press and release. */
-.ew-endbtns .ew-btn { position: relative; padding: 0 calc(var(--u) * 12); }
-.ew-endbtns .ew-btn:focus-visible::before { position: absolute; left: calc(var(--u) * 2); margin: 0; }
-@media (prefers-reduced-motion: reduce) { .ew-rank.big { animation: none; } }

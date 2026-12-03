@@ -1,0 +1,320 @@
+import type { UnitTypeId } from '@awm/engine';
+import type { Controller } from '../../game/controller.js';
+import { tilesInSight } from '../../game/sight.js';
+import { language, t } from '../../i18n/index.js';
+import { armyName } from '../../names.js';
+import type { ScreenRect } from '../../render/camera.js';
+import type { BoardTheme } from '../../render/theme.js';
+import type { Tile } from '@awm/ai';
+import { focusNav, hex, setHtml } from '../dom.js';
+import { gameEndHtml, type MissionResult } from '../mission-result.js';
+import { PANEL_PLACES, pickPanelPlace, type PanelPlace } from '../panel-place.js';
+import { hudHtml } from './hud.js';
+import { gameIconStyle } from './icons.js';
+import { aiTurnHtml, menuHtml, targetHtml } from './menus.js';
+import { rulesSheetHtml } from './rules-sheet.js';
+import { infoHtml, objectivesHtml, turnHtml, viewerTeam } from './sheets.js';
+import { gameScale, gameStyle } from './scale.js';
+import { tileCardHtml } from './tile-card.js';
+import { playerAt, type GameView } from './view.js';
+
+type Modal = 'rules' | 'settings' | null;
+
+interface GameUiHooks {
+  settingsHtml(): string;
+  onSettingsClick(el: HTMLElement): void;
+  quit(): void;
+  replay(): void;
+  /** The HD-2D board is on screen: the top bar has its top view's button. */
+  hd2d(): boolean;
+  toggleTop(): void;
+  /** Where tile (x, y) and what stands on it are on the screen. */
+  tileRect(x: number, y: number): ScreenRect;
+  /** A unit's picture drawn by the board's theme (data URL). */
+  unitPicture(type: UnitTypeId, army: string): string;
+}
+
+/**
+ * Everything drawn in HTML above the board, in the console style of the menus: top plate, tile
+ * card, menus, damage forecast, info sheet, turn and end screens, rules and settings. Rebuilt from
+ * the controller on each change (only the parts that changed).
+ */
+export class GameUI {
+  modal: Modal = null;
+  private els: Record<'gm' | 'hud' | 'card' | 'scrim' | 'panel' | 'overlay' | 'modal' | 'toast', HTMLElement>;
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Line under the result of a ranked game (sent, checked, rank). */
+  private result: string | null = null;
+  private mission: MissionResult | null = null;
+  /** The game is over and its last fight and scenes have been shown: the victory screen shows. */
+  private ended = false;
+  /** Destroyed: a late result (ranked game sent) must not draw any more. */
+  private closed = false;
+  /** The places the open menu or forecast may take, measured when its content changes (none: it is not placed). */
+  private places: { place: PanelPlace; rect: ScreenRect }[] = [];
+  /** The tiles the panel must leave in sight, for a controller version. */
+  private sight: { version: number; tiles: Tile[] } = { version: -1, tiles: [] };
+  private readonly view: GameView;
+
+  constructor(
+    private root: HTMLElement,
+    private ctrl: Controller,
+    private theme: BoardTheme,
+    private hooks: GameUiHooks,
+  ) {
+    // The scrim lies under an open menu and over the rest: a touch anywhere else closes the menu.
+    root.innerHTML = `<div class="gm" style="${gameStyle()};${gameIconStyle()}"><header class="gm-hud"></header><div class="gm-cardbox"></div><div class="scrim" data-cmd="cancel" hidden></div><div class="panel"></div><div class="overlay"></div><div class="modal"></div><div class="gm-toast" role="status"></div></div>`;
+    const gm = root.firstElementChild as HTMLElement | null;
+    const [hud, card, scrim, panel, overlay, modal, toast] = gm ? ([...gm.children] as HTMLElement[]) : [];
+    if (!gm || !hud || !card || !scrim || !panel || !overlay || !modal || !toast) throw new Error('game interface not built');
+    this.els = { gm, hud, card, scrim, panel, overlay, modal, toast };
+    const color = (owner: number) => hex(this.theme.armyColor(playerAt(this.ctrl.session.state, owner).army));
+    this.view = {
+      ctrl,
+      color,
+      num: new Intl.NumberFormat(language()),
+      picture: (type, owner) => this.hooks.unitPicture(type, playerAt(this.ctrl.session.state, owner).army),
+    };
+    root.addEventListener('click', this.onClick);
+  }
+
+  destroy(): void {
+    this.closed = true;
+    clearTimeout(this.toastTimer);
+    this.root.removeEventListener('click', this.onClick);
+    this.root.innerHTML = '';
+  }
+
+  /**
+   * A window, a sheet or a menu covers the board (the info sheet, the turn and end screens, the
+   * rules and settings, a menu, a target's forecast); the computer's turn shows only a line.
+   */
+  get boardCovered(): boolean {
+    return !!this.modal || this.els.overlay.childElementCount > 0 || (this.els.panel.childElementCount > 0 && this.ctrl.mode.kind !== 'ai');
+  }
+
+  /** Heights the board must keep clear: the top plate and the tile card, with the safe areas they cover. */
+  insets(): { top: number; bottom: number } {
+    return { top: this.els.hud.offsetHeight, bottom: this.els.card.offsetHeight };
+  }
+
+  setResult(text: string | null): void {
+    this.result = text;
+    this.render();
+  }
+
+  /** The rank, scores and record of the mission just won. */
+  setMission(m: MissionResult | null): void {
+    this.mission = m;
+    this.render();
+  }
+
+  get endShown(): boolean {
+    return this.ended;
+  }
+
+  /** Shows the victory screen (the game itself ended earlier, before its last fight and scenes were shown). */
+  showEnd(): void {
+    this.ended = true;
+    this.render();
+  }
+
+  render(): void {
+    if (this.closed) return;
+    const scale = String(gameScale());
+    if (this.els.gm.style.getPropertyValue('--s') !== scale) this.els.gm.style.setProperty('--s', scale);
+    this.view.num = new Intl.NumberFormat(language());
+    setHtml(this.els.hud, hudHtml(this.view, this.hooks.hd2d()));
+    setHtml(this.els.card, tileCardHtml(this.view));
+    this.renderPanel();
+    this.renderOverlay();
+    this.renderModal();
+    this.renderToast();
+  }
+
+  /** FPS counter (updated every half second by the frame loop). */
+  setFps(fps: number | null): void {
+    const el = this.els.hud.querySelector<HTMLElement>('.fps');
+    if (!el) return;
+    el.hidden = fps === null;
+    if (fps !== null) el.textContent = t('hud.fps', { n: Math.round(fps) });
+  }
+
+  private renderPanel(): void {
+    const m = this.ctrl.mode;
+    this.els.scrim.hidden = m.kind !== 'menu';
+    if (m.kind === 'menu') this.setPanel(menuHtml(this.view, m.menu));
+    else if (m.kind === 'target') this.setPanel(targetHtml(this.view, m));
+    // The computer's turn: one line in the bottom right corner, under the HD-2D camera's orb.
+    else this.setPanel(m.kind === 'ai' ? aiTurnHtml() : '', m.kind === 'ai' ? 'corner' : null);
+  }
+
+  /**
+   * Fills the panel. A menu or a forecast (`fixed` null with content) stands where it hides
+   * neither the unit about to act nor what it can pick (`placePanel`); its places are measured
+   * again when its content changes.
+   */
+  private setPanel(html: string, fixed: 'corner' | null = null): void {
+    const panel = this.els.panel;
+    if (!setHtml(panel, html)) return;
+    this.places = [];
+    if (fixed || !html) {
+      if (fixed) panel.dataset.place = fixed;
+      else delete panel.dataset.place;
+      return;
+    }
+    const current = panel.dataset.place;
+    const box = this.els.gm.getBoundingClientRect();
+    this.els.gm.style.setProperty('--hud-height', `${this.els.hud.offsetHeight}px`);
+    this.els.gm.style.setProperty('--card-height', `${this.els.card.offsetHeight}px`);
+    for (const place of PANEL_PLACES) {
+      panel.dataset.place = place;
+      const r = panel.getBoundingClientRect();
+      this.places.push({ place, rect: { left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top } });
+    }
+    panel.dataset.place = PANEL_PLACES.find((p) => p === current) ?? PANEL_PLACES[0];
+    this.placePanel();
+  }
+
+  /** Moves the open menu or forecast off the tiles it must leave in sight (called each frame: the view moves under it). */
+  placePanel(): void {
+    if (!this.places.length) return;
+    if (this.sight.version !== this.ctrl.version) this.sight = { version: this.ctrl.version, tiles: tilesInSight(this.ctrl) };
+    const panel = this.els.panel;
+    const current = PANEL_PLACES.find((p) => p === panel.dataset.place) ?? null;
+    const place = pickPanelPlace(this.places, this.sight.tiles.map(([x, y]) => this.hooks.tileRect(x, y)), current);
+    if (place !== current) panel.dataset.place = place;
+  }
+
+  private renderOverlay(): void {
+    const ctrl = this.ctrl;
+    const s = ctrl.session.state;
+    const m = ctrl.mode;
+    let html = '';
+    if (m.kind === 'turnStart') html = turnHtml(this.view);
+    else if (m.kind === 'gameOver' && this.ended) {
+      const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
+      // Against the computer, the lone human sees Victory or Defeat.
+      const humans = s.players.filter((p) => !p.ai);
+      const lost = winner && humans.length === 1 && humans[0]?.team !== winner.team;
+      html = gameEndHtml({
+        title: !winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'),
+        winner: winner ? t('victory.winner', { army: armyName(winner.army) }) : null,
+        color: winner ? this.view.color(winner.index) : '#888',
+        days: s.day,
+        mission: lost ? null : this.mission,
+        status: this.result,
+      });
+    } else if (ctrl.info) html = infoHtml(this.view, ctrl.info[0], ctrl.info[1]);
+    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }
+
+  private renderModal(): void {
+    const { session } = this.ctrl;
+    let html = '';
+    if (this.modal === 'rules') html = rulesSheetHtml(objectivesHtml(this.view, viewerTeam(session.state), true), session.rules, session.exactRules);
+    else if (this.modal === 'settings') html = `<div class="gm-screen" data-cmd="closeModal"><div class="gm-optsheet">${this.hooks.settingsHtml()}</div></div>`;
+    // The button that had the focus keeps it when the sheet is drawn again (a setting changed).
+    const buttons = () => [...this.els.modal.querySelectorAll<HTMLElement>('button')];
+    const at = buttons().indexOf(document.activeElement as HTMLElement);
+    if (setHtml(this.els.modal, html) && html) (buttons()[Math.max(0, at)] ?? buttons()[0])?.focus({ preventScroll: true });
+  }
+
+  private renderToast(): void {
+    const key = this.ctrl.toast;
+    if (!key) return;
+    this.ctrl.toast = null;
+    const s = this.ctrl.session.state;
+    const who = playerAt(s, this.ctrl.toastPlayer ?? s.current);
+    this.ctrl.toastPlayer = null;
+    this.notice(t(key, { day: s.day, army: armyName(who.army) }));
+  }
+
+  /** Shows a line briefly over the board (an event, a game that could not start again). */
+  notice(text: string): void {
+    this.els.toast.textContent = text;
+    this.els.toast.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1600);
+  }
+
+  /** Keys for the screens above the board; true when used. */
+  modalKey(key: string): boolean {
+    if (this.modal) {
+      return focusNav(this.els.modal, key, () => this.closeModal()) || true;
+    }
+    if (this.ctrl.mode.kind === 'gameOver') return focusNav(this.els.overlay, key) || true;
+    return false;
+  }
+
+  openModal(m: Modal): void {
+    this.modal = m;
+    this.render();
+  }
+
+  closeModal(): void {
+    this.modal = null;
+    this.render();
+  }
+
+  private onClick = (e: MouseEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
+    if (!el || !this.root.contains(el)) return;
+    // A click on a sheet's backdrop closes it; clicks inside the window don't.
+    if ((el.dataset.cmd === 'closeModal' || el.dataset.cmd === 'closeInfo') && el.classList.contains('gm-screen') && e.target !== el) return;
+    const ctrl = this.ctrl;
+    switch (el.dataset.cmd) {
+      case 'menu':
+        ctrl.openMainMenu();
+        break;
+      case 'endTurn':
+        ctrl.endTurn();
+        break;
+      case 'topView':
+        this.hooks.toggleTop();
+        break;
+      case 'power':
+      case 'superPower':
+        ctrl.activatePower(el.dataset.cmd);
+        break;
+      case 'tagPower':
+        ctrl.activateTagPower();
+        break;
+      case 'choose':
+        ctrl.choose(el.dataset.id ?? '');
+        break;
+      case 'cancel':
+        ctrl.cancel();
+        break;
+      case 'confirm':
+      case 'dismiss':
+        ctrl.tap(ctrl.cursor[0], ctrl.cursor[1]);
+        break;
+      case 'info':
+        ctrl.showInfo(ctrl.cursor[0], ctrl.cursor[1]);
+        break;
+      case 'rules':
+        // From the info sheet: the rules take its place.
+        ctrl.cancel();
+        this.openModal('rules');
+        break;
+      case 'closeInfo':
+        ctrl.cancel();
+        break;
+      case 'closeModal':
+        this.closeModal();
+        break;
+      case 'replay':
+        this.hooks.replay();
+        break;
+      case 'quit':
+        this.hooks.quit();
+        break;
+      default:
+        if (this.modal === 'settings') {
+          this.hooks.onSettingsClick(el);
+          this.render();
+        }
+    }
+  };
+}

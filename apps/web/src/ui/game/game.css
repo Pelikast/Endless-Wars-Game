@@ -1,0 +1,250 @@
+/* ---- A game's interface (ui/game/, ui/dialogue-box.ts, ui/mission-result.ts): the console style of the menus over the
+   board. Windows are nine-slice frames (brand/pixels.ts) drawn 8 logical pixels wide over a 4-pixel border, so the
+   content sits on the plate right inside the frame's groove. --u: CSS size of one logical pixel (ui/game/scale.ts).
+   Text is Chakra Petch at 8 logical pixels; touch targets stay at least 44 CSS pixels high. */
+.gm {
+  position: absolute; inset: 0; pointer-events: none;
+  font-family: 'Chakra Petch', system-ui, sans-serif; font-weight: 500; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 10);
+  color: var(--ew-text);
+}
+.gm b, .gm strong, .dialogue b { font-weight: inherit; }
+/* The page's buttons (style.css) become bare here; the end window and the settings sheet keep their own console buttons. */
+:is(.gm-hud, .gm-cardbox, .panel, .gm-sheet, .gm-turn, .dialogue) button { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; min-height: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:is(.gm-hud, .gm-cardbox, .panel, .gm-sheet, .gm-turn, .dialogue) button:hover:not(:disabled) { background: none; }
+:is(.gm-hud, .gm-cardbox, .panel, .gm-sheet, .gm-turn, .dialogue) button:disabled { opacity: 1; cursor: default; }
+:is(.gm-hud, .gm-cardbox, .panel, .gm-sheet, .gm-turn, .dialogue) button:focus-visible { outline: var(--u) solid var(--ew-brass); outline-offset: calc(var(--u) * -1); }
+.gm-plate, .gm-win, .dialogue-box {
+  border: calc(var(--u) * 4) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch;
+}
+.gm-win, .dialogue-box { padding: calc(var(--u) * 2) calc(var(--u) * 4); filter: drop-shadow(var(--u) var(--u) 0 #10102880); pointer-events: auto; }
+.gm-title { margin: 0; font: inherit; color: var(--ew-dim); line-height: calc(var(--u) * 12); }
+.gm-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
+.gm-pic { flex: none; width: calc(var(--u) * 16); height: calc(var(--u) * 16); image-rendering: pixelated; }
+.gm-ico { flex: none; display: inline-block; width: calc(var(--u) * 7); height: calc(var(--u) * 7); background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+.gm-ico.hp { background-image: var(--gm-hp); }
+.gm-ico.fuel { background-image: var(--gm-fuel); }
+.gm-ico.ammo { background-image: var(--gm-ammo); }
+.gm-ico.star { background-image: var(--gm-star); }
+.gm-ico.nostar { background-image: var(--gm-nostar); }
+.gm-ico.flag { background-image: var(--gm-flag); }
+.gm-stat { display: inline-flex; align-items: center; gap: var(--u); color: var(--ew-paper); font-variant-numeric: tabular-nums; }
+.gm-stars { display: inline-flex; gap: var(--u); }
+
+/* Commands: ink keys, brass for the one that moves the game on (as on the menus' setup window). */
+:is(.gm, .dialogue) .gm-cmd {
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3);
+  min-height: max(44px, calc(var(--u) * 16)); padding: 0 calc(var(--u) * 6); white-space: nowrap;
+  color: var(--ew-text); background: var(--ew-ink); box-shadow: inset 0 calc(var(--u) * -1) 0 #384070, inset 0 var(--u) 0 #303868;
+}
+:is(.gm, .dialogue) .gm-cmd:hover:not(:disabled) { background: #283058; }
+.gm .gm-cmd.primary, .gm .gm-cmd.pow { color: var(--ew-ink); background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -2) 0 #b06020; }
+.gm .gm-cmd.primary:hover:not(:disabled), .gm .gm-cmd.pow:hover:not(:disabled) { background: #f8e078; }
+.gm .gm-cmd:disabled { color: #586898; box-shadow: inset 0 calc(var(--u) * -1) 0 #303868; }
+.gm .gm-cmd.primary:disabled { color: #8890b8; background: #384070; box-shadow: none; }
+/* A power ready: the key flashes by steps, as the games' meter does. */
+.gm .gm-cmd.pow { animation: gm-flash 0.8s steps(1, end) infinite; }
+@keyframes gm-flash { 50% { background: #f8f0a0; } }
+
+/* ---- Top plate: who plays, day and funds, power, the turn's commands. One row; two on a narrow screen. */
+.gm-hud {
+  position: absolute; z-index: 7; top: 0; left: 0; right: 0; pointer-events: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: linear-gradient(var(--ew-ink) 0 0) top / 100% env(safe-area-inset-top) no-repeat;
+}
+.gm-hudplate {
+  display: grid; align-items: center; column-gap: calc(var(--u) * 6); row-gap: calc(var(--u) * 2); padding: calc(var(--u) * 2);
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: 'who stats power view cmds';
+  filter: drop-shadow(0 var(--u) 0 #10102880);
+}
+.gm-who { grid-area: who; position: relative; display: flex; flex-direction: column; min-width: 0; padding-left: calc(var(--u) * 6); white-space: nowrap; }
+.gm-who::before, .gm-head::before {
+  content: ''; position: absolute; left: var(--u); top: var(--u); bottom: var(--u); width: calc(var(--u) * 3);
+  background: var(--army, var(--ew-dim)); box-shadow: 0 0 0 var(--u) var(--ew-ink);
+}
+.gm-who b { color: var(--ew-paper); }
+.gm-who span { color: var(--ew-dim); overflow: hidden; text-overflow: ellipsis; }
+.gm-stats { grid-area: stats; display: flex; gap: calc(var(--u) * 6); white-space: nowrap; color: var(--ew-paper); font-variant-numeric: tabular-nums; }
+.gm-funds { color: var(--ew-brass); }
+.gm-power { grid-area: power; display: flex; align-items: center; gap: calc(var(--u) * 4); min-width: 0; }
+.gm-view { grid-area: view; display: flex; align-items: center; justify-content: flex-end; gap: calc(var(--u) * 4); }
+.gm-view .fps { color: var(--ew-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gm-cmds { grid-area: cmds; display: flex; gap: calc(var(--u) * 3); }
+.gm-meter { display: inline-flex; align-items: center; gap: calc(var(--u) * 2); padding: var(--u); }
+.gm-star { width: calc(var(--u) * 5); height: calc(var(--u) * 5); background: linear-gradient(90deg, var(--ew-brass) var(--f), var(--ew-ink) var(--f)); box-shadow: 0 0 0 var(--u) #5868a0; }
+.gm-star.big { width: calc(var(--u) * 7); height: calc(var(--u) * 7); }
+.gm-active { color: var(--ew-brass); white-space: nowrap; }
+/* The HD-2D board's top view: a grid seen from above; its name where the plate has room. */
+.gm .top-view { min-width: 44px; padding: 0 calc(var(--u) * 4); }
+.gm .top-view .icon { flex: none; width: calc(var(--u) * 7); height: calc(var(--u) * 7); box-shadow: inset 0 0 0 var(--u) currentColor; background: linear-gradient(currentColor 0 0) 50% / var(--u) 100% no-repeat, linear-gradient(currentColor 0 0) 50% / 100% var(--u) no-repeat; }
+.gm .top-view .label { display: none; }
+@media (min-width: 1000px) { .gm .top-view .label { display: inline; } }
+@media (max-width: 599px) {
+  .gm-hudplate { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'who who cmds' 'stats power view'; column-gap: calc(var(--u) * 4); }
+}
+
+/* ---- Tile card: the terrain and the unit under the cursor, two plates at the bottom left (a tap opens the info sheet). */
+.gm-cardbox { position: absolute; left: 0; bottom: 0; padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.gm-cardbox:empty { display: none; }
+.gm .gm-card { pointer-events: auto; display: flex; align-items: stretch; text-align: left; filter: drop-shadow(var(--u) 0 0 #10102880); }
+.gm-card .gm-plate { display: flex; flex-direction: column; justify-content: center; min-height: calc(var(--u) * 28); padding: 0 calc(var(--u) * 3); }
+.gm-card b { color: var(--ew-paper); white-space: nowrap; }
+.gm-card .gm-unit { flex-direction: row; align-items: center; gap: calc(var(--u) * 3); }
+.gm-unitbody { display: flex; flex-direction: column; }
+.gm-line { display: flex; align-items: center; gap: calc(var(--u) * 4); white-space: nowrap; }
+.gm .gm-card:hover .gm-plate, .gm .gm-card:focus-visible .gm-plate { border-image-source: var(--ew-frame-hi); }
+/* A low screen: each plate on one line. */
+@media (max-height: 500px) {
+  .gm-card .gm-plate { flex-direction: row; align-items: center; gap: calc(var(--u) * 4); min-height: calc(var(--u) * 16); }
+  .gm-unitbody { flex-direction: row; align-items: center; gap: calc(var(--u) * 4); }
+  .gm-card .gm-pic { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+}
+
+/* ---- Menus and the target window. Placed off the unit about to act and what it can pick (ui/panel-place.ts);
+   the computer's line keeps the bottom right corner, under the HD-2D camera's orb. */
+.gm .scrim { position: absolute; inset: 0; z-index: 7; pointer-events: auto; touch-action: none; }
+.gm .panel { position: absolute; z-index: 7; right: max(8px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); max-height: 80%; display: flex; }
+.gm .panel[data-place='left'], .gm .panel[data-place$='Left'] { left: max(8px, env(safe-area-inset-left)); right: auto; }
+.gm .panel[data-place^='top'] { top: calc(var(--hud-height, 56px) + 8px); transform: none; }
+.gm .panel[data-place^='bottom'], .gm .panel[data-place='corner'] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; }
+.gm .menu { display: flex; flex-direction: column; min-width: calc(var(--u) * 100); max-height: 100%; pointer-events: auto; }
+.gm .menu .gm-title { padding: 0 calc(var(--u) * 2); white-space: nowrap; }
+.gm .menu .items { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.gm .menu .items::-webkit-scrollbar { display: none; }
+.gm .menu .item {
+  position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4); width: 100%; flex: none;
+  min-height: max(44px, calc(var(--u) * 16)); padding: var(--u) calc(var(--u) * 3) var(--u) calc(var(--u) * 12); text-align: left; color: var(--ew-text);
+}
+.gm .menu .item:hover:not(:disabled):not(.focus) { background: #283058; }
+.gm .menu .item.focus { outline: none; color: var(--ew-brass); background: #384878; box-shadow: inset 0 var(--u) 0 #405080, inset 0 calc(var(--u) * -1) 0 #303868; }
+.gm .menu .item.focus::before {
+  content: ''; position: absolute; left: calc(var(--u) * 2); top: calc(50% - var(--u) * 4); width: calc(var(--u) * 7); height: calc(var(--u) * 8);
+  background: var(--ew-cursor) 0 0 / 100% 100%; image-rendering: pixelated; animation: ew-nod 0.5s steps(1, end) infinite;
+}
+.gm .menu .item:disabled { color: #586898; }
+.gm .menu .item:disabled .gm-pic { opacity: 0.5; }
+.gm .menu .item:disabled .gm-cost { color: #8890b8; }
+.gm .menu .cancel { color: var(--ew-dim); flex: none; }
+.gm-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gm-note { color: var(--ew-dim); font-size: inherit; }
+.gm .menu .item:disabled .gm-note { color: #8890b8; }
+.gm-cost { color: var(--ew-brass); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gm-hint { margin: 0; color: var(--ew-paper); }
+.gm .menu.target { min-width: calc(var(--u) * 140); }
+.gm .menu.ai { min-width: 0; padding: 0 calc(var(--u) * 2); filter: drop-shadow(var(--u) var(--u) 0 #10102880); }
+.gm .menu.ai .gm-hint { white-space: nowrap; animation: gm-dim 1.6s steps(1, end) infinite; }
+@keyframes gm-dim { 62.5% { color: var(--ew-dim); } }
+
+/* ---- Damage forecast: the two sides as ink panels topped by their army's colour, the damage in brass. */
+.gm-forecast { display: flex; align-items: stretch; gap: calc(var(--u) * 2); margin-top: calc(var(--u) * 4); }
+.gm-side {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; padding: calc(var(--u) * 5) calc(var(--u) * 3) calc(var(--u) * 2);
+  background: var(--ew-ink); box-shadow: inset 0 calc(var(--u) * 3) 0 var(--army), inset 0 calc(var(--u) * -1) 0 #384070;
+}
+.gm-sidehead { display: flex; align-items: center; gap: calc(var(--u) * 2); color: var(--ew-paper); }
+.gm-sidehead b { min-width: 0; overflow-wrap: anywhere; }
+.gm-side small { color: var(--ew-dim); font-size: inherit; margin-top: calc(var(--u) * 2); }
+.gm-side strong { color: var(--ew-brass); font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); }
+.gm-forecast > .ew-arr { align-self: center; flex: none; }
+
+/* ---- Screens over the board: the info and rules sheets, the turn screen, the settings, the end. */
+.gm > .overlay, .gm > .modal { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.gm-screen {
+  position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: rgb(24 24 48 / 0.5);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.gm-sheet { display: flex; flex-direction: column; width: 100%; max-width: calc(var(--u) * 240); max-height: 100%; }
+.gm-sheetbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5868a0 var(--ew-ink); line-height: calc(var(--u) * 12); }
+.gm-section + .gm-section, .gm-sheetbody > .gm-objectives { margin-top: calc(var(--u) * 6); }
+.gm-head { position: relative; margin: 0; display: flex; align-items: center; gap: calc(var(--u) * 4); min-height: calc(var(--u) * 16); padding-left: calc(var(--u) * 8); font: inherit; }
+.gm-head > span { display: flex; flex-direction: column; }
+.gm-head b { color: var(--ew-paper); }
+.gm-sub { color: var(--ew-dim); }
+.gm-sheet table { width: 100%; border-collapse: collapse; margin-top: calc(var(--u) * 2); }
+.gm-sheet th { padding: 0 calc(var(--u) * 8) 0 0; text-align: left; vertical-align: top; font-weight: inherit; color: var(--ew-dim); white-space: nowrap; }
+.gm-sheet td { padding: 0; color: var(--ew-paper); }
+.gm-sheet tr + tr > * { border-top: var(--u) solid #303868; }
+.gm-objectives ul, .gm-rules ul { margin: 0; padding-left: calc(var(--u) * 10); color: var(--ew-paper); }
+.gm-rules h2, .gm-rules h3 { margin: calc(var(--u) * 6) 0 0; font: inherit; color: var(--ew-dim); }
+.gm-rules h2 { color: var(--ew-paper); }
+.gm-rules p { margin: 0; }
+.gm-rules .badge { border-radius: 0; font-size: inherit; font-weight: inherit; padding: 0 calc(var(--u) * 2); }
+.gm-turn { width: 100%; max-width: calc(var(--u) * 200); text-align: center; }
+.gm-turn h1 { margin: 0; font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 20); color: var(--ew-paper); }
+.gm-army { display: inline-block; margin: calc(var(--u) * 2) 0 0; color: var(--ew-paper); box-shadow: inset 0 calc(var(--u) * -3) 0 var(--army); }
+.gm-turn .gm-objectives { margin-top: calc(var(--u) * 6); text-align: left; }
+.gm-press { margin: calc(var(--u) * 6) 0 0; color: var(--ew-brass); animation: ew-blink 1.6s steps(1, end) infinite; }
+.gm-optsheet { width: 100%; max-width: 600px; max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+
+/* A line over the board for a moment (an event, a refused order). */
+.gm-toast {
+  position: absolute; z-index: 7; left: 0; right: 0; top: 30%; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: calc(var(--u) * 2) calc(var(--u) * 6);
+  border: calc(var(--u) * 4) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch; filter: drop-shadow(var(--u) var(--u) 0 #10102880);
+  color: var(--ew-brass); text-align: center; visibility: hidden;
+}
+.gm-toast.show { visibility: visible; }
+.gm-toast:empty { display: none; }
+
+/* Narrow screens: menus become sheets across the bottom (or the top); the computer's line takes the tile card's place. */
+@media (max-width: 640px) {
+  .gm .panel, .gm .panel[data-place] { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; max-height: 60%; }
+  .gm .panel[data-place^='top'] { top: calc(var(--hud-height, 56px) + 8px); bottom: auto; }
+  .gm .panel[data-place='corner'] { left: auto; }
+  .gm:has(.panel[data-place='corner']) .gm-cardbox { display: none; }
+  .gm .menu { min-width: 0; flex: 1; }
+  .gm .menu.actions .items, .gm .menu.unloadMore .items { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .gm .menu .item.focus::before, .gm .gm-cmd.pow, .gm .menu.ai .gm-hint { animation: none; } }
+
+/* ---- Mission dialogue: the whole screen takes the taps (but the top plate and the windows it opens, above it at
+   z-index 7); the window sits at the bottom. Battle and other scenes cover everything (z-index 8). */
+#stage .dialogue, #ui .dialogue.ed-preview {
+  pointer-events: auto; position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center;
+  padding: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  font-family: 'Chakra Petch', system-ui, sans-serif; font-weight: 500; font-size: calc(var(--u) * 8); line-height: calc(var(--u) * 12); color: var(--ew-text);
+}
+.dialogue-box { position: relative; display: flex; gap: calc(var(--u) * 4); align-items: flex-start; width: min(100%, calc(var(--u) * 320)); }
+.dialogue.right .dialogue-box { flex-direction: row-reverse; }
+.dialogue-face {
+  flex: none; display: grid; place-items: center; width: calc(var(--u) * 48); height: calc(var(--u) * 48); overflow: hidden;
+  background: var(--ew-ink); box-shadow: inset 0 0 0 var(--u) #384070; color: var(--ew-paper); font-size: calc(var(--u) * 24); line-height: 1;
+}
+.dialogue-face canvas { width: calc(var(--u) * 48); height: calc(var(--u) * 48); image-rendering: pixelated; }
+.dialogue-body { flex: 1; min-width: 0; }
+.dialogue.right .dialogue-body { text-align: right; }
+.dialogue-name { color: var(--ew-brass); }
+.dialogue-text { min-height: calc(var(--u) * 36); color: var(--ew-paper); white-space: pre-line; }
+.dialogue.more .dialogue-text::after {
+  content: ''; display: inline-block; width: calc(var(--u) * 8); height: calc(var(--u) * 7); margin-left: calc(var(--u) * 2);
+  background: var(--ew-cursor-d) 0 0 / 100% 100%; image-rendering: pixelated; animation: ew-blink 0.8s steps(1, end) infinite;
+}
+.dialogue .dialogue-skip { position: absolute; right: calc(var(--u) * -4); bottom: calc(100% + var(--u) * 6); }
+.dialogue.right .dialogue-skip { right: auto; left: calc(var(--u) * -4); }
+
+/* ---- The end-of-game window (ui/mission-result.ts): a console window over the board, the rank stamped by whole-number steps. */
+.ew-end > .ew { min-height: 0; padding: 0; background: none; display: block; width: 100%; max-width: calc(var(--u) * 240); }
+.ew-endwin { text-align: center; padding: calc(var(--u) * 2) calc(var(--u) * 4); max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: none; }
+.ew-endwin h1 { margin: 0; font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); color: var(--ew-paper); font-weight: normal; }
+.ew-endwin p, .ew-endwin p + p { margin: calc(var(--u) * 2) 0 0; }
+.ew-endarmy { color: var(--ew-paper); box-shadow: inset 0 calc(var(--u) * -3) 0 var(--army); display: inline-block; }
+.ew-rscore { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--u) * 4) calc(var(--u) * 12); margin-top: calc(var(--u) * 4); }
+.ew-rrank { display: flex; flex-direction: column; align-items: center; color: var(--ew-dim); }
+.ew-rank.big {
+  width: calc(var(--u) * 48); height: calc(var(--u) * 48); display: grid; place-items: center; font-size: calc(var(--u) * 32); line-height: calc(var(--u) * 32);
+  border: calc(var(--u) * 8) solid transparent; border-image: var(--ew-frame) 8 fill / calc(var(--u) * 8) stretch; animation: ew-stamp 360ms steps(1, end) 400ms both;
+}
+@keyframes ew-stamp { 0% { opacity: 0; transform: scale(3); } 1% { opacity: 1; transform: scale(3); } 33% { transform: scale(2); } 66%, 100% { opacity: 1; transform: scale(1); } }
+.ew-gauges { display: grid; gap: var(--u); min-width: 0; }
+.ew-gauge { display: flex; align-items: center; gap: calc(var(--u) * 4); text-align: left; }
+.ew-gauge > span:first-child { flex: 1; min-width: calc(var(--u) * 40); white-space: nowrap; }
+.ew-cells { display: flex; gap: var(--u); }
+.ew-cells i { width: calc(var(--u) * 5); height: calc(var(--u) * 6); background: var(--ew-ink); box-shadow: inset 0 0 0 var(--u) #384070; }
+.ew-cells i.on { background: var(--ew-brass); box-shadow: inset 0 calc(var(--u) * -1) 0 #b06020; }
+.ew-gauge output { min-width: calc(var(--u) * 16); text-align: right; color: var(--ew-paper); }
+.ew-gauge.total { border-top: var(--u) solid #384070; padding-top: var(--u); }
+.ew-gauge.total output { color: var(--ew-brass); }
+.ew-endbtns { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
+/* The focus mark lies over the padding: a tap moving the focus must not move the buttons between press and release. */
+.ew-endbtns .ew-btn { position: relative; padding: 0 calc(var(--u) * 12); }
+.ew-endbtns .ew-btn:focus-visible::before { position: absolute; left: calc(var(--u) * 2); margin: 0; }
+@media (prefers-reduced-motion: reduce) { .ew-rank.big, .dialogue.more .dialogue-text::after, .gm-press { animation: none; } }

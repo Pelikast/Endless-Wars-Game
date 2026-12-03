@@ -38,7 +38,7 @@ export function pixelCanvas(rows: string[], key: Record<string, string>): HTMLCa
 }
 
 /** The same as a data URL, made once per drawing. */
-function pixelUrl(rows: string[], key: Record<string, string>): string {
+export function pixelUrl(rows: string[], key: Record<string, string>): string {
   const id = rows.join('/') + JSON.stringify(key);
   const hit = cache.get(id);
   if (hit) return hit;

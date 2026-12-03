@@ -14,9 +14,10 @@ import { online, type RankedGame } from '../online/client.js';
 import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
+import { unitPictures } from '../render/unit-picture.js';
 import { AI_SPEEDS, saveGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
-import { GameUI } from '../ui/game-ui.js';
+import { GameUI } from '../ui/game/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { BoardDisplay } from './board-display.js';
@@ -113,6 +114,7 @@ export class GameScreen {
       toggleTop: () => this.display.toggleTop(),
       tileRect: (x, y) => this.display.tileRect(x, y),
       replay: () => this.restart(),
+      unitPicture: unitPictures(pixi.renderer, app.theme),
     });
     // The CO's theme on its turns, power themes, the result at the end.
     const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];

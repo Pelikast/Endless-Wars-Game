@@ -10,7 +10,7 @@ import { armyName, coLabel } from '../../names.js';
 import { rulesFor } from '../../game/session.js';
 import { missionRows, rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '../../game/setup-draft.js';
 import { esc, hex } from '../dom.js';
-import { rulesBodyHtml } from '../game-ui.js';
+import { rulesBodyHtml } from '../game/rules-sheet.js';
 import { hintsHtml } from '../page.js';
 import { keepInView, markScroll } from '../widgets/list.js';
 import { pickerHtml } from '../widgets/parts.js';

@@ -195,11 +195,15 @@ describe('action menus', () => {
   it('resigns from the main menu after a confirmation', () => {
     const { ctrl, session } = start();
     ctrl.openMainMenu();
+    ctrl.choose('resign'); // behind Quit: nothing happens from the game menu itself
+    expect(ctrl.mode.kind === 'menu' && ctrl.mode.menu.items[0]?.id).toBe('endTurn');
+    ctrl.choose('exit');
     ctrl.choose('resign');
     expect(session.state.winnerTeam).toBeNull();
     ctrl.choose('cancel');
     expect(ctrl.mode.kind).toBe('idle');
     ctrl.openMainMenu();
+    ctrl.choose('exit');
     ctrl.choose('resign');
     ctrl.choose('resignYes');
     expect(session.state.winnerTeam).toBe(session.state.players[1]!.team);

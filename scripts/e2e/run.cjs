@@ -75,6 +75,8 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   if ((await played()) !== before - 1) errors.push('[e2e] Undo did not take the last action back');
   await page.click('[data-cmd="menu"]'); await page.waitForTimeout(400);
   const game = await page.evaluateHandle(() => window.awm);
+  // Restart is behind Quit.
+  await page.click('[data-id="exit"]'); await page.waitForTimeout(300);
   await page.click('[data-id="restart"]'); await page.waitForTimeout(300);
   await page.click('[data-id="restartYes"]');
   await page.waitForFunction((old) => window.awm && window.awm !== old && window.awm.ctrl.session.log.length === 0, game, { timeout: 30000 });
