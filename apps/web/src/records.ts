@@ -1,5 +1,5 @@
 import { RANKS, type MissionScore, type Rank } from '@awm/engine';
-import { compareMissionResults } from '@awm/online';
+import { compareMissionResults, missionContentOf, missionRunLevel, type GameSetup, type MissionSource } from '@awm/online';
 import { localJson } from './storage.js';
 
 /** A mission's best result on this device. */
@@ -58,6 +58,16 @@ export function beats(a: MissionRecord, b: MissionRecord): boolean {
 export function recordOf(score: MissionScore, days: number, unitsLost: number, timeMs: number, at: Date): MissionRecord {
   const { rank, total, speed, power, technique } = score;
   return { rank, score: total, speed, power, technique, days, unitsLost, timeMs: Math.max(0, Math.round(timeMs)), at: at.toISOString() };
+}
+
+/**
+ * Whether a game set up as `setup` may be the mission's record: the mission as its game sets it
+ * (its computer armies at one level, the COs it allows), as for its leaderboard. Changed in
+ * Advanced options (an enemy played by hand can resign), the result shows its score but is not kept.
+ */
+export function recordable(setup: GameSetup, mission: MissionSource): boolean {
+  const content = missionContentOf(mission);
+  return content !== null && missionRunLevel(setup, content) !== null;
 }
 
 /** Keeps `rec` when it beats the mission's record; returns whether it is the new best. */

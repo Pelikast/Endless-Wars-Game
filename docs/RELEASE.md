@@ -251,16 +251,50 @@ Travail fait par des agents en parallèle, chacun dans sa copie du dépôt, fusi
 | 1 | (nouveau) | **Scénario tactile automatique** (`scripts/e2e/touch.cjs`) : de vrais touchers, sur les deux plateaux et dans les deux orientations (déplacer, attaquer, construire, finir le tour, tour de l'ordinateur). **Passage de toutes les missions** par l'ordinateur contre lui-même (`npm run golden:soak`) pour repérer une mission qui plante ou ne finit pas. |
 | 1 | (nouveau) | **Mise à jour sans casse** : après une publication, une page restée ouverte avec l'ancienne version perdait ses fichiers chargés à la demande (plateau HD-2D, lecture des ROMs) parce que le nouveau cache hors ligne effaçait l'ancien. Le cache de la version d'avant est maintenant gardé jusqu'à la suivante. Trouvé en essayant l'envoi des rapports. |
 | 3 | (nouveau) | **Écran de résultat en paysage** : les trois boutons tiennent sur une ligne sur un téléphone couché. |
+| 1 | Q2, Q3, Q4 | **Plus de partie perdue sans prévenir** : l'essai d'une carte dans l'éditeur ne prend plus la place de la partie en cours ; « Jouer » sur une mission demande d'abord « Une partie est en cours : <carte>, jour N. La remplacer ? » ; les scènes de mission déjà vues ne reviennent plus après « Continuer » ; annuler / refaire de l'éditeur survit à un essai ; redimensionner ou tourner une carte déplace aussi les cases des événements et les cibles des volcans. |
+| 1 | R3, R5 | Un record de mission n'est gardé que si la mission est jouée telle que son jeu la pose (plus de « victoire » en faisant abandonner l'ennemi joué à la main) ; les boutons de la fenêtre « Supprimer mon compte » ne sont plus coupés sur téléphone. |
+| 1 | R1 | **Coin bas-droit du plateau** : en vue rapprochée, les cases sous l'orbe de caméra et le bouton « Toute la carte » ne pouvaient pas être touchées ; le plateau se tire maintenant assez loin pour les dégager (deux plateaux). |
 
-### Serveur (fait le 03/12/2026 au soir)
+### Serveur (base et fonctions de production)
 
-- Migration `20261203120000_account_deletion.sql` **appliquée** à la base de production et inscrite ; vérifié : `maps.owner` accepte l'absence d'auteur, la clé étrangère passe à « set null », `delete_account` n'est appelable que par le rôle de service.
-- Fonctions edge **redéployées** : `submit-run` (14), `publish-map` (13), `submit-mission-run` (2), `delete-account` (1, nouvelle). Vérifié : sans connexion, `delete-account` répond 401 ; un corps sans `confirm` répond 400.
-- Étalon `golden:replay` identique à la référence après fusion (le moteur n'a gagné que des validations).
+- **Quatre migrations appliquées et inscrites**, chacune essayée d'abord par `npm run test:sql` : `20261203120000_account_deletion.sql` (auteur d'une carte facultatif, `delete_account` réservé au rôle de service), `20261203130000_publication_limit.sql` (limites de publication), `20261203140000_moderation.sql` (schéma `moderation`, `reports.handled_at`), `20261203150000_problem_reports.sql` (table `problem_reports`, limites, 90 jours). Rien n'a été supprimé.
+- **Fonctions edge en service** : `submit-run` (15), `publish-map` (14), `submit-mission-run` (3), `delete-account` (2), `report-problem` (1). Vérifié sur la production : `delete-account` répond 401 sans connexion et 400 sans confirmation ; un rapport de problème envoyé depuis le client arrive et reçoit son numéro (les rapports d'essai ont été effacés).
+- Étalon `golden:replay` identique à la référence après chaque fusion qui touchait `engine`, `ai` ou `online` ; `golden:extract` identique. Les règles du jeu et l'IA n'ont pas changé.
+- `scripts/moderate.sh` (jeton `SUPABASE_ACCESS_TOKEN`) : `reports`, `show`, `hide`, `restore`, `remove`, `player`, `problems`, `problem`. Les commandes de lecture ont été essayées sur la production.
 
-### En cours
+### Publié
 
-- Lot 1 : erreurs visibles, garde contre un tour d'ordinateur bloqué, fichier « Signaler un problème », scénario tactile automatique, passage de toutes les missions (agent « safety »).
-- Lot 1 : chasse aux bugs par un testeur (agent « qa », rapport → `docs/BUGS.md`).
-- Lot 4 : écran d'importation qui s'explique, message pour les ROM non prises en charge, « Mission suivante », conseil d'installation sur l'écran d'accueil, version et avis de mise à jour (agent « first »).
-- Lot 5 : limite de publication, outil de modération pour le propriétaire, envoi d'un rapport de problème sur demande (agent « server-b »).
+- 03/12/2026 au soir : `production` = `42f8ecf` (éditeur, menus, écran de partie, plateau au doigt, suppression de compte).
+- 04/12/2026 après-midi : tout le reste du tableau ci-dessus. La branche par défaut de GitHub est avancée à chaque publication.
+
+### À essayer par le propriétaire sur un vrai iPhone (jamais fait : pas de Safari dans l'environnement de travail)
+
+1. Toucher une unité : le menu d'action s'ouvre et reste ouvert ; donner un ordre complet (déplacer, attaquer, capturer).
+2. Bouton « Toute la carte / Vue rapprochée », pincement, glisser jusqu'au coin bas-droit et toucher une case sous l'orbe.
+3. Téléphone couché : rien sous l'encoche ni sous la barre d'accueil ; écran de résultat lisible.
+4. Première visite dans Safari : écran d'importation, conseil d'installation, puis le jeu lancé depuis l'écran d'accueil.
+5. Gagner une mission : « Mission suivante ». En lancer une autre pendant une partie : la question « La remplacer ? ».
+6. Options > Sauvegarde > « Signaler un problème » : « Envoyer » affiche un numéro ; « Enregistrer un fichier » ouvre la feuille de partage.
+7. Éditeur au pouce : peindre, palettes, « Essayer » puis retour (annuler fonctionne encore, « Continuer » ouvre toujours la partie d'avant).
+8. Compte : créer, puis supprimer le compte (écrire son nom) : les cartes publiées restent sous « joueur supprimé ».
+9. Après une nouvelle publication : l'avis de mise à jour sur le menu principal.
+
+### Décisions qui reviennent au propriétaire
+
+- **Textes de la page « Confidentialité et règles »** (six langues) et **adresse de contact** `endlesswars.thegame@gmail.com` : à relire et valider ; la phrase sur la conservation de 90 jours des rapports de problème en fait partie.
+- **Fournisseur d'e-mails** : le SMTP Gmail limite le nombre d'envois par jour ; à remplacer avant d'ouvrir largement.
+- **Partenaire de duo et classement** (Dual Strike) : voir `docs/BUGS.md` ; rien n'a été changé.
+- **Numéro de version** : 0.1.0 aujourd'hui (`package.json`).
+- **Testeurs de la bêta fermée** (lot 6) et le moment de l'ouvrir.
+
+### Reste (petit, sans urgence)
+
+- La question « remplacer la partie en cours ? » n'est pas encore posée sur la page d'une carte communautaire (« Jouer librement », « Jouer en classé »).
+- L'éditeur n'a pas de bouton « Toute la carte » (le pincement fonctionne).
+- Vieux CSS d'avant le style console encore présent dans `style.css` (`.hud`, `.screen`, `.toast`…), sans effet.
+- Le panneau Dialogues de l'éditeur n'est pas découpé en pages comme les autres.
+- Bande vide en bas des menus sur écran tactile (la place des aides de touches).
+- Le Retour du navigateur pendant une partie ramène au menu (la partie est gardée, « Continuer » la rouvre).
+- Une ROM japonaise d'AW1 ou d'AW2 reçoit le message « pas l'un des trois jeux » au lieu de « version non prise en charge ».
+- Les fonctions edge ne sont pas vérifiées par un compilateur (pas de Deno dans l'environnement) : elles sont essayées par leurs réponses.
+- Deux bugs mineurs ouverts du second testeur (`docs/BUGS.md`, R2 et R4) : le Retour du navigateur sur la page d'aide de l'importation et sur la page Confidentialité ouverte depuis l'onglet Compte.

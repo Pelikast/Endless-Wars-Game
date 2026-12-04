@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AI_REVISION } from '@awm/ai';
 import { rankOf } from '@awm/engine';
+import { missionContentOf, missionSetup, type MissionSource } from '@awm/online';
+import { DEMO_MAPS } from '../src/maps/index.js';
 import { t } from '../src/i18n/index.js';
 import { parLines } from '../src/ui/rank.js';
-import { beats, keepRecord, loadRecords, parseRecords, recordOf, type MissionRecord } from '../src/records.js';
+import { beats, keepRecord, loadRecords, parseRecords, recordable, recordOf, type MissionRecord } from '../src/records.js';
 
 describe('mission records', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -14,6 +17,16 @@ describe('mission records', () => {
     expect(beats(rec(260, 9), rec(260, 8))).toBe(false);
     expect(beats(rec(260, 8, 500), rec(260, 8, 900))).toBe(true);
     expect(beats(rec(260, 8), rec(260, 8))).toBe(false);
+  });
+
+  it('counts a mission only as its game sets it: not with the enemy played by hand, nor a CO of another game', () => {
+    const mission: MissionSource = { id: 'aw2:140', game: 'aw2', group: 'campaign', map: DEMO_MAPS.island!, rank: { par: 4 }, coChoice: [0], playable: true, reader: 19 };
+    const own = missionSetup(missionContentOf(mission)!, 1, 'hard', AI_REVISION, ['aw2:andy']);
+    expect(recordable(own, mission)).toBe(true);
+    // The second tester's "win": the enemy set to Human in Advanced options, then resigned for.
+    expect(recordable({ ...own, ai: [false, false] }, mission)).toBe(false);
+    expect(recordable({ ...own, cos: ['awds:jake', own.cos[1] ?? null] }, mission)).toBe(false);
+    expect(recordable(own, { ...mission, group: 'design' })).toBe(false);
   });
 
   it('keeps the best result per mission and reads damaged storage safely', () => {

@@ -45,7 +45,8 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
    - **invalide les parties classées en cours** (à dire au propriétaire) ;
    - impose de **redéployer les fonctions edge** (`CLAUDE.md`, « Production »).
    Avant de toucher `engine`, `ai` ou `online` : relancer les étalons (§ 4).
-2. **Données des joueurs.** Formats stockés sur l'appareil : `localStorage` `awm.settings`, `awm.save`,
+2. **Données des joueurs.** Formats stockés sur l'appareil : `localStorage` `awm.settings`, `awm.save`
+   (`SavedGame` ; champ facultatif `scenes` depuis le 04/12/2026 : les scènes de dialogue déjà montrées),
    `awm-online-local`, `awm-online-session`, `awm-published`, `awm.missionRun` (ticket d'une partie de
    mission classée en cours), `awm-install-hint` (conseil d'installation déjà fermé) ; IndexedDB `awm-maps`, `awm-rom`
    (`roms`, `romBytes`) ; OPFS ; `MapDef`/`.awm.json` (`formatVersion`) ; `GameState` (sauvegarde et

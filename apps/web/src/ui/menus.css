@@ -23,7 +23,8 @@
 .ew-list .ew-setting .ew-step { width: calc(var(--k) * 8); }
 /* The window's one button (Play, or Back on its other pages) takes the whole width, under the thumb. */
 .ew-sheetbar:empty { display: none; }
-.ew-sheetbar .ew-cmd { flex: 1; }
+/* Each button at least as wide as its label: two long ones (Delete my account) go on two rows rather than being cut. */
+.ew-sheetbar .ew-cmd { flex: 1 0 auto; max-width: 100%; }
 
 /* The settings sheet during a game (optionsSheetHtml): the lines of Options, the advanced ones under their title.
    Its lines are not rows of a fixed height: a long name takes two lines rather than being cut. */

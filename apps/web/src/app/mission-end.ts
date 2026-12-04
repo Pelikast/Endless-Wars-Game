@@ -5,13 +5,14 @@ import type { GameSetup, Session } from '../game/session.js';
 import { sendMissionRun } from '../online/mission-runs.js';
 import { recordsSaved } from './cloud-saves.js';
 import { app } from './context.js';
-import { keepRecord, loadRecords, recordOf } from '../records.js';
+import { keepRecord, loadRecords, recordable, recordOf } from '../records.js';
 import { loadMissions } from '../rom/store.js';
 import type { MissionResult } from '../ui/mission-result.js';
 
 /**
  * A finished game of a ranked mission (campaign, training, War Room of a
- * ROM): its score, kept as the mission's record when it beats it, and sent to
+ * ROM): its score, kept as the mission's record when it beats it (and the
+ * setup is the mission's own, `recordable`), and sent to
  * the mission's leaderboard when the game was started for it. Null for other
  * maps and for defeats (the games give no rank then).
  */
@@ -26,7 +27,7 @@ export async function finishMission(session: Session, startedAt: number, now: Da
   const score = missionScore({ game: mission.game, group: mission.group, rule, state, tally, player });
   const timeMs = now.getTime() - startedAt;
   const rec = recordOf(score, state.day, tally.lost[player] ?? 0, timeMs, now);
-  const best = keepRecord(mission.id, rec);
+  const best = recordable(setup, mission) && keepRecord(mission.id, rec);
   if (best) recordsSaved();
   // The end window shows how the leaderboard took it, while this game is still on screen.
   void sendMissionRun(setup, session.log, mission, timeMs, (text) => {

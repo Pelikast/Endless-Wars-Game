@@ -55,3 +55,19 @@ Q1 confirmé corrigé : tous les touchers de ce passage ont ouvert le menu d'act
 | N° | Gravité | Bug | État |
 |---|---|---|---|
 | R1 | majeur | En vue rapprochée sur un téléphone, les cases du coin bas-droit de la carte restaient sous l'orbe de caméra et le bouton « Toute la carte » : le plateau ne pouvait pas être tiré plus loin, une unité ou un bâtiment à cet endroit ne pouvait pas être choisi. | **Corrigé** : une carte plus large que l'écran peut être tirée de la largeur de ces boutons au-delà du bord droit, sur les deux plateaux (`Camera.cornerReach`, `render/diorama/rig.ts`) ; `apps/web/test/camera.test.ts`, `diorama.test.ts` ; rejoué avec le scénario du testeur (6 cases du coin sur 6 touchées, HD-2D et classique). |
+| R3 | mineur | Une mission de campagne pouvait être « gagnée » en mettant l'ennemi sur « Humain » dans les options avancées puis en abandonnant à sa place : rang, « Nouveau record ! » et record gardé sur l'appareil (le classement en ligne, lui, refusait déjà). | **Corrigé** : un record n'est gardé que si la partie est la mission telle que son jeu la pose (`recordable`, la même vérification que pour le classement) ; sinon le score s'affiche sans être gardé ; `apps/web/test/score.test.ts`. |
+| R5 | mineur | Fenêtre « Supprimer mon compte » sur un téléphone debout : les deux boutons du bas étaient coupés (« Supprimer pour tou », « Confidentialité et »). | **Corrigé** : les boutons d'une fenêtre prennent au moins la largeur de leur libellé et passent sur deux lignes (`ui/menus.css`) ; vérifié sur capture. Reste : changer d'onglet laisse cette fenêtre ouverte par-dessus. |
+| R2 | mineur | Première visite : sur la page « Comment obtenir le fichier de mon jeu ? », le Retour du navigateur quitte le site (la page n'ajoute pas d'entrée d'historique). Le bouton Retour de la page et Échap fonctionnent. | Ouvert. |
+| R4 | mineur | La page Confidentialité ouverte depuis Cartes communautaires › Compte n'ajoute pas d'entrée d'historique : le Retour du navigateur saute au menu principal, et ◀ ou Échap reviennent à l'onglet Cartes au lieu de Compte. Depuis Crédits, tout fonctionne. | Ouvert. |
+
+Vérifié sans bug par ce testeur, au toucher et à la taille de doigt, debout et couché : plonger, faire surface, ravitailler,
+charger, décharger sur une case choisie, attaquer, capturer, exploser, fusionner ; fin de tour et tour de l'ordinateur ;
+défaite puis « Réessayer », victoire puis « Mission suivante » ; annuler, fiche d'infos, règles, options (changement de langue
+en partie) ; quitter puis « Continuer » (partie identique) ; « Signaler un problème » (fichier complet) ; première visite
+(mauvais fichier, `.gba` quelconque et AW2 européen refusés avec un message clair ; menu et campagne avec AW2 seul) ;
+Retour un niveau à la fois dans Campagnes, Options et Crédits ; suppression de compte avec le service local.
+
+Pas couvert : silo, réparation du Black Boat, pouvoirs de CO et de duo, dernier article d'un long menu de construction,
+météo, missions à canons, lasers ou volcan, longue partie ordinateur contre ordinateur, ordres sur le plateau classique
+autres que le coin, caméra tournée par l'orbe, éditeur au toucher, publication, ordinateur de bureau, allemand et portugais
+sur tous les écrans, **un vrai iPhone**.
