@@ -4,7 +4,8 @@
  * interface must do next (`Handled`), or null for a command that is not its own.
  */
 import type { Objective, StructureType, UnitTypeId } from '@awm/engine';
-import { addPlayer, mirrorMap, removePlayer, resizeMap, transformMap, type MapTransform, type Symmetry } from '../../editor/doc.js';
+import { addPlayer, removePlayer } from '../../editor/doc.js';
+import { mirrorMap, resizeMap, transformMap, type MapTransform, type Symmetry } from '../../editor/reshape.js';
 import type { Editor, Tool } from '../../editor/editor.js';
 import { newObjective, PICKED_OBJECTIVES } from './goals-panel.js';
 import type { Handled } from './view.js';

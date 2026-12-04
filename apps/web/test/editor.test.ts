@@ -13,17 +13,15 @@ import {
   placeUnit,
   previewState,
   removePlayer,
-  resizeMap,
   structureAt,
   MapFileError,
-  mirrorMap,
-  transformMap,
   lineToText,
   moveItem,
   newScene,
   textToLine,
   unitAt,
 } from '../src/editor/doc.js';
+import { mirrorMap, resizeMap, transformMap } from '../src/editor/reshape.js';
 import { BRUSH_TERRAINS, Editor, TOOLS } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
