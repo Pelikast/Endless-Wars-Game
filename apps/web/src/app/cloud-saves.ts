@@ -10,7 +10,7 @@ import { loadGame, saveGame } from '../settings.js';
 import { downloadJson } from '../ui/dom.js';
 import type { SaveCommand, SavesView } from '../ui/options-saves.js';
 import { app } from './context.js';
-import { reportProblem } from './problem-report.js';
+import { canSendReport, reportProblem, type ReportWay } from './problem-report.js';
 
 /**
  * The app's cloud saves: one `CloudSync` on the device's slots, reconciled at
@@ -54,10 +54,8 @@ export const gameStarted = (): void => cloud().changed('game');
 export const recordsSaved = (): void => cloud().changed('records');
 
 /** Report a problem from Options: its outcome in the tab's message. */
-async function reported(): Promise<void> {
-  const outcome = await reportProblem();
-  const key = { shared: 'report.shared', saved: 'report.ready', failed: 'report.failed', cancelled: null }[outcome];
-  message = key === null ? null : { text: t(key), error: outcome === 'failed' };
+async function reported(way: ReportWay): Promise<void> {
+  message = await reportProblem(way);
   app.screens.options?.render();
 }
 
@@ -65,9 +63,10 @@ async function reported(): Promise<void> {
 export function saveOptions() {
   return {
     saves: (): SavesView => ({ status: cloud().status(), message }),
+    canSendReport,
     saveCommand: (cmd: SaveCommand) => {
       if (cmd === 'saveSync') return cloud().sync();
-      if (cmd === 'saveReport') return void reported();
+      if (cmd === 'saveReport' || cmd === 'saveReportSend') return void reported(cmd === 'saveReport' ? 'file' : 'send');
       const now = new Date();
       downloadJson(saveFileName(now), saveFileText({ game: loadGame(), records: loadRecords() }, now));
       message = { text: t('saves.exported'), error: false };

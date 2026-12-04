@@ -919,7 +919,11 @@ export const pt: Messages = {
   },
   report: {
     entry: "Relatar um problema…",
-    hint: "Cria um arquivo que descreve este dispositivo, suas configurações, os últimos erros e a partida em andamento (preparação e jogadas, nunca dados da ROM). Envie para nós: jogamos sua partida de novo exatamente como foi.",
+    hint: "Prepara um relatório que descreve este dispositivo, suas configurações, os últimos erros e a partida em andamento (preparação e jogadas, nunca dados da ROM): jogamos sua partida de novo exatamente como foi. Nada sai sem a sua permissão.",
+    heading: "Relatar um problema",
+    send: "Enviar",
+    file: "Salvar um arquivo",
+    sent: "Relatório enviado (n.º {id}). Obrigado!",
     ready: "Relatório salvo: envie para nós.",
     shared: "Relatório pronto para compartilhar.",
     failed: "Não foi possível criar o relatório.",

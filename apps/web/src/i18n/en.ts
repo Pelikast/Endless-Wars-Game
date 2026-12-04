@@ -917,7 +917,11 @@ export const en = {
   },
   report: {
     entry: "Report a problem…",
-    hint: "Makes a file describing this device, your settings, the latest errors and the game in progress (its setup and moves, never any ROM data). Send it to us: we play your game again exactly as it went.",
+    hint: "Makes a report describing this device, your settings, the latest errors and the game in progress (its setup and moves, never any ROM data): we play your game again exactly as it went. Nothing leaves without your say.",
+    heading: "Report a problem",
+    send: "Send",
+    file: "Save a file",
+    sent: "Report sent (no. {id}). Thank you!",
     ready: "Report file saved: send it to us.",
     shared: "Report ready to share.",
     failed: "The report could not be made.",

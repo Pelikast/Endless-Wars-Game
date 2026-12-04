@@ -104,9 +104,9 @@ export function valueLabel(row: OptionRow, v: string): string {
 /**
  * The settings window during a game, in the console style: the lines of Options, in the same
  * order, the advanced ones under their title; each arrow a `set` button with the value it leads
- * to (handled by `applySettingsClick`), then the close button.
+ * to (handled by `applySettingsClick`), then `more` (HTML: Report a problem) and the close button.
  */
-export function optionsSheetHtml(s: Settings): string {
+export function optionsSheetHtml(s: Settings, more: string): string {
   const line = (row: OptionRow) => {
     const label = optionLabel(row);
     const i = row.values.indexOf(optionValue(s, row));
@@ -116,6 +116,6 @@ export function optionsSheetHtml(s: Settings): string {
     return `<div class="ew-setting" role="group" aria-label="${esc(label)}">${optionLineHtml(s, row, arrow)}</div>`;
   };
   const group = (g: OptionGroup) => `<h2>${esc(groupLabel(g))}</h2><div class="ew-opts">${optionRows(g).map(line).join('')}</div>`;
-  return `<div class="ew ew-page ew-sheet" style="${consoleStyle()}"><div class="ew-page-body"><h1>${esc(t('settings.title'))}</h1>${group('main')}${group('advanced')}
+  return `<div class="ew ew-page ew-sheet" style="${consoleStyle()}"><div class="ew-page-body"><h1>${esc(t('settings.title'))}</h1>${group('main')}${group('advanced')}${more}
     <button class="primary" data-cmd="closeModal">${esc(t('settings.close'))}</button></div></div>`;
 }

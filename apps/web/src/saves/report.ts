@@ -88,17 +88,19 @@ export async function reportGame(g: GameInProgress): Promise<ReportGame> {
   return { ...head, log: [...g.log], stateHash, day: g.state?.day ?? 0, ranked: g.ranked };
 }
 
-/** The report's file text. */
-export async function reportText(ctx: ReportContext, game: GameInProgress | null, now: Date): Promise<string> {
-  const report: ProblemReport = {
+/** The report of this page and of its game, as the server stores it and as its file holds it. */
+export async function problemReport(ctx: ReportContext, game: GameInProgress | null, now: Date): Promise<ProblemReport> {
+  return {
     kind: REPORT_KIND,
     version: REPORT_FORMAT,
     createdAt: now.toISOString(),
     ...ctx,
     game: game && (await reportGame(game)),
   };
-  return JSON.stringify(report, null, 1);
 }
+
+/** The report's file text. */
+export const reportFileText = (report: ProblemReport): string => JSON.stringify(report, null, 1);
 
 /** `endless-wars-report-2026-12-03-1542.json`. */
 export const reportFileName = (now: Date) => `${REPORT_KIND}-${now.toISOString().slice(0, 16).replace('T', '-').replace(':', '')}.json`;

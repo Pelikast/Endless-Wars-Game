@@ -919,7 +919,11 @@ export const es: Messages = {
   },
   report: {
     entry: "Informar de un problema…",
-    hint: "Crea un archivo que describe este dispositivo, tus ajustes, los últimos errores y la partida en curso (su preparación y sus jugadas, nunca datos de ROM). Envíanoslo: volvemos a jugar tu partida tal y como fue.",
+    hint: "Prepara un informe que describe este dispositivo, tus ajustes, los últimos errores y la partida en curso (su preparación y sus jugadas, nunca datos de ROM): volvemos a jugar tu partida tal y como fue. Nada sale sin tu permiso.",
+    heading: "Informar de un problema",
+    send: "Enviar",
+    file: "Guardar un archivo",
+    sent: "Informe enviado (n.º {id}). ¡Gracias!",
     ready: "Informe guardado: envíanoslo.",
     shared: "Informe listo para compartir.",
     failed: "No se ha podido crear el informe.",

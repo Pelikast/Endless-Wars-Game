@@ -3,8 +3,10 @@ import type { MapDef } from '@awm/engine';
 import { ErrorLog, MAX_ERRORS, watchErrors } from '../src/app/error-log.js';
 import { Controller } from '../src/game/controller.js';
 import { Session, type GameSetup } from '../src/game/session.js';
+import { setLanguage } from '../src/i18n/index.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
-import { readReport, replayReport, reportFileName, reportText, type ReportContext } from '../src/saves/report.js';
+import { problemReport, readReport, replayReport, reportFileName, reportFileText, type ReportContext } from '../src/saves/report.js';
+import { reportSheetHtml } from '../src/ui/options-saves.js';
 
 const island = DEMO_MAPS.island!;
 /** The island with a scene from a ROM and one of the player's own. */
@@ -34,7 +36,7 @@ function played(mapId: string, map: MapDef): Session {
 }
 
 async function report(session: Session): Promise<string> {
-  return reportText(context, { setup: session.setup, log: session.log, state: session.state, ranked: false }, new Date(Date.UTC(2026, 11, 3, 15, 42)));
+  return reportFileText(await problemReport(context, { setup: session.setup, log: session.log, state: session.state, ranked: false }, new Date(Date.UTC(2026, 11, 3, 15, 42))));
 }
 
 describe('problem reports', () => {
@@ -79,6 +81,23 @@ describe('problem reports', () => {
     expect(readReport('{')).toEqual({ ok: false, reason: 'json' });
     expect(readReport('{"kind":"endless-wars-save"}')).toEqual({ ok: false, reason: 'kind' });
     expect(reportFileName(new Date(Date.UTC(2026, 11, 3, 15, 42)))).toBe('endless-wars-report-2026-12-03-1542.json');
+  });
+});
+
+describe('Report a problem in a game’s options sheet', () => {
+  setLanguage('en');
+
+  it('offers Send only where there is a server, and always the file', () => {
+    expect(reportSheetHtml(true, null)).toContain('data-cmd="reportSend"');
+    const offline = reportSheetHtml(false, null);
+    expect(offline).not.toContain('reportSend');
+    expect(offline).toContain('data-cmd="reportFile"');
+  });
+
+  it('shows the last report’s news, escaped, as an error when it failed', () => {
+    expect(reportSheetHtml(true, null)).not.toContain('role="status"');
+    expect(reportSheetHtml(true, { text: 'Report sent (no. 12). <b>', error: false })).toContain('role="status">Report sent (no. 12). &#60;b&#62;</p>');
+    expect(reportSheetHtml(true, { text: 'no', error: true })).toContain('ew-status error');
   });
 });
 

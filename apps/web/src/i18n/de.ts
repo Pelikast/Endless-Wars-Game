@@ -919,7 +919,11 @@ export const de: Messages = {
   },
   report: {
     entry: "Problem melden…",
-    hint: "Erstellt eine Datei mit diesem Gerät, deinen Einstellungen, den letzten Fehlern und dem laufenden Spiel (Aufstellung und Züge, nie ROM-Daten). Schick sie uns: Wir spielen dein Spiel genau so nach, wie es lief.",
+    hint: "Erstellt einen Bericht mit diesem Gerät, deinen Einstellungen, den letzten Fehlern und dem laufenden Spiel (Aufstellung und Züge, nie ROM-Daten): Wir spielen dein Spiel genau so nach, wie es lief. Nichts wird ohne deine Zustimmung gesendet.",
+    heading: "Problem melden",
+    send: "Senden",
+    file: "Datei speichern",
+    sent: "Bericht gesendet (Nr. {id}). Danke!",
     ready: "Bericht gespeichert: Schick ihn uns.",
     shared: "Bericht bereit zum Teilen.",
     failed: "Der Bericht konnte nicht erstellt werden.",

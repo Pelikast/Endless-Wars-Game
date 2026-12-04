@@ -20,6 +20,7 @@ import { AI_SPEEDS, saveGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
+import { reportSheetHtml, type ReportNews } from '../ui/options-saves.js';
 import { optionsSheetHtml } from '../ui/options-ui.js';
 import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
@@ -28,6 +29,7 @@ import { captureShow } from './capture-show.js';
 import { gameSaved } from './cloud-saves.js';
 import { dayShow } from './day-show.js';
 import { errorLog } from './error-log.js';
+import { canSendReport, reportProblem } from './problem-report.js';
 import { FadedShow } from './fade-show.js';
 import { playBlasts } from './map-blasts.js';
 import { playLabels } from './map-labels.js';
@@ -77,6 +79,8 @@ export class GameScreen {
   private box: DialogueBox | null = null;
   /** Held until the dialogue closes (the End chosen while a scene was due). */
   private afterTalk: (() => void) | null = null;
+  /** The last problem report's news, in the options sheet. */
+  private reportNews: ReportNews = null;
   private selected: number | null = null;
   private tune: () => void = () => {};
   /** Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon. */
@@ -118,8 +122,8 @@ export class GameScreen {
     this.board = new BoardView(app.theme, this.camera, this.ctrl, app.battleKit?.weather);
     pixi.stage.addChild(this.board.root);
     this.ui = new GameUI(dom.ui, this.ctrl, app.theme, {
-      settingsHtml: () => optionsSheetHtml(app.settings),
-      onSettingsClick: (el) => hooks.setting(el),
+      settingsHtml: () => optionsSheetHtml(app.settings, reportSheetHtml(canSendReport(), this.reportNews)),
+      onSettingsClick: (el) => this.sheetClick(el),
       quit: () => hooks.leave(),
       hd2d: () => this.display.hd2d,
       toggleTop: () => this.display.toggleTop(),
@@ -247,6 +251,16 @@ export class GameScreen {
   }
 
   /** Starts this game again from its beginning (Play again on the result screen, Restart in the menu). */
+  /** A press in the options sheet: a setting, or a problem report to send (`reportSend`) or to save (`reportFile`). */
+  private sheetClick(el: HTMLElement): void {
+    const { cmd } = el.dataset;
+    if (cmd !== 'reportSend' && cmd !== 'reportFile') return this.hooks.setting(el);
+    void reportProblem(cmd === 'reportSend' ? 'send' : 'file').then((news) => {
+      this.reportNews = news;
+      this.ui.render();
+    });
+  }
+
   private restart(): void {
     void this.hooks.again(this.ctrl.session.setup, this.ranked).catch((e: unknown) => {
       const text = onlineErrorText(e);

@@ -35,3 +35,7 @@
 .ew-sheet .ew-name { flex: 1; min-width: 0; line-height: calc(var(--u) * 12); overflow-wrap: anywhere; }
 .ew-sheet .ew-pickval { display: flex; align-items: center; flex: none; }
 .ew-sheet .ew-pickval output { min-width: calc(var(--u) * 32); text-align: center; color: var(--ew-brass); white-space: nowrap; }
+/* Report a problem, under the settings: what the report holds, the last one's news, then Send and Save a file side by side. */
+.ew-sheet .ew-ptext { line-height: calc(var(--u) * 12); overflow: visible; }
+.ew-reportbar { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
+.ew-reportbar button { flex: 1; }

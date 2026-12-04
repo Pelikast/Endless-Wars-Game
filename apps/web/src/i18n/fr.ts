@@ -925,7 +925,11 @@ export const fr: Messages = {
   },
   report: {
     entry: "Signaler un problème…",
-    hint: "Crée un fichier qui décrit cet appareil, tes réglages, les dernières erreurs et la partie en cours (sa préparation et ses coups, jamais de données de ROM). Envoie-le-nous : on rejoue ta partie exactement comme elle s’est passée.",
+    hint: "Prépare un rapport qui décrit cet appareil, tes réglages, les dernières erreurs et la partie en cours (sa préparation et ses coups, jamais de données de ROM) : on rejoue ta partie exactement comme elle s’est passée. Rien ne part sans ton accord.",
+    heading: "Signaler un problème",
+    send: "Envoyer",
+    file: "Enregistrer un fichier",
+    sent: "Rapport envoyé (n° {id}). Merci !",
     ready: "Rapport enregistré : envoie-le-nous.",
     shared: "Rapport prêt à partager.",
     failed: "Le rapport n’a pas pu être créé.",

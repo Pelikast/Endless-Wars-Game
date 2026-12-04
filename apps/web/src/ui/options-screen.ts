@@ -19,8 +19,10 @@ interface OptionsHooks extends ScreenHooks {
   romCommand(cmd: string, game: GameId): void;
   addRoms(files: File[]): void;
   saves(): SavesView;
-  /** Save tab: `saveSync` tries the cloud again, `saveExport` downloads a save file, `saveReport` makes a problem report. */
+  /** Save tab: `saveSync` tries the cloud again, `saveExport` downloads a save file, `saveReport` writes a problem report's file, `saveReportSend` sends it. */
   saveCommand(cmd: SaveCommand): void;
+  /** True where a problem report can be sent to the server. */
+  canSendReport(): boolean;
   /** A save file picked to import: once read and checked, the question to ask before `apply`; null when refused (`saves().message` says why). */
   readSave(file: File): Promise<{ text: string; apply(): void } | null>;
 }
@@ -159,8 +161,21 @@ export class OptionsScreen extends PickScreen {
     if (!row) return;
     this.options.sound('ui:confirm');
     if (row === 'saveImport') this.el.querySelector<HTMLInputElement>('.progressfile')?.click();
+    else if (row === 'saveReport') this.askReport();
     else this.options.saveCommand(row);
     this.render();
+  }
+
+  /** Report a problem: nothing leaves the device before the player says how (sent, or a file of their own). */
+  private askReport(): void {
+    const choices = [
+      ...(this.options.canSendReport() ? [{ id: 'saveReportSend', label: t('report.send'), primary: true }] : []),
+      { id: 'saveReport', label: t('report.file') },
+      { id: 'cancel', label: t('menu.cancel') },
+    ];
+    this.ask({ title: t('report.heading'), choices }, (id) => {
+      if (id === 'saveReport' || id === 'saveReportSend') this.options.saveCommand(id);
+    });
   }
 
   private async importSave(file: File): Promise<void> {
