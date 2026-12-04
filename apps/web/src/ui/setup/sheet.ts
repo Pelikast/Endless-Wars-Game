@@ -144,6 +144,7 @@ export class SetupSheet {
   }
 
   destroy(): void {
+    this.el.classList.remove('asking');
     this.el.removeEventListener('click', this.onClick);
     this.el.innerHTML = '';
   }
@@ -199,6 +200,8 @@ export class SetupSheet {
     const scroll = this.el.querySelector<HTMLElement>('.ew-sheetbody')?.scrollTop ?? 0;
     // Upright, the mission's preview above the window already shows its name (`.over-list`).
     const named = this.page === 'main' && opts.mission ? ' ew-named' : '';
+    // The question makes the bar taller than the window's "more below" arrow allows for: the arrow waits for the answer.
+    this.el.classList.toggle('asking', this.asking !== null);
     this.el.innerHTML = `<h2 class="ew-wintitle${named}">${esc(title)}</h2><div class="ew-sheetbody${this.page === 'rules' ? ' ew-rules' : ''}">${body}</div><div class="ew-sheetbar">${bar}</div>`;
     const box = this.body();
     box.scrollTop = scroll;

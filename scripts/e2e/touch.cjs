@@ -23,6 +23,9 @@ const SEL = {
   installHint: '[data-cmd="dismissBanner"]',
   mission: '.mapcard',
   play: '[data-cmd="play"]:not([disabled])',
+  /** While a game is in progress, Play asks first whether to replace it: the question, then Yes. */
+  replaceAsk: '.ew-sheetbar .ew-ask',
+  replaceYes: '[data-cmd="replace"]',
   dialogue: '.dialogue',
   dialogueSkip: '.dialogue-skip',
   menuItem: (id) => `.menu .item[data-cmd="choose"][data-id="${id}"]:not([disabled])`,
@@ -138,6 +141,14 @@ const BOARDS = [
       if (!(await page.$(SEL.play))) await tap(pick);
       await shot('01-setup');
       await tap(SEL.play);
+      // From the second run on, the game left behind is still in progress: Play asks before replacing it.
+      await page.waitForTimeout(300);
+      if (await page.$(SEL.replaceAsk)) {
+        const ask = await page.textContent(SEL.replaceAsk);
+        if (!/\d/.test(ask ?? '')) fail(`the replace question names no day: ${ask}`);
+        await shot('01b-replace');
+        await tap(SEL.replaceYes);
+      }
       await waitFor(() => !!(window.awm && window.awm.ctrl));
       await page.waitForTimeout(1500);
       const hd2d = await game(() => !!window.awm.display.diorama);

@@ -94,6 +94,25 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   await page.waitForFunction(() => !!window.awmEditor, null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   log('editor'); await shot('11-editor');
+  // Try: a throw-away game. The mission in progress stays behind Continue, and back in the editor its history is still there.
+  const saved = () => page.evaluate(() => localStorage.getItem('awm.save'));
+  const kept = await saved();
+  await page.evaluate(() => { const ed = window.awmEditor.ctrl; ed.setTool('unit'); ed.unitOwner = 0; ed.tap(2, 2); ed.unitOwner = 1; ed.unitType = 'tank'; ed.tap(6, 6); });
+  await page.click('[data-cmd="test"]');
+  await page.waitForFunction(() => window.awm && window.awm.ctrl && window.awm.ctrl.session.setup.mapId.startsWith('my:'), null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  for (let i = 0; i < 6 && (await page.$('.dialogue')); i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
+  await page.evaluate(() => { const c = window.awm.ctrl; const s = c.session.state; const u = s.units.find((v) => v.owner === s.current); if (u) { c.tap(u.x, u.y); c.tap(u.x, u.y); c.choose('wait'); } });
+  if ((await saved()) !== kept) errors.push('[e2e] the test-play took the save slot of the game in progress');
+  log('test-play'); await shot('11b-test-play');
+  await page.click('[data-cmd="menu"]'); await page.waitForTimeout(400);
+  await page.click('[data-id="exit"]'); await page.waitForTimeout(300);
+  await page.click('[data-id="quit"]');
+  await page.waitForFunction(() => !!window.awmEditor && window.awmEditor.ctrl.map.units.length === 2, null, { timeout: 20000 });
+  await page.waitForTimeout(800);
+  if (!(await page.evaluate(() => window.awmEditor.ctrl.canUndo))) errors.push('[e2e] the editor lost its undo history across Try');
+  if ((await saved()) !== kept) errors.push('[e2e] leaving the test-play changed the save slot');
+  log('back in the editor'); await shot('11c-editor-again');
   await page.goBack(); await page.waitForTimeout(800);
   await shot('12-back');
   await browser.close();
