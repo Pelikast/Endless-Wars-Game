@@ -84,6 +84,37 @@ export function resizeMap(m: MapDef, width: number, height: number): void {
     return [o];
   });
   moveDialogueTiles(m, stays);
+  moveHeldAndTargets(m, stays);
+}
+
+/**
+ * Moves (or drops, on null) the tiles an event waits to see held and the tiles a volcano hits, as
+ * the units: the map file refuses a whole list with one tile off the map. An event whose tiles all
+ * leave goes (without them it would run on its day instead); a volcano's day lists stay, even
+ * empty, so its cycle of days does not change.
+ */
+function moveHeldAndTargets(m: MapDef, at: (x: number, y: number) => [number, number] | null): void {
+  if (m.events) {
+    m.events = m.events.flatMap((e) => {
+      if (!e.held) return [e];
+      const tiles = e.held.tiles.flatMap((t) => {
+        const p = at(t.x, t.y);
+        return p ? [{ x: p[0], y: p[1] }] : [];
+      });
+      return tiles.length ? [{ ...e, held: { ...e.held, tiles } }] : [];
+    });
+    if (!m.events.length) delete m.events;
+  }
+  for (const st of m.structures ?? []) {
+    if (!st.targets) continue;
+    st.targets = st.targets.map((list) =>
+      list.flatMap(([x, y]) => {
+        const p = at(x, y);
+        return p ? [p] : [];
+      }),
+    );
+    if (st.targets.every((list) => !list.length)) delete st.targets;
+  }
 }
 
 /** Moves (or drops, on null) the tiles mission dialogue points at. */
@@ -531,6 +562,7 @@ export function transformMap(m: MapDef, op: MapTransform): void {
     return o;
   });
   moveDialogueTiles(m, at);
+  moveHeldAndTargets(m, at);
   m.width = nw;
   m.height = nh;
 }

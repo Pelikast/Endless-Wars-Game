@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GamepadInput } from '../src/input/gamepad.js';
-import { createGame, describeCustomRules, GAME_RULES, resolveRuleset, type CustomRules } from '@awm/engine';
+import { createGame, describeCustomRules, GAME_RULES, resolveRuleset, type CustomRules, type MapDef } from '@awm/engine';
 import {
   addPlayer,
   fillArea,
@@ -385,6 +385,69 @@ describe('map transforms and symmetry', () => {
     mirrorMap(p, 'point');
     expect(p.tiles[4 * 7 + 6]).toEqual({ terrain: 'city', owner: 1 });
     expect(p.units.find((u) => u.owner === 1)).toMatchObject({ x: 6, y: 3 });
+  });
+
+  /** A mission copy: a volcano (0..3, 0..3) shooting two days of tiles, an event waiting for tiles held. */
+  const mission = () => {
+    const m = newMap(10, 8);
+    placeStructure(m, 'volcano', 0, 0, null);
+    m.structures![0]!.targets = [[[5, 1], [9, 7]], [[8, 2]]];
+    m.events = [
+      { day: 1, units: [{ type: 'tank', owner: 0, x: 4, y: 4 }], held: { player: 0, tiles: [{ x: 2, y: 6 }, { x: 9, y: 0 }] } },
+      { day: 2, units: [{ type: 'tank', owner: 0, x: 1, y: 5 }], held: { player: 0, tiles: [{ x: 8, y: 6 }] } },
+    ];
+    return m;
+  };
+  const kept = (m: MapDef) => parseMapFile(mapFileText(m));
+
+  it('moves the tiles a volcano hits and an event waits for, and the map file keeps them (resize)', () => {
+    // Narrower: the right side goes (x 9 and 8), lists keep their days; the second event, its one tile gone, goes too.
+    const narrow = mission();
+    resizeMap(narrow, 8, 8);
+    expect(narrow.structures![0]!.targets).toEqual([[[5, 1]], []]);
+    expect(narrow.events?.map((e) => e.held?.tiles)).toEqual([[{ x: 2, y: 6 }]]);
+    expect(kept(narrow).structures![0]!.targets).toEqual(narrow.structures![0]!.targets);
+    expect(kept(narrow).events?.[0]?.held).toEqual(narrow.events![0]!.held);
+    // Shorter: the bottom goes (y 7 and 6).
+    const short = mission();
+    resizeMap(short, 10, 6);
+    expect(short.structures![0]!.targets).toEqual([[[5, 1]], [[8, 2]]]);
+    expect(short.events?.map((e) => e.held?.tiles)).toEqual([[{ x: 9, y: 0 }]]);
+    expect(kept(short).events?.[0]?.held).toEqual(short.events![0]!.held);
+    // Larger: everything stays where it was.
+    const large = mission();
+    resizeMap(large, 12, 10);
+    expect(large.structures).toEqual(mission().structures);
+    expect(large.events).toEqual(mission().events);
+    // Every tile gone: the volcano no longer shoots, no event is left.
+    const tiny = mission();
+    tiny.structures![0]!.targets = [[[9, 7]]];
+    resizeMap(tiny, 8, 6);
+    expect(tiny.structures![0]!.targets).toBeUndefined();
+    expect(tiny.events).toBeUndefined();
+  });
+
+  it('moves them with the map (mirror, turns) and back', () => {
+    const flipped = mission();
+    transformMap(flipped, 'flipH');
+    expect(flipped.structures![0]).toMatchObject({ x: 6, y: 0, targets: [[[4, 1], [0, 7]], [[1, 2]]] });
+    expect(flipped.events![0]!.held!.tiles).toEqual([{ x: 7, y: 6 }, { x: 0, y: 0 }]);
+    expect(kept(flipped).events![0]!.held).toEqual(flipped.events![0]!.held);
+    const turned = mission();
+    transformMap(turned, 'rotateCW');
+    expect([turned.width, turned.height]).toEqual([8, 10]);
+    expect(turned.structures![0]!.targets).toEqual([[[6, 5], [0, 9]], [[5, 8]]]);
+    expect(turned.events![1]!.held!.tiles).toEqual([{ x: 1, y: 8 }]);
+    expect(kept(turned).structures![0]!.targets).toEqual(turned.structures![0]!.targets);
+    for (let i = 0; i < 3; i++) transformMap(turned, 'rotateCW');
+    expect(turned).toEqual(mission());
+    // Symmetry: the volcano in the kept half keeps its own tiles; a volcano copied over gets the mirrored ones.
+    const sym = mission();
+    mirrorMap(sym, 'h');
+    expect(sym.structures?.map((st) => [st.x, st.targets])).toEqual([
+      [0, [[[5, 1], [9, 7]], [[8, 2]]]],
+      [6, [[[4, 1], [0, 7]], [[1, 2]]]],
+    ]);
   });
 });
 
