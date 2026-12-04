@@ -55,6 +55,8 @@ export interface FlatView {
   viewH: number;
   insetTop: number;
   insetBottom: number;
+  /** `Camera.cornerReach`: how far past the screen's right edge a board wider than the screen may be pulled. */
+  cornerReach: number;
   /** The map's size in tiles. */
   mapW: number;
   mapH: number;
@@ -126,7 +128,10 @@ export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { t
   const half = v.viewW / 2 / out.scale;
   // Straight down, the flat board's own bounds: a tile of margin round the board (`Camera.keepBoard`), no more table.
   const flat = TOP_MARGIN * top;
-  const across = keep(tx * c - tz * s, left + half - flat, right - half + flat);
+  const leftmost = left + half - flat;
+  const rightmost = right - half + flat;
+  // A board the screen holds whole stays in its middle; a wider one comes out from under the corner's controls.
+  const across = keep(tx * c - tz * s, leftmost, leftmost > rightmost ? rightmost : rightmost + v.cornerReach / out.scale);
   // Ground rows the free area (between the interface's bars) shows above and below the target (a long lens: nearly as if parallel).
   const mid = freeMiddle(v);
   const up = (mid - v.insetTop) / out.scale / sin;

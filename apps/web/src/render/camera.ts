@@ -43,6 +43,12 @@ export class Camera {
   insetLeft = 0;
   insetRight = 0;
   /**
+   * Room (CSS px) the board's bottom-right controls take from the right edge (the HD-2D camera's orb,
+   * the whole-map button): a map the screen does not hold whole may be pulled that much past the
+   * edge, so its last columns come out from under them.
+   */
+  cornerReach = 0;
+  /**
    * The whole map is framed (`show`), and stays so through resizes (a phone turned, the bars
    * redrawn); any zoom leaves it.
    */
@@ -208,7 +214,7 @@ export class Camera {
     const left = this.insetLeft;
     const right = this.viewW - this.insetRight;
     if (w + 2 * margin <= right - left) this.x = left + (right - left - w) / 2;
-    else this.x = Math.min(left + margin, Math.max(right - w - margin, this.x));
+    else this.x = Math.min(left + margin, Math.max(right - w - Math.max(margin, this.cornerReach), this.x));
     if (h + 2 * margin <= bottom - top) this.y = top + (bottom - top - h) / 2;
     else this.y = Math.min(top + margin, Math.max(bottom - h - margin, this.y));
   }

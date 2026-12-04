@@ -79,7 +79,7 @@ describe("the ground's sea and rivers", () => {
 
 describe('diorama camera', () => {
   // Zoomed in: the screen shows part of the board (100 pixels per tile on a 20 x 20 map).
-  const view: FlatView = { x: -575, y: -470, tile: 100, fitTile: 30, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, mapW: 20, mapH: 20 };
+  const view: FlatView = { x: -575, y: -470, tile: 100, fitTile: 30, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, cornerReach: 0, mapW: 20, mapH: 20 };
   const pitch = MathUtils.degToRad(54);
   const film = (v: FlatView, yaw: number, p = pitch) => {
     const camera = new PerspectiveCamera();
@@ -122,6 +122,21 @@ describe('diorama camera', () => {
     const p = film(phone, 0).pose;
     expect(p.scale * phone.mapW).toBeLessThan(phone.viewW);
     expect(p.tx).toBeCloseTo(10);
+  });
+
+  it('lets the board be pulled out from under the corner controls, a board the screen holds whole staying centred', () => {
+    // Pulled as far left as it goes: the view's right edge stops at the board's.
+    const far = { ...view, x: -5000 };
+    const edge = film(far, 0).pose;
+    expect(edge.tx).toBeCloseTo(20 - view.viewW / 2 / edge.scale);
+    // With the orb and the whole-map button in the corner: that much farther, in tiles at the pose's scale.
+    const reach = film({ ...far, cornerReach: 100 }, 0).pose;
+    expect(reach.tx - edge.tx).toBeCloseTo(100 / reach.scale);
+    // The other edge does not move.
+    expect(film({ ...view, x: 5000, cornerReach: 100 }, 0).pose.tx).toBeCloseTo(film({ ...view, x: 5000 }, 0).pose.tx);
+    // A board narrower than the screen stays in its middle.
+    const small: FlatView = { ...view, mapW: 4, mapH: 4, x: -5000, cornerReach: 100 };
+    expect(film(small, 0).pose.tx).toBeCloseTo(2);
   });
 
   it('finds the tile under a point of the screen, the middle one first', () => {

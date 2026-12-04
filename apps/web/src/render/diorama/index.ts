@@ -106,7 +106,7 @@ export class Diorama {
   private readonly point = new Vector3();
   private readonly panelBox = screenBox();
   private readonly spot: [number, number] = [0, 0];
-  private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
+  private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, cornerReach: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
 
   constructor(
@@ -362,6 +362,7 @@ export class Diorama {
     v.viewH = c.viewH;
     v.insetTop = c.insetTop;
     v.insetBottom = c.insetBottom;
+    v.cornerReach = c.cornerReach;
     v.mapW = c.mapW;
     v.mapH = c.mapH;
     return v;

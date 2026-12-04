@@ -8,7 +8,7 @@ import { Camera } from '../src/render/camera.js';
 const rad = MathUtils.degToRad;
 
 /** A phone upright with the interface's bars, the flat board at its whole-map zoom on a 30 x 20 map. */
-const phone: FlatView = { x: 0, y: 0, tile: 16, fitTile: 16, viewW: 393, viewH: 852, insetTop: 70, insetBottom: 50, mapW: 30, mapH: 20 };
+const phone: FlatView = { x: 0, y: 0, tile: 16, fitTile: 16, viewW: 393, viewH: 852, insetTop: 70, insetBottom: 50, cornerReach: 0, mapW: 30, mapH: 20 };
 
 /** The free camera filming `v` turned by `yaw` and tilted by `pitch` (degrees), fitted as turned. */
 function film(v: FlatView, yaw: number, pitch: number) {
