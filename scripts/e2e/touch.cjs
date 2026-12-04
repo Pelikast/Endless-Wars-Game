@@ -20,20 +20,20 @@ const SEL = {
   importContinue: '[data-cmd="continue"]:not([disabled])',
   title: '.ew-title',
   campaign: '[data-entry="campaign"]',
-  series: '.ew-list .ew-item',
+  installHint: '[data-cmd="dismissBanner"]',
   mission: '.mapcard',
   play: '[data-cmd="play"]:not([disabled])',
   dialogue: '.dialogue',
   dialogueSkip: '.dialogue-skip',
   menuItem: (id) => `.menu .item[data-cmd="choose"][data-id="${id}"]:not([disabled])`,
   buildItem: '.menu.build .item[data-cmd="choose"]:not([disabled])',
-  forecast: '.menu.target .forecast',
+  forecast: '.menu.target .gm-forecast',
   fire: '.menu.target [data-cmd="confirm"]',
   gameMenu: '[data-cmd="menu"]:not([disabled])',
   mainMenu: '.menu.main',
   menuCancel: '.menu [data-cmd="cancel"]',
   /** What covers the board for a while (a battle screen, a power's cut-in, a dialogue): a tap there skips it. */
-  boardCover: '#stage > :not(canvas):not(button)',
+  boardCover: '#stage > :not(canvas):not(button):not(.board-safe)',
 };
 /** The campaign mission played: AW1's third, Air Ace! (a base, enemies in reach on day 1). */
 const MISSION = 2;
@@ -126,10 +126,10 @@ const BOARDS = [
       await page.setViewportSize(phone.viewport);
       await page.goto(`${base}/awm.html${board.query}`);
       await tap(SEL.title);
+      // The install hint shows once over the menu of a touch browser tab.
+      if (await page.$(SEL.installHint)) await tap(SEL.installHint);
       await tap(SEL.campaign);
-      await page.waitForSelector(`${SEL.series}.on`, { timeout: 20000 });
-      await page.waitForTimeout(500);
-      await tap(`${SEL.series}.on`);
+      // The campaign page opens on the missions of the first game.
       await page.waitForSelector(SEL.mission, { timeout: 20000 });
       await page.waitForTimeout(400);
       // A mission's first tap picks it, the next opens its setup (or it is open already).
