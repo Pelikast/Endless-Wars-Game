@@ -935,4 +935,10 @@ export const fr: Messages = {
     failed: "Le rapport n’a pas pu être créé.",
     title: "Rapport de problème Endless Wars",
   },
+  replaceGame: {
+    question: 'Une partie est en cours : {name}, jour {day}. La remplacer ?',
+    ranked: 'Sa tentative classée sera perdue.',
+    yes: 'Oui, commencer',
+    no: 'Non',
+  },
 };

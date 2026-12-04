@@ -1,4 +1,5 @@
 import type { SceneSource } from '../../brand/title-scene.js';
+import type { InProgressGame } from '../../game/in-progress.js';
 import type { GameSetup } from '../../game/session.js';
 import { gameSetup, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
@@ -37,6 +38,8 @@ interface ScreenWindow {
 /** The screens that start a game (the campaigns). */
 export interface PickHooks extends ScreenHooks {
   start(setup: GameSetup): void;
+  /** The game in progress a start would replace (Play asks first), or null. */
+  inProgress(): InProgressGame | null;
   armyColor(army: string): number;
 }
 
@@ -121,6 +124,7 @@ export abstract class PickScreen extends ConsoleScreen {
     const { hooks } = this;
     this.openWindow((el) => new SetupSheet(el, draft, opts, {
       play: (d) => game.start(gameSetup(d, (Math.random() * 2 ** 31) | 0)),
+      inProgress: game.inProgress,
       ...(board ? { board } : {}),
       close: () => {
         hooks.sound('ui:close');

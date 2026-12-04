@@ -1,5 +1,5 @@
 import { detectLanguage, LANGUAGES, type Lang } from './i18n/index.js';
-import type { Action, GameId } from '@awm/engine';
+import type { Action, GameId, MapDef } from '@awm/engine';
 import type { GameSetup } from './game/session.js';
 import type { RankedGame } from './online/client.js';
 import { localJson } from './storage.js';
@@ -101,6 +101,14 @@ export interface SavedGame {
   ranked?: RankedGame;
   /** When the game began (ms since 1970), for the mission's time record; absent in older saves. */
   startedAt?: number;
+  /** The map's dialogue scenes shown so far (indices in `setup.map.dialogues`), not shown again; absent in older saves. */
+  scenes?: number[];
+}
+
+/** Whether `v` lists scenes of a map (`SavedGame.scenes`): distinct indices of its `dialogues` (untrusted: read from storage). */
+export function isSceneList(v: unknown, dialogues: unknown): v is number[] {
+  const count = Array.isArray(dialogues) ? dialogues.length : 0;
+  return Array.isArray(v) && new Set(v).size === v.length && v.every((i: unknown) => typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < count);
 }
 
 /** The saved game, or null when there is none or it is not a game (damaged storage). */
@@ -110,6 +118,8 @@ export function loadGame(): SavedGame | null {
   const saved = g as SavedGame;
   // A ranked game saved before AI revisions existed was started against revision 0, which the server replays.
   if (saved.ranked && saved.setup.aiRevision === undefined) saved.setup.aiRevision = saved.ranked.ticket.aiRevision ?? 0;
+  // Damaged scenes: the game is taken up again as an older save is (its briefing and turn scenes as seen).
+  if (saved.scenes !== undefined && !isSceneList(saved.scenes, (saved.setup.map as Partial<MapDef> | undefined)?.dialogues)) delete saved.scenes;
   return saved;
 }
 

@@ -18,6 +18,7 @@ import type { OnlineScreen } from '../ui/online/screen.js';
 import type { OptionsScreen } from '../ui/options-screen.js';
 import type { PrivacyScreen } from '../ui/privacy.js';
 import type { TitleScreen } from '../ui/title-screen.js';
+import type { Editor } from '../editor/editor.js';
 import type { EditorScreen } from './editor-screen.js';
 import type { GameScreen } from './game-screen.js';
 
@@ -69,8 +70,8 @@ export interface AppState {
   lastEntry: MenuEntry | null;
   /** Published map a ranked or free game was started from: leaving the game goes back to its page. */
   onlineReturn: { id: string; level?: AiLevel } | null;
-  /** The map being tested from the editor: leaving the game goes back to it. */
-  editorReturn: { id: string; map: MapDef } | null;
+  /** The editor a map is being tested from: leaving the game goes back to it, with its history. */
+  editorReturn: { id: string; editor: Editor } | null;
 }
 
 export const app: AppState = {

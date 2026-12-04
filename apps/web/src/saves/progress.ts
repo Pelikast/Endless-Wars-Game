@@ -4,7 +4,7 @@ import { MAX_ACTIONS, type Checked, type RunTicket, type SaveSlot } from '@awm/o
 import { Session, type GameSetup } from '../game/session.js';
 import type { RankedGame } from '../online/client.js';
 import { parseRecords, type Records } from '../records.js';
-import type { SavedGame } from '../settings.js';
+import { isSceneList, type SavedGame } from '../settings.js';
 
 /**
  * A player's progress as it leaves the device (cloud slots, save files): the
@@ -84,6 +84,7 @@ export function readSavedGame(v: unknown): Checked<SavedGame> {
   if (startedAt !== undefined && !isCount(startedAt)) return fail('game.startedAt');
   const ranked = v.ranked === undefined ? undefined : readRanked(v.ranked);
   if (ranked === null) return fail('game.ranked');
+  if (v.scenes !== undefined && !isSceneList(v.scenes, setup.value.map.dialogues)) return fail('game.scenes');
   try {
     // The engine is the last word on the map and the actions; an unfinished game is all a save holds.
     if (Session.replay(setup.value, log).state.winnerTeam !== null) return fail('game.over');
@@ -104,9 +105,23 @@ export function readRecords(v: unknown): Checked<Records> {
   return { ok: true, value: records };
 }
 
-/** The game as it leaves the device: dialogue read from the player's ROM stays here (as when publishing). */
+/**
+ * The game as it leaves the device: dialogue read from the player's ROM stays here (as when
+ * publishing), and the scenes it has shown are numbered among the scenes that leave with it.
+ */
 export function outgoingGame(game: SavedGame | null): SavedGame | null {
-  return game && { ...game, setup: { ...game.setup, map: withoutRomDialogues(game.setup.map) } };
+  if (!game) return null;
+  const { map } = game.setup;
+  const own = withoutRomDialogues(map);
+  const out = { ...game, setup: { ...game.setup, map: own } };
+  if (own === map || !game.scenes) return out;
+  const kept = (map.dialogues ?? []).flatMap((d, i) => (d.rom ? [] : [i]));
+  const scenes = game.scenes.flatMap((i) => {
+    const k = kept.indexOf(i);
+    return k < 0 ? [] : [k];
+  });
+  const { scenes: _, ...rest } = out;
+  return scenes.length ? { ...out, scenes } : rest;
 }
 
 /** What each slot holds on the device. */

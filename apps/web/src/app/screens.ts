@@ -4,21 +4,23 @@
  * on view, records the move in the browser history (`enter`) and opens its own.
  */
 import type { AiLevel } from '@awm/ai';
-import type { GameId, MapDef } from '@awm/engine';
+import type { Action, GameId, MapDef } from '@awm/engine';
 import { computerArmies, isMissionId, OnlineError, rankedSetup, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
+import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
+import { inProgressOf } from '../game/in-progress.js';
 import { restartOf } from '../game/restart.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
-import { missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
+import { isMissionRun, missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
 import { mapPicture } from '../render/map-picture.js';
 import type { BoardTheme } from '../render/theme.js';
 import { loadMissions } from '../rom/store.js';
-import { loadGame, saveGame } from '../settings.js';
+import { loadGame, saveGame, type SavedGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
@@ -31,7 +33,7 @@ import { PrivacyScreen } from '../ui/privacy.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
 import { TitleScreen } from '../ui/title-screen.js';
 import { applySettings } from './apply-settings.js';
-import { gameStarted, saveOptions } from './cloud-saves.js';
+import { gameSaved, gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
 import { GameScreen } from './game-screen.js';
@@ -67,13 +69,29 @@ function showBoard(): void {
 
 const randomSeed = () => (Math.random() * 2 ** 31) | 0;
 
+/**
+ * Where a game is kept while it is played: the device's one slot, behind Continue (and from there
+ * the cloud), or none for an editor test-play, a game thrown away when left, which leaves the
+ * game in progress where it was.
+ */
+type Slot = 'device' | 'none';
+
+/** Keeps a game as it stands in its slot (`GameScreenHooks.keep`). */
+function keeper(slot: Slot): (game: SavedGame | null, action?: Action) => void {
+  if (slot === 'none') return () => {};
+  return (game, action) => {
+    saveGame(game);
+    gameSaved(action, game === null);
+  };
+}
+
 /** Leaves a game: back to the editor it was tested from, the map's online page, or the menu. */
 function leaveGame(): void {
   const back = app.editorReturn;
   app.editorReturn = null;
   const mapPage = app.onlineReturn;
   app.onlineReturn = null;
-  if (back) openEditor(back.map, back.id);
+  if (back) showEditor(back.editor, back.id);
   else if (mapPage) void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level));
   else void showHome();
 }
@@ -121,20 +139,25 @@ async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): P
   app.onlineReturn = { id: m.id, level };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
   gameStarted();
-  openSession(new Session(setup), ranked, ranked.startedAt);
+  openSession(new Session(setup), ranked, ranked.startedAt, 'device');
 }
 
 /** Opens the editor on a map (a copy is edited; `id` keeps saving to the same stored map). */
 function openEditor(map: MapDef, id = newMapId()): void {
+  showEditor(new Editor(structuredClone(map)), id);
+}
+
+/** The editor on screen with `doc`, its map and history (the same one again after a test-play). */
+function showEditor(doc: Editor, id: string): void {
   closeScreens();
   enter('editor');
   showBoard();
-  const editor = new EditorScreen(pixi(), structuredClone(map), id, {
+  const editor = new EditorScreen(pixi(), doc, id, {
     quit: () => void showHome(),
     publish: (m, localId) => void showOnline(false).then((screen) => screen?.publish(m, localId, publishedId(localId))),
     test: (setup, back) => {
       app.editorReturn = back;
-      startGame(setup);
+      startGame(setup, 'none');
     },
   });
   app.screens.editor = editor;
@@ -228,7 +251,7 @@ function resumeGame(): boolean {
     console.error('saved game not replayed', e);
     return false;
   }
-  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now());
+  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved.scenes);
   return true;
 }
 
@@ -258,7 +281,8 @@ async function showCampaign(): Promise<void> {
   showPages();
   app.screens.campaign = new CampaignScreen(dom.home, scene.platform, scene.source, {
     ...screenHooks(),
-    start: startGame,
+    start: (setup) => startGame(setup),
+    inProgress: () => inProgressOf(loadGame(), isMissionRun),
     armyColor: (army) => app.theme.armyColor(army),
     boards: missionBoards(),
   });
@@ -329,9 +353,12 @@ async function showPrivacy(back: () => void): Promise<void> {
   music.playSong('menu');
 }
 
-/** Starts a game; on a mission of the player's ROM, the server's seed first when it counts for its leaderboard. */
-function startGame(setup: GameSetup): void {
-  if (!isMissionId(setup.mapId)) return openGame(setup);
+/**
+ * Starts a game in `slot`; on a mission of the player's ROM, the server's seed first when it counts
+ * for its leaderboard (never for a test-play: the editor's maps are not missions).
+ */
+function startGame(setup: GameSetup, slot: Slot = 'device'): void {
+  if (!isMissionId(setup.mapId)) return openGame(setup, slot);
   const nav = app.nav;
   void loadMissions()
     .then((list) => {
@@ -340,43 +367,48 @@ function startGame(setup: GameSetup): void {
     })
     .then((ranked) => {
       // Another screen opened while the server was asked: that choice stands.
-      if (nav === app.nav) openGame(ranked);
+      if (nav === app.nav) openGame(ranked, slot);
     });
 }
 
-function openGame(setup: GameSetup): void {
+function openGame(setup: GameSetup, slot: Slot): void {
   const session = new Session(setup);
   const startedAt = Date.now();
-  saveGame({ setup, log: [], startedAt });
-  gameStarted();
-  openSession(session, null, startedAt);
+  if (slot === 'device') {
+    saveGame({ setup, log: [], startedAt });
+    gameStarted();
+  }
+  openSession(session, null, startedAt, slot);
 }
 
 /**
  * The game on screen anew from its beginning (Play again, Restart, `restartOf`), through the
  * path a game of its kind starts by: `playRanked` for a ranked game, `startGame` for any other.
  */
-async function startAgain(setup: GameSetup, ranked: RankedGame | null): Promise<void> {
+async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slot): Promise<void> {
   const again = restartOf(setup, ranked, randomSeed());
-  if (again.kind === 'local') return startGame(again.setup);
+  if (again.kind === 'local') return startGame(again.setup, slot);
   const m = await online().get(again.mapId);
   if (!m) throw new OnlineError('notFound');
   await playRanked(m, again.level, again.co);
 }
 
-function openSession(session: Session, ranked: RankedGame | null, startedAt: number): void {
+/** A game on screen, kept in `slot`; `seen`: the dialogue scenes a game taken up again had shown. */
+function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, seen?: readonly number[]): void {
   closeScreens();
   enter('game');
   showBoard();
   const game = new GameScreen(pixi(), session, ranked, {
     leave: leaveGame,
-    again: startAgain,
-    next: startGame,
+    again: (setup, ranked) => startAgain(setup, ranked, slot),
+    // The next mission follows a finished game (nothing in progress to ask about), kept as any mission game.
+    next: (setup) => startGame(setup),
     setting: (el) => {
       const next = applySettingsClick(app.settings, el);
       if (next) applySettings(next);
     },
-  }, startedAt);
+    keep: keeper(slot),
+  }, startedAt, seen);
   app.screens.game = game;
   window.awm = game;
 }

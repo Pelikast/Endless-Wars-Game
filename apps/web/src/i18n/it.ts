@@ -929,4 +929,10 @@ export const it: Messages = {
     failed: "Impossibile creare il rapporto.",
     title: "Rapporto di problema di Endless Wars",
   },
+  replaceGame: {
+    question: 'C’è una partita in corso: {name}, giorno {day}. Sostituirla?',
+    ranked: 'Il suo tentativo in classifica andrà perso.',
+    yes: 'Sì, inizia',
+    no: 'No',
+  },
 };

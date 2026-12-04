@@ -53,6 +53,23 @@ describe('saved progress checks', () => {
     expect(JSON.parse(saveFileText({ game: g, records: {} }, new Date())).game.setup.map.dialogues).toBeUndefined();
     expect(PAYLOADS.game.decode({ game: null })).toEqual({ ok: true, value: null });
   });
+
+  it('keeps the scenes a game has shown, numbered among the scenes that leave the device', () => {
+    const say = (text: string, rom?: boolean) => ({ when: { type: 'start' as const }, lines: [{ face: 'awds:andy', text }], ...(rom ? { rom } : {}) });
+    const map = { ...DEMO_MAPS.island!, dialogues: [say('rom 0', true), say('own 1'), say('rom 2', true), say('own 3')] };
+    const g: SavedGame = { ...game(0), setup: { ...setup(), map }, scenes: [0, 1, 3] };
+    // The ROM's scenes stay here: the own scenes 1 and 3 are the first and second ones that leave.
+    const sent = PAYLOADS.game.encode(g).game as SavedGame;
+    expect(sent.setup.map.dialogues?.map((d) => d.lines[0]?.text)).toEqual(['own 1', 'own 3']);
+    expect(sent.scenes).toEqual([0, 1]);
+    expect(readSavedGame(sent)).toEqual({ ok: true, value: sent });
+    // Only ROM scenes seen: nothing to keep; no ROM scene at all: the list leaves as it is.
+    expect((PAYLOADS.game.encode({ ...g, scenes: [2] }).game as SavedGame).scenes).toBeUndefined();
+    const own = { ...g, setup: { ...g.setup, map: { ...map, dialogues: [say('a'), say('b')] } }, scenes: [1] };
+    expect(PAYLOADS.game.encode(own).game).toEqual(own);
+    // Scenes the map does not have, or repeated, are a damaged save.
+    for (const scenes of [[5], [1, 1], [-1], ['1'], 3]) expect(readSavedGame({ ...own, scenes }), JSON.stringify(scenes)).toMatchObject({ ok: false, reason: 'game.scenes' });
+  });
 });
 
 describe('reconciliation', () => {

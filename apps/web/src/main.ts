@@ -22,6 +22,7 @@ import { bootScreen } from './ui/boot.js';
 import './style.css';
 import './editor.css';
 import './ui/menus.css';
+import './ui/setup/replace.css';
 import './ui/privacy.css';
 import './ui/first-visit.css';
 import './ui/game/game.css';

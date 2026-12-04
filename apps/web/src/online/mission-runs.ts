@@ -39,6 +39,15 @@ function keptTicket(): MissionRunTicket | null {
   return ok ? { runId: r.runId as string, missionId: r.missionId as string, seed: r.seed as number, level, aiRevision: r.aiRevision as number } : null;
 }
 
+/** The kept ticket when `setup` is the game it was handed out for (same mission, seed and revision), else null. */
+function ticketOf(setup: GameSetup): MissionRunTicket | null {
+  const ticket = keptTicket();
+  return ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision ? ticket : null;
+}
+
+/** Whether a game set up as `setup` counts for its mission's leaderboard (its ticket is kept until it ends). */
+export const isMissionRun = (setup: GameSetup): boolean => ticketOf(setup) !== null;
+
 /** Rejects after `ms` (a request the network leaves hanging). */
 const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
 
@@ -67,9 +76,9 @@ export async function rankedMissionSetup(setup: GameSetup, mission: RomMission):
  * revision); `report` gets the line the end window shows (sent, checked, place, refusal).
  */
 export async function sendMissionRun(setup: GameSetup, log: readonly Action[], mission: RomMission, timeMs: number, report: (text: string) => void): Promise<void> {
-  const ticket = keptTicket();
+  const ticket = ticketOf(setup);
   const content = missionContentOf(mission);
-  if (!ticket || !content || ticket.missionId !== setup.mapId || ticket.seed !== setup.seed || ticket.aiRevision !== setup.aiRevision) return;
+  if (!ticket || !content) return;
   ticketStore.save(null);
   report(t('online.submitting'));
   try {

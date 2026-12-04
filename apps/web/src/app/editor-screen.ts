@@ -23,8 +23,8 @@ export interface EditorScreenHooks {
   quit(): void;
   /** Shares the map online (saved first); `localId` is its id on this device. */
   publish(map: MapDef, localId: string): void;
-  /** Plays the map; leaving that game comes back to `back`. */
-  test(setup: GameSetup, back: { id: string; map: MapDef }): void;
+  /** Plays the map; leaving that game comes back to `back`, the same editor (its history too). */
+  test(setup: GameSetup, back: { id: string; editor: Editor }): void;
 }
 
 /** Map changes are saved this long after the last one. */
@@ -48,11 +48,12 @@ export class EditorScreen {
 
   constructor(
     private pixi: Application,
-    map: MapDef,
+    editor: Editor,
     public mapId: string,
     private hooks: EditorScreenHooks,
   ) {
-    this.ctrl = new Editor(map);
+    this.ctrl = editor;
+    const { map } = editor;
     this.savedVersion = this.ctrl.mapVersion;
     this.size = `${map.width}x${map.height}`;
     this.camera = new Camera(window.devicePixelRatio || 1, map.width, map.height, app.theme.pixelSize ?? 1);
@@ -186,7 +187,7 @@ export class EditorScreen {
       tagCos: m.players.map((p) => p.tagCo ?? null),
       ai: mapArmies(m),
       seed: (Math.random() * 2 ** 31) | 0,
-    }, { id: this.mapId, map: structuredClone(m) });
+    }, { id: this.mapId, editor: this.ctrl });
   }
 
   private onKey = (e: KeyboardEvent) => {

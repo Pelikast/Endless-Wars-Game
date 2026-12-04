@@ -16,7 +16,7 @@ import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
 import { unitPictures } from '../render/unit-picture.js';
-import { AI_SPEEDS, saveGame } from '../settings.js';
+import { AI_SPEEDS, type SavedGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
@@ -26,7 +26,6 @@ import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
 import { finishMission, followingMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
-import { gameSaved } from './cloud-saves.js';
 import { dayShow } from './day-show.js';
 import { errorLog } from './error-log.js';
 import { canSendReport, reportProblem } from './problem-report.js';
@@ -49,6 +48,11 @@ export interface GameScreenHooks {
   next(setup: GameSetup): void;
   /** A button of the settings window. */
   setting(el: HTMLElement): void;
+  /**
+   * Keeps the game as it now stands (null once it is over; `action`: the one just played, absent
+   * when nothing was played): on the device and in the cloud, or nowhere (an editor test-play).
+   */
+  keep(game: SavedGame | null, action?: Action): void;
 }
 
 /** A game on screen: engine session, controller, camera, board, interface and inputs. */
@@ -100,6 +104,8 @@ export class GameScreen {
     private hooks: GameScreenHooks,
     /** When the game began (ms since 1970): the mission record's time. */
     private startedAt: number,
+    /** A game taken up again: the dialogue scenes it had shown (`SavedGame.scenes`). */
+    seen: readonly number[] = [],
   ) {
     this.noteUnits(session);
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
@@ -112,6 +118,7 @@ export class GameScreen {
       beforeEndTurn: () => {
         const moment = endTurnMoment(session);
         if (!moment || !this.talk.moment(session.state, moment)) return false;
+        this.save(false);
         this.afterTalk = () => this.ctrl.endTurn(true);
         return true;
       },
@@ -149,7 +156,7 @@ export class GameScreen {
     });
     tune();
     // The briefing and the first turn's scenes; a game taken up again does not show them twice.
-    if (session.log.length) this.talk.resume(session.state);
+    if (session.log.length) this.talk.resume(session.state, seen);
     else {
       this.talk.moment(session.state, { type: 'start' });
       this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
@@ -216,18 +223,18 @@ export class GameScreen {
     const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
     music.effectsFor(quiet, session.rules, this.unitTypes);
     const over = events.some((e) => e.type === 'gameOver');
-    this.save(over);
-    gameSaved(session.log.at(-1), over);
+    this.save(over, session.log.at(-1));
     if (over && this.ranked) void this.submit(this.ranked);
     if (over && !this.ranked) void this.rank();
     if (over && !this.ranked) void this.offerNext();
   }
 
-  /** The game in progress kept on the device (none once it is over). */
-  private save(over: boolean): void {
+  /** The game in progress kept (none once it is over), with the scenes it has shown; `action`: the one just played. */
+  private save(over: boolean, action?: Action): void {
     const { setup, log } = this.ctrl.session;
     const ranked = this.ranked;
-    saveGame(over ? null : { setup, log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}) });
+    const scenes = this.talk.seen();
+    this.hooks.keep(over ? null : { setup, log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}), ...(scenes.length ? { scenes } : {}) }, action);
   }
 
   /**
@@ -421,7 +428,8 @@ export class GameScreen {
     this.selected = id;
     const s = this.ctrl.session.state;
     const u = id === null ? null : s.units.find((x) => x.id === id);
-    if (u && !this.ctrl.session.setup.ai?.[u.owner]) this.talk.moment(s, { type: 'select', unit: u.type, day: s.day, player: u.owner });
+    // A scene shown on a selection is kept with the game at once: no action may follow before a reload.
+    if (u && !this.ctrl.session.setup.ai?.[u.owner] && this.talk.moment(s, { type: 'select', unit: u.type, day: s.day, player: u.owner })) this.save(false);
   }
 
   /** Shows the dialogue line by line once the board and the battle screen are done. */

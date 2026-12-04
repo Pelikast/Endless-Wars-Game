@@ -929,4 +929,10 @@ export const de: Messages = {
     failed: "Der Bericht konnte nicht erstellt werden.",
     title: "Endless Wars Problembericht",
   },
+  replaceGame: {
+    question: 'Ein Spiel läuft: {name}, Tag {day}. Ersetzen?',
+    ranked: 'Sein Ranglistenversuch geht verloren.',
+    yes: 'Ja, starten',
+    no: 'Nein',
+  },
 };

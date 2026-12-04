@@ -927,6 +927,12 @@ export const en = {
     failed: "The report could not be made.",
     title: "Endless Wars problem report",
   },
+  replaceGame: {
+    question: 'A game is in progress: {name}, day {day}. Replace it?',
+    ranked: 'Its ranked attempt will be lost.',
+    yes: 'Yes, start',
+    no: 'No',
+  },
 };
 
 type Widen<T> = T extends string ? string : T extends readonly (infer U)[] ? Widen<U>[] : { [K in keyof T]: Widen<T[K]> };

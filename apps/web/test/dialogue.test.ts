@@ -83,6 +83,41 @@ describe('dialogue director', () => {
     expect(d.moment(s, { type: 'turn', day: 2, player: 0 })).toBe(true);
   });
 
+  it('does not show again, in a game taken up again, the scenes it kept as seen (selection, capture, build, End, state)', () => {
+    const once: MapDef = {
+      ...map,
+      dialogues: [
+        ...(map.dialogues ?? []),
+        { when: { type: 'select', unit: 'infantry' }, lines: [{ face: 'awds:jake', text: 'select' }] },
+        { when: { type: 'capture' }, lines: [{ face: 'awds:jake', text: 'capture' }] },
+        { when: { type: 'build' }, lines: [{ face: 'awds:jake', text: 'build' }] },
+        { when: { type: 'endTurn' }, lines: [{ face: 'awds:jake', text: 'end' }] },
+        { when: { type: 'hurt' }, lines: [{ face: 'awds:jake', text: 'hurt' }] },
+        { when: { type: 'meter' }, lines: [{ face: 'awds:jake', text: 'meter' }] },
+      ],
+    };
+    const hurt = { ...s, units: s.units.map((u) => (u.owner === 0 ? { ...u, hp: 50 } : u)), players: s.players.map((p, i) => (i === 0 ? { ...p, charge: 100 } : p)) };
+    const rules = resolveRuleset(map.rules, GAME_RULES);
+    const moments = [
+      { type: 'select', unit: 'infantry', day: 1, player: 0 },
+      { type: 'capture', day: 1, player: 0 },
+      { type: 'build', unit: 'infantry', day: 1, player: 0 },
+      { type: 'endTurn', day: 1, player: 0, orders: new Map() },
+      { type: 'state', day: 1, player: 0, turnStart: false, rules },
+    ] as const;
+    const first = new DialogueDirector(once);
+    for (const m of moments) expect(first.moment(hurt, m), m.type).toBe(true);
+    expect(first.seen()).toEqual([3, 4, 5, 6, 7, 8]);
+    const again = new DialogueDirector(once);
+    again.resume(hurt, first.seen());
+    for (const m of moments) expect(again.moment(hurt, m), m.type).toBe(false);
+    // A save from before the scenes were kept: the briefing only, as before.
+    const older = new DialogueDirector(once);
+    older.resume(hurt);
+    expect(older.seen()).toEqual([0, 1]);
+    expect(older.moment(hurt, moments[0])).toBe(true);
+  });
+
   it('splits pages and finds the portraits', () => {
     expect(dialoguePages('a\nb\fc')).toEqual(['a\nb', 'c']);
     expect(facePicture('awds:rachel')).toBe(21);

@@ -11,6 +11,11 @@ import { firstInView } from '../src/ui/widgets/list.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
 import { mosaicMap, pickTitleMap } from '../src/brand/title-maps.js';
+import { inProgressOf } from '../src/game/in-progress.js';
+import { setLanguage, t } from '../src/i18n/index.js';
+import type { SavedGame } from '../src/settings.js';
+import { esc } from '../src/ui/dom.js';
+import { replaceQuestion, sheetBarHtml } from '../src/ui/setup/sheet.js';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const island = DEMO_MAPS.island;
@@ -246,5 +251,38 @@ describe('passive armies (AW1\'s first Field Training)', () => {
     }
     expect(funds()).toBeGreaterThan(0);
     expect(Session.replay(session.setup, session.log).state).toEqual(session.state);
+  });
+});
+
+describe('a new game while another is in progress', () => {
+  const saved = (log: SavedGame['log']): SavedGame => ({ setup: { mapId: 'island', map: island, base: 'awds', cos: [null, null], seed: 1 }, log, startedAt: 0 });
+  const end = { type: 'endTurn' } as const;
+
+  it('names the game behind Continue: its map, its day, whether a ranked attempt goes with it', () => {
+    const notRun = () => false;
+    expect(inProgressOf(null, notRun)).toBeNull();
+    expect(inProgressOf(saved([]), notRun)).toEqual({ name: island.name, day: 1, ranked: false });
+    expect(inProgressOf(saved([end, end, end]), notRun)).toEqual({ name: island.name, day: 2, ranked: false });
+    // A mission game with its leaderboard ticket, or a ranked game on a community map.
+    expect(inProgressOf(saved([]), () => true)?.ranked).toBe(true);
+    const ticket = { runId: 'r', mapId: 'm', version: 1, seed: 1, level: 'normal' as const, aiRevision: 1 };
+    expect(inProgressOf({ ...saved([]), ranked: { ticket, startedAt: 0 } }, notRun)?.ranked).toBe(true);
+    // A save that no longer replays: Continue cannot open it, there is nothing to ask about.
+    expect(inProgressOf(saved([{ type: 'move', unit: 999, path: [[0, 0]], then: { type: 'wait' } }]), notRun)).toBeNull();
+  });
+
+  it('asks in the bar of the setup window, the answers after the question', () => {
+    setLanguage('fr');
+    try {
+      expect(replaceQuestion({ name: 'Cleanup', day: 4, ranked: false })).toBe('Une partie est en cours : Cleanup, jour 4. La remplacer ?');
+      expect(replaceQuestion({ name: '', day: 1, ranked: true })).toBe(`Une partie est en cours : ${t('editor.untitled')}, jour 1. La remplacer ? Sa tentative classée sera perdue.`);
+      const bar = sheetBarHtml([{ action: 'replace', item: 3 }, { action: 'keep', item: 4 }], 'Q <b>');
+      expect(bar).toBe(
+        `<p class="ew-ask" role="alert">Q ${esc('<b>')}</p><button class="ew-cmd primary" data-cmd="replace" data-item="3">Oui, commencer</button><button class="ew-cmd" data-cmd="keep" data-item="4">Non</button>`,
+      );
+      expect(sheetBarHtml([{ action: 'play', item: 2 }], null)).toBe(`<button class="ew-cmd primary" data-cmd="play" data-item="2">${t('home.play')}</button>`);
+    } finally {
+      setLanguage('en');
+    }
   });
 });

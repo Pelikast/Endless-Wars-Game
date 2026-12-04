@@ -19,10 +19,12 @@ export class DialogueDirector {
   ) {}
 
   /**
-   * A game taken up again (saved, or a replay): the briefing and the turn scenes up to the turn
-   * on screen are taken as seen.
+   * A game taken up again (saved, or a replay): the scenes it had shown (`seen`, kept with the
+   * game: a selection or an End held for a scene leaves nothing in the action log), and in any case
+   * the briefing and the turn scenes up to the turn on screen, all that a save without them tells.
    */
-  resume(s: GameState): void {
+  resume(s: GameState, seen: readonly number[] = []): void {
+    for (const i of seen) this.played.add(i);
     (this.map.dialogues ?? []).forEach((d, i) => {
       const w = d.when;
       if (w.type === 'start') this.played.add(i);
@@ -47,6 +49,11 @@ export class DialogueDirector {
       queued = true;
     }
     return queued;
+  }
+
+  /** The map's scenes shown (or passed as seen) so far in this game, in map order: kept with the game. */
+  seen(): number[] {
+    return [...this.played].sort((a, b) => a - b);
   }
 
   /** Queues lines that are not the map's (a CO's words when a power goes off), unless dialogue is off. */

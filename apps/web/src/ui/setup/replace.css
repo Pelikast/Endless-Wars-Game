@@ -1,0 +1,2 @@
+/* The question Play asks while a game is in progress: a line of its own above its two answers. */
+.ew-sheetbar .ew-ask { flex: 1 0 100%; margin: 0; color: var(--ew-paper); line-height: calc(var(--k) * 12); }

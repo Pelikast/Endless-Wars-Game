@@ -4,7 +4,10 @@
  * (advanced options, leaderboard, rules) and Play. A mission of a ROM shows
  * only its difficulty: who plays each army and the COs wait behind
  * "Advanced options", as the original games choose them for the player.
+ * When a game is in progress, Play first asks whether to replace it (the
+ * device keeps one game: Continue's).
  */
+import type { InProgressGame } from '../../game/in-progress.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { rulesFor } from '../../game/session.js';
@@ -15,8 +18,8 @@ import { hintsHtml } from '../page.js';
 import { keepInView, markScroll } from '../widgets/list.js';
 import { pickerHtml } from '../widgets/parts.js';
 
-/** Entries to the window's other pages, the leaderboard, Play, and the button that comes back. */
-type SheetAction = 'advanced' | 'board' | 'rules' | 'play' | 'done';
+/** Entries to the window's other pages, the leaderboard, Play (and its question's answers), and the button that comes back. */
+type SheetAction = 'advanced' | 'board' | 'rules' | 'play' | 'replace' | 'keep' | 'done';
 type Page = 'main' | 'advanced' | 'rules';
 
 export interface SheetOptions {
@@ -32,6 +35,8 @@ export interface SheetOptions {
 
 interface SheetHooks {
   play(d: SetupDraft): void;
+  /** The game in progress that Play would replace, asked about first; absent or null: none. */
+  inProgress?(): InProgressGame | null;
   /** The mission's leaderboard, over the window (absent: no Leaderboard entry); it comes back with this draft. */
   board?(d: SetupDraft): void;
   close(): void;
@@ -48,8 +53,26 @@ const ACTION_LABELS: Record<SheetAction, string> = {
   board: 'missionBoard.open',
   rules: 'home.viewRules',
   play: 'home.play',
+  replace: 'replaceGame.yes',
+  keep: 'replaceGame.no',
   done: 'mainMenu.back',
 };
+
+/** The question Play asks while a game is in progress: what it would replace, and a ranked attempt lost with it. */
+export function replaceQuestion(g: InProgressGame): string {
+  const question = t('replaceGame.question', { name: g.name || t('editor.untitled'), day: g.day });
+  return g.ranked ? `${question} ${t('replaceGame.ranked')}` : question;
+}
+
+/** The bar at the bottom of the window: its buttons (`item`: their place in the cursor's order), after the question they answer. */
+export function sheetBarHtml(buttons: { action: SheetAction; item: number }[], question: string | null): string {
+  const ask = question === null ? '' : `<p class="ew-ask" role="alert">${esc(question)}</p>`;
+  const html = buttons.map(
+    ({ action, item }) =>
+      `<button class="ew-cmd${action === 'play' || action === 'replace' ? ' primary' : ''}" data-cmd="${action}" data-item="${item}">${esc(t(ACTION_LABELS[action]))}</button>`,
+  );
+  return ask + html.join('');
+}
 
 /** The army's name labels its first line (who plays it). */
 function rowLabel(d: SetupDraft, row: SetupRow): string {
@@ -76,6 +99,8 @@ export class SetupSheet {
   private items: Item[] = [];
   private focus = 0;
   private page: Page = 'main';
+  /** The game in progress Play asked about (the bar shows the question until it is answered). */
+  private asking: InProgressGame | null = null;
 
   constructor(
     private el: HTMLElement,
@@ -106,7 +131,8 @@ export class SetupSheet {
       if (item && 'row' in item) this.step(item.row, 1);
       else if (item) this.press(item.action);
     } else if (key === 'Escape' || key === 'Backspace') {
-      if (this.page !== 'main') this.press('done');
+      if (this.asking) this.press('keep');
+      else if (this.page !== 'main') this.press('done');
       else this.hooks.close();
     }
     return true;
@@ -126,7 +152,7 @@ export class SetupSheet {
     return this.el.querySelector<HTMLElement>('.ew-sheetbody') ?? this.el;
   }
 
-  /** The button at the bottom (Play, or Back on the other pages): where the cursor starts. */
+  /** The button at the bottom (Play, No under its question, or Back on the other pages): where the cursor starts. */
   private lastItem(): number {
     return this.items.length - 1;
   }
@@ -136,18 +162,19 @@ export class SetupSheet {
     return this.page === 'main' && this.opts.mission ? missionRows(this.draft) : setupRows(this.draft);
   }
 
-  /** The entries under the settings, then the button at the bottom. */
-  private pageActions(): { entries: SheetAction[]; button: SheetAction | null } {
-    if (this.page !== 'main') return { entries: [], button: 'done' };
+  /** The entries under the settings, then the buttons at the bottom. */
+  private pageActions(): { entries: SheetAction[]; buttons: SheetAction[] } {
+    if (this.page !== 'main') return { entries: [], buttons: ['done'] };
     const entries: SheetAction[] = [...(this.opts.mission ? ['advanced' as const] : []), ...(this.hooks.board ? ['board' as const] : []), 'rules'];
-    return { entries, button: this.opts.playable ? 'play' : null };
+    if (!this.opts.playable) return { entries, buttons: [] };
+    return { entries, buttons: this.asking ? ['replace', 'keep'] : ['play'] };
   }
 
   private render(): void {
     const { draft, opts } = this;
-    const { entries, button } = this.pageActions();
+    const { entries, buttons } = this.pageActions();
     const rows = this.page === 'rules' ? [] : this.pageRows();
-    this.items = [...rows.map((row) => ({ row })), ...entries.map((action) => ({ action })), ...(button ? [{ action: button }] : [])];
+    this.items = [...rows.map((row) => ({ row })), ...entries.map((action) => ({ action })), ...buttons.map((action) => ({ action }))];
     const itemOf = (a: SheetAction) => this.items.findIndex((it) => 'action' in it && it.action === a);
     const entryHtml = (a: SheetAction) =>
       `<button class="ew-pick ew-entry" data-cmd="${a}" data-item="${itemOf(a)}"><span class="ew-picklabel">${esc(t(ACTION_LABELS[a]))}</span><i class="ew-arr"></i></button>`;
@@ -166,9 +193,7 @@ export class SetupSheet {
       const warn = this.page === 'main' && !opts.playable ? `<p class="ew-warn">${esc(t('rom.notPlayable'))}</p>` : '';
       body = `${notes}${settings}${note ? `<p class="ew-ptext ew-dim" role="note">${esc(note)}</p>` : ''}${warn}${entries.map(entryHtml).join('')}`;
     }
-    const bar = button
-      ? `<button class="ew-cmd${button === 'play' ? ' primary' : ''}" data-cmd="${button}" data-item="${itemOf(button)}">${esc(t(ACTION_LABELS[button]))}</button>`
-      : '';
+    const bar = sheetBarHtml(buttons.map((action) => ({ action, item: itemOf(action) })), this.asking && replaceQuestion(this.asking));
     const title = this.page === 'advanced' ? t('setup.advanced') : opts.title;
     this.focus = Math.max(0, Math.min(this.focus, this.items.length - 1));
     const scroll = this.el.querySelector<HTMLElement>('.ew-sheetbody')?.scrollTop ?? 0;
@@ -218,11 +243,12 @@ export class SetupSheet {
   }
 
   private press(action: SheetAction): void {
-    this.hooks.sound(action === 'done' ? 'ui:close' : 'ui:confirm');
-    if (action === 'play') this.hooks.play(this.draft);
+    this.hooks.sound(action === 'done' || action === 'keep' ? 'ui:close' : 'ui:confirm');
+    if (action === 'play' || action === 'replace' || action === 'keep') this.answer(action);
     else if (action === 'board') this.hooks.board?.(this.draft);
     else {
       const from = this.page;
+      this.asking = null;
       this.page = action === 'done' ? 'main' : action;
       this.focus = 0;
       this.render();
@@ -230,6 +256,22 @@ export class SetupSheet {
       const at = this.items.findIndex((it) => 'action' in it && it.action === from);
       this.moveTo(this.page === 'main' && at >= 0 ? at : this.page === 'rules' ? 0 : this.focus, false);
     }
+  }
+
+  /**
+   * Play starts the game, unless a game is in progress: then the bar asks first (the cursor on
+   * No), Yes starts it in place of that game, No puts Play back.
+   */
+  private answer(action: 'play' | 'replace' | 'keep'): void {
+    const replacing = action === 'play' ? this.hooks.inProgress?.() ?? null : null;
+    if (action === 'replace' || (action === 'play' && !replacing)) {
+      this.asking = null;
+      this.hooks.play(this.draft);
+      return;
+    }
+    this.asking = replacing;
+    this.render();
+    this.moveTo(this.lastItem(), false);
   }
 
   private onClick = (e: MouseEvent) => {

@@ -66,6 +66,18 @@ describe('stored data', () => {
     expect(loadGame()?.setup.aiRevision).toBeUndefined();
   });
 
+  it('reads the scenes a saved game has shown, and drops a damaged list (taken up as an older save)', () => {
+    const map = { dialogues: [{}, {}, {}] };
+    storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'island', map }, log: [], scenes: [0, 2] }) });
+    expect(loadGame()?.scenes).toEqual([0, 2]);
+    for (const scenes of [[3], [0, 0], 'x', 7]) {
+      storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'island', map }, log: [], scenes }) });
+      expect(loadGame()?.scenes, JSON.stringify(scenes)).toBeUndefined();
+    }
+    storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'island' }, log: [], scenes: [0] }) });
+    expect(loadGame()?.scenes).toBeUndefined();
+  });
+
   it('keeps a ranked game saved before AI revisions on the revision the server replays it with (0)', () => {
     const ranked = { ticket: { runId: 'r', mapId: 'm', version: 1, seed: 1, level: 'normal' }, startedAt: 0 };
     storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'online:m' }, log: [], ranked }) });
