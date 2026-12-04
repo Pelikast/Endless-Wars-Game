@@ -20,20 +20,30 @@ function serviceWorker(): Plugin {
         type: 'asset',
         fileName: 'sw.js',
         // ignoreVary: files are cached without the Origin header module scripts are requested with.
+        // The version before stays cached: a page opened with it still runs its code until it is
+        // reloaded (app/updates.ts) and asks for its own lazily loaded files (the HD-2D board, the
+        // extraction worker), which the server no longer has. Cache names sort by build time.
         source: `const CACHE = 'awm-${version}';
 const FILES = ${JSON.stringify(files)};
+const OPTS = { ignoreSearch: true, ignoreVary: true };
+const own = (request) => caches.open(CACHE).then((c) => c.match(request, OPTS));
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).sort().slice(0, -1).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || fetch(e.request).catch(() => caches.match('./'))),
+    own(e.request)
+      .then((hit) => hit || caches.match(e.request, OPTS))
+      .then((hit) => hit || fetch(e.request).catch(() => own('./'))),
   );
 });
 `,
