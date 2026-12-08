@@ -137,6 +137,20 @@ describe('the leaderboard setup of a mission', () => {
     expect(missionRunLevel({ ...base, mapId: 'aw2:141' }, c)).toBeNull();
     expect(missionRunLevel({ ...base, tagCos: ['awds:sami', null] }, c)).toBeNull();
   });
+
+  // Owner's decision (08/12/2026): the Dual Strike campaign lets the player bring a second CO to many
+  // missions and the ROM tables do not say which, so a partner never takes a game off the leaderboard.
+  it('keeps a Dual Strike mission ranked when the player adds a tag partner', () => {
+    const map: MapDef = { ...duel(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', co: 'awds:olaf' }], rules: { base: 'awds' } };
+    const c = missionContentOf({ ...source(map), id: 'awds:237', game: 'awds' })!;
+    const alone = missionSetup(c, 1, 'normal', AI_REVISION, ['awds:jake']);
+    const paired = missionSetup(c, 1, 'normal', AI_REVISION, ['awds:jake', null], ['awds:rachel', null]);
+    expect(paired.tagCos).toEqual(['awds:rachel', null]);
+    expect(missionRunLevel(alone, c)).toBe('normal');
+    expect(missionRunLevel(paired, c)).toBe('normal');
+    expect(missionRunLevel({ ...paired, tagCos: ['aw2:sami', null] }, c)).toBeNull();
+    expect(missionRunLevel({ ...paired, tagCos: [null, 'awds:lash'] }, c)).toBeNull();
+  });
 });
 
 describe('mission replays', () => {
