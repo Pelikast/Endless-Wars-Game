@@ -65,6 +65,8 @@ export const es: Messages = {
     trademarks: 'Advance Wars es una marca de Nintendo. Los juegos fueron creados por Intelligent Systems y publicados por Nintendo. Sus gráficos, música y textos se leen en este dispositivo desde tus propias copias; nada de ellos se copia en Endless Wars.',
     thanks: 'Gracias a',
     made: 'Endless Wars está hecho por fans, por diversión, sin fines comerciales.',
+    source: 'Código fuente',
+    open: 'Endless Wars es software libre bajo la licencia GNU GPL 3.0. Su código es público: los avisos de errores, las ideas y las contribuciones son bienvenidos.',
   },
   games: { aw1: 'AW1', aw2: 'AW2', awds: 'DS' },
   gamesShort: { aw1: 'AW1', aw2: 'AW2', awds: 'DS' },

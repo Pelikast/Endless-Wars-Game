@@ -279,13 +279,13 @@ Travail fait par des agents en parallèle, chacun dans sa copie du dépôt, fusi
 8. Compte : créer, puis supprimer le compte (écrire son nom) : les cartes publiées restent sous « joueur supprimé ».
 9. Après une nouvelle publication : l'avis de mise à jour sur le menu principal.
 
-### Décisions qui reviennent au propriétaire
+### Décisions du propriétaire (08/12/2026)
 
-- **Textes de la page « Confidentialité et règles »** (six langues) et **adresse de contact** `endlesswars.thegame@gmail.com` : à relire et valider ; la phrase sur la conservation de 90 jours des rapports de problème en fait partie.
-- **Fournisseur d'e-mails** : le SMTP Gmail limite le nombre d'envois par jour ; à remplacer avant d'ouvrir largement.
-- **Partenaire de duo et classement** (Dual Strike) : voir `docs/BUGS.md` ; rien n'a été changé.
-- **Numéro de version** : 0.1.0 aujourd'hui (`package.json`).
-- **Testeurs de la bêta fermée** (lot 6) et le moment de l'ouvrir.
+- **Partenaire de duo et classement** (Dual Strike) : **autorisé**. Une mission de Dual Strike reste classée quand le joueur ajoute un partenaire (`docs/BUGS.md`, test dans `packages/online/test/missions.test.ts`).
+- **Page « Confidentialité et règles »** et adresse de contact `endlesswars.thegame@gmail.com` : validées.
+- **E-mails** : le SMTP Gmail est gardé (jeu de niche, envois rares). À revoir seulement si les codes de connexion n'arrivent plus.
+- **Pas de bêta fermée** : le projet est ouvert directement, en open source, et annoncé sur Reddit ; les contributions sont les bienvenues (§ 5).
+- **Numéro de version** : 0.1.0 (`package.json`), inchangé.
 
 ### Reste (petit, sans urgence)
 
@@ -298,3 +298,41 @@ Travail fait par des agents en parallèle, chacun dans sa copie du dépôt, fusi
 - Une ROM japonaise d'AW1 ou d'AW2 reçoit le message « pas l'un des trois jeux » au lieu de « version non prise en charge ».
 - Les fonctions edge ne sont pas vérifiées par un compilateur (pas de Deno dans l'environnement) : elles sont essayées par leurs réponses.
 - Deux bugs mineurs ouverts du second testeur (`docs/BUGS.md`, R2 et R4) : le Retour du navigateur sur la page d'aide de l'importation et sur la page Confidentialité ouverte depuis l'onglet Compte.
+
+## 5. Ouverture en open source (décision du propriétaire, 08/12/2026)
+
+### Choix
+
+- **Licence GPL-3.0** (choix du propriétaire) : chacun peut utiliser, modifier et redistribuer le code, toute version redistribuée reste open source. Les extraits de décompilation de `docs/research/awds/` restent CC0 (projet sturmds).
+- **Nouveau dépôt public `pelikast/endless-wars-game`** (choix du propriétaire) plutôt que de rendre public le dépôt d'origine : celui-ci porte la branche `rom-dumps` (les ROMs de travail). Même supprimée, GitHub garde son commit téléchargeable par son identifiant, et le journal public des pushes le révèle pendant 90 jours : une ROM téléchargeable depuis le dépôt exposerait tout le projet à un retrait. Le dépôt d'origine reste donc privé, comme archive et réserve de ROMs.
+- **Branches du dépôt public** : `main` (par défaut, cible des pull requests) et `production` (construite par Netlify). On publie en avançant `production` sur `main` après vérification avec les ROMs.
+
+### Vérification de l'historique (08/12/2026)
+
+Tous les fichiers de tous les commits des branches autres que `rom-dumps` (330 commits) ont été passés en revue :
+
+- **aucune ROM**, aucun fichier binaire autre que les deux polices sous licence OFL, l'icône et le logo du projet ;
+- **aucun secret** : seule la clé `anon` de Supabase (publique par nature, protégée par les règles d'accès) ; pas de jeton, pas de clé `service_role`, pas de mot de passe ;
+- **aucune adresse personnelle** : les commits sont signés « Claude » ; la seule adresse du projet est celle de contact ;
+- données tirées des jeux : seulement les chiffres de règles (`packages/engine/data`, `packages/ai/data`), les empreintes des étalons et dix-huit noms de cartes dans `scripts/golden/reference/replay.txt`.
+
+À savoir avant d'ouvrir : `CLAUDE.md`, `docs/PLAN.md` et l'historique montrent que le jeu a été écrit avec une IA, et contiennent des notes de budget des sessions. Le `README.md` le dit ouvertement ; rien n'y est sensible.
+
+### Ajouté pour l'ouverture
+
+- `LICENSE` (GPL-3.0), `README.md` (anglais : ce qu'est le jeu, ROM à apporter, état, structure, développement, crédits, mentions légales), `CONTRIBUTING.md` (règles du code en une page, vérifications avant une pull request, ce qui se décide avec le propriétaire), `SECURITY.md` (signalement privé des failles), modèles d'issue et de pull request, et une **vérification automatique** (`.github/workflows/ci.yml` : types, tests sans ROM, étalon des cartes de démonstration, construction du client) sur chaque pull request.
+- Dans le jeu : ligne **« Code source »** dans les Crédits (six langues), qui ouvre le dépôt.
+
+### Ce que le propriétaire doit faire (la session ne peut pas créer de dépôt)
+
+1. Sur GitHub, créer un dépôt **vide** (sans README ni licence) `endless-wars-game`, **privé** pour l'instant, et donner à l'application Claude l'accès à ce dépôt.
+2. Demander à Claude d'y pousser `main` et `production` (ou le faire soi-même : `git push <nouveau dépôt> production:main production:production` depuis un clone du dépôt d'origine, **jamais** `--all` ni `--mirror`, qui emporteraient `rom-dumps`).
+3. Dans Netlify, relier le site au nouveau dépôt (branche de production : `production`).
+4. Réglages du dépôt : branche par défaut `main` ; protéger `main` et `production` (pas de push direct par des tiers, pull request obligatoire) ; activer « Private vulnerability reporting » ; Actions : demander l'approbation pour les contributeurs extérieurs (réglage par défaut).
+5. Passer le dépôt en **public**, puis publier le message sur Reddit.
+
+### Risques connus de l'ouverture
+
+- **Nintendo** : un jeu de fans qui n'embarque aucun contenu des jeux et exige les ROMs du joueur est la forme la plus prudente, mais le nom « Advance Wars » reste une marque et un retrait reste possible. Ne jamais accepter de ROM, de lien vers une ROM ni d'élément extrait dans les issues et les pull requests.
+- **Classements** : le moteur et l'IA étant publics, quelqu'un peut écrire un programme qui joue à sa place ; le serveur garantit seulement qu'une partie classée a vraiment été jouée selon les règles.
+- **Serveur** : les règles d'accès et les limites sont en place, mais le code qui les décrit devient lisible par tous ; `SECURITY.md` demande un signalement privé.

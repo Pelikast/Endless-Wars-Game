@@ -18,8 +18,13 @@ const THANKS: [string, string][] = [
   ['PixiJS', 'MIT'],
 ];
 
-type Section = 'about' | 'games' | 'thanks' | 'privacy';
-const SECTIONS: Section[] = ['about', 'games', 'thanks', 'privacy'];
+/** The public repository: the code, its licence, the bug tracker and the contributing guide. */
+const SOURCE_URL = 'https://github.com/pelikast/endless-wars-game';
+
+type Section = 'about' | 'games' | 'thanks' | 'source' | 'privacy';
+const SECTIONS: Section[] = ['about', 'games', 'thanks', 'source', 'privacy'];
+/** The rows A opens: the repository in the browser, the privacy and rules page. */
+const OPENS: ReadonlySet<Section> = new Set(['source', 'privacy']);
 
 interface CreditsHooks extends ScreenHooks {
   /** Opens the privacy and rules page. */
@@ -30,9 +35,10 @@ const list = (items: string[]) => `<ul class="ew-plist">${items.join('')}</ul>`;
 
 /**
  * Credits: the one screen that names the original games, their makers and
- * the notice that this is an unofficial fan game. Four rows (this game, the
- * original games, thanks, and privacy and rules, which A opens), the text of
- * the chosen one in the preview, which L / R scroll when it is long.
+ * the notice that this is an unofficial fan game. Five rows (this game, the
+ * original games, thanks, the source code and privacy and rules; A opens the
+ * last two), the text of the chosen one in the preview, which L / R scroll
+ * when it is long.
  */
 export class CreditsScreen extends PickScreen {
   constructor(
@@ -57,8 +63,14 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected rows(): ListRow[] {
-    const label: Record<Section, string> = { about: `Endless Wars v${APP_VERSION} · ${APP_BUILD}`, games: t('credits.games'), thanks: t('credits.thanks'), privacy: t('privacy.title') };
-    return SECTIONS.map((s) => ({ html: `<span class="ew-name${s === 'privacy' ? ' ew-action' : ''}">${esc(label[s])}</span>`, ...(s === 'privacy' ? { cmd: 'privacy' } : {}) }));
+    const label: Record<Section, string> = {
+      about: `Endless Wars v${APP_VERSION} · ${APP_BUILD}`,
+      games: t('credits.games'),
+      thanks: t('credits.thanks'),
+      source: t('credits.source'),
+      privacy: t('privacy.title'),
+    };
+    return SECTIONS.map((s) => ({ html: `<span class="ew-name${OPENS.has(s) ? ' ew-action' : ''}">${esc(label[s])}</span>`, ...(OPENS.has(s) ? { cmd: s } : {}) }));
   }
 
   protected preview(i: number): string {
@@ -67,6 +79,8 @@ export class CreditsScreen extends PickScreen {
         return `${list(GAMES.map((g) => `<li>${esc(g)}</li>`))}<p class="ew-ptext ew-dim">${esc(t('credits.trademarks'))}</p>`;
       case 'thanks':
         return list(THANKS.map(([a, b]) => `<li><b>${esc(a)}</b> <span class="ew-dim">${esc(b)}</span></li>`));
+      case 'source':
+        return `<p class="ew-ptext">${esc(t('credits.open'))}</p><p class="ew-ptext"><a class="ew-link" href="${SOURCE_URL}" target="_blank" rel="noopener">${esc(SOURCE_URL.replace('https://', ''))}</a></p>`;
       case 'privacy':
         return `<p class="ew-ptext">${esc(t('privacy.hint'))}</p>`;
       default:
@@ -79,9 +93,11 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected open(i: number): void {
-    if (SECTIONS[i] !== 'privacy') return;
+    const section = SECTIONS[i];
+    if (!section || !OPENS.has(section)) return;
     this.credits.sound('ui:confirm');
-    this.credits.privacy();
+    if (section === 'privacy') this.credits.privacy();
+    else window.open(SOURCE_URL, '_blank', 'noopener');
   }
 
   protected back(): void {

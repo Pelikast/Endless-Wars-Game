@@ -1,24 +1,122 @@
 # Endless Wars
 
-*(anciennement « Advance Wars Maker », nom provisoire)*
+A free, open-source fan game that brings **Advance Wars**, **Advance Wars 2: Black Hole Rising** and
+**Advance Wars: Dual Strike** together in one browser game, with a map editor, community maps and
+leaderboards.
 
-Un « Mario Maker » pour Advance Wars : éditeur de cartes, partage communautaire, notes et classements, avec les règles fidèles d'Advance Wars 1, 2 et Dual Strike, mélangeables carte par carte. PWA jouable au tactile, à la souris, au clavier et à la manette.
+**Play it: https://endless-wars.netlify.app** (phone, tablet or computer; installs as an app).
 
-## Principe « apporte ta propre ROM »
+> Endless Wars is unofficial and is not affiliated with Nintendo or Intelligent Systems. It contains
+> **no graphics, music, text or maps of the original games**. You need your own copies: the game reads
+> them on your device and never uploads them. See [Legal](#legal).
 
-Le dépôt ne contient **aucun asset** des jeux originaux (sprites, sons, musiques, textes). Au premier lancement, le jeu les extrait localement depuis les dumps du joueur. Seuls les chiffres de règles (tables de dégâts, stats), nécessaires au serveur pour valider les classements, sont dans le dépôt.
+## What it is
 
-**Ne jamais commiter de ROM** (`*.gba`, `*.nds` sont ignorés par `.gitignore`).
+- **The rules of the three games, reimplemented** from the cartridges: integer-exact damage formula,
+  luck, movement, fog, weather, CO powers, tag battles, each game with its own numbers. Rules can be
+  mixed and customised map by map.
+- **The original computer opponent**, rewritten from the decompiled AI of the GBA and DS games, with five
+  levels (the harder ones add a search on top).
+- **Every mission of the three games** (campaigns, War Room, versus and design maps: 655 in total), read
+  in the browser from your ROMs with their dialogues, objectives and ranks (S/A/B/C scored with the
+  games' own formulas).
+- **Graphics and music from your ROMs**: tiles, units, CO portraits, battle and power animations, and the
+  soundtrack rendered by reimplementations of the GBA (MusicPlayer2000) and DS (SSEQ) sound drivers.
+- **Two boards**: a classic 2D board, and an “HD-2D” diorama that stands the same pixel art up in 3D.
+- **A map editor** (terrain, units, rules, objectives, dialogues) and **community maps**: publish, search,
+  rate, and compete on per-map leaderboards.
+- **Leaderboards the server verifies**: a ranked game is replayed move by move on the server with the
+  same engine and AI, so a score cannot be made up.
+- Touch, mouse, keyboard and gamepad. Works offline once loaded. English, French, German, Spanish,
+  Italian and Portuguese.
 
-## Structure
+## Bring your own ROM
 
-- `packages/engine` — moteur de règles en TypeScript pur, déterministe (rejouable à l'identique côté serveur).
-- `apps/web` — client PWA (rendu WebGL).
-- `docs/research` — notes tirées des décompilations (formules, structures de données).
+Endless Wars will not start a game without at least one of these files, dumped from a cartridge you own:
 
-## Développement
+| Game | File | Supported version |
+| --- | --- | --- |
+| Advance Wars | `.gba` | USA |
+| Advance Wars 2: Black Hole Rising | `.gba` | USA |
+| Advance Wars: Dual Strike | `.nds` | USA |
+
+The file is read inside your browser and kept on your device. Nothing from it is sent anywhere. The
+reader finds its tables by their contents and follows pointers, so ROM hacks that move data usually
+load too. European and Japanese versions are not read yet (a good first contribution).
+
+**This repository does not contain ROMs and never will. Do not ask for them or link to them in issues.**
+
+## Status
+
+Public beta (version 0.1). The rules, the AI, the missions and the online service are complete and
+covered by tests; the interface was recently redone for phones and still has rough edges. It has been
+tested on Chromium with touch emulation, and little on real iPhones. Bug reports are very welcome: in
+the game, **Options > Save > Report a problem** builds a report (device, settings, the game being
+played and its moves) that you can send or attach to an issue.
+
+Known gaps and plans: [`docs/BUGS.md`](docs/BUGS.md), [`docs/RELEASE.md`](docs/RELEASE.md).
+
+## Repository layout
+
+| Path | What it holds |
+| --- | --- |
+| `packages/engine` | The rules: pure, deterministic TypeScript with no DOM, clock or `Math.random`. |
+| `packages/ai` | The computer opponent (`gba/` and `ds/` follow the original games' AI). Deterministic. |
+| `packages/rom` | Readers for the GBA and DS ROMs: maps, scripts, art, sound, save files. |
+| `packages/online` | The online service interface and the checks the client and the server share (replays). |
+| `supabase/` | Database schema, row-level security, and the edge functions that verify ranked games. |
+| `apps/web` | The game client (PWA): rendering (PixiJS, three.js), audio, editor, interface, six languages. |
+| `tools/extract` | Python scripts that extracted the rule numbers in `packages/engine/data` from the ROMs. |
+| `docs/research` | Notes on the original games: formulas, data structures, the AI, function by function. |
+| `scripts/` | Golden determinism checks, end-to-end browser scenarios, deployment helpers. |
+
+The design documents (`docs/PLAN.md`, `docs/ENGINEERING.md`, `docs/research/`) are written in French,
+the language of the project's owner. Code, comments and commit messages are in English.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) summarises in English what a contributor needs.
+
+## Development
+
+Requires Node.js 22.
 
 ```sh
 npm install
-npm test
+npm run dev          # the client on http://localhost:5173
+npm run typecheck    # the whole monorepo
+npm test             # all packages
 ```
+
+The client runs without a server: with no Supabase project configured, the online screens keep
+everything on the device with the same checks. Tests that need the ROMs look for
+`roms/AdvanceWars1.gba`, `roms/AdvanceWars2.gba` and `roms/AdvanceWars3.nds` (a folder ignored by git)
+and skip themselves when the files are not there.
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the rules of the code base and the checks to run before a
+pull request.
+
+## How it was made
+
+Endless Wars was designed and directed by its owner and written almost entirely with an AI coding
+assistant (Claude Code), session after session, under written engineering rules, tests and golden
+checks ([`docs/ENGINEERING.md`](docs/ENGINEERING.md), [`docs/PLAN.md`](docs/PLAN.md) keeps the full
+journal). Human contributions and reviews are welcome and wanted.
+
+## Credits
+
+- The decompilation projects that made faithful rules and AI possible:
+  [sturmds/advance-wars-dual-strike-decomp](https://github.com/sturmds/advance-wars-dual-strike-decomp)
+  (CC0; the excerpts in `docs/research/awds/` come from it) and
+  [npiriou/aw2bhr](https://github.com/npiriou/aw2bhr) (Advance Wars 2).
+- Fonts: Chakra Petch and Tiny5 (SIL Open Font License 1.1, texts in `apps/web/src/fonts/`).
+- Libraries: PixiJS and three.js (MIT).
+- The original games: Intelligent Systems and Nintendo.
+
+## Legal
+
+Endless Wars is a non-commercial fan project. Advance Wars is a trademark of Nintendo. The original
+games were made by Intelligent Systems and published by Nintendo; their graphics, music, text and maps
+belong to them and are **not** in this repository. The only data taken from the games is the numbers
+of their rules (damage charts, unit statistics, AI parameters) in `packages/engine/data` and
+`packages/ai/data`, which the server needs to verify ranked games.
+
+The code of Endless Wars is free software under the [GNU General Public License v3.0](LICENSE).
+The decompilation excerpts in `docs/research/awds/` are CC0, from the project named above.

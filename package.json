@@ -1,5 +1,9 @@
 {
   "name": "awm",
+  "description": "Endless Wars: a fan game with the rules of Advance Wars 1, 2 and Dual Strike, a map editor and community maps (bring your own ROMs)",
+  "license": "GPL-3.0-only",
+  "homepage": "https://endless-wars.netlify.app",
+  "repository": "github:pelikast/endless-wars-game",
   "private": true,
   "type": "module",
   "workspaces": [
