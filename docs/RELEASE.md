@@ -323,13 +323,17 @@ Tous les fichiers de tous les commits des branches autres que `rom-dumps` (330 c
 - `LICENSE` (GPL-3.0), `README.md` (anglais : ce qu'est le jeu, ROM à apporter, état, structure, développement, crédits, mentions légales), `CONTRIBUTING.md` (règles du code en une page, vérifications avant une pull request, ce qui se décide avec le propriétaire), `SECURITY.md` (signalement privé des failles), modèles d'issue et de pull request, et une **vérification automatique** (`.github/workflows/ci.yml` : types, tests sans ROM, étalon des cartes de démonstration, construction du client) sur chaque pull request.
 - Dans le jeu : ligne **« Code source »** dans les Crédits (six langues), qui ouvre le dépôt.
 
-### Ce que le propriétaire doit faire (la session ne peut pas créer de dépôt)
+### Fait le 08/12/2026
 
-1. Sur GitHub, créer un dépôt **vide** (sans README ni licence) `endless-wars-game`, **privé** pour l'instant, et donner à l'application Claude l'accès à ce dépôt.
-2. Demander à Claude d'y pousser `main` et `production` (ou le faire soi-même : `git push <nouveau dépôt> production:main production:production` depuis un clone du dépôt d'origine, **jamais** `--all` ni `--mirror`, qui emporteraient `rom-dumps`).
-3. Dans Netlify, relier le site au nouveau dépôt (branche de production : `production`).
-4. Réglages du dépôt : branche par défaut `main` ; protéger `main` et `production` (pas de push direct par des tiers, pull request obligatoire) ; activer « Private vulnerability reporting » ; Actions : demander l'approbation pour les contributeurs extérieurs (réglage par défaut).
-5. Passer le dépôt en **public**, puis publier le message sur Reddit.
+- Le propriétaire a créé `pelikast/endless-wars-game`, **directement en public**. La session y a poussé `main` et `production` (commit `4aa8074`, 333 commits), après une dernière vérification de ce qui partait : le commit de `rom-dumps` hors de l'ascendance, aucun fichier de ROM, aucun secret, aucune adresse personnelle. GitHub y reconnaît la licence GPL-3.0.
+
+### Ce qu'il reste au propriétaire
+
+1. **Netlify** : relier le site au dépôt public (branche de production : `production`). D'ici là le site continue d'être construit depuis le dépôt privé, que les sessions gardent au même commit.
+2. **Réglages du dépôt public** (la session n'y a pas accès) : description et adresse du site dans « About » ; protéger `main` et `production` (pull request obligatoire, pas de push direct par des tiers) ; activer « Private vulnerability reporting » ; vérifier que les Actions sont activées et demandent l'approbation pour les contributeurs extérieurs.
+3. Publier le message sur Reddit.
+
+Le dépôt d'origine `pelikast/endless-wars` ne doit jamais devenir public (branche `rom-dumps`).
 
 ### Risques connus de l'ouverture
 
