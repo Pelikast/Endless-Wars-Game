@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { applyAction, createGame, GAME_RULES, pathTo, resolveRuleset, tileIndex, visibleTiles, type Action, type GameState, type MapDef, type Ruleset } from '@awm/engine';
 import { readRom } from '../../../rom/src/index.js';
 import { AI_REVISION, nextAiAction, type AiLevel } from '../../src/index.js';
@@ -60,7 +60,12 @@ function aiTurn(s: GameState, rules: Ruleset, log: string[], level: AiLevel): vo
  * are measured again after stage 5 of docs/research/gba-ai/design.md).
  */
 describe.skipIf(!existsSync(ROM))('Troop Orders against the normal AI (revision 0)', () => {
-  const { map, rules } = troopOrders();
+  // Read when the suite runs: a skipped suite still runs this body, with no ROM to read.
+  let map: MapDef;
+  let rules: Ruleset;
+  beforeAll(() => {
+    ({ map, rules } = troopOrders());
+  });
 
   it('can be won by day 5 without a loss (rank A), whatever the luck', () => {
     for (let seed = 1; seed <= 10; seed++) {
@@ -80,7 +85,12 @@ describe.skipIf(!existsSync(ROM))('Troop Orders against the normal AI (revision 
  * level playing the person's army) wins by day 5 without a loss whatever the luck.
  */
 describe.skipIf(!existsSync(ROM))(`Troop Orders against the easy AI (revision ${AI_REVISION})`, () => {
-  const { map, rules } = troopOrders();
+  // Read when the suite runs: a skipped suite still runs this body, with no ROM to read.
+  let map: MapDef;
+  let rules: Ruleset;
+  beforeAll(() => {
+    ({ map, rules } = troopOrders());
+  });
 
   it('can be won by day 5 without a loss (rank A), whatever the luck', () => {
     for (let seed = 1; seed <= 10; seed++) {
