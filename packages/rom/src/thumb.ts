@@ -22,7 +22,7 @@ export function literalAt(rom: GbaRom, off: number): number | null {
 }
 
 /** File offset that the Thumb `bl` (two halfwords) at `off` calls, or null when there is none at `off`. */
-export function blTarget(rom: GbaRom, off: number): number | null {
+function blTarget(rom: GbaRom, off: number): number | null {
   const hi = rom.u16(off);
   const lo = rom.u16(off + 2);
   if ((hi & 0xf800) !== 0xf000 || (lo & 0xf800) !== 0xf800) return null;
