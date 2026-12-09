@@ -36,13 +36,13 @@ Endless Wars will not start a game without at least one of these files, dumped f
 
 | Game | File | Supported version |
 | --- | --- | --- |
-| Advance Wars | `.gba` | USA |
-| Advance Wars 2: Black Hole Rising | `.gba` | USA |
-| Advance Wars: Dual Strike | `.nds` | USA |
+| Advance Wars | `.gba` | USA, Europe |
+| Advance Wars 2: Black Hole Rising | `.gba` | USA, Europe |
+| Advance Wars: Dual Strike | `.nds` | USA, Europe |
 
 The file is read inside your browser and kept on your device. Nothing from it is sent anywhere. The
 reader finds its tables by their contents and follows pointers, so ROM hacks that move data usually
-load too. European and Japanese versions are not read yet (a good first contribution).
+load too. European versions are read too (Advance Wars: English, French, German and Spanish; Advance Wars 2 and Dual Strike: those four plus Italian). Japanese versions are not read yet (a good first contribution).
 
 **This repository does not contain ROMs and never will. Do not ask for them or link to them in issues.**
 

@@ -122,7 +122,7 @@ Selon le périmètre touché, en plus :
 | Touché | En plus |
 | --- | --- |
 | `engine`, `ai`, `online` | **étalon de rejeu** `scripts/golden/replay.ts` (voir ci-dessous) identique à la référence ; sinon c'est une régression, ou un changement de règles décidé par le propriétaire (alors : nouvelle référence, note dans `docs/PLAN.md`, redéploiement des fonctions edge) |
-| `rom` | tests avec les trois ROMs (depuis le dépôt privé d'origine : `git fetch <dépôt privé> rom-dumps` puis `git show FETCH_HEAD:<fichier> > roms/<fichier>`) ; **étalon d'extraction** `scripts/golden/extract.ts` identique, sinon version du lecteur incrémentée |
+| `rom` | tests avec les trois ROMs (et, facultatives, les trois européennes `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds` : les tests qui en ont besoin se sautent sans elles ; mêmes sources que les ROMs US) (depuis le dépôt privé d'origine : `git fetch <dépôt privé> rom-dumps` puis `git show FETCH_HEAD:<fichier> > roms/<fichier>`) ; **étalon d'extraction** `scripts/golden/extract.ts` identique, sinon version du lecteur incrémentée |
 | `supabase/` | `npm run test:sql` (PostgreSQL 16 local) ; `npm run build:functions` |
 | `apps/web` | `npm run build:single -w apps/web`, essai Playwright (`scripts/e2e/run.cjs`, sur les deux plateaux : sans argument HD-2D, avec `classic` le plateau Classique) sans erreur console ; captures dans le scratchpad seulement |
 | fin de session | `npm test` complet, `npm run build`, republication de `awm-embed.html` sur l'artifact (CLAUDE.md) |

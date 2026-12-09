@@ -428,7 +428,7 @@ export const de: Messages = {
     warnings: 'Gut zu wissen vor dem Spielen',
     errors: {
       unknown: "Diese Datei ist weder Advance Wars noch Advance Wars 2 noch Dual Strike.",
-      unsupported: "Diese Version des Spiels wird noch nicht unterstützt: Verwende die nordamerikanische Version.",
+      unsupported: "Diese Version des Spiels wird noch nicht unterstützt: Verwende die nordamerikanische oder europäische Version.",
       tablesNotFound: 'ROM erkannt, aber seine Kartentabellen wurden nicht gefunden (stark veränderter Hack?).',
       notSave: 'Diese Datei ist kein erkannter Spielstand (AW1, AW2 oder DS).',
       needRom: 'Lade zuerst das ROM dieses Spiels (einmal genügt): Es wird zum Lesen der Karten des Spielstands gebraucht.',
@@ -781,7 +781,7 @@ export const de: Messages = {
   },
   import: {
     what: "Endless Wars ist ein kostenloses, inoffizielles Rundenstrategiespiel mit den Missionen deiner eigenen Spiele.",
-    need: "Dafür brauchst du die Datei mindestens eines dieser Spiele, kopiert von einem Modul, das dir gehört (vorerst nur nordamerikanische Versionen):",
+    need: "Dafür brauchst du die Datei mindestens eines dieser Spiele, kopiert von einem Modul, das dir gehört (nordamerikanische oder europäische Versionen):",
     pick: "Meine Dateien wählen",
     drop: "oder zieh sie auf diese Seite (.gba, .nds oder .zip)",
     dropNow: "Dateien hier ablegen",
@@ -792,7 +792,7 @@ export const de: Messages = {
       title: "Wie komme ich an die Datei meines Spiels?",
       what: "Die Datei eines Spiels (sein „ROM“) ist die Kopie seines Moduls: .gba für Advance Wars und Advance Wars 2, .nds für Dual Strike.",
       copy: "Dazu steckst du dein Modul in ein GBA- oder DS-Modullesegerät am Computer: Dessen Software speichert das Spiel in einer Datei.",
-      move: "Bring die Datei dann auf dieses Gerät (Kabel, Cloud-Speicher …) und wähle sie in Endless Wars aus. Vorerst werden nur die nordamerikanischen Versionen gelesen.",
+      move: "Bring die Datei dann auf dieses Gerät (Kabel, Cloud-Speicher …) und wähle sie in Endless Wars aus. Die nordamerikanischen und europäischen Versionen werden gelesen. Eine europäische Version bringt auch die Spieltexte in ihren anderen Sprachen mit: Wähle sie unter Optionen, „Spieltexte“.",
       own: "Verwende nur die Kopie eines Spiels, das dir gehört.",
     },
     steps: { reading: "Datei wird gelesen…", unzip: "Archiv wird geöffnet…", missions: "Missionen und Karten…", art: "Grafiken…", sound: "Musik…", battle: "Kampfbildschirm…", saving: "wird auf dem Gerät gespeichert…" },

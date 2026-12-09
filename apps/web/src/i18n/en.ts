@@ -426,7 +426,7 @@ export const en = {
     warnings: 'Good to know before playing',
     errors: {
       unknown: "This file is not Advance Wars, Advance Wars 2 or Dual Strike.",
-      unsupported: "This version of the game is not supported yet: use the North American version.",
+      unsupported: "This version of the game is not supported yet: use the North American or European version.",
       tablesNotFound: 'ROM recognised, but its map tables were not found (heavily modified hack?).',
       notSave: 'This file is not a recognised AW1, AW2 or DS save file.',
       needRom: 'Load this game\'s ROM first (once is enough): it is needed to read the save\'s maps.',
@@ -779,7 +779,7 @@ export const en = {
   },
   import: {
     what: "Endless Wars is a free, unofficial turn-based tactics game played with the missions of your own games.",
-    need: "It needs the file of at least one of these games, copied from a cartridge you own (North American versions only, for now):",
+    need: "It needs the file of at least one of these games, copied from a cartridge you own (North American or European versions):",
     pick: "Choose my files",
     drop: "or drop them on this page (.gba, .nds or .zip)",
     dropNow: "Drop your files here",
@@ -790,7 +790,7 @@ export const en = {
       title: "How do I get my game’s file?",
       what: "A game’s file (its “ROM”) is a copy of its cartridge: .gba for Advance Wars and Advance Wars 2, .nds for Dual Strike.",
       copy: "To make it, connect your cartridge to a computer with a GBA or DS cartridge reader: its software saves the game to a file.",
-      move: "Then put that file on this device (cable, cloud storage…) and choose it in Endless Wars. Only the North American versions are read for now.",
+      move: "Then put that file on this device (cable, cloud storage…) and choose it in Endless Wars. The North American and European versions are read. A European version also brings the game’s texts in its other languages: choose them in Options, “Game texts”.",
       own: "Only use a copy of a game you own.",
     },
     steps: { reading: "reading the file…", unzip: "opening the archive…", missions: "missions and maps…", art: "graphics…", sound: "music…", battle: "battle screen…", saving: "saving on this device…" },

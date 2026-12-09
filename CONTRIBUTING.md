@@ -33,7 +33,7 @@ that cannot be merged. Two kinds of change are decided by the project's owner an
 - **Data formats and the database** (saved games, map files, ROM kits, SQL schema): fields are added,
   never removed; the database only changes through a new migration.
 
-Good first contributions: bugs from [`docs/BUGS.md`](docs/BUGS.md), reading European and Japanese ROMs,
+Good first contributions: bugs from [`docs/BUGS.md`](docs/BUGS.md), reading Japanese ROMs,
 testing on real phones (iPhone and Safari especially), translation fixes, accessibility.
 
 ## Setting up

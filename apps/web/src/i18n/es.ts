@@ -428,7 +428,7 @@ export const es: Messages = {
     warnings: 'Conviene saber antes de jugar',
     errors: {
       unknown: "Este archivo no es Advance Wars, ni Advance Wars 2, ni Dual Strike.",
-      unsupported: "Esta versión del juego aún no es compatible: usa la versión norteamericana.",
+      unsupported: "Esta versión del juego aún no es compatible: usa la versión norteamericana o europea.",
       tablesNotFound: 'ROM reconocida, pero no se encontraron sus tablas de mapas (¿hack muy modificado?).',
       notSave: 'Este archivo no es una partida guardada reconocida (AW1, AW2 o DS).',
       needRom: 'Carga primero la ROM de este juego (basta una vez): es necesaria para leer los mapas de la partida guardada.',
@@ -781,7 +781,7 @@ export const es: Messages = {
   },
   import: {
     what: "Endless Wars es un juego de táctica por turnos, gratuito y no oficial, que se juega con las misiones de tus propios juegos.",
-    need: "Necesita el archivo de al menos uno de estos juegos, copiado de un cartucho tuyo (por ahora, solo versiones norteamericanas):",
+    need: "Necesita el archivo de al menos uno de estos juegos, copiado de un cartucho tuyo (versiones norteamericanas o europeas):",
     pick: "Elegir mis archivos",
     drop: "o suéltalos en esta página (.gba, .nds o .zip)",
     dropNow: "Suelta tus archivos aquí",
@@ -792,7 +792,7 @@ export const es: Messages = {
       title: "¿Cómo consigo el archivo de mi juego?",
       what: "El archivo de un juego (su «ROM») es la copia de su cartucho: .gba para Advance Wars y Advance Wars 2, .nds para Dual Strike.",
       copy: "Para crearlo, conecta tu cartucho a un ordenador con un lector de cartuchos de GBA o DS: su programa guarda el juego en un archivo.",
-      move: "Después pasa ese archivo a este dispositivo (cable, almacenamiento en la nube…) y elígelo en Endless Wars. Por ahora solo se leen las versiones norteamericanas.",
+      move: "Después pasa ese archivo a este dispositivo (cable, almacenamiento en la nube…) y elígelo en Endless Wars. Se leen las versiones norteamericanas y europeas. Una versión europea también trae los textos del juego en sus otros idiomas: elígelos en Opciones, «Textos del juego».",
       own: "Usa solo la copia de un juego que tengas.",
     },
     steps: { reading: "leyendo el archivo…", unzip: "abriendo el archivo comprimido…", missions: "misiones y mapas…", art: "gráficos…", sound: "música…", battle: "pantalla de combate…", saving: "guardando en el dispositivo…" },

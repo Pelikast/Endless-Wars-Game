@@ -1,6 +1,6 @@
 # Recherche : règles extraites des ROMs
 
-Toutes les règles chiffrées du moteur (`packages/engine/data/*.json`) sont **extraites des ROMs US** par `tools/extract/`, jamais recopiées à la main. Aucun texte, graphisme ni son n'est extrait ici.
+Toutes les règles chiffrées du moteur (`packages/engine/data/*.json`) sont **extraites des ROMs US** par `tools/extract/`, jamais recopiées à la main (les ROMs européennes sont lues aussi : voir `docs/research/regions.md`). Aucun texte, graphisme ni son n'est extrait ici.
 
 | Jeu | ROM (SHA-1) | Source des structures |
 |---|---|---|
