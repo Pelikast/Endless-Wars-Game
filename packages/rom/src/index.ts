@@ -63,7 +63,7 @@ const isDsCode = (code: string) => code.startsWith('AWR') || code.startsWith('YW
  */
 const VERSIONS: Record<GameId, Record<string, readonly RomLanguage[]>> = {
   aw1: { AWRE: ['en'] },
-  aw2: { AW2E: ['en'] },
+  aw2: { AW2E: ['en'], AW2P: ['en', 'fr', 'de', 'es', 'it'] },
   awds: { AWRE: ['en'] },
 };
 const isTested = (game: GameId, code: string) => Object.hasOwn(VERSIONS[game], code);

@@ -124,7 +124,7 @@ describe('ROM files', () => {
       return b;
     };
     const refused = async (bytes: Uint8Array) => importRom({ name: 'x.gba', bytes }, english).then(() => null, (e: unknown) => (e instanceof RomError ? e.code : e));
-    expect(await refused(gba('AW2P'))).toBe('unsupported');
+    expect(await refused(gba('AW2J'))).toBe('unsupported');
     expect(await refused(gba('ZZZE'))).toBe('unknown');
     // Before, the file was kept before it was read: a failed read left a game with no missions behind.
     expect(await refused(gba('AW2E'))).toBe('tablesNotFound');

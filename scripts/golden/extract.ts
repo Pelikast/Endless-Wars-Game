@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { readRom, readSave, EXTRACT_VERSION } from '@awm/rom';
+import { readRom, readSave, EXTRACT_VERSION, type RomInfo } from '@awm/rom';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 function stable(x: unknown): string {
@@ -25,24 +25,36 @@ function stable(x: unknown): string {
   walk(x, '');
   return hash.digest('hex');
 }
-console.log('EXTRACT_VERSION', EXTRACT_VERSION);
-const kits = [];
-for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds']) {
-  const p = `${root}/roms/${file}`;
-  if (!existsSync(p)) continue;
-  const steps: string[] = [];
-  const info = readRom(new Uint8Array(readFileSync(p)), (s) => steps.push(s));
-  if (info.kit) kits.push(info.kit);
+/** What readRom returns besides the missions and the kits. */
+function header(info: RomInfo): string {
   const { missions, art, sound, battle, ui, languages, language, ...rest } = info;
   // English-only ROMs (all of North America) have nothing to say here; another language set is hashed with the header.
   const texts = languages.length === 1 && language === 'en' ? {} : { languages, language };
+  return stable({ ...rest, ...texts });
+}
+console.log('EXTRACT_VERSION', EXTRACT_VERSION);
+const kits = [];
+for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars2-EU.gba']) {
+  const p = `${root}/roms/${file}`;
+  if (!existsSync(p)) continue;
+  const steps: string[] = [];
+  const bytes = new Uint8Array(readFileSync(p));
+  const info = readRom(bytes, (s) => steps.push(s));
+  if (info.kit) kits.push(info.kit);
+  const { missions, art, sound, battle, ui } = info;
   console.log(file, 'steps', steps.join(','), 'missions', missions.length, 'playable', missions.filter((m) => m.playable).length);
-  console.log(file, 'header', stable({ ...rest, ...texts }));
+  console.log(file, 'header', header(info));
   console.log(file, 'missions', stable(missions));
   console.log(file, 'art', stable(art ?? null));
   console.log(file, 'sound', stable(sound ?? null));
   console.log(file, 'battle', stable(battle ?? null));
   console.log(file, 'ui', stable(ui ?? null));
+  // The ROM's other languages: the texts are in the missions; the kits do not depend on the language.
+  for (const language of info.languages.filter((l) => l !== info.language)) {
+    const other = readRom(bytes, () => {}, { language });
+    console.log(`${file}[${language}]`, 'header', header(other));
+    console.log(`${file}[${language}]`, 'missions', stable(other.missions));
+  }
 }
 for (const file of ['AdvanceWars1.sav', 'AdvanceWars2.sav', 'AdvanceWars3.sav']) {
   const p = `${root}/roms/${file}`;
