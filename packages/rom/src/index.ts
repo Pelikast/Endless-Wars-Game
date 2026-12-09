@@ -15,9 +15,11 @@ import { lz77File, NdsRom } from './nds.js';
 import { readDsUi, readGbaUi, UI_VERSION, type UiKit } from './ui.js';
 import { findTileTable } from './gba.js';
 import { GbaRom } from './bytes.js';
-import { RomError, ROM_READER_VERSION, type RomInfo, type RomMission, type SaveKit } from './types.js';
+import { chooseLanguage } from './language.js';
+import { RomError, ROM_READER_VERSION, type ReadOptions, type RomInfo, type RomLanguage, type RomMission, type SaveKit } from './types.js';
 
 export * from './types.js';
+export { chooseLanguage, isRomLanguage } from './language.js';
 export * from './art.js';
 export * from './sound.js';
 export * from './battle.js';
@@ -123,101 +125,126 @@ export const EXTRACT_VERSION = `r${ROM_READER_VERSION}.a${ART_VERSION}.s${SOUND_
 export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
 
 /**
+ * Languages the texts of a ROM come in. The North American versions, the only ones read so far,
+ * hold English only; a European reader lists what its game holds here (and reads the texts in
+ * the language `readRom` chose among them).
+ */
+function languagesOf(_game: GameId, _code: string): RomLanguage[] {
+  return ['en'];
+}
+
+/** Languages of a ROM and the one to read it in, for the language the caller asked for. */
+function languageChoice(game: GameId, code: string, requested: RomLanguage | undefined): Pick<RomInfo, 'languages' | 'language'> {
+  const languages = languagesOf(game, code);
+  return { languages, language: chooseLanguage(languages, requested) };
+}
+
+/** GBA cartridge (Advance Wars, Advance Wars 2): `game` is already recognised and checked. */
+function readGbaRom(bytes: Uint8Array, game: 'aw1' | 'aw2', title: string, code: string, onStep: (step: RomStep) => void, options: ReadOptions): RomInfo {
+  const rom = new GbaRom(bytes);
+  const tiles = findTileTable(rom);
+  const maps: [Uint16Array, number, number][] = [];
+  const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
+  onStep('missions');
+  const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap) : readAw1(rom, tiles, onMap)).map(checkPlayable);
+  let art: ArtKit | null = null;
+  onStep('art');
+  try {
+    art = !tiles ? null : game === 'aw2' ? readAw2Art(rom, tiles, maps) : readAw1Art(rom, tiles, maps);
+    const portraits = art && readGbaPortraits(rom, game);
+    if (art && portraits) art.portraits = portraits;
+    const meteor = art && readGbaMeteor(rom);
+    if (art && meteor) art.meteor = meteor;
+  } catch {
+    // Graphics are optional: the game falls back to the built-in theme.
+  }
+  let sound: SoundKit | null = null;
+  onStep('sound');
+  try {
+    const scenes = missions.flatMap((m) => (m.map.dialogues ?? []).flatMap((d) => d.lines));
+    sound = readGbaSound(bytes, game, [...new Set(scenes.flatMap((l) => (l.songOf === game && l.song !== undefined ? [l.song] : [])))]);
+  } catch {
+    // Music is optional too.
+  }
+  const ui = readGbaUi(game);
+  return { game, title, code, ...languageChoice(game, code, options.language), missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}), ui };
+}
+
+/** Dual Strike cartridge: already recognised and checked. */
+function readNdsRom(bytes: Uint8Array, title: string, code: string, onStep: (step: RomStep) => void, options: ReadOptions): RomInfo {
+  const nds = new NdsRom(bytes);
+  const codes = nds.file('bmap/003');
+  const tiles = codes && lz77File(codes);
+  const maps: [Uint16Array, number, number][] = [];
+  onStep('missions');
+  const missions = readDs(nds, tiles, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
+  let art: ArtKit | null = null;
+  onStep('art');
+  try {
+    art = tiles ? readDsArt(nds, tiles, maps) : null;
+    const walk = art && readDsWalk(nds);
+    if (art && walk) art.walk = walk;
+  } catch {
+    // Graphics are optional: the game falls back to the built-in theme.
+  }
+  let sound: SoundKit | null = null;
+  onStep('sound');
+  try {
+    sound = readDsSound(nds);
+  } catch {
+    // Music is optional too.
+  }
+  let battle: BattleKit | null = null;
+  onStep('battle');
+  try {
+    battle = readDsBattle(nds);
+  } catch {
+    // The battle screen is optional: without it the map shows the damage only.
+  }
+  let ui: UiKit;
+  try {
+    ui = readDsUi(nds);
+  } catch {
+    // The title screen composes its own scene without the wallpaper.
+    ui = { game: 'awds', version: UI_VERSION };
+  }
+  return {
+    game: 'awds',
+    title,
+    code,
+    ...languageChoice('awds', code, options.language),
+    missions,
+    ...(tiles ? { kit: { game: 'awds', tiles } } : {}),
+    ...(art ? { art } : {}),
+    ...(sound ? { sound } : {}),
+    ...(battle ? { battle } : {}),
+    ui,
+  };
+}
+
+/**
  * Recognises a ROM by its header and extracts its missions as engine maps.
  * Runs entirely on the given bytes (nothing is sent anywhere). Tables are found
  * by their content and followed through their pointers, so hacks that move
- * maps or tables still load. Throws RomError when the ROM is not one of ours
- * ('unknown') or not the North American version ('unsupported').
+ * maps or tables still load. The texts are read in `options.language` when the ROM holds it
+ * (`RomInfo.languages` says what it holds, `language` what was read). Throws RomError when the ROM
+ * is not one of ours ('unknown') or not the North American version ('unsupported').
  */
-export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () => {}): RomInfo {
+export function readRom(bytes: Uint8Array, onStep: (step: RomStep) => void = () => {}, options: ReadOptions = {}): RomInfo {
   if (isGbaHeader(bytes)) {
     const title = ascii(bytes, 0xa0, 12);
     const code = ascii(bytes, 0xac, 4);
     const game = gbaGame(code);
-    if (game) {
-      checkTested(game, code);
-      const rom = new GbaRom(bytes);
-      const tiles = findTileTable(rom);
-      const maps: [Uint16Array, number, number][] = [];
-      const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
-      onStep('missions');
-      const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap) : readAw1(rom, tiles, onMap)).map(checkPlayable);
-      let art: ArtKit | null = null;
-      onStep('art');
-      try {
-        art = !tiles ? null : game === 'aw2' ? readAw2Art(rom, tiles, maps) : readAw1Art(rom, tiles, maps);
-        const portraits = art && readGbaPortraits(rom, game);
-        if (art && portraits) art.portraits = portraits;
-        const meteor = art && readGbaMeteor(rom);
-        if (art && meteor) art.meteor = meteor;
-      } catch {
-        // Graphics are optional: the game falls back to the built-in theme.
-      }
-      let sound: SoundKit | null = null;
-      onStep('sound');
-      try {
-        const scenes = missions.flatMap((m) => (m.map.dialogues ?? []).flatMap((d) => d.lines));
-        sound = readGbaSound(bytes, game, [...new Set(scenes.flatMap((l) => (l.songOf === game && l.song !== undefined ? [l.song] : [])))]);
-      } catch {
-        // Music is optional too.
-      }
-      const ui = readGbaUi(game);
-      return { game, title, code, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}), ui };
-    }
-    throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
+    if (!game) throw new RomError('unknown', `Unknown GBA game ${title} (${code})`);
+    checkTested(game, code);
+    return readGbaRom(bytes, game, title, code, onStep, options);
   }
   if (bytes.length >= 0x200) {
     const title = ascii(bytes, 0, 12);
     const code = ascii(bytes, 0x0c, 4);
     if (isDsCode(code)) {
       checkTested('awds', code);
-      const nds = new NdsRom(bytes);
-      const codes = nds.file('bmap/003');
-      const tiles = codes && lz77File(codes);
-      const maps: [Uint16Array, number, number][] = [];
-      onStep('missions');
-      const missions = readDs(nds, tiles, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
-      let art: ArtKit | null = null;
-      onStep('art');
-      try {
-        art = tiles ? readDsArt(nds, tiles, maps) : null;
-        const walk = art && readDsWalk(nds);
-        if (art && walk) art.walk = walk;
-      } catch {
-        // Graphics are optional: the game falls back to the built-in theme.
-      }
-      let sound: SoundKit | null = null;
-      onStep('sound');
-      try {
-        sound = readDsSound(nds);
-      } catch {
-        // Music is optional too.
-      }
-      let battle: BattleKit | null = null;
-      onStep('battle');
-      try {
-        battle = readDsBattle(nds);
-      } catch {
-        // The battle screen is optional: without it the map shows the damage only.
-      }
-      let ui: UiKit;
-      try {
-        ui = readDsUi(nds);
-      } catch {
-        // The title screen composes its own scene without the wallpaper.
-        ui = { game: 'awds', version: UI_VERSION };
-      }
-      return {
-        game: 'awds',
-        title,
-        code,
-        missions,
-        ...(tiles ? { kit: { game: 'awds', tiles } } : {}),
-        ...(art ? { art } : {}),
-        ...(sound ? { sound } : {}),
-        ...(battle ? { battle } : {}),
-        ui,
-      };
+      return readNdsRom(bytes, title, code, onStep, options);
     }
   }
   throw new RomError('unknown', 'Not an Advance Wars ROM');

@@ -33,9 +33,11 @@ for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'])
   const steps: string[] = [];
   const info = readRom(new Uint8Array(readFileSync(p)), (s) => steps.push(s));
   if (info.kit) kits.push(info.kit);
-  const { missions, art, sound, battle, ui, ...rest } = info;
+  const { missions, art, sound, battle, ui, languages, language, ...rest } = info;
+  // English-only ROMs (all of North America) have nothing to say here; another language set is hashed with the header.
+  const texts = languages.length === 1 && language === 'en' ? {} : { languages, language };
   console.log(file, 'steps', steps.join(','), 'missions', missions.length, 'playable', missions.filter((m) => m.playable).length);
-  console.log(file, 'header', stable(rest));
+  console.log(file, 'header', stable({ ...rest, ...texts }));
   console.log(file, 'missions', stable(missions));
   console.log(file, 'art', stable(art ?? null));
   console.log(file, 'sound', stable(sound ?? null));

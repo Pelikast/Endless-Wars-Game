@@ -93,11 +93,25 @@ export function withRank(g: MissionGroup, par: number, extra: Omit<RankRule, 'pa
  */
 export const ROM_READER_VERSION = 19;
 
+/** Languages the games' texts (mission names, dialogues) come in; the North American ROMs hold English only. */
+export const ROM_LANGUAGES = ['en', 'fr', 'de', 'es', 'it'] as const;
+export type RomLanguage = (typeof ROM_LANGUAGES)[number];
+
+/** What a caller can ask of `readRom` beyond the bytes. */
+export interface ReadOptions {
+  /** The language to read the texts in; when the ROM does not hold it: English, else its first language (`chooseLanguage`). */
+  language?: RomLanguage;
+}
+
 export interface RomInfo {
   game: GameId;
   /** Header title and game code, e.g. "ADVANCEWARS2" / "AW2E". */
   title: string;
   code: string;
+  /** Languages this ROM holds (never empty). */
+  languages: RomLanguage[];
+  /** The one the texts of `missions` and of the kits were read in (one of `languages`). */
+  language: RomLanguage;
   missions: RomMission[];
   /** What reading this game's save files needs from the ROM (kept on the device with the missions). */
   kit?: SaveKit;
