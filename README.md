@@ -76,7 +76,7 @@ the language of the project's owner. Code, comments and commit messages are in E
 
 ## Development
 
-Requires Node.js 22.
+Requires Node.js 22.12 or later (the 22 line).
 
 ```sh
 npm install

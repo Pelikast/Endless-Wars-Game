@@ -63,5 +63,7 @@ export default defineConfig(({ mode }) => ({
     assetsInlineLimit: mode === 'single' ? 100_000_000 : 4096,
     rollupOptions: mode === 'single' ? { output: { inlineDynamicImports: true } } : {},
   },
-  test: { environment: 'node' },
+  // Vitest 5 enforces the timeouts on synchronous tests and hooks too (vitest 2 never did): the
+  // tests that replay whole missions or read a ROM run past 5 s. Only a real hang should fail.
+  test: { environment: 'node', testTimeout: 120_000, hookTimeout: 120_000 },
 }));

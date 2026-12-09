@@ -38,7 +38,7 @@ testing on real phones (iPhone and Safari especially), translation fixes, access
 
 ## Setting up
 
-Node.js 22.
+Node.js 22.12 or later (the 22 line); the test tooling (vitest 5, vite 7) does not run on older 22 releases.
 
 ```sh
 npm install
