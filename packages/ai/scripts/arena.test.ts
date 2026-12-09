@@ -26,7 +26,7 @@ function romMaps(ids: string[]): Record<string, MapDef> {
   }
   return out;
 }
-const MAPS = process.env.ROM_MAPS ? romMaps(process.env.ROM_MAPS.split(',')) : ({ island, river, houseRules } as unknown as Record<string, MapDef>);
+const MAPS = process.env.ROM_MAPS ? romMaps(process.env.ROM_MAPS.split(',')) : { island: island as MapDef, river: river as MapDef, houseRules: houseRules as MapDef };
 const DAYS = Number(process.env.DAYS ?? 30);
 const PAIRS = (process.env.PAIRS ?? 'normal-easy,hard-normal,extreme-hard,impossible-extreme').split(',').map((p) => p.split('-') as [string, string]);
 const SEEDS = Number(process.env.SEEDS ?? 2);

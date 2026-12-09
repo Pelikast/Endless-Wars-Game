@@ -54,7 +54,7 @@ describe('Dual Strike AI turn', () => {
 
   it('waits instead of dropping cargo onto a unit fog hides (the engine refuses the drop)', () => {
     // River in fog, General against Defense: on day 13 a T-Copter meant to drop its soldier on a hidden enemy.
-    const m = { ...(river as unknown as MapDef) };
+    const m = { ...(river as MapDef) };
     m.players = m.players.map((p) => ({ ...p, co: 'awds:andy', ai: true }));
     const rules = resolveRuleset(m.rules, GAME_RULES);
     const s = createGame(m, rules, 1);
