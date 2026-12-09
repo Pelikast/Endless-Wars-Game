@@ -1,6 +1,6 @@
 import type { TerrainId, UnitTypeId } from '@awm/engine';
 import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
-import { u16le, u16s } from './bytes.js';
+import { u16le, u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 import { lz77File, type NdsRom } from './nds.js';
 
@@ -82,6 +82,104 @@ function mapTiles(flatPx: Uint8Array, animPx: Uint8Array, tallPx: Uint8Array, hq
   return { tiles, layout: { flatCount, tallFirst, hqFirst, objFirst } };
 }
 
+/** The terrain drawing tables of the main module (data_02157ae4), from the start of its palettes. */
+interface TerrainTables {
+  /** The BG palette row of a terrain code. */
+  palette(code: number): number;
+  /** The kind of tall drawing `g` (0 a building, 2 drawn by the theme, others scenery). */
+  tallKind(g: number): number;
+  /** The drawing of tile code `cell` (data_02157bc4); plain ground past the 480 models. */
+  model(cell: number): number;
+}
+
+function terrainTables(arm9: GbaRom, tp: number): TerrainTables {
+  return {
+    palette: (code) => arm9.u16(tp + code * 2),
+    tallKind: (g) => arm9.u8(tp + 0x40 + g * 2),
+    model: (cell) => (cell < 480 ? arm9.u16(tp + 0xe0 + cell * 2) & 0x3fff : DS_FLAT_FIRST),
+  };
+}
+
+/**
+ * Blocks per tile code: the flat drawing, or plain ground under a tall one; the tall drawings
+ * standing on codes, and the buildings, which take their owner's colours (the theme draws them
+ * by kind, HQs by army).
+ */
+function readBlocks(table: Uint8Array, terrain: TerrainTables, layout: TileLayout): Pick<ArtKit, 'blocks' | 'tall' | 'tallBuildings'> {
+  const { flatCount, tallFirst, hqFirst } = layout;
+  const flatTile = (g: number) => (g - DS_FLAT_FIRST < flatCount ? (g - DS_FLAT_FIRST) * 4 : 0);
+  const blocks = new Uint16Array(0x400 * 4);
+  const tall: Record<number, [number, number]> = {};
+  const tallBuildings: Record<string, [number, number]> = {};
+  for (let cell = 0; cell < 0x400; cell++) {
+    const code = (table[cell] ?? 0) & 0x1f;
+    const g = terrain.model(cell);
+    const ground = g < DS_FLAT_FIRST ? DS_FLAT_FIRST : g;
+    const pal = g < DS_FLAT_FIRST ? terrain.palette(1) : terrain.palette(code);
+    const first = flatTile(ground);
+    for (let q = 0; q < 4; q++) blocks[cell * 4 + q] = (first + q) | (pal << 12);
+    if (g >= DS_FLAT_FIRST) continue;
+    if (terrain.tallKind(g) === 0 && PROPERTY_CODES.has(code)) {
+      const kind = DS_TERRAINS[code];
+      if (kind && kind !== 'hq' && !tallBuildings[kind]) tallBuildings[kind] = [tallFirst + g * 8, terrain.palette(code)];
+    } else if (terrain.tallKind(g) !== 2) tall[cell] = [tallFirst + g * 8, terrain.palette(code)];
+  }
+  ARMY_ORDER.forEach((army, a) => (tallBuildings[`hq:${army}`] = [hqFirst + a * 8, terrain.palette(8)]));
+  return { blocks, tall, tallBuildings };
+}
+
+/** Structure codes and whether their owner bits give a facing (down, up, left, right). */
+const DRAWN_STRUCTURES: Record<number, [string, boolean]> = { 21: ['minicannon', true], 23: ['blackCrystal', false], 26: ['blackCannon', true], 28: ['volcano', false], 29: ['blackObelisk', false] };
+const FACINGS = ['down', 'up', 'left', 'right'];
+
+/** The structures by the codes that stand for them: a map object (64x64) or a tall drawing (16x32). */
+function readStructures(table: Uint8Array, terrain: TerrainTables, layout: TileLayout): ArtKit['structures'] {
+  const { tallFirst, objFirst } = layout;
+  const structures: Record<string, [number, number, number, number]> = {};
+  for (let cell = 0; cell < 480; cell++) {
+    const code = (table[cell] ?? 0) & 0x1f;
+    const k = DRAWN_STRUCTURES[code];
+    const g = terrain.model(cell);
+    if (!k || g >= DS_FLAT_FIRST) continue;
+    const key = k[1] ? `${k[0]}:${FACINGS[(table[cell] ?? 0) >> 5]}` : k[0];
+    const obj = OBJECTS.indexOf(g);
+    if (!structures[key]) structures[key] = obj >= 0 ? [objFirst + obj * 64, terrain.palette(code), 64, 64] : [tallFirst + g * 8, terrain.palette(code), 16, 32];
+  }
+  structures.destroyed = [objFirst + OBJECTS.indexOf(39) * 64, terrain.palette(26), 64, 64];
+  return structures;
+}
+
+/**
+ * Units: 34 32x32 drawings per frame file; the texture block of each type by army style, from
+ * the army style rows of gUnit3dTextureBlocks (rows 1-5, 108 bytes each, 16 bytes before `unitRow`).
+ */
+function readUnitTextures(arm9: GbaRom, unitRow: number, frames: Uint8Array[]): Pick<ArtKit, 'units' | 'unitTiles' | 'frames'> {
+  const rows = unitRow - 16;
+  const units: Partial<Record<UnitTypeId, number[]>> = {};
+  for (let type = 1; type < UNITS.length; type++) {
+    const id = UNITS[type];
+    if (id) units[id] = ARMY_ORDER.map((_, a) => arm9.u32(rows + (a + 1) * 108 + type * 4));
+  }
+  const perFrame = (frames[0]?.length ?? 0) / 512;
+  const unitTiles = new Uint8Array(perFrame * 3 * 512);
+  frames.forEach((f, i) => unitTiles.set(textureImages(f.subarray(0, perFrame * 512), 32, 32), i * perFrame * 512));
+  return { units, unitTiles, frames: [0, perFrame, perFrame * 2] };
+}
+
+/** How the maps put tile codes side by side; buildings are drawn by kind and owner over plain ground, so their codes all draw the ground. */
+function learnAutotile(table: Uint8Array, maps: [Uint16Array, number, number][]): ArtKit['autotile'] {
+  const learner = new AutotileLearner(table, 0x3ff);
+  for (const [ids, w, h] of maps) learner.add(ids.map((c) => c & 0x3ff), w, h);
+  const autotile = learner.result();
+  for (const k of Object.keys(autotile)) if (PROPERTY_CODES.has(Number(k.split(/[:|]/)[0]))) delete autotile[k];
+  const plain = autotile['1'];
+  if (plain) for (const c of PROPERTY_CODES) autotile[String(c)] = plain;
+  return autotile;
+}
+
+/** A BG palette file: 16 rows of 16 colours. */
+const bgPalette = (raw: Uint8Array) => u16s(raw, 0, 256).map((c) => c & 0x7fff);
+
 /**
  * Dual Strike map graphics (sturmds decompilation: MapGfx_LoadTextures,
  * Map3d_LoadTextures, Map3d_DrawMapTile, Unit3d_GetTextureOffset). The map is
@@ -102,98 +200,50 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
   };
   const sets = { normal: TEXTURE_SETS.normal.map(file), dry: TEXTURE_SETS.dry.map(file) };
   const palFiles = { normal: file(LANDSCAPE_PALETTES.normal), snow: file(LANDSCAPE_PALETTES.snow), desert: file(LANDSCAPE_PALETTES.desert), wasteland: file(LANDSCAPE_PALETTES.wasteland) };
-  const frames = ['01d', '01e', '01f'].map(file);
-  const hqs = ['017', '018', '019', '01a', '01b'].map(file);
+  const frames = present(['01d', '01e', '01f'].map(file));
+  const hqs = present(['017', '018', '019', '01a', '01b'].map(file));
   const tp = arm9.find(DS_TERRAIN_PALETTES);
   const unitRow = arm9.find(DS_UNIT_ROW);
   const armies = arm9.find(DS_ARMY_PALETTE);
   const [flatPx, animPx, tallPx] = sets.normal;
-  if (!flatPx || !animPx || !tallPx || !palFiles.normal || frames.some((f) => !f) || hqs.some((f) => !f) || tp < 0 || unitRow < 16 || armies < 0) return null;
-  const terrainPal = (code: number) => arm9.u16(tp + code * 2);
-  const tallKind = (g: number) => arm9.u8(tp + 0x40 + g * 2);
-  const model = (cell: number) => (cell < 480 ? arm9.u16(tp + 0xe0 + cell * 2) & 0x3fff : DS_FLAT_FIRST);
-
-  const hqTiles = hqs.map((h) => h!);
-  const { tiles: bgTiles, layout } = mapTiles(flatPx, animPx, tallPx, hqTiles);
-  const { flatCount, tallFirst, hqFirst, objFirst } = layout;
-  const flatTile = (g: number) => (g - DS_FLAT_FIRST < flatCount ? (g - DS_FLAT_FIRST) * 4 : 0);
-
-  // Blocks per tile code: the flat drawing, or plain ground under a tall one.
-  const blocks = new Uint16Array(0x400 * 4);
-  const tallOn: Record<number, [number, number]> = {};
-  const tallBuildings: Record<string, [number, number]> = {};
-  for (let cell = 0; cell < 0x400; cell++) {
-    const code = (table[cell] ?? 0) & 0x1f;
-    const g = model(cell);
-    const ground = g < DS_FLAT_FIRST ? DS_FLAT_FIRST : g;
-    const pal = g < DS_FLAT_FIRST ? terrainPal(1) : terrainPal(code);
-    const first = flatTile(ground);
-    for (let q = 0; q < 4; q++) blocks[cell * 4 + q] = (first + q) | (pal << 12);
-    if (g >= DS_FLAT_FIRST) continue;
-    const owned = tallKind(g) === 0 && PROPERTY_CODES.has(code);
-    if (owned) {
-      // Buildings take their owner's colours: the theme draws them by kind (HQs by army).
-      const kind = DS_TERRAINS[code];
-      if (kind && kind !== 'hq' && !tallBuildings[kind]) tallBuildings[kind] = [tallFirst + g * 8, terrainPal(code)];
-    } else if (tallKind(g) !== 2) tallOn[cell] = [tallFirst + g * 8, terrainPal(code)];
-  }
-  ARMY_ORDER.forEach((army, a) => (tallBuildings[`hq:${army}`] = [hqFirst + a * 8, terrainPal(8)]));
-  // Structures by the codes that stand for them (the owner bits give the facing: down, up, left, right).
-  const structures: Record<string, [number, number, number, number]> = {};
-  const FACING = ['down', 'up', 'left', 'right'];
-  const KINDS: Record<number, [string, boolean]> = { 21: ['minicannon', true], 23: ['blackCrystal', false], 26: ['blackCannon', true], 28: ['volcano', false], 29: ['blackObelisk', false] };
-  for (let cell = 0; cell < 480; cell++) {
-    const code = (table[cell] ?? 0) & 0x1f;
-    const k = KINDS[code];
-    const g = model(cell);
-    if (!k || g >= DS_FLAT_FIRST) continue;
-    const key = k[1] ? `${k[0]}:${FACING[(table[cell] ?? 0) >> 5]}` : k[0];
-    const obj = OBJECTS.indexOf(g);
-    if (!structures[key]) structures[key] = obj >= 0 ? [objFirst + obj * 64, terrainPal(code), 64, 64] : [tallFirst + g * 8, terrainPal(code), 16, 32];
-  }
-  structures.destroyed = [objFirst + OBJECTS.indexOf(39) * 64, terrainPal(26), 64, 64];
-
-  const palette = (raw: Uint8Array) => u16s(raw, 0, 256).map((c) => c & 0x7fff);
-  const landscapes = dryLandscapes(sets.dry, hqTiles, layout, palFiles.desert, palFiles.wasteland, palette);
+  if (!flatPx || !animPx || !tallPx || !palFiles.normal || !frames || !hqs || tp < 0 || unitRow < 16 || armies < 0) return null;
+  const terrain = terrainTables(arm9, tp);
+  const { tiles: bgTiles, layout } = mapTiles(flatPx, animPx, tallPx, hqs);
+  const { blocks, tall, tallBuildings } = readBlocks(table, terrain, layout);
+  const structures = readStructures(table, terrain, layout);
+  const landscapes = dryLandscapes(sets.dry, hqs, layout, palFiles.desert, palFiles.wasteland);
   const armyPalettes = new Uint16Array(160);
   for (let i = 0; i < 160; i++) armyPalettes[i] = arm9.u16(armies + i * 2) & 0x7fff;
-
-  // Units: 34 32x32 drawings per frame; the texture block of each type, by army style (rows 1-5).
-  const rows = unitRow - 16;
-  const units: Partial<Record<UnitTypeId, number[]>> = {};
-  for (let type = 1; type < UNITS.length; type++) {
-    const id = UNITS[type];
-    if (id) units[id] = ARMY_ORDER.map((_, a) => arm9.u32(rows + (a + 1) * 108 + type * 4));
-  }
-  const perFrame = frames[0]!.length / 512;
-  const unitTiles = new Uint8Array(perFrame * 3 * 512);
-  frames.forEach((f, i) => unitTiles.set(textureImages(f!.subarray(0, perFrame * 512), 32, 32), i * perFrame * 512));
-
-  const learner = new AutotileLearner(table, 0x3ff);
-  for (const [ids, w, h] of maps) learner.add(ids.map((c) => c & 0x3ff), w, h);
-  const autotile = learner.result();
-  // Buildings are drawn by kind and owner over plain ground: their codes all draw the ground.
-  for (const k of Object.keys(autotile)) if (PROPERTY_CODES.has(Number(k.split(/[:|]/)[0]))) delete autotile[k];
-  for (const c of PROPERTY_CODES) autotile[String(c)] = autotile['1']!;
+  const unitArt = readUnitTextures(arm9, unitRow, frames);
   return {
     game: 'awds',
     version: ART_VERSION,
     bgTiles,
     blocks,
     // Snow is the snow landscape's palette (Dual Strike's weather leaves the map as it is); no rain palette.
-    bgPalettes: palFiles.snow ? [palette(palFiles.normal), palette(palFiles.snow)] : [palette(palFiles.normal)],
+    bgPalettes: palFiles.snow ? [bgPalette(palFiles.normal), bgPalette(palFiles.snow)] : [bgPalette(palFiles.normal)],
     armyPalettes,
     buildings: {},
-    unitTiles,
-    units,
-    frames: [0, perFrame, perFrame * 2],
-    autotile,
-    tall: tallOn,
+    unitTiles: unitArt.unitTiles,
+    units: unitArt.units,
+    frames: unitArt.frames,
+    autotile: learnAutotile(table, maps),
+    tall,
     tallBuildings,
     unitSize: 32,
     structures,
     ...(landscapes ? { landscapes } : {}),
   };
+}
+
+/** The files, or null when one is missing. */
+function present(files: (Uint8Array | null)[]): Uint8Array[] | null {
+  const out: Uint8Array[] = [];
+  for (const f of files) {
+    if (!f) return null;
+    out.push(f);
+  }
+  return out;
 }
 
 /** The desert and wasteland grounds: the second texture set, laid out like the first, in their palettes. */
@@ -203,13 +253,12 @@ function dryLandscapes(
   layout: TileLayout,
   desert: Uint8Array | null,
   wasteland: Uint8Array | null,
-  palette: (raw: Uint8Array) => Uint16Array,
 ): ArtKit['landscapes'] {
   if (!flatPx || !animPx || !tallPx || !desert || !wasteland) return undefined;
   const dry = mapTiles(flatPx, animPx, tallPx, hqs);
   // The kit's tile numbers must point at the same drawings in both sets.
   if (Object.entries(layout).some(([k, v]) => dry.layout[k as keyof TileLayout] !== v)) return undefined;
-  return { tiles: dry.tiles, palettes: { desert: palette(desert), wasteland: palette(wasteland) } };
+  return { tiles: dry.tiles, palettes: { desert: bgPalette(desert), wasteland: bgPalette(wasteland) } };
 }
 
 /** Dual Strike terrain codes of the buildings (owner colours), and their kinds. */
