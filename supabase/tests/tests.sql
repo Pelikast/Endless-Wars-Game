@@ -25,7 +25,9 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :ann, false);
 update profiles set name = 'Ann' where id = :ann;
 update profiles set name = 'Hacked' where id = :bob;
+reset role;
 select pg_temp.check((select name from profiles where id = :bob) = 'Player', 'cannot rename someone else');
+set role authenticated;
 do $$ begin
   insert into maps (owner, name, base, width, height, players, data) values (auth.uid(), 'Mine', 'aw2', 5, 5, 2, '{}');
   raise exception 'FAILED: clients cannot insert maps';
@@ -300,4 +302,34 @@ do $$ begin
   perform start_mission_run('aw1:1', 'easy', 1::smallint);
   raise exception 'FAILED: mission runs are rate-limited';
 exception when sqlstate 'PT429' then null; end $$;
+reset role;
+
+-- Profiles: nobody lists them all (their default name is the start of the e-mail address); a
+-- profile is read by its owner, or as the author of a map everyone sees.
+\set lee '\'00000000-0000-0000-0000-000000000501\''
+\set max '\'00000000-0000-0000-0000-000000000502\''
+\set ned '\'00000000-0000-0000-0000-000000000503\''
+insert into auth.users (id, email) values (:lee, 'lee.private@example.com'), (:max, 'max@example.com'), (:ned, 'ned@example.com');
+set role service_role;
+insert into maps (id, owner, name, base, width, height, players, data, hidden) values
+  ('50000000-0000-0000-0000-000000000001', :max, 'Max map', 'aw2', 5, 5, 2, '{}', false),
+  ('50000000-0000-0000-0000-000000000002', :ned, 'Ned hidden map', 'aw2', 5, 5, 2, '{}', true);
+reset role;
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+select pg_temp.check(not exists (select 1 from profiles where id = :lee), 'a visitor cannot read a player''s profile');
+select pg_temp.check(not exists (select 1 from profiles where name like 'lee%'), 'a visitor cannot list the names made from e-mail addresses');
+select pg_temp.check((select name from profiles where id = :max) = 'max', 'the author of a visible map is read');
+select pg_temp.check(not exists (select 1 from profiles where id = :ned), 'the author of a hidden map only is not');
+-- The map page's query: the author embedded through maps_owner_fkey.
+select pg_temp.check((select p.name from maps m left join profiles p on p.id = m.owner where m.id = '50000000-0000-0000-0000-000000000001') = 'max', 'a map page names its author');
+select pg_temp.check((select count(*) from search_maps('max')) = 1, 'search by author still works');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :lee, false);
+select pg_temp.check((select name from profiles where id = :lee) = 'lee.private', 'a player reads their own profile');
+select pg_temp.check(not exists (select 1 from profiles where id = :ned), 'nor can another player');
+select set_config('request.jwt.claim.sub', :ned, false);
+select pg_temp.check((select name from profiles where id = :ned) = 'ned', 'the author of a hidden map reads their own profile');
+select pg_temp.check((select p.name from maps m left join profiles p on p.id = m.owner where m.id = '50000000-0000-0000-0000-000000000002') = 'ned', 'and sees their hidden map with their name');
 reset role;
