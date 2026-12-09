@@ -1,5 +1,5 @@
 import { codePath, followCode } from './armsig.js';
-import { lz77Stream, u16s } from './bytes.js';
+import { lz77StreamAt, u16s } from './bytes.js';
 import { dsSuffix } from './dsmodules.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { layoutLayer } from './ui.js';
@@ -53,11 +53,7 @@ const LETTERS = codePath(0x090acf8d, { literal: 3 });
 export function readDsDay(nds: NdsRom, lane = 0): DayKit | undefined {
   const file = nds.file(FILE);
   if (!file || file.length < PALETTES + ARMIES * 32) return undefined;
-  const part = (at: number) => {
-    if (file[at] !== 0x10) return null;
-    const size = file[at + 1]! | (file[at + 2]! << 8) | (file[at + 3]! << 16);
-    return lz77Stream(file, at + 4, size)?.data ?? null;
-  };
+  const part = (at: number) => lz77StreamAt(file, at)?.data ?? null;
   const [tiles, map, bhTiles, bhMap] = [BAND_TILES, BAND_MAP, BLACK_HOLE_TILES, BLACK_HOLE_MAP].map(part);
   const word = file.length > SPRITE_TILES ? null : readWord(nds, lane);
   const usSprites = word ? null : part(SPRITE_TILES);

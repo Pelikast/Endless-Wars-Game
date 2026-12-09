@@ -1,4 +1,4 @@
-import { lz77Stream, u16s } from './bytes.js';
+import { lz77StreamAt, u16s } from './bytes.js';
 import type { BattleHud, BattleQuotes } from './battle.js';
 import type { NdsRom } from './nds.js';
 
@@ -25,10 +25,8 @@ const LINES = 8;
 function streams(file: Uint8Array): { at: number; end: number; data: Uint8Array }[] {
   const out: { at: number; end: number; data: Uint8Array }[] = [];
   for (let at = 0; at + 4 <= file.length; at += 4) {
-    if (file[at] !== 0x10) continue;
-    const size = file[at + 1]! | (file[at + 2]! << 8) | (file[at + 3]! << 16);
-    const s = size ? lz77Stream(file, at + 4, size) : null;
-    if (!s) continue;
+    const s = lz77StreamAt(file, at);
+    if (!s?.data.length) continue;
     out.push({ at, ...s });
     at = ((s.end + 3) & ~3) - 4;
   }

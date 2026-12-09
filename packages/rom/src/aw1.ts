@@ -1,5 +1,5 @@
 import type { MapDef } from '@awm/engine';
-import { longestRun, lz77, lz77Size, matchesAt, type GbaRom } from './bytes.js';
+import { longestRun, lz77, lz77Size, matchesAt, u16, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { hardTest, readAw1Dialogues } from './gbadialogue.js';
@@ -269,7 +269,8 @@ export function readAw1(
 /** The map's name: the string the US entry points at, or the European entry's text id in the language read. */
 function nameOf(rom: GbaRom, e: number, i: number, ctx: Ctx): string {
   const at = e + ctx.F.name;
-  const name = ctx.F.textIds ? gbaText(ctx.textOf?.(rom.u16(at), 64) ?? '') : rom.cString(rom.ptrAt(at)!);
+  const ptr = rom.ptrAt(at);
+  const name = ctx.F.textIds ? gbaText(ctx.textOf?.(rom.u16(at), 64) ?? '') : ptr === null ? '' : rom.cString(ptr);
   return name.trim() || `Map ${i}`;
 }
 
@@ -298,10 +299,11 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
   if (!g) return [];
   const name = nameOf(rom, e, i, ctx);
   const setup = readSetup(rom, rom.ptrAt(e + F.setup));
-  const raw = lz77(rom, rom.ptrAt(e + F.map)!);
+  const map = rom.ptrAt(e + F.map);
+  const raw = map === null ? null : lz77(rom, map);
   if (!raw || raw.length < 4) return [];
-  const w = raw[0]! | (raw[1]! << 8);
-  const h = raw[2]! | (raw[3]! << 8);
+  const w = u16(raw, 0);
+  const h = u16(raw, 2);
   if (w === 0 || h === 0 || w > 64 || h > 64 || raw.length < 4 + w * h * 2) return [];
   const ids = mapTileIds(raw, 4, w * h);
   ctx.onMap?.(ids, w, h);

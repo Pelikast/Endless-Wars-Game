@@ -1,6 +1,6 @@
 import type { UnitTypeId } from '@awm/engine';
 import { ARMY_ORDER, WALK_HEADINGS, type UnitWalk, type WalkStep } from './art.js';
-import type { GbaRom } from './bytes.js';
+import { u16, type GbaRom } from './bytes.js';
 import { textureImages } from './dsart.js';
 import { UNITS } from './gba.js';
 import { dsModules } from './dsmodules.js';
@@ -45,7 +45,7 @@ function findEntries(ov: GbaRom): number {
  * loops). Each cell set must be one square OBJ cell; its tile number / tiles per frame is the frame.
  */
 function readCycles(file: Uint8Array, size: number): WalkStep[][] | null {
-  const h = (byte: number) => (byte + 1 < file.length ? file[byte]! | (file[byte + 1]! << 8) : -1);
+  const h = (byte: number) => (byte + 1 < file.length ? u16(file, byte) : -1);
   const cells = h(0);
   const anims = h(2);
   const perFrame = (size / 8) ** 2;

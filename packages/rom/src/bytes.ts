@@ -126,6 +126,14 @@ export function lz77Stream(src: Uint8Array, p: number, size: number): { data: Ui
   return { data: out, end: p };
 }
 
+/** Size the LZ77 header (type 0x10) at `at` of a file announces, or 0 when `at` holds none. */
+export const lz77HeaderSize = (data: Uint8Array, at: number): number => (data[at] === 0x10 ? u32(data, at) >>> 8 : 0);
+
+/** The LZ77 stream (`lz77Stream`) whose header is at `at` of a file, or null when `at` holds none or the stream is broken. */
+export function lz77StreamAt(data: Uint8Array, at: number): { data: Uint8Array; end: number } | null {
+  return data[at] === 0x10 ? lz77Stream(data, at + 4, lz77HeaderSize(data, at)) : null;
+}
+
 /** The two bytes of a little-endian u16 (to build search patterns). */
 export const u16le = (v: number): [number, number] => [v & 0xff, v >> 8];
 

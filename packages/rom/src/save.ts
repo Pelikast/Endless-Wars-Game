@@ -1,6 +1,7 @@
 import type { GameId, MapDef } from '@awm/engine';
 import { decodeDsTiles, DS_DEFAULT_CO } from './ds.js';
-import { ARMIES, decodeTiles, DEFAULT_CO, UNITS } from './gba.js';
+import { u16 } from './bytes.js';
+import { ARMIES, decodeTiles, DEFAULT_CO, mapTileIds, UNITS } from './gba.js';
 import { RomError, type MissionIssue, type RomMission, type SaveKit } from './types.js';
 
 /**
@@ -176,12 +177,11 @@ function text(r: Uint8Array, at: number, len: number): string {
 function readDesignMap(r: Uint8Array, f: Format, n: number, kit: SaveKit): RomMission | null {
   const L = f.record;
   if (r.length < L.units + 1) return null;
-  const w = L.sizeBytes === 2 ? r[0]! | (r[1]! << 8) : r[0]!;
-  const h = L.sizeBytes === 2 ? r[2]! | (r[3]! << 8) : r[1]!;
+  const w = L.sizeBytes === 2 ? u16(r, 0) : r[0]!;
+  const h = L.sizeBytes === 2 ? u16(r, 2) : r[1]!;
   const count = r[L.playerCount]!;
   if (w === 0 || h === 0 || w * h > MAX_TILES || count === 0xff || r.length < L.units + w * h) return null;
-  const ids = new Uint16Array(w * h);
-  for (let k = 0; k < w * h; k++) ids[k] = r[L.tiles + k * 2]! | (r[L.tiles + k * 2 + 1]! << 8);
+  const ids = mapTileIds(r, L.tiles, w * h);
   // Owners come out as map slots 1..4 (owner 0..3 with 4 players), renumbered below.
   const decoded = f.game === 'awds' ? decodeDsTiles(ids, w, kit.tiles, 4) : decodeTiles(ids, w, kit.tiles, 4);
   const raw: { type: NonNullable<(typeof UNITS)[number]>; slot: number; x: number; y: number }[] = [];

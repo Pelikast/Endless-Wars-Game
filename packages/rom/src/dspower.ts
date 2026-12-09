@@ -1,5 +1,5 @@
 import { codeSignature } from './armsig.js';
-import { u16s, type GbaRom } from './bytes.js';
+import { lz77HeaderSize, u16s, type GbaRom } from './bytes.js';
 import { readDsBolt, type BoltKit } from './dsbolt.js';
 import { bmapFile, bmapName, findNameTable } from './dsnames.js';
 import { CO_COUNT, CO_NATION, CO_QUOTES, CO_SIZE, findCoTable, NATION_BLACK_HOLE } from './dscos.js';
@@ -135,7 +135,7 @@ export function readDsPowers(nds: NdsRom, coRow: number, lane: number): PowerKit
   const effectPalettes: (Uint16Array | null)[] = [];
   const isEffect = (name: string) => {
     const raw = bmapFile(nds, name);
-    return raw !== null && raw[0] === 0x10 && (raw[1]! | (raw[2]! << 8) | (raw[3]! << 16)) === EFFECT_BYTES;
+    return raw !== null && lz77HeaderSize(raw, 0) === EFFECT_BYTES;
   };
   const rows = findNameTable(a, EFFECT_COUNT, 3, (names) => names.slice(1, EFFECT_COUNT - 1).every((row) => isEffect(row[1]!)));
   for (let i = 0; i < EFFECT_COUNT && rows !== null; i++) {

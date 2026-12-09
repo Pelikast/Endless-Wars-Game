@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GbaRom } from '../src/bytes.js';
+import { GbaRom, lz77HeaderSize, lz77StreamAt } from '../src/bytes.js';
+import { lz77File } from '../src/nds.js';
 import { SparseMemory } from '../src/m4a.js';
 import { NdsRom } from '../src/nds.js';
 import { Sdat } from '../src/sound.js';
@@ -19,6 +20,27 @@ describe('GbaRom', () => {
     expect(rom.u32(-2)).toBe(0);
     expect(rom.u32(1)).toBe(0);
     expect(rom.u32(0)).toBe(0x04030201);
+  });
+
+  it('finds every match in order, overlapping ones included', () => {
+    const rom = new GbaRom(new Uint8Array([7, 7, 7, 1, 7, 7]));
+    expect([...rom.findAll([7, 7])]).toEqual([0, 1, 4]);
+    expect([...rom.findAll([9])]).toEqual([]);
+  });
+});
+
+describe('LZ77 headers', () => {
+  const stream = [0x10, 3, 0, 0, 0x00, 1, 2, 3];
+  it('reads a stream only where a type 0x10 header starts', () => {
+    const file = new Uint8Array([0, 0, ...stream]);
+    expect(lz77HeaderSize(file, 2)).toBe(3);
+    expect(lz77HeaderSize(file, 0)).toBe(0);
+    expect(lz77StreamAt(file, 0)).toBeNull();
+    expect(lz77StreamAt(file, 2)).toEqual({ data: new Uint8Array([1, 2, 3]), end: file.length });
+  });
+  it('gives null for a missing file', () => {
+    expect(lz77File(null)).toBeNull();
+    expect([...(lz77File(new Uint8Array(stream)) ?? [])]).toEqual([1, 2, 3]);
   });
 });
 

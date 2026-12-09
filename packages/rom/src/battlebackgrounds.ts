@@ -1,5 +1,5 @@
 import type { BattleKit } from './battle.js';
-import { u16s, type GbaRom } from './bytes.js';
+import { u16, u16s, type GbaRom } from './bytes.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /**
@@ -93,7 +93,7 @@ function skyFiles(sky: BattleSky, tileset: number): [number, number, number] {
 function skyPixels(tiles: Uint8Array, map: Uint8Array): Uint8Array {
   const pixels = new Uint8Array(256 * 192);
   for (let e = 0; e < 32 * 24; e++) {
-    const v = map[e * 2]! | (map[e * 2 + 1]! << 8);
+    const v = u16(map, e * 2);
     const tile = v & 0x3ff;
     const pal = (v >> 12) & 3;
     for (let y = 0; y < 8; y++) {

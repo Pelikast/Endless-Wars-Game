@@ -1,6 +1,6 @@
 import type { GameId } from '@awm/engine';
 import { rgb555 } from './art.js';
-import { lz77Stream, u16s } from './bytes.js';
+import { lz77StreamAt, u16, u16s } from './bytes.js';
 import type { NdsRom } from './nds.js';
 
 /**
@@ -35,8 +35,7 @@ export function resParts(data: Uint8Array): Uint8Array[] | null {
   const parts: Uint8Array[] = [];
   let p = 0;
   while (p + 4 <= data.length && data[p] === 0x10) {
-    const size = data[p + 1]! | (data[p + 2]! << 8) | (data[p + 3]! << 16);
-    const part = lz77Stream(data, p + 4, size);
+    const part = lz77StreamAt(data, p);
     if (!part) return null;
     parts.push(part.data);
     p = (part.end + 3) & ~3;
@@ -58,7 +57,7 @@ export function layoutLayer(tiles: Uint8Array, map: Uint8Array, bpp: 4 | 8, widt
     for (let tx = 0; tx < width / 8; tx++) {
       const block = Math.floor(ty / 32) * blocksW + Math.floor(tx / 32);
       const i = block * 1024 + (ty % 32) * 32 + (tx % 32);
-      const e = map[i * 2]! | (map[i * 2 + 1]! << 8);
+      const e = u16(map, i * 2);
       const t = (e & 0x3ff) * tileBytes;
       const bank = bpp === 4 ? (e >> 12) * 16 : 0;
       for (let y = 0; y < 8; y++)
