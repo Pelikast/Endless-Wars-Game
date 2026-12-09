@@ -1,7 +1,7 @@
 import type { PlayerIndex, UnitTypeId, Weather } from './ids.js';
 import { sameTeam } from './query.js';
 import { tileIndex, type GameState, type MapUnitPlacement } from './state.js';
-import type { StructureType } from './structures.js';
+import type { StructureState, StructureType } from './structures.js';
 
 /**
  * Mission objectives on top of the usual rout and HQ capture (which always
@@ -64,13 +64,16 @@ export function eventHeld(s: GameState, e: MapEvent): boolean {
   return e.held !== undefined && objectiveMet(s, { type: 'capture', ...e.held });
 }
 
+/** The structures a `destroyStructures` objective counts: the other teams' that can be attacked, of its kind if it names one. */
+export function objectiveStructures(s: GameState, o: Extract<Objective, { type: 'destroyStructures' }>): StructureState[] {
+  return s.structures.filter((st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0);
+}
+
 /** True when an objective other than `day` and `protectUnit` is met now. */
 export function objectiveMet(s: GameState, o: Objective): boolean {
   switch (o.type) {
     case 'destroyStructures': {
-      const enemy = s.structures.filter(
-        (st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0,
-      );
+      const enemy = objectiveStructures(s, o);
       if (!enemy.length) return false;
       const destroyed = enemy.filter((st) => st.destroyed).length;
       return o.count ? destroyed >= o.count : destroyed === enemy.length;

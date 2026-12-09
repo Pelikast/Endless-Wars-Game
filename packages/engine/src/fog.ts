@@ -1,6 +1,6 @@
 import { hasSkill, visionRange } from './query.js';
 import type { Ruleset } from './rules.js';
-import { tileIndex, type GameState, type Unit } from './state.js';
+import { playerAt, tileIndex, type GameState, type Unit } from './state.js';
 
 /** Terrains that hide units in fog unless an enemy is adjacent (or has piercing vision). */
 const COVER = new Set(['wood', 'reef']);
@@ -18,10 +18,10 @@ export function visibleTiles(s: GameState, rules: Ruleset, team: number): Uint8A
   }
   for (let i = 0; i < s.tiles.length; i++) {
     const owner = s.tiles[i]!.owner;
-    if (owner !== null && s.players[owner]!.team === team) out[i] = 1;
+    if (owner !== null && playerAt(s, owner).team === team) out[i] = 1;
   }
   for (const u of s.units) {
-    if (u.carriedBy !== null || s.players[u.owner]!.team !== team) continue;
+    if (u.carriedBy !== null || playerAt(s, u.owner).team !== team) continue;
     const r = visionRange(s, rules, u);
     const pierce = hasSkill(s, u.owner, 'piercingVision');
     for (let dy = -r; dy <= r; dy++) {
@@ -40,13 +40,13 @@ export function visibleTiles(s: GameState, rules: Ruleset, team: number): Uint8A
 
 /** Whether `viewerTeam` can see `unit` (dived Subs and hidden Stealths need an adjacent unit). */
 export function canSeeUnit(s: GameState, vis: Uint8Array, viewerTeam: number, unit: Unit): boolean {
-  if (s.players[unit.owner]!.team === viewerTeam) return true;
+  if (playerAt(s, unit.owner).team === viewerTeam) return true;
   if (unit.carriedBy !== null) return false;
   if (unit.dived) {
     return s.units.some(
       (v) =>
         v.carriedBy === null &&
-        s.players[v.owner]!.team === viewerTeam &&
+        playerAt(s, v.owner).team === viewerTeam &&
         Math.abs(v.x - unit.x) + Math.abs(v.y - unit.y) === 1,
     );
   }
