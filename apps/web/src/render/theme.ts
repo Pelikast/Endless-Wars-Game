@@ -8,8 +8,8 @@ import { graphicsPen, type TilePen } from './tile-pen.js';
 
 /**
  * Graphic theme: the only code that knows what tiles and units look like.
- * The placeholder theme below draws flat shapes; a theme built from the
- * player's own ROM sprites will implement the same interface.
+ * The placeholder theme below draws flat shapes; `romTheme` (rom-theme.ts)
+ * implements the same interface with the player's own ROM sprites.
  */
 export interface UnitLook {
   army: string;
