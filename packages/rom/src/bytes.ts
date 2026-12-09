@@ -102,7 +102,7 @@ export function lz77(rom: GbaRom, off: number, maxSize = 0x10000): Uint8Array | 
  * the 4-byte header). Returns the data and the offset just past the stream, or null when the
  * stream runs past the end of `src` or refers back before its first byte.
  */
-export function lz77Stream(src: Uint8Array, p: number, size: number): { data: Uint8Array; end: number } | null {
+function lz77Stream(src: Uint8Array, p: number, size: number): { data: Uint8Array; end: number } | null {
   const out = new Uint8Array(size);
   let o = 0;
   while (o < size) {
