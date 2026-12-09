@@ -7,7 +7,7 @@
 // (--rom: only that file of roms/, e.g. a European ROM; by default the three North American ones)
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { Action, GameId, GameState } from '@awm/engine';
+import type { Action, GameState } from '@awm/engine';
 import { AI_LEVELS, nextAiAction, type AiLevel } from '@awm/ai';
 import { playAction, startGame, type GameSetup } from '@awm/online';
 import { readRom, type RomMission } from '@awm/rom';
@@ -16,7 +16,7 @@ import { refusalFallback } from '../../apps/web/src/game/refusals.js';
 const DAYS = 8;
 /** Actions after which a game that has not reached day 9 counts as stuck. */
 const CAP = 1500;
-const ROMS: [string, GameId][] = [['AdvanceWars1.gba', 'aw1'], ['AdvanceWars2.gba', 'aw2'], ['AdvanceWars3.nds', 'awds'], ['AdvanceWars2-EU.gba', 'aw2']];
+const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars2-EU.gba'];
 
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 const arg = (name: string) => {
@@ -117,7 +117,7 @@ function soak(m: RomMission): Played {
 
 const t0 = Date.now();
 let missions = 0;
-for (const [file, game] of only ? [[only, only] as const] : ROMS) {
+for (const file of only ? [only] : ROMS) {
   const path = `${root}/roms/${file}`;
   if (!existsSync(path)) {
     console.log(`${file}: no ROM`);

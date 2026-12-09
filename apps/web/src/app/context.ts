@@ -1,7 +1,7 @@
 /** What the `app/` modules share: the page roots, the music and the one app state object. */
 import type { Application } from 'pixi.js';
 import type { AiLevel } from '@awm/ai';
-import type { GameId, MapDef } from '@awm/engine';
+import type { GameId } from '@awm/engine';
 import type { ArtKit, BattleKit } from '@awm/rom';
 import { Music } from '../audio/music.js';
 import type { SceneSource } from '../brand/title-scene.js';

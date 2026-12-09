@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BATTLE_ANGRY, BATTLE_HAPPY } from '@awm/rom';
-import type { GameEvent, GameState, Ruleset } from '@awm/engine';
+import type { GameEvent, Ruleset } from '@awm/engine';
 import { Script } from '../src/render/battle/script.js';
 import { ANGRY, HAPPY, moods, NORMAL, pickLine } from '../src/render/battle/co.js';
 import { globeFill, hpFigure } from '../src/render/battle/panel.js';

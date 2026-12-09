@@ -79,7 +79,7 @@ async function reportMissions(missions: RomMission[], listEach: boolean): Promis
 async function probeGba(bytes: Uint8Array, game: 'aw1' | 'aw2', code: string, listMissions: boolean, requested: string | undefined): Promise<void> {
   const rom = new GbaRom(bytes);
   const { languages, language } = languageChoice(game, code, isRomLanguage(requested) ? requested : undefined);
-  const texts = { count: Math.max(1, languages.length), index: Math.max(0, languages.indexOf(language)) };
+  const texts = { count: Math.max(1, languages.length), index: Math.max(0, languages.indexOf(language)), code: language };
   console.log(`languages: ${languages.join(', ') || 'none listed (read as one)'}; texts read in ${language} (index ${texts.index} of ${texts.count})`);
   const tiles = stage('tile table', () => findTileTable(rom), (t) => `${hex(GbaRom.BASE + rom.find(t))}, ${t.length} bytes`);
   stage('map table', () => (game === 'aw2' ? findAw2Table(rom) : findAw1Table(rom)), (t) => `${hex(GbaRom.BASE + t.start)}, ${t.count} entries`);

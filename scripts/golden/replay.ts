@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { applyAction, type MapDef } from '@awm/engine';
-import { AI_LEVELS, nextAiAction, type AiLevel } from '@awm/ai';
+import { nextAiAction, type AiLevel } from '@awm/ai';
 import { fogTrap, startGame, type GameSetup } from '@awm/online';
 import { readRom } from '@awm/rom';
 
