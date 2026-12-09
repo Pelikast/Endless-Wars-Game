@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OnlineError, SupabaseService, createOnlineService, LocalService } from '../src/index.js';
 import { AI_REVISION } from '@awm/ai';
 
-type Call = { method: string; url: string; body: any; headers: Record<string, string> };
+type Call = { method: string; url: string; body?: Record<string, unknown>; headers: Record<string, string> };
 
 /** A fake project: answers by path, records each request. */
 function fake(routes: Record<string, (c: Call) => [number, unknown]>) {
@@ -28,7 +28,7 @@ describe('SupabaseService', () => {
     const store = { get: () => saved, set: (v: string | null) => (saved = v) };
     const { http, calls } = fake({
       '/auth/v1/otp': () => [200, {}],
-      '/auth/v1/verify': (c) => (c.body.token === '123456' ? [200, session] : [403, { msg: 'Token has expired or is invalid' }]),
+      '/auth/v1/verify': (c) => (c.body?.token === '123456' ? [200, session] : [403, { msg: 'Token has expired or is invalid' }]),
       '/rest/v1/profiles': () => [200, [{ id: 'u1', name: 'ann' }]],
       '/auth/v1/token': () => [200, { ...session, access_token: 'a2' }],
       '/rest/v1/rpc/start_run': () => [200, [{ run_id: 'r', map_id: 'm', version: 2, seed: 7, level: 'hard' }]],
