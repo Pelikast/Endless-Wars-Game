@@ -43,6 +43,7 @@ export interface GbaLanguage {
 
 /** The raw bytes of text `id` in language index `language` (Latin-1 code points, `GbaRom.cString`), or null. */
 export function textAt(rom: GbaRom, table: GbaTextTable, id: number, language: number, max: number): string | null {
+  if (id >= table.ids) return null;
   const p = rom.ptrAt(table.start + (id * table.languages + language) * 4);
   return p === null ? null : rom.cString(p, max);
 }

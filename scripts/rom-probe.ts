@@ -82,7 +82,7 @@ async function probeGba(bytes: Uint8Array, game: 'aw1' | 'aw2', code: string, li
   const tiles = stage('tile table', () => findTileTable(rom), (t) => `${hex(GbaRom.BASE + rom.find(t))}, ${t.length} bytes`);
   stage('map table', () => (game === 'aw2' ? findAw2Table(rom) : findAw1Table(rom)), (t) => `${hex(GbaRom.BASE + t.start)}, ${t.count} entries`);
   if (game === 'aw2') {
-    stage('text table', () => findTextTable(rom, texts.count), (t) => `${hex(GbaRom.BASE + t.start)}, ${t.ids} ids × ${t.languages} languages`);
+    stage('text table', () => findTextTable(rom, texts.count), (t) => `${hex(GbaRom.BASE + t.start)}, ${t.ids} ids × ${t.languages} language${t.languages > 1 ? 's' : ''}`);
   }
   stage('AI profile tables', () => findProfileTables(rom, game), (p) => `records ${hex(GbaRom.BASE + p.records)}, selector ${hex(GbaRom.BASE + p.selector)}, mix rows ${hex(GbaRom.BASE + p.mixRows)}${p.lastMissionMap === null ? '' : `, last mission map ${p.lastMissionMap}`}`);
   const maps: Maps = [];

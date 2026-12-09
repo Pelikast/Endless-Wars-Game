@@ -40,6 +40,7 @@ describe('findTextTable', () => {
     expect(table).toEqual({ start: 0x100, ids: 250, languages: 5 });
     expect(textAt(rom, table!, 7, 0, 64)).toBe('7.0');
     expect(textAt(rom, table!, 249, 4, 64)).toBe('249.4');
+    expect(textAt(rom, table!, 250, 0, 64)).toBeNull();
   });
 
   it('refuses a table whose length is not a whole number of ids, or too short a run', () => {
