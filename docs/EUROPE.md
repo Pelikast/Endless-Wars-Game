@@ -129,3 +129,4 @@ borne `MAX_READER` de la version du lecteur) ; aucune migration prévue.
 ## 6. Avancement
 
 - 09/12/2026 : plan écrit ; lots 0a et 0b lancés. En attente des ROMs européennes.
+- 09/12/2026 : **lot 0b fusionné** (réglage `romLang`, `RomInfo.languages` / `language`, option `language` de `readRom`, relecture quand la langue voulue change, ligne des Options cachée tant qu'aucune ROM n'a plusieurs langues ; étalon d'extraction identique, 94 tests du lecteur et 367 du client verts). Un lecteur de jeu n'a plus qu'à remplir `languagesOf` (`packages/rom/src/index.ts`) et à passer la langue choisie à ses lecteurs de textes. **Pas encore regardé à l'écran** : la ligne des Options avec une ROM à plusieurs langues, et la relecture pendant une partie (à faire à l'étape 5, quand une telle ROM existe). Non publié : rien de visible ne change avec les ROMs américaines.
