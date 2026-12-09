@@ -53,6 +53,15 @@ describe('NdsRom.arm9', () => {
     }
   });
 
+  it('keeps the module as is when its BLZ footer announces more than the compressed part can give', () => {
+    const nds = cartridge(0x02000000 + 0x40);
+    const b = nds.rom.bytes;
+    // Footer of the whole module: an 8-byte header, 0x10 compressed bytes, 64 MiB more once unpacked.
+    b.set(le32((8 << 24) | 0x10), 0x200 + 0x38);
+    b.set(le32(64 << 20), 0x200 + 0x3c);
+    expect(nds.arm9().size).toBe(0x40);
+  });
+
   it('unpacks the module once', () => {
     const nds = cartridge(0);
     expect(nds.arm9()).toBe(nds.arm9());

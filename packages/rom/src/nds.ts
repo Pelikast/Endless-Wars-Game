@@ -127,7 +127,9 @@ function blz(data: Uint8Array): Uint8Array {
   const extra = v.getUint32(data.length - 4, true);
   const headerLen = endInfo >>> 24;
   const compLen = endInfo & 0xffffff;
-  if (headerLen < 8 || compLen > data.length) return data.slice();
+  // Each flag byte and its 8 pairs (17 bytes) give at most 8 * 18 bytes: a footer announcing more
+  // than 9 times the compressed part is damaged, and would make a module of gigabytes.
+  if (headerLen < 8 || compLen > data.length || extra > compLen * 9) return data.slice();
   const out = new Uint8Array(data.length + extra);
   out.set(data);
   let src = data.length - headerLen;
