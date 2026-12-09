@@ -8,7 +8,7 @@ import { LIMITS, MOVE_TYPES, type CustomRules, type Ruleset, type TerrainId } fr
  */
 
 export type RuleValue = number | boolean | string | null;
-export type FieldKind = 'number' | 'bool' | 'moveType';
+type FieldKind = 'number' | 'bool' | 'moveType';
 
 export interface FieldDef {
   key: string;
@@ -73,19 +73,35 @@ export type Preset = keyof typeof PRESETS;
 /** Splits a field path; CO keys keep their colon ("cos.awds:sami.powerStars"). */
 const parts = (path: string) => path.split('.');
 
+/** Walks objects and arrays along keys; undefined as soon as a step is missing. */
+function valueAt(root: unknown, keys: readonly string[]): unknown {
+  let v = root;
+  for (const k of keys) {
+    if (v === null || typeof v !== 'object') return undefined;
+    v = (v as Record<string, unknown>)[k];
+  }
+  return v;
+}
+
+/** The value at a field's path when it is a leaf (every field the editor offers is one). */
+function leafAt(root: unknown, keys: readonly string[]): RuleValue | undefined {
+  const v = valueAt(root, keys);
+  return v === null || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' ? v : undefined;
+}
+
 /** The exact game's value of a field (null: none, e.g. luck left to each CO). */
 export function exactValue(exact: Ruleset, path: string): RuleValue {
   const p = parts(path);
   switch (p[0]) {
     case 'general':
-      return (exact.general as unknown as Record<string, RuleValue>)[p[1]!] ?? null;
+      return leafAt(exact.general, p.slice(1, 2)) ?? null;
     case 'units': {
       const u = exact.units[p[1] as keyof Ruleset['units']];
       if (!u) return null;
       if (p[2] === 'primary' || p[2] === 'secondary') return u[p[2]]?.[p[3] as keyof NonNullable<typeof u.primary>] ?? 0;
       if (p[2] === 'capacity') return u.carries?.capacity ?? null;
       if (p[2] === 'captures') return u.captures ?? false;
-      return ((u as unknown as Record<string, RuleValue>)[p[2]!] ?? null) as RuleValue;
+      return leafAt(u, p.slice(2, 3)) ?? null;
     }
     case 'terrains': {
       const tr = exact.terrains[p[1] as TerrainId];
@@ -98,27 +114,18 @@ export function exactValue(exact: Ruleset, path: string): RuleValue {
     case 'cos': {
       const co = exact.cos[p[1]!];
       if (!co) return null;
-      if (p[2] !== 'blocks') return (co as unknown as Record<string, RuleValue>)[p[2]!] ?? null;
-      let v: unknown = co.blocks[Number(p[3]) as 0 | 1 | 2];
-      for (const k of p.slice(4)) v = (v as Record<string, unknown> | undefined)?.[k];
-      return (v as RuleValue | undefined) ?? (p[4] === 'goodLuck' ? 10 : 0);
+      if (p[2] !== 'blocks') return leafAt(co, p.slice(2, 3)) ?? null;
+      return leafAt(co.blocks[Number(p[3])], p.slice(4)) ?? (p[4] === 'goodLuck' ? 10 : 0);
     }
   }
   return null;
 }
 
-/** The custom value of a field, undefined when the map keeps the exact value. */
-function customValue(custom: CustomRules | undefined, path: string): RuleValue | undefined {
-  let v: unknown = custom;
-  for (const k of parts(path)) {
-    if (v === null || typeof v !== 'object') return undefined;
-    v = (v as Record<string, unknown>)[k];
-  }
-  return v as RuleValue | undefined;
-}
+/** The custom value at a path (a field, or a whole card for a prefix), undefined when the map keeps the exact value. */
+const customValue = (custom: CustomRules | undefined, path: string): unknown => valueAt(custom, parts(path));
 
 export function fieldValue(custom: CustomRules | undefined, exact: Ruleset, path: string): RuleValue {
-  const v = customValue(custom, path);
+  const v = leafAt(custom, parts(path));
   return v === undefined ? exactValue(exact, path) : v;
 }
 
