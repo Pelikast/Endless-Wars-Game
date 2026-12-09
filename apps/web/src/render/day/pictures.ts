@@ -2,7 +2,7 @@ import { DAY_BAND_SIZE, type DayKit } from '@awm/rom';
 import { UI } from '../../brand/pixels.js';
 import { ARMY_COLOURS, putRgb, tilePicture } from '../battle/pictures.js';
 import type { Placed } from '../capture/pictures.js';
-import { dayDigits } from './timeline.js';
+import { dayDigits, daySpots } from './timeline.js';
 
 /** The banner's pictures for one day: the disc (256x256) and the sprites, placed on the 256x192 screen. */
 export interface DayPictures {
@@ -10,11 +10,8 @@ export interface DayPictures {
   sprites: Placed[];
 }
 
-/** `DayBanner_Init` / `_HoldUpdate`: the word is 104 pixels wide (3 sprites 32 apart), each digit 28; all centred, at y 80. */
-const WORD_WIDTH = 104;
-const DIGIT_WIDTH = 28;
+/** Our drawn line sits where the US banner draws its one line. */
 const SPRITE_TOP = 80;
-const WORD_SPRITES = 3;
 const SPRITE_BYTES = 16 * 32;
 const BLACK_HOLE = 4;
 
@@ -30,13 +27,11 @@ export function romDayPictures(kit: DayKit, army: number, day: number): DayPictu
     if (v) putRgb(img.data, i * 4, palette[v] ?? 0);
   });
   band.getContext('2d')!.putImageData(img, 0, 0);
-  const digits = dayDigits(day);
-  const left = 128 - ((digits.length * DIGIT_WIDTH + WORD_WIDTH) >> 1);
-  const sprite = (index: number) => tilePicture(kit.sprites.subarray(index * SPRITE_BYTES), 4, 4, palette);
-  const sprites: Placed[] = [
-    ...Array.from({ length: WORD_SPRITES }, (_, i) => ({ image: sprite(i), x: left + i * 32, y: SPRITE_TOP })),
-    ...digits.map((d, j) => ({ image: sprite(WORD_SPRITES + d), x: left + WORD_WIDTH + j * DIGIT_WIDTH, y: SPRITE_TOP })),
-  ];
+  const sprites: Placed[] = daySpots(kit.word, dayDigits(day)).map(({ sprite, x, y }) => ({
+    image: tilePicture(kit.sprites.subarray(sprite * SPRITE_BYTES), 4, 4, palette),
+    x,
+    y,
+  }));
   return { band, sprites };
 }
 
