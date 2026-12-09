@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENTRY_SCREEN, historyStep, menuEntries, screenOfState, SCREEN_PARENT } from '../src/ui/boot.js';
+import { historyStep, menuEntries, screenOfState, SCREEN_PARENT } from '../src/ui/boot.js';
 
 describe('screen machine', () => {
   it('goes deeper with a new history entry and back with the browser', () => {
@@ -21,7 +21,6 @@ describe('screen machine', () => {
   it('lists the five main menu entries (no free battle), Continue only with a saved game', () => {
     expect(menuEntries(false)).toEqual(['campaign', 'online', 'editor', 'options', 'credits']);
     expect(menuEntries(true)).toEqual(['continue', ...menuEntries(false)]);
-    for (const e of menuEntries(true)) expect(SCREEN_PARENT[ENTRY_SCREEN[e]]).toBe('menu');
   });
 
   it('replaces the entry between screens of the same level', () => {

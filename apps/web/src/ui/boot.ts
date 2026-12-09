@@ -37,16 +37,6 @@ export function menuEntries(hasSave: boolean): MenuEntry[] {
   return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'online', 'editor', 'options', 'credits'];
 }
 
-/** The screen each entry opens (`continue` opens the saved game). */
-export const ENTRY_SCREEN: Record<MenuEntry, Screen> = {
-  continue: 'game',
-  campaign: 'campaign',
-  editor: 'maps',
-  online: 'online',
-  options: 'options',
-  credits: 'credits',
-};
-
 /**
  * How the browser history follows a move between screens: one level deeper
  * adds an entry (`push`), back to the parent goes back one entry (`back`, so
