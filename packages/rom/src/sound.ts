@@ -1,4 +1,5 @@
 import { DS_COS } from './ds.js';
+import { CO_NATION, CO_SIZE, CO_THEME, findCoTable, NATION_BLACK_HOLE } from './dscos.js';
 import type { NdsRom } from './nds.js';
 import { extractM4a, M4a, type M4aDriver, type M4aSegment, type M4aSong } from './m4a.js';
 
@@ -93,10 +94,6 @@ export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2', extra: number
   return { game, version: SOUND_VERSION, driver, m4aSongs, segments, themes, blackHole: [...t.blackHole], songs, effects: {} };
 }
 
-/** gCoTable (indexed like `DS_COS`) in the US ROM's main ARM9, 0x220 bytes per CO: theme at +0x14, nation at +0x26. */
-const CO_TABLE = 0x0215360c;
-const CO_SIZE = 0x220;
-const NATION_BLACK_HOLE = 5;
 
 /** Sequence names (SYMB) of the music the client plays besides the CO themes. */
 const SONGS: Record<string, string> = {
@@ -301,15 +298,16 @@ export function readDsSound(nds: NdsRom): DsSoundKit | null {
   const names = sdat.names('seq');
   const byName = new Map(names.map((n, i) => [n, i] as const));
   const arm9 = nds.arm9();
+  const table = findCoTable(nds);
   const themes: Record<string, number> = {};
   const blackHole: string[] = [];
   DS_COS.forEach((co, i) => {
-    if (!co) return;
-    const at = arm9.off(CO_TABLE + i * CO_SIZE);
-    const theme = arm9.u16(at + 0x14);
+    if (!co || table === null) return;
+    const at = table + i * CO_SIZE;
+    const theme = arm9.u16(at + CO_THEME);
     if (!names[theme]?.startsWith('BGM_')) return;
     themes[co] = theme;
-    if (arm9.u8(at + 0x26) === NATION_BLACK_HOLE) blackHole.push(co);
+    if (arm9.u8(at + CO_NATION) === NATION_BLACK_HOLE) blackHole.push(co);
   });
   if (Object.keys(themes).length < 20) return null;
   const songs: Record<string, number> = {};

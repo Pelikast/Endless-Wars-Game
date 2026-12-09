@@ -59,7 +59,7 @@ const PAGE_BREAK = 0x0f;
 const CP1252 = ['€', '', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '', 'Ž', '', '', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '', 'ž', 'Ÿ'];
 
 /** A printable byte as its character; '' for the control bytes (0x0E, a printing pause, and the menus' layout codes). */
-const letter = (c: number) => (c < 0x20 || c === 0x7f ? '' : c < 0x80 || c >= 0xa0 ? String.fromCharCode(c) : CP1252[c - 0x80]!);
+export const letter = (c: number) => (c < 0x20 || c === 0x7f ? '' : c < 0x80 || c >= 0xa0 ? String.fromCharCode(c) : CP1252[c - 0x80]!);
 
 /** The texts of one language lane: names and dialogue by text id. */
 export class DsTexts {

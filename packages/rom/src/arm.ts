@@ -16,29 +16,6 @@ function words(img: GbaRom, fn: number, max = MAX): number[] {
   return out;
 }
 
-/** `ldr rd, [pc, #n]` (always, up): the function's literal pool starts at or after its target. */
-const pcLiteral = (w: number, at: number): number | null => (((w & 0xffff0000) >>> 0) === 0xe59f0000 ? at + 8 + (w & 0xfff) : null);
-/** `bl` (always): its offset changes when the code moves, its opcode does not. */
-const isBl = (w: number) => w >>> 24 === 0xeb;
-
-/**
- * A function's code fingerprint (an FNV-1a hash of its instruction words, up to its literal pool, with the
- * call offsets left out): the same in every build whose compiler emitted the same code, wherever
- * the function was linked. The European build relinks the scripts overlay (US overlay 1 at
- * 0x02350560 is EU overlay 6 at 0x0237A520) without changing its code.
- */
-export function codeSignature(img: GbaRom, fn: number): number | null {
-  if (!img.isPtr(fn) || fn & 3) return null;
-  let end = fn + MAX;
-  let hash = 0x811c9dc5;
-  for (let at = fn; at < end && img.isPtr(at + 3); at += 4) {
-    const w = img.u32(img.off(at));
-    end = Math.min(end, pcLiteral(w, at) ?? end);
-    hash = Math.imul(hash ^ (isBl(w) ? 0xeb000000 : w), 0x01000193) >>> 0;
-  }
-  return hash;
-}
-
 /** Index of the first `bx lr` (unconditional), the end of a simple function. */
 const isBxLr = (w: number) => w === 0xe12fff1e;
 /** ARM data-processing immediate (rotated 8-bit value). */

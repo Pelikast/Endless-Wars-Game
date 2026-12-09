@@ -124,3 +124,35 @@ export function dsTexts(nds: NdsRom, lane: number): DsTexts {
   const m = dsModules(nds);
   return new DsTexts(m?.banks ?? [], m?.texts[lane] ?? null, lane);
 }
+
+/** A pointer to a language suffix string: "_" and one capital letter (`File_LocalizePath`). */
+function suffixAt(a: GbaRom, ptr: number): string | null {
+  if (!a.isPtr(ptr)) return null;
+  const o = a.off(ptr);
+  const c = a.u8(o + 1);
+  return a.u8(o) === 0x5f && c >= 0x41 && c <= 0x5a && a.u8(o + 2) === 0 ? String.fromCharCode(c) : null;
+}
+
+/**
+ * The file name suffix of each language lane, from the table `File_LocalizePath` indexes by the
+ * language (main ARM9; US 0x0216D940, EU 0x0218B5C8): the longest run of pointers to "_E", "_F",
+ * "_D", "_S", "_I" (both builds hold all five; German is D).
+ */
+function findSuffixes(nds: NdsRom): string[] {
+  const a = nds.arm9();
+  let best: string[] = [];
+  for (let off = 0; off + 4 <= a.size; off += 4) {
+    const run: string[] = [];
+    for (let s = suffixAt(a, a.u32(off)); s !== null; s = suffixAt(a, a.u32(off + run.length * 4))) run.push(s);
+    if (run.length > best.length) best = run;
+  }
+  return best;
+}
+
+const suffixes = new WeakMap<NdsRom, string[]>();
+
+/** The suffix of the files of language `lane` ("E" when the table is not found). */
+export function dsSuffix(nds: NdsRom, lane: number): string {
+  if (!suffixes.has(nds)) suffixes.set(nds, findSuffixes(nds));
+  return suffixes.get(nds)?.[lane] ?? 'E';
+}

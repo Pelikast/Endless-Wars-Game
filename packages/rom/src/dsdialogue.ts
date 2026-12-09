@@ -1,5 +1,5 @@
 import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
-import { codeSignature } from './arm.js';
+import { codeSignature } from './armsig.js';
 import { DS_COS } from './ds.js';
 import { scriptGroups, scriptWinner, readScript, type Cond, type DsCode, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
@@ -65,9 +65,9 @@ const NO_DAY = 0xffff;
  * (the selected unit for the third).
  */
 const DS_STATE_TESTS: Record<number, DialogueWhen> = {
-  0x5efd0ac1: { type: 'fuel' },
-  0xac7cbaf3: { type: 'fuel', unit: 'stealth', half: true },
-  0x927190e4: { type: 'fuel', unit: 'stealth', half: true },
+  0x044ef1f3: { type: 'fuel' },
+  0x8f8bd3b3: { type: 'fuel', unit: 'stealth', half: true },
+  0xe7b619a8: { type: 'fuel', unit: 'stealth', half: true },
 };
 const NO_FLAG = 0xff;
 const CURRENT = 5;

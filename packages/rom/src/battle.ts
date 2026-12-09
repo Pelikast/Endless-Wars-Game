@@ -7,6 +7,8 @@ import { readDsExplosions, type ExplosionKit } from './dsexplode.js';
 import { readDsDay, type DayKit } from './dsday.js';
 import { readDsLabels, type LabelKit } from './dslabels.js';
 import { readDsPowers, type PowerKit } from './dspower.js';
+import { readHud, readQuotes } from './dshud.js';
+import { dsSuffix } from './dsmodules.js';
 import { readDsShots, type ShotKit } from './dsshots.js';
 import { readDsWeather, type WeatherKit } from './dsweather.js';
 import { arcSeqId } from './sound.js';
@@ -94,7 +96,7 @@ export interface BattleFace {
 
 /**
  * `battle/res_battle_lang_*`: 64x32 pictures (4-bit 8x8 tiles in rows of 8) drawn with the
- * palette at 0xbd0 of `battle/res_battle`. Bubbles: left and right on the ground (tail up,
+ * palette of `battle/res_battle` (`dshud.ts`). Bubbles: left and right on the ground (tail up,
  * towards the figures), then in the air (tail down). Lines: `BATTLE_HAPPY` and `BATTLE_ANGRY`.
  */
 export interface BattleQuotes {
@@ -103,9 +105,6 @@ export interface BattleQuotes {
   lines: Uint8Array[];
 }
 
-/** The lines' offsets in the language file (`Battle_PickHappyQuote`, `Battle_PickAngryQuote`). */
-const QUOTE_LINES = [0xe28, 0xef4, 0xfd8, 0x10ac, 0x1168, 0x1228, 0x12ec, 0x13b8];
-const QUOTE_BUBBLES = [0xa80, 0xb6c, 0xc58, 0xd40];
 /** Indices in `BattleQuotes.lines` of the five happy lines and the four angry ones (the last is shared). */
 export const BATTLE_HAPPY = [0, 1, 2, 3, 7];
 export const BATTLE_ANGRY = [4, 5, 6, 7];
@@ -492,6 +491,7 @@ export function readDsBattle(nds: NdsRom, lane = 0): BattleKit | null {
       ? { texture: pipeTex.slice(0, 0x800), palette: u16s(pipePal, 0, 16) }
       : undefined;
   const coRow = coGraphicsRow(nds);
+  const suffix = dsSuffix(nds, lane);
   return {
     version: BATTLE_VERSION,
     pipe,
@@ -505,9 +505,9 @@ export function readDsBattle(nds: NdsRom, lane = 0): BattleKit | null {
     skies: readSkies(nds, rom),
     // Battle faces: `gCoGraphics` words 10-12, 40x48 pixels.
     faces: coPictures(nds, coRow, 27, 10, 0x3c0),
-    quotes: readQuotes(nds),
+    quotes: readQuotes(nds, suffix),
     portraits: readPortraits(nds, coRow),
-    hud: readHud(nds),
+    hud: readHud(nds, suffix),
     powers: readDsPowers(nds, coRow, lane),
     capture: readDsCapture(nds),
     explosions: readDsExplosions(nds),
@@ -567,25 +567,6 @@ function coPictures(nds: NdsRom, row: number, last: number, word: number, size: 
  */
 function readPortraits(nds: NdsRom, coRow: number): (BattleFace | null)[] | undefined {
   return coPictures(nds, coRow, 32, 4, 0x480);
-}
-
-function readHud(nds: NdsRom): BattleHud | undefined {
-  const res = nds.file('battle/res_battle');
-  const tiles = res && res.length >= 0xbd0 ? lz77File(res) : null;
-  if (!res || !tiles || tiles.length < 304 * 32) return undefined;
-  const palettes = [0, 1, 2, 3, 4].map((a) => u16s(res, 0xab4 + a * 32, 16));
-  return { tiles: tiles.slice(0, 304 * 32), blocks: res.slice(0x828, 0xbd0), palettes };
-}
-
-function readQuotes(nds: NdsRom): BattleQuotes | undefined {
-  const res = nds.file('battle/res_battle');
-  const lang = ['E', 'F', 'G', 'I', 'S', 'J'].map((l) => nds.file(`battle/res_battle_lang_${l}`)).find((f) => f);
-  if (!res || !lang || res.length < 0xbf0) return undefined;
-  const pic = (o: number) => {
-    const d = o < lang.length ? lz77File(lang.subarray(o)) : null;
-    return d && d.length >= 0x400 ? d.slice(0, 0x400) : new Uint8Array(0x400);
-  };
-  return { palette: u16s(res, 0xbd0, 16), bubbles: QUOTE_BUBBLES.map(pic), lines: QUOTE_LINES.map(pic) };
 }
 
 /**
