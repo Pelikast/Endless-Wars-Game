@@ -76,8 +76,7 @@ class BattleFiles {
     if (!isBattleFileName(name)) return null;
     let id = this.textureIds.get(name);
     if (id === undefined) {
-      const raw = this.nds.file(`battle/${name}`);
-      const data = raw && lz77File(raw);
+      const data = lz77File(this.nds.file(`battle/${name}`));
       if (!data) return null;
       id = this.textures.push(data) - 1;
       this.textureIds.set(name, id);

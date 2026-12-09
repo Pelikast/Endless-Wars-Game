@@ -83,8 +83,7 @@ function readWord(nds: NdsRom, lane: number): { sprites: Uint8Array; letters: nu
   };
   const word = string(followCode(a, WORDS));
   const letters = string(followCode(a, LETTERS));
-  const raw = nds.file(`${FILE}_lang_${dsSuffix(nds, lane)}`);
-  const tiles = raw && lz77File(raw);
+  const tiles = lz77File(nds.file(`${FILE}_lang_${dsSuffix(nds, lane)}`));
   if (!word?.length || !letters || !tiles || tiles.length < (LETTER_SPRITES + DIGITS) * SPRITE_BYTES) return null;
   const order = [...word].map((c) => letters.indexOf(c));
   if (order.some((i) => i < 0 || i >= LETTER_SPRITES)) return null;

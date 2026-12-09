@@ -140,8 +140,7 @@ export function readDsPowers(nds: NdsRom, coRow: number, lane: number): PowerKit
   const rows = findNameTable(a, EFFECT_COUNT, 3, (names) => names.slice(1, EFFECT_COUNT - 1).every((row) => isEffect(row[1]!)));
   for (let i = 0; i < EFFECT_COUNT && rows !== null; i++) {
     const name = (w: number) => bmapName(a, a.u32(rows + i * 12 + w * 4)) ?? '';
-    const raw = i ? bmapFile(nds, name(1)) : null;
-    const gfx = raw && lz77File(raw);
+    const gfx = lz77File(i ? bmapFile(nds, name(1)) : null);
     effects.push(gfx && gfx.length === EFFECT_BYTES ? gfx : null);
     const pal = bmapFile(nds, name(2));
     effectPalettes.push(pal && pal.length >= 32 ? u16s(pal, 0, 16) : null);
@@ -215,8 +214,7 @@ function readFont(nds: NdsRom): PowerKit['font'] | null {
 function readCo(nds: NdsRom, a: GbaRom, coRow: number, rec: number, co: number, text: (id: number) => string): PowerCo | null {
   const r = coRow + (co - 1) * 84;
   const file = a.isPtr(a.u32(r)) ? a.cString(a.off(a.u32(r)), 4) : '';
-  const raw = nds.file(`syogun/${file}`);
-  const cells = raw && lz77File(raw);
+  const cells = lz77File(nds.file(`syogun/${file}`));
   const pp = a.u32(r + 80);
   if (!cells || cells.length < PICTURE_BYTES || !a.isPtr(pp)) return null;
   const block = (b: 1 | 2) => rec + BLOCKS + b * BLOCK_SIZE;

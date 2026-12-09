@@ -1,7 +1,7 @@
 import { followCode, type CodePath } from './armsig.js';
 import type { GbaRom } from './bytes.js';
 import { dsModules } from './dsmodules.js';
-import type { NdsRom } from './nds.js';
+import { lz77File, type NdsRom } from './nds.js';
 
 /**
  * Dual Strike names its `/bmap` files by three hex digits, and the code reaches them through
@@ -63,8 +63,14 @@ export function codeFile(nds: NdsRom, ...paths: CodePath[]): Uint8Array | null {
  * strings beside them): in the data overlay in the North American build (all five the same), in
  * the main module in the European one. Null when `table` is in neither or the entry is no name.
  */
-export function laneName(nds: NdsRom, table: number | null, lane: number): string | null {
+function laneName(nds: NdsRom, table: number | null, lane: number): string | null {
   const data = dsModules(nds)?.data;
   const img = [nds.arm9(), ...(data ? [data] : [])].find((i) => table !== null && i.isPtr(table + lane * 4));
   return img && table !== null ? bmapName(img, img.u32(img.off(table) + lane * 4)) : null;
+}
+
+/** The `/national` graphics (LZ77) that entry `lane` of a per-language table names (`laneName`), or null. */
+export function nationalFile(nds: NdsRom, table: number | null, lane: number): Uint8Array | null {
+  const name = laneName(nds, table, lane);
+  return lz77File(name === null ? null : nds.file(`national/${name}`));
 }

@@ -65,8 +65,7 @@ export function readDsWeather(nds: NdsRom): WeatherKit | undefined {
   if (Math.min(palette, speedRows, birdRows) < 0) return undefined;
   const particles: Partial<WeatherKit['particles']> = {};
   for (const [weather, def] of Object.entries(SPRITES) as [Exclude<Weather, 'clear'>, (typeof SPRITES)[Exclude<Weather, 'clear'>]][]) {
-    const raw = codeFile(nds, def.tiles);
-    const tiles = raw && lz77File(raw);
+    const tiles = lz77File(codeFile(nds, def.tiles));
     if (!tiles) return undefined;
     const frames: SpriteObject[] = [];
     // `Oam_PutObjList`: an object count then attributes 0-2 of each; the weather's lists hold one object each.
@@ -92,8 +91,7 @@ export function readDsWeather(nds: NdsRom): WeatherKit | undefined {
     const o = birdRows + i * 12;
     birdSpeeds.push([a.u32(o) | 0, a.u32(o + 4) | 0]);
   }
-  const birdRaw = codeFile(nds, BIRDS.tiles);
-  const birdTiles = birdRaw && lz77File(birdRaw);
+  const birdTiles = lz77File(codeFile(nds, BIRDS.tiles));
   const birdAnim = followCode(a, BIRDS.anim);
   const file = birdAnim === null ? null : readSpriteFile(a, birdAnim);
   if (!birdTiles || !file || tileBytesUsed(file.sets) > birdTiles.length) return undefined;

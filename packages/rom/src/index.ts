@@ -174,8 +174,7 @@ function readGbaRom(bytes: Uint8Array, game: 'aw1' | 'aw2', title: string, code:
 /** Dual Strike cartridge: already recognised and checked. */
 function readNdsRom(bytes: Uint8Array, title: string, code: string, onStep: (step: RomStep) => void, options: ReadOptions): RomInfo {
   const nds = new NdsRom(bytes);
-  const codes = nds.file('bmap/003');
-  const tiles = codes && lz77File(codes);
+  const tiles = lz77File(nds.file('bmap/003'));
   const maps: [Uint16Array, number, number][] = [];
   const languages = languageChoice('awds', code, options.language);
   const lane = languages.languages.indexOf(languages.language);

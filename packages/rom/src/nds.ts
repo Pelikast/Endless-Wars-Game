@@ -114,9 +114,9 @@ export class NdsRom {
   }
 }
 
-/** Decompresses an LZ77 (type 0x10) file of the file system. */
-export function lz77File(data: Uint8Array, maxSize = 0x100000): Uint8Array | null {
-  return lz77(new GbaRom(data, 0), 0, maxSize);
+/** Decompresses an LZ77 (type 0x10) file of the file system; null when it is missing (`file` gave null) or broken. */
+export function lz77File(data: Uint8Array | null, maxSize = 0x100000): Uint8Array | null {
+  return data && lz77(new GbaRom(data, 0), 0, maxSize);
 }
 
 /** Backward LZ ("BLZ"), the compression of ARM9 modules and overlays (footer at the end). */

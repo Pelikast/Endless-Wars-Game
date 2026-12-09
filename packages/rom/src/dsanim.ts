@@ -119,8 +119,7 @@ export function objectFromOam(attr0: number, attr1: number, attr2: number): Spri
  * played at `speed`. Null when a file is missing, short of the tiles the cells use, or an animation is empty.
  */
 export function readSpriteSheet(nds: NdsRom, anim: number, tiles: string, palettes: string[], speed?: number, dir = 'bmap'): SpriteSheet | null {
-  const raw = nds.file(`${dir}/${tiles}`);
-  const bytes = raw && lz77File(raw);
+  const bytes = lz77File(nds.file(`${dir}/${tiles}`));
   const file = readSpriteFile(nds.arm9(), anim);
   if (!bytes || !file || tileBytesUsed(file.sets) > bytes.length) return null;
   const rows: Uint16Array[] = [];

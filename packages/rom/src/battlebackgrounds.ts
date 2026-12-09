@@ -49,8 +49,7 @@ export function readBattleBackgrounds(nds: NdsRom, rom: GbaRom): Pick<BattleKit,
 
 /** The rail: texture "1e6" and the palette named after the effects' one (Battle_LoadSideGraphics). */
 function readPipe(nds: NdsRom, rom: GbaRom, names: number): BattleKit['pipe'] {
-  const pipeRaw = nds.file(`battle/${rom.cString(names + 4, 4)}`);
-  const pipeTex = pipeRaw && lz77File(pipeRaw);
+  const pipeTex = lz77File(nds.file(`battle/${rom.cString(names + 4, 4)}`));
   const pipePal = nds.file(`battle/${rom.cString(names + 12, 4)}`);
   return pipeTex && pipeTex.length >= 0x800 && pipePal && pipePal.length >= 32 ? { texture: pipeTex.slice(0, 0x800), palette: u16s(pipePal, 0, 16) } : undefined;
 }
@@ -68,11 +67,9 @@ function readSkies(nds: NdsRom, rom: GbaRom, tileset = 0): Partial<Record<Battle
   const out: Partial<Record<BattleSky, BattleSkyLayer>> = {};
   for (const k of BATTLE_SKIES) {
     const [t, m, p] = skyFiles(k, tileset).map(name) as [string, string, string];
-    const tr = nds.file(`battle/${t}`);
-    const mr = nds.file(`battle/${m}`);
+    const tiles = lz77File(nds.file(`battle/${t}`));
+    const map = lz77File(nds.file(`battle/${m}`));
     const pr = nds.file(`battle/${p}`);
-    const tiles = tr && lz77File(tr);
-    const map = mr && lz77File(mr);
     if (!tiles || !map || !pr || map.length < 0x800) continue;
     out[k] = { pixels: skyPixels(tiles, map), palette: u16s(pr, 0, 64) };
   }
@@ -132,10 +129,8 @@ function readGrounds(nds: NdsRom, rom: GbaRom, common: number, tileset = 0): Rec
   };
   const out: Record<string, BattleGround> = {};
   const add = (key: string, t: number, p: number) => {
-    const back = file(name(t));
-    const floor = file(name(t + 4));
-    const b = back && lz77File(back);
-    const f = floor && lz77File(floor);
+    const b = lz77File(file(name(t)));
+    const f = lz77File(file(name(t + 4)));
     if (!b || !f || b.length < 0x1000 || f.length < 0x2000) return;
     out[key] = { back: b, floor: f, backPalette: palette(name(p)), floorPalette: palette(name(p + 4)) };
   };

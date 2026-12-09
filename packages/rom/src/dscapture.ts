@@ -1,7 +1,7 @@
 import { codePath, followCode } from './armsig.js';
 import { u16s, type GbaRom } from './bytes.js';
 import { readSpriteFile } from './dsanim.js';
-import { bmapFile, bmapName, codeFile, laneName } from './dsnames.js';
+import { bmapFile, bmapName, codeFile, nationalFile } from './dsnames.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /**
@@ -101,9 +101,7 @@ export function readDsCapture(nds: NdsRom, lane = 0): CaptureKit | undefined {
   const properties = codeFile(nds, PROPERTY_FILES);
   const colours = codeFile(nds, ARMY_PALETTES);
   const textColours = codeFile(nds, ...TEXT_PALETTE);
-  const textName = laneName(nds, followCode(a, ...TEXT_FILES), lane);
-  const textRaw = textName ? nds.file(`national/${textName}`) : null;
-  const text = textRaw && lz77File(textRaw);
+  const text = nationalFile(nds, followCode(a, ...TEXT_FILES), lane);
   const soldier = readAnimation(a, followCode(a, ...SOLDIER_ANIM));
   const property = readAnimation(a, followCode(a, ...PROPERTY_ANIM));
   const card = readAnimation(a, followCode(a, CARD_ANIM));
@@ -114,8 +112,7 @@ export function readDsCapture(nds: NdsRom, lane = 0): CaptureKit | undefined {
   // Army styles 1-5 are the armies in `ARMY_ORDER`.
   for (let style = 1; style <= 5; style++) {
     const name = a.isPtr(soldierFiles) ? bmapName(a, a.u32(a.off(soldierFiles) + style * 4)) : null;
-    const raw = name ? bmapFile(nds, name) : null;
-    const gfx = raw && lz77File(raw);
+    const gfx = lz77File(name ? bmapFile(nds, name) : null);
     if (!gfx || gfx.length < SOLDIER_FRAMES * FRAME_BYTES) return undefined;
     soldiers.push(gfx.slice(0, SOLDIER_FRAMES * FRAME_BYTES));
   }

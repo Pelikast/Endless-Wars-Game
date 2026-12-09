@@ -36,8 +36,7 @@ function coPictures(nds: NdsRom, row: number, last: number, word: number, size: 
     const r = row + (co - 1) * ROW_SIZE;
     const moods: Uint8Array[] = [];
     for (let m = 0; m < 3; m++) {
-      const raw = nds.file(`syogun/${name(a.u32(r + (word + m) * 4))}`);
-      const t = raw && lz77File(raw);
+      const t = lz77File(nds.file(`syogun/${name(a.u32(r + (word + m) * 4))}`));
       if (t && t.length >= size) moods.push(t.slice(0, size));
     }
     const pp = a.u32(r + 80);

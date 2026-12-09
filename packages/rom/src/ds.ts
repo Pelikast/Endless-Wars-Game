@@ -70,8 +70,7 @@ export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: 
   const modules = dsModules(nds);
   if (!modules || !tileTable) throw new RomError('tablesNotFound', 'Dual Strike map table not found');
   // The Grand Bolt map has its own table: it turns many sea and river codes into the Bolt.
-  const boltCodes = nds.file('bmap/002');
-  const boltTable = (boltCodes && lz77File(boltCodes)) ?? tileTable;
+  const boltTable = lz77File(nds.file('bmap/002')) ?? tileTable;
   const texts = dsTexts(nds, lane);
   const textOf = (id: number) => texts.dialogue(id);
   // The volcano's tile lists by variant (data_02167e98 in the main ARM9; variant 0 hits nothing).

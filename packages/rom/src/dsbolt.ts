@@ -49,10 +49,7 @@ export function readDsBolt(nds: NdsRom): BoltKit | undefined {
     const name = codeName(nds, path);
     return name === null ? null : nds.file(`${dir}/${name}`);
   };
-  const unpacked = (path: CodePath) => {
-    const raw = file(path);
-    return raw && lz77File(raw);
-  };
+  const unpacked = (path: CodePath) => lz77File(file(path));
   const tiles = unpacked(TILES);
   const map = unpacked(MAP);
   const colours = file(PALETTE);

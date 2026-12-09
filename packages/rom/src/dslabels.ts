@@ -1,8 +1,8 @@
 import { codePath, followCode } from './armsig.js';
 import { u16s } from './bytes.js';
 import { animationFrames, readSpriteFile, tileBytesUsed, type SpriteObject } from './dsanim.js';
-import { codeFile, laneName } from './dsnames.js';
-import { lz77File, type NdsRom } from './nds.js';
+import { codeFile, nationalFile } from './dsnames.js';
+import type { NdsRom } from './nds.js';
 
 /**
  * The labels Dual Strike pops up at a unit on the map (sturmds `ZoomSpriteTask_*`): "TRAP!" when
@@ -32,9 +32,7 @@ const TEXT_FILES = codePath(INIT, { call: 2 }, { literal: 12 });
 /** The labels in language `lane`. */
 export function readDsLabels(nds: NdsRom, lane = 0): LabelKit | undefined {
   const a = nds.arm9();
-  const textName = laneName(nds, followCode(a, TEXT_FILES), lane);
-  const raw = textName ? nds.file(`national/${textName}`) : null;
-  const tiles = raw && lz77File(raw);
+  const tiles = nationalFile(nds, followCode(a, TEXT_FILES), lane);
   const colours = codeFile(nds, PALETTE);
   const animation = followCode(a, ANIMATION);
   const file = animation === null ? null : readSpriteFile(a, animation);
