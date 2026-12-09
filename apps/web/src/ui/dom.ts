@@ -5,10 +5,13 @@ export function esc(s: string | number): string {
 
 export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-/** Sets innerHTML only when it changed (keeps focus and avoids layout work). */
-export function setHtml(el: HTMLElement, html: string): boolean {
-  if ((el as HTMLElement & { _html?: string })._html === html) return false;
-  (el as HTMLElement & { _html?: string })._html = html;
+/** The HTML each element was last given by `setHtml`. */
+const shownHtml = new WeakMap<HTMLElement, string>();
+
+/** Sets innerHTML only when it changed (keeps focus and avoids layout work), or always with `force`. */
+export function setHtml(el: HTMLElement, html: string, force = false): boolean {
+  if (!force && shownHtml.get(el) === html) return false;
+  shownHtml.set(el, html);
   el.innerHTML = html;
   return true;
 }

@@ -251,8 +251,7 @@ export class EditorUI {
     const scroll = modal.querySelector('.ed-winbody')?.scrollTop ?? 0;
     const active = document.activeElement as HTMLElement | null;
     const focusKey = !active?.dataset || typing(active) ? null : modal.contains(active) ? controlSelector(active) : active.dataset.cmd ? controlSelector(active, ['cmd', 'id']) : null;
-    if (force) (modal as HTMLElement & { _html?: string })._html = undefined;
-    if (!setHtml(modal, html)) {
+    if (!setHtml(modal, html, force)) {
       this.talk.fillTexts(modal, false);
       return;
     }
