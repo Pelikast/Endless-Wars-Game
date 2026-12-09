@@ -1,7 +1,8 @@
-import { AnimatedSprite, Container, Rectangle, type Renderer } from 'pixi.js';
+import { Container, Rectangle, type Renderer } from 'pixi.js';
 import { GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
 import { mosaicMap } from '../brand/title-maps.js';
 import { previewState } from '../editor/doc.js';
+import { animatedSprites, extractCanvas } from './readback.js';
 import { restingUnits } from './resting-units.js';
 import type { BoardTheme } from './theme.js';
 
@@ -19,13 +20,6 @@ export interface MapPicture {
   frameMs: number;
 }
 
-/** Every animated sprite under `c`. */
-function animations(c: Container, out: AnimatedSprite[] = []): AnimatedSprite[] {
-  if (c instanceof AnimatedSprite) out.push(c);
-  for (const child of c.children) animations(child, out);
-  return out;
-}
-
 /**
  * Draws `map` with `theme` through `renderer` (the board's), terrain then units,
  * in the middle of its 3 x 3 mosaic (`mosaicMap`), and keeps the middle copy.
@@ -40,18 +34,13 @@ export function mapPicture(renderer: Renderer, theme: BoardTheme, map: MapDef): 
   root.addChild(theme.terrain(s, armies, TILE, map.landscape));
   const units = root.addChild(new Container());
   for (const c of restingUnits(theme, s.units, armies, TILE)) units.addChild(c);
-  const anims = animations(units);
+  const anims = animatedSprites(units);
   for (const a of anims) a.stop();
   const count = Math.max(1, ...anims.map((a) => a.totalFrames));
   const frame = new Rectangle(map.width * TILE, map.height * TILE, map.width * TILE, map.height * TILE);
   const frames = Array.from({ length: count }, (_, f) => {
     for (const a of anims) a.currentFrame = f % a.totalFrames;
-    const { pixels, width, height } = renderer.extract.pixels({ target: root, frame, resolution: 1 });
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0);
-    return canvas;
+    return extractCanvas(renderer, root, frame);
   });
   // The theme's textures are its cache, kept for the board.
   root.destroy({ children: true });

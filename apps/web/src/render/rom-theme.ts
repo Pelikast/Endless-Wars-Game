@@ -16,6 +16,7 @@ import {
 import type { GameState, StructureState, TerrainId, Unit, Weather } from '@awm/engine';
 import { lookShadows, mapLook, tintColour, type ThemeLook } from './map-look.js';
 import { markSprite, paintLabel, paintPicture } from './marks.js';
+import { rgbaCanvas } from './readback.js';
 import {
   drawBadges,
   drawStructures,
@@ -38,11 +39,7 @@ const FRAME_ORDER = [0, 1, 2, 1];
 const PROPERTIES = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed']);
 
 function texture(pixels: Uint8ClampedArray, w = 16, h = 16): Texture {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0);
-  const t = Texture.from(canvas);
+  const t = Texture.from(rgbaCanvas(pixels, w, h));
   t.source.scaleMode = 'nearest';
   return t;
 }
