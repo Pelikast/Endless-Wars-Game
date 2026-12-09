@@ -13,13 +13,32 @@ export interface ZipEntry {
   read(): Promise<Uint8Array>;
 }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
+/** Largest entry taken out of an archive: the largest Nintendo DS cartridge (4 Gbit). */
+const MAX_ENTRY = 512 * 1024 * 1024;
+
+/**
+ * Inflates an entry that announces `size` bytes, stopping as soon as it gives more: a crafted
+ * archive (a few KiB that inflate to gigabytes) cannot fill the page's memory before being refused.
+ */
+async function inflate(data: Uint8Array, size: number): Promise<Uint8Array> {
+  const out = new Uint8Array(size);
+  let n = 0;
   try {
-    const stream = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    for (let r = await reader.read(); !r.done; r = await reader.read()) {
+      if (n + r.value.length > size) {
+        await reader.cancel();
+        n = -1;
+        break;
+      }
+      out.set(r.value, n);
+      n += r.value.length;
+    }
   } catch {
     throw new RomError('unknown', 'Damaged zip: entry not readable');
   }
+  if (n !== size) throw new RomError('unknown', 'Damaged zip: wrong entry size');
+  return out;
 }
 
 export function zipEntries(b: Uint8Array): ZipEntry[] {
@@ -51,7 +70,8 @@ export function zipEntries(b: Uint8Array): ZipEntry[] {
       if (start + packed > b.length) throw new RomError('unknown', 'Damaged zip: entry cut short');
       const data = b.subarray(start, start + packed);
       if (method !== 0 && method !== 8) throw new RomError('unknown', 'Zip compression method not supported');
-      const out = method === 0 ? data.slice() : await inflate(data);
+      if (size > MAX_ENTRY) throw new RomError('unknown', 'Zip entry too large for a game');
+      const out = method === 0 ? data.slice() : await inflate(data, size);
       if (out.length !== size) throw new RomError('unknown', 'Damaged zip: wrong entry size');
       return out;
     };

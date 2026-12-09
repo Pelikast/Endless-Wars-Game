@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EXTRACT_VERSION, RomError } from '@awm/rom';
 import { bootScreen, devBoard, devBypass, legacyGames, mainRomGame } from '../src/ui/boot.js';
 import { forgetRom, keepRom, listRoms, putRomRecord, readRomBytes } from '../src/rom/files.js';
@@ -114,6 +114,33 @@ describe('ROM files', () => {
       new DataView(far.buffer).setUint32(far.length - 22 - 46 - 8 + 42, 0x7fffffff, true);
       await expect(unpack('x.zip', far)).rejects.toBeInstanceOf(RomError);
     }
+    // A bomb: 64 MiB of zeros (about 64 KiB packed) announced as 1000 bytes. It is refused, and the
+    // inflating stops near the announced size instead of filling memory with the whole entry first.
+    const bomb = zip('Game.nds', new Uint8Array(64 << 20), true);
+    new DataView(bomb.buffer).setUint32(bomb.length - 22 - 46 - 8 + 24, 1000, true);
+    const Real = globalThis.DecompressionStream;
+    let inflated = 0;
+    const counting = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, out) {
+        inflated += chunk.length;
+        out.enqueue(chunk);
+      },
+    });
+    vi.stubGlobal('DecompressionStream', function (format: CompressionFormat) {
+      const real = new Real(format);
+      return { writable: real.writable, readable: real.readable.pipeThrough(counting) };
+    });
+    try {
+      await expect(unpack('x.zip', bomb)).rejects.toBeInstanceOf(RomError);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(inflated).toBeGreaterThan(0);
+    expect(inflated).toBeLessThan(4 << 20);
+    // An entry announcing more than any cartridge holds is refused before anything is read.
+    const huge = zip('Game.nds', data, false);
+    new DataView(huge.buffer).setUint32(huge.length - 22 - 46 - 8 + 24, 0xffffffff, true);
+    await expect(unpack('x.zip', huge)).rejects.toThrow('too large');
   });
 
   it('keeps nothing of a file it refuses: another region, or a header of ours over unreadable data', async () => {
