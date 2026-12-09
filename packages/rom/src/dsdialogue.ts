@@ -1,5 +1,6 @@
-import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
+import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
 import { codeSignature } from './armsig.js';
+import { playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
 import { DS_COS } from './ds.js';
 import { COMMAND_SIZE, condBase, endsScript, K_DAY, K_TEST_TRUE, LIST_ACTION, LIST_END_OF_GAME, NO_DAY, nextCommand, readCommand, readScript, scriptGroups, scriptWinner, type Cond, type DsCode, type ScriptCommand, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
@@ -76,13 +77,8 @@ function dsFace(picture: number): string | null {
 }
 
 /** What the dialogue window shows as the script runs, and the conditions on the path taken. */
-interface Walk {
-  face: string | null;
-  mood: number;
+interface Walk extends DialogueWindow {
   right: boolean;
-  focus: { x: number; y: number } | null;
-  marks: { x: number; y: number }[];
-  song: number | null;
   conds: DialogueCond[];
   /** Conditions of op 77 with the address they stop at. */
   until: { cond: DialogueCond; end: number }[];
@@ -198,19 +194,7 @@ class DialogueReader {
   private print(id: number, w: Walk): void {
     const text = this.textOf(id);
     if (!text || !w.face) return;
-    const conds = [...w.conds, ...w.until.map((u) => u.cond)];
-    this.lines.push({
-      face: w.face,
-      ...(w.mood ? { mood: w.mood } : {}),
-      ...(w.right ? { right: true } : {}),
-      text,
-      ...(w.focus ? { focus: w.focus } : {}),
-      ...(w.marks.length ? { marks: w.marks } : {}),
-      ...(w.song !== null ? { song: w.song } : {}),
-      ...(conds.length ? { if: conds } : {}),
-    });
-    w.focus = null;
-    w.song = null;
+    this.lines.push(sayLine(w, w.face, text, w.right, [...w.conds, ...w.until.map((u) => u.cond)]));
   }
 
   private onMap(x: number, y: number): boolean {
@@ -312,10 +296,10 @@ export function readDsDialogues(
     }
     // The same scene under two tests we do not tell apart: once is enough (a state scene both at
     // the turn start and after actions: the first one).
-    const key = STATE_MOMENTS.includes(when.type) ? JSON.stringify([when.type, lines.map((l) => l.text)]) : JSON.stringify([when, lines]);
+    const key = sceneKey(when, lines);
     if (seen.has(key)) continue;
     seen.add(key);
-    const anyDay = when.type !== 'start' && when.type !== 'end' && !STATE_MOMENTS.includes(when.type) && when.day === undefined;
+    const anyDay = playsAnyDay(when);
     res.dialogues.push({ when, lines, ...(anyDay && rec.param === NO_FLAG ? { repeat: true } : {}), rom: true });
   }
   return res;

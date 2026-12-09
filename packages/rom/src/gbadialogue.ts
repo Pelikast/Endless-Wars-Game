@@ -1,5 +1,6 @@
-import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
+import type { DialogueCond, DialogueLine, DialogueOrderTest, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
 import type { GbaRom } from './bytes.js';
+import { playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
 import { ARMIES, COS, UNITS } from './gba.js';
 import { gbaText } from './gbatext.js';
 import type { RomLanguage } from './types.js';
@@ -77,16 +78,10 @@ function isBlackHole(face: string, players: MapDef['players']): boolean {
   return p ? p.army === 'blackHole' : BLACK_HOLE_COS.has(face.split(':')[1] ?? '');
 }
 
-interface Walk {
-  face: string | null;
-  mood: number;
+interface Walk extends DialogueWindow {
   /** Window colour given (ops 0x30 / 0x31): its army decides the side, else the speaker's. */
   right: boolean | null;
-  focus: { x: number; y: number } | null;
-  marks: { x: number; y: number }[];
   until: { cond: DialogueCond; end: number }[];
-  /** Song started by op 0x41 (m4a number), given with the next line. */
-  song: number | null;
 }
 
 export interface GbaScriptOpts {
@@ -105,121 +100,126 @@ export interface GbaScriptOpts {
 
 type StateTests = ReadonlyMap<number, DialogueWhen>;
 
+/** One script command. */
+interface Command {
+  op: number;
+  ptr: number;
+  a: number;
+  b: number;
+}
+
+const COMMAND_SIZE = 16;
+
+/** The command at file offset `at`, or null past the end of the ROM. */
+function commandAt(rom: GbaRom, at: number): Command | null {
+  return at + COMMAND_SIZE > rom.size ? null : { op: rom.u32(at), ptr: rom.u32(at + 4), a: rom.u32(at + 8), b: rom.u32(at + 12) };
+}
+
+/** True for the end op, and for a word past 0xFF: no command, the script ran off its end. */
+const endsScript = (op: number) => op === OP.end || op > 0xff;
+
 /** The lines of a script (an address), along the path the game takes for that difficulty. */
 function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
   const lines: DialogueLine[] = [];
-  const { map } = o;
-  const onMap = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;
   const seen = new Set<number>();
   const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
-  const setFace = (a: number) => {
-    const f = gbaFace(o.game, a, map.players);
-    if (f) {
-      w.face = f.face;
-      w.mood = f.mood;
-    }
-  };
   for (let pc = start, steps = 0; rom.isPtr(pc) && steps < MAX_STEPS && !seen.has(pc); steps++) {
     seen.add(pc);
-    const at = rom.off(pc);
-    if (at + 16 > rom.size) break;
-    const op = rom.u32(at);
-    const ptr = rom.u32(at + 4);
-    const a = rom.u32(at + 8);
-    const b = rom.u32(at + 12);
-    if (op > 0xff) break;
+    const c = commandAt(rom, rom.off(pc));
+    if (!c || endsScript(c.op)) break;
     w.until = w.until.filter((u) => pc < u.end);
-    let next = pc + 16;
-    switch (op) {
-      case OP.open:
-      case OP.picture:
-      case OP.picture1:
-        setFace(a);
-        break;
-      case OP.close:
-        w.right = null;
-        break;
-      case OP.playerColour:
-        w.right = map.players[a - 1]?.army === 'blackHole';
-        break;
-      case OP.armyColour:
-        w.right = a === BLACK_HOLE;
-        break;
-      case OP.view:
-        if (onMap(a & 0xffff, a >>> 16)) w.focus = { x: a & 0xffff, y: a >>> 16 };
-        break;
-      case OP.arrow: {
-        // Off the 16-pixel grid it points at one of the game's windows on the screen (Cleanup's
-        // Cursor Intel window at 56, 80; Max's funds), not at a tile: our board has none there.
-        const px = a & 0xffff;
-        const py = a >>> 16;
-        if (px % 16 || py % 16) break;
-        if (onMap(px >> 4, py >> 4) && w.marks.length < 16) w.marks = [...w.marks, { x: px >> 4, y: py >> 4 }];
-        break;
-      }
-      case OP.arrowsOff:
-        w.marks = [];
-        break;
-      case OP.music:
-        if (a > 0 && a < 1024) w.song = a;
-        break;
-      case OP.ifCo: {
-        const co = COS[a >>> 16];
-        const p = a & 0xffff;
-        if (co && p >= 1 && p <= 4) w.until = [...w.until, { cond: { player: p - 1, cos: [`${o.game}:${co}`] }, end: pc + 16 * (b + 1) }];
-        break;
-      }
-      case OP.text: {
-        const raw = o.textOf ? o.textOf(a) : rom.isPtr(ptr) ? rom.cString(rom.off(ptr), 2000) : null;
-        const text = raw && gbaText(raw, o.language);
-        if (text && w.face) {
-          const right = w.right ?? isBlackHole(w.face, map.players);
-          const conds = w.until.map((u) => u.cond);
-          lines.push({
-            face: w.face,
-            ...(w.mood ? { mood: w.mood } : {}),
-            ...(right ? { right: true } : {}),
-            text,
-            ...(w.focus ? { focus: w.focus } : {}),
-            ...(w.marks.length ? { marks: w.marks } : {}),
-            ...(w.song !== null ? { song: w.song, songOf: o.game } : {}),
-            ...(conds.length ? { if: conds } : {}),
-          });
-          w.focus = null;
-          w.song = null;
-        }
-        break;
-      }
-      case OP.jump:
-        next = ptr;
-        break;
-      case OP.branch:
-        if (o.hard && b === o.hardTest) next = ptr;
-        break;
-      default:
-        break;
-    }
-    if (op === OP.end) break;
-    pc = next;
+    if (c.op === OP.text) {
+      const line = sayText(rom, c, w, o);
+      if (line) lines.push(line);
+    } else runCommand(c, pc, w, o);
+    pc = c.op === OP.jump || (c.op === OP.branch && o.hard && c.b === o.hardTest) ? c.ptr : pc + COMMAND_SIZE;
   }
   return lines;
+}
+
+/** Op 0x19: the text (by id, or the string at `ptr`) said by the face shown, or null. */
+function sayText(rom: GbaRom, c: Command, w: Walk, o: GbaScriptOpts): DialogueLine | null {
+  const raw = o.textOf ? o.textOf(c.a) : rom.isPtr(c.ptr) ? rom.cString(rom.off(c.ptr), 2000) : null;
+  const text = raw && gbaText(raw, o.language);
+  if (!text || !w.face) return null;
+  const right = w.right ?? isBlackHole(w.face, o.map.players);
+  return sayLine(w, w.face, text, right, w.until.map((u) => u.cond), o.game);
+}
+
+/** The window and view commands (pictures, colours, view, arrows, music, CO tests). */
+function runCommand(c: Command, pc: number, w: Walk, o: GbaScriptOpts): void {
+  const { map } = o;
+  const { a } = c;
+  const onMap = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;
+  switch (c.op) {
+    case OP.open:
+    case OP.picture:
+    case OP.picture1: {
+      const f = gbaFace(o.game, a, map.players);
+      if (f) {
+        w.face = f.face;
+        w.mood = f.mood;
+      }
+      break;
+    }
+    case OP.close:
+      w.right = null;
+      break;
+    case OP.playerColour:
+      w.right = map.players[a - 1]?.army === 'blackHole';
+      break;
+    case OP.armyColour:
+      w.right = a === BLACK_HOLE;
+      break;
+    case OP.view:
+      if (onMap(a & 0xffff, a >>> 16)) w.focus = { x: a & 0xffff, y: a >>> 16 };
+      break;
+    case OP.arrow: {
+      // Off the 16-pixel grid it points at one of the game's windows on the screen (Cleanup's
+      // Cursor Intel window at 56, 80; Max's funds), not at a tile: our board has none there.
+      const px = a & 0xffff;
+      const py = a >>> 16;
+      if (px % 16 || py % 16) break;
+      if (onMap(px >> 4, py >> 4) && w.marks.length < 16) w.marks = [...w.marks, { x: px >> 4, y: py >> 4 }];
+      break;
+    }
+    case OP.arrowsOff:
+      w.marks = [];
+      break;
+    case OP.music:
+      if (a > 0 && a < 1024) w.song = a;
+      break;
+    case OP.ifCo: {
+      const co = COS[a >>> 16];
+      const p = a & 0xffff;
+      if (co && p >= 1 && p <= 4) w.until = [...w.until, { cond: { player: p - 1, cos: [`${o.game}:${co}`] }, end: pc + COMMAND_SIZE * (c.b + 1) }];
+      break;
+    }
+  }
 }
 
 /** The function most scripts test first with op 0x1e: the hard campaign's test. */
 export function hardTest(rom: GbaRom, scripts: number[]): number | null {
   const count = new Map<number, number>();
   for (const s of scripts) {
-    for (let at = rom.off(s), i = 0; rom.isPtr(s) && i < 64 && at + 16 <= rom.size; at += 16, i++) {
-      const op = rom.u32(at);
-      if (op === OP.end || op > 0xff) break;
-      if (op === OP.branch) {
-        count.set(rom.u32(at + 12), (count.get(rom.u32(at + 12)) ?? 0) + 1);
+    if (!rom.isPtr(s)) continue;
+    for (let at = rom.off(s), i = 0; i < 64; at += COMMAND_SIZE, i++) {
+      const c = commandAt(rom, at);
+      if (!c || endsScript(c.op)) break;
+      if (c.op === OP.branch) {
+        count.set(c.b, (count.get(c.b) ?? 0) + 1);
         break;
       }
     }
   }
   let best: number | null = null;
-  for (const [f, n] of count) if (best === null || n > count.get(best)!) best = f;
+  let bestCount = 0;
+  for (const [f, n] of count) {
+    if (best === null || n > bestCount) {
+      best = f;
+      bestCount = n;
+    }
+  }
   return best;
 }
 
@@ -296,10 +296,11 @@ function stateWhen(fns: { type: number; ptr: number }[], tests: StateTests, at: 
 
 /** The player a script makes win (`0x40 n`), or null. */
 function winnerOf(rom: GbaRom, script: number): number | null {
-  for (let at = rom.off(script), i = 0; i < 200 && at + 16 <= rom.size; at += 16, i++) {
-    const op = rom.u32(at);
-    if (op === OP_WIN) return rom.u32(at + 8);
-    if (op === OP.end || op > 0xff) break;
+  for (let at = rom.off(script), i = 0; i < 200; at += COMMAND_SIZE, i++) {
+    const c = commandAt(rom, at);
+    if (!c) break;
+    if (c.op === OP_WIN) return c.a;
+    if (endsScript(c.op)) break;
   }
   return null;
 }
@@ -376,7 +377,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
     }
     // The same scene under tests we leave out: once is enough. A state scene both at the turn
     // start and after actions: the first one.
-    const key = STATE_MOMENTS.includes(when.type) ? JSON.stringify([when.type, lines.map((l) => l.text)]) : JSON.stringify([when, lines]);
+    const key = sceneKey(when, lines);
     if (seen.has(key)) return;
     seen.add(key);
     if (lines.length) res.dialogues.push({ when, lines, ...(repeat ? { repeat: true } : {}), rom: true });
@@ -394,7 +395,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
         continue;
       }
       // State scenes play once (looked at after every action).
-      const anyDay = when.type !== 'end' && when.type !== 'start' && !STATE_MOMENTS.includes(when.type) && when.day === undefined;
+      const anyDay = playsAnyDay(when);
       add(when, lines, anyDay && g.rec.arg === 0xff);
     }
   }
