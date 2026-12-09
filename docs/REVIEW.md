@@ -347,3 +347,99 @@ Points vus pendant la revue et laissés (décisions de produit, de règles ou de
    `Music.load()` ne relance pas le morceau de la partie en cours ; `online.reasons.size` à ajouter dans
    les 6 langues (nouvelle raison `size` des fonctions edge, affichée par le repli générique).
 5. **IA** : `quickTurn` garde un contexte pour tout un tour simulé ; `visibleUnitAt` linéaire par case.
+
+---
+
+# Seconde revue : ménage avant le partage en open source (09/12/2026)
+
+Demande du propriétaire (09/12/2026) : « faire du propre dans le dépôt » pour que le code partagé soit
+très propre, compréhensible, bien sécurisé et bien factorisé. Même contrat que la première revue :
+**aucun changement de comportement visible, aucune règle ni aucun chiffre modifié** ; étalons de rejeu
+et d'extraction identiques. Travail réparti sur cinq agents (copies séparées du dépôt, à partir de
+`15c92cf`), relus et fusionnés par l'orchestrateur.
+
+## Ce qui garde ce niveau désormais : `npm run check:code`
+
+`scripts/check-code.ts` vérifie la part mécanique de `docs/ENGINEERING.md` § 3 sur les sources des paquets
+et du client (fichiers de langue exclus : ce sont des données) : fichier de plus de 600 lignes, fonction
+de plus de 80 lignes, type `any`, `as unknown as`, `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`,
+`console.log|debug|info`, fonction, classe ou constante exportée qu'aucun autre fichier n'utilise (les
+fichiers d'entrée `index.ts` et `server.ts` sont la surface publique d'un paquet). Il sort en erreur au
+premier constat ; la vérification automatique de GitHub le lance sur chaque pull request. Le jour de sa
+création : 54 constats ; à la fin de la revue : **399 fichiers, zéro constat, aucune exception**.
+
+## Refactorisations (résultat prouvé identique)
+
+- **`packages/rom`** (17 commits) : synthétiseurs découpés en pilote, séquenceur et mixeur (`renderM4a`
+  393 lignes → 25, `renderSequence` 384 → 24 ; `m4a.ts` 698 → 214, `sseq.ts` 612 → 164 ; `synth.ts`
+  porte ce qu'ils partagent ; son produit haché identique pour les trois jeux, pas plus lent), lecteur
+  des kits de combat découpé par ce qu'il lit (`battle.ts` 706 → 336 ; `readDsBattle` 255 → 22), lecteurs
+  d'entrées de cartes, de dialogues (`dialogue.ts` commun aux GBA et à la DS), d'images de carte et
+  marcheur Thumb découpés ; `GbaRom.findAll` remplace 17 boucles de recherche écrites à la main,
+  `lz77File(null)` une vingtaine de gardes copiées, `lz77StreamAt` / `lz77HeaderSize` quatre en-têtes LZ77
+  décodés à la main ; le lecteur de portraits d'AW2 ne décompresse plus chaque image deux fois ; `!`
+  sans garde remplacés par de vraies gardes (`aw1.ts`, `arm.ts`, `save.ts`).
+- **`packages/engine`, `ai`, `online`** (11 commits) : tables de règles chargées par un lecteur vérifié
+  (plus de double cast), `playerAt` / `tileAt` à la place des index non vérifiés, `parseMapFile` découpé en
+  un lecteur par partie de la carte (112 lignes → 37 ; 200 000 cartes altérées comparées à l'ancien
+  lecteur : aucune différence), `activateEffects` et `doMove` découpés, un seul `damageArea` pour les
+  frappes de pouvoir, la Bombe noire et le silo, `supplyAdjacent`, `objectiveStructures` partagé avec
+  l'IA ; réponses de Supabase typées (`supabase-rows.ts`, plus aucun `any`), `signedIn` / `validOrThrow`
+  communs aux deux services ; passes de la carte de menace et zones du Bateau noir factorisées dans l'IA.
+- **`apps/web`** (18 commits) : contrôleur de partie allégé (`game/modes.ts`, `game/cursor.ts`,
+  `game/tile-modes.ts` ; 655 lignes → 581), `romTheme` (218 lignes) découpé en cache de textures et étapes
+  nommées, pointeur du plateau (fermeture de 155 lignes) devenu une classe de gestes, panneau des
+  dialogues de l'éditeur découpé (`editor/dialogues.ts`), composition du logo découpée (images identiques
+  au pixel près), accès typé aux champs de règles (plus de `as unknown as`) ; une seule aide pour chaque
+  chose répétée : `Toast`, ouverture d'IndexedDB (`idb.ts`), horloge des scènes (`render/scene-clock.ts`),
+  relecture de pixels (`render/readback.ts`), ouverture d'une page des menus (`enterPage`, 8 copies),
+  garde `isObject` des lecteurs de sauvegardes ; 16 exports sans utilisateur retirés, CSS morte supprimée ;
+  ce que les champs des formulaires de l'éditeur changent dans la carte quitte `ui/editor/` pour
+  `editor/form.ts` et `editor/dialogues.ts` (logique sans graphisme, comme le veut l'architecture).
+- **Compilateur** : `noUnusedLocals` et `noUnusedParameters` activés pour tous les paquets ; `npm run
+  typecheck` compile aussi `scripts/` et `packages/ai/scripts`, que rien ne vérifiait (l'outil de sondage
+  des ROMs passait une langue sans son code depuis le chantier européen : corrigé).
+- **Outils** : `vitest` 2 → 5 et `vite` 5 → 7 (`npm audit` : 6 alertes → 0 ; le jeu livré n'était pas
+  touché), `vite-node` déclaré (vitest 5 ne l'apporte plus) ; Node 22.12 minimum.
+
+## Sécurité (audit du 09/12/2026)
+
+**Corrigé** (chaque correctif a son test) :
+
+1. **Vie privée (moyenne)** : la règle « profiles are public » laissait n'importe qui lister tous les
+   profils (identifiant, date d'inscription, nom), et le nom par défaut d'un compte est le début de son
+   adresse e-mail. Migration `20261209180000_profile_reads.sql` : un profil n'est lu que par son
+   propriétaire, ou quand il est l'auteur d'une carte visible ; les classements nomment toujours leurs
+   joueurs (fonctions `security definer`). Aucune ligne modifiée.
+2. **Archive zip piégée** : `apps/web/src/rom/zip.ts` cesse de décompresser une entrée au-delà de la
+   taille qu'elle annonce.
+3. **Listes de COs d'une partie classée** bornées et vérifiées avant d'être gardées (`isCoList`,
+   `submit-run` et `submit-mission-run`).
+4. **Pied BLZ d'une ROM DS** refusé s'il annonce plus qu'il ne peut décompresser (`nds.ts`).
+5. **Outils du mainteneur** (`scripts/moderate.sh`, `scripts/replay-report.ts`) : les textes des joueurs
+   sont affichés sans leurs caractères de contrôle (séquences de terminal).
+6. **Vérification automatique** : actions GitHub épinglées à un commit, jeton du dépôt non laissé dans
+   `.git/config`.
+7. **Site** : en-têtes de sécurité dans `netlify.toml` (politique de contenu limitée au site et à
+   Supabase, `X-Content-Type-Options`, `Referrer-Policy`, pas d'affichage dans un cadre). `'unsafe-eval'`
+   est gardé pour le moteur de rendu (Pixi compile ses programmes).
+
+**Vu, laissé au propriétaire (décisions de produit ou réglages de son côté)** : nom par défaut d'un
+nouveau compte (recommandé : « Player » suivi de six caractères de l'identifiant, au lieu du début de
+l'adresse) ; CAPTCHA sur la demande de code de connexion (réglage Supabase) contre l'envoi d'e-mails en
+masse ; durée de partie (`timeMs`) déclarée par le client et utilisée pour départager deux scores égaux ;
+reprise sans limite d'une vérification en attente et signalements anonymes de problème (quota des
+fonctions) ; actions gardées des parties refusées ; cinq comptes jetables cachent toujours une carte
+(choix d'origine).
+
+## Mesures
+
+| Mesure | Avant (`15c92cf`) | Après |
+| --- | --- | --- |
+| Constats de `check:code` | 54 | 0 |
+| Plus gros fichier source | `rom/battle.ts` 706 | `game/controller.ts` 581 |
+| Plus longue fonction | `renderM4a` 393 lignes | 80 au plus, partout |
+| `as unknown as` (sources) | 6 | 0 |
+| Type `any` (sources) | 3 | 0 |
+| Lignes avec assertion non nulle `!` (sources) | ≈ 635 | ≈ 533 |
+| Alertes `npm audit` | 6 (outils seulement) | 0 |

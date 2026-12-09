@@ -8,7 +8,8 @@ en une phrase et on propose la façon propre de faire ; on ne dégrade pas l'arc
 
 ## 1. Architecture (ce qui va où)
 
-Monorepo npm, TypeScript strict (`strict`, `noUncheckedIndexedAccess`), modules ES, pas de `any`.
+Monorepo npm, TypeScript strict (`strict`, `noUncheckedIndexedAccess`, `noUnusedLocals`,
+`noUnusedParameters`), modules ES, pas de `any`.
 
 | Paquet | Rôle | Dépend de | Règle clé |
 | --- | --- | --- | --- |
@@ -113,7 +114,7 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
 ## 4. Vérifications obligatoires avant tout commit
 
 ```sh
-npm run typecheck                     # tout le monorepo, zéro erreur
+npm run typecheck                     # tout le monorepo et les scripts (`scripts/tsconfig.json`), zéro erreur
 npm run check:code                    # la part mécanique du § 3 (tailles, `any`, casts, exports sans utilisateur) : zéro constat
 npm test -w packages/<paquet touché>  # et apps/web si le client change
 ```
