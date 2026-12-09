@@ -165,7 +165,8 @@ byte 0x7F–0xFF in AW1 dialogue (US); the European ROM has its own tests (`aw1-
 - **Per-language tables of overlay 0**: 18 tables of five words from `0x022F6570` to `0x022F66D4`,
   indexed by the byte at DTCM `0x027C0280` (`ldrb`, `ldr r0,[table, r12, lsl #2]`, e.g. `0x020F7730`):
   in the US build the five entries of each are equal (LZ77 pictures inside the overlay, or `/national`
-  names `000`–`004`). [US] `dslabels.ts:22` and `dscapture.ts:52` read entry 0 of two of them.
+  names `000`–`004`). [US] `dslabels.ts` and `dscapture.ts` read the entry of the language (`dsnames.ts`
+  `laneName`); the EU build keeps these tables in the main module (§ 8.5). [EU]
 - **Text**: `gTextBanks` (US overlay 0 `0x022F6BF0`, 48 banks `{u32 firstId, u32 strings}`) read by
   `Text_Get` (`≈0x022AF7F0`) with **no language index**. [US] EU: 24-byte banks `{firstId, strings[5]}`
   in overlay 5 at `0x023787D4`, string arrays in the text overlay of each language. [EU]
@@ -186,15 +187,15 @@ and guarded): § 8.5.
 | `ds.ts:126–142` `findTextBanks` | `{id, strings}` pairs with strings in the **same** image | 48 banks [US] | `[]` → every name "Map n", no dialogue, no power names | EU: stride 24, strings in another overlay: take `{firstId, strings[lang]}` and read strings in the chosen text overlay | **high** |
 | `ds.ts:156–168` `dialogueText`, `ds.ts:150` `text` | bytes ≥ 0x20 as Latin-1; 0x0D, 0x0F | — | — | EU is Latin-1 [EU]: keep; drop the byte after 0x09 (icon) | low |
 | `dsdialogue.ts:65–69` `DS_STATE_TESTS` | overlay 1 functions `0x02350708`, `0x02351174`, `0x02351268` | fixed | scene unplaced | EU overlay 6 is US overlay 1 relocated by `+0x29FC0` [EU]; recognise the functions by shape (`arm.ts` style) | medium |
-| `dscapture.ts:46–52` | animation files `0x0214A568`, `0x0214A618`, `0x0214A670` (main module); soldier names `0x02168D30`; **text file table `0x022F66C4`** (overlay 0, entry 0) | fixed | capture kit absent | animations: the loader's literal pool (`CapturePicture_Init`); text: the five-name table, indexed by language | medium |
-| `dscapture.ts:65–67` | `bmap/0bb`, `0b9`, `0ba` | names | kit absent or **wrong pictures** | EU: renumbered (US `0bb` = EU `0c6`) [EU]: take the names from the loaders' literal pools | **high** (wrong data, no error) |
-| `dslabels.ts:20–22` | animation `0x0214A69C`, palette name `0x02166CDC`, **text file table `0x022F6688`** (entry 0) | fixed | labels absent | as above; the per-language entry gives the "TRAP!/SUPPLY/REPAIR" picture | medium |
-| `dsexplode.ts:31` `UNIT_STATS` | overlay 0 `0x022F4FB8` (108 bytes per unit, destroy effect +0x1D) | fixed | explosions absent | the unit stats table by content (costs, moves: `packages/engine/data` has the numbers) | medium |
-| `dsexplode.ts:44–51` | 8 animation addresses + `/bmap` names `045`–`063` | fixed | absent or wrong pictures | names renumbered in EU [EU]: literal pools of `MapSpriteTask_LoadKindGraphics` | high |
-| `dsshots.ts:27–33` | 6 animation addresses + names `05f`–`07c` | fixed | absent / wrong | same | high |
-| `dsweather.ts:33–41` | palette `0x02139248`, speeds `0x02139370`, `0x021393D0`, OAM lists `0x02166CE0…D00`, birds `0x0213F0E4`, names `0b0`–`0b3` | fixed | absent / wrong | `WeatherFx_Init*` pools; EU `0b0` is US `0bb`'s neighbour: the names shifted [EU] | high |
-| `dsbolt.ts:25–32` | names at `0x02168B60…7C`, impact `0x02134D68` | fixed | absent | the directory string and its pool | medium |
-| `dsday.ts:22–28` | `ohashi/res_daycall` parts at fixed offsets, "DAY" sprites at +0x1EAC | file offsets | day kit absent | EU: the "DAY" sprites moved to `res_daycall_lang_*` (964 bytes each), `res_daycall` is 7,852 bytes = ends at 0x1EAC [EU] | medium |
+| `dscapture.ts:46–52` | animation files `0x0214A568`, `0x0214A618`, `0x0214A670` (main module); soldier names `0x02168D30`; **text file table `0x022F66C4`** (overlay 0, entry 0) | fixed | capture kit absent | **done**: § 8.5 (literal pools of `CapturePicture_Init`; the five-name table by language) | medium |
+| `dscapture.ts:65–67` | `bmap/0bb`, `0b9`, `0ba` | names | kit absent or **wrong pictures** | **done**: § 8.5 (`PropertyPicture_Load`'s literal pool) | **high** (wrong data, no error) |
+| `dslabels.ts:20–22` | animation `0x0214A69C`, palette name `0x02166CDC`, **text file table `0x022F6688`** (entry 0) | fixed | labels absent | **done**: § 8.5 (`ZoomSpriteTask_Init` and `ZoomSprite_LoadGraphics`) | medium |
+| `dsexplode.ts:31` `UNIT_STATS` | overlay 0 `0x022F4FB8` (108 bytes per unit, destroy effect +0x1D) | fixed | explosions absent | **done**: § 8.5 (literal pool of a function both builds share, in the data overlay) | medium |
+| `dsexplode.ts:44–51` | 8 animation addresses + `/bmap` names `045`–`063` | fixed | absent or wrong pictures | **done**: § 8.5 (`MapSpriteTask_LoadKindGraphics`: its task script, then four loads per case) | high |
+| `dsshots.ts:27–33` | 6 animation addresses + names `05f`–`07c` | fixed | absent / wrong | **done**: § 8.5 (each sheet's loaders) | high |
+| `dsweather.ts:33–41` | palette `0x02139248`, speeds `0x02139370`, `0x021393D0`, OAM lists `0x02166CE0…D00`, birds `0x0213F0E4`, names `0b0`–`0b3` | fixed | absent / wrong | **done**: § 8.5 (the weather inits, the particles' draw, the birds' init and draw) | high |
+| `dsbolt.ts:25–32` | names at `0x02168B60…7C`, impact `0x02134D68` | fixed | absent | **done**: § 8.5 (`ExMachinaBolt_LoadGraphics`, reached through its task script) | medium |
+| `dsday.ts:22–28` | `ohashi/res_daycall` parts at fixed offsets, "DAY" sprites at +0x1EAC | file offsets | day kit absent | **done**: § 8.5 (EU: `res_daycall_lang_*`, the word from `DayBanner_Init`'s table; kit field `word`) | medium |
 | `dspower.ts:59` `CO_TABLE` (also `sound.ts:97`) | `0x0215360C`, 0x220 per CO | fixed | powers absent **and** no CO themes (sound kit null) | by content: a run of 0x220-byte records whose theme (+0x14) are valid sequence ids and nation (+0x26) 1–5 | **high** |
 | `dspower.ts:68–76` `TARGETS` | 7 function addresses (`affectsUnit` filters) | fixed | targets left out | ARM shapes | low |
 | `dspower.ts:83` `EFFECT_TABLE` | `0x02168850`, 9 rows of names | fixed | effects absent | literal pool of `PowerHighlight_LoadGraphics` | medium |
@@ -207,7 +208,7 @@ and guarded): § 8.5.
 | `battle.ts:526–` `coGraphicsRow` | `gCoGraphics` by Nell's `"149"`/`"000"` | content | faces/portraits absent | worked in EU (faces 27, portraits 32) [EU] | low |
 | `sound.ts:298–` | `data/sound_data.sdat`, sequences by SYMB name | content | — | EU fails only because of `CO_TABLE` [EU] | low after `CO_TABLE` |
 | `dswalk.ts:79` | `gUnitShowEntries` in overlay 0 | content in a fixed overlay | walk absent | look in the data overlay (5 in EU) | medium |
-| `ui.ts:82` | `ohashi/res_wall_default` | name | — | found in EU [EU] | low |
+| `ui.ts` | `ohashi/res_wall_default` | name | — | **done**: § 8.5 (EU: the language's `res_wall_default_{F,D,S,I}` from the list of five names) | low |
 | `save.ts:73–80` | magic `dswj` v29 | fixed | `notSave` | not measured | medium [guess] |
 
 ### 4.3 Text pipeline (DS)
@@ -232,9 +233,10 @@ are trimmed. US output unchanged (golden extract). [EU][US]
 | DS | battle quotes ("Great!"…) and bubbles | `dshud.ts` `readQuotes` | `battle/res_battle_lang_E` | `res_battle_lang_{D,E,F,I,S}`: one HUD stream, then the twelve 0x400-byte quote streams; the shared tail moved to `res_battle` (§ 8.5) [EU] |
 | DS | Super CO Power banner tiles | `dspower.ts` `readSuperLayers` | `ohashi/res_syogunbreak_lang_E` | `_{D,E,F,I,S}` |
 | DS | power name letters | `dspower.ts` `readFont` | `ohashi/res_breakfont` (A–Z, a–z) | file changed in EU (content differs), not per language |
-| DS | "TRAP!", "SUPPLY", "REPAIR" | `dslabels.ts` | `/national/003` via table `0x022F6688` | EU `/national/014`–`018` (US `003` = EU `014`, identical bytes) [EU]; order E F D S I [guess] |
-| DS | capture card and "CAPT!" | `dscapture.ts` | `/national/004` via `0x022F66C4` | EU `/national/019`–`01d` (US `004` = EU `019`) [EU] |
-| DS | "DAY" banner | `dsday.ts` | `res_daycall` +0x1EAC | `res_daycall_lang_*`: 0x1E00 bytes of sprites = 15 sprites (5 word sprites where the US has 3), so another layout for the client [EU] |
+| DS | "TRAP!", "SUPPLY", "REPAIR" | `dslabels.ts` | `/national/003` via table `0x022F6688` | EU `/national/014`–`018` (US `003` = EU `014`, identical bytes) through the language's entry of table `0x0218B918`: E F D S I [EU] |
+| DS | capture card and "CAPT!" | `dscapture.ts` | `/national/004` via `0x022F66C4` | EU `/national/019`–`01d` (US `004` = EU `019`) through table `0x0218B954`; French and Spanish share one file (`01a` = `01c`); Italian draws three property kinds' banner from `01e` (not read) [EU] |
+| DS | "DAY" banner | `dsday.ts` | `res_daycall` +0x1EAC | `res_daycall_lang_*`: 15 sprites, 5 for the letters then 10 digits; the word (3 to 6 letters) is drawn on a line of its own above the digits; read as `DayKit.word` [EU] |
+| DS | menu wallpaper ("Omega Land" caption) | `ui.ts` | `ohashi/res_wall_default` | `res_wall_default_{F,D,S,I}`, English bare [EU] |
 | DS | menu buttons, results, tag power, title call… | not read | `*_lang_E` | 31 base names × 5 languages [EU] |
 | AW1/AW2 | none read (portraits and meteor carry no text) | — | — | — |
 
@@ -379,7 +381,7 @@ language; the US extraction is unchanged (golden lines identical, no reader vers
 character; power names, descriptions and CO quotes per language (font: 74 letters, accents
 included); battle kit (192 textures, faces 27, portraits 32), HUD and quote pictures per language
 (`res_battle_lang_{E,F,D,S,I}`), Super CO Power layers per language, walk sprites, CO music (sound
-kit hash equal to the US one), menu wallpaper. AI against AI soak: 253 of 253 missions, 0 not
+kit hash equal to the US one), the map kits below, the menu wallpaper per language. AI against AI soak: 253 of 253 missions, 0 not
 playable, 0 kinds of problem (`npm run -s golden:soak -- --rom AdvanceWars3-EU.nds`).
 
 **Anchors replaced** (all by content, none keyed by game code):
@@ -397,23 +399,34 @@ playable, 0 kinds of problem (`npm run -s golden:soak -- --rom AdvanceWars3-EU.n
 | `EFFECT_TABLE 0x02168850` | `dsnames.ts` `findNameTable` | 9 rows of 3 `/bmap` names whose rows 1–7 unpack to an effect picture |
 | `LETTERS` A–Z a–z | `dspower.ts` `readFont` | the glyph table after the capitals (offsets rising from 0), letters decoded with `letter` |
 | `QUOTE_*` offsets in `res_battle_lang_E` | `dshud.ts` `hudParts` | the files walked stream by stream: HUD = first stream of the language file, tail = what follows it (US) or `res_battle` (EU); quotes = the 0x400-byte streams |
+| the map kits' main-module addresses and `/bmap` names | `armsig.ts` `followCode` | an anchor function's signature, then calls, literal-pool loads and task-script words to the data (below) |
 
-**Still at US addresses, guarded**: `dscos.ts` `hasUsLayout` (the CO table at its US address) gates
-the kits below, so in the European build they are **absent, never wrong** (the client falls back):
+**Map kits** (no `hasUsLayout` gate left): each is reached by `followCode` from a function's
+signature; where the European build compiled a function anew (other literal pools), a second path
+from its own signature is given, and the first path whose anchor is unique and whose steps resolve
+wins. `/bmap` names come from the literal pools, so EU's renumbering (`0bb` → `0c6`…) follows.
+Kit hashes: the English lane equals the US kit except `day` (below).
 
-- capture (`dscapture.ts`: animations `0x0214A568`…, soldier names `0x02168D30`, `/national` table
-  `0x022F66C4`; EU groups `019`–`01d`);
-- labels (`dslabels.ts`: animation `0x0214A69C` = EU `0x02149754` by its loader's signature, palette name
-  `0x02166CDC`, table `0x022F6688`; EU groups `014`–`018`);
-- explosions (`dsexplode.ts`: `UNIT_STATS` `0x022F4FB8` = EU `0x02377218` in the data overlay;
-  animation addresses; loader `0x020EE86C` not matched in EU; `/bmap` `045`–`063` renumbered);
-- shots (`dsshots.ts`: some loaders matched, e.g. silo `0x0213DD38` → `0x0213CDF0`, eruption →
-  `0x02147198`, rock → `0x02147FA4`, bomb → `0x0213C1D4`; names renumbered);
-- weather (`dsweather.ts`: speeds matched by signature, OAM lists and birds not);
-- bolt (`dsbolt.ts`: impact `0x02134D68` → `0x02133E20`, the name directory `0x02168B60` not);
-- day (`dsday.ts`: `res_daycall_lang_X` holds 15 sprites, five word sprites where the client expects
-  three: a kit format change);
-- the wallpaper stays the English one (`ui.ts`; EU has `res_wall_default_{D,F,I,S}` too).
+| Kit | Anchors (US; EU when it differs) | Languages |
+| --- | --- | --- |
+| capture (`dscapture.ts`) | `CapturePicture_Init` (US 0x020EC5CC, EU 0x020EF688, compiled anew: two signatures) for the animations and the card's palette; `CaptureArmyGfx_Load` (two signatures) for the soldier names; `PropertyPicture_Load` for the properties' tiles and army colours; the `/national` table (US overlay 0 0x022F66C4, EU main module 0x0218B954, read through the function the EU init calls) | card and banner per language (`019`–`01d`); French = Spanish (same file); Italian keeps `01d` for every property, where the game uses `01e` for kinds 8, 10 and 11 (11 bytes differ: a word ending) |
+| labels (`dslabels.ts`) | `ZoomSpriteTask_Init` (shared), then `ZoomSprite_LoadGraphics` for the palette and the `/national` table (US 0x022F6688, EU 0x0218B918) | per language (`014`–`018`) |
+| explosions (`dsexplode.ts`) | unit stats from a shared function's pool (US 0x022F4FB8, EU 0x02377218); `MapSpriteTask_LoadKindGraphics` (US 0x020EE86C, EU 0x020F1908) through its task script, four loads per case | shared, equal to US |
+| shots (`dsshots.ts`) | silo, cannons (the shot task through its script), volcano's tile list task (eruption and rocks' colours), rock, Black Bomb loaders | shared, equal to US |
+| weather (`dsweather.ts`) | each weather's init (tiles, speeds), the particles' draw (OAM lists), the clouds' init and the birds' draw; palette from the weather palette loader | shared, equal to US |
+| bolt (`dsbolt.ts`) | `ExMachinaBolt_LoadGraphics` (US 0x020E4B84, EU 0x020E7B3C) through its task script: directory, tiles, map, palette; the impact sheet | shared, equal to US |
+| day (`dsday.ts`) | US: `res_daycall` +0x1EAC (13 sprites); EU: `res_daycall_lang_X`, the word from `DayBanner_Init`'s table of five strings (EU 0x02055088), each letter's sprite = its index in the letter helper's table (EU 0x02054FB0) | word per language: 3, 4, 3, 3, 6 letters (en fr de es it) |
+| wallpaper (`ui.ts`) | the list of five names after `res_wall_default` (English bare, then `_F`, `_D`, `_S`, `_I`) | per language |
+
+**Kit format** (field added, none removed, no reader version bumped): `DayKit.word`, how many of
+`sprites` spell the word. Absent (US) the client draws the one-line "DAY" at y 80 as before; set
+(EU), the word is centred at y 62 and the digits below it at y 98 (`apps/web` `daySpots`), as
+the European `DayBanner_Init` places them. The English lane is the US kit plus `word: 3` (same
+sprites and bands).
+
+**Not read**: the Italian capture banner of kinds 8, 10 and 11 (`/national/01e`), see above. The
+other EU-only kit difference is the art kit's autotile entries, which come from the EU maps that
+differ (§ 8.3), not from a reader.
 
 **Same game** (`apps/web/test/rom-regions.test.ts`): the 100 ranked ids are the US ones and their
 leaderboard fingerprints are equal except two War Room maps, which have one leaderboard per version of
