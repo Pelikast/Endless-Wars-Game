@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { GAME_RULES, resolveRuleset } from '@awm/engine';
 import { copyArea, pasteArea } from '../src/editor/area.js';
 import { mapFileText, newMap, paintTile, parseMapFile, placeUnit, unitAt } from '../src/editor/doc.js';
+import { setMapField } from '../src/editor/form.js';
 import { resizeMap, transformMap } from '../src/editor/reshape.js';
 import { Editor } from '../src/editor/editor.js';
 import { bannerHtml, toolsHtml } from '../src/ui/editor/bars.js';
-import { mapHtml, setMapField } from '../src/ui/editor/panels.js';
+import { mapHtml } from '../src/ui/editor/panels.js';
 import type { EditorView } from '../src/ui/editor/view.js';
 
 const exact = resolveRuleset({ base: 'awds' }, GAME_RULES);

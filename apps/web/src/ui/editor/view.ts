@@ -27,8 +27,6 @@ export const confirmKey = (cmd: string, id: string): string => `${cmd}:${id}`;
  */
 export type Handled = 'touch' | 'done' | null;
 
-/** A number field's value: null when empty, NaN when not a number. */
-export const intOrNull = (v: string): number | null => (v.trim() === '' ? null : Math.round(Number(v)));
 
 /**
  * A selector that finds the same control after its panel is redrawn: its data attributes

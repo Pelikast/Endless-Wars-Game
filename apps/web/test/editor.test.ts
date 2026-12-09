@@ -17,18 +17,18 @@ import {
   MapFileError,
   unitAt,
 } from '../src/editor/doc.js';
-import { addLine, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, textToLine } from '../src/editor/dialogues.js';
+import { addLine, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, setSceneField, textToLine } from '../src/editor/dialogues.js';
+import { setEventField, setMapField, setObjectiveField, setPlayerField } from '../src/editor/form.js';
 import { mirrorMap, resizeMap, transformMap } from '../src/editor/reshape.js';
 import { BRUSH_TERRAINS, Editor, TOOLS } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { bannerHtml, toolsHtml } from '../src/ui/editor/bars.js';
-import { setEventField, setObjectiveField } from '../src/ui/editor/goals-panel.js';
 import { mapCommand } from '../src/ui/editor/commands.js';
-import { issuesHtml, playersHtml, setMapField, setPlayerField } from '../src/ui/editor/panels.js';
+import { issuesHtml, playersHtml } from '../src/ui/editor/panels.js';
 import { menuHtml, pickPage } from '../src/ui/editor/frame.js';
 import { RulesPanel } from '../src/ui/editor/rules-panel.js';
-import { setSceneField, TalkPanel } from '../src/ui/editor/talk-panel.js';
+import { TalkPanel } from '../src/ui/editor/talk-panel.js';
 import { controlSelector, type EditorView } from '../src/ui/editor/view.js';
 import { Session } from '../src/game/session.js';
 

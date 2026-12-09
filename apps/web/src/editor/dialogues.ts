@@ -1,4 +1,5 @@
-import { DIALOGUE_LIMITS, type DialogueLine, type MapDef, type MapDialogue } from '@awm/engine';
+import { DIALOGUE_LIMITS, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue, type UnitTypeId } from '@awm/engine';
+import { intOrNull } from './form.js';
 
 /** Editing a map's dialogue scenes without graphics: scenes and lines added, removed, moved, and a line's text as typed. */
 
@@ -74,4 +75,52 @@ export const lineAt = (m: MapDef, i: number, j: number): DialogueLine | undefine
 export function setLineFace(l: DialogueLine, face: string, moods: number): void {
   l.face = face;
   if ((l.mood ?? 0) >= Math.max(3, moods)) delete l.mood;
+}
+
+/** Sets a scene's moment field from its input (`data-tf`); false when nothing changed. */
+export function setSceneField(sc: MapDialogue, players: number, field: string, value: string, checked: boolean): boolean {
+  const w = sc.when;
+  const v = intOrNull(value);
+  if (field === 'type') {
+    const type = value as DialogueWhen['type'];
+    if (type === w.type) return false;
+    sc.when =
+      type === 'turn' ? { type, day: 1, player: 0 }
+      : type === 'select' ? { type, unit: 'infantry', player: 0 }
+      : type === 'end' ? { type, winner: 0 }
+      : type === 'start' ? { type }
+      : { type, player: 0 };
+    if (type === 'start' || type === 'end') delete sc.repeat;
+  } else if (field === 'repeat') {
+    if (checked) sc.repeat = true;
+    else delete sc.repeat;
+  } else if (field === 'unit' && w.type === 'select') w.unit = value as UnitTypeId;
+  else if (field === 'full' && w.type === 'meter') {
+    if (value) w.full = value === 'true';
+    else delete w.full;
+  } else if (field === 'of' && (w.type === 'meter' || w.type === 'power')) {
+    if (v === null || Number.isNaN(v)) delete w.of;
+    else w.of = v;
+  } else if ((field === 'half' || field === 'onTurn') && (w.type === 'meter' || w.type === 'power' || w.type === 'fuel' || w.type === 'hurt')) {
+    if (field === 'half' && w.type === 'fuel') {
+      if (checked) w.half = true;
+      else {
+        delete w.half;
+        delete w.unit;
+      }
+    } else if (field === 'onTurn') {
+      if (checked) w.onTurn = true;
+      else delete w.onTurn;
+    } else return false;
+  } else if (field === 'unit' && (w.type === 'build' || w.type === 'hurt' || w.type === 'fuel')) {
+    if (value) w.unit = value as UnitTypeId;
+    else delete w.unit;
+  } else if ((field === 'day' || field === 'player') && w.type !== 'start' && w.type !== 'end') {
+    if (v === null || Number.isNaN(v) || v < (field === 'day' ? 1 : 0)) delete w[field];
+    else w[field] = Math.min(field === 'day' ? 99 : players - 1, v);
+  } else if (field === 'winner' && w.type === 'end') {
+    if (v === null || Number.isNaN(v)) delete w.winner;
+    else w.winner = v;
+  } else return false;
+  return true;
 }

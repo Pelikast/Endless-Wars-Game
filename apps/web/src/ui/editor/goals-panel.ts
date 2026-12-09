@@ -1,4 +1,4 @@
-import { STRUCTURE_TYPES, UNIT_TYPES, WEATHERS, type MapDef, type MapEvent, type Objective } from '@awm/engine';
+import { STRUCTURE_TYPES, UNIT_TYPES, WEATHERS, type MapEvent, type Objective } from '@awm/engine';
 import type { Editor } from '../../editor/editor.js';
 import { t } from '../../i18n/index.js';
 import { unitName } from '../../names.js';
@@ -6,7 +6,7 @@ import { esc } from '../dom.js';
 import { objectiveLines } from '../objectives.js';
 import { pickPage, type PanelView } from './frame.js';
 import { fieldHtml, numberInput } from './panels.js';
-import { intOrNull, playerSelect, type EditorView } from './view.js';
+import { playerSelect, type EditorView } from './view.js';
 
 const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType'];
 
@@ -97,40 +97,4 @@ export function newObjective(ed: Editor, type: Objective['type']): Objective {
     case 'eliminateType':
       return { type, player: 0, target: enemy, unit: 'infantry' };
   }
-}
-
-/** Sets an objective field from its input (`data-of`); false when nothing changed. */
-export function setObjectiveField(m: MapDef, index: number, field: string, value: string): boolean {
-  const o = m.objectives?.[index] as Record<string, unknown> | undefined;
-  if (!o) return false;
-  const v = intOrNull(value);
-  if (field === 'kind' || field === 'unit') {
-    if (value) o[field] = value;
-    else delete o[field];
-  } else if (field === 'count' && (v === null || v <= 0)) delete o.count;
-  else if (v !== null && !Number.isNaN(v)) o[field] = Math.max(field === 'day' ? 2 : 0, v);
-  return true;
-}
-
-/** Sets an event field from its input (`data-ef`); false when the event is unknown. */
-export function setEventField(m: MapDef, index: number, field: string, value: string): boolean {
-  const ev = m.events?.[index];
-  if (!ev) return false;
-  const v = intOrNull(value);
-  // Days as the input allows (a day past 999 would drop the event from the map file).
-  if (field === 'day') ev.day = v === null || Number.isNaN(v) ? 1 : Math.max(1, Math.min(99, v));
-  else if (field === 'player') {
-    ev.player = Number(value);
-    for (const f of ev.funds ?? []) f.player = ev.player;
-  } else if (field === 'every') {
-    if (!v || v <= 0) delete ev.every;
-    else ev.every = v;
-  } else if (field === 'weather') {
-    if (value) ev.weather = value as typeof ev.weather;
-    else delete ev.weather;
-  } else if (field === 'funds') {
-    if (!v || v <= 0) delete ev.funds;
-    else ev.funds = [{ player: ev.player ?? 0, amount: Math.min(999990, v) }];
-  }
-  return true;
 }

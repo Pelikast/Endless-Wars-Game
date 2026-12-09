@@ -1,5 +1,6 @@
 import { GAME_RULES, GAMES, isProperty, MOVE_TYPES, TERRAINS, UNIT_TYPES, type CustomRules, type GameId, type UnitTypeId } from '@awm/engine';
 import type { Editor } from '../../editor/editor.js';
+import { intOrNull } from '../../editor/form.js';
 import {
   CO_BLOCK_FIELDS,
   CO_FIELDS,
@@ -24,7 +25,7 @@ import { t } from '../../i18n/index.js';
 import { coLabel, terrainName, unitName } from '../../names.js';
 import { esc } from '../dom.js';
 import { askHtml, pickPage, type PanelView } from './frame.js';
-import { confirmKey, intOrNull, type EditorView, type Handled } from './view.js';
+import { confirmKey, type EditorView, type Handled } from './view.js';
 
 type RulesTab = 'general' | 'units' | 'damage' | 'terrains' | 'moves' | 'cos';
 const RULES_TABS: RulesTab[] = ['general', 'units', 'damage', 'terrains', 'moves', 'cos'];

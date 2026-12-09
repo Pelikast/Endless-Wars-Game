@@ -4,8 +4,7 @@
  * `data-of`), events (`data-ev` / `data-ef`), then the dialogue and rules panels' own fields.
  */
 import type { Editor } from '../../editor/editor.js';
-import { setEventField, setObjectiveField } from './goals-panel.js';
-import { setMapField, setPlayerField, type MapField } from './panels.js';
+import { setEventField, setMapField, setObjectiveField, setPlayerField, type MapField } from '../../editor/form.js';
 import type { RulesPanel } from './rules-panel.js';
 import type { TalkPanel } from './talk-panel.js';
 

@@ -1,13 +1,13 @@
 import { DIALOGUE_LIMITS, GAMES, STATE_MOMENTS, type DialogueLine, type DialogueWhen, type MapDialogue, type UnitTypeId } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
-import { addLine, lineAt, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, textToLine } from '../../editor/dialogues.js';
+import { addLine, lineAt, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, setSceneField, textToLine } from '../../editor/dialogues.js';
 import type { Editor } from '../../editor/editor.js';
 import { t } from '../../i18n/index.js';
 import { armyName, unitName } from '../../names.js';
 import { tilePicture } from '../../render/battle-scene.js';
 import { DialogueBox, speakerName, type PortraitSource } from '../dialogue-box.js';
 import { esc } from '../dom.js';
-import { intOrNull, type Handled } from './view.js';
+import type { Handled } from './view.js';
 
 const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'build', 'capture', 'endTurn', 'meter', 'power', 'fuel', 'hurt', 'end'];
 
@@ -367,52 +367,4 @@ export class TalkPanel {
     if (on) this.ed.strokeStart();
     else this.ed.strokeEnd();
   }
-}
-
-/** Sets a scene's moment field from its input (`data-tf`); false when nothing changed. */
-export function setSceneField(sc: MapDialogue, players: number, field: string, value: string, checked: boolean): boolean {
-  const w = sc.when;
-  const v = intOrNull(value);
-  if (field === 'type') {
-    const type = value as DialogueWhen['type'];
-    if (type === w.type) return false;
-    sc.when =
-      type === 'turn' ? { type, day: 1, player: 0 }
-      : type === 'select' ? { type, unit: 'infantry', player: 0 }
-      : type === 'end' ? { type, winner: 0 }
-      : type === 'start' ? { type }
-      : { type, player: 0 };
-    if (type === 'start' || type === 'end') delete sc.repeat;
-  } else if (field === 'repeat') {
-    if (checked) sc.repeat = true;
-    else delete sc.repeat;
-  } else if (field === 'unit' && w.type === 'select') w.unit = value as UnitTypeId;
-  else if (field === 'full' && w.type === 'meter') {
-    if (value) w.full = value === 'true';
-    else delete w.full;
-  } else if (field === 'of' && (w.type === 'meter' || w.type === 'power')) {
-    if (v === null || Number.isNaN(v)) delete w.of;
-    else w.of = v;
-  } else if ((field === 'half' || field === 'onTurn') && (w.type === 'meter' || w.type === 'power' || w.type === 'fuel' || w.type === 'hurt')) {
-    if (field === 'half' && w.type === 'fuel') {
-      if (checked) w.half = true;
-      else {
-        delete w.half;
-        delete w.unit;
-      }
-    } else if (field === 'onTurn') {
-      if (checked) w.onTurn = true;
-      else delete w.onTurn;
-    } else return false;
-  } else if (field === 'unit' && (w.type === 'build' || w.type === 'hurt' || w.type === 'fuel')) {
-    if (value) w.unit = value as UnitTypeId;
-    else delete w.unit;
-  } else if ((field === 'day' || field === 'player') && w.type !== 'start' && w.type !== 'end') {
-    if (v === null || Number.isNaN(v) || v < (field === 'day' ? 1 : 0)) delete w[field];
-    else w[field] = Math.min(field === 'day' ? 99 : players - 1, v);
-  } else if (field === 'winner' && w.type === 'end') {
-    if (v === null || Number.isNaN(v)) delete w.winner;
-    else w.winner = v;
-  } else return false;
-  return true;
 }

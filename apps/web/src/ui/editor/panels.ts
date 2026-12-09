@@ -1,15 +1,14 @@
-import { AI_PROFILE_SET_COUNT, LANDSCAPES, WEATHERS, type MapDef, type MapIssue } from '@awm/engine';
+import { AI_PROFILE_SET_COUNT, LANDSCAPES, WEATHERS, type MapIssue } from '@awm/engine';
 import { ARMIES, MAX_SIZE, MIN_SIZE } from '../../editor/doc.js';
 import type { Editor } from '../../editor/editor.js';
+import type { MapField } from '../../editor/form.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel, unitName } from '../../names.js';
 import { mapArmies } from '../../game/setup-draft.js';
 import { esc } from '../dom.js';
 import { askHtml, pickPage, type PanelView } from './frame.js';
-import { confirmKey, intOrNull, type EditorView } from './view.js';
+import { confirmKey, type EditorView } from './view.js';
 
-/** Map fields edited by number or text inputs (`data-map`). */
-export type MapField = 'name' | 'startingFunds' | 'fundsPerProperty' | 'dayLimit' | 'captureLimit' | 'aiProfileSet';
 
 /** A number field a phone can type into: the numeric keyboard, text large enough not to zoom. */
 export function numberInput(attrs: string, value: number | undefined, lo: number, hi: number, placeholder = ''): string {
@@ -66,18 +65,6 @@ export function mapHtml(ed: Editor, asked?: string): PanelView {
   return { tabs, page, body };
 }
 
-/** Sets a map field from its input: empty (or no limit, for the victory limits) removes it. */
-export function setMapField(m: MapDef, field: MapField, value: string): void {
-  if (field === 'name') {
-    m.name = value.slice(0, 60);
-    return;
-  }
-  const v = intOrNull(value);
-  const max = field === 'aiProfileSet' ? AI_PROFILE_SET_COUNT - 1 : 999990;
-  if (v === null || Number.isNaN(v) || (v <= 0 && (field === 'dayLimit' || field === 'captureLimit'))) delete m[field];
-  else m[field] = Math.max(0, Math.min(max, v));
-}
-
 /** CO options: the map's game first, then the others; `dsOnly` for tag partners. */
 function coOptions(ed: Editor, current: string | undefined, dsOnly: boolean, none: string): string {
   const base = ed.map.rules.base;
@@ -119,23 +106,6 @@ export function playersHtml(view: EditorView, asked?: string): PanelView {
     ${m.players.length < 4 ? `<button class="ed-chip" data-cmd="addPlayer">${esc(t('editor.addPlayer'))}</button>` : ''}
     <p class="ed-note">${esc(t('editor.playersHint'))}</p>`;
   return { tabs, page, body };
-}
-
-/** Sets a player field from its input (`data-pf`); false when the player or field is unknown. */
-export function setPlayerField(m: MapDef, index: number, field: string, value: string): boolean {
-  const p = m.players[index];
-  if (!p) return false;
-  if (field === 'army') p.army = value;
-  else if (field === 'team') p.team = Number(value);
-  else if (field === 'co' || field === 'tagCo') {
-    if (value) p[field] = value;
-    else delete p[field];
-  } else if (field === 'funds') {
-    const v = intOrNull(value);
-    if (v === null || Number.isNaN(v)) delete p.funds;
-    else p.funds = Math.max(0, Math.min(999990, v));
-  } else return false;
-  return true;
 }
 
 /** Problems panel: what `mapIssues` found, blocking ones marked. */
