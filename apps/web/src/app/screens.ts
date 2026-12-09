@@ -98,13 +98,8 @@ function leaveGame(): void {
 
 /** The community maps screen (maps shared by players, sign-in, publishing); null when another screen opened meanwhile. */
 async function showOnline(list = true): Promise<OnlineScreen | null> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('online', true);
   if (!scene) return null;
-  closeScreens();
-  enter('online', follow);
-  app.editorReturn = null;
-  showPages();
   music.playSong('menu');
   const screen = new OnlineScreen(dom.home, scene.platform, scene.source, online(), {
     ...screenHooks(),
@@ -187,6 +182,12 @@ export function showImport(): void {
   screen.render();
 }
 
+/** What the title and the menus' pages are drawn over: the main ROM's screen shape and the moving map. */
+interface MenuScene {
+  platform: 'gba' | 'nds';
+  source: SceneSource;
+}
+
 /** One of the missions of the player's ROMs, picked at random and drawn by `theme` (the board's), else our grid. */
 async function mapSource(theme: BoardTheme): Promise<SceneSource> {
   const map = pickTitleMap(await loadMissions(), Math.random);
@@ -195,26 +196,17 @@ async function mapSource(theme: BoardTheme): Promise<SceneSource> {
 
 /** The title screen over the menus' map, in the main ROM's screen shape and music; any key, button or touch goes on to the menu. */
 export async function showTitle(): Promise<void> {
-  const follow = followingHistory();
   if (bootScreen(romBoot()) === 'import') return showImport();
-  const scene = await menuScene();
+  const scene = await enterPage('title', false);
   if (!scene) return;
-  closeScreens();
-  enter('title', follow);
-  showPages();
   app.screens.title = new TitleScreen(dom.home, scene.platform, scene.source, () => void showHome());
   music.playSongOf('title', mainRom());
 }
 
 /** The main menu, dressed by the main ROM like the title; B / Escape goes back to the title. */
 export async function showHome(): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('menu', true);
   if (!scene) return;
-  closeScreens();
-  enter('menu', follow);
-  app.editorReturn = null;
-  showPages();
   app.screens.menu = new MainMenu(
     dom.home,
     scene.platform,
@@ -257,11 +249,27 @@ function resumeGame(): boolean {
 }
 
 /**
+ * Leaves the open screen for a page over the menus' moving scene (`menuScene`): the browser history
+ * follows and the pages show; `leaveEditor` forgets the editor a test-play would return to. Null
+ * when another screen opened while the scene was read.
+ */
+async function enterPage(screen: Screen, leaveEditor: boolean): Promise<MenuScene | null> {
+  const follow = followingHistory();
+  const scene = await menuScene();
+  if (!scene) return null;
+  closeScreens();
+  enter(screen, follow);
+  if (leaveEditor) app.editorReturn = null;
+  showPages();
+  return scene;
+}
+
+/**
  * The moving scene of the title and the menus, a mission map drawn once per
  * board theme (a graphics setting or a ROM change makes a new one); null when
  * another screen opened while it was read.
  */
-async function menuScene(): Promise<{ platform: 'gba' | 'nds'; source: SceneSource } | null> {
+async function menuScene(): Promise<MenuScene | null> {
   const nav = app.nav;
   const theme = app.theme;
   if (app.menuSource?.theme !== theme) {
@@ -273,13 +281,8 @@ async function menuScene(): Promise<{ platform: 'gba' | 'nds'; source: SceneSour
 }
 
 async function showCampaign(): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('campaign', true);
   if (!scene) return;
-  closeScreens();
-  enter('campaign', follow);
-  app.editorReturn = null;
-  showPages();
   app.screens.campaign = new CampaignScreen(dom.home, scene.platform, scene.source, {
     ...screenHooks(),
     start: (setup) => startGame(setup),
@@ -295,13 +298,8 @@ const screenHooks = () => ({ sound: (use: string) => music.effect(use), back: ()
 
 /** The editor's maps: new, edit, delete. */
 async function showMaps(): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('maps', true);
   if (!scene) return;
-  closeScreens();
-  enter('maps', follow);
-  app.editorReturn = null;
-  showPages();
   app.screens.maps = new MapsScreen(dom.home, scene.platform, scene.source, {
     ...screenHooks(),
     edit: (map, id) => openEditor(map ?? newMap(20, 14), id),
@@ -313,12 +311,8 @@ async function showMaps(): Promise<void> {
 }
 
 async function showOptions(): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('options', false);
   if (!scene) return;
-  closeScreens();
-  enter('options', follow);
-  showPages();
   app.screens.options = new OptionsScreen(dom.home, scene.platform, scene.source, {
     ...screenHooks(),
     settings: () => app.settings,
@@ -332,24 +326,16 @@ async function showOptions(): Promise<void> {
 }
 
 async function showCredits(): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('credits', false);
   if (!scene) return;
-  closeScreens();
-  enter('credits', follow);
-  showPages();
   app.screens.credits = new CreditsScreen(dom.home, scene.platform, scene.source, { ...screenHooks(), privacy: () => void showPrivacy(() => void showCredits()) });
   music.playSong('menu');
 }
 
 /** Privacy and rules; `back` returns where it was opened from (the Credits or the online screen). */
 async function showPrivacy(back: () => void): Promise<void> {
-  const follow = followingHistory();
-  const scene = await menuScene();
+  const scene = await enterPage('privacy', false);
   if (!scene) return;
-  closeScreens();
-  enter('privacy', follow);
-  showPages();
   app.screens.privacy = new PrivacyScreen(dom.home, scene.platform, scene.source, { ...screenHooks(), back });
   music.playSong('menu');
 }
