@@ -9,6 +9,7 @@ import { readDsLabels, type LabelKit } from './dslabels.js';
 import { readDsPowers, type PowerKit } from './dspower.js';
 import { readHud, readQuotes } from './dshud.js';
 import { dsSuffix } from './dsmodules.js';
+import { hasUsLayout } from './dscos.js';
 import { readDsShots, type ShotKit } from './dsshots.js';
 import { readDsWeather, type WeatherKit } from './dsweather.js';
 import { arcSeqId } from './sound.js';
@@ -492,6 +493,7 @@ export function readDsBattle(nds: NdsRom, lane = 0): BattleKit | null {
       : undefined;
   const coRow = coGraphicsRow(nds);
   const suffix = dsSuffix(nds, lane);
+  const usLayout = hasUsLayout(nds);
   return {
     version: BATTLE_VERSION,
     pipe,
@@ -509,12 +511,7 @@ export function readDsBattle(nds: NdsRom, lane = 0): BattleKit | null {
     portraits: readPortraits(nds, coRow),
     hud: readHud(nds, suffix),
     powers: readDsPowers(nds, coRow, lane),
-    capture: readDsCapture(nds),
-    explosions: readDsExplosions(nds),
-    shots: readDsShots(nds),
-    weather: readDsWeather(nds),
-    day: readDsDay(nds),
-    labels: readDsLabels(nds),
+    ...(usLayout ? { capture: readDsCapture(nds), explosions: readDsExplosions(nds), shots: readDsShots(nds), weather: readDsWeather(nds), day: readDsDay(nds), labels: readDsLabels(nds) } : {}),
   };
 }
 

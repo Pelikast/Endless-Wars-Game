@@ -423,7 +423,6 @@ describe('identifyRom', () => {
       ['gba', 'ADVANCEWARS\0AWRP', 'aw1'],
       ['gba', 'ADVANCEWARS2AW2P', 'aw2'],
       ['gba', 'ADVANCEWARS2AW2D', 'aw2'],
-      ['nds', 'ADVANCEWARSPAWRP', 'awds'],
       ['nds', 'FAMICOMWARS\0YW2J', 'awds'],
     ] as const) {
       const bytes = header(platform, head);
@@ -440,6 +439,7 @@ describe('identifyRom', () => {
     }
     expect(identifyRom(header('gba', 'ADVANCEWARS\0AWRE'))?.supported).toBe(true);
     expect(identifyRom(header('nds', 'ADVANCEWARSEAWRE'))?.supported).toBe(true);
+    expect(identifyRom(header('nds', 'ADVANCEWARSPAWRP'))?.supported).toBe(true);
   });
 
   it('calls a file that is none of our games unknown, never unsupported', () => {

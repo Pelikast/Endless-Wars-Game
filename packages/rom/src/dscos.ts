@@ -35,3 +35,17 @@ export function findCoTable(nds: NdsRom): number | null {
   const run = banks.size ? longestRun(a, CO_SIZE, (rec) => isRecord(a, rec, banks)) : null;
   return run && run.count > CO_COUNT ? run.start : null;
 }
+
+/** `gCoTable` in the North American build's main ARM9. */
+const US_CO_TABLE = 0x0215360c;
+
+/**
+ * Whether the main ARM9 is laid out as the North American build's (its CO table at the US
+ * address). The kits that still read fixed US addresses and `/bmap` numbers (capture, explosions,
+ * shots, weather, day banner, labels, Von Bolt's bolt: docs/research/regions.md § 4.2) run only
+ * then, so another build never gets a wrong picture from them, only none.
+ */
+export function hasUsLayout(nds: NdsRom): boolean {
+  const table = findCoTable(nds);
+  return table !== null && nds.arm9().base + table === US_CO_TABLE;
+}

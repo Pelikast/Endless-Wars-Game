@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { readRom, readSave, EXTRACT_VERSION } from '@awm/rom';
+import { readRom, readSave, EXTRACT_VERSION, type RomLanguage } from '@awm/rom';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 function stable(x: unknown): string {
@@ -43,6 +43,26 @@ for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'])
   console.log(file, 'sound', stable(sound ?? null));
   console.log(file, 'battle', stable(battle ?? null));
   console.log(file, 'ui', stable(ui ?? null));
+}
+// European ROMs: their own lines; what depends on the language (header, missions, battle kit) once per language.
+const EUROPE: [string, RomLanguage[]][] = [['AdvanceWars3-EU.nds', ['en', 'fr', 'de', 'es', 'it']]];
+for (const [file, languages] of EUROPE) {
+  const p = `${root}/roms/${file}`;
+  if (!existsSync(p)) continue;
+  const bytes = new Uint8Array(readFileSync(p));
+  languages.forEach((language, i) => {
+    const steps: string[] = [];
+    const { missions, art, sound, battle, ui, ...rest } = readRom(bytes, (s) => steps.push(s), { language });
+    const tag = `${file}[${language}]`;
+    if (i === 0) console.log(file, 'steps', steps.join(','), 'missions', missions.length, 'playable', missions.filter((m) => m.playable).length);
+    console.log(tag, 'header', stable(rest));
+    console.log(tag, 'missions', stable(missions));
+    console.log(tag, 'battle', stable(battle ?? null));
+    if (i > 0) return;
+    console.log(file, 'art', stable(art ?? null));
+    console.log(file, 'sound', stable(sound ?? null));
+    console.log(file, 'ui', stable(ui ?? null));
+  });
 }
 for (const file of ['AdvanceWars1.sav', 'AdvanceWars2.sav', 'AdvanceWars3.sav']) {
   const p = `${root}/roms/${file}`;

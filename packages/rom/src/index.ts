@@ -63,7 +63,7 @@ const isDsCode = (code: string) => code.startsWith('AWR') || code.startsWith('YW
 const VERSIONS: Record<GameId, Record<string, readonly RomLanguage[]>> = {
   aw1: { AWRE: ['en'] },
   aw2: { AW2E: ['en'] },
-  awds: { AWRE: ['en'] },
+  awds: { AWRE: ['en'], AWRP: ['en', 'fr', 'de', 'es', 'it'] },
 };
 const isTested = (game: GameId, code: string) => Object.hasOwn(VERSIONS[game], code);
 
@@ -102,7 +102,7 @@ export interface RomId {
   title: string;
   code: string;
   platform: 'gba' | 'nds';
-  /** False for another region than the North American one: readRom refuses it. */
+  /** False for a version `VERSIONS` does not list: readRom refuses it. */
   supported: boolean;
 }
 
