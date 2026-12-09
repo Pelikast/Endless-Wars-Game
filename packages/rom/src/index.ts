@@ -36,8 +36,10 @@ export type { PowerCo, PowerEffect, PowerKit, PowerTargets } from './dspower.js'
 export * from './ui.js';
 export { gbaFace } from './gbadialogue.js';
 export { gbaText } from './gbatext.js';
-export { renderSequence, type RenderedSong } from './sseq.js';
-export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
+export { renderSequence } from './sseq.js';
+export type { RenderedSong } from './synth.js';
+export { M4a, SparseMemory, type M4aSong } from './m4a.js';
+export { renderM4a } from './m4arender.js';
 export { GbaRom, lz77 } from './bytes.js';
 export { NdsRom } from './nds.js';
 export { DS_COS } from './ds.js';

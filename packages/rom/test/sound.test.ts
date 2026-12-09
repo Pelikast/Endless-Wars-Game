@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NdsRom } from '../src/nds.js';
 import { readDsSound, readGbaSound, Sdat } from '../src/sound.js';
-import { M4a, renderM4a, SparseMemory } from '../src/m4a.js';
+import { M4a, SparseMemory } from '../src/m4a.js';
+import { renderM4a } from '../src/m4arender.js';
 import { renderSequence } from '../src/sseq.js';
 
 // Needs the working ROM in roms/ (ignored by git); only shapes are checked.

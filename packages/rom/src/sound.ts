@@ -1,7 +1,7 @@
 import { DS_COS } from './ds.js';
 import { CO_NATION, CO_SIZE, CO_THEME, findCoTable, NATION_BLACK_HOLE } from './dscos.js';
 import type { NdsRom } from './nds.js';
-import { GbaRom } from './bytes.js';
+import { GbaRom, u16, u32 } from './bytes.js';
 import { extractM4a, M4a, type M4aDriver, type M4aSegment, type M4aSong } from './m4a.js';
 
 /**
@@ -204,9 +204,6 @@ const EFFECTS: Record<string, string> = {
 const ARC_SEQ = 0x100000;
 /** The id `Sdat.seq` takes for sequence `index` of archive `arc`. */
 export const arcSeqId = (arc: number, index: number) => ARC_SEQ + (arc << 10) + index;
-
-const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
-const u32 = (b: Uint8Array, o: number) => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
 
 /** Record kinds of the SYMB and INFO blocks, in order. */
 const KINDS = ['seq', 'seqarc', 'bank', 'wavearc', 'player', 'group', 'player2', 'strm'] as const;

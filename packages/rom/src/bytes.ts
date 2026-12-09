@@ -140,3 +140,11 @@ export function longestRun(rom: GbaRom, stride: number, isEntry: (off: number) =
   }
   return best;
 }
+
+/**
+ * Little-endian reads straight on a byte array, for formats read without a `GbaRom` (the sound
+ * archives, the m4a driver): a byte past the end reads as 0, so a cut file decodes as zeros.
+ */
+export const u16 = (b: Uint8Array, o: number): number => b[o]! | (b[o + 1]! << 8);
+export const u32 = (b: Uint8Array, o: number): number => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
+export const s16 = (b: Uint8Array, o: number): number => (u16(b, o) << 16) >> 16;
