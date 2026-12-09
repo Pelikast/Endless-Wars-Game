@@ -39,9 +39,9 @@ export interface SpriteFile {
 }
 
 /** `SpriteAnim_Advance` commands that end an animation: hold the last frame, free the sprite, loop. */
-export const ANIM_STOP = 0;
-export const ANIM_FREE = 1;
-export const ANIM_LOOP = 0xff;
+const ANIM_STOP = 0;
+const ANIM_FREE = 1;
+const ANIM_LOOP = 0xff;
 
 /** OBJ sizes by shape (square, wide, tall) and size bits, in pixels. */
 const OBJ_SIZES: [number, number][][] = [

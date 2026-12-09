@@ -1,7 +1,7 @@
 import { isRankedGroup, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
 
-/** Special structures of the campaigns. The engine does not run them yet. */
-export const STRUCTURE_KINDS = [
+/** Special structures of the campaigns, as the readers name them (`structures.ts` turns those the engine plays into map structures). */
+const STRUCTURE_KINDS = [
   'minicannon',
   'laser',
   'blackCannon',
