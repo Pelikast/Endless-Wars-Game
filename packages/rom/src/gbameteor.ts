@@ -35,7 +35,7 @@ const TILE_BYTES = (METEOR_SIZE * METEOR_SIZE) / 2;
  */
 export function readGbaMeteor(rom: GbaRom): MeteorKit | undefined {
   const marker = [0x9e, 0x02, 0x00, 0x00];
-  for (let at = rom.find(marker); at !== -1; at = rom.find(marker, at + 1)) {
+  for (const at of rom.findAll(marker)) {
     if (at % 4 || at < 16) continue;
     const tiles = rom.ptrAt(at - 16);
     const vram = rom.u32(at - 12);

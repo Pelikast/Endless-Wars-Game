@@ -115,10 +115,8 @@ export class M4a implements M4aMemory, M4aDriver {
 
 /** The first halfword-aligned copy of `m4aSongNumStart` (Thumb code), or -1. */
 function findSelectSong(rom: Uint8Array): number {
-  const image = new GbaRom(rom);
-  let at = image.find(SELECT_SONG);
-  while (at !== -1 && at % 2) at = image.find(SELECT_SONG, at + 1);
-  return at;
+  for (const at of new GbaRom(rom).findAll(SELECT_SONG)) if (at % 2 === 0) return at;
+  return -1;
 }
 
 /**

@@ -61,7 +61,7 @@ function matchesThumb(rom: GbaRom, off: number, sig: ThumbSignature): boolean {
 export function findThumbFunction(rom: GbaRom, sig: ThumbSignature): number | null {
   let found: number | null = null;
   const head = sig.bytes.slice(0, 4);
-  for (let at = rom.find(head); at !== -1; at = rom.find(head, at + 1)) {
+  for (const at of rom.findAll(head)) {
     if (at % 2 || !matchesThumb(rom, at, sig)) continue;
     if (found !== null) return null;
     found = rom.base + at + 1;

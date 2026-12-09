@@ -73,6 +73,11 @@ export class GbaRom {
     }
     return -1;
   }
+
+  /** Every offset where `pattern` starts, in order (overlapping matches included). */
+  *findAll(pattern: ArrayLike<number>): Generator<number> {
+    for (let at = this.find(pattern); at !== -1; at = this.find(pattern, at + 1)) yield at;
+  }
 }
 
 /** True when the bytes at `at` match `pattern`, where null matches any byte. */

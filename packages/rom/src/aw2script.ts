@@ -155,7 +155,7 @@ export function readAw2Script(rom: GbaRom, events: number | null): Aw2Script {
  * `+0x00` map index, `+0x24` normal / `+0x28` hard).
  */
 export function findFactoryRecords(rom: GbaRom, first: number, count: number): number | null {
-  for (let at = rom.find([first & 0xff]); at !== -1; at = rom.find([first & 0xff], at + 1)) {
+  for (const at of rom.findAll([first & 0xff])) {
     if (at % 4 !== 0 || at + count * 0x30 > rom.size) continue;
     let ok = true;
     for (let i = 0; i < count && ok; i++) {

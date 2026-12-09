@@ -10,7 +10,7 @@ const SPRITE_ROW = [0, 0, 2, 3, 4, 1, 0, 5, 6, 0, 0, 7, 8, 9, 10].flatMap(u16le)
 
 /** Unit sprite index table: five rows of 25 halfwords (one per army), and the sheet's offset. */
 function findUnitSprites(rom: GbaRom): { table: number; sheet: number } | null {
-  for (let at = rom.find(SPRITE_ROW); at !== -1; at = rom.find(SPRITE_ROW, at + 1)) {
+  for (const at of rom.findAll(SPRITE_ROW)) {
     const table = at - 6;
     if (rom.u16(table) !== 0 || rom.u16(table + 0x32 + 6) !== 0 || rom.u16(table + 0x32 + 10) !== 2) continue;
     // sub_080261A4 reads the table; the sheet is returned by `ldr r0,=sheet; bx lr` a few functions before.
@@ -49,7 +49,7 @@ function unitSprites(rom: GbaRom, rowAt: (army: number) => number): { units: Par
 /** Map tileset: the LZ77 data a literal pool loads to 0x06008000 (BG char block 2), 768 tiles. */
 function findTileset(rom: GbaRom): Uint8Array | null {
   const vram = [0x00, 0x80, 0x00, 0x06];
-  for (let at = rom.find(vram); at !== -1; at = rom.find(vram, at + 1)) {
+  for (const at of rom.findAll(vram)) {
     if (at % 4) continue;
     const src = rom.ptrAt(at - 4);
     if (src === null || rom.u8(src) !== 0x10) continue;
@@ -62,7 +62,7 @@ function findTileset(rom: GbaRom): Uint8Array | null {
 /** First of the army palettes: five palettes that each start with (25,25,25), white. */
 function findArmyPalettes(rom: GbaRom): number | null {
   const head = [0x39, 0x67, 0xff, 0x7f];
-  for (let at = rom.find(head); at !== -1; at = rom.find(head, at + 1)) {
+  for (const at of rom.findAll(head)) {
     if (at % 2) continue;
     let ok = true;
     for (let i = 1; i < 5 && ok; i++) ok = rom.u16(at + i * 32) === 0x6739 && rom.u16(at + i * 32 + 2) === 0x7fff;
@@ -147,9 +147,12 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
   const bgTiles = findTileset(rom);
   if (!bgTiles) return null;
   let spriteTable = -1;
-  for (let at = rom.find(AW1_SPRITE_ROW); at !== -1 && spriteTable < 0; at = rom.find(AW1_SPRITE_ROW, at + 1)) {
+  for (const at of rom.findAll(AW1_SPRITE_ROW)) {
     const t = at - 0x32 - 6;
-    if (t >= 0 && rom.u16(t) === 0 && rom.u16(t + 0x32 * 2 + 2) === 18 && rom.u16(t + 0x32 + 4) === 17) spriteTable = t;
+    if (t >= 0 && rom.u16(t) === 0 && rom.u16(t + 0x32 * 2 + 2) === 18 && rom.u16(t + 0x32 + 4) === 17) {
+      spriteTable = t;
+      break;
+    }
   }
   if (spriteTable < 0) return null;
   const sheet = poolNext(rom, spriteTable + rom.base);
@@ -159,9 +162,12 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     return true;
   });
   let clear = -1;
-  for (let at = rom.find([0x81, 0, 0, 0]); at !== -1 && clear < 0; at = rom.find([0x81, 0, 0, 0], at + 1)) {
+  for (const at of rom.findAll([0x81, 0, 0, 0])) {
     const p = at >= 4 && at % 4 === 0 ? rom.ptrAt(at - 4) : null;
-    if (p !== null && rom.ptrAt(at + 4) === p + 0x100 && rom.ptrAt(at + 12) === p + 0x200) clear = p;
+    if (p !== null && rom.ptrAt(at + 4) === p + 0x100 && rom.ptrAt(at + 12) === p + 0x200) {
+      clear = p;
+      break;
+    }
   }
   const armies = rom.find([0x39, 0xe7, 0xff, 0x7f]);
   if (sheet === null || blocksAt === null || clear < 0 || armies < 0 || armies % 2) return null;
@@ -242,19 +248,25 @@ function readAw1Buildings(rom: GbaRom): { tiles: Uint8Array; snow: number; palet
   // func 0x08035248's pool: the sheet, then its place in OBJ VRAM.
   const vram = [0xc0, 0x06, 0x01, 0x06];
   let sheet = -1;
-  for (let at = rom.find(vram); at !== -1 && sheet < 0; at = rom.find(vram, at + 1)) {
+  for (const at of rom.findAll(vram)) {
     const p = at % 4 === 0 ? rom.ptrAt(at - 4) : null;
-    if (p !== null && p + 0x1c00 <= rom.size) sheet = p;
+    if (p !== null && p + 0x1c00 <= rom.size) {
+      sheet = p;
+      break;
+    }
   }
   // Six palettes (neutral, then the five armies) sharing colours 8..11.
   const mid = [0xca, 0x0d, 0x53, 0xe6, 0xff, 0x7f, 0x6c, 0xca];
   let pals = -1;
-  for (let at = rom.find(mid); at !== -1 && pals < 0; at = rom.find(mid, at + 1)) {
+  for (const at of rom.findAll(mid)) {
     const p = at - 16;
     if (p % 2 || p < 0) continue;
     let ok = true;
     for (let i = 1; i < 6 && ok; i++) ok = rom.u16(p + i * 32 + 16) === 0xdca && rom.u16(p + i * 32 + 22) === 0xca6c;
-    if (ok && rom.u16(p) === rom.u16(p + 32)) pals = p;
+    if (ok && rom.u16(p) === rom.u16(p + 32)) {
+      pals = p;
+      break;
+    }
   }
   if (sheet < 0 || pals < 0) return null;
   const palettes = new Uint16Array(6 * 16);
@@ -265,7 +277,7 @@ function readAw1Buildings(rom: GbaRom): { tiles: Uint8Array; snow: number; palet
 /** In a literal pool, the first ROM pointer following the word `value` that passes `ok` (offset in the ROM), or null. */
 function poolNext(rom: GbaRom, value: number, ok: (p: number) => boolean = () => true): number | null {
   const word = [...u16le(value & 0xffff), ...u16le(value >>> 16)];
-  for (let at = rom.find(word); at !== -1; at = rom.find(word, at + 1)) {
+  for (const at of rom.findAll(word)) {
     if (at % 4) continue;
     const p = rom.ptrAt(at + 4);
     if (p !== null && p + 0x2000 <= rom.size && ok(p)) return p;

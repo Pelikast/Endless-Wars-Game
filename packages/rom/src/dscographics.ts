@@ -17,9 +17,9 @@ const NELL_FACE = [0x31, 0x34, 0x39, 0];
 export function coGraphicsRow(nds: NdsRom): number {
   const a = nds.arm9();
   const name = (p: number) => (a.isPtr(p) ? a.cString(a.off(p), 4) : '');
-  for (let s = a.find(NELL_FACE); s >= 0; s = a.find(NELL_FACE, s + 1)) {
+  for (const s of a.findAll(NELL_FACE)) {
     const pointer = u32le(a.base + s);
-    for (let at = a.find(pointer); at >= 0; at = a.find(pointer, at + 1)) {
+    for (const at of a.findAll(pointer)) {
       if (at % 4 === 0 && at >= 40 && name(a.u32(at - 40)) === '000') return at - 40;
     }
   }

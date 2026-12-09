@@ -86,7 +86,7 @@ interface ScoreCode {
 function findScoreCode(rom: GbaRom): ScoreCode {
   const none: ScoreCode = { advancePar: () => 0, fullPowerMap: null };
   const lead = ADVANCE_PAR.length - ADVANCE_PAR_TAIL.length;
-  for (let i = rom.find(ADVANCE_PAR_TAIL); i !== -1; i = rom.find(ADVANCE_PAR_TAIL, i + 1)) {
+  for (const i of rom.findAll(ADVANCE_PAR_TAIL)) {
     const at = i - lead;
     if (at < 0 || !matchesAt(rom, at, ADVANCE_PAR)) continue;
     const literal = literalAt(rom, at);

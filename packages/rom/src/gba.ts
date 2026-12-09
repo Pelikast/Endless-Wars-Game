@@ -75,7 +75,7 @@ const PROPERTY_ROW = [
  */
 export function findTileTable(rom: GbaRom): Uint8Array | null {
   let best: number | null = null;
-  for (let at = rom.find(PROPERTY_ROW); at !== -1; at = rom.find(PROPERTY_ROW, at + 1)) {
+  for (const at of rom.findAll(PROPERTY_ROW)) {
     const t = at - 0x1c0;
     if (t < 0 || rom.u8(t) !== 0 || rom.u8(t + 1) !== 1 || rom.u8(t + 0x20) !== 3) continue;
     if (best === null || (rom.u8(best + 0x180) === 0 && rom.u8(t + 0x180) !== 0)) best = t;

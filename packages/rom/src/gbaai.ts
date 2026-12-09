@@ -96,7 +96,7 @@ function readSelection(rom: GbaRom, from: number): Omit<ProfileTables, 'game' | 
 export function findProfileTables(rom: GbaRom, game: 'aw1' | 'aw2', field = GAME_CODE[game].field): ProfileTables | null {
   const { branch } = GAME_CODE[game];
   const test = GAME_CODE[game].test(field);
-  for (let at = rom.find(test); at !== -1; at = rom.find(test, at + 1)) {
+  for (const at of rom.findAll(test)) {
     if (at % 2 || rom.u8(at + test.length + 1) !== branch) continue;
     const tables = readSelection(rom, at + test.length + 2);
     if (!tables) continue;

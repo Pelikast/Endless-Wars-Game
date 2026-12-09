@@ -85,7 +85,7 @@ const DEFAULT_WALL = 'res_wall_default';
 function wallpaperName(nds: NdsRom, lane: number): string {
   const a = nds.arm9();
   const pattern = [...DEFAULT_WALL, '\0'].map((c) => c.charCodeAt(0));
-  for (let at = a.find(pattern); at >= 0; at = a.find(pattern, at + 1)) {
+  for (const at of a.findAll(pattern)) {
     if (at > 0 && a.u8(at - 1) !== 0) continue;
     const addr = a.base + at;
     for (let o = 0; o + 4 <= a.size; o += 4) {
