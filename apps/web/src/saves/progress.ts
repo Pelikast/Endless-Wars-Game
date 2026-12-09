@@ -21,7 +21,8 @@ const MAX_RECORDS = 5000;
 const MAX_ID = 120;
 
 type Fields = Record<string, unknown>;
-const isObject = (v: unknown): v is Fields => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A plain JSON object (not null, not a list): what every stored record is read from. */
+export const isObject = (v: unknown): v is Fields => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v: unknown, max = MAX_ID): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
 const isInteger = (v: unknown): v is number => Number.isSafeInteger(v);
 const isCount = (v: unknown, max = Number.MAX_SAFE_INTEGER): v is number => isInteger(v) && v >= 0 && v <= max;

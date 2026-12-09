@@ -1,7 +1,7 @@
 import type { Checked } from '@awm/online';
 import type { Records } from '../records.js';
 import type { SavedGame } from '../settings.js';
-import { outgoingGame, PROGRESS_FORMAT, readRecords, readSavedGame } from './progress.js';
+import { isObject, outgoingGame, PROGRESS_FORMAT, readRecords, readSavedGame } from './progress.js';
 
 /**
  * Save files: the player's progress (game in progress, mission records) in a
@@ -44,14 +44,13 @@ export const saveFileName = (now: Date) => `${SAVE_FILE_KIND}-${now.toISOString(
 /** A save file read back; the reason says what does not hold (`saves.errors.<reason>` in the texts). */
 export function readSaveFile(text: string): Checked<Progress> {
   if (text.length > MAX_SAVE_FILE_BYTES) return { ok: false, reason: 'size' };
-  let raw: unknown;
+  let f: unknown;
   try {
-    raw = JSON.parse(text);
+    f = JSON.parse(text);
   } catch {
     return { ok: false, reason: 'json' };
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'kind' };
-  const f = raw as Record<string, unknown>;
+  if (!isObject(f)) return { ok: false, reason: 'kind' };
   if (f.kind !== SAVE_FILE_KIND) return { ok: false, reason: 'kind' };
   const { version } = f;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { ok: false, reason: 'version' };

@@ -1,6 +1,7 @@
 import { withoutRomDialogues, type Action, type GameId, type GameState, type MapDef } from '@awm/engine';
 import { canonicalJson, isMissionId, playAction, romFreeMap, sha256Hex, startGame, type Checked, type GameSetup } from '@awm/online';
 import type { ErrorRecord } from '../app/error-log.js';
+import { isObject } from './progress.js';
 
 /**
  * Problem reports ("Report a problem"): one JSON file with the device, the
@@ -105,7 +106,6 @@ export const reportFileText = (report: ProblemReport): string => JSON.stringify(
 /** `endless-wars-report-2026-12-03-1542.json`. */
 export const reportFileName = (now: Date) => `${REPORT_KIND}-${now.toISOString().slice(0, 16).replace('T', '-').replace(':', '')}.json`;
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** The shape of a report (kind, version, the game's setup and log): the replay tool reads files we made, the engine refuses a bad action. */
 function isReport(v: unknown): v is ProblemReport {
