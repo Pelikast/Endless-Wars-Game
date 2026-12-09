@@ -3,7 +3,7 @@ import type { AiLevel } from '@awm/ai';
 import { fogTrap, startGame, type GameSetup } from './game.js';
 import { checkMissionCos, missionSetup, type MissionContent } from './missions.js';
 import type { Profile } from './types.js';
-import { checkRunInputs, replayRanked, type Checked, type ReplayOptions, type RunCheckpoint } from './validate.js';
+import { checkRunInputs, errorText, replayRanked, type Checked, type ReplayOptions, type RunCheckpoint } from './validate.js';
 
 /**
  * Ranked games on the missions of the players' ROMs: the ticket the server
@@ -111,7 +111,7 @@ export function verifyMissionRun(
   try {
     tally = opts.from?.tally ?? startTally(startGame(setup).state);
   } catch (e) {
-    return { ok: false, reason: 'setup', detail: e instanceof Error ? e.message : String(e) };
+    return { ok: false, reason: 'setup', detail: errorText(e) };
   }
   const r = replayRanked(setup, level, aiRevision, sub.actions, opts, (owners, events, state) => tallyEvents(tally, owners, events, state));
   if (!r.ok) return 'checkpoint' in r ? { ok: false, reason: 'timeout', checkpoint: { ...r.checkpoint, tally } } : r;

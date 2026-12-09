@@ -1,7 +1,7 @@
-import { GAMES, isRankedGroup, mapIssues, MapFileError, parseMapFile, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
+import { GAMES, isRankedGroup, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import { rulesFor, type GameSetup } from './game.js';
-import { isKnownCo, isObject, MAX_MAP_CHARS, type Checked } from './validate.js';
+import { blockingIssue, checkMapFile, isKnownCo, isObject, MAX_MAP_CHARS, type Checked } from './validate.js';
 
 /**
  * The missions of the players' ROMs (campaign, training, War Room) as ranked
@@ -92,14 +92,11 @@ export function checkMissionContent(raw: unknown, id: string): Checked<MissionCo
   if (!isInt(raw.reader, 1, MAX_READER)) return bad('reader');
   const text = isObject(raw.map) ? JSON.stringify(raw.map) : '';
   if (!text || text.length > MAX_MAP_CHARS) return bad('map');
-  let map: MapDef;
-  try {
-    map = romFreeMap(parseMapFile(text));
-  } catch (e) {
-    return bad(e instanceof MapFileError ? `map.${e.message}` : 'map');
-  }
+  const read = checkMapFile(text, 'map');
+  if (!read.ok) return bad(read.reason);
+  const map = romFreeMap(read.value);
   if (map.rules.base !== game || map.rules.custom) return bad('rules');
-  const blocking = mapIssues(map, rulesFor(map, game).rules).find((i) => i.blocking);
+  const blocking = blockingIssue(map, game);
   if (blocking) return bad(`issue.${blocking.code}`, blocking.detail);
   const coChoice = checkSlots(raw.coChoice, map.players.length);
   const humans = raw.humans === undefined ? [] : checkSlots(raw.humans, map.players.length);

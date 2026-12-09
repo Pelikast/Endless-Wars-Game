@@ -1,6 +1,6 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
-import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
+import { cleanName, isEmail, MAX_REPORT, OnlineError, signedIn, validOrThrow, type OnlineErrorCode, type OnlineService } from './service.js';
 import type { MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import {
@@ -214,8 +214,7 @@ export class SupabaseService implements OnlineService {
     this.keep(null);
   }
   async rename(name: string): Promise<Profile> {
-    const me = this.user();
-    if (!me) throw new OnlineError('signedOut');
+    const me = signedIn(this);
     const n = cleanName(name);
     if (!n) throw new OnlineError('invalid', 'name');
     await this.call('PATCH', `/rest/v1/profiles?id=eq.${encodeURIComponent(me.id)}`, { name: n }, 'required', { Prefer: 'return=minimal' });
@@ -231,9 +230,8 @@ export class SupabaseService implements OnlineService {
 
   async publish(map: MapDef, meta: MapMeta, id?: string): Promise<MapSummary> {
     // Same checks as the server, to explain a refusal without a round trip.
-    const checked = checkPublish(map);
-    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
-    const r = await this.call<{ id: string }>('POST', '/functions/v1/publish-map', { map: checked.value, meta: cleanMeta(meta), ...(id ? { id } : {}) }, 'required');
+    const checked = validOrThrow(checkPublish(map));
+    const r = await this.call<{ id: string }>('POST', '/functions/v1/publish-map', { map: checked, meta: cleanMeta(meta), ...(id ? { id } : {}) }, 'required');
     const got = await this.get(r.id);
     if (!got) throw new OnlineError('notFound');
     const { map: _m, ...s } = got;
@@ -261,8 +259,7 @@ export class SupabaseService implements OnlineService {
     return rows[0] ? { ...mapSummary(rows[0]), map: rows[0].data } : null;
   }
   async rate(id: string, rating: Rating): Promise<void> {
-    const me = this.user();
-    if (!me) throw new OnlineError('signedOut');
+    const me = signedIn(this);
     const row = { map_id: id, user_id: me.id, fun: rating.fun ?? null, balance: rating.balance ?? null, looks: rating.looks ?? null, difficulty: rating.difficulty ?? null };
     await this.call('POST', '/rest/v1/ratings?on_conflict=map_id,user_id', row, 'required', { Prefer: 'resolution=merge-duplicates,return=minimal' });
   }
@@ -331,17 +328,13 @@ export class SupabaseService implements OnlineService {
   }
 
   async listSaves(): Promise<CloudSave[]> {
-    const me = this.user();
-    if (!me) throw new OnlineError('signedOut');
+    const me = signedIn(this);
     const rows = await this.call<SaveRow[]>('GET', `/rest/v1/saves?user_id=eq.${encodeURIComponent(me.id)}&select=${SAVE_COLUMNS}`, undefined, 'required');
     return rows.map(cloudSave).filter((s): s is CloudSave => s !== null);
   }
   async putSave(save: CloudSave): Promise<CloudSave | null> {
-    const me = this.user();
-    if (!me) throw new OnlineError('signedOut');
-    const checked = checkCloudSave(save);
-    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
-    const { slot, revision, format, data } = checked.value;
+    const me = signedIn(this);
+    const { slot, revision, format, data } = validOrThrow(checkCloudSave(save));
     // The table's trigger skips a stale revision: the upsert then returns no row.
     const rows = await this.call<SaveRow[]>('POST', `/rest/v1/saves?on_conflict=user_id,slot&select=${SAVE_COLUMNS}`, { user_id: me.id, slot, revision, format, data }, 'required', {
       Prefer: 'resolution=merge-duplicates,return=representation',
@@ -351,10 +344,9 @@ export class SupabaseService implements OnlineService {
 
   async sendProblemReport(text: string, document: object): Promise<string> {
     // Same checks as the server, to explain a refusal without a round trip.
-    const checked = checkProblemReport({ message: text, document });
-    if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+    const checked = validOrThrow(checkProblemReport({ message: text, document }));
     // The token goes along when the player is signed in, so the report is erased with their account.
-    const r = await this.call<{ id?: unknown } | null>('POST', '/functions/v1/report-problem', { message: checked.value.message, document: checked.value.document });
+    const r = await this.call<{ id?: unknown } | null>('POST', '/functions/v1/report-problem', { message: checked.message, document: checked.document });
     if (typeof r?.id !== 'string') throw new OnlineError('server', 'report');
     return r.id;
   }

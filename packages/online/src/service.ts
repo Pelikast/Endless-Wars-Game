@@ -3,6 +3,7 @@ import type { AiLevel } from '@awm/ai';
 import type { MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
 import type { CloudSave } from './saves.js';
 import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
+import type { Checked } from './validate.js';
 
 /**
  * Everything the client does online, whatever the backend: `SupabaseService`
@@ -88,6 +89,19 @@ export class OnlineError extends Error {
 const MAX_NAME = 24;
 /** Longest report reason kept (the `reports` table checks the same). */
 export const MAX_REPORT = 200;
+
+/** The signed-in player, for the calls that need one (OnlineError `signedOut` otherwise). */
+export function signedIn(service: Pick<OnlineService, 'user'>): Profile {
+  const p = service.user();
+  if (!p) throw new OnlineError('signedOut');
+  return p;
+}
+
+/** The value of a check the device runs before sending; a refusal throws as the server would answer it (`invalid`, reason). */
+export function validOrThrow<T>(checked: Checked<T>): T {
+  if (!checked.ok) throw new OnlineError('invalid', checked.reason);
+  return checked.value;
+}
 
 /** A plausible e-mail address (the auth server has the last word). */
 export function isEmail(email: string): boolean {

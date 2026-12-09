@@ -1,4 +1,19 @@
-import { applyAction, mapIssues, MapFileError, parseMapFile, unitOwners, withoutRomDialogues, type Action, type GameEvent, type GameState, type MapDef, type Ruleset } from '@awm/engine';
+import {
+  applyAction,
+  mapIssues,
+  MapFileError,
+  parseMapFile,
+  playerAt,
+  unitOwners,
+  withoutRomDialogues,
+  type Action,
+  type GameEvent,
+  type GameId,
+  type GameState,
+  type MapDef,
+  type MapIssue,
+  type Ruleset,
+} from '@awm/engine';
 import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import { fogTrap, rulesFor, startGame, type GameSetup } from './game.js';
 import type { MapMeta, RunScore, RunSubmission } from './types.js';
@@ -21,6 +36,9 @@ export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string; d
 
 /** A JSON object (not an array, not null): what every checked payload is made of. */
 export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** What a refusal's `detail` says of an exception (the engine's ActionError and MapFileError carry their reason as the message). */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** Cleans what a creator wrote: trimmed description, short lowercase tags without duplicates. */
 export function cleanMeta(meta: Partial<MapMeta> | undefined): MapMeta {
@@ -57,6 +75,20 @@ function withinLimits(m: MapDef): boolean {
   );
 }
 
+/** `parseMapFile` as a check: a refused file gives `<prefix>.<MapFileError reason>`, any other failure `<prefix>`. */
+export function checkMapFile(text: string, prefix: string): Checked<MapDef> {
+  try {
+    return { ok: true, value: parseMapFile(text) };
+  } catch (e) {
+    return { ok: false, reason: e instanceof MapFileError ? `${prefix}.${e.message}` : prefix };
+  }
+}
+
+/** The first issue that stops a map from being played with `base`'s rules (`mapIssues`), if any. */
+export function blockingIssue(map: MapDef, base: GameId): MapIssue | undefined {
+  return mapIssues(map, rulesFor(map, base).rules).find((i) => i.blocking);
+}
+
 /**
  * A map someone wants to publish: the file must be of a bounded size (reason
  * `size`), read (`parseMapFile`, which also validates custom rules), have a
@@ -66,18 +98,13 @@ function withinLimits(m: MapDef): boolean {
 export function checkPublish(map: unknown): Checked<MapDef> {
   const text = typeof map === 'string' ? map : JSON.stringify(map) ?? '';
   if (text.length > MAX_MAP_CHARS) return { ok: false, reason: 'size' };
-  let parsed: MapDef;
-  try {
-    parsed = parseMapFile(text);
-  } catch (e) {
-    return { ok: false, reason: e instanceof MapFileError ? `file.${e.message}` : 'file' };
-  }
-  if (!parsed.name.trim()) return { ok: false, reason: 'noName' };
-  parsed = withoutRomDialogues(parsed);
+  const read = checkMapFile(text, 'file');
+  if (!read.ok) return read;
+  if (!read.value.name.trim()) return { ok: false, reason: 'noName' };
+  const parsed = withoutRomDialogues(read.value);
   if (!withinLimits(parsed)) return { ok: false, reason: 'size' };
-  const { rules } = rulesFor(parsed, parsed.rules.base);
-  const blocking = mapIssues(parsed, rules).filter((i) => i.blocking);
-  if (blocking.length) return { ok: false, reason: `issue.${blocking[0]!.code}`, detail: blocking[0]!.detail };
+  const blocking = blockingIssue(parsed, parsed.rules.base);
+  if (blocking) return { ok: false, reason: `issue.${blocking.code}`, detail: blocking.detail };
   return { ok: true, value: parsed };
 }
 
@@ -145,7 +172,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   try {
     game = startGame(setup);
   } catch (e) {
-    return { ok: false, reason: 'setup', detail: e instanceof Error ? e.message : String(e) };
+    return { ok: false, reason: 'setup', detail: errorText(e) };
   }
   const { rules } = game;
   const start = opts.from?.index ?? 0;
@@ -159,7 +186,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
     if (opts.deadline !== undefined && i > start && i % 16 === 0 && now() > opts.deadline) return { ok: false, reason: 'timeout', checkpoint: { index: i, state } };
     const a = actions[i]!;
     if (!a || typeof a !== 'object') return { ok: false, reason: 'action', detail: String(i) };
-    if (state.players[state.current]!.ai) {
+    if (playerAt(state, state.current).ai) {
       let expected: Action;
       try {
         // A passive army (`GameSetup.passive`) only ends its turns, as the device plays it.
@@ -174,7 +201,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
         trapped = fogTrap(state, rules, a).trapped;
       } catch (e) {
         // A malformed action (a move without a path or a follow-up) is refused, never thrown.
-        return { ok: false, reason: 'illegal', detail: `${i}: ${e instanceof Error ? e.message : String(e)}` };
+        return { ok: false, reason: 'illegal', detail: `${i}: ${errorText(e)}` };
       }
       // The device records the Wait a trapped move turns into: anything else saw through the fog.
       if (trapped) return { ok: false, reason: 'fog', detail: String(i) };
@@ -184,7 +211,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
     try {
       events = applyAction(state, rules, a); // in place: a refused game is dropped anyway
     } catch (e) {
-      return { ok: false, reason: 'illegal', detail: `${i}: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, reason: 'illegal', detail: `${i}: ${errorText(e)}` };
     }
     if (observe && owners) observe(owners, events, state);
   }
@@ -238,7 +265,7 @@ export function verifyRun(
   return {
     ok: true,
     value: {
-      won: state.winnerTeam === state.players[0]!.team,
+      won: state.winnerTeam === playerAt(state, 0).team,
       days: state.day,
       unitsLost: state.stats.unitsLost[0] ?? 0,
       unitsBuilt: state.stats.unitsBuilt[0] ?? 0,

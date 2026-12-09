@@ -23,7 +23,6 @@ export interface ProblemSubmission {
   appVersion: string | null;
 }
 
-
 /** A report as sent: a bounded text and a bounded JSON object. */
 export function checkProblemReport(raw: unknown): Checked<ProblemSubmission> {
   if (!isObject(raw)) return { ok: false, reason: 'problemDocument' };
