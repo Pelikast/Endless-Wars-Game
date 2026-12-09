@@ -1,5 +1,6 @@
 import { u16s, type GbaRom } from './bytes.js';
 import { readSpriteFile } from './dsanim.js';
+import { dsModules } from './dsmodules.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /**
@@ -60,7 +61,7 @@ const ARMY_COLOURS = 6;
 
 export function readDsCapture(nds: NdsRom): CaptureKit | undefined {
   const a = nds.arm9();
-  const ov = nds.overlay(0);
+  const ov = dsModules(nds)?.data ?? null;
   const name = (rom: GbaRom, ptr: number) => (rom.isPtr(ptr) ? rom.cString(rom.off(ptr), 4) : '');
   const properties = nds.file('bmap/0bb');
   const colours = nds.file('bmap/0b9');

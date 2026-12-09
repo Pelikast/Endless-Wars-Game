@@ -3,7 +3,8 @@
 // action throws, and the computer then plays the client's stand-in, `refusalFallback`). Counts
 // exceptions, refused actions and broken invariants of the state. Prints a stable summary (the time
 // goes to stderr) and exits 1 on any problem.
-// Usage: npm run -s golden:soak [-- --level easy|normal|hard|… --every 10]
+// Usage: npm run -s golden:soak [-- --level easy|normal|hard|… --every 10 --rom AdvanceWars3-EU.nds]
+// (--rom: only that file of roms/, e.g. a European ROM; by default the three North American ones)
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Action, GameId, GameState } from '@awm/engine';
@@ -24,8 +25,9 @@ const arg = (name: string) => {
 };
 const level = (arg('level') ?? 'normal') as AiLevel;
 const every = Number(arg('every') ?? 1);
+const only = arg('rom');
 if (!AI_LEVELS.includes(level) || !(every >= 1)) {
-  console.log('usage: npm run -s golden:soak [-- --level easy|normal|hard --every 10]');
+  console.log('usage: npm run -s golden:soak [-- --level easy|normal|hard --every 10 --rom <file in roms/>]');
   process.exit(2);
 }
 
@@ -115,7 +117,7 @@ function soak(m: RomMission): Played {
 
 const t0 = Date.now();
 let missions = 0;
-for (const [file, game] of ROMS) {
+for (const [file, game] of only ? [[only, only] as const] : ROMS) {
   const path = `${root}/roms/${file}`;
   if (!existsSync(path)) {
     console.log(`${file}: no ROM`);

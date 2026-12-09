@@ -1,49 +1,13 @@
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { AI_PROFILE_SET_COUNT, aiOrderHasTarget, LANDSCAPES, type MapCargo, type MapDef, type MapTile, type MapUnitPlacement, type TerrainId, type UnitAi, type Weather } from '@awm/engine';
-import { longestRun, lz77, lz77Size, type GbaRom } from './bytes.js';
-import { ARMIES, mapTileIds, UNITS, validArmies } from './gba.js';
+import { lz77, type GbaRom } from './bytes.js';
+import { F, isEntry, MAX_MAP, STRIDE } from './dsheader.js';
+import { ARMIES, mapTileIds, UNITS } from './gba.js';
 import { readDsScript, type DsCode } from './dsscript.js';
 import { readDsDialogues } from './dsdialogue.js';
 import { lz77File, type NdsRom } from './nds.js';
+import { dsModules, dsTexts } from './dsmodules.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
-
-/**
- * Dual Strike map header table (Ov000_gMapHeaders, ov000 0x022dbd28 in the US
- * ROM, 0xA0 bytes per entry, indexed by map id). Field names follow the
- * sturmds decompilation (include/game/map_header.h); details in
- * docs/research/README.md. Maps and unit lists are data of overlay 0, the
- * tile code -> terrain table is the file /bmap/003.
- */
-const STRIDE = 0xa0;
-const F = {
-  script: 0x00,
-  variants: 0x10,
-  name: 0x14,
-  tileset: 0x1a,
-  weather: 0x1b,
-  fog: 0x1c,
-  players: 0x24,
-  mapCase: 0x26,
-  /** Speed par days, normal then hard (BattleScore_Speed). */
-  par: 0x2c,
-  dayLimit: 0x30,
-  propertyGoal: 0x34,
-  /** Countdown (state) and interval (startState) of the cannons (Map_DrawSpecialTerrain). */
-  structureCountdown: 0x28,
-  structureInterval: 0x2a,
-  /** AI profile set (MapHeader.unk_41, AiProfile_BuildForPlayer). */
-  aiProfileSet: 0x41,
-  /** Bit 0: the computer leaves pipe seams alone (MapHeader.unk_42, func_0209dec0). */
-  aiFlags: 0x42,
-  maps: 0x44,
-  units: 0x4c,
-  cos: 0x54,
-  armies: 0x88,
-  teams: 0x8d,
-} as const;
-const CASE_NONE = 0xffff;
-/** Largest unpacked map the game allocates for (MapDataBuffer). */
-const MAX_MAP = 0xa14;
 
 /** CO ids of Dual Strike (enum CoId), 1-based; 0x1C = the player picks; bit 7 = Black Hole clone. */
 export const DS_COS = [
@@ -97,95 +61,25 @@ function mapCaseGroup(c: number): MissionGroup | null {
   return null; // 9 Survival, 10 Design Room, 0xFFFF map 0
 }
 
-function isEntry(ov: GbaRom, e: number): boolean {
-  const map = ov.ptrAt(e + F.maps);
-  if (map === null) return false;
-  const size = lz77Size(ov, map);
-  if (size < 6 || size > MAX_MAP || size % 2 !== 0) return false;
-  const players = ov.u8(e + F.players);
-  // Army bytes are indexed by map slot (1-based): slot 0's byte is unused.
-  return players >= 2 && players <= 4 && ov.u16(e + F.mapCase) <= 9 && validArmies(ov, e + F.armies + 1, players);
-}
-
-/** Longest run of map headers in ov000; returns the offset of map id 0. */
-export function findTable(ov: GbaRom): { start: number; count: number } | null {
-  const best = longestRun(ov, STRIDE, (off) => isEntry(ov, off));
-  if (!best || best.count < 50) return null;
-  // Map 0 has no map data (case 0xFFFF): the run starts at map 1.
-  if (best.start >= STRIDE && ov.u16(best.start - STRIDE + F.mapCase) === CASE_NONE) {
-    return { start: best.start - STRIDE, count: best.count + 1 };
-  }
-  return best;
-}
-
-/**
- * Text banks (gTextBanks): `{u32 firstId, strings*}` sorted by first id going
- * down; Text_Get takes the first bank at or below an id and indexes its
- * strings with the low 24 bits.
- */
-export function findTextBanks(ov: GbaRom): [number, number][] {
-  let best: [number, number][] = [];
-  for (let off = 0; off + 16 <= ov.size; off += 4) {
-    const banks: [number, number][] = [];
-    let prev = Infinity;
-    for (let k = 0; ; k++) {
-      const id = ov.u32(off + k * 8);
-      const strings = ov.ptrAt(off + k * 8 + 4);
-      if (strings === null || id >= prev || id & 0xffffff) break;
-      banks.push([id, strings]);
-      prev = id;
-    }
-    if (banks.length > best.length) best = banks;
-    if (banks.length > 1) off += banks.length * 8 - 4;
-  }
-  return best.length >= 8 ? best : [];
-}
-
-/** File offset of text `id` (Text_Get), or null. */
-function textAt(ov: GbaRom, banks: [number, number][], id: number): number | null {
-  const bank = banks.find(([first]) => first <= id);
-  return bank ? ov.ptrAt(bank[1] + (id & 0xffffff) * 4) : null;
-}
-
-function text(ov: GbaRom, banks: [number, number][], id: number): string {
-  const at = textAt(ov, banks, id);
-  return at === null ? '' : ov.cString(at).trim();
-}
-
-/** A dialogue text: its line breaks (0x0D) as "\n", page breaks (0x0F) as "\f". */
-export function dialogueText(ov: GbaRom, banks: [number, number][], id: number): string | null {
-  const at = textAt(ov, banks, id);
-  if (at === null) return null;
-  let s = '';
-  for (let i = at; i < at + 4096 && i < ov.size; i++) {
-    const c = ov.u8(i);
-    if (c === 0) break;
-    if (c === 0x0d) s += '\n';
-    else if (c === 0x0f) s += '\f';
-    else if (c >= 0x20) s += String.fromCharCode(c);
-  }
-  return s.replace(/ +(?=[\n\f])/g, '').replace(/[\f\n\s]+$/, '') || null;
-}
-
 /**
  * `tileTable` is the unpacked `/bmap/003` (tile code -> terrain byte); `onMap` sees each map's
- * tile codes (to learn how the game draws them).
+ * tile codes (to learn how the game draws them); `lane` is the language's index in the game's
+ * texts (0 = English in both builds).
  */
-export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
-  const ov = nds.overlay(0);
-  const table = ov && findTable(ov);
-  if (!ov || !table || !tileTable) throw new RomError('tablesNotFound', 'Dual Strike map table not found');
+export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void, lane = 0): RomMission[] {
+  const modules = dsModules(nds);
+  if (!modules || !tileTable) throw new RomError('tablesNotFound', 'Dual Strike map table not found');
   // The Grand Bolt map has its own table: it turns many sea and river codes into the Bolt.
   const boltCodes = nds.file('bmap/002');
   const boltTable = (boltCodes && lz77File(boltCodes)) ?? tileTable;
-  const banks = findTextBanks(ov);
-  const textOf = (id: number) => dialogueText(ov, banks, id);
+  const texts = dsTexts(nds, lane);
+  const textOf = (id: number) => texts.dialogue(id);
   // The volcano's tile lists by variant (data_02167e98 in the main ARM9; variant 0 hits nothing).
   const arm9 = nds.arm9();
   const volcano = findTileLists(arm9, 3, true);
-  // Map scripts live in overlay 1 and call functions there and in the main ARM9.
-  const ov1 = nds.overlay(1);
-  const code: DsCode = { at: (a) => (ov1?.isPtr(a) ? ov1 : arm9.isPtr(a) ? arm9 : ov.isPtr(a) ? ov : null) };
+  // Map scripts live in their own overlay and call functions there and in the main ARM9.
+  const { data: ov, table, scripts } = modules;
+  const code: DsCode = { at: (a) => (scripts?.isPtr(a) ? scripts : arm9.isPtr(a) ? arm9 : ov.isPtr(a) ? ov : null) };
 
   const missions: RomMission[] = [];
   for (let id = 0; id < table.count; id++) {
@@ -193,7 +87,7 @@ export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: 
     const mapCase = ov.u16(e + F.mapCase);
     const g = mapCaseGroup(mapCase);
     if (!g || !isEntry(ov, e)) continue;
-    const name = text(ov, banks, ov.u32(e + F.name)) || `Map ${id}`;
+    const name = texts.name(ov.u32(e + F.name)) || `Map ${id}`;
     // Battles on two maps: the second map's header says case 1 (campaign) or 8 (War Room: Jelly Island DS...).
     const second = ov.u16(e + F.variants);
     const twoFronts =

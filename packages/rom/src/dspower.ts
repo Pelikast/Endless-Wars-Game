@@ -1,6 +1,10 @@
+import { codeSignature } from './armsig.js';
 import { u16s, type GbaRom } from './bytes.js';
 import { readDsBolt, type BoltKit } from './dsbolt.js';
-import { dialogueText, findTextBanks } from './ds.js';
+import { bmapFile, bmapName, findNameTable } from './dsnames.js';
+import { CO_COUNT, CO_NATION, CO_QUOTES, CO_SIZE, findCoTable, hasUsLayout, NATION_BLACK_HOLE } from './dscos.js';
+import { dsSuffix, dsTexts } from './dsmodules.js';
+import { letter } from './dstext.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { layoutLayer } from './ui.js';
 
@@ -55,32 +59,30 @@ export interface PowerEffect {
   targets?: PowerTargets;
 }
 
-/** gCoTable in the US ROM's main ARM9 (also `sound.ts`): 0x220 bytes per CO, power blocks of 0x80 from +0xA0. */
-const CO_TABLE = 0x0215360c;
-const CO_SIZE = 0x220;
+/** `gCoTable` records (`dscos.ts`): power blocks of 0x80 from +0xA0. */
 const BLOCKS = 0xa0;
 const BLOCK_SIZE = 0x80;
-const QUOTES = 0x3c;
-const NATION = 0x26;
-const NATION_BLACK_HOLE = 5;
 
-/** `affectsUnit` filters of the US ROM (sturmds `unit_highlight_*.c`). */
+/**
+ * `affectsUnit` filters (sturmds `unit_highlight_*.c`) by code signature (`codeSignature`): US
+ * 0x020E24AC, 0x020E24F0, 0x020E2530, 0x020E2568, 0x020E25A8, and 0x020E25E8 / 0x020E2610 (the
+ * same code); the European build links them elsewhere.
+ */
 const TARGETS: Record<number, PowerTargets> = {
-  0x020e24ac: 'nonFootWaited',
-  0x020e24f0: 'air',
-  0x020e2530: 'foot',
-  0x020e2568: 'indirect',
-  0x020e25a8: 'direct',
-  0x020e25e8: 'all',
-  0x020e2610: 'all',
+  0x2977e306: 'nonFootWaited',
+  0x73d64734: 'air',
+  0x87a58bf5: 'foot',
+  0xde8acb7b: 'indirect',
+  0x52df4671: 'direct',
+  0x0dc4bc5a: 'all',
 };
 
 /**
- * The effects' files under `/bmap` (US ROM, read by `PowerHighlight_LoadGraphics` through
- * func_020e3554 / func_020e353c / func_020e3524): 12-byte rows of 3D graphics, 2D graphics and
- * palette names, by effect (the graphics) or colour (the palette).
+ * The effects' files under `/bmap` (read by `PowerHighlight_LoadGraphics` through func_020e3554 /
+ * func_020e353c / func_020e3524 in the US build, table 0x02168850): 12-byte rows of 3D graphics,
+ * 2D graphics and palette names, by effect (the graphics) or colour (the palette). Found as the
+ * nine rows of names whose 2D graphics of rows 1 to 7 unpack to eight effect frames (row 8 is the Super's).
  */
-const EFFECT_TABLE = 0x02168850;
 const EFFECT_COUNT = 9;
 /** The 2D effects are 8 frames of 16 tiles (`TileSpriteTask_Animate`); the Super's sprite file is another format. */
 const EFFECT_BYTES = 8 * 16 * 32;
@@ -105,34 +107,47 @@ const BURST_MAP = 0x2540;
 const BURST_PALETTES = 0x2b74;
 const PALETTES = 0x8e0;
 
-/** The letters of `res_breakfont` in glyph order (`data_02159684`); their file offsets follow at +0x44. */
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ      abcdefghijklmnopqrstuvwxyz      ';
-const FONT_PALETTE = 0x1624;
+/**
+ * The letters of `res_breakfont` in glyph order (`data_02159684` in the US build): a string from
+ * "ABC…Z" in the main ARM9, then, 4-aligned after its terminator, the glyphs' file offsets (the
+ * first is 0, then going up). US: A–Z, a–z and spaces (64); EU adds the accented letters (74).
+ */
+const CAPITALS = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (c) => c.charCodeAt(0));
+const MAX_LETTERS = 128;
 const GLYPH_BYTES = 0x100;
+/** The font's 16 colours: the file's last 32 bytes, after the glyphs (US 0x1624). */
+const FONT_PALETTE_BYTES = 32;
+/** What an unused slot of the letters reads as: no name has it. */
+const UNUSED = String.fromCharCode(0);
 
-export function readDsPowers(nds: NdsRom, coRow: number): PowerKit | undefined {
+export function readDsPowers(nds: NdsRom, coRow: number, lane: number): PowerKit | undefined {
   const backdrop = readBackdrop(nds);
   const font = readFont(nds);
   if (!backdrop || !font || coRow < 0) return undefined;
   const a = nds.arm9();
-  const ov = nds.overlay(0);
-  const banks = ov ? findTextBanks(ov) : [];
-  const text = (id: number) => (ov ? (dialogueText(ov, banks, id) ?? '') : '');
+  const texts = dsTexts(nds, lane);
+  const text = (id: number) => texts.dialogue(id) ?? '';
+  const table = findCoTable(nds);
+  if (table === null) return undefined;
   const cos: (PowerCo | null)[] = [null];
-  for (let co = 1; co <= 27; co++) cos.push(readCo(nds, a, coRow, co, text));
+  for (let co = 1; co <= CO_COUNT; co++) cos.push(readCo(nds, a, coRow, table + co * CO_SIZE, co, text));
   const effects: (Uint8Array | null)[] = [];
   const effectPalettes: (Uint16Array | null)[] = [];
-  for (let i = 0; i < EFFECT_COUNT; i++) {
-    const row = EFFECT_TABLE - a.base + i * 12;
-    const name = (w: number) => (a.isPtr(a.u32(row + w * 4)) ? a.cString(a.off(a.u32(row + w * 4)), 4) : '');
-    const raw = i ? nds.file(`bmap/${name(1)}`) : null;
+  const isEffect = (name: string) => {
+    const raw = bmapFile(nds, name);
+    return raw !== null && raw[0] === 0x10 && (raw[1]! | (raw[2]! << 8) | (raw[3]! << 16)) === EFFECT_BYTES;
+  };
+  const rows = findNameTable(a, EFFECT_COUNT, 3, (names) => names.slice(1, EFFECT_COUNT - 1).every((row) => isEffect(row[1]!)));
+  for (let i = 0; i < EFFECT_COUNT && rows !== null; i++) {
+    const name = (w: number) => bmapName(a, a.u32(rows + i * 12 + w * 4)) ?? '';
+    const raw = i ? bmapFile(nds, name(1)) : null;
     const gfx = raw && lz77File(raw);
     effects.push(gfx && gfx.length === EFFECT_BYTES ? gfx : null);
-    const pal = nds.file(`bmap/${name(2)}`);
+    const pal = bmapFile(nds, name(2));
     effectPalettes.push(pal && pal.length >= 32 ? u16s(pal, 0, 16) : null);
   }
-  const superLayers = readSuperLayers(nds);
-  const bolt = readDsBolt(nds);
+  const superLayers = readSuperLayers(nds, dsSuffix(nds, lane));
+  const bolt = hasUsLayout(nds) ? readDsBolt(nds) : null;
   return { backdrop, font, cos, effects, effectPalettes, ...(superLayers ? { superLayers } : {}), ...(bolt ? { bolt } : {}) };
 }
 
@@ -151,9 +166,10 @@ function readBackdrop(nds: NdsRom): PowerKit['backdrop'] | null {
   };
 }
 
-function readSuperLayers(nds: NdsRom): PowerKit['superLayers'] | null {
+/** `suffix`: the language's file suffix (the banner's tiles carry the word). */
+function readSuperLayers(nds: NdsRom, suffix: string): PowerKit['superLayers'] | null {
   const res = nds.file('ohashi/res_syogunbreak');
-  const lang = ['E', 'F', 'G', 'I', 'S', 'J'].map((l) => nds.file(`ohashi/res_syogunbreak_lang_${l}`)).find((f) => f);
+  const lang = nds.file(`ohashi/res_syogunbreak_lang_${suffix}`);
   const change = nds.file('ohashi/res_syogunchange');
   if (!res || !lang || !change || change.length < BURST_PALETTES + 96) return null;
   const tiles = lz77File(lang);
@@ -168,38 +184,54 @@ function readSuperLayers(nds: NdsRom): PowerKit['superLayers'] | null {
   return { bubbles: layoutLayer(tiles, bubbles, 4, 256, 192), burst: layoutLayer(burstTiles, burstMap, 4, 256, 192), burstPalette };
 }
 
+/** The glyph offsets after a letter string of `n` characters at `at`: a run going up from 0, `n` long. */
+function isGlyphTable(a: GbaRom, at: number, n: number): boolean {
+  const table = (at + n + 1 + 3) & ~3;
+  if (a.u16(table) !== 0) return false;
+  for (let i = 1; i < n; i++) if (a.u16(table + i * 2) <= a.u16(table + (i - 1) * 2)) return false;
+  return a.u16(table + n * 2) <= a.u16(table + (n - 1) * 2);
+}
+
 function readFont(nds: NdsRom): PowerKit['font'] | null {
   const res = nds.file('ohashi/res_breakfont');
   const a = nds.arm9();
-  const at = a.find(Array.from(LETTERS, (c) => c.charCodeAt(0)));
-  if (!res || at < 0 || res.length < FONT_PALETTE + 32) return null;
-  const glyphs = Array.from(LETTERS, (_, i) => {
-    const o = a.u16(at + 0x44 + i * 2);
+  const at = a.find(CAPITALS);
+  if (!res || at < 0 || res.length < FONT_PALETTE_BYTES) return null;
+  let n = CAPITALS.length;
+  while (n < MAX_LETTERS && !isGlyphTable(a, at, n)) n++;
+  if (n === MAX_LETTERS) return null;
+  const table = (at + n + 1 + 3) & ~3;
+  // A zero byte is an unused slot of the table (EU, after the capitals): kept so the indices hold.
+  const letters = Array.from({ length: n }, (_, i) => (a.u8(at + i) ? letter(a.u8(at + i)) : UNUSED)).join('');
+  const glyphs = Array.from({ length: n }, (_, i) => {
+    const o = a.u16(table + i * 2);
     const g = o < res.length ? lz77File(res.subarray(o)) : null;
     return g && g.length >= GLYPH_BYTES ? g.slice(0, GLYPH_BYTES) : null;
   });
-  return { letters: LETTERS, glyphs, palette: u16s(res, FONT_PALETTE, 16) };
+  return { letters, glyphs, palette: u16s(res, res.length - FONT_PALETTE_BYTES, 16) };
 }
 
-function readCo(nds: NdsRom, a: GbaRom, coRow: number, co: number, text: (id: number) => string): PowerCo | null {
+/** CO `co` from its `gCoTable` record at `rec` and its `gCoGraphics` row. */
+function readCo(nds: NdsRom, a: GbaRom, coRow: number, rec: number, co: number, text: (id: number) => string): PowerCo | null {
   const r = coRow + (co - 1) * 84;
   const file = a.isPtr(a.u32(r)) ? a.cString(a.off(a.u32(r)), 4) : '';
   const raw = nds.file(`syogun/${file}`);
   const cells = raw && lz77File(raw);
   const pp = a.u32(r + 80);
   if (!cells || cells.length < PICTURE_BYTES || !a.isPtr(pp)) return null;
-  const rec = CO_TABLE - a.base + co * CO_SIZE;
   const block = (b: 1 | 2) => rec + BLOCKS + b * BLOCK_SIZE;
   const effect = (b: 1 | 2): PowerEffect => {
-    const targets = TARGETS[a.u32(block(b) + 0x34)];
+    const filter = a.u32(block(b) + 0x34);
+    const signature = a.isPtr(filter) ? codeSignature(a, filter) : null;
+    const targets = signature === null ? undefined : TARGETS[signature];
     return { effect: a.u8(block(b) + 0x30), colour: a.u8(block(b) + 0x31), ...(targets ? { targets } : {}) };
   };
   return {
-    blackHole: a.u8(rec + NATION) === NATION_BLACK_HOLE,
+    blackHole: a.u8(rec + CO_NATION) === NATION_BLACK_HOLE,
     picture: pictureTiles(cells),
     palette: u16s(a.bytes, a.off(pp), 16),
     names: [text(a.u32(block(1))), text(a.u32(block(2)))],
-    quotes: Array.from({ length: 6 }, (_, i) => text(a.u32(rec + QUOTES + i * 4))).filter((q) => q),
+    quotes: Array.from({ length: 6 }, (_, i) => text(a.u32(rec + CO_QUOTES + i * 4))).filter((q) => q),
     effects: [effect(1), effect(2)],
   };
 }

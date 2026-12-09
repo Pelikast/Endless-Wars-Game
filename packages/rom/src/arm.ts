@@ -175,8 +175,18 @@ export function twoArgTailCall(img: GbaRom, fn: number): { a: number; b: number 
   return { a: movImm(w[1]!, 0) as number, b: movImm(w[2]!, 1) as number };
 }
 
-/** MapObject_ClearVariant (main ARM9): `ldrh r1, [r0, #2]; bic r1, r1, #0xc000; strh r1, [r0, #2]; bx lr`. */
-const CLEAR_VARIANT = [0xe1d010b2, 0xe3c11903, 0xe1c010b2, 0xe12fff1e];
+/**
+ * MapObject_ClearVariant (main ARM9) clears the variant bits of the object's halfword at +2
+ * (`bic rX, rY, #0xc000` between a halfword load and store) and returns: US `ldrh r1, [r0, #2];
+ * bic; strh; bx lr`, EU `add r1, r0, #2; ldrh r0, [r1]; bic; strh; bx lr`.
+ */
+function isClearVariant(body: number[]): boolean {
+  const end = body.findIndex(isBxLr);
+  const code = body.slice(0, Math.max(end, 0));
+  const isLdrh = (w: number) => ((w & 0x0e1000f0) >>> 0) === 0x001000b0;
+  const isStrh = (w: number) => ((w & 0x0e1000f0) >>> 0) === 0x000000b0;
+  return end > 0 && end <= 4 && code.some(isLdrh) && code.some(isStrh) && code.some((w) => ((w & 0xfff00fff) >>> 0) === 0xe3c00903);
+}
 /** MapObjectKind of the volcano (sturmds map_object.h). */
 const VOLCANO_KIND = 2;
 
@@ -195,8 +205,7 @@ export function clearsVolcanoes(img: GbaRom, fn: number, at: (addr: number) => G
     if (!w.slice(Math.max(0, i - 4), i).some((v) => cmpImm(v) === VOLCANO_KIND)) continue;
     const to = (fn + i * 4 + 8 + (((x & 0xffffff) << 8) >> 6)) >>> 0;
     const callee = at(to);
-    const body = callee ? words(callee, to, 0x10) : [];
-    if (body.length === CLEAR_VARIANT.length && body.every((v, k) => v === CLEAR_VARIANT[k])) return true;
+    if (callee && isClearVariant(words(callee, to, 0x14))) return true;
   }
   return false;
 }

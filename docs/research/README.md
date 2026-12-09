@@ -8,6 +8,7 @@ Toutes les règles chiffrées du moteur (`packages/engine/data/*.json`) sont **e
 | AW2 (`AW2E`) | `14dd0b22c894865867aff89e8116b2dffae25605` | Décompilation [aw2bhr](https://github.com/npiriou/aw2bhr) (63 %) + comparaison avec DS |
 | AW2 Europe (`AW2P`) | `8f78398a33254ff2ba935b5bccfdcccce661684f` | Même moteur et mêmes données de jeu qu'`AW2E` (mesuré : `docs/research/regions.md` § 8.1) ; textes en cinq langues entremêlées, retrouvés par leur contenu |
 | Dual Strike (`AWRE`) | `5a8d22d41caa2c0ff41fb4a2b885a6be607e22d9` | Décompilation [sturmds](https://github.com/sturmds/advance-wars-dual-strike-decomp) (CC0, extraits dans `awds/`) |
+| Dual Strike Europe (`AWRP`) | `03b63875930bd8fdea50902d7d2e0a4614ac36eb` | Lue par le client en 5 langues, aucune règle extraite (`regions.md` § 8.5) |
 
 Régénérer :
 

@@ -34,7 +34,7 @@ function header(info: RomInfo): string {
 }
 console.log('EXTRACT_VERSION', EXTRACT_VERSION);
 const kits = [];
-for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars2-EU.gba']) {
+for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars2-EU.gba', 'AdvanceWars3-EU.nds']) {
   const p = `${root}/roms/${file}`;
   if (!existsSync(p)) continue;
   const steps: string[] = [];
@@ -49,11 +49,12 @@ for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 
   console.log(file, 'sound', stable(sound ?? null));
   console.log(file, 'battle', stable(battle ?? null));
   console.log(file, 'ui', stable(ui ?? null));
-  // The ROM's other languages: the texts are in the missions; the kits do not depend on the language.
+  // The ROM's other languages: the texts are in the missions, and in Dual Strike's battle kit (quotes, panels, powers).
   for (const language of info.languages.filter((l) => l !== info.language)) {
     const other = readRom(bytes, () => {}, { language });
     console.log(`${file}[${language}]`, 'header', header(other));
     console.log(`${file}[${language}]`, 'missions', stable(other.missions));
+    if (other.battle) console.log(`${file}[${language}]`, 'battle', stable(other.battle));
   }
 }
 for (const file of ['AdvanceWars1.sav', 'AdvanceWars2.sav', 'AdvanceWars3.sav']) {

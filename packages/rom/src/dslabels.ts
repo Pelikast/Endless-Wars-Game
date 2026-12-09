@@ -1,5 +1,6 @@
 import { u16s, type GbaRom } from './bytes.js';
 import { animationFrames, readSpriteFile, tileBytesUsed, type SpriteObject } from './dsanim.js';
+import { dsModules } from './dsmodules.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /**
@@ -23,7 +24,7 @@ const TEXT_FILES = 0x022f6688;
 
 export function readDsLabels(nds: NdsRom): LabelKit | undefined {
   const a = nds.arm9();
-  const ov = nds.overlay(0);
+  const ov = dsModules(nds)?.data ?? null;
   const name = (rom: GbaRom, at: number) => rom.cString(at - rom.base, 4);
   const textName = ov && ov.isPtr(ov.u32(TEXT_FILES - ov.base)) ? ov.cString(ov.off(ov.u32(TEXT_FILES - ov.base)), 4) : '';
   const raw = textName ? nds.file(`national/${textName}`) : null;

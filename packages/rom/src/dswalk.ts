@@ -3,11 +3,12 @@ import { ARMY_ORDER, WALK_HEADINGS, type UnitWalk, type WalkStep } from './art.j
 import type { GbaRom } from './bytes.js';
 import { textureImages } from './dsart.js';
 import { UNITS } from './gba.js';
+import { dsModules } from './dsmodules.js';
 import type { NdsRom } from './nds.js';
 
 /**
  * Dual Strike's walking drawings (sturmds UnitShowTask_Spawn, UnitShowTask_RunScript,
- * SpriteAnim_SetAnimation): `gUnitShowEntries` in overlay 0 holds, per unit type, two sets of
+ * SpriteAnim_SetAnimation): `gUnitShowEntries` in the data overlay (US 0, EU 5) holds, per unit type, two sets of
  * /mu files, each five tile files (one per army style) and one animation file; the second set is
  * the 3D map's, 64x64 linear textures at twice the map's resolution like the units' /bmap drawings.
  * The animation file has one looping animation per direction: left, right, down, up.
@@ -76,7 +77,7 @@ function readCycles(file: Uint8Array, size: number): WalkStep[][] | null {
 
 /** Reads the walking drawings of the 3D map, or null when the table or its files are missing. */
 export function readDsWalk(nds: NdsRom): UnitWalk | null {
-  const ov = nds.overlay(0);
+  const ov = dsModules(nds)?.data;
   const at = ov ? findEntries(ov) : -1;
   if (!ov || at < 0) return null;
   const size = 64;

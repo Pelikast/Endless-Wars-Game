@@ -2,6 +2,7 @@ import type { UnitTypeId } from '@awm/engine';
 import { u16s } from './bytes.js';
 import { readSpriteSheet, type SpriteObject } from './dsanim.js';
 import { UNITS } from './gba.js';
+import { dsModules } from './dsmodules.js';
 import type { NdsRom } from './nds.js';
 
 /**
@@ -52,7 +53,7 @@ const SETS: { tiles: string; anim: number; speed?: number; effects: [number[], s
 ];
 
 export function readDsExplosions(nds: NdsRom): ExplosionKit | undefined {
-  const ov = nds.overlay(0);
+  const ov = dsModules(nds)?.data ?? null;
   if (!ov) return undefined;
   const sets: ExplosionSet[] = [];
   const effects: ExplosionKit['effects'] = [];
