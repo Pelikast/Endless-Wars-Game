@@ -18,8 +18,9 @@
 }
 .ew-tabs.more-left::before { left: 0; background-image: var(--ew-cursor-l); background-color: var(--ew-ink); }
 .ew-tabs.more-right::after { right: 0; }
-/* Options' rows: a narrower value column, so that a setting's name is never cut on a phone held upright. */
-.ew-list .ew-setting output { min-width: calc(var(--k) * 32); }
+/* Options' rows: a narrower value column, so that a setting's name is never cut on a phone held upright;
+   its padding keeps a long value (« Français », « Automatique ») off the arrows. */
+.ew-list .ew-setting output { min-width: calc(var(--k) * 32); padding: 0 calc(var(--k) * 2); }
 .ew-list .ew-setting .ew-step { width: calc(var(--k) * 8); }
 /* The window's one button (Play, or Back on its other pages) takes the whole width, under the thumb. */
 .ew-sheetbar:empty { display: none; }
