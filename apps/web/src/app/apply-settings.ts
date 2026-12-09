@@ -2,7 +2,8 @@
 import { setLanguage } from '../i18n/index.js';
 import { saveSettings, type Settings } from '../settings.js';
 import { app, music } from './context.js';
-import { pickTheme } from './roms.js';
+import { wishChanged } from '../rom/language.js';
+import { pickTheme, updateStaleRoms } from './roms.js';
 
 /** Sound and language the settings ask for, before anything is shown. */
 export function applyStartSettings(): void {
@@ -13,7 +14,8 @@ export function applyStartSettings(): void {
 }
 
 export function applySettings(next: Settings): void {
-  const art = app.settings.art;
+  const { art } = app.settings;
+  const rereadTexts = wishChanged(app.settings, next);
   app.settings = next;
   saveSettings(next);
   setLanguage(next.lang);
@@ -26,4 +28,6 @@ export function applySettings(next: Settings): void {
   // Only a new graphics choice makes a new theme: the menus' map is drawn once per theme.
   const themed = next.art !== art ? pickTheme() : Promise.resolve();
   void themed.then(() => app.screens.game?.display.follow());
+  // The texts of the games follow the language: a ROM read in another one is read again (a game on screen keeps its own).
+  if (rereadTexts) void updateStaleRoms(() => {});
 }

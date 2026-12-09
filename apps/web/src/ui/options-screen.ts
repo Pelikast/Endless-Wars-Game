@@ -2,6 +2,7 @@ import type { GameId } from '@awm/engine';
 import type { SceneSource } from '../brand/title-scene.js';
 import { t } from '../i18n/index.js';
 import type { Settings } from '../settings.js';
+import { romLanguageChoices } from '../rom/language.js';
 import { esc } from './dom.js';
 import { acceptAttr, isIos, isStandalone } from './import-screen.js';
 import { groupLabel, optionAbout, optionLabel, optionLineHtml, optionRows, stepOption, type OptionGroup, type OptionRow } from './options-ui.js';
@@ -72,7 +73,7 @@ export class OptionsScreen extends PickScreen {
   }
 
   private settingRows(): OptionRow[] {
-    return this.tab === 'main' || this.tab === 'advanced' ? optionRows(this.tab) : [];
+    return this.tab === 'main' || this.tab === 'advanced' ? optionRows(this.tab, romLanguageChoices(this.options.roms().records)) : [];
   }
 
   private roms(): RomEntry[] {

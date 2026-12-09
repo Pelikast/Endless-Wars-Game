@@ -2,6 +2,7 @@ import { detectLanguage, LANGUAGES, type Lang } from './i18n/index.js';
 import type { Action, GameId, MapDef } from '@awm/engine';
 import type { GameSetup } from './game/session.js';
 import type { RankedGame } from './online/client.js';
+import { ROM_LANGUAGE_SETTINGS, type RomLanguageSetting } from './rom/language.js';
 import { localJson } from './storage.js';
 
 /** Frame-rate caps offered in the settings; 0 is uncapped. */
@@ -49,6 +50,8 @@ export interface Settings {
   aiSpeed: AiSpeed;
   showFps: boolean;
   lang: Lang;
+  /** Language of the games' texts (missions, dialogues) read from the ROMs: `auto` is the interface's when the ROM has it, else English. */
+  romLang: RomLanguageSetting;
   /** The ROM that dresses the title and the menus; null: the first one imported. */
   mainRom: GameId | null;
 }
@@ -85,6 +88,7 @@ export function loadSettings(): Settings {
     dialogue: flag(saved.dialogue, true),
     aiSpeed: keyOf(AI_SPEEDS, saved.aiSpeed, 'aiSlow'),
     lang: keyOf(LANGUAGES, saved.lang, detectLanguage(langs)),
+    romLang: oneOf(ROM_LANGUAGE_SETTINGS, saved.romLang, 'auto'),
     mainRom: oneOf<GameId | null>(['aw1', 'aw2', 'awds'], saved.mainRom, null),
   };
 }

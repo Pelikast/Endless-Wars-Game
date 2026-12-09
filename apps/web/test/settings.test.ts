@@ -54,6 +54,27 @@ describe('stored data', () => {
     }
   });
 
+  it('reads the language of the games\' texts: Automatic for older settings, and for anything that is not a language', () => {
+    storage({});
+    const defaults = loadSettings();
+    expect(defaults.romLang).toBe('auto');
+    // Settings kept before the field existed.
+    storage({ 'awm.settings': JSON.stringify({ fps: 30, lang: 'fr' }) });
+    expect(loadSettings()).toMatchObject({ lang: 'fr', romLang: 'auto' });
+    for (const romLang of ['auto', 'en', 'fr', 'de', 'es', 'it']) {
+      storage({ 'awm.settings': JSON.stringify({ romLang }) });
+      expect(loadSettings().romLang).toBe(romLang);
+    }
+    // Portuguese is an interface language, not one of the games'; the rest is not a language at all.
+    for (const romLang of ['pt', 'FR', 'toString', '', 3, null, ['fr']]) {
+      storage({ 'awm.settings': JSON.stringify({ romLang }) });
+      expect(loadSettings().romLang, JSON.stringify(romLang)).toBe('auto');
+    }
+    expect(applySettingsClick(defaults, { dataset: { set: 'romLang', value: 'de' } })).toMatchObject({ romLang: 'de' });
+    expect(applySettingsClick(defaults, { dataset: { set: 'romLang', value: 'pt' } })).toBeNull();
+    expect(applySettingsClick(defaults, { dataset: { set: 'romLang', value: 'auto' } })).toMatchObject({ romLang: 'auto' });
+  });
+
   it('offers a saved game only when it is one', () => {
     storage({});
     expect(loadGame()).toBeNull();

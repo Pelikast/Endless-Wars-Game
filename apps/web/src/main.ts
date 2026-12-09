@@ -105,7 +105,7 @@ async function boot(): Promise<void> {
   // The title dresses again with what the new readers found.
   void updateStaleRoms(() => {
     if (app.screens.title) void showTitle();
-  });
+  }, true);
 }
 
 boot().catch((e: unknown) => console.error('the game did not start', e));

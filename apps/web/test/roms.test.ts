@@ -10,6 +10,8 @@ import { clearGame, extractedGames, loadArt, loadMissions } from '../src/rom/sto
 import { importRom, reextractStale, staleRoms, unpack } from '../src/rom/import.js';
 import { isZip, zipEntries } from '../src/rom/zip.js';
 
+/** The settings that matter to reading a ROM: Automatic texts, English interface. */
+const english = { romLang: 'auto', lang: 'en' } as const;
 const romPath = (name: string) => fileURLToPath(new URL(`../../../roms/${name}`, import.meta.url));
 
 describe('boot guard', () => {
@@ -54,8 +56,8 @@ describe('ROM files', () => {
     // A new copy of the same game keeps its place in the order.
     const again = await keepRom({ game: 'aw1', name: 'b.gba', size: 5, title: 'T', code: 'AWRE' }, bytes);
     expect(again.addedAt).toBe(rec.addedAt);
-    expect(staleRoms([again]).length).toBe(1);
-    expect(staleRoms([{ ...again, extracted: EXTRACT_VERSION }]).length).toBe(0);
+    expect(staleRoms([again], english).length).toBe(1);
+    expect(staleRoms([{ ...again, extracted: EXTRACT_VERSION }], english).length).toBe(0);
     await forgetRom('aw1');
     expect(await listRoms()).toEqual([]);
     expect(await readRomBytes(rec)).toBeNull();
@@ -121,7 +123,7 @@ describe('ROM files', () => {
       b.set(new TextEncoder().encode(`ADVANCEWARS2${code}`), 0xa0);
       return b;
     };
-    const refused = async (bytes: Uint8Array) => importRom({ name: 'x.gba', bytes }).then(() => null, (e: unknown) => (e instanceof RomError ? e.code : e));
+    const refused = async (bytes: Uint8Array) => importRom({ name: 'x.gba', bytes }, english).then(() => null, (e: unknown) => (e instanceof RomError ? e.code : e));
     expect(await refused(gba('AW2P'))).toBe('unsupported');
     expect(await refused(gba('ZZZE'))).toBe('unknown');
     // Before, the file was kept before it was read: a failed read left a game with no missions behind.
@@ -133,17 +135,19 @@ describe('ROM files', () => {
   it.skipIf(!existsSync(romPath('AdvanceWars1.gba')))('imports a ROM, then reads it again by itself when a reader changes', async () => {
     const steps: string[] = [];
     const bytes = new Uint8Array(readFileSync(romPath('AdvanceWars1.gba')));
-    const r = await importRom({ name: 'AdvanceWars1.gba', bytes }, (s) => steps.push(s));
+    const r = await importRom({ name: 'AdvanceWars1.gba', bytes }, english, (s) => steps.push(s));
     expect(r.game).toBe('aw1');
     expect(r.kept).toBe(true);
     expect(steps).toEqual(['reading', 'missions', 'art', 'sound', 'saving']);
     expect(await extractedGames()).toContain('aw1');
     expect((await listRoms())[0]!.extracted).toBe(EXTRACT_VERSION);
+    // What the reader found about languages is kept with the record: a North American ROM is English only.
+    expect(await listRoms()).toMatchObject([{ languages: ['en'], language: 'en' }]);
     expect((await loadMissions()).length).toBe(r.missions);
     // An older version extracted it: read again from the kept copy, without asking.
     await putRomRecord({ ...(await listRoms())[0]!, extracted: 'old' });
     const seen: string[] = [];
-    const done = await reextractStale((g) => seen.push(g));
+    const done = await reextractStale(english, (g) => seen.push(g));
     expect(done).toEqual({ updated: ['aw1'], missing: [] });
     expect(seen).toContain('aw1');
     expect((await listRoms())[0]!.extracted).toBe(EXTRACT_VERSION);

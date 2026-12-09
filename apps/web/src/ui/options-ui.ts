@@ -1,4 +1,6 @@
+import type { RomLanguage } from '@awm/rom';
 import { LANGUAGES, t, type Lang } from '../i18n/index.js';
+import { ROM_LANGUAGE_SETTINGS } from '../rom/language.js';
 import { AI_SPEEDS, ART_CHOICES, BOARD_DISPLAYS, FPS_CHOICES, MUSIC_CHOICES, MUSIC_SOURCES, type Settings } from '../settings.js';
 import { applySettingsClick } from './settings-ui.js';
 import { esc } from './dom.js';
@@ -7,13 +9,13 @@ import { consoleStyle } from './console.js';
 /**
  * The two lists of settings: the ones a player looks for first (sound, language, the game's
  * pace and scenes), then the technical ones. Options shows them as two tabs, the sheet opened
- * during a game one after the other: same lines, same order.
+ * during a game one after the other: same lines, same order (but for the ROMs' language).
  */
 export type OptionGroup = 'main' | 'advanced';
 
 /** A line of Options: a setting and the values it takes, in the order ← → walks them. */
 export interface OptionRow {
-  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'camInvertX' | 'camInvertY' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang';
+  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'camInvertX' | 'camInvertY' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang' | 'romLang';
   values: string[];
   group: OptionGroup;
 }
@@ -22,6 +24,8 @@ export const OPTION_ROWS: OptionRow[] = [
   { key: 'music', values: MUSIC_CHOICES.map(String), group: 'main' },
   { key: 'sfx', values: MUSIC_CHOICES.map(String), group: 'main' },
   { key: 'lang', values: Object.keys(LANGUAGES), group: 'main' },
+  // The values are narrowed to the imported ROMs' languages by `optionRows`.
+  { key: 'romLang', values: [...ROM_LANGUAGE_SETTINGS], group: 'main' },
   { key: 'aiSpeed', values: Object.keys(AI_SPEEDS), group: 'main' },
   { key: 'battle', values: ['true', 'false'], group: 'main' },
   { key: 'dialogue', values: ['true', 'false'], group: 'main' },
@@ -34,8 +38,16 @@ export const OPTION_ROWS: OptionRow[] = [
   { key: 'showFps', values: ['true', 'false'], group: 'advanced' },
 ];
 
-/** The settings of a group, in order. */
-export const optionRows = (group: OptionGroup) => OPTION_ROWS.filter((r) => r.group === group);
+/**
+ * The settings of a group, in order. The language of the games' texts is there only when some
+ * imported ROM holds several (`romLanguages`, from `romLanguageChoices`), offering Automatic and
+ * those languages; the game's settings sheet has no ROM list and leaves it out.
+ */
+export function optionRows(group: OptionGroup, romLanguages: readonly RomLanguage[] = []): OptionRow[] {
+  return OPTION_ROWS.filter((r) => r.group === group && (r.key !== 'romLang' || romLanguages.length > 0)).map((r) =>
+    r.key === 'romLang' ? { ...r, values: ['auto', ...romLanguages] } : r,
+  );
+}
 
 /** The name of a group (the tabs of Options, the parts of the sheet in a game). */
 export const groupLabel = (group: OptionGroup) => t(`settings.tabs.${group}`);
@@ -65,8 +77,11 @@ export function optionAbout(row: OptionRow): string {
   }
 }
 
-/** The value a row shows now. */
-export const optionValue = (s: Settings, row: OptionRow): string => String(s[row.key]);
+/** The value a row shows now (a language no imported ROM holds any more reads as Automatic). */
+export function optionValue(s: Settings, row: OptionRow): string {
+  const v = String(s[row.key]);
+  return row.key === 'romLang' && !row.values.includes(v) ? 'auto' : v;
+}
 
 /** The settings with one row moved to its next (`dir` 1) or previous (-1) value, wrapping. */
 export function stepOption(s: Settings, row: OptionRow, dir: 1 | -1): Settings {
@@ -98,6 +113,8 @@ export function valueLabel(row: OptionRow, v: string): string {
       return v === '0' ? t('settings.unlimited') : v;
     case 'lang':
       return LANGUAGES[v as Lang].name;
+    case 'romLang':
+      return v === 'auto' ? t('settings.arts.auto') : LANGUAGES[v as RomLanguage].name;
   }
 }
 

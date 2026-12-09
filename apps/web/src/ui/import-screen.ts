@@ -3,6 +3,7 @@ import { RomError } from '@awm/rom';
 import { t } from '../i18n/index.js';
 import { LogoView } from '../brand/logo-view.js';
 import { importRom, IMPORT_STEPS, type ImportStep } from '../rom/import.js';
+import type { LanguageWish } from '../rom/language.js';
 import { esc, focusNav } from './dom.js';
 import { consoleScale, consoleStyle } from './console.js';
 
@@ -11,6 +12,8 @@ interface ImportHooks {
   imported(game: GameId): void;
   /** The player goes on to the game. */
   done(): void;
+  /** What decides the language the games' texts are read in (the settings). */
+  wish(): LanguageWish;
 }
 
 /** A file to import, with its handle when the browser gave one (File System Access). */
@@ -186,7 +189,7 @@ export class ImportScreen {
       this.render();
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const r = await importRom({ name: file.name, bytes, ...(handle ? { handle } : {}) }, (step) => {
+        const r = await importRom({ name: file.name, bytes, ...(handle ? { handle } : {}) }, this.hooks.wish(), (step) => {
           if (this.busy) this.busy.step = step;
           this.render();
         });

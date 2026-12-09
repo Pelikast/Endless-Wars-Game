@@ -1,4 +1,5 @@
 import type { GameId } from '@awm/engine';
+import type { RomLanguage } from '@awm/rom';
 import { BYTES, ROMS, transact } from './db.js';
 
 /**
@@ -21,6 +22,9 @@ export interface RomRecord {
   where: 'opfs' | 'idb';
   /** `EXTRACT_VERSION` of what was last extracted from it ('' while it is being read). */
   extracted: string;
+  /** Languages the ROM holds, and the one its kits were extracted in; absent on records from before (English only). */
+  languages?: RomLanguage[];
+  language?: RomLanguage;
   handle?: FileSystemFileHandle;
 }
 

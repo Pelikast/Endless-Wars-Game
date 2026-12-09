@@ -1,4 +1,5 @@
 import { LANGUAGES, type Lang } from '../i18n/index.js';
+import { ROM_LANGUAGE_SETTINGS, type RomLanguageSetting } from '../rom/language.js';
 import { AI_SPEEDS, ART_CHOICES, BOARD_DISPLAYS, MUSIC_CHOICES, MUSIC_SOURCES, type AiSpeed, type ArtChoice, type BoardDisplay, type MusicSource, type Settings } from '../settings.js';
 
 /** Applies a settings button (`data-set`, `data-value`); returns the new settings, or null if the element was not one. */
@@ -18,5 +19,6 @@ export function applySettingsClick(s: Settings, el: Pick<HTMLElement, 'dataset'>
   if (key === 'music' && (MUSIC_CHOICES as readonly number[]).includes(Number(v))) return { ...s, music: Number(v) };
   if (key === 'musicSource' && MUSIC_SOURCES.includes(v as MusicSource)) return { ...s, musicSource: v as MusicSource };
   if (key === 'lang' && Object.prototype.hasOwnProperty.call(LANGUAGES, v)) return { ...s, lang: v as Lang };
+  if (key === 'romLang' && ROM_LANGUAGE_SETTINGS.includes(v as RomLanguageSetting)) return { ...s, romLang: v as RomLanguageSetting };
   return null;
 }

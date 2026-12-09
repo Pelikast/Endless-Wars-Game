@@ -179,6 +179,7 @@ export function showImport(): void {
         welcomeNext();
         void app.kitsReady.then(() => showTitle());
       },
+      wish: () => app.settings,
     },
     [],
   );
