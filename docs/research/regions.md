@@ -1,0 +1,456 @@
+# Regions and languages of the ROM readers — inventory (lot 0a, 09/12/2026)
+
+Checklist of everything in `packages/rom/src` that depends on the build (region) or on the language of
+the cartridge, for the agents who port each game to its European ROM (`docs/EUROPE.md`, steps 1 to 3).
+Written first with the North American ROMs only, then completed the same day with the first
+measurements on the three European ROMs (§ 8).
+
+Tags used throughout:
+
+- **[code]** read in the reader's code (file and line as of commit `43a797b`);
+- **[US]** measured on the North American ROM (`AWRE`, `AW2E`, `AWRE`);
+- **[EU]** measured on the European ROM (`AWRP`, `AW2P`, `AWRP`);
+- **[guess]** not verified.
+
+Nothing below quotes the games' text: only addresses, sizes, counts, hashes, byte values and DS file
+names. The tool that measures most of it is `scripts/rom-probe.ts` (§ 7, outputs in the appendix).
+
+## 0. The ten points that matter most
+
+1. **The gate** — `index.ts:60` `TESTED_CODES` refuses every code but `AWRE`/`AW2E`/`AWRE`. The probe
+   bypasses it; the readers do not. [code]
+2. **All three European builds interleave their languages in one string table, in the order
+   English, French, German, Spanish, Italian** (index 0 to 4; AW1 has only the first four), and the
+   game keeps the language as one byte in RAM. AW2 EU: `Text_Get` reads `table[(id × 5 + lang) × 4]`,
+   language byte at `0x02028E40`; AW1 EU: `table[(id × 4 + lang) × 4]`, byte at `0x0201FDD8`;
+   DS EU: each text bank holds five string-array pointers (`{u32 firstId, u32 strings[5]}`), one text
+   overlay per language. [EU] The US builds have the same order wherever a language list survives
+   (Dual Strike's suffix table `_E _F _D _S _I`, § 4.1). [US]
+3. **AW1 EU is not built like AW1 US** (the risk of `docs/EUROPE.md` § 5 is confirmed, but milder than
+   feared): the map entries keep their stride (0x3C) but the name pointer at +0x18 became a **u16 text
+   id**, and every following field moved **2 bytes earlier**; the scripts' text command (op 0x19)
+   takes a **text id in `a`** like AW2's instead of a string pointer. The AW1 reader fails at the map
+   table (`tablesNotFound`). [EU]
+4. **AW2 EU** is read almost entirely by today's readers: same map table layout, 205 missions, and the
+   **leaderboard fingerprints of all 98 ranked missions are identical to the US ones**
+   (`a882ea4b2db253af` for both). Only the text table base is wrong (`aw2.ts:64` assumes one language:
+   names and dialogue come out as text of other ids in mixed languages), and two fixed-address items
+   fail (portraits, CO music table). [EU]
+5. **Dual Strike EU moved its data**: the US overlay 0 (map headers + text) is split into five text
+   overlays (0 to 4, one per language, all loaded at `0x022DB680`) and a data overlay **5** (map
+   headers at `0x0235DF88`, 257 entries, as in the US); the scripts' overlay is **6** (US 1),
+   the battle overlay **7** (US 2). Every reader that calls `nds.overlay(0)` or `nds.overlay(1)` by
+   number fails; the text banks are not found (their string arrays live in another overlay). [EU]
+6. **Dual Strike EU renumbered `/bmap`**: 156 files from `bmap/027` on carry another content under the
+   same name (US `bmap/0bb` is EU `bmap/0c6`, `0b0` is `0bb`, shifts of 4 to 12); every hard-coded
+   `/bmap` name after `026` (explosions, shots, weather, capture, labels' fallback…) reads the wrong
+   file. `bmap/002` and `bmap/003` (tile tables) are unchanged. [EU]
+7. **Encoding: Latin-1 in all three European builds** (é = 0xE9, ß = 0xDF, ¡ = 0xA1, ¿ = 0xBF), one byte
+   per letter. `gbaText` (`gbadialogue.ts:88`) **drops every byte ≥ 0x7F**, so AW1/AW2 dialogue would lose
+   every accented letter; DS `dialogueText` (`ds.ts:165`) and all mission names (`GbaRom.cString`)
+   already decode Latin-1 correctly. The colour codes 0x80–0x83 of the GBA scripts and the icon escape
+   `0x09 n` (n = 0x80–0xA1) sit in the C1 range, which Latin-1 letters never use: they can be kept
+   apart. [US][EU]
+8. **Fixed addresses of the US builds** (≈ 70 in DS readers, ≈ 12 in GBA readers, § 2–4): none of them
+   is valid in the European builds except by chance; each needs a content search. The highest-risk
+   ones are the ones without fallback that carry a whole kit: DS `CO_TABLE` (powers + music), DS
+   animation files (capture, labels, explosions, shots, weather, bolt), GBA CO music tables.
+9. **Pictures with text** exist per language in DS EU (`*_lang_D/E/F/I/S`, 31 base names, and
+   `/national` 000–034 = the five US `/national` files × 5 languages, plus the icon sheets); the
+   readers look for `_lang_G` (German), which **does not exist**: the German suffix is **`_D`**. [EU]
+10. **Gameplay content is identical or almost**: AW2 all 179 map entries; AW1 174 of 175 maps
+    byte-identical (one versus map, 59 bytes of tiles differ) and every non-text entry field equal;
+    DS 253 of 260 maps and 136 of 137 unit lists equal — the differences are 5 versus maps (1 to 6
+    tiles) and **2 War Room maps of another size** (map ids 160 and 172, ranked: their leaderboards
+    would split by region). [EU]
+
+## 1. The gate and the header
+
+| Where | What | Region dependence |
+| --- | --- | --- |
+| `index.ts:51` `isGbaHeader` | byte 0x96 at 0xB2, size ≥ 1 MiB | none (GBA standard) |
+| `index.ts:52` `gbaGame` | code `AW2*` → aw2, `AWR*` → aw1 | none: `AWRP`/`AW2P` are recognised [EU] |
+| `index.ts:54` `isDsCode` | `AWR*` or `YW2*` | none |
+| `index.ts:60` `TESTED_CODES` | `AWRE`, `AW2E`, `AWRE` | **the gate**: `RomError('unsupported')` for any other region (`checkTested`, line 64) |
+| `nds.ts` `NdsRom` | FNT/FAT/overlay table through the header | none (test `rom.test.ts:373`, "finds the overlay and files through the header when a hack moves them") |
+
+Titles: US `ADVANCEWARS` / `ADVANCEWARS2` / `ADVANCEWARSE`; EU `ADVANCEWARSP` / `ADVANCEWARS2` /
+`ADVANCEWARSP`. Sizes: AW1 US 4 MiB, EU 8 MiB; AW2 8 MiB both; DS 32 MiB both. [US][EU]
+
+## 2. Advance Wars 2 (`AW2E`, decompilation aw2bhr)
+
+### 2.1 Fixed addresses and anchors
+
+| File:line | Item | US value / use | Fallback today | Content search to use | Risk |
+| --- | --- | --- | --- | --- | --- |
+| `aw2.ts:15–38` | map entry layout (stride 0x5C, fields) | `findTable` = longest run of entries (`longestRun`) | content already | — | low: identical in EU [EU] |
+| `aw2.ts:40,57–66` `findTextTable` | text table through a pointer to the **English** `"\0Plain\0"`, minus id 0x92C × 4 | `0x08610A38`, 3316 pointers [US] | null → every name "Map n", no dialogue (silently) | the pointer to "Plain" still works in EU (it is the English entry), but the base must be `loc − (0x92C × L) × 4` with L languages; better: take the table base from `Text_Get` (`ldr r3,=table; ldr r2,=langByte; ldrb; lsls #2; ldr r4,=id×L×4`, 0x08004D80 EU), which gives table, language byte and L at once; check with the map names (every entry's `+0x14` id must hit a string) | **high** (wrong text, no error) |
+| `aw2.ts:107–108` | mission name = `cString(table[nameId])` | Latin-1 | "Map n" | per language: `table[(id × L + lang)]` | medium |
+| `aw2.ts:90–93` `textOf` | dialogue text by id (`cString`, 2000 bytes) | — | null → line dropped | same indexing | medium |
+| `gbadialogue.ts:297–304` `AW2_STATE_TESTS` | 6 Thumb function addresses (fuel, hurt, copter, meter ×2, power) | `0x08045925`… | the scene stays unplaced (`unplaced++`), no error | first 24 bytes of each function: unique in US; in EU the first three are found once each (`0x08045EBC`, `0x08045F7C`, `0x08046010`), the meter and power tests are **not** found as is (literal pools differ) [EU] — recognise them by shape (`thumb.ts`-style matcher) or by the call chain from the trigger records | medium |
+| `gbadialogue.ts:501–` `readGbaPortraits` | 24 rows of 0x44 bytes, 3 LZ77 pictures of 0x480 + palette | scan of the whole ROM | `undefined` (no portraits) | found in US, **not found in EU** [EU]: check row size and picture size first | medium |
+| `sound.ts:51–58` `GBA_COS.aw2` | CO table `0x085D3DD0`, 0x104 per CO, theme u32 at +4 | fixed | `readGbaSound` returns null (no music at all) | the 19 theme numbers 0x104 apart occur **once** in EU at `0x086564E4` [EU]: search the record run by its theme numbers (valid m4a song ids) | **high** (whole sound kit lost) |
+| `sound.ts:68–71` `GBA_SONGS.aw2` | song numbers (title 216, powers 420/419/410/409…) | fixed numbers | — | same numbers in EU (the CO themes are identical) [EU]; m4a song table found by code (`m4a.ts:70`, `SELECT_SONG`) | low |
+| `gbaai.ts:31–39` `GAME_CODE.aw2` | Thumb signature `adds r3,#0x27; ldrb; cmp #0; beq` (map entry +0x27) | content | null (no AI profiles) | found in EU [EU] | low |
+| `aw2script.ts`, `structures.ts`, `gba.ts:76` | trigger lists, tile lists, tile table by content | content | — | found in EU (same counts) [EU] | low |
+| `gbameteor.ts:36` | meteor by its loader's literal pool | content | undefined | found in EU [EU] | low |
+| `gbaart.ts:79` `readAw2Art` | tileset by VRAM literal 0x06008000, sprites by row signature | content | null | found in EU [EU] | low |
+| `save.ts:62–69` | save magic `2ars` v15, record offsets | fixed | `notSave` | not measured (no EU save) | medium [guess] |
+
+### 2.2 Text pipeline (AW2)
+
+Map entry `+0x14` (u16) → text id → `table[id]` → zero-terminated bytes → `GbaRom.cString`
+(Latin-1, `bytes.ts:51`) → name. Dialogue: script op 0x19 `a` = text id → `textOf` → `gbaText`
+(`gbadialogue.ts:81`): `\r` → `\n`, 0x0F → `\f`, 0x15 → `"Commander"` (`PLAYER_NAME`, English, line 47),
+keeps **0x20–0x7E only**. [code]
+
+- US bytes ≥ 0x7F in the text table [US]: 0x80–0x83 (colour words), 0x84–0x94 (always right after 0x09: the menu icon escape `0x09 n`). No accented letter.
+- EU [EU]: Latin-1 letters (0xA1–0xFC) in the four other languages, the same 0x80–0x83 and
+  `0x09 n` codes. `gbaText` would delete all the accents.
+- **Language selector**: enters at `findTextTable`/`textOf` (an index `lang` and the number of
+  languages L), plus `PLAYER_NAME` (the client should put its translated word in place of 0x15).
+- Tests to update: `rom.test.ts:290` asserts that no AW2 dialogue line has a byte 0x7F–0xFF.
+
+## 3. Advance Wars 1 (`AWRE`, no symbols)
+
+### 3.1 Fixed addresses and anchors
+
+| File:line | Item | US value / use | Fallback | Content search to use | Risk |
+| --- | --- | --- | --- | --- | --- |
+| `aw1.ts:14–31`, `95–108` | map entry: stride 0x3C, **name pointer at +0x18**, players u16 +0x1C, category +0x1E, par +0x20, AI +0x22/0x23, COs +0x30, armies +0x34, teams +0x38; `isEntry` requires a valid name pointer | `findTable` → `0x08287428`, 175 entries [US] | `tablesNotFound` (whole game lost) | EU: name is a u16 text id at +0x18 and the fields after it are 2 bytes earlier (players +0x1A … teams +0x36), entries from `0x083041E0` (one empty entry, then the 175 maps from `0x0830421C`) [EU]: a second field map `F` for this layout, chosen by which `isEntry` gives the longest run | **high** |
+| `aw1.ts:224` | name = `cString(ptr)` | Latin-1 | — | EU: `table[(id × 4 + lang)]` (text table at `0x08412C58`, 9888 pointers = 2472 ids × 4 languages; `Text_Get` at `0x08004C5C`, language byte `0x0201FDD8`) [EU] | high |
+| `gbadialogue.ts:180` | AW1 text = string at op 0x19's `ptr` | 1596 such commands [US] | line dropped | EU: 0 commands with a pointer, 1598 with a text id in `a` (highest id 2444) [EU]: use the AW2 path (`textOf`) for AW1 EU | high |
+| `aw1.ts:33–67` | script opcodes and function signatures (`LOCK_METER_FUNC`, `POWERS_FUNC` with `strb r0,[r1,#7]`, `FOG_FUNC` `#0xd`, `GOAL_FUNC` `#0x31`, `ADVANCE_PAR`, `FULL_POWER`) | code shapes with settings-struct offsets | missed → fog/goal/powers/par lost silently | check each signature occurs once in EU; the settings offsets may move if the struct gained a language byte [guess] | medium |
+| `gbaai.ts:34–39` `GAME_CODE.aw1` | `adds r1,#0x22; ldrb; cmp #0xff; bne` (entry +0x22) and `AW1_LAST_MISSION` | content | null | **not found in EU** [EU]: the entry offset is now 0x20 (fields 2 bytes earlier) | medium |
+| `gbadialogue.ts:216` `hardTest` | most-tested function of op 0x1E | content | no hard variants | US `0x08037EE5`; its first 24 bytes occur once in EU at `0x08038320` [EU] | low |
+| `sound.ts:52` `GBA_COS.aw1` | CO table `0x08284980`, 0x124 per CO, theme at +0x0C | fixed | null (no music) | EU: the same theme numbers occur once, **0x120 apart**, from `0x082FF0AC` [EU] (record shrank by 4: name pointer → id [guess]) | high |
+| `gbaart.ts:157` | AW1 terrain blocks: literal pool after the RAM address `0x02014340` | EWRAM buffer address | art null | EU art found [EU] (the buffer address held) | low |
+| `gbadialogue.ts:501–` | portraits (11 COs) | scan | `undefined` | found in EU [EU] | low |
+| `gbameteor.ts:36`, `gba.ts:76`, `gbaart.ts:146` | meteor, tile table, art | content | null | found in EU [EU] | low |
+| `save.ts:51–58` | magic `wars` v9 | fixed | `notSave` | not measured | medium [guess] |
+
+### 3.2 Text pipeline (AW1)
+
+US: entry +0x18 → pointer → `cString` (name); setup/end scripts (entry +0x08/+0x0C) → op 0x19 `ptr` →
+`cString(…, 2000)` → `gbaText`. Bytes ≥ 0x7F in the US dialogue strings: only 0x80–0x83 (colour
+words). [US] EU: like AW2 (text ids, one interleaved table of four
+languages, Latin-1; `0x09 n` icon escapes and 0x80–0x83 present). [EU] `rom.test.ts:344` asserts no
+byte 0x7F–0xFF in AW1 dialogue.
+
+## 4. Dual Strike (`AWRE`, decompilation sturmds)
+
+### 4.1 Language machinery of the US build (what the European one fills in)
+
+- **File suffix**: `File_LocalizePath` (`0x021040DC`, 36 callers) copies the path and appends
+  `*(char **)0x0216D940`; that word is the first of five pointers to `"_E" "_F" "_D" "_S" "_I"`
+  (strings at `0x0216D92C`). The US build always takes the first. [US] The EU build indexes the same
+  kind of table (`0x0218B5C8`) by a language byte (`ldrb`, then `ldr r1,[table, r2, lsl #2]`). [EU]
+- **Per-language tables of overlay 0**: 18 tables of five words from `0x022F6570` to `0x022F66D4`,
+  indexed by the byte at DTCM `0x027C0280` (`ldrb`, `ldr r0,[table, r12, lsl #2]`, e.g. `0x020F7730`):
+  in the US build the five entries of each are equal (LZ77 pictures inside the overlay, or `/national`
+  names `000`–`004`). [US] `dslabels.ts:22` and `dscapture.ts:52` read entry 0 of two of them.
+- **Text**: `gTextBanks` (US overlay 0 `0x022F6BF0`, 48 banks `{u32 firstId, u32 strings}`) read by
+  `Text_Get` (`≈0x022AF7F0`) with **no language index**. [US] EU: 24-byte banks `{firstId, strings[5]}`
+  in overlay 5 at `0x023787D4`, string arrays in the text overlay of each language. [EU]
+- The firmware language (`OS_GetOwnerInfo`, `0x0210ED20`, owner info `0x027FFC80`) is only used for a
+  random seed in the US build. [US]
+
+### 4.2 Fixed addresses and anchors
+
+All addresses are the US build's; none is expected to hold in EU (the main module is 124 KiB larger,
+the overlays are renumbered). "Fallback" is what happens when the address points elsewhere.
+
+| File:line | Item | US value | Fallback today | Content search to use | Risk |
+| --- | --- | --- | --- | --- | --- |
+| `ds.ts:175`, `dscapture.ts:63`, `dslabels.ts:26`, `dsexplode.ts:55`, `dspower.ts:118`, `dswalk.ts:79` | **`nds.overlay(0)`** = map headers, text, unit stats, `gUnitShowEntries`, language tables | overlay 0 | missions: `tablesNotFound`; the others: kit absent | EU: data in overlay **5**, text in 0–4 [EU]: pick the overlay where `findTable` finds the map headers; text overlays = the five overlays the banks point into | **high** |
+| `ds.ts:187` | **`nds.overlay(1)`** = scripts | overlay 1 | scripts unread (no objectives, no dialogue) | EU overlay **6**: same size (172,096 bytes), 96 % equal words, base `+0x29FC0` [EU]; pick the overlay that holds the map headers' script pointers (`+0x00`) | high |
+| `ds.ts:126–142` `findTextBanks` | `{id, strings}` pairs with strings in the **same** image | 48 banks [US] | `[]` → every name "Map n", no dialogue, no power names | EU: stride 24, strings in another overlay: take `{firstId, strings[lang]}` and read strings in the chosen text overlay | **high** |
+| `ds.ts:156–168` `dialogueText`, `ds.ts:150` `text` | bytes ≥ 0x20 as Latin-1; 0x0D, 0x0F | — | — | EU is Latin-1 [EU]: keep; drop the byte after 0x09 (icon) | low |
+| `dsdialogue.ts:65–69` `DS_STATE_TESTS` | overlay 1 functions `0x02350708`, `0x02351174`, `0x02351268` | fixed | scene unplaced | EU overlay 6 is US overlay 1 relocated by `+0x29FC0` [EU]; recognise the functions by shape (`arm.ts` style) | medium |
+| `dscapture.ts:46–52` | animation files `0x0214A568`, `0x0214A618`, `0x0214A670` (main module); soldier names `0x02168D30`; **text file table `0x022F66C4`** (overlay 0, entry 0) | fixed | capture kit absent | animations: the loader's literal pool (`CapturePicture_Init`); text: the five-name table, indexed by language | medium |
+| `dscapture.ts:65–67` | `bmap/0bb`, `0b9`, `0ba` | names | kit absent or **wrong pictures** | EU: renumbered (US `0bb` = EU `0c6`) [EU]: take the names from the loaders' literal pools | **high** (wrong data, no error) |
+| `dslabels.ts:20–22` | animation `0x0214A69C`, palette name `0x02166CDC`, **text file table `0x022F6688`** (entry 0) | fixed | labels absent | as above; the per-language entry gives the "TRAP!/SUPPLY/REPAIR" picture | medium |
+| `dsexplode.ts:31` `UNIT_STATS` | overlay 0 `0x022F4FB8` (108 bytes per unit, destroy effect +0x1D) | fixed | explosions absent | the unit stats table by content (costs, moves: `packages/engine/data` has the numbers) | medium |
+| `dsexplode.ts:44–51` | 8 animation addresses + `/bmap` names `045`–`063` | fixed | absent or wrong pictures | names renumbered in EU [EU]: literal pools of `MapSpriteTask_LoadKindGraphics` | high |
+| `dsshots.ts:27–33` | 6 animation addresses + names `05f`–`07c` | fixed | absent / wrong | same | high |
+| `dsweather.ts:33–41` | palette `0x02139248`, speeds `0x02139370`, `0x021393D0`, OAM lists `0x02166CE0…D00`, birds `0x0213F0E4`, names `0b0`–`0b3` | fixed | absent / wrong | `WeatherFx_Init*` pools; EU `0b0` is US `0bb`'s neighbour: the names shifted [EU] | high |
+| `dsbolt.ts:25–32` | names at `0x02168B60…7C`, impact `0x02134D68` | fixed | absent | the directory string and its pool | medium |
+| `dsday.ts:22–28` | `ohashi/res_daycall` parts at fixed offsets, "DAY" sprites at +0x1EAC | file offsets | day kit absent | EU: the "DAY" sprites moved to `res_daycall_lang_*` (964 bytes each), `res_daycall` is 7,852 bytes = ends at 0x1EAC [EU] | medium |
+| `dspower.ts:59` `CO_TABLE` (also `sound.ts:97`) | `0x0215360C`, 0x220 per CO | fixed | powers absent **and** no CO themes (sound kit null) | by content: a run of 0x220-byte records whose theme (+0x14) are valid sequence ids and nation (+0x26) 1–5 | **high** |
+| `dspower.ts:68–76` `TARGETS` | 7 function addresses (`affectsUnit` filters) | fixed | targets left out | ARM shapes | low |
+| `dspower.ts:83` `EFFECT_TABLE` | `0x02168850`, 9 rows of names | fixed | effects absent | literal pool of `PowerHighlight_LoadGraphics` | medium |
+| `dspower.ts:96–103` | `res_syogunbreak` / `res_syogunchange` offsets | file offsets | — | these files are not per language; EU `res_syogunbreak_lang_*` has one stream + tail where US had two [EU] | low |
+| `dspower.ts:109` `LETTERS` | `"A…Z      a…z      "` searched in the main module, glyph offsets at +0x44 | content | font absent | the power-name font has **no accented letter** [US]; EU names will need a fallback font [guess] | medium |
+| `dspower.ts:156`, `battle.ts:581` | `['E','F','G','I','S','J']` → first `_lang_X` that exists | — | — | German is **`_D`** [US][EU]; choose by language, not the first | medium |
+| `battle.ts:107–108` `QUOTE_LINES`, `QUOTE_BUBBLES` | offsets of 12 LZ77 streams in `res_battle_lang_E` | file offsets | grey pictures | EU `res_battle_lang_*` is another format (7652 bytes, one or two streams then a tail at 0x828) [EU]: decode its tail (likely a table of parts) | high |
+| `battle.ts:265–277` | battle overlay = the one containing `"/battle\0"` with a unit table | content | battle kit null | found in EU (overlay 7) [EU] | low |
+| `battle.ts:482–483`, `597` | `"0c8\0 1e6\0"`, `"1ec\0 1ed\0"` name signatures; fallback name `'119'` | content | — | worked in EU (192 textures) [EU] | low |
+| `battle.ts:526–` `coGraphicsRow` | `gCoGraphics` by Nell's `"149"`/`"000"` | content | faces/portraits absent | worked in EU (faces 27, portraits 32) [EU] | low |
+| `sound.ts:298–` | `data/sound_data.sdat`, sequences by SYMB name | content | — | EU fails only because of `CO_TABLE` [EU] | low after `CO_TABLE` |
+| `dswalk.ts:79` | `gUnitShowEntries` in overlay 0 | content in a fixed overlay | walk absent | look in the data overlay (5 in EU) | medium |
+| `ui.ts:82` | `ohashi/res_wall_default` | name | — | found in EU [EU] | low |
+| `save.ts:73–80` | magic `dswj` v29 | fixed | `notSave` | not measured | medium [guess] |
+
+### 4.3 Text pipeline (DS)
+
+Map header `+0x14` (u32 text id) → bank → string → `text` (`cString`, Latin-1, trimmed) → name.
+Scripts op 25 `arg` → `dialogueText`: 0x0D → `\n`, 0x0F → `\f`, other bytes < 0x20 dropped, bytes ≥ 0x20
+kept as Latin-1. Power names and CO quotes: `gCoTable` text ids → `dialogueText`. [code]
+US bytes ≥ 0x80 in the 3,715 strings: only after 0x09 (icon numbers 0x80–0xA1, menu banks 0xC0 and
+0x7E), none in dialogue. [US] EU French overlay: "é" is one byte 0xE9. [EU] Today an icon byte
+after 0x09 would leak as a Latin-1 character (menus only, not read by us). No DS test forbids bytes
+0x7F–0xFF in dialogue (only the GBA ones do, `rom.test.ts:290` and `:344`).
+
+### 4.4 Pictures that carry text (all games)
+
+| Game | Picture | Read by | US source | EU variants |
+| --- | --- | --- | --- | --- |
+| DS | battle quotes ("Great!"…) and bubbles | `battle.ts` `readQuotes` | `battle/res_battle_lang_E` | `res_battle_lang_{D,E,F,I,S}`, other layout |
+| DS | Super CO Power banner tiles | `dspower.ts` `readSuperLayers` | `ohashi/res_syogunbreak_lang_E` | `_{D,E,F,I,S}` |
+| DS | power name letters | `dspower.ts` `readFont` | `ohashi/res_breakfont` (A–Z, a–z) | file changed in EU (content differs), not per language |
+| DS | "TRAP!", "SUPPLY", "REPAIR" | `dslabels.ts` | `/national/003` via table `0x022F6688` | EU `/national/014`–`018` (US `003` = EU `014`, identical bytes) [EU]; order E F D S I [guess] |
+| DS | capture card and "CAPT!" | `dscapture.ts` | `/national/004` via `0x022F66C4` | EU `/national/019`–`01d` (US `004` = EU `019`) [EU] |
+| DS | "DAY" banner | `dsday.ts` | `res_daycall` +0x1EAC | `res_daycall_lang_*` [EU] |
+| DS | menu buttons, results, tag power, title call… | not read | `*_lang_E` | 31 base names × 5 languages [EU] |
+| AW1/AW2 | none read (portraits and meteor carry no text) | — | — | — |
+
+## 5. What is region-independent already
+
+- Map tables found by content (`longestRun`): AW2 found unchanged in EU; DS found in EU once the right
+  overlay is given; AW1 needs its EU entry layout. Test: `rom.test.ts:64` ("follows pointers when a hack
+  moves the map table and a map") and `rom.test.ts:373` ("finds the overlay and files through the
+  header when a hack moves them").
+- Tile table (`findTileTable`), volcano tile lists (`findTileLists`), AW2 trigger lists and factory
+  records, unit lists, AI profile tables (AW2), meteor, GBA art, AW1 portraits, m4a driver and song
+  table, DS SDAT by name, DS battle overlay and textures, `gCoGraphics`, DS menu wallpaper: all found in
+  the European ROMs by today's code (probe, § 8). [EU]
+- Rules and leaderboards: `packages/engine/data` does not read the player's ROM; mission fingerprints
+  (`missionHash` of `romFreeMap`) carry no text, so identical maps share their leaderboard whatever the
+  language (`docs/EUROPE.md` § 1).
+
+## 6. What to check first on each European ROM (ordered)
+
+**AW2** (smallest port): 1. text table base and language count from `Text_Get` (ids × 5, language byte);
+2. `gbaText` keeping Latin-1 letters (0xA0–0xFF), tests at `rom.test.ts:290`; 3. mission names and
+dialogue per language, compare scene counts with the US (374 scenes); 4. CO music table by its theme
+numbers; 5. portraits table (why the scan fails); 6. the three state tests not found by bytes;
+7. extraction golden lines for `AW2P`.
+
+**Dual Strike**: 1. overlay choice by content (map headers → data overlay; script pointers → scripts
+overlay); 2. text banks of stride 24 and the five text overlays; 3. `CO_TABLE` by content (unblocks
+music and powers); 4. every `/bmap` name and main-module animation address through the loaders'
+literal pools; 5. per-language pictures (`_D` not `_G`; `/national` groups; new `res_battle_lang`
+layout; `res_daycall_lang`); 6. state tests; 7. the two War Room maps that differ (ids 160, 172) go to
+the owner (ranked).
+
+**AW1** (largest port): 1. second entry layout (name id at +0x18, fields −2) in `aw1.ts`; 2. text table
+(4 languages) and op 0x19 by id; 3. AI profile signature (`+0x20`), score code, script function
+signatures (`POWERS_FUNC`, `FOG_FUNC`, `GOAL_FUNC`, `LOCK_METER_FUNC`) one by one; 4. CO music table
+(stride 0x120); 5. unit lists of the scripts compared with the US (not compared yet); 6. the versus
+map that differs (run index 53).
+
+## 7. The probe
+
+`npm run -s rom:probe -- <rom file> [--missions] [--files]` (`scripts/rom-probe.ts`): header, then each
+stage of the readers on its own, past the gate, with what it found or the error it threw. `--missions`
+lists every mission's leaderboard fingerprint; `--files` lists the DS file system with sizes and short
+hashes (how § 8.3 was measured). It needs only `roms/` and prints no ROM content. Reader exports added
+for it: `findTable` (aw1, aw2, ds), `findTextTable` (aw2), `checkPlayable` (index), `NdsRom.paths`.
+
+## 8. European ROMs: first findings (09/12/2026)
+
+### 8.1 Advance Wars 2 (`AW2P`)
+
+- **Works unchanged**: tile table, map table (179 entries at `0x08649F10`), AI profiles, missions
+  (205, the same groups: versus 107, War Room 30, campaign 34 + 34 hard), art, meteor; **leaderboard
+  fingerprints of the 98 ranked missions identical to the US ROM** (combined `a882ea4b2db253af`).
+- **Wrong without error**: text. The "Plain" anchor is found, but the table interleaves five
+  languages (16,640 pointers from `0x0877AD5C` = 3,328 ids × 5, US 3,316 ids; ids 0x92C and 0x9FA
+  keep their US meaning; dialogue ids run to 3247 against 3235 in the US). Read with stride 4, the
+  names come out as other strings (7,795 characters instead of 2,297) and dialogue as 364 scenes of
+  2,271 lines instead of 374 / 2,319.
+- **Fails**: portraits (`not found`), sound (CO table at the US address; the table exists at
+  `0x086564E4`).
+- Languages: English, French, German, Spanish, Italian (indices 0–4); language byte `0x02028E40`.
+
+### 8.2 Advance Wars 1 (`AWRP`)
+
+- **Works unchanged**: tile table (`0x081046C4`), art, portraits (11), meteor.
+- **Fails**: map table (`tablesNotFound`: the name pointer is now a u16 id and the fields after it moved
+  by −2), AI profile tables (signature with the old offset), sound (CO records now 0x120 bytes, table
+  at `0x082FF0AC`).
+- Measured without the reader: 176 entries of 0x3C bytes from `0x083041E0`; 175 map pointers; **173
+  LZ77 maps byte-identical, 1 identical once unpacked, 1 different** (run index 53, a versus map of
+  28 × 30, 59 bytes); every field after the name equal (shifted 2 bytes).
+- Text: table `0x08412C58`, 9,888 pointers = 2,472 ids × **4 languages** (English, French, German,
+  Spanish; no Italian), language byte `0x0201FDD8`; scripts print by text id (1,598 commands).
+
+### 8.3 Advance Wars: Dual Strike (`AWRP`)
+
+- **File system**: 2,148 files (US 1,799); 1,385 identical, 414 same name but other content (156 in
+  `/bmap` from `027`: renumbered; 192 in `/rikiishi`), 349 new (none removed). 37 language-tagged base
+  names: 31 `*_lang_{D,E,F,I,S}` and 6 `icon/res_icon*_cg_E` (English only); `/national` 000–034
+  (53 files; US 001–004 are EU 00a, 00f, 014, 019 byte for byte, i.e. groups of five).
+- **Overlays**: 12 (US 7): 0–4 text by language at `0x022DB680` (English, French, German, Spanish,
+  Italian, checked through their terrain names), 5 data (map headers `0x0235DF88`, 257 entries; text
+  banks `0x023787D4`), 6 scripts (= US 1), 7 battle (= US 2), 8–11 (= US 3–6, by size).
+- **Works unchanged**: tile tables, art, battle overlay and textures, faces and portraits, rail
+  texture, menu wallpaper.
+- **Fails**: missions (`tablesNotFound` in overlay 0), walk, sound (`CO_TABLE`), quotes, powers, HUD,
+  capture, explosions, shots, weather, day, labels.
+- **Gameplay (measured without the reader)**: the 257 headers are equal outside pointers and the name
+  id (name ids equal too); 253 of 260 maps equal; 136 of 137 unit lists equal. Differences: 5 versus
+  maps (1 to 6 tiles), War Room maps 160 (602 → 642 bytes, its unit list too) and 172 (842 → 954
+  bytes): other maps.
+
+### 8.4 Difficulty, in the order of `docs/EUROPE.md`
+
+- **AW2: small** (one session): one table base and stride, Latin-1 in `gbaText`, two content searches.
+- **Dual Strike: medium to large** (two sessions): overlay choice, text banks per language, then about
+  forty fixed addresses of the main module and twenty `/bmap` names, most of them in the kits around
+  the map (each with a literal-pool search), and the new `res_battle_lang` format.
+- **AW1: medium** (one or two sessions), less than feared: same engine, same maps; a second entry
+  layout, AW2's text path, and a handful of signatures and tables to re-find.
+
+## Appendix: probe outputs (09/12/2026)
+
+North American ROMs:
+
+```
+file: 4194304 bytes, sha256 72f5ad9283aa709ee9c5f2cc277a281753a86cd73c920d93e7e0f656d1261cdb
+header: gba, title "ADVANCEWARS", code AWRE, game aw1, read by readRom today: yes
+tile table: 0x080E39C8, 512 bytes
+map table: 0x08287428, 175 entries
+AI profile tables: records 0x0811A918, selector 0x0828723C, mix rows 0x083B7CF4, last mission map 163
+missions: 197 missions, 163 maps
+  groups: versus 95, warRoom 20, training 14, campaign 34, campaign hard 34
+  playable 197, with issues 0, ranked 102
+  names: 197, unnamed (Map n) 0, characters 2337, code points above 0x7E: none
+  dialogue: 82 missions, 162 scenes, 662 lines, 70054 characters, code points above 0x7E: none
+  leaderboard fingerprints: 102 missions, combined 85f5ef5825d442ea
+art: 992 map tiles, 18 unit types, 0 buildings
+dialogue portraits: 11 faces
+meteor: found
+sound (CO table at a US address): 12 CO themes, 15 songs, 53 segments, mix rate 13379
+```
+
+```
+file: 8388608 bytes, sha256 ef3cc89273f9df88020f07751ea6306b25c39df01893822fe431550eedf9b134
+header: gba, title "ADVANCEWARS2", code AW2E, game aw2, read by readRom today: yes
+tile table: 0x080C1BC4, 512 bytes
+map table: 0x085C77FC, 179 entries
+text table (anchor: English "Plain"): 0x08610A38, 3316 pointers in a row
+AI profile tables: records 0x085771C4, selector 0x0857690C, mix rows 0x08576908
+missions: 205 missions, 213 maps
+  groups: versus 107, warRoom 30, campaign 34, campaign hard 34
+  playable 205, with issues 0, ranked 98
+  names: 205, unnamed (Map n) 0, characters 2297, code points above 0x7E: none
+  dialogue: 68 missions, 374 scenes, 2319 lines, 181610 characters, code points above 0x7E: none
+  leaderboard fingerprints: 98 missions, combined a882ea4b2db253af
+art: 768 map tiles, 19 unit types, 12 buildings
+dialogue portraits: 24 faces
+meteor: found
+sound (CO table at a US address): 19 CO themes, 27 songs, 54 segments, mix rate 13379
+```
+
+```
+file: 33554432 bytes, sha256 834860dd973b04984f1ed9cfdfb7e5cb0a108dad4ee37902baffb60ab7621743
+header: nds, title "ADVANCEWARSE", code AWRE, game awds, read by readRom today: yes
+file system: 1799 files; battle 522, bmap 195, boot 3, combat 21, combat_st 5, commo 6, data 1, icon 13, info 7, mapedit 13, mu 78, national 5, ohashi 97, rikiishi 210, syogun 512, sys 5, xinfo 106
+  language-tagged files (_lang_X, _cg_X): E 29; /national: national/000 national/001 national/002 national/003 national/004
+arm9: 0x02000000, 1528216 bytes unpacked
+overlay 0: 0x022AD560, 667072 bytes, text banks 48 (strings of the highest at 0x022FEBC0)
+overlay 1: 0x02350560, 172096 bytes
+overlay 2: 0x02350560, 112224 bytes
+overlay 3: 0x02350560, 87456 bytes
+overlay 4: 0x022AD560, 72672 bytes
+overlay 5: 0x02350560, 112160 bytes
+overlay 6: 0x02350560, 119008 bytes
+map table (overlay 0): 0x022DBD28, 257 entries
+tile table (bmap/003): 1024 bytes
+missions: 253 missions, 253 maps
+  groups: versus 138, warRoom 49, campaign 33, campaign hard 33
+  playable 253, with issues 34, ranked 100
+  names: 253, unnamed (Map n) 0, characters 2983, code points above 0x7E: none
+  dialogue: 63 missions, 230 scenes, 2050 lines, 210870 characters, code points above 0x7E: none
+  leaderboard fingerprints: 100 missions, combined e151fb6fa78067e1
+art: 1680 map tiles, 26 unit types, 0 buildings
+unit walk: found
+sound: sdat 18904864 bytes, 27 CO themes, 12 songs, 46 effects
+battle: 192 textures, 26 unit types, 194 sprites
+  faces 27/28, portraits 32/33, quotes 8 lines, 4 bubbles
+  powers 27 COs, 26 with both names, 162 quotes, 64 letters, super layers yes, bolt yes
+  power texts: code points above 0x7E: none
+  hud yes, capture yes, explosions yes, shots yes, weather yes, day yes, labels yes, pipe yes
+ui: backdrop yes
+```
+
+European ROMs:
+
+```
+file: 8388608 bytes, sha256 9cc6db0832d7b7251964cb02538df842f4e13f3f44071465dafa1d507ddf552b
+header: gba, title "ADVANCEWARSP", code AWRP, game aw1, read by readRom today: no (gate bypassed below)
+tile table: 0x081046C4, 512 bytes
+map table: not found
+AI profile tables: not found
+missions: FAILED tablesNotFound: AW1 map table not found
+art: 992 map tiles, 18 unit types, 0 buildings
+dialogue portraits: 11 faces
+meteor: found
+sound (CO table at a US address): not found
+```
+
+```
+file: 8388608 bytes, sha256 e36e668b008396acb4d65ecb27ccc529cb067cd8c9867704a1e280b13565b88d
+header: gba, title "ADVANCEWARS2", code AW2P, game aw2, read by readRom today: no (gate bypassed below)
+tile table: 0x080C2750, 512 bytes
+map table: 0x08649F10, 179 entries
+text table (anchor: English "Plain"): 0x0878401C, 7248 pointers in a row
+AI profile tables: records 0x085FA648, selector 0x085F9D90, mix rows 0x085F9D8C
+missions: 205 missions, 213 maps
+  groups: versus 107, warRoom 30, campaign 34, campaign hard 34
+  playable 205, with issues 0, ranked 98
+  names: 205, unnamed (Map n) 0, characters 7795, code points above 0x7E: c8×1 dc×1 df×3 e0×21 e1×2 e4×10 e8×12 e9×35 ed×3 f3×2 f4×2 f6×2 f9×3 fa×2 fc×2
+  dialogue: 68 missions, 364 scenes, 2271 lines, 107088 characters, code points above 0x7E: none
+  leaderboard fingerprints: 98 missions, combined a882ea4b2db253af
+art: 768 map tiles, 19 unit types, 12 buildings
+dialogue portraits: not found
+meteor: found
+sound (CO table at a US address): not found
+```
+
+(The AW2 EU text-table line is the wrong base: see § 8.1.)
+
+```
+file: 33554432 bytes, sha256 a16d29f4a41748999a573dc24dba1119512ae6fa558645147b42dab5f51ad50b
+header: nds, title "ADVANCEWARSP", code AWRP, game awds, read by readRom today: no (gate bypassed below)
+file system: 2148 files; battle 526, bmap 201, boot 3, combat 33, combat_st 13, commo 15, data 1, icon 13, info 7, mapedit 29, mu 78, national 53, ohashi 267, rikiishi 286, syogun 512, sys 5, xinfo 106
+  language-tagged files (_lang_X, _cg_X): D 31, E 37, F 31, I 31, S 31; /national: 000 to 034 (53 files)
+arm9: 0x02000000, 1652344 bytes unpacked
+overlay 0: 0x022DB680, 359872 bytes
+overlay 1: 0x022DB680, 376992 bytes
+overlay 2: 0x022DB680, 380352 bytes
+overlay 3: 0x022DB680, 357760 bytes
+overlay 4: 0x022DB680, 364672 bytes
+overlay 5: 0x023384C0, 270176 bytes
+overlay 6: 0x0237A520, 172096 bytes
+overlay 7: 0x0237A520, 112832 bytes
+overlay 8: 0x0237A520, 89408 bytes
+overlay 9: 0x022DB680, 76896 bytes
+overlay 10: 0x0237A520, 115584 bytes
+overlay 11: 0x0237A520, 119488 bytes
+map table (overlay 0): not found
+tile table (bmap/003): 1024 bytes
+missions: FAILED tablesNotFound: Dual Strike map table not found
+art: 1680 map tiles, 26 unit types, 0 buildings
+unit walk: not found
+sound: not found
+battle: 192 textures, 26 unit types, 194 sprites
+  faces 27/28, portraits 32/33, quotes absent
+  powers absent
+  power texts: code points above 0x7E: none
+  hud no, capture no, explosions no, shots no, weather no, day no, labels no, pipe yes
+ui: backdrop yes
+```
+
+(The `/national` list is shortened here; the probe prints every name.)
