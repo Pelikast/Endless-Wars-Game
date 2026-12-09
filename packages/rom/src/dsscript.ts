@@ -23,15 +23,17 @@ import { UNITS } from './gba.js';
 
 const REC = 8;
 const LISTS = 7;
-const LIST_ACTION = 3;
-const LIST_END_OF_GAME = 5;
+export const LIST_ACTION = 3;
+export const LIST_END_OF_GAME = 5;
 const LIST_TIMER = 6;
-const K_DAY = 0;
-const K_TEST_TRUE = 15;
+export const K_DAY = 0;
+export const K_TEST_TRUE = 15;
 const K_NORMAL = 21;
 const K_HARD = 22;
 const K_RUN = 23;
 const K_END = 26;
+/** A day condition's `day` for any day. */
+export const NO_DAY = 0xffff;
 const OP_CALL = 0;
 const OP_END = 4;
 const OP_JUMP = 29;
@@ -72,12 +74,39 @@ export interface DsCode {
   at(addr: number): GbaRom | null;
 }
 
+/** One event script command (sturmds `event_script.h`). */
+export interface ScriptCommand {
+  op: number;
+  ptr: number;
+  a: number;
+  b: number;
+  arg: number;
+}
+
+export const COMMAND_SIZE = 16;
+
+/** The command at address `at` of `img`, or null when it runs past the image's end. */
+export function readCommand(img: GbaRom, at: number): ScriptCommand | null {
+  const o = img.off(at);
+  if (o + COMMAND_SIZE > img.size) return null;
+  return { op: img.u8(o), ptr: img.u32(o + 4), a: img.s16(o + 8), b: img.s16(o + 10), arg: img.u32(o + 12) };
+}
+
+/** True for the ops that end a script (4, and 2, 3 and 22). */
+export const endsScript = (op: number) => ENDS.has(op);
+
+/** The address of the command run after `c` (at `at`): a jump's target, or the next command. */
+export const nextCommand = (c: ScriptCommand, at: number) => (c.op === OP_JUMP ? c.ptr : at + COMMAND_SIZE);
+
 export interface Cond {
   kind: number;
   param: number;
   day: number;
   ptr: number;
 }
+
+/** A condition's kind without its map variant (first map, second map, both: kinds come in threes). */
+export const condBase = (c: Cond) => c.kind - (c.kind % 3);
 
 interface ScriptInfo {
   win: { op: number; slot: number } | null;
@@ -96,17 +125,14 @@ export function readScript(code: DsCode, start: number): ScriptInfo {
       const img = code.at(at);
       if (!img || seen.has(at)) break;
       seen.add(at);
-      const o = img.off(at);
-      if (o + 16 > img.size) break;
-      const op = img.u8(o);
-      const ptr = img.u32(o + 4);
-      const a = (img.u16(o + 8) << 16) >> 16;
-      if (WIN_OPS.has(op) || LOSE_OPS.has(op)) info.win ??= { op, slot: a };
-      if (op === OP_CALL && ptr) info.calls.push(ptr);
-      if (op === OP_SET_TIME) info.time = img.u32(o + 12);
-      if (BRANCHES.has(op)) todo.push(ptr);
-      if (ENDS.has(op)) break;
-      at = op === OP_JUMP ? ptr : at + 16;
+      const c = readCommand(img, at);
+      if (!c) break;
+      if (WIN_OPS.has(c.op) || LOSE_OPS.has(c.op)) info.win ??= { op: c.op, slot: c.a };
+      if (c.op === OP_CALL && c.ptr) info.calls.push(c.ptr);
+      if (c.op === OP_SET_TIME) info.time = c.arg;
+      if (BRANCHES.has(c.op)) todo.push(c.ptr);
+      if (ENDS.has(c.op)) break;
+      at = nextCommand(c, at);
     }
   }
   return info;
@@ -206,11 +232,11 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
     }
     // Weather changed on a given day (Weather_Change through a small wrapper), or once some tiles are held.
     const weather = s.calls.map((c) => weatherCall(code, c));
-    const day = tests.length === 1 && tests[0]!.kind - (tests[0]!.kind % 3) === K_DAY ? tests[0]! : null;
+    const day = tests.length === 1 && condBase(tests[0]!) === K_DAY ? tests[0]! : null;
     const held = list === LIST_ACTION ? heldTiles(code, tests, opts.players.length) : null;
     for (const w of weather) {
       if (w === null) continue;
-      if (day && day.day !== 0xffff && day.param > 0) {
+      if (day && day.day !== NO_DAY && day.param > 0) {
         res.events.push({ day: day.day, player: day.param - 1, weather: w });
       } else if (held) res.events.push({ day: 1, held, weather: w });
       else res.effects++;
@@ -237,7 +263,7 @@ function clearsVolcanoesAt(code: DsCode, fn: number): boolean {
  * player (`TILE_OWNER(x, y) == p`): the condition of a held event.
  */
 function heldTiles(code: DsCode, tests: Cond[], players: number): NonNullable<MapEvent['held']> | null {
-  if (tests.length !== 1 || tests[0]!.kind - (tests[0]!.kind % 3) !== K_TEST_TRUE) return null;
+  if (tests.length !== 1 || condBase(tests[0]!) !== K_TEST_TRUE) return null;
   const fn = tests[0]!.ptr;
   const img = code.at(fn);
   const tiles = img && tileOwnerChecks(img, fn);
@@ -256,15 +282,14 @@ function weatherCall(code: DsCode, fn: number): Weather | null {
 
 /** The objective a win group's conditions stand for, when they are ones we know. */
 function objectiveFor(code: DsCode, tests: Cond[], player: number, players: number): Objective | null {
-  const base = (c: Cond) => c.kind - (c.kind % 3);
-  const days = tests.filter((c) => base(c) === K_DAY);
-  const fns = tests.filter((c) => base(c) === K_TEST_TRUE);
-  if (tests.length === 1 && days.length === 1 && days[0]!.day !== 0xffff) {
+  const days = tests.filter((c) => condBase(c) === K_DAY);
+  const fns = tests.filter((c) => condBase(c) === K_TEST_TRUE);
+  if (tests.length === 1 && days.length === 1 && days[0]!.day !== NO_DAY) {
     const turn = days[0]!.param - 1;
     return { type: 'day', player, day: days[0]!.day, ...(turn >= 0 && turn !== player ? { turn } : {}) };
   }
   // A test, maybe with "any day, player p".
-  if (fns.length !== 1 || tests.some((c) => base(c) !== K_TEST_TRUE && (base(c) !== K_DAY || c.day !== 0xffff))) return null;
+  if (fns.length !== 1 || tests.some((c) => condBase(c) !== K_TEST_TRUE && (condBase(c) !== K_DAY || c.day !== NO_DAY))) return null;
   const fn = fns[0]!.ptr;
   const img = code.at(fn);
   if (!img) return null;
