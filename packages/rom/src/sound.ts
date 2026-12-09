@@ -230,22 +230,28 @@ export class Sdat {
     return Math.min(u32(this.bytes, at), Math.max(0, Math.floor((this.bytes.length - at - 4) / stride)));
   }
 
+  /** Where the list of `kind` records of a SYMB or INFO block starts. */
+  private list(block: number, kind: Kind): number {
+    return block + u32(this.bytes, block + 8 + KINDS.indexOf(kind) * 4);
+  }
+
   private record(block: number, kind: Kind): number[] {
     if (!block) return [];
+    const at = this.list(block, kind);
+    return Array.from({ length: this.count(at, 4) }, (_, i) => u32(this.bytes, at + 4 + i * 4));
+  }
+
+  /** The zero-terminated SYMB string at `o` (from the block's start). */
+  private symbol(o: number): string {
     const b = this.bytes;
-    const at = block + u32(b, block + 8 + KINDS.indexOf(kind) * 4);
-    return Array.from({ length: this.count(at, 4) }, (_, i) => u32(b, at + 4 + i * 4));
+    let s = '';
+    for (let p = this.symb + o; b[p]; p++) s += String.fromCharCode(b[p]!);
+    return s;
   }
 
   /** Entry names of a kind (null where the archive has none). */
   names(kind: Kind): (string | null)[] {
-    const b = this.bytes;
-    return this.record(this.symb, kind).map((o) => {
-      if (!o) return null;
-      let s = '';
-      for (let p = this.symb + o; b[p]; p++) s += String.fromCharCode(b[p]!);
-      return s;
-    });
+    return this.record(this.symb, kind).map((o) => (o ? this.symbol(o) : null));
   }
 
   private entry(kind: Kind, id: number): number | null {
@@ -289,18 +295,13 @@ export class Sdat {
     const b = this.bytes;
     const out = new Map<string, number>();
     if (!this.symb) return out;
-    const at = this.symb + u32(b, this.symb + 8 + 4);
-    const str = (o: number) => {
-      let s = '';
-      for (let p = this.symb + o; b[p]; p++) s += String.fromCharCode(b[p]!);
-      return s;
-    };
+    const at = this.list(this.symb, 'seqarc');
     for (let i = 0, n = this.count(at, 8); i < n; i++) {
       const sub = u32(b, at + 8 + i * 8);
       if (!sub) continue;
       for (let j = 0, m = this.count(this.symb + sub, 4); j < m; j++) {
         const o = u32(b, this.symb + sub + 4 + j * 4);
-        if (o) out.set(str(o), arcSeqId(i, j));
+        if (o) out.set(this.symbol(o), arcSeqId(i, j));
       }
     }
     return out;
