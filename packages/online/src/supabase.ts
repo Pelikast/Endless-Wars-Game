@@ -1,7 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, type OnlineErrorCode, type OnlineService } from './service.js';
-import type { MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
+import type { MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkProblemReport } from './problems.js';
 import { checkPublish, cleanMeta } from './validate.js';
@@ -322,8 +322,9 @@ export class SupabaseService implements OnlineService {
     const { checkpoint: _checkpoint, ...r } = await this.untilReplayed<Answer>('submit-mission-run', sub, resume, onProgress);
     return r;
   }
-  async missionLeaderboard(missionId: string, level: AiLevel, limit = 20): Promise<MissionLeaderboardEntry[]> {
-    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/mission_leaderboard', { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit });
+  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
+    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit, ...(mapHash ? { p_map_hash: mapHash } : {}) };
+    const rows: Row[] = await this.call('POST', '/rest/v1/rpc/mission_leaderboard', args);
     return rows.map((r) => ({
       position: Number(r.place),
       player: { id: r.user_id, name: r.name },

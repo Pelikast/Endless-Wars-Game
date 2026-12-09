@@ -7,7 +7,7 @@
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import type { Action } from '@awm/engine';
-import { isMissionId, missionContentOf, missionRunLevel, missionSetup, type MissionLeaderboardEntry, type MissionRunTicket, type Profile } from '@awm/online';
+import { isMissionId, missionContentOf, missionHash, missionRunLevel, missionSetup, type MissionLeaderboardEntry, type MissionRunTicket, type Profile } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import type { GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
@@ -95,11 +95,15 @@ export async function sendMissionRun(setup: GameSetup, log: readonly Action[], m
 export interface MissionBoards {
   state(): MissionRunState;
   me(): Profile | null;
-  leaderboard(missionId: string, level: AiLevel): Promise<MissionLeaderboardEntry[]>;
+  /** The leaderboard of a mission as the player's ROM gives it (a few maps differ between the versions of a game). */
+  leaderboard(mission: RomMission, level: AiLevel): Promise<MissionLeaderboardEntry[]>;
 }
 
 export const missionBoards = (): MissionBoards => ({
   state: missionRunState,
   me: () => online().user(),
-  leaderboard: (id, level) => online().missionLeaderboard(id, level),
+  leaderboard: async (mission, level) => {
+    const content = missionContentOf(mission);
+    return online().missionLeaderboard(mission.id, level, content ? { mapHash: await missionHash(content) } : {});
+  },
 });

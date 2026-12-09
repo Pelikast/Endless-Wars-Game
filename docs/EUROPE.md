@@ -57,6 +57,9 @@ Les ROMs européennes, **une par jeu** (on peut commencer dès la première ; ch
    d'office.
 5. **Images qui portent du texte** : elles suivent la langue choisie quand la ROM les a par langue.
 6. Le message de refus reste pour les versions japonaises (« pas encore prise en charge »).
+7. **Mission dont la carte diffère en Europe** (décision du propriétaire, 09/12/2026) : **un classement
+   par version de la carte** (`awds:160` et `awds:172`) ; les autres missions ont la même empreinte
+   dans les deux versions, donc un classement commun.
 
 ## 4. Plan par étapes, agents et niveaux d'effort
 
@@ -110,8 +113,9 @@ inversement, partie en cours comprise.
 ### Étape 6 — publication
 
 `npm test`, typecheck, étalons, scénarios de bout en bout ; `production` et `main` dans les deux dépôts,
-artifact. **Fonctions edge** : à redéployer seulement si `packages/online` change (par exemple la
-borne `MAX_READER` de la version du lecteur) ; aucune migration prévue.
+artifact. **Base et fonctions edge** (depuis la décision 7 du § 3) : appliquer d'abord la migration
+`20261209120000_mission_leaderboard_by_content.sql` (les anciens clients continuent de marcher), puis
+redéployer `submit-mission-run`, puis publier le client.
 
 ## 5. Risques
 
@@ -136,3 +140,4 @@ borne `MAX_READER` de la version du lecteur) ; aucune migration prévue.
 - 09/12/2026 : **AW2 Europe fusionné** (`AW2P`, cinq langues) : missions égales champ par champ à la version américaine, 98 empreintes classées identiques dans chaque langue, portraits, son, 205 missions jouées ordinateur contre ordinateur avec les mêmes totaux que la version américaine, essai à l'écran en français. Nouveaux modules `gbatext.ts` (table de textes trouvée par le contenu, langues côte à côte), `gbastate.ts`, `gbaportraits.ts`. Chiffres de règles égaux à ceux du dépôt.
 - 09/12/2026 : **Dual Strike Europe fusionné pour l'essentiel** (`AWRP`, cinq langues) : missions, dialogues, son, kit de combat, répliques, pouvoirs, marche ; 253 missions jouées sans problème. Modules trouvés par le contenu (`dsmodules.ts`, `dstext.ts`, `dscos.ts`, `armsig.ts`). **Restent à porter** (absents plutôt que faux sur la ROM européenne, garde `hasUsLayout`) : capture, étiquettes, explosions, tirs, météo, éclair, bandeau du jour (15 images dont 5 de texte en Europe : format du kit à étendre), fond d'écran par langue. **Décision du propriétaire en attente** : cartes de War Room `awds:160` (une colonne de plus en Europe) et `awds:172` (deux colonnes de mer de plus), dont les classements se séparent par région ; rien n'est changé d'ici là.
 - 09/12/2026 : étalon d'extraction unifié (une seule boucle sur les cinq ROMs lues, 56 lignes, les 22 lignes américaines inchangées). Agents lancés en parallèle : **AW1 Europe** (Opus, effort élevé) et **kits restants de Dual Strike** (Opus, effort élevé). Défauts d'interface relevés pour l'étape 4 : valeurs de la ligne « Textes du jeu » collées à leurs flèches, dernière ligne de l'aide coupée, ligne orpheline dans un dialogue quand le retour à la ligne de la ROM s'ajoute à celui du client, nom du locuteur dans la langue de l'interface, écran d'importation qui dit encore « versions nord-américaines seulement ».
+- 09/12/2026 : **décision du propriétaire pour `awds:160` et `awds:172` : un classement par version de la carte.** Fait sur la branche de travail : migration `20261209120000_mission_leaderboard_by_content.sql` (`p_map_hash` facultatif), service en ligne (`MissionBoardQuery`), fenêtre de classement du client (empreinte de la mission de la ROM du joueur), fonction edge `submit-mission-run` (place du joueur dans le classement de sa version) ; tests SQL, du service et du client. **À la publication** : migration, puis redéploiement de `submit-mission-run`, puis client.

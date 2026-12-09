@@ -44,6 +44,18 @@ export interface MissionRunScore extends MissionScore {
 /** `position`: the player's place on the leaderboard (null when not among the first hundred). */
 export type MissionRunResult = { ok: true; score: MissionRunScore; position: number | null } | { ok: false; reason: string; done?: number; total?: number };
 
+/** Which part of a mission's leaderboard is asked for. */
+export interface MissionBoardQuery {
+  /** How many of the best are returned (20 when absent); the signed-in player's own place always comes too. */
+  limit?: number;
+  /**
+   * `missionHash` of the mission as the asker's ROM gives it: a few missions differ between the
+   * versions of a game (two War Room maps of the European Dual Strike), and each content has its own
+   * leaderboard. Absent: the content most players have.
+   */
+  mapHash?: string;
+}
+
 /** One player's best game on a mission at one level. */
 export interface MissionLeaderboardEntry {
   position: number;

@@ -249,6 +249,11 @@ describe('LocalService mission leaderboards', () => {
     }
     expect((await s.missionLeaderboard('aw2:140', 'normal')).map((e) => e.player.name)).toEqual(['bob', 'cy']);
     // The top is cut; the signed-in player's own place stays.
-    expect((await s.missionLeaderboard('aw2:140', 'normal', 1)).map((e) => [e.position, e.player.name])).toEqual([[1, 'bob'], [2, 'cy']]);
+    expect((await s.missionLeaderboard('aw2:140', 'normal', { limit: 1 })).map((e) => [e.position, e.player.name])).toEqual([[1, 'bob'], [2, 'cy']]);
+    // Each content has its own leaderboard for who names it: Ann's game is first on her dump's.
+    const board = async (mapHash: string) => (await s.missionLeaderboard('aw2:140', 'normal', { mapHash })).map((e) => e.player.name);
+    expect(await board(await missionHash(c))).toEqual(['ann']);
+    expect(await board(await missionHash(oc))).toEqual(['bob', 'cy']);
+    expect(await board('0'.repeat(64))).toEqual([]);
   });
 });

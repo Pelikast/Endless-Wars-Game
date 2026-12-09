@@ -1,7 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, compareRuns, isEmail, MAX_REPORT, OnlineError, ratingScore, type OnlineService } from './service.js';
-import { compareMissionResults, verifyMissionRun, type MissionLeaderboardEntry, type MissionRunResult, type MissionRunScore, type MissionRunSubmission, type MissionRunTicket } from './mission-runs.js';
+import { compareMissionResults, verifyMissionRun, type MissionBoardQuery, type MissionLeaderboardEntry, type MissionRunResult, type MissionRunScore, type MissionRunSubmission, type MissionRunTicket } from './mission-runs.js';
 import { checkMissionContent, missionHash } from './missions.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
@@ -328,13 +328,13 @@ export class LocalService implements OnlineService {
     }
     Object.assign(run, { status: 'verified', hash: await missionHash(mission.value), score: r.value, timeMs: Math.max(0, Math.round(sub.timeMs) || 0), at: this.now() });
     this.save();
-    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, 100) : [];
+    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, { limit: 100, mapHash: run.hash }) : [];
     return { ok: true, score: r.value, position: board.find((e) => e.player.id === me.id)?.position ?? null };
   }
-  async missionLeaderboard(missionId: string, level: AiLevel, limit = 20): Promise<MissionLeaderboardEntry[]> {
+  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
     const done = Object.values(this.d.missionRuns ?? {}).filter((r) => r.missionId === missionId && r.status === 'verified');
-    // The mission as most players' ROMs give it (as the server's mission_leaderboard): players per hash.
-    // Equal counts: the content verified first.
+    // The asker's own content, else the mission as most players' ROMs give it (as the server's
+    // mission_leaderboard): players per hash; equal counts: the content verified first.
     const contents = new Map<string, { users: Set<string>; first: string }>();
     for (const r of done) {
       if (!r.hash) continue;
@@ -343,10 +343,10 @@ export class LocalService implements OnlineService {
       if ((r.at ?? '') < c.first) c.first = r.at ?? '';
       contents.set(r.hash, c);
     }
-    const majority = [...contents].sort(([, a], [, b]) => b.users.size - a.users.size || a.first.localeCompare(b.first))[0]?.[0];
+    const content = mapHash ?? [...contents].sort(([, a], [, b]) => b.users.size - a.users.size || a.first.localeCompare(b.first))[0]?.[0];
     const best = new Map<string, MissionLeaderboardEntry>();
     for (const r of done) {
-      if (r.hash !== majority || r.level !== level || r.aiRevision !== AI_REVISION || !r.score?.won) continue;
+      if (r.hash !== content || r.level !== level || r.aiRevision !== AI_REVISION || !r.score?.won) continue;
       const e = { position: 0, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, score: r.score.total, rank: r.score.rank, days: r.score.days, unitsLost: r.score.unitsLost, timeMs: r.timeMs ?? 0, at: r.at ?? '' };
       const cur = best.get(r.user);
       if (!cur || compareMissionResults(e, cur) < 0) best.set(r.user, e);

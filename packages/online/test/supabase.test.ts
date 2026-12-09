@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OnlineError, SupabaseService, createOnlineService, LocalService } from '../src/index.js';
+import { AI_REVISION } from '@awm/ai';
 
 type Call = { method: string; url: string; body: any; headers: Record<string, string> };
 
@@ -78,6 +79,10 @@ describe('SupabaseService', () => {
     expect(await s.submitMissionRun(sub)).toEqual({ ok: true, score: { won: true, total: 280 }, position: 3 });
     expect(calls.slice(1, 4).map((c) => c.body)).toEqual([sub, { runId: 'q', resume: true, mission, checkpoint: 'c1' }, { runId: 'q', resume: true, mission, checkpoint: 'c0' }]);
     expect(await s.missionLeaderboard('aw2:140', 'hard')).toEqual([{ position: 3, player: { id: 'u1', name: 'ann' }, score: 280, rank: 'S', days: 8, unitsLost: 1, timeMs: 0, at: 'x' }]);
+    // The content most players have unless the device names its own ROM's.
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 20 });
+    await s.missionLeaderboard('aw2:140', 'hard', { limit: 5, mapHash: 'ab'.repeat(32) });
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 5, p_map_hash: 'ab'.repeat(32) });
     // A replay still pending after every call: the checkpoint stays on the device's side of the service.
     left = 1000;
     expect(await s.submitMissionRun(sub)).toEqual({ ok: false, reason: 'pending', done: 5, total: 20 });

@@ -81,7 +81,7 @@ serve(async (body, req) => {
   await finish({ status: 'verified', won: s.won, score: s.total, grade: s.rank, days: s.days, units_lost: s.unitsLost });
   let position: number | null = null;
   if (s.won) {
-    const { data: board } = await db.rpc('mission_leaderboard', { p_mission: run.mission_id, p_level: run.level, p_ai_revision: run.ai_revision, p_limit: 100 });
+    const { data: board } = await db.rpc('mission_leaderboard', { p_mission: run.mission_id, p_level: run.level, p_ai_revision: run.ai_revision, p_limit: 100, p_map_hash: hash });
     position = (board as { user_id: string; place: number }[] | null)?.find((e) => e.user_id === me)?.place ?? null;
   }
   return json({ ok: true, score: s, position });

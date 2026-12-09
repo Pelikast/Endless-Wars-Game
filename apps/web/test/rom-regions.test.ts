@@ -27,7 +27,8 @@ describe.skipIf(!existsSync(US) || !existsSync(EU))('the European Dual Strike on
     expect([...eu.keys()]).toEqual([...us.keys()]);
     expect(us.size).toBe(100);
     // War Room maps 160 and 172 are one and two columns of sea wider in the European build
-    // (docs/research/regions.md § 8.3): whether their leaderboards are shared is the owner's decision.
+    // (docs/research/regions.md § 8.3): each content has its own leaderboard (owner's decision,
+    // 09/12/2026; `mission_leaderboard` with the hash of the asker's ROM).
     expect([...us.keys()].filter((id) => us.get(id) !== eu.get(id))).toEqual(['awds:160', 'awds:172']);
   });
 });

@@ -62,8 +62,8 @@ names. The tool that measures most of it is `scripts/rom-probe.ts` (§ 7, output
 10. **Gameplay content is identical or almost**: AW2 all 179 map entries; AW1 174 of 175 maps
     byte-identical (one versus map, 59 bytes of tiles differ) and every non-text entry field equal;
     DS 253 of 260 maps and 136 of 137 unit lists equal — the differences are 5 versus maps (1 to 6
-    tiles) and **2 War Room maps of another size** (map ids 160 and 172, ranked: their leaderboards
-    would split by region). [EU]
+    tiles) and **2 War Room maps of another size** (map ids 160 and 172, ranked: each version of the
+    map has its own leaderboard, owner's decision of 09/12/2026). [EU]
 
 ## 1. The gate and the header
 
@@ -416,7 +416,9 @@ the kits below, so in the European build they are **absent, never wrong** (the c
 - the wallpaper stays the English one (`ui.ts`; EU has `res_wall_default_{D,F,I,S}` too).
 
 **Same game** (`apps/web/test/rom-regions.test.ts`): the 100 ranked ids are the US ones and their
-leaderboard fingerprints are equal except two War Room maps, unchanged ranking (owner's decision):
+leaderboard fingerprints are equal except two War Room maps, which have one leaderboard per version of
+the map (owner's decision of 09/12/2026: `mission_leaderboard` is asked with the hash of the player's
+own mission):
 
 - **map 160** (War Room position 21): 15 × 20 in the US, 16 × 20 in EU: one more column (18 sea, 1
   plain, 1 wood), the two recon units one tile to the right; same players, par 24, fog and weather;

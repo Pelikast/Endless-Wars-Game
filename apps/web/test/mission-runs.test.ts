@@ -8,7 +8,7 @@ import { readRom, type RomMission } from '@awm/rom';
 import { draftFor, gameSetup, stepRow } from '../src/game/setup-draft.js';
 import { t } from '../src/i18n/index.js';
 import { online } from '../src/online/client.js';
-import { rankedMissionSetup, sendMissionRun } from '../src/online/mission-runs.js';
+import { missionBoards, rankedMissionSetup, sendMissionRun } from '../src/online/mission-runs.js';
 import { esc } from '../src/ui/dom.js';
 import { missionBoardSpec } from '../src/ui/setup/mission-board.js';
 
@@ -142,5 +142,10 @@ describe('a leaderboard game on the device', () => {
     await sendMissionRun(setup, actions, m, 60000, (line) => lines.push(line));
     expect(lines).toHaveLength(2);
     expect(await online().missionLeaderboard(m.id, 'normal')).toMatchObject([{ position: 1, player: { name: 'ann' }, timeMs: 60000 }]);
+    // The leaderboard window asks for the mission as this ROM gives it: the same mission with another
+    // map (a version of the game where it differs) has its own, still empty.
+    expect(await missionBoards().leaderboard(m, 'normal')).toMatchObject([{ position: 1, player: { name: 'ann' } }]);
+    const wider: RomMission = { ...m, map: { ...m.map, units: m.map.units.slice(1) } };
+    expect(await missionBoards().leaderboard(wider, 'normal')).toEqual([]);
   });
 });

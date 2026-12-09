@@ -263,6 +263,10 @@ select pg_temp.check((select string_agg(name || ':' || score || ':' || time_ms, 
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'hard', 1::smallint)) = 1, 'one leaderboard per level');
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 0::smallint)) = 1, 'one leaderboard per AI revision');
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:148', 'normal', 1::smallint)) = 0, 'one leaderboard per mission');
+-- A content named by the caller (the mission as its own ROM gives it) has its own leaderboard.
+select pg_temp.check((select string_agg(score::text, ',') from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('b', 64))) = '999', 'the other content''s leaderboard for who names it');
+select pg_temp.check((select string_agg(name, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('a', 64))) = 'Player,Ann', 'the majority content named: the same leaderboard');
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('e', 64))) = 0, 'a content nobody played: an empty leaderboard');
 do $$ begin
   perform 1 from mission_runs;
   raise exception 'FAILED: signed out visitors cannot read mission runs';

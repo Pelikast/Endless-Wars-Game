@@ -5,6 +5,7 @@
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import type { MissionLeaderboardEntry, Profile } from '@awm/online';
+import type { RomMission } from '@awm/rom';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards, MissionRunState } from '../../online/mission-runs.js';
 import { esc } from '../dom.js';
@@ -76,7 +77,7 @@ export class MissionBoardWindow {
 
   constructor(
     private readonly el: HTMLElement,
-    private readonly mission: { id: string; name: string },
+    private readonly mission: RomMission,
     private level: AiLevel,
     private readonly boards: MissionBoards,
     hooks: BoardHooks,
@@ -123,7 +124,7 @@ export class MissionBoardWindow {
     this.status = t('online.loading');
     this.form.update(this.spec());
     try {
-      const entries = await this.boards.leaderboard(this.mission.id, this.level);
+      const entries = await this.boards.leaderboard(this.mission, this.level);
       if (this.gone || asked !== this.asked) return;
       this.entries = entries;
       this.status = '';
