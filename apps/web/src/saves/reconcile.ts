@@ -63,7 +63,7 @@ export function mergeRecords(a: Records, b: Records): Records {
 }
 
 /** Same missions with the same records. */
-export function sameRecords(a: Records, b: Records): boolean {
+function sameRecords(a: Records, b: Records): boolean {
   const ids = Object.keys(a);
   return ids.length === Object.keys(b).length && ids.every((id) => JSON.stringify(a[id]) === JSON.stringify(b[id]));
 }

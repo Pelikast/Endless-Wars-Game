@@ -10,9 +10,9 @@ import type { ErrorRecord } from '../app/error-log.js';
  * mission is named by its id and the hash of its map, not by its content.
  */
 
-export const REPORT_KIND = 'endless-wars-report';
+const REPORT_KIND = 'endless-wars-report';
 /** Version of the report's fields (a field added later is optional). */
-export const REPORT_FORMAT = 1;
+const REPORT_FORMAT = 1;
 
 export interface ReportDevice {
   userAgent: string;
@@ -71,13 +71,13 @@ export interface GameInProgress {
 }
 
 /** Fingerprint of a map without the text a ROM gives it (as a ranked mission's): the same mission gives the same hash. */
-export const reportMapHash = (map: MapDef): Promise<string> => sha256Hex(canonicalJson(romFreeMap(map)));
+const reportMapHash = (map: MapDef): Promise<string> => sha256Hex(canonicalJson(romFreeMap(map)));
 
 /** Fingerprint of a game's state (the same in the browser and in Node). */
-export const reportStateHash = (s: GameState): Promise<string> => sha256Hex(canonicalJson(s));
+const reportStateHash = (s: GameState): Promise<string> => sha256Hex(canonicalJson(s));
 
 /** The game part of a report: a ROM's mission named by its id and hash, any other map whole without the ROM's scenes. */
-export async function reportGame(g: GameInProgress): Promise<ReportGame> {
+async function reportGame(g: GameInProgress): Promise<ReportGame> {
   const { map, ...setup } = g.setup;
   const id = g.setup.mapId;
   const head: Pick<ReportGame, 'setup' | 'mission'> = isMissionId(id)

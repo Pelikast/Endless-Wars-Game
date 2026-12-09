@@ -17,7 +17,7 @@ const HIT_EFFECT = 0;
 const SEAM_EFFECT = 28;
 
 /** The tile effect id Dual Strike plays for a cause. */
-export function causeEffect(kit: ExplosionKit, cause: BlastCause): number {
+function causeEffect(kit: ExplosionKit, cause: BlastCause): number {
   if (cause.kind === 'unit') return destroyEffect(kit, cause.type, ARMY_ORDER.indexOf(cause.army));
   if (cause.kind === 'seam') return SEAM_EFFECT;
   return cause.destroyed ? (STRUCTURE_EFFECTS[cause.type] ?? BIG_STRUCTURE_EFFECT) : HIT_EFFECT;

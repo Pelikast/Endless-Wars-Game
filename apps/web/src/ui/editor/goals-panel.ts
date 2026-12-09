@@ -8,7 +8,7 @@ import { pickPage, type PanelView } from './frame.js';
 import { fieldHtml, numberInput } from './panels.js';
 import { intOrNull, playerSelect, type EditorView } from './view.js';
 
-export const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType'];
+const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType'];
 
 /** Objectives whose tiles (or unit) are chosen on the map. */
 export const PICKED_OBJECTIVES: readonly Objective['type'][] = ['reach', 'capture', 'protectUnit'];

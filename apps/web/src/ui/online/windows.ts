@@ -31,7 +31,7 @@ export interface Query {
 
 export const BASES: readonly (GameId | '')[] = ['', ...GAMES];
 
-export const baseLabel = (base: GameId | '') => (base ? t(`games.${base}`) : t('online.anyGame'));
+const baseLabel = (base: GameId | '') => (base ? t(`games.${base}`) : t('online.anyGame'));
 
 const text = (html: string): FormLine => ({ kind: 'text', html });
 const para = (s: string, cls = 'ew-ptext') => text(`<p class="${cls}">${esc(s)}</p>`);

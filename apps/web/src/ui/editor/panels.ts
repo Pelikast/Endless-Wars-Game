@@ -24,7 +24,7 @@ function numberField(field: MapField, value: number | undefined, label: string, 
 }
 
 /** Buttons of one choice, the current one lit. */
-export function chipsHtml(cmd: string, list: readonly string[], current: string | null, label: (id: string) => string): string {
+function chipsHtml(cmd: string, list: readonly string[], current: string | null, label: (id: string) => string): string {
   return `<div class="ed-chips">${list
     .map((id) => `<button class="ed-chip${id === current ? ' on' : ''}" data-cmd="${cmd}" data-id="${esc(id)}" aria-pressed="${id === current}">${esc(label(id))}</button>`)
     .join('')}</div>`;

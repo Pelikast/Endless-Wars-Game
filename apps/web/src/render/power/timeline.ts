@@ -37,7 +37,7 @@ interface Phase {
 }
 
 /** The steps and their lengths for a power name of `letters` letters (`BreakText_Load`'s count). */
-export function phases(kind: PowerKind, letters: number): Phase[] {
+function phases(kind: PowerKind, letters: number): Phase[] {
   const run = letters * 3 + 8;
   if (kind === 'power')
     return [

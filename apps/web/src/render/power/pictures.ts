@@ -19,7 +19,7 @@ export interface CutinPictures {
 }
 
 /** Pixels holding palette indices as a canvas; index 0 is clear when `clearZero` (else it is the screen's colour). */
-export function indexedPicture(pixels: Uint8Array, w: number, h: number, palette: Uint16Array, clearZero: boolean): HTMLCanvasElement {
+function indexedPicture(pixels: Uint8Array, w: number, h: number, palette: Uint16Array, clearZero: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;

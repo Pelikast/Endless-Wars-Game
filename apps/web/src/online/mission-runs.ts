@@ -24,7 +24,7 @@ const ticketStore = localJson<unknown>(TICKET_KEY);
 /** Whether a mission game started now can count: signed in, and the device online. */
 export type MissionRunState = 'ready' | 'signedOut' | 'offline';
 
-export function missionRunState(): MissionRunState {
+function missionRunState(): MissionRunState {
   if (navigator.onLine === false) return 'offline';
   return online().user() ? 'ready' : 'signedOut';
 }

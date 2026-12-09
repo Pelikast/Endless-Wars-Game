@@ -180,7 +180,7 @@ export function unloadCargo(m: MapDef, x: number, y: number, i: number, event: n
   return true;
 }
 
-export function removeUnit(m: MapDef, x: number, y: number, event: number | null = null): boolean {
+function removeUnit(m: MapDef, x: number, y: number, event: number | null = null): boolean {
   const list = unitsOf(m, event);
   const i = list.findIndex((u) => u.x === x && u.y === y);
   if (i < 0) return false;

@@ -11,7 +11,7 @@ import { outgoingGame, PROGRESS_FORMAT, readRecords, readSavedGame } from './pro
  */
 
 /** What a save file says it is (its first field). */
-export const SAVE_FILE_KIND = 'endless-wars-save';
+const SAVE_FILE_KIND = 'endless-wars-save';
 /** Largest save file read (a game at the action limit, plus records, is well below). */
 export const MAX_SAVE_FILE_BYTES = 4_000_000;
 

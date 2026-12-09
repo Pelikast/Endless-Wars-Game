@@ -15,7 +15,7 @@ export type Zoom = 'whole' | 'close';
  * CSS pixel (8 per art pixel; 32 px was still hard to hit, 48 px showed under 9 columns upright),
  * 40 px at 2, 48 px at 1.
  */
-export const FINGER_TILE = 40;
+const FINGER_TILE = 40;
 /** The farthest a pinch zooms out (CSS px per tile) when the whole map is bigger at that size: a map too big for it still fits whole. */
 const MIN_TILE = 16;
 /** The closest the board zooms in, and the largest tile the whole map is shown at (CSS px). */
