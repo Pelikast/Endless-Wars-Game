@@ -50,7 +50,8 @@ names. The tool that measures most of it is `scripts/rom-probe.ts` (§ 7, output
    every accented letter; DS `dialogueText` (`ds.ts:165`) and all mission names (`GbaRom.cString`)
    already decode Latin-1 correctly. The colour codes 0x80–0x83 of the GBA scripts and the icon escape
    `0x09 n` (n = 0x80–0xA1) sit in the C1 range, which Latin-1 letters never use: they can be kept
-   apart. [US][EU]
+   apart. [US][EU] Correction (Dual Strike port, § 8.5): the DS EU text is **Windows-1252**, not
+   Latin-1: French "œ" is 0x9C, German low quote "„" is 0x84 and the dash "–" 0x96. [EU]
 8. **Fixed addresses of the US builds** (≈ 70 in DS readers, ≈ 12 in GBA readers, § 2–4): none of them
    is valid in the European builds except by chance; each needs a content search. The highest-risk
    ones are the ones without fallback that carry a whole kit: DS `CO_TABLE` (powers + music), DS
@@ -159,6 +160,8 @@ byte 0x7F–0xFF in AW1 dialogue.
 
 All addresses are the US build's; none is expected to hold in EU (the main module is 124 KiB larger,
 the overlays are renumbered). "Fallback" is what happens when the address points elsewhere.
+What the readers do since the European port (which rows are found by content, which are still fixed
+and guarded): § 8.5.
 
 | File:line | Item | US value | Fallback today | Content search to use | Risk |
 | --- | --- | --- | --- | --- | --- |
@@ -201,16 +204,21 @@ US bytes ≥ 0x80 in the 3,715 strings: only after 0x09 (icon numbers 0x80–0xA
 after 0x09 would leak as a Latin-1 character (menus only, not read by us). No DS test forbids bytes
 0x7F–0xFF in dialogue (only the GBA ones do, `rom.test.ts:290` and `:344`).
 
+Since the European port (`dstext.ts` `DsTexts`): bytes ≥ 0x80 decode as Windows-1252 (0x80–0x9F through
+its table, ≥ 0xA0 as Latin-1); `0x09 n` is an icon and both bytes are skipped; 0x0E (print pause) and
+other controls are dropped; 0x0D and 0x0F keep their meaning; spaces before a break and trailing breaks
+are trimmed. US output unchanged (golden extract). [EU][US]
+
 ### 4.4 Pictures that carry text (all games)
 
 | Game | Picture | Read by | US source | EU variants |
 | --- | --- | --- | --- | --- |
-| DS | battle quotes ("Great!"…) and bubbles | `battle.ts` `readQuotes` | `battle/res_battle_lang_E` | `res_battle_lang_{D,E,F,I,S}`, other layout |
+| DS | battle quotes ("Great!"…) and bubbles | `dshud.ts` `readQuotes` | `battle/res_battle_lang_E` | `res_battle_lang_{D,E,F,I,S}`: one HUD stream, then the twelve 0x400-byte quote streams; the shared tail moved to `res_battle` (§ 8.5) [EU] |
 | DS | Super CO Power banner tiles | `dspower.ts` `readSuperLayers` | `ohashi/res_syogunbreak_lang_E` | `_{D,E,F,I,S}` |
 | DS | power name letters | `dspower.ts` `readFont` | `ohashi/res_breakfont` (A–Z, a–z) | file changed in EU (content differs), not per language |
 | DS | "TRAP!", "SUPPLY", "REPAIR" | `dslabels.ts` | `/national/003` via table `0x022F6688` | EU `/national/014`–`018` (US `003` = EU `014`, identical bytes) [EU]; order E F D S I [guess] |
 | DS | capture card and "CAPT!" | `dscapture.ts` | `/national/004` via `0x022F66C4` | EU `/national/019`–`01d` (US `004` = EU `019`) [EU] |
-| DS | "DAY" banner | `dsday.ts` | `res_daycall` +0x1EAC | `res_daycall_lang_*` [EU] |
+| DS | "DAY" banner | `dsday.ts` | `res_daycall` +0x1EAC | `res_daycall_lang_*`: 0x1E00 bytes of sprites = 15 sprites (5 word sprites where the US has 3), so another layout for the client [EU] |
 | DS | menu buttons, results, tag power, title call… | not read | `*_lang_E` | 31 base names × 5 languages [EU] |
 | AW1/AW2 | none read (portraits and meteor carry no text) | — | — | — |
 
@@ -297,7 +305,7 @@ for it: `findTable` (aw1, aw2, ds), `findTextTable` (aw2), `checkPlayable` (inde
 - **Works unchanged**: tile tables, art, battle overlay and textures, faces and portraits, rail
   texture, menu wallpaper.
 - **Fails**: missions (`tablesNotFound` in overlay 0), walk, sound (`CO_TABLE`), quotes, powers, HUD,
-  capture, explosions, shots, weather, day, labels.
+  capture, explosions, shots, weather, day, labels. (Before the port; what reads now: § 8.5.)
 - **Gameplay (measured without the reader)**: the 257 headers are equal outside pointers and the name
   id (name ids equal too); 253 of 260 maps equal; 136 of 137 unit lists equal. Differences: 5 versus
   maps (1 to 6 tiles), War Room maps 160 (602 → 642 bytes, its unit list too) and 172 (842 → 954
@@ -311,6 +319,64 @@ for it: `findTable` (aw1, aw2, ds), `findTextTable` (aw2), `checkPlayable` (inde
   the map (each with a literal-pool search), and the new `res_battle_lang` format.
 - **AW1: medium** (one or two sessions), less than feared: same engine, same maps; a second entry
   layout, AW2's text path, and a handful of signatures and tables to re-find.
+
+### 8.5 Dual Strike EU: read since the port (09/12/2026)
+
+`VERSIONS.awds` accepts `AWRP` with `en fr de es it`; `readNdsRom` passes the language's index (its
+"lane") to `readDs` and `readDsBattle`. US output unchanged (golden extract, no reader version bumped).
+
+**Read in all five languages** (tests `packages/rom/test/ds-europe.test.ts`, golden lines `nds:AWRP`):
+253 missions (versus 138, War Room 49, campaign 33 + 33 hard), 100 ranked, objectives and scripts,
+230 scenes and 2,050 lines per language, names and dialogue with their accents and no control
+character; power names, descriptions and CO quotes per language (font: 74 letters, accents
+included); battle kit (192 textures, faces 27, portraits 32), HUD and quote pictures per language
+(`res_battle_lang_{E,F,D,S,I}`), Super CO Power layers per language, walk sprites, CO music (sound
+kit hash equal to the US one), menu wallpaper. AI against AI soak: 253 of 253 missions, 0 not
+playable, 0 kinds of problem (`npm run -s golden:soak -- --rom AdvanceWars3-EU.nds`).
+
+**Anchors replaced** (all by content, none keyed by game code):
+
+| Was | Now | How it is found |
+| --- | --- | --- |
+| `nds.overlay(0)` data | `dsmodules.ts` `dsModules().data` | the overlay where `findTable` finds the most map headers |
+| `nds.overlay(1)` scripts | `dsModules().scripts` | the overlay holding seven trigger lists of 8-byte records ending with kind 26 |
+| `findTextBanks` stride 8 | `dstext.ts` `findTextBanks` | `{firstId, strings[n]}` runs, n (lanes) measured, 1 to 8; each lane's overlay = the one where most string pointers hit a string start |
+| Latin-1 | `dstext.ts` `letter` | Windows-1252 (§ 4.3) |
+| `['E','F','G',…]` first `_lang_X` found | `dsmodules.ts` `dsSuffix(lane)` | the longest run of pointers to `"_E"`…`"_I"` (`File_LocalizePath`'s table), indexed by lane |
+| `CO_TABLE 0x0215360C` | `dscos.ts` `findCoTable` | the longest run of 0x220-byte records with nation 1–5 and text ids (EU `0x021702B4`) |
+| `DS_STATE_TESTS`, `TARGETS` by address | `armsig.ts` `codeSignature` | FNV-1a of the function's words up to its literal pool, branch offsets masked |
+| `clearsVolcanoes` byte constant | `arm.ts` `isClearVariant` | halfword load, `bic #0xC000`, halfword store before `bx lr` (both compilers' orders) |
+| `EFFECT_TABLE 0x02168850` | `dsnames.ts` `findNameTable` | 9 rows of 3 `/bmap` names whose rows 1–7 unpack to an effect picture |
+| `LETTERS` A–Z a–z | `dspower.ts` `readFont` | the glyph table after the capitals (offsets rising from 0), letters decoded with `letter` |
+| `QUOTE_*` offsets in `res_battle_lang_E` | `dshud.ts` `hudParts` | the files walked stream by stream: HUD = first stream of the language file, tail = what follows it (US) or `res_battle` (EU); quotes = the 0x400-byte streams |
+
+**Still at US addresses, guarded**: `dscos.ts` `hasUsLayout` (the CO table at its US address) gates
+the kits below, so in the European build they are **absent, never wrong** (the client falls back):
+
+- capture (`dscapture.ts`: animations `0x0214A568`…, soldier names `0x02168D30`, `/national` table
+  `0x022F66C4`; EU groups `019`–`01d`);
+- labels (`dslabels.ts`: animation `0x0214A69C` = EU `0x02149754` by its loader's signature, palette name
+  `0x02166CDC`, table `0x022F6688`; EU groups `014`–`018`);
+- explosions (`dsexplode.ts`: `UNIT_STATS` `0x022F4FB8` = EU `0x02377218` in the data overlay;
+  animation addresses; loader `0x020EE86C` not matched in EU; `/bmap` `045`–`063` renumbered);
+- shots (`dsshots.ts`: some loaders matched, e.g. silo `0x0213DD38` → `0x0213CDF0`, eruption →
+  `0x02147198`, rock → `0x02147FA4`, bomb → `0x0213C1D4`; names renumbered);
+- weather (`dsweather.ts`: speeds matched by signature, OAM lists and birds not);
+- bolt (`dsbolt.ts`: impact `0x02134D68` → `0x02133E20`, the name directory `0x02168B60` not);
+- day (`dsday.ts`: `res_daycall_lang_X` holds 15 sprites, five word sprites where the client expects
+  three: a kit format change);
+- the wallpaper stays the English one (`ui.ts`; EU has `res_wall_default_{D,F,I,S}` too).
+
+**Same game** (`apps/web/test/rom-regions.test.ts`): the 100 ranked ids are the US ones and their
+leaderboard fingerprints are equal except two War Room maps, unchanged ranking (owner's decision):
+
+- **map 160** (War Room position 21): 15 × 20 in the US, 16 × 20 in EU: one more column (18 sea, 1
+  plain, 1 wood), the two recon units one tile to the right; same players, par 24, fog and weather;
+- **map 172** (War Room position 33): 15 × 28 in the US, 17 × 28 in EU: two more columns of sea (+56
+  sea tiles); no units; same players, par 22, fog and weather.
+
+The five versus maps whose bytes differ (99, 104, 112, 117, 120) differ only in tile codes that decode
+to the same terrain (graphic variants): same fingerprint, same game.
 
 ## Appendix: probe outputs (09/12/2026)
 
