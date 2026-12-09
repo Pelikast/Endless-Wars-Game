@@ -262,7 +262,8 @@ function findTable(ov: GbaRom): number {
   return -1;
 }
 
-export function readDsBattle(nds: NdsRom): BattleKit | null {
+/** `lane`: the language's index in the game's texts (0 = English). */
+export function readDsBattle(nds: NdsRom, lane = 0): BattleKit | null {
   let ov: GbaRom | null = null;
   let table = -1;
   for (let id = 0; id < 32 && table < 0; id++) {
@@ -507,7 +508,7 @@ export function readDsBattle(nds: NdsRom): BattleKit | null {
     quotes: readQuotes(nds),
     portraits: readPortraits(nds, coRow),
     hud: readHud(nds),
-    powers: readDsPowers(nds, coRow),
+    powers: readDsPowers(nds, coRow, lane),
     capture: readDsCapture(nds),
     explosions: readDsExplosions(nds),
     shots: readDsShots(nds),

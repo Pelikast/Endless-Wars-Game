@@ -172,8 +172,10 @@ function readNdsRom(bytes: Uint8Array, title: string, code: string, onStep: (ste
   const codes = nds.file('bmap/003');
   const tiles = codes && lz77File(codes);
   const maps: [Uint16Array, number, number][] = [];
+  const languages = languageChoice('awds', code, options.language);
+  const lane = languages.languages.indexOf(languages.language);
   onStep('missions');
-  const missions = readDs(nds, tiles, (ids, w, h) => void maps.push([ids, w, h])).map(checkPlayable);
+  const missions = readDs(nds, tiles, (ids, w, h) => void maps.push([ids, w, h]), lane).map(checkPlayable);
   let art: ArtKit | null = null;
   onStep('art');
   try {
@@ -193,7 +195,7 @@ function readNdsRom(bytes: Uint8Array, title: string, code: string, onStep: (ste
   let battle: BattleKit | null = null;
   onStep('battle');
   try {
-    battle = readDsBattle(nds);
+    battle = readDsBattle(nds, lane);
   } catch {
     // The battle screen is optional: without it the map shows the damage only.
   }
@@ -208,7 +210,7 @@ function readNdsRom(bytes: Uint8Array, title: string, code: string, onStep: (ste
     game: 'awds',
     title,
     code,
-    ...languageChoice('awds', code, options.language),
+    ...languages,
     missions,
     ...(tiles ? { kit: { game: 'awds', tiles } } : {}),
     ...(art ? { art } : {}),

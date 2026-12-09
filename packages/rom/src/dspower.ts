@@ -1,6 +1,6 @@
 import { u16s, type GbaRom } from './bytes.js';
 import { readDsBolt, type BoltKit } from './dsbolt.js';
-import { dialogueText, findTextBanks } from './ds.js';
+import { dsTexts } from './dsmodules.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { layoutLayer } from './ui.js';
 
@@ -110,14 +110,14 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ      abcdefghijklmnopqrstuvwxyz     
 const FONT_PALETTE = 0x1624;
 const GLYPH_BYTES = 0x100;
 
-export function readDsPowers(nds: NdsRom, coRow: number): PowerKit | undefined {
+/** `lane`: the language's index in the game's texts (power names and quotes). */
+export function readDsPowers(nds: NdsRom, coRow: number, lane: number): PowerKit | undefined {
   const backdrop = readBackdrop(nds);
   const font = readFont(nds);
   if (!backdrop || !font || coRow < 0) return undefined;
   const a = nds.arm9();
-  const ov = nds.overlay(0);
-  const banks = ov ? findTextBanks(ov) : [];
-  const text = (id: number) => (ov ? (dialogueText(ov, banks, id) ?? '') : '');
+  const texts = dsTexts(nds, lane);
+  const text = (id: number) => texts.dialogue(id) ?? '';
   const cos: (PowerCo | null)[] = [null];
   for (let co = 1; co <= 27; co++) cos.push(readCo(nds, a, coRow, co, text));
   const effects: (Uint8Array | null)[] = [];

@@ -10,7 +10,8 @@ import { missionContentOf, missionHash } from '@awm/online';
 import { checkPlayable, GbaRom, identifyRom, NdsRom, readDsBattle, readDsSound, readDsUi, readGbaSound, RomError, type RomMission } from '@awm/rom';
 import { findTable as findAw1Table, readAw1 } from '../packages/rom/src/aw1.js';
 import { findTable as findAw2Table, findTextTable, readAw2 } from '../packages/rom/src/aw2.js';
-import { findTable as findDsTable, findTextBanks, readDs } from '../packages/rom/src/ds.js';
+import { readDs } from '../packages/rom/src/ds.js';
+import { dsModules } from '../packages/rom/src/dsmodules.js';
 import { readDsArt } from '../packages/rom/src/dsart.js';
 import { readDsWalk } from '../packages/rom/src/dswalk.js';
 import { findTileTable } from '../packages/rom/src/gba.js';
@@ -113,15 +114,17 @@ async function probeDs(bytes: Uint8Array, listMissions: boolean, listFiles: bool
   }
   const arm9 = nds.arm9();
   console.log(`arm9: ${hex(arm9.base)}, ${arm9.size} bytes unpacked`);
+  const modules = dsModules(nds);
+  const role = (ov: GbaRom) =>
+    [ov === modules?.data ? 'data' : '', ov === modules?.scripts ? 'scripts' : '', ...(modules?.texts ?? []).map((t, lane) => (t === ov ? `text lane ${lane}` : ''))].filter((r) => r).join(', ');
   for (let id = 0; id < 32; id++) {
     const ov = nds.overlay(id);
     if (!ov) continue;
-    const banks = findTextBanks(ov);
-    const highest = banks[0];
-    console.log(`overlay ${id}: ${hex(ov.base)}, ${ov.size} bytes${highest ? `, text banks ${banks.length} (strings of the highest at ${hex(ov.base + highest[1])})` : ''}`);
+    // dsModules decompresses its own copies: compare by load address and size.
+    const same = [modules?.data, modules?.scripts, ...(modules?.texts ?? [])].find((m) => m && m.base === ov.base && m.size === ov.size && m.bytes.every((b, i) => b === ov.bytes[i]));
+    console.log(`overlay ${id}: ${hex(ov.base)}, ${ov.size} bytes${same ? ` (${role(same)})` : ''}`);
   }
-  const ov0 = nds.overlay(0);
-  stage('map table (overlay 0)', () => (ov0 ? findDsTable(ov0) : null), (t) => `${hex((ov0?.base ?? 0) + t.start)}, ${t.count} entries`);
+  stage('modules', () => modules, (m) => `map table ${hex(m.data.base + m.table.start)}, ${m.table.count} entries; text banks ${m.banks.length} of ${m.banks[0]?.strings.length ?? 0} lanes; text found for lanes ${m.texts.map((t, i) => (t ? i : null)).filter((i) => i !== null).join(' ') || 'none'}`);
   const tilesRaw = nds.file('bmap/003');
   const tiles = stage('tile table (bmap/003)', () => tilesRaw && lz77File(tilesRaw), (t) => `${t.length} bytes`);
   const maps: Maps = [];
