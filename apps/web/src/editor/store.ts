@@ -1,4 +1,5 @@
 import type { MapDef } from '@awm/engine';
+import { openDatabase, transactOn } from '../idb.js';
 
 /** A map made in the editor, kept on this device (IndexedDB). */
 export interface SavedMap {
@@ -11,50 +12,21 @@ export interface SavedMap {
 const DB = 'awm-maps';
 const STORE = 'maps';
 
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'id' });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+const open = () =>
+  openDatabase(DB, 1, (db) => {
+    if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
   });
-}
 
-/** Runs one request in its own transaction; the connection is closed whatever happens. */
-function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
-  return open().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        let req: IDBRequest;
-        let tx: IDBTransaction;
-        try {
-          tx = db.transaction(STORE, mode);
-          req = fn(tx.objectStore(STORE));
-        } catch (e) {
-          db.close();
-          reject(e);
-          return;
-        }
-        tx.oncomplete = () => {
-          db.close();
-          resolve(req.result as T);
-        };
-        tx.onerror = tx.onabort = () => {
-          db.close();
-          reject(tx.error);
-        };
-      }),
-  );
-}
+/** Runs one request on the maps store in its own transaction; the connection is closed whatever happens. */
+const run = <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> =>
+  transactOn(open, [STORE], mode, (tx) => fn(tx.objectStore(STORE)));
 
 export const newMapId = () => `m${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 /** Newest first; empty when storage is unavailable. */
 export async function listMaps(): Promise<SavedMap[]> {
   try {
-    const all = await run<SavedMap[]>('readonly', (s) => s.getAll());
+    const all: SavedMap[] = (await run('readonly', (s) => s.getAll())) ?? [];
     return all.sort((a, b) => b.updated - a.updated);
   } catch {
     return [];
@@ -69,9 +41,9 @@ export function putMap(id: string, map: MapDef): Promise<void> {
   } catch (e) {
     return Promise.reject(e);
   }
-  return run<unknown>('readwrite', (s) => s.put(record)).then(() => {});
+  return run('readwrite', (s) => s.put(record)).then(() => {});
 }
 
 export function deleteMap(id: string): Promise<void> {
-  return run<unknown>('readwrite', (s) => s.delete(id)).then(() => {});
+  return run('readwrite', (s) => s.delete(id)).then(() => {});
 }

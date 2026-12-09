@@ -2,6 +2,8 @@
  * The device's ROM database (IndexedDB `awm-rom`), shared by `files.ts` (the
  * ROM copies) and `store.ts` (what was extracted from them).
  */
+import { openDatabase, transactOn } from '../idb.js';
+
 const DB = 'awm-rom';
 /** Never lowered: a browser refuses to open a database below its stored version. */
 const VERSION = 7;
@@ -32,34 +34,9 @@ function upgrade(db: IDBDatabase): void {
   create(UI, 'game');
 }
 
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, VERSION);
-    req.onupgradeneeded = () => upgrade(req.result);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+const open = () => openDatabase(DB, VERSION, upgrade);
 
-/**
- * Runs one transaction on a fresh connection, closed afterwards whatever happens
- * (a connection left open would block the next version upgrade). Resolves with
- * the result of the request `run` returns, once the transaction has committed.
- */
-export async function transact<T>(
-  stores: string[],
-  mode: IDBTransactionMode,
-  run: (tx: IDBTransaction) => IDBRequest<T> | void,
-): Promise<T | undefined> {
-  const db = await open();
-  try {
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const tx = db.transaction(stores, mode);
-      const req = run(tx);
-      tx.oncomplete = () => resolve(req ? req.result : undefined);
-      tx.onerror = tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
+/** Runs one transaction on the ROM database (`transactOn`): the result of the request `run` returns. */
+export function transact<T>(stores: string[], mode: IDBTransactionMode, run: (tx: IDBTransaction) => IDBRequest<T> | void): Promise<T | undefined> {
+  return transactOn(open, stores, mode, run);
 }
