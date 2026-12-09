@@ -1,7 +1,7 @@
 import type { UnitTypeId } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { fillMoves, isShore } from '../ds/range.js';
-import { isListed, occupied, reachCost, tileOf, type Actor, type Turn } from './context.js';
+import { isListed, lastSide, occupied, reachCost, tileOf, type Actor, type Turn } from './context.js';
 import { endStep, moveLimit, moveToward, SEARCH_RADIUS, waitAt } from './move.js';
 import { board, LANDER_RIDE } from './ride.js';
 
@@ -45,18 +45,10 @@ function landerZones(t: Turn): Int16Array | null {
  * not shoal nor port, and no property but the army's own.
  */
 function besideShore(a: Actor, shore: number): number {
-  const { s } = a.t;
-  const x = shore % s.width;
-  const y = Math.floor(shore / s.width);
-  let side = -1;
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-    if (x + dx < 0 || y + dy < 0 || x + dx >= s.width || y + dy >= s.height) continue;
-    const n = s.width * (y + dy) + x + dx;
-    const tile = s.tiles[n]!;
-    if (occupied(a, n) || reachCost(a, n) < 0 || isShore(a.t, n) || (isListed(tile.terrain) && tile.owner !== a.t.me)) continue;
-    side = n;
-  }
-  return side;
+  return lastSide(a, shore, (n) => {
+    const tile = a.t.s.tiles[n]!;
+    return !(occupied(a, n) || reachCost(a, n) < 0 || isShore(a.t, n) || (isListed(tile.terrain) && tile.owner !== a.t.me));
+  });
 }
 
 /**

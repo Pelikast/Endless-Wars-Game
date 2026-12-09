@@ -1,4 +1,4 @@
-import { unitCost, unitStats, type Action, type Unit, type UnitTypeId } from '@awm/engine';
+import { playerAt, unitCost, unitStats, type Action, type Unit, type UnitTypeId } from '@awm/engine';
 import { DS_TYPES } from '../ds/kinds.js';
 import { buildStream, type DsRng } from '../ds/random.js';
 import { counterPurchase } from './build-counter.js';
@@ -151,7 +151,7 @@ export function gbaPurchase(t: Turn): Action | null {
   const rng = buildStream(t.seed, t.s.stats.unitsBuilt[t.me] ?? 0);
   const mech = mechChance(t);
   for (let attempt = 0; attempt < factories.length; attempt++) {
-    const m: Market = { t, funds: t.s.players[t.me]!.funds, own: t.s.units.filter((u) => u.owner === t.me), factories };
+    const m: Market = { t, funds: playerAt(t.s, t.me).funds, own: t.s.units.filter((u) => u.owner === t.me), factories };
     // Plain purchases (Easy, level-options.ts): the soldiers and the composition only.
     const type = soldier(m, mech, rng) ?? (t.options.plainBuys ? null : transport(m) ?? counterPurchase(m) ?? sub(m)) ?? composition(m);
     const action = type ? build(m, type) : null;

@@ -1,4 +1,4 @@
-import { unitCost, unitStats, type Unit } from '@awm/engine';
+import { sameTeam, unitCost, unitStats, type Unit } from '@awm/engine';
 import { STAY, tileOf, visibleEnemies, type Actor, type Outcome } from './context.js';
 import { attackKind } from './kinds.js';
 import { perform } from './perform.js';
@@ -23,7 +23,7 @@ function blastScore(a: Actor, at: number): number {
     const d = manhattan(a.t, at, u.y * s.width + u.x);
     if (d < 1 || d > 3 || attackKind(rules, u.type) === 'none' || u.hp <= 10 || !occupant(a, u.y * s.width + u.x)) continue;
     const value = valuePerHp(a, u.type) * (u.hp > 50 ? 50 : u.hp - 1);
-    total += s.players[u.owner]!.team === s.players[a.u.owner]!.team ? -value : value;
+    total += sameTeam(s, u.owner, a.u.owner) ? -value : value;
   }
   return total;
 }
@@ -117,7 +117,7 @@ export function actOozium(a: Actor): Outcome {
     const d = toTarget[n]!;
     if (d < 0 || d > value || reachCost(a, n) < 0) continue;
     const o = occupant(a, n);
-    if (o ? s.players[o.owner]!.team === s.players[a.u.owner]!.team : a.threat.max[n] !== 0 || a.threat.sum[n] !== 0) continue;
+    if (o ? sameTeam(s, o.owner, a.u.owner) : a.threat.max[n] !== 0 || a.threat.sum[n] !== 0) continue;
     if (d === value && step >= 0 && keepsIncumbent(a.roll, step % w, Math.floor(step / w), n % w, Math.floor(n / w))) continue;
     value = d;
     step = n;

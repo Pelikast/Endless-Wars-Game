@@ -1,4 +1,4 @@
-import { attackRange, battleSides, inBounds, isProperty, resolveBattleWith, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit } from '@awm/engine';
+import { attackRange, battleSides, inBounds, isProperty, playerAt, resolveBattleWith, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit } from '@awm/engine';
 import { strayPick } from '../level-options.js';
 import { movedTo } from '../options.js';
 import type { Outcome, Plan } from '../ds/context.js';
@@ -56,7 +56,7 @@ function multiplier(a: Actor, e: Unit): number {
   const { s, rules } = a.t;
   const tile = s.tiles[tileIndex(s, e.x, e.y)]!;
   let m: number;
-  if ((e.type === 'infantry' || e.type === 'mech') && isProperty(tile.terrain) && (tile.owner === null || s.players[tile.owner]!.team !== s.players[e.owner]!.team)) {
+  if ((e.type === 'infantry' || e.type === 'mech') && isProperty(tile.terrain) && (tile.owner === null || playerAt(s, tile.owner).team !== playerAt(s, e.owner).team)) {
     m = (CAPTURE_FACTOR[tile.terrain] ?? 1) * (Math.trunc((e.capture + shownHp(e.hp)) / 5) + 1) * 100;
   } else {
     m = attackRange(s, rules, e)[1] === 1 ? 100 : 150;

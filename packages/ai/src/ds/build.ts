@@ -1,4 +1,4 @@
-import { playerIncome, repairShownHp, shownHp, unitCost, type Action, type UnitTypeId } from '@awm/engine';
+import { playerAt, playerIncome, repairShownHp, shownHp, unitCost, type Action, type UnitTypeId } from '@awm/engine';
 import { buildOptions } from '../options.js';
 import { canRepairAt, type Threat, type Turn } from './context.js';
 import { AIR, enoughForArtillery, enoughGroundIndirects, rateSiteDanger, SEA, sumHp, sumNearbyHp, supplyKind, weighTypes, type Weighing } from './build-rate.js';
@@ -49,7 +49,7 @@ const domains = (t: Turn): { any: number; own: number; factories: number } => {
   }
   const factories = own;
   for (const u of s.units) {
-    if (s.players[u.owner]!.defeated) continue;
+    if (playerAt(s, u.owner).defeated) continue;
     const d = isAir(rules, u.type) ? AIR : rules.units[u.type]?.unitClass === 'navy' ? SEA : 0;
     any |= d;
     if (u.owner === t.me) own |= d;
@@ -60,7 +60,7 @@ const domains = (t: Turn): { any: number; own: number; factories: number } => {
 /** AiEndActions_Start: the factories, the unit count and the repair reserve (x1.5, at least 1000). */
 function start(t: Turn): Purchase & { factories: number } {
   const { s, rules } = t;
-  const p = s.players[t.me]!;
+  const p = playerAt(s, t.me);
   const b = rateSites(t);
   let reserve = 0;
   let units = 0;

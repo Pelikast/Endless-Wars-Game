@@ -1,4 +1,4 @@
-import { type Unit } from '@awm/engine';
+import { playerAt, type Unit } from '@awm/engine';
 import { type Threat } from './context.js';
 import { neighbours } from './range.js';
 import { ownTeam, SKIPPED, type Board, type Site, type SiteType } from './sites.js';
@@ -13,7 +13,7 @@ import { ownTeam, SKIPPED, type Board, type Site, type SiteType } from './sites.
 /** AiSite_NearUnguardedOozium (never during the front half of a tag power). */
 function nearUnguardedOozium(b: Board, site: Site): boolean {
   const { t } = b;
-  if (t.s.players[t.me]!.tagHalf === 'front') return false;
+  if (playerAt(t.s, t.me).tagHalf === 'front') return false;
   return neighbours(t, site.idx).some((n) => {
     const u = b.at[n];
     if (!u || u.type !== 'oozium' || ownTeam(b, u)) return false;

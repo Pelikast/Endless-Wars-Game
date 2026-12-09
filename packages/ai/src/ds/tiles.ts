@@ -1,4 +1,4 @@
-import { hasSkill, isProperty, sameTeam, terrainDefense10, unitStats, type TerrainId, type Unit } from '@awm/engine';
+import { hasSkill, isProperty, playerAt, sameTeam, terrainDefense10, unitStats, type TerrainId, type Unit } from '@awm/engine';
 import { visibleUnitAt } from '../options.js';
 import { canRepairAt, STAY, tileOf, type Actor, type Outcome } from './context.js';
 import { enemyAt, perform } from './perform.js';
@@ -110,7 +110,7 @@ export function canEndMoveAt(a: Actor, idx: number): boolean {
   }
   if (!isFactory(tile.terrain)) return true;
   if (servedBy(a, tile.terrain) && a.step.servicing) return true;
-  if (tile.terrain === 'port' && s.players[a.t.me]!.funds >= (rules.units.battleship?.cost ?? Infinity)) return false;
+  if (tile.terrain === 'port' && playerAt(s, a.t.me).funds >= (rules.units.battleship?.cost ?? Infinity)) return false;
   const nearBase = (range: number) => s.tiles.some((t, i) => t.terrain === 'base' && t.owner === a.t.me && manhattan(a.t, idx, i) <= range);
   if (a.u.type === 'lander') return nearBase(6);
   if (a.u.type === 'blackBoat') return nearBase(3);
@@ -135,7 +135,7 @@ export function neededByAlly(a: Actor, idx: number): boolean {
     const waiting = neighbours(a.t, idx).some((n) => {
       const u = occupant(a, n);
       const terrain = s.tiles[n]!.terrain;
-      return !!u && (terrain === 'shoal' || terrain === 'port') && s.players[u.owner]!.team === a.t.view.team && a.t.wishes.get(u.id) === 2;
+      return !!u && (terrain === 'shoal' || terrain === 'port') && playerAt(s, u.owner).team === a.t.view.team && a.t.wishes.get(u.id) === 2;
     });
     if (waiting) return true;
   }

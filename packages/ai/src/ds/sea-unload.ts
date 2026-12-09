@@ -1,4 +1,4 @@
-import { isProperty, terrainDefense10, tileMoveCost, unitStats, type Unit } from '@awm/engine';
+import { isProperty, playerAt, terrainDefense10, tileMoveCost, unitStats, type Unit } from '@awm/engine';
 import { canRepairAt, tileOf, type Actor, type Outcome, type Turn } from './context.js';
 import { attackKind, isFootType, isGround, phantom } from './kinds.js';
 import { perform } from './perform.js';
@@ -24,8 +24,8 @@ interface Landing {
 }
 
 const inWalk = (l: Landing, u: Unit) => l.walk[u.y * l.t.s.width + u.x]! >= 0;
-const teamUnits = (l: Landing) => l.t.s.units.filter((u) => u.carriedBy === null && l.t.s.players[u.owner]!.team === l.t.view.team && inWalk(l, u));
-const enemyUnits = (l: Landing) => l.t.s.units.filter((u) => u.carriedBy === null && l.t.s.players[u.owner]!.team !== l.t.view.team && !l.t.s.players[u.owner]!.defeated && inWalk(l, u));
+const teamUnits = (l: Landing) => l.t.s.units.filter((u) => u.carriedBy === null && playerAt(l.t.s, u.owner).team === l.t.view.team && inWalk(l, u));
+const enemyUnits = (l: Landing) => l.t.s.units.filter((u) => u.carriedBy === null && playerAt(l.t.s, u.owner).team !== l.t.view.team && !playerAt(l.t.s, u.owner).defeated && inWalk(l, u));
 
 /** Ai_CountTeamFootUnitsInRange, Ai_CountTeamArmedGroundUnitsInRange, Ai_CountEnemyGroundUnitsInRange. */
 const teamFoot = (l: Landing) => teamUnits(l).filter((u) => isFootType(u.type)).length;
@@ -37,7 +37,7 @@ function enemyProperties(l: Landing, unclaimed: boolean): number {
   let score = 0;
   l.walk.forEach((c, idx) => {
     const tile = l.t.s.tiles[idx]!;
-    if (c < 0 || !isProperty(tile.terrain) || (tile.owner !== null && l.t.s.players[tile.owner]!.team === l.t.view.team)) return;
+    if (c < 0 || !isProperty(tile.terrain) || (tile.owner !== null && playerAt(l.t.s, tile.owner).team === l.t.view.team)) return;
     if (unclaimed && l.t.claims[idx] !== 0 && tile.terrain !== 'hq') return;
     score += tile.terrain === 'hq' ? 30 : 1;
   });
@@ -82,10 +82,10 @@ const ATTACK: Routine = {
   },
 };
 
-const hqOf = (t: Turn, own: boolean) => t.s.tiles.findIndex((tile) => tile.terrain === 'hq' && tile.owner !== null && (own ? tile.owner === t.me : t.s.players[tile.owner]!.team !== t.view.team));
+const hqOf = (t: Turn, own: boolean) => t.s.tiles.findIndex((tile) => tile.terrain === 'hq' && tile.owner !== null && (own ? tile.owner === t.me : playerAt(t.s, tile.owner).team !== t.view.team));
 
 /** func_020b5268 (order 2, and after order 0): a landing from which the cargo reaches an enemy HQ. */
-const ENEMY_HQ: Routine = { test: (l) => l.t.s.tiles.some((tile, i) => tile.terrain === 'hq' && tile.owner !== null && l.t.s.players[tile.owner]!.team !== l.t.view.team && l.walk[i]! > 0), score: () => 1 };
+const ENEMY_HQ: Routine = { test: (l) => l.t.s.tiles.some((tile, i) => tile.terrain === 'hq' && tile.owner !== null && playerAt(l.t.s, tile.owner).team !== l.t.view.team && l.walk[i]! > 0), score: () => 1 };
 /** func_020b5138 (orders 3 and 5): properties to take outweigh the team's armed units there. */
 const PROPERTIES: Routine = { test: (l) => enemyGround(l) !== 0 && enemyProperties(l, false) > teamArmed(l), score: (l) => enemyProperties(l, false) - teamArmed(l) };
 /** func_020b501c (order 4): the team's soldiers outnumber its armed units there. */

@@ -1,4 +1,4 @@
-import { rngSeed, type GameState } from '@awm/engine';
+import { playerAt, rngSeed, type GameState } from '@awm/engine';
 
 /**
  * Dual Strike's generator (rng/rng_next.c) and where the computer player
@@ -94,7 +94,7 @@ const LIFE = 4;
 
 /** AiTurn_Start's reseed: once per turn (and again for the back half of a tag turn). */
 export function turnSeed(s: GameState, game: number): number {
-  return mix(game, s.day, s.current, s.players[s.current]!.tagHalf === 'back' ? 1 : 0);
+  return mix(game, s.day, s.current, playerAt(s, s.current).tagHalf === 'back' ? 1 : 0);
 }
 
 /** The turn stream: the profile's roll first (AiProfile_Build). */

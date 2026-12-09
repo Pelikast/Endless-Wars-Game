@@ -1,10 +1,13 @@
 import {
   isProperty,
+  objectiveStructures,
   PIPE_SEAM_HP,
+  playerAt,
   sameTeam,
   seamWeapon,
   structureTargetTile,
   structureWeapon,
+  tileAt,
   tileIndex,
   unitStats,
   type GameState,
@@ -64,7 +67,7 @@ function objectiveProgress(s: GameState, rules: Ruleset, o: Objective, index: nu
   const side = s.units.filter((u) => sameTeam(s, u.owner, o.player));
   switch (o.type) {
     case 'destroyStructures': {
-      const targets = s.structures.filter((st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0);
+      const targets = objectiveStructures(s, o);
       if (!targets.length) return 0;
       const done = targets.reduce((n, st) => n + (st.destroyed ? 1 : 1 - st.hp / st.maxHp), 0);
       const standing = targets.filter((st) => !st.destroyed);
@@ -116,7 +119,7 @@ function objectiveProgress(s: GameState, rules: Ruleset, o: Objective, index: nu
  * A won game is worth everything, a lost one nothing.
  */
 export function evaluate(s: GameState, rules: Ruleset, me: PlayerIndex): number {
-  const team = s.players[me]!.team;
+  const team = playerAt(s, me).team;
   if (s.winnerTeam !== null) return s.winnerTeam === team ? 1e12 : -1e12;
   let v = 0;
   const maxCp = rules.general.capturePoints;
@@ -127,7 +130,7 @@ export function evaluate(s: GameState, rules: Ruleset, me: PlayerIndex): number 
     else if (!ours) v -= value * ENEMY;
     // A capture under way is that share of the property won by the capturer's side.
     if (u.capture > 0 && u.carriedBy === null) {
-      const t = s.tiles[tileIndex(s, u.x, u.y)]!;
+      const t = tileAt(s, u.x, u.y);
       v += ((ours ? 1 : -1) * propertyValue(t.terrain) * (maxCp - t.capturePoints)) / maxCp;
     }
   }

@@ -1,4 +1,4 @@
-import { movePoints, pathTo, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { movePoints, pathTo, playerAt, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import type { LevelOptions } from '../level-options.js';
 import { fogSafe } from '../ds/turn.js';
@@ -84,7 +84,7 @@ function evaluate(t: Turn, phase: UnitPhase, u: Unit): Action | null {
 
 /** The table's next action, or null when every unit is done or staying. */
 function runPhases(t: Turn): Action | null {
-  const pass = powerIndex(t.s.players[t.me]!.powerState);
+  const pass = powerIndex(playerAt(t.s, t.me).powerState);
   for (const phase of phasesOf(t)) {
     if ('power' in phase) {
       if (t.options.noPowers || (phase.power === 'first' && firstPassed(t))) continue;

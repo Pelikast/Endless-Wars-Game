@@ -1,4 +1,4 @@
-import { isProperty, movePoints, tileMoveCost, type TerrainId, type Unit } from '@awm/engine';
+import { isProperty, movePoints, playerAt, tileMoveCost, type TerrainId, type Unit } from '@awm/engine';
 import { visibleUnitAt } from '../options.js';
 import { firstOf, newActor, tileOf, visibleEnemies, type Actor, type Outcome, type Turn } from './context.js';
 import { captureTarget, claimsLandmass } from './board.js';
@@ -102,7 +102,7 @@ function meetingTile(a: Actor, idx: number): boolean {
   const { t } = a;
   const tile = t.s.tiles[idx]!;
   if (occupant(a, idx) || !stopTile(t, idx) || captureTarget(t, idx)) return false;
-  return !(FACTORY.includes(tile.terrain) && tile.owner !== null && t.s.players[tile.owner]!.team === t.view.team);
+  return !(FACTORY.includes(tile.terrain) && tile.owner !== null && playerAt(t.s, tile.owner).team === t.view.team);
 }
 
 /**

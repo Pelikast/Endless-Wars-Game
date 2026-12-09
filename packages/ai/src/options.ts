@@ -8,6 +8,7 @@ import {
   isProperty,
   firepowerBonus,
   pickWeapon,
+  playerAt,
   reachableTiles,
   sameTeam,
   shownHp,
@@ -242,7 +243,7 @@ interface BuildOption {
 
 /** Units the current player can deploy on (x, y), or null if it is not one of their free factories. */
 export function buildOptions(s: GameState, rules: Ruleset, x: number, y: number): BuildOption[] | null {
-  const p = s.players[s.current]!;
+  const p = playerAt(s, s.current);
   const t = s.tiles[tileIndex(s, x, y)]!;
   if (t.owner !== p.index) return null;
   if (s.units.some((u) => u.x === x && u.y === y && u.carriedBy === null)) return null;

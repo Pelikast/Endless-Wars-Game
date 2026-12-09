@@ -1,4 +1,4 @@
-import { pathTo, unitAt, walkPath, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { pathTo, playerAt, unitAt, walkPath, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { newActor, newTurn, STAY, type Actor, type AiBehaviour, type Plan, type Turn } from './context.js';
 import type { LevelOptions } from '../level-options.js';
 import { purchase } from './build.js';
@@ -112,6 +112,6 @@ export function dsNextAction(s: GameState, rules: Ruleset, behaviour: AiBehaviou
   if (action) return action;
   // AiTurn_RunPowerStep: after the front half of a tag power the partner takes over with every unit ready;
   // otherwise the pair may swap, which ends the turn.
-  return s.players[s.current]!.tagHalf === 'front' || wantsTagSwap(t) ? { type: 'swap' } : { type: 'endTurn' };
+  return playerAt(s, s.current).tagHalf === 'front' || wantsTagSwap(t) ? { type: 'swap' } : { type: 'endTurn' };
 }
 

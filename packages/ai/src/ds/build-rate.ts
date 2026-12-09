@@ -1,4 +1,4 @@
-import { attackRange, movePoints, unitCost, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
+import { attackRange, movePoints, playerAt, unitCost, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
 import { type Turn } from './context.js';
 import { attackKind, DS_TYPES, isAir, isFootType, isGround, isSea, isVehicle, phantom } from './kinds.js';
 import { unitProfile } from './profile.js';
@@ -106,7 +106,7 @@ function sides(b: Board): { own: Unit[]; enemy: Unit[] } {
   const own: Unit[] = [];
   const enemy: Unit[] = [];
   for (const u of s.units) {
-    if (s.players[u.owner]!.defeated) continue;
+    if (playerAt(s, u.owner).defeated) continue;
     if (ownTeam(b, u)) own.push(u);
     else if (seen.has(u.carriedBy ?? u.id)) enemy.push(u);
   }

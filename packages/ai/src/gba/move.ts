@@ -1,4 +1,4 @@
-import { isProperty, movePoints, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
+import { isProperty, movePoints, playerAt, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type Turn } from './context.js';
@@ -90,8 +90,8 @@ function nearEnemyHq(t: Turn, idx: number): boolean {
     for (let dx = -2; dx <= 2; dx++) {
       const tile = s.tiles[tileIndex(s, x + dx, y + dy)];
       if (x + dx < 0 || x + dx >= s.width || !tile || tile.terrain !== 'hq' || tile.owner === null) continue;
-      const owner = s.players[tile.owner]!;
-      if (owner.team !== s.players[t.me]!.team && !owner.defeated) return true;
+      const owner = playerAt(s, tile.owner);
+      if (owner.team !== playerAt(s, t.me).team && !owner.defeated) return true;
     }
   }
   return false;

@@ -1,4 +1,4 @@
-import { movePoints, shownHp, unitCost, unitStats, type Unit } from '@awm/engine';
+import { movePoints, playerAt, shownHp, unitCost, unitStats, type Unit } from '@awm/engine';
 import { firstOf, orderOf, tileOf, type Actor, type Outcome, type Turn } from './context.js';
 import { claimsLandmass } from './board.js';
 import { wishOf } from './capture.js';
@@ -129,10 +129,7 @@ function boardingTile(a: Actor, reach: Int16Array, u: Unit): number {
 function goToWaitingUnit(a: Actor): Outcome {
   const { t } = a;
   const { s } = t;
-  const reach = fillMoves(t, a.u, tileOf(a), WHOLE_MAP, true);
-  const inside: number[] = [];
-  reach.forEach((c, i) => c >= 0 && inside.push(i));
-  for (const i of ringAround(t, inside)) reach[i] = 111;
+  const reach = seaReach(a);
   const waiting = own(t).filter((u) => wishOf(t, u) === 2);
   let best: Unit | null = null;
   let bestScore = 0x7fff;
@@ -154,6 +151,22 @@ function goToWaitingUnit(a: Actor): Outcome {
   return !occupant(a, dest) && reach[dest]! <= a.usable ? perform(a, dest, { type: 'wait' }) : moveTowardTile(a, dest);
 }
 
+/** The boat's walk over the whole map, the ring around it marked 111 (one step past any reach), as the searches for a unit to meet read it. */
+function seaReach(a: Actor): Int16Array {
+  const reach = fillMoves(a.t, a.u, tileOf(a), WHOLE_MAP, true);
+  const inside: number[] = [];
+  reach.forEach((c, i) => c >= 0 && inside.push(i));
+  for (const i of ringAround(a.t, inside)) reach[i] = 111;
+  return reach;
+}
+
+/** This turn's reach and the ring around it, in tile order: the units a Black Boat could repair. */
+function reachAndRing(a: Actor): number[] {
+  const area = new Set(reachable(a));
+  for (const i of ringAround(a.t, area)) area.add(i);
+  return [...area].sort((x, y) => x - y);
+}
+
 /** AiBlackBoat_GetRepairPriority: armed units, 51-70 HP first, then 71-90, 31-50, 11-30, 1-10. */
 function repairPriority(t: Turn, u: Unit): number {
   const kind = attackKind(t.rules, u.type);
@@ -165,14 +178,12 @@ function repairPriority(t: Turn, u: Unit): number {
 function repairDamagedUnit(a: Actor): Outcome {
   const { t } = a;
   const { s, rules } = t;
-  const area = new Set(reachable(a));
-  for (const i of ringAround(t, area)) area.add(i);
   let best: [Unit, number] | null = null;
-  for (const idx of [...area].sort((x, y) => x - y)) {
+  for (const idx of reachAndRing(a)) {
     const u = occupant(a, idx);
     if (!u || u.owner !== t.me || u.type === 'oozium' || u.hp >= 91) continue;
     const perHp = Math.floor(unitCost(s, rules, t.me, u.type) / 10);
-    if (s.players[t.me]!.funds < perHp) continue;
+    if (playerAt(s, t.me).funds < perHp) continue;
     if (best) {
       const [b] = best;
       const pb = repairPriority(t, b);
@@ -189,10 +200,7 @@ function repairDamagedUnit(a: Actor): Outcome {
 function goToUnitInNeed(a: Actor): Outcome {
   const { t } = a;
   const { s, rules } = t;
-  const reach = fillMoves(t, a.u, tileOf(a), WHOLE_MAP, true);
-  const inside: number[] = [];
-  reach.forEach((c, i) => c >= 0 && inside.push(i));
-  for (const i of ringAround(t, inside)) reach[i] = 111;
+  const reach = seaReach(a);
   let ship: [number, number] | null = null;
   let fuel: [number, number] | null = null;
   let ground: [number, number] | null = null;
@@ -270,9 +278,7 @@ export function actBlackBoat(a: Actor): Outcome {
   buildThreat(a);
   const { t } = a;
   let best: [Unit, number] | null = null;
-  const area = new Set(reachable(a));
-  for (const i of ringAround(t, area)) area.add(i);
-  for (const idx of [...area].sort((x, y) => x - y)) {
+  for (const idx of reachAndRing(a)) {
     const u = occupant(a, idx);
     if (!u || u.owner !== t.me || u.type === 'oozium' || serviceWantedOf(t, u) !== SUPPLY) continue;
     const st = unitStats(t.rules, u.type);

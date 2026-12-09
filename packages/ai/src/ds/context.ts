@@ -3,6 +3,7 @@ import {
   fuelRate,
   isProperty,
   movePoints,
+  playerAt,
   powerIndex,
   sameTeam,
   tileIndex,
@@ -150,7 +151,7 @@ function limitsRoll(p: GameState['players'][number], behaviour: AiBehaviour, dra
 
 export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: LevelOptions = {}): Turn {
   const me = s.current;
-  const p = s.players[me]!;
+  const p = playerAt(s, me);
   const view: View = { team: p.team, vis: visibleTiles(s, rules, p.team) };
   const ownSea =
     s.tiles.some((t) => t.owner === me && t.terrain === 'port') ||
@@ -219,7 +220,7 @@ const NO_THREAT = (n: number): Threat => ({ max: new Uint8Array(n), sum: new Uin
 export function newActor(t: Turn, u: Unit, phase = 0): Actor {
   const { s, rules, profile } = t;
   const st = unitStats(rules, u.type);
-  const rng = unitStream(t.seed, phase, powerIndex(s.players[t.me]!.powerState), u.id);
+  const rng = unitStream(t.seed, phase, powerIndex(playerAt(s, t.me).powerState), u.id);
   const roll = rng.roll();
   return {
     t, u, phase, st, prof: unitProfile(profile, u.type), order: orderOf(t, u), roamsFar: roamsFar(t, u, st),
@@ -234,7 +235,7 @@ export function clearThreat(a: Actor): void {
 }
 
 /** The front CO is Dual Strike's `id` (CoId); an AW1 or AW2 CO of the same name counts, as its profile does. */
-export const frontCoIs = (t: Turn, id: string) => t.s.players[t.me]!.co?.id === id;
+export const frontCoIs = (t: Turn, id: string) => playerAt(t.s, t.me).co?.id === id;
 
 export const tileOf = (a: Actor) => tileIndex(a.t.s, a.u.x, a.u.y);
 export const isEnemy = (t: Turn, u: Unit) => !sameTeam(t.s, u.owner, t.me);

@@ -1,6 +1,7 @@
 import {
   canSeeUnit,
   isProperty,
+  playerAt,
   powerIndex,
   sameTeam,
   tileIndex,
@@ -136,7 +137,7 @@ function facilityMix(s: GameState): number {
 
 export function newTurn(s: GameState, rules: Ruleset, game: GbaGame, options: LevelOptions = {}): Turn {
   const me = s.current;
-  const p = s.players[me]!;
+  const p = playerAt(s, me);
   const n = s.width * s.height;
   const gs = options.game ?? gameSeed(s);
   return {
@@ -164,7 +165,7 @@ export function rowOf(t: Turn, type: UnitTypeId): GbaAiTypeRow {
 }
 
 /** sub_0805DB0C / phase 9: an indirect unit or a soldier fires when `row[0] > roll` or a CO power runs; always at a level with steady fire. */
-export const fires = (a: Actor) => a.t.options.steadyFire === true || a.row.risk > a.roll || a.t.s.players[a.t.me]!.powerState !== 'none';
+export const fires = (a: Actor) => a.t.options.steadyFire === true || a.row.risk > a.roll || playerAt(a.t.s, a.t.me).powerState !== 'none';
 
 /**
  * Service state at this moment. The original keeps it across turns
@@ -188,7 +189,7 @@ export function serviceOf(t: Turn, u: Unit, st: UnitStats = unitStats(t.rules, u
 export function newActor(t: Turn, u: Unit, phase: number): Actor {
   const st = unitStats(t.rules, u.type);
   const row = rowOf(t, u.type);
-  const rng = unitStream(t.seed, phase, powerIndex(t.s.players[t.me]!.powerState), u.id);
+  const rng = unitStream(t.seed, phase, powerIndex(playerAt(t.s, t.me).powerState), u.id);
   return {
     t, u, st, cls: aiClass(t.rules, u.type), row, rng, roll: rng.below(100), mode: modeOf(t, u), service: serviceOf(t, u, st, row), serviceMove: false,
     moves: destinations(t.s, t.rules, u, t.view), threat: null,
@@ -223,6 +224,22 @@ export function starValue(a: Actor, idx: number): number {
   if (searchClass(a.st) === 'air') return 0;
   return (a.t.rules.terrains[a.t.s.tiles[idx]!.terrain]?.defenseStars ?? 0) * 10;
 }
+
+/** The sides of a tile on the map, left, right, up, down (the original's order of sub_08058DEC, sub_0805A854, sub_0805ACA8). */
+export function sides(a: Actor, idx: number): number[] {
+  const { width, height } = a.t.s;
+  const x = idx % width;
+  const y = Math.floor(idx / width);
+  const out: number[] = [];
+  if (x > 0) out.push(idx - 1);
+  if (x + 1 < width) out.push(idx + 1);
+  if (y > 0) out.push(idx - width);
+  if (y + 1 < height) out.push(idx + width);
+  return out;
+}
+
+/** The last side of `idx` (in `sides` order) that `ok` accepts, -1 for none: the originals keep overwriting their pick. */
+export const lastSide = (a: Actor, idx: number, ok: (n: number) => boolean) => sides(a, idx).filter(ok).pop() ?? -1;
 
 /** Any unit standing on the tile (the map's unit plane, which the original reads whatever the fog), the actor excepted (it is off the plane while it decides). */
 export const occupied = (a: Actor, idx: number) => a.t.s.units.some((u) => u.carriedBy === null && u.id !== a.u.id && tileIndex(a.t.s, u.x, u.y) === idx);

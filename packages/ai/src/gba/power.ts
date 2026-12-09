@@ -1,4 +1,4 @@
-import { canUsePower, powerCost, type Action } from '@awm/engine';
+import { canUsePower, playerAt, powerCost, type Action } from '@awm/engine';
 import { DsRng, mix } from '../ds/random.js';
 import type { Turn } from './context.js';
 
@@ -62,7 +62,7 @@ function aw1Hook(t: Turn, id: string, check: Check): boolean {
 /** The power this check uses, or null. `index` is the check's phase (its draw comes from a stream of the turn, the phase and the power state). */
 export function tryUsePower(t: Turn, check: Check, index: number, pass: number): Action | null {
   const { s, rules, me } = t;
-  const co = s.players[me]!.co;
+  const co = playerAt(s, me).co;
   if (!co) return null;
   if (t.game === 'aw1') return canUsePower(s, rules, me, 'power') && aw1Hook(t, co.id, check) ? { type: 'power', which: 'power' } : null;
   const table = AW2[co.id] ?? AW2_DEFAULT;
@@ -70,7 +70,7 @@ export function tryUsePower(t: Turn, check: Check, index: number, pass: number):
   if (!canUsePower(s, rules, me, 'power')) return null;
   const cost = powerCost(s, rules, me, 'power');
   const threshold = cost + Math.trunc(((powerCost(s, rules, me, 'superPower') - cost) * table.pct) / 100);
-  if (s.players[me]!.charge < threshold) return null;
+  if (playerAt(s, me).charge < threshold) return null;
   const draw = new DsRng(mix(t.seed, POWER, index, pass)).below(100);
   return draw < table.chance && aw2Hook(t, table, check, false) ? { type: 'power', which: 'power' } : null;
 }

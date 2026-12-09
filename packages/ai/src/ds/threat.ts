@@ -5,6 +5,7 @@ import {
   canUseTagPower,
   hasSkill,
   moveCost,
+  playerAt,
   reachableTiles,
   repairShownHp,
   structureDangerTiles,
@@ -78,6 +79,32 @@ function addOoziumThreat(t: Turn, threat: Threat, enemy: Unit): void {
   }
 }
 
+/** Empty threat maps, one entry per tile. */
+function noThreat(tiles: number): Threat {
+  return { max: new Uint8Array(tiles), sum: new Uint8Array(tiles) };
+}
+
+/**
+ * The enemy units every threat map builder rates, in unit order: those the team sees, not carried.
+ * Each one's Oozium threat is added first (Ai_AddOoziumThreat comes before any other check);
+ * paralysed ones threaten nothing else.
+ */
+function threateningEnemies(t: Turn, threat: Threat): Unit[] {
+  const out: Unit[] = [];
+  for (const enemy of t.s.units) {
+    if (enemy.carriedBy !== null || !canSeeUnit(t.s, t.view.vis, t.view.team, enemy)) continue;
+    if (playerAt(t.s, enemy.owner).team === t.view.team) continue;
+    addOoziumThreat(t, threat, enemy);
+    if (!enemy.paralysed) out.push(enemy);
+  }
+  return out;
+}
+
+/** Ai_AddObjectThreat: the structures' next shots add to threatSum. */
+function addStructureThreat(t: Turn, threat: Threat): void {
+  for (const [i, damage] of structureDangerTiles(t.s, t.rules, t.view.team)) threat.sum[i] = Math.min(255, threat.sum[i]! + damage);
+}
+
 function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number, ground: Uint8Array | null = null): void {
   const { s, rules } = a.t;
   const st = unitStats(rules, enemy.type);
@@ -101,7 +128,7 @@ function addIndirect(a: Pick<Actor, 't' | 'threat'>, enemy: Unit, threat: number
  * every phase.
  */
 function usesThreatMaps(t: Turn, type: UnitTypeId, phase: number): boolean {
-  const p = t.s.players[t.me]!;
+  const p = playerAt(t.s, t.me);
   if (t.behaviour === 'strike' || t.options.fearless || p.tagHalf === 'front') return false;
   if (!frontCoIs(t, 'eagle') || isFootType(type) || phase >= (t.fog ? 32 : 27)) return true;
   return !(p.tag ? canUseTagPower(t.s, t.rules, t.me) : canUsePower(t.s, t.rules, t.me, 'superPower'));
@@ -117,16 +144,12 @@ function usesThreatMaps(t: Turn, type: UnitTypeId, phase: number): boolean {
 function addEnemyThreat(a: Actor, ground: Uint8Array | null): void {
   const { t, u } = a;
   const { s, rules } = t;
-  a.threat = { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) };
+  a.threat = noThreat(s.tiles.length);
   if (!usesThreatMaps(t, u.type, a.phase)) return;
   const actorDirect = a.st.minRange === 1;
   const skipDirect = t.behaviour === 'assault' && a.st.minRange <= 1;
   const counterFirst = actorDirect && hasSkill(s, t.me, 'counterFirst');
-  for (const enemy of s.units) {
-    if (enemy.carriedBy !== null || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
-    if (s.players[enemy.owner]!.team === t.view.team) continue;
-    addOoziumThreat(t, a.threat, enemy);
-    if (enemy.paralysed) continue;
+  for (const enemy of threateningEnemies(t, a.threat)) {
     const damage = ratedDamage(t, enemy, u);
     if (damage < 25 || !withinReach(a, enemy)) continue;
     const threat = threatOf(t, enemy, damage);
@@ -142,7 +165,7 @@ function addEnemyThreat(a: Actor, ground: Uint8Array | null): void {
       if (covers) covers[i] = 1;
     }
   }
-  for (const [i, damage] of structureDangerTiles(s, rules, t.view.team)) a.threat.sum[i] = Math.min(255, a.threat.sum[i]! + damage);
+  addStructureThreat(t, a.threat);
 }
 
 /** Ai_BuildThreatMaps for the acting unit. */
@@ -207,16 +230,12 @@ export const underLimits = (a: Actor, idx: number) => a.threat.max[idx]! < a.pro
  */
 export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
   const { s, rules } = t;
-  const a = { t, threat: { max: new Uint8Array(s.tiles.length), sum: new Uint8Array(s.tiles.length) } };
+  const a = { t, threat: noThreat(s.tiles.length) };
   // Ai_AddEnemyThreatToFighter asks Ai_UnitUsesThreatMaps; AiEndActions_AddEnemyThreat (Anti-Air) does not.
   if (versus === 'fighter' && !usesThreatMaps(t, 'fighter', Infinity)) return a.threat;
   const counterFirst = hasSkill(s, t.me, 'counterFirst');
   const target = { type: versus, dived: false };
-  for (const enemy of s.units) {
-    if (enemy.carriedBy !== null || !canSeeUnit(s, t.view.vis, t.view.team, enemy)) continue;
-    if (s.players[enemy.owner]!.team === t.view.team) continue;
-    addOoziumThreat(t, a.threat, enemy);
-    if (enemy.paralysed) continue;
+  for (const enemy of threateningEnemies(t, a.threat)) {
     const damage = ratedDamage(t, enemy, target);
     if (damage < 25) continue;
     const direct = unitStats(rules, enemy.type).minRange <= 1;
@@ -230,6 +249,6 @@ export function fieldThreat(t: Turn, versus: 'antiAir' | 'fighter'): Threat {
     if (versus === 'antiAir' && counterFirst && crushed >= 45) continue;
     for (const i of directFire(t, enemy)) a.threat.max[i] = versus === 'fighter' ? Math.min(255, a.threat.max[i]! + threat) : Math.max(a.threat.max[i]!, threat);
   }
-  for (const [i, damage] of structureDangerTiles(s, rules, t.view.team)) a.threat.sum[i] = Math.min(255, a.threat.sum[i]! + damage);
+  addStructureThreat(t, a.threat);
   return a.threat;
 }

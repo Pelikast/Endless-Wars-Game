@@ -1,4 +1,4 @@
-import { attackRange, isProperty, sameTeam, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { attackRange, isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { aiClass, holdings, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
@@ -68,7 +68,7 @@ const END_STEP = -2;
 function enemyHqGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const ship = isShip(a.st);
-  const hqs = tilesWhere(a.t, (terrain, owner) => terrain === 'hq' && owner !== null && isEnemy(a.t, owner) && !s.players[owner]!.defeated);
+  const hqs = tilesWhere(a.t, (terrain, owner) => terrain === 'hq' && owner !== null && isEnemy(a.t, owner) && !playerAt(s, owner).defeated);
   let best: Entry | null = null;
   for (const idx of hqs) {
     const d = ship ? Math.abs((idx % s.width) - a.u.x) + Math.abs(Math.floor(idx / s.width) - a.u.y) : plane[idx]!;
@@ -171,7 +171,7 @@ function massGoal(a: Actor, plane: Int16Array): number {
 function defendHqGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const hq = s.tiles.findIndex((tile) => tile.terrain === 'hq' && tile.owner === a.t.me);
-  if (hq < 0 || s.players[a.t.me]!.defeated) return END_STEP;
+  if (hq < 0 || playerAt(s, a.t.me).defeated) return END_STEP;
   const around = fillMoves(a.t, probe(a.t, a.u, isShip(a.st) ? 'bomber' : a.u.type, hq), hq, 5, false);
   let bestStars = 0;
   let bestDist = Infinity;

@@ -13,7 +13,7 @@ import { floodRing } from './move.js';
  */
 
 export type Request = 1 | 2 | 3;
-export const APC_RIDE: Request = 1;
+const APC_RIDE: Request = 1;
 export const COPTER_RIDE: Request = 2;
 export const LANDER_RIDE: Request = 3;
 

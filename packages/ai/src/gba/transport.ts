@@ -1,7 +1,7 @@
 import { isProperty, tileIndex, unitById, type Unit } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { occupied, passable, seenAt, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
+import { lastSide, occupied, passable, seenAt, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
 import { enemyHoldings, frontier } from './modes.js';
 import { endStep, escape, floodRing, moveToward, RING, SEARCH_RADIUS } from './move.js';
 import { fallback } from './fallback.js';
@@ -99,17 +99,7 @@ export function emptyTransport(a: Actor): Outcome {
  * also asks that the cargo could stand there (no drop from over the sea).
  */
 function dropSide(a: Actor, target: number, cargo: Unit): number {
-  const { s } = a.t;
-  const x = target % s.width;
-  const y = Math.floor(target / s.width);
-  let side = -1;
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-    if (x + dx < 0 || y + dy < 0 || x + dx >= s.width || y + dy >= s.height) continue;
-    const n = tileIndex(s, x + dx, y + dy);
-    if (!a.moves.reach.has(n) || (n !== tileOf(a) && seenAt(a, n)) || !passable(a, n, cargo)) continue;
-    side = n;
-  }
-  return side;
+  return lastSide(a, target, (n) => a.moves.reach.has(n) && !(n !== tileOf(a) && seenAt(a, n)) && passable(a, n, cargo));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { unitStats, type Unit } from '@awm/engine';
+import { playerAt, unitStats, type Unit } from '@awm/engine';
 import { type Actor, type Outcome } from './context.js';
 import { attackKind } from './kinds.js';
 import { perform } from './perform.js';
@@ -44,13 +44,13 @@ function strikeSite(a: Actor, silo: number): number | null {
         const idx = y * s.width + x;
         const u = manhattan(t, c, idx) <= 2 ? seen(idx) : undefined;
         if (!u) continue;
-        const foe = s.players[u.owner]!.team !== t.view.team;
+        const foe = playerAt(s, u.owner).team !== t.view.team;
         if (foe) enemy += blastValue(a, u, true);
         else own += blastValue(a, u, false);
       }
     }
     const centre = seen(c);
-    if (centre && s.players[centre.owner]!.team !== t.view.team) enemy++;
+    if (centre && playerAt(s, centre.owner).team !== t.view.team) enemy++;
     const net = enemy - own < 9000 ? 0 : enemy - own;
     if (net <= bestScore) continue;
     best = c;

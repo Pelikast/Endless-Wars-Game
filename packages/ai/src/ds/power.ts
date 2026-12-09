@@ -1,4 +1,4 @@
-import { canUsePower, canUseTagPower, isProperty, powerCost, tagPartnerCost, type Action } from '@awm/engine';
+import { canUsePower, canUseTagPower, isProperty, playerAt, powerCost, tagPartnerCost, type Action } from '@awm/engine';
 import { frontCoIs, visibleEnemies, type Turn } from './context.js';
 
 /**
@@ -37,7 +37,7 @@ function enemiesOnProperties(t: Turn): boolean {
 /** The CO's hook: may the AI use a power of this kind at this check? */
 function hookAllows(t: Turn, check: PowerCheck, kind: number): boolean {
   const { s } = t;
-  const p = s.players[t.me]!;
+  const p = playerAt(s, t.me);
   switch (t.profile.hook) {
     case 'firstCheck':
       return check.first;
@@ -70,7 +70,7 @@ function hookAllows(t: Turn, check: PowerCheck, kind: number): boolean {
 /** The power to use at this check, or null. */
 export function tryUsePower(t: Turn, check: PowerCheck): Action | null {
   const { s, rules, me } = t;
-  const p = s.players[me]!;
+  const p = playerAt(s, me);
   if (!p.co || p.powerState !== 'none') return null;
   const [pctSolo = 0, rollSolo = 0, pctTag = 0, rollTag = 0, tagChargePct = 0, tagRoll = 0] = t.profile.power;
   const draw = t.lastRoll;
@@ -126,7 +126,7 @@ function tagRank(t: Turn, id: string): number {
  */
 export function wantsTagSwap(t: Turn): boolean {
   const { s, rules, me } = t;
-  const p = s.players[me]!;
+  const p = playerAt(s, me);
   if (!p.co || !p.tag || p.powerState !== 'none' || p.tagHalf !== null) return false;
   const front = powerCost(s, rules, me, 'superPower') - p.charge;
   const back = tagPartnerCost(s, rules, me) - p.tag.charge;

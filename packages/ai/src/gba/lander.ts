@@ -2,7 +2,7 @@ import { unitById, type Unit } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { phantom } from '../ds/kinds.js';
 import { fillMoves, isShore } from '../ds/range.js';
-import { occupied, passable, reachCost, tileOf, type Actor } from './context.js';
+import { lastSide, occupied, passable, reachCost, sides, tileOf, type Actor } from './context.js';
 import { freeFactories } from './factory.js';
 import { endStep, floodRing, moveByFlood, moveLimit, moveToward, SEARCH_RADIUS, waitAt } from './move.js';
 import { LANDER_RIDE } from './ride.js';
@@ -30,21 +30,6 @@ function takeNearest<E extends Entry>(list: E[]): E | null {
   });
   return best < 0 ? null : list.splice(best, 1)[0]!;
 }
-
-/** The sides of a tile on the map, left, right, up, down (the original's order; the last that passes wins). */
-function sides(a: Actor, idx: number): number[] {
-  const { width, height } = a.t.s;
-  const x = idx % width;
-  const y = Math.floor(idx / width);
-  const out: number[] = [];
-  if (x > 0) out.push(idx - 1);
-  if (x + 1 < width) out.push(idx + 1);
-  if (y > 0) out.push(idx - width);
-  if (y + 1 < height) out.push(idx + width);
-  return out;
-}
-
-const lastSide = (a: Actor, idx: number, ok: (n: number) => boolean) => sides(a, idx).filter(ok).pop() ?? -1;
 
 /** sub_0805ACA8 / sub_0805ACFC (AW1 0x08061D70): an empty shoal or port beside the unit, in the Lander's flood but not at its edge (120) nor on its ring. */
 function shoreSide(a: Actor, plane: Int16Array, idx: number): number {
@@ -105,7 +90,7 @@ function meet(a: Actor): Outcome {
 }
 
 /** The direction of `side` from `idx` as the original codes it (1 up, 2 right, 3 down, 4 left), to keep the second drop off the first's side. */
-const dropDirection = (a: Actor, idx: number, side: number) => (side === idx - 1 ? 4 : side === idx + 1 ? 2 : side < idx ? 1 : 3);
+const dropDirection = (idx: number, side: number) => (side === idx - 1 ? 4 : side === idx + 1 ? 2 : side < idx ? 1 : 3);
 
 /**
  * sub_0805B814 with sub_0805BA34 and sub_0805BC7C (AW1 0x080628DC): from
@@ -123,8 +108,8 @@ function landAt(a: Actor, pos: number): Outcome {
   if (side < 0) return null;
   const drops = [{ unit: first.id, x: side % s.width, y: Math.floor(side / s.width) }];
   if (second) {
-    const taken = dropDirection(a, pos, side);
-    const other = lastSide(a, pos, (n) => dropDirection(a, pos, n) !== taken && open(second)(n));
+    const taken = dropDirection(pos, side);
+    const other = lastSide(a, pos, (n) => dropDirection(pos, n) !== taken && open(second)(n));
     if (other >= 0 && sideSuits(a.t, second, other)) drops.push({ unit: second.id, x: other % s.width, y: Math.floor(other / s.width) });
   }
   return { dest: pos, then: { type: 'unload', drops } };
