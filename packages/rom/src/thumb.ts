@@ -124,104 +124,132 @@ interface Cmp {
 
 type Constraint = { v: Val; eq: boolean; k: number };
 
-/** Walks every path of the function at `fn` (Thumb address); returns the constraints of each path returning 1. */
-function walk(rom: GbaRom, fn: number): Constraint[][] | null {
-  const start = rom.off(fn & ~1);
-  const found: Constraint[][] = [];
-  let budget = 600;
-  const run = (pc: number, regs: Val[], cmp: Cmp | null, cons: Constraint[]): boolean => {
-    const reg = (i: number): Val => regs[i] ?? UNKNOWN;
-    // A return: the path counts when r0 is a known 1.
-    const ret = (): boolean => {
-      const r0 = reg(0);
-      if (r0.k !== 'num') return false;
-      if (r0.v === 1) found.push(cons);
-      return true;
-    };
-    for (;;) {
-      if (--budget < 0 || pc < 0 || pc >= rom.size - 2) return false;
+const num = (v: number): Val => ({ k: 'num', v });
+
+/** `lsls` (kind 0), `lsrs` (1) or `asrs` (2) by `imm`: an owner (terrain >> 5) or a unit slot (unit >> 6) when a grid byte is shifted so. */
+function shift(v: Val, kind: number, imm: number): Val {
+  if (v.k === 'num') return num(kind === 0 ? (v.v << imm) >>> 0 : kind === 1 ? v.v >>> imm : v.v >> imm);
+  if (v.k === 'byte' && v.f === 'raw' && kind !== 0 && imm === 5 && v.grid === 'terrain') return { ...v, f: 'owner' };
+  if (v.k === 'byte' && v.f === 'raw' && kind !== 0 && imm === 6 && v.grid === 'unit') return { ...v, f: 'slot' };
+  // Byte narrowing (lsls #24 then lsrs/asrs #24) keeps a byte as it is.
+  if (v.k === 'byte' && (imm === 24 || imm === 0)) return v;
+  return UNKNOWN;
+}
+
+/** `ands`: a terrain byte masked with 0xE0 keeps its owner bits. */
+function and(a: Val, b: Val): Val {
+  const [byte, mask] = a.k === 'byte' ? [a, b] : [b, a];
+  return byte.k === 'byte' && byte.f === 'raw' && byte.grid === 'terrain' && mask.k === 'num' && mask.v === 0xe0 ? { ...byte, f: 'mask' } : UNKNOWN;
+}
+
+/** The register numbers of a high-register `add` or `mov` (0x4400, 0x4600): destination and source. */
+const hiRegs = (op: number): [number, number] => [(op & 7) | ((op >> 4) & 8), (op >> 3) & 15];
+
+/**
+ * Runs the data instruction at `pc` (loads, adds, moves, shifts, ands; a push or a pop without pc
+ * changes nothing tracked) on `regs`; false for any other instruction.
+ */
+function execute(rom: GbaRom, pc: number, op: number, regs: Val[]): boolean {
+  const reg = (i: number): Val => regs[i] ?? UNKNOWN;
+  const rd = op & 7;
+  const rn = (op >> 3) & 7;
+  const rm = (op >> 6) & 7;
+  const imm5 = (op >> 6) & 31;
+  const literal = literalAt(rom, pc);
+  if (literal !== null) regs[(op >> 8) & 7] = num(rom.u32(literal));
+  else if ((op & 0xf800) === 0x6800) regs[rd] = load(rom, add(reg(rn), num(imm5 * 4)), 4);
+  else if ((op & 0xf800) === 0x7800) regs[rd] = load(rom, add(reg(rn), num(imm5)), 1);
+  else if ((op & 0xf800) === 0x8800) regs[rd] = load(rom, add(reg(rn), num(imm5 * 2)), 2);
+  else if ((op & 0xfe00) === 0x5c00) regs[rd] = load(rom, add(reg(rn), reg(rm)), 1);
+  else if ((op & 0xfe00) === 0x5a00) regs[rd] = load(rom, add(reg(rn), reg(rm)), 2);
+  else if ((op & 0xfe00) === 0x5800) regs[rd] = load(rom, add(reg(rn), reg(rm)), 4);
+  else if ((op & 0xfe00) === 0x1c00) regs[rd] = add(reg(rn), num(rm));
+  else if ((op & 0xfe00) === 0x1800) regs[rd] = add(reg(rn), reg(rm));
+  else if ((op & 0xf800) === 0x3000) regs[(op >> 8) & 7] = add(reg((op >> 8) & 7), num(op & 0xff));
+  else if ((op & 0xf800) === 0x2000) regs[(op >> 8) & 7] = num(op & 0xff);
+  else if ((op & 0xe000) === 0x0000 && (op & 0x1800) !== 0x1800) regs[rd] = shift(reg(rn), (op >> 11) & 3, imm5);
+  else if ((op & 0xffc0) === 0x4000) regs[rd] = and(reg(rd), reg(rn));
+  else if ((op & 0xff00) === 0x4400) {
+    const [d, m] = hiRegs(op);
+    if (d > 7 || m > 7) return false;
+    regs[d] = add(reg(d), reg(m));
+  } else if ((op & 0xff00) === 0x4600) {
+    const [d, m] = hiRegs(op);
+    regs[d] = m === 15 ? UNKNOWN : reg(m);
+  } else if ((op & 0xfe00) === 0xb400 || ((op & 0xfe00) === 0xbc00 && !(op & 0x100))) {
+    // push, or pop without pc: registers saved and restored, nothing to track.
+  } else return false;
+  return true;
+}
+
+/** `pop {..., pc}`, `bx` or `mov pc, rm`: the function returns. */
+const isReturn = (op: number) => (op & 0xff00) === 0xbd00 || (op & 0xff87) === 0x4700 || ((op & 0xff00) === 0x4600 && hiRegs(op)[0] === 15);
+
+/** Whether a conditional branch (`b<cond>`) on two known numbers is taken; undefined for a condition not handled. */
+function taken(cond: number, a: number, b: number): boolean | undefined {
+  return [a === b, a !== b, , , , , , , , , a >= b, a < b, a > b, a <= b][cond];
+}
+
+/** Every path of a function, each with the constraints of its comparisons, sharing one instruction budget. */
+class PathWalker {
+  /** The constraints of each path that returns 1. */
+  readonly found: Constraint[][] = [];
+  private budget = 600;
+
+  constructor(private readonly rom: GbaRom) {}
+
+  /** Follows the path from `start`: false when it leaves what is understood. */
+  run(start: number, regs: Val[], constraints: Constraint[]): boolean {
+    const rom = this.rom;
+    let cons = constraints;
+    let cmp: Cmp | null = null;
+    for (let pc = start; ; ) {
+      if (--this.budget < 0 || pc < 0 || pc >= rom.size - 2) return false;
       const op = rom.u16(pc);
-      const rd = op & 7;
-      const rn = (op >> 3) & 7;
       const next = pc + 2;
-      const literal = literalAt(rom, pc);
-      if (literal !== null) {
-        regs[(op >> 8) & 7] = { k: 'num', v: rom.u32(literal) };
-      } else if ((op & 0xf800) === 0x6800) regs[rd] = load(rom, add(reg(rn), { k: 'num', v: ((op >> 6) & 31) * 4 }), 4);
-      else if ((op & 0xf800) === 0x7800) regs[rd] = load(rom, add(reg(rn), { k: 'num', v: (op >> 6) & 31 }), 1);
-      else if ((op & 0xf800) === 0x8800) regs[rd] = load(rom, add(reg(rn), { k: 'num', v: ((op >> 6) & 31) * 2 }), 2);
-      else if ((op & 0xfe00) === 0x5c00) regs[rd] = load(rom, add(reg(rn), reg((op >> 6) & 7)), 1);
-      else if ((op & 0xfe00) === 0x5a00) regs[rd] = load(rom, add(reg(rn), reg((op >> 6) & 7)), 2);
-      else if ((op & 0xfe00) === 0x5800) regs[rd] = load(rom, add(reg(rn), reg((op >> 6) & 7)), 4);
-      else if ((op & 0xfe00) === 0x1c00) regs[rd] = add(reg(rn), { k: 'num', v: (op >> 6) & 7 });
-      else if ((op & 0xfe00) === 0x1800) regs[rd] = add(reg(rn), reg((op >> 6) & 7));
-      else if ((op & 0xf800) === 0x3000) regs[(op >> 8) & 7] = add(reg((op >> 8) & 7), { k: 'num', v: op & 0xff });
-      else if ((op & 0xf800) === 0x2000) regs[(op >> 8) & 7] = { k: 'num', v: op & 0xff };
-      else if ((op & 0xf800) === 0x2800) cmp = { a: reg((op >> 8) & 7), b: { k: 'num', v: op & 0xff } };
-      else if ((op & 0xffc0) === 0x4280) cmp = { a: reg(rd), b: reg(rn) };
-      else if ((op & 0xe000) === 0x0000 && (op & 0x1800) !== 0x1800) {
-        // lsls / lsrs / asrs rd, rm, #imm
-        const kind = (op >> 11) & 3;
-        const imm = (op >> 6) & 31;
-        const v = reg(rn);
-        if (v.k === 'num') regs[rd] = { k: 'num', v: kind === 0 ? (v.v << imm) >>> 0 : kind === 1 ? v.v >>> imm : v.v >> imm };
-        else if (v.k === 'byte' && v.f === 'raw' && kind !== 0 && imm === 5 && v.grid === 'terrain') regs[rd] = { ...v, f: 'owner' };
-        else if (v.k === 'byte' && v.f === 'raw' && kind !== 0 && imm === 6 && v.grid === 'unit') regs[rd] = { ...v, f: 'slot' };
-        // Byte narrowing (lsls #24 then lsrs/asrs #24) keeps a byte as it is.
-        else if (v.k === 'byte' && (imm === 24 || imm === 0)) regs[rd] = v;
-        else regs[rd] = UNKNOWN;
-      } else if ((op & 0xffc0) === 0x4000) {
-        // ands rd, rm
-        const a = reg(rd);
-        const b = reg(rn);
-        const [byte, mask] = a.k === 'byte' ? [a, b] : [b, a];
-        regs[rd] =
-          byte.k === 'byte' && byte.f === 'raw' && byte.grid === 'terrain' && mask.k === 'num' && mask.v === 0xe0 ? { ...byte, f: 'mask' } : UNKNOWN;
-      } else if ((op & 0xff00) === 0x4400) {
-        const d = (op & 7) | ((op >> 4) & 8);
-        const m = (op >> 3) & 15;
-        if (d > 7 || m > 7) return false;
-        regs[d] = add(reg(d), reg(m));
-      } else if ((op & 0xff00) === 0x4600) {
-        const d = (op & 7) | ((op >> 4) & 8);
-        const m = (op >> 3) & 15;
-        // `mov pc, rm` leaves the function like `bx rm`.
-        if (d === 15) return ret();
-        regs[d] = m === 15 ? UNKNOWN : regs[m] ?? UNKNOWN;
-      } else if ((op & 0xfe00) === 0xb400) {
-        // push: nothing to track
-      } else if ((op & 0xfe00) === 0xbc00 && !(op & 0x100)) {
-        // pop without pc: registers restored, the return comes with a later bx
-      } else if ((op & 0xff00) === 0xbd00 || (op & 0xff87) === 0x4700) {
-        // pop {..., pc} or bx: return
-        return ret();
-      } else if ((op & 0xf000) === 0xd000 && (op & 0x0f00) < 0x0e00) {
+      if ((op & 0xf800) === 0x2800) cmp = { a: regs[(op >> 8) & 7] ?? UNKNOWN, b: num(op & 0xff) };
+      else if ((op & 0xffc0) === 0x4280) cmp = { a: regs[op & 7] ?? UNKNOWN, b: regs[(op >> 3) & 7] ?? UNKNOWN };
+      else if (isReturn(op)) return this.ret(regs, cons);
+      else if ((op & 0xf000) === 0xd000 && (op & 0x0f00) < 0x0e00) {
         const cond = (op >> 8) & 15;
-        const target = next + 2 + ((op & 0xff) << 24 >> 23);
+        const target = next + 2 + (((op & 0xff) << 24) >> 23);
         if (!cmp) return false;
         if (cmp.a.k === 'num' && cmp.b.k === 'num') {
-          const a = cmp.a.v | 0;
-          const b = cmp.b.v | 0;
-          const taken = [a === b, a !== b, , , , , , , , , a >= b, a < b, a > b, a <= b][cond];
-          if (taken === undefined) return false;
-          pc = taken ? target : next;
+          const t = taken(cond, cmp.a.v | 0, cmp.b.v | 0);
+          if (t === undefined) return false;
+          pc = t ? target : next;
           continue;
         }
+        // A test of a tracked value: both ways are paths, each with its constraint.
         if ((cond !== 0 && cond !== 1) || cmp.b.k !== 'num') return false;
         const c = { v: cmp.a, k: cmp.b.v };
-        if (!run(target, [...regs], null, [...cons, { ...c, eq: cond === 0 }])) return false;
+        if (!this.run(target, [...regs], [...cons, { ...c, eq: cond === 0 }])) return false;
         cons = [...cons, { ...c, eq: cond !== 0 }];
         cmp = null;
       } else if ((op & 0xf800) === 0xe000) {
-        pc = next + 2 + ((op & 0x7ff) << 21 >> 20);
+        pc = next + 2 + (((op & 0x7ff) << 21) >> 20);
         continue;
-      } else return false;
+      } else if (!execute(rom, pc, op, regs)) return false;
       pc = next;
     }
-  };
-  const regs: Val[] = Array.from({ length: 16 }, () => UNKNOWN);
-  return run(start, regs, null, []) ? found : null;
+  }
+
+  /** A return: the path counts when r0 is a known 1, and is understood when r0 is known. */
+  private ret(regs: Val[], cons: Constraint[]): boolean {
+    const r0 = regs[0] ?? UNKNOWN;
+    if (r0.k !== 'num') return false;
+    if (r0.v === 1) this.found.push(cons);
+    return true;
+  }
 }
+
+/** Walks every path of the function at `fn` (Thumb address); returns the constraints of each path returning 1. */
+function walk(rom: GbaRom, fn: number): Constraint[][] | null {
+  const walker = new PathWalker(rom);
+  const regs: Val[] = Array.from({ length: 16 }, () => UNKNOWN);
+  return walker.run(rom.off(fn & ~1), regs, []) ? walker.found : null;
+}
+
 
 /** Tile conditions that make the function at `fn` return 1, when it has one such path. */
 export function tileConditions(rom: GbaRom, fn: number): TileCondition[] | null {
