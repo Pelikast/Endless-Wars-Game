@@ -30,7 +30,7 @@ names. The tool that measures most of it is `scripts/rom-probe.ts` (§ 7, output
    feared): the map entries keep their stride (0x3C) but the name pointer at +0x18 became a **u16 text
    id**, and every following field moved **2 bytes earlier**; the scripts' text command (op 0x19)
    takes a **text id in `a`** like AW2's instead of a string pointer. The AW1 reader fails at the map
-   table (`tablesNotFound`). [EU]
+   table (`tablesNotFound`). [EU] **Done** (§ 8.6): `AWRP` is read in its four languages.
 4. **AW2 EU** is read almost entirely by today's readers: same map table layout, 205 missions, and the
    **leaderboard fingerprints of all 98 ranked missions are identical to the US ones**
    (`a882ea4b2db253af` for both). Only the text table base is wrong (`aw2.ts:64` assumes one language:
@@ -134,17 +134,17 @@ Corrections and additions to the above [EU]:
 
 | File:line | Item | US value / use | Fallback | Content search to use | Risk |
 | --- | --- | --- | --- | --- | --- |
-| `aw1.ts:14–31`, `95–108` | map entry: stride 0x3C, **name pointer at +0x18**, players u16 +0x1C, category +0x1E, par +0x20, AI +0x22/0x23, COs +0x30, armies +0x34, teams +0x38; `isEntry` requires a valid name pointer | `findTable` → `0x08287428`, 175 entries [US] | `tablesNotFound` (whole game lost) | EU: name is a u16 text id at +0x18 and the fields after it are 2 bytes earlier (players +0x1A … teams +0x36), entries from `0x083041E0` (one empty entry, then the 175 maps from `0x0830421C`) [EU]: a second field map `F` for this layout, chosen by which `isEntry` gives the longest run | **high** |
-| `aw1.ts:224` | name = `cString(ptr)` | Latin-1 | — | EU: `table[(id × 4 + lang)]` (text table at `0x08412C58`, 9888 pointers = 2472 ids × 4 languages; `Text_Get` at `0x08004C5C`, language byte `0x0201FDD8`) [EU] | high |
-| `gbadialogue.ts:180` | AW1 text = string at op 0x19's `ptr` | 1596 such commands [US] | line dropped | EU: 0 commands with a pointer, 1598 with a text id in `a` (highest id 2444) [EU]: use the AW2 path (`textOf`) for AW1 EU | high |
-| `aw1.ts:33–67` | script opcodes and function signatures (`LOCK_METER_FUNC`, `POWERS_FUNC` with `strb r0,[r1,#7]`, `FOG_FUNC` `#0xd`, `GOAL_FUNC` `#0x31`, `ADVANCE_PAR`, `FULL_POWER`) | code shapes with settings-struct offsets | missed → fog/goal/powers/par lost silently | check each signature occurs once in EU; the settings offsets may move if the struct gained a language byte [guess] | medium |
-| `gbaai.ts:34–39` `GAME_CODE.aw1` | `adds r1,#0x22; ldrb; cmp #0xff; bne` (entry +0x22) and `AW1_LAST_MISSION` | content | null | **not found in EU** [EU]: the entry offset is now 0x20 (fields 2 bytes earlier) | medium |
+| `aw1.ts:14–31`, `95–108` | map entry: stride 0x3C, **name pointer at +0x18**, players u16 +0x1C, category +0x1E, par +0x20, AI +0x22/0x23, COs +0x30, armies +0x34, teams +0x38; `isEntry` requires a valid name pointer | `findTable` → `0x08287428`, 175 entries [US] | `tablesNotFound` (whole game lost) | EU: name is a u16 text id at +0x18 and the fields after it are 2 bytes earlier (players +0x1A … teams +0x36), entries from `0x083041E0` (one empty entry, then the 175 maps from `0x0830421C`) [EU]. **Done**: `fields(textIds)` gives both layouts, `findTable` keeps the one with the longest run (§ 8.6) | done |
+| `aw1.ts:224` | name = `cString(ptr)` | Latin-1 | — | EU: `table[(id × 4 + lang)]` (text table at `0x08412C58`, 9888 pointers = 2472 ids × 4 languages; `Text_Get` at `0x08004C5C`, language byte `0x0201FDD8`) [EU]. **Done**: `textAt` + `gbaText` (`aw1.ts` `nameOf`) | done |
+| `gbadialogue.ts:180` | AW1 text = string at op 0x19's `ptr` | 1596 such commands [US] | line dropped | EU: 0 commands with a pointer, 1598 with a text id in `a` (highest id 2444) [EU]. **Done**: the European layout passes `textOf` (AW2's path) | done |
+| `aw1.ts:33–67` | script opcodes and function signatures (`LOCK_METER_FUNC`, `POWERS_FUNC` with `strb r0,[r1,#7]`, `FOG_FUNC` `#0xd`, `GOAL_FUNC` `#0x31`, `ADVANCE_PAR`, `FULL_POWER`) | code shapes with settings-struct offsets | missed → fog/goal/powers/par lost silently | **unchanged in EU**: each pattern occurs as often as in the US ROM (lock meter 1, powers on 2, off 2, fog 1, goal 5, Advance par 1, full power 1), settings offsets the same; the missions' fog, goals, powers and ranks equal the US ones [EU] | done |
+| `gbaai.ts:34–39` `GAME_CODE.aw1` | `adds r1,#0x22; ldrb; cmp #0xff; bne` (entry +0x22) and `AW1_LAST_MISSION` | content | null | EU: `adds r1,#0x20` (fields 2 bytes earlier). **Done**: the signature takes the field of the reader's layout (`findProfileTables(rom, 'aw1', F.aiBase)`); EU records `0x0817A280`, selector `0x0830402E`, mix rows `0x084CCCF4`, last mission map 163 [EU] | done |
 | `gbadialogue.ts:216` `hardTest` | most-tested function of op 0x1E | content | no hard variants | US `0x08037EE5`; its first 24 bytes occur once in EU at `0x08038320` [EU] | low |
-| `sound.ts:52` `GBA_COS.aw1` | CO table `0x08284980`, 0x124 per CO, theme at +0x0C | fixed | null (no music) | EU: the same theme numbers occur once, **0x120 apart**, from `0x082FF0AC` [EU] (record shrank by 4: name pointer → id [guess]) | high |
+| `sound.ts:52` `GBA_COS.aw1` | CO table `0x08284980`, 0x124 per CO, theme at +0x0C | fixed | null (no music) | EU: records of **0x120** bytes from `0x082FF0A4`, theme at +0x08 (`0x082FF0AC`): the name pointer and the zero word after it became one u32 text id [EU]. **Done**: `GBA_COS.aw1.sizes` = 0x124, 0x120; the run whose songs all play on one music player (§ 8.6) | done |
 | `gbaart.ts:157` | AW1 terrain blocks: literal pool after the RAM address `0x02014340` | EWRAM buffer address | art null | EU art found [EU] (the buffer address held) | low |
 | `gbadialogue.ts:501–` | portraits (11 COs) | scan | `undefined` | found in EU [EU] | low |
 | `gbameteor.ts:36`, `gba.ts:76`, `gbaart.ts:146` | meteor, tile table, art | content | null | found in EU [EU] | low |
-| `save.ts:51–58` | magic `wars` v9 | fixed | `notSave` | not measured | medium [guess] |
+| `save.ts:51–58` | magic `wars` v9 | fixed | `notSave` | not measured (no European save to test with; unchanged) | medium [guess] |
 
 ### 3.2 Text pipeline (AW1)
 
@@ -152,7 +152,7 @@ US: entry +0x18 → pointer → `cString` (name); setup/end scripts (entry +0x08
 `cString(…, 2000)` → `gbaText`. Bytes ≥ 0x7F in the US dialogue strings: only 0x80–0x83 (colour
 words). [US] EU: like AW2 (text ids, one interleaved table of four
 languages, Latin-1; `0x09 n` icon escapes and 0x80–0x83 present). [EU] `rom.test.ts:344` asserts no
-byte 0x7F–0xFF in AW1 dialogue.
+byte 0x7F–0xFF in AW1 dialogue (US); the European ROM has its own tests (`aw1-europe.test.ts`, § 8.6).
 
 ## 4. Dual Strike (`AWRE`, decompilation sturmds)
 
@@ -277,7 +277,7 @@ lists every mission's leaderboard fingerprint; `--files` lists the DS file syste
 hashes (how § 8.3 was measured). It needs only `roms/` and prints no ROM content. Reader exports added
 for it: `findTable` (aw1, aw2, ds), `findTextTable` (`gbatext.ts`, was aw2), `checkPlayable` and
 `languageChoice` (index), `NdsRom.paths`. `--language` reads a GBA ROM's texts in one of its version's
-languages.
+languages. The text table line shows for AW2 and for AW1's European layout (`findTable(rom).fields.textIds`).
 
 ## 8. European ROMs: first findings (09/12/2026)
 
@@ -427,6 +427,63 @@ own mission):
 
 The five versus maps whose bytes differ (99, 104, 112, 117, 120) differ only in tile codes that decode
 to the same terrain (graphic variants): same fingerprint, same game.
+
+### 8.6 AW1 EU: read since the port (09/12/2026)
+
+`VERSIONS.aw1` accepts `AWRP` with `en fr de es` (the game's language index; no Italian), and
+`readGbaRom` passes the chosen language to `readAw1` as to `readAw2`. US output unchanged (golden
+extract: the 56 earlier lines identical, 13 lines `AdvanceWars1-EU.gba` added; no reader version
+bumped).
+
+**Read in all four languages** (tests `packages/rom/test/aw1-europe.test.ts`): 197 missions (versus 95,
+War Room 20, Field Training 14, campaign 34 + 34 Advance Campaign), all playable, 102 ranked, every
+army with its AI profile; 162 scenes and 662 lines per language, as in the US; names and dialogue
+with their accents and no control code left; portraits (11), art, meteor, tile table, CO themes and
+songs equal to the US ones.
+
+| Kit | European ROM | How it is found now |
+| --- | --- | --- |
+| map table | `0x0830421C`, 175 entries (the empty entry 0 at `0x083041E0`) | `aw1.ts` `fields(textIds)`: US layout (name pointer at +0x18) or European (u16 text id at +0x18, later fields −2); `findTable` keeps the layout with the longest run (the other finds no run in either ROM) |
+| names, dialogue | text table `0x08412C58`, 2,472 ids × 4; names by the entry's id, lines by op 0x19's `a` | `findTextTable(rom, 4)`, `textAt`, `gbaText` (as AW2), only for the European layout: without the table the names fall back to "Map n" and there is no dialogue (absent, never wrong) |
+| AI profiles | records `0x0817A280`, selector `0x0830402E`, mix rows `0x084CCCF4`, last mission map 163 | the profile load's `adds r1,#field`, with the field of the reader's layout (0x22 US, 0x20 EU) |
+| script functions | the same patterns, as many times as in the US ROM (§ 3.1) | unchanged |
+| hard campaign | test function found by content | unchanged (`hardTest`) |
+| sound | CO records of 0x120 bytes, first theme `0x082FF0AC`; the same 12 themes CO by CO (214, 209, 210, 213, 217, 203, 211, 212, 201, 202, 219, 219) | `GBA_COS.aw1.sizes` (0x124, 0x120); at 0x120 nine runs of sound effect numbers (songs 1–50) also pass, in the US ROM too: the CO themes are the one run whose songs all play on one music player (`M4a.player`, `gSongTable`'s `ms`: themes 1, effects 4 and 5) |
+| save | not measured (no European save) | unchanged |
+
+**Encoding**: bytes ≥ 0x7F in the whole text table, per language: English only 0x80–0x83 (colour
+words) and the icon escapes `0x09 n` / `0x0A n` (n 0x80–0x94); French, German and Spanish the same plus
+Latin-1 letters only (French 0xD4, 0xE0–0xFC; German 0xC4, 0xD6, 0xDC, 0xDF, 0xE4, 0xF6, 0xFC; Spanish
+0xA1, 0xBF, 0xC1, 0xC9, 0xCD, 0xDA, 0xE1–0xFC). Unlike AW2 EU, **no Windows-1252 letter** (0x84–0x9F)
+occurs: `gbaText` reads them all as they are. The player's name (0x15) occurs 131 times per language
+(122 in Spanish; 120 / 112 in the texts the missions use), always where the game prints the name the
+player entered; `gbaText` writes the English "Commander" there in every language (as for the US ROM).
+
+**Same game** (`apps/web/test/mission-regions.test.ts`): the 102 ranked missions have the US
+leaderboard fingerprints in each language (combined `85f5ef5825d442ea`, as the US). Outside the texts,
+every mission equals the US one field by field (maps, units, COs, teams, fog, property goals, powers,
+locked meters, AI profiles, par and rank rules, scenes, faces, moments, marks, songs), in every
+language, **but one versus map**: `aw1:53` (run index 53, 28 × 30, four players, no units, not
+ranked) has 36 tiles of another terrain within columns 9–18, rows 10–19 (the European map has 8 more
+sea, 8 more shoal, 4 fewer woods and 12 fewer plains there): another map, no leaderboard concerned. Because the graphics reader learns the autotiling
+from the maps, the art kit's `autotile` table differs from the US one by these neighbourhoods (12
+keys); every picture is equal. EU English: 5 of 662 lines differ from the US text, no mission name.
+
+**Rules data** compared with the US tables `tools/extract/gba.py` reads (by content, the European
+tables found by search): units (24 records, EU `0x082FD658`, 0x6C bytes: the name pointer became three
+u16 text ids, the two pointers at the end gone; every rule field equal, carried-unit lists equal),
+damage charts (`0x082FE078`, byte-identical), terrain records (`0x082FE800`, 20 bytes: stars and the
+word before them equal, now at +0x10 and +0x0C; the name pointer became a text id at +0x08 and the
+two other pointers moved to the front), movement charts (`0x082FEBE0`, byte-identical), CO records (12, cost, theme,
+power state blocks and the rows and charts they point to equal; power functions equal outside literal
+pool addresses): **the rules are the US ones**.
+
+**Soak** (`golden:soak -- --rom AdvanceWars1-EU.gba`, normal level, 8 days): `197 of 197 missions, 0
+not playable, 28090 actions, 12 decided`, 0 kinds of problem, exactly the totals of `AdvanceWars1.gba`.
+
+**Client** (single-file build, the European ROM alone, game texts and interface in French): import
+without console error, French mission names with accents in the campaign list, French dialogue with
+its accents; the first line shows the English "Commander" for the player's name.
 
 ## Appendix: probe outputs (09/12/2026)
 
