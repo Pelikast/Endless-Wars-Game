@@ -1,4 +1,4 @@
-// Soak check of every mission of the three ROMs (roms/): computer against computer for 8 days, each
+// Soak check of every mission of the ROMs in roms/ (both regions): computer against computer for 8 days, each
 // action through `playAction` of @awm/online as the client plays it (the state is copied, a refused
 // action throws, and the computer then plays the client's stand-in, `refusalFallback`). Counts
 // exceptions, refused actions and broken invariants of the state. Prints a stable summary (the time
@@ -15,7 +15,7 @@ import { refusalFallback } from '../../apps/web/src/game/refusals.js';
 const DAYS = 8;
 /** Actions after which a game that has not reached day 9 counts as stuck. */
 const CAP = 1500;
-const ROMS: [string, GameId][] = [['AdvanceWars1.gba', 'aw1'], ['AdvanceWars2.gba', 'aw2'], ['AdvanceWars3.nds', 'awds']];
+const ROMS: [string, GameId][] = [['AdvanceWars1.gba', 'aw1'], ['AdvanceWars2.gba', 'aw2'], ['AdvanceWars3.nds', 'awds'], ['AdvanceWars2-EU.gba', 'aw2']];
 
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '');
 const arg = (name: string) => {
@@ -118,7 +118,7 @@ let missions = 0;
 for (const [file, game] of ROMS) {
   const path = `${root}/roms/${file}`;
   if (!existsSync(path)) {
-    console.log(`${game}: no ROM`);
+    console.log(`${file}: no ROM`);
     continue;
   }
   const all = readRom(new Uint8Array(readFileSync(path))).missions;
@@ -135,7 +135,7 @@ for (const [file, game] of ROMS) {
     }
   }
   missions += picked.length;
-  console.log(`${game}: ${picked.length} of ${all.length} missions, ${picked.filter((m) => !m.playable).length} not playable, ${actions} actions, ${decided} decided`);
+  console.log(`${file}: ${picked.length} of ${all.length} missions, ${picked.filter((m) => !m.playable).length} not playable, ${actions} actions, ${decided} decided`);
 }
 console.log(`level ${level}, every ${every}, ${DAYS} days: ${missions} missions, ${problems.size} kinds of problem`);
 for (const [kind, list] of [...problems].sort(([a], [b]) => a.localeCompare(b))) {
