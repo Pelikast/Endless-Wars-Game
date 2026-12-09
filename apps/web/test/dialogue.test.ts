@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
-import { DialogueDirector, dialoguePages, endTurnMoment } from '../src/game/dialogues.js';
+import { DialogueDirector, dialoguePages, endTurnMoment, unbrokenPage } from '../src/game/dialogues.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { facePicture } from '../src/ui/dialogue-box.js';
@@ -120,6 +120,9 @@ describe('dialogue director', () => {
 
   it('splits pages and finds the portraits', () => {
     expect(dialoguePages('a\nb\fc')).toEqual(['a\nb', 'c']);
+    // A box too narrow for the game's lines wraps the page itself; a word the game cut keeps its hyphen.
+    expect(unbrokenPage('We took care of\nthe majority.')).toBe('We took care of the majority.');
+    expect(unbrokenPage('im Haupt-\nquartier, Black-\nHole')).toBe('im Haupt-quartier, Black- Hole');
     expect(facePicture('awds:rachel')).toBe(21);
     expect(facePicture('awds:nell')).toBe(1);
     expect(facePicture('soldier:orangeStar')).toBe(28);

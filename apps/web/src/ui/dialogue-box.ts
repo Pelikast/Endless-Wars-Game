@@ -3,7 +3,7 @@ import { ARMY_ORDER, DS_COS, type ArtKit, type BattleFace } from '@awm/rom';
 import { t } from '../i18n/index.js';
 import { armyName, coName } from '../names.js';
 import { tilePicture } from '../render/battle-scene.js';
-import { dialoguePages } from '../game/dialogues.js';
+import { dialoguePages, unbrokenPage } from '../game/dialogues.js';
 import { gameStyle } from './game/scale.js';
 
 /** Characters typed per second. */
@@ -60,6 +60,8 @@ export class DialogueBox {
   private text: HTMLDivElement;
   private pages: string[] = [];
   private page = 0;
+  /** The page being typed, as the box shows it (`laidOut`). */
+  private current = '';
   private shown = 0;
   private line: DialogueLine | null = null;
 
@@ -91,8 +93,6 @@ export class DialogueBox {
   show(line: DialogueLine): void {
     this.line = line;
     this.pages = dialoguePages(line.text);
-    this.page = 0;
-    this.shown = 0;
     this.el.classList.toggle('right', !!line.right);
     this.name.textContent = speakerName(line.face);
     this.face.replaceChildren();
@@ -100,21 +100,39 @@ export class DialogueBox {
     const mood = p && (p.moods[line.mood ?? 0] ?? p.moods[0]);
     if (p && mood) this.face.appendChild(tilePicture(mood, 6, 6, p.palette, !!line.right));
     else this.face.textContent = speakerName(line.face).slice(0, 1);
+    this.open(0);
+  }
+
+  /** Starts typing page `index` of the line. */
+  private open(index: number): void {
+    this.page = index;
+    this.current = this.laidOut(this.pages[index] ?? '');
+    this.shown = 0;
     this.draw();
+  }
+
+  /**
+   * The page with the game's line breaks when its lines fit the box (measured with the page's own
+   * text, before anything is typed), else without them: the box wraps it.
+   */
+  private laidOut(page: string): string {
+    if (!page.includes('\n')) return page;
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+    probe.textContent = page;
+    this.text.replaceChildren(probe);
+    const fits = probe.offsetWidth <= this.text.clientWidth;
+    probe.remove();
+    return fits ? page : unbrokenPage(page);
   }
 
   /** Shows the page at once, or goes on to the next page or line. */
   advance(): void {
-    const page = this.pages[this.page] ?? '';
-    if (this.shown < page.length) this.shown = page.length;
-    else if (this.page + 1 < this.pages.length) {
-      this.page++;
-      this.shown = 0;
-    } else {
-      this.hooks.next();
-      return;
-    }
-    this.draw();
+    if (this.shown < this.current.length) {
+      this.shown = this.current.length;
+      this.draw();
+    } else if (this.page + 1 < this.pages.length) this.open(this.page + 1);
+    else this.hooks.next();
   }
 
   /** Keys while the window shows: all of them are its own. */
@@ -125,16 +143,14 @@ export class DialogueBox {
   }
 
   update(dt: number): void {
-    const page = this.pages[this.page] ?? '';
-    if (!this.line || this.shown >= page.length) return;
-    this.shown = Math.min(page.length, this.shown + (dt / 1000) * TYPE_SPEED);
+    if (!this.line || this.shown >= this.current.length) return;
+    this.shown = Math.min(this.current.length, this.shown + (dt / 1000) * TYPE_SPEED);
     this.draw();
   }
 
   private draw(): void {
-    const page = this.pages[this.page] ?? '';
     const n = Math.floor(this.shown);
-    this.text.textContent = page.slice(0, n);
-    this.el.classList.toggle('more', n >= page.length);
+    this.text.textContent = this.current.slice(0, n);
+    this.el.classList.toggle('more', n >= this.current.length);
   }
 }

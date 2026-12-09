@@ -115,3 +115,11 @@ export function endTurnMoment(session: Session): Extract<DialogueMoment, { type:
 
 /** A line's pages ("\f" starts a new page of the box). */
 export const dialoguePages = (text: string): string[] => text.split('\f');
+
+/**
+ * A page without the games' own line breaks, for a box too narrow for their lines (a phone held
+ * upright): the box then wraps the whole page itself, where keeping the breaks left a lone word
+ * after each of the game's lines. A word the game cut at a break ("Haupt-" then "quartier", in the
+ * German texts) keeps its hyphen, where the box may break it again.
+ */
+export const unbrokenPage = (page: string): string => page.replace(/(\p{L}-)\n(?=\p{Ll})/gu, '$1').replace(/\n/g, ' ');
