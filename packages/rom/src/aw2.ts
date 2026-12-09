@@ -49,12 +49,13 @@ function isEntry(rom: GbaRom, off: number): boolean {
 }
 
 /** Finds the longest run of valid entries; returns the file offset of entry 1 and the count. */
-function findTable(rom: GbaRom): { start: number; count: number } | null {
+export function findTable(rom: GbaRom): { start: number; count: number } | null {
   const best = longestRun(rom, STRIDE, (off) => isEntry(rom, off));
   return best && best.count >= 20 ? best : null;
 }
 
-function findTextTable(rom: GbaRom): number | null {
+/** File offset of the string table (text id 0), found through a pointer to the English "Plain" (id `TEXT_PLAIN`). */
+export function findTextTable(rom: GbaRom): number | null {
   const enc = [0, ...'Plain'.split('').map((c) => c.charCodeAt(0)), 0];
   for (let at = rom.find(enc); at !== -1; at = rom.find(enc, at + 1)) {
     const addr = GbaRom.BASE + at + 1;

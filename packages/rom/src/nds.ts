@@ -60,6 +60,11 @@ export class NdsRom {
     return id === undefined ? null : this.fat(id);
   }
 
+  /** Every file path of the file system, in name table order (`scripts/rom-probe.ts` lists them to compare builds). */
+  paths(): string[] {
+    return [...this.files.keys()];
+  }
+
   /**
    * The static ARM9 module at its RAM address (header +0x20 offset, +0x28 RAM address, +0x2C
    * size). Its compressed part (BLZ, ended at the address the module params give at +0x14, the

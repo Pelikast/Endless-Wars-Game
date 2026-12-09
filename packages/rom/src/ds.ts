@@ -108,7 +108,7 @@ function isEntry(ov: GbaRom, e: number): boolean {
 }
 
 /** Longest run of map headers in ov000; returns the offset of map id 0. */
-function findTable(ov: GbaRom): { start: number; count: number } | null {
+export function findTable(ov: GbaRom): { start: number; count: number } | null {
   const best = longestRun(ov, STRIDE, (off) => isEntry(ov, off));
   if (!best || best.count < 50) return null;
   // Map 0 has no map data (case 0xFFFF): the run starts at map 1.

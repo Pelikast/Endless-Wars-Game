@@ -102,7 +102,7 @@ function isEntry(rom: GbaRom, off: number): boolean {
   return players >= 2 && players <= 4 && validArmies(rom, off + F.armies, players);
 }
 
-function findTable(rom: GbaRom): { start: number; count: number } | null {
+export function findTable(rom: GbaRom): { start: number; count: number } | null {
   const best = longestRun(rom, STRIDE, (off) => isEntry(rom, off));
   return best && best.count >= 20 ? best : null;
 }

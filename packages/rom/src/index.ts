@@ -72,7 +72,7 @@ function checkTested(game: GameId, code: string): void {
  * and nothing to build from (DS Risky Vale: the enemies start with bases only, build, and are routed
  * when their last unit falls).
  */
-function checkPlayable(m: RomMission): RomMission {
+export function checkPlayable(m: RomMission): RomMission {
   const { map } = m;
   const myTeam = map.players[0]?.team ?? 1;
   const stuck = map.players.some(
