@@ -50,6 +50,16 @@ export function findTextBanks(ov: GbaRom, loaded: (addr: number) => boolean): Te
 
 /** `0x09 n`: an icon of the menus' font (n = 0x7E–0xC0); not a letter. */
 const ICON = 0x09;
+const LINE_BREAK = 0x0d;
+const PAGE_BREAK = 0x0f;
+/**
+ * The letters and signs of bytes 0x80–0x9F: the European build writes Windows-1252 (French œ and
+ * Œ, German „ and –), Latin-1 above; unassigned bytes are left out.
+ */
+const CP1252 = ['€', '', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '', 'Ž', '', '', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '', 'ž', 'Ÿ'];
+
+/** A printable byte as its character; '' for the control bytes (0x0E, a printing pause, and the menus' layout codes). */
+const letter = (c: number) => (c < 0x20 || c === 0x7f ? '' : c < 0x80 || c >= 0xa0 ? String.fromCharCode(c) : CP1252[c - 0x80]!);
 
 /** The texts of one language lane: names and dialogue by text id. */
 export class DsTexts {
@@ -59,34 +69,33 @@ export class DsTexts {
     private readonly lane: number,
   ) {}
 
-  /** Offset of text `id`'s bytes in the lane's image (`Text_Get`), or null. */
-  private at(id: number): number | null {
+  /** The bytes of text `id` (`Text_Get`), decoded: line breaks as "\n", page breaks as "\f", icons left out. */
+  private read(id: number, max: number): string | null {
+    const img = this.img;
     const bank = this.banks.find((b) => b.first <= id);
     const arr = bank?.strings[this.lane];
-    if (!this.img || arr === undefined || !this.img.isPtr(arr)) return null;
-    return this.img.ptrAt(this.img.off(arr) + (id & 0xffffff) * 4);
-  }
-
-  /** A name: the text as Latin-1, trimmed; '' when there is none. */
-  name(id: number): string {
-    const at = this.at(id);
-    return at === null || !this.img ? '' : this.img.cString(at).trim();
-  }
-
-  /** A dialogue text: its line breaks (0x0D) as "\n", page breaks (0x0F) as "\f", other controls and icons left out. */
-  dialogue(id: number): string | null {
-    const at = this.at(id);
-    const img = this.img;
-    if (at === null || !img) return null;
+    if (!img || arr === undefined || !img.isPtr(arr)) return null;
+    const at = img.ptrAt(img.off(arr) + (id & 0xffffff) * 4);
+    if (at === null) return null;
     let s = '';
-    for (let i = at; i < at + 4096 && i < img.size; i++) {
+    for (let i = at; i < at + max && i < img.size; i++) {
       const c = img.u8(i);
       if (c === 0) break;
-      if (c === 0x0d) s += '\n';
-      else if (c === 0x0f) s += '\f';
+      if (c === LINE_BREAK) s += '\n';
+      else if (c === PAGE_BREAK) s += '\f';
       else if (c === ICON) i++;
-      else if (c >= 0x20) s += String.fromCharCode(c);
+      else s += letter(c);
     }
-    return s.replace(/ +(?=[\n\f])/g, '').replace(/[\f\n\s]+$/, '') || null;
+    return s;
+  }
+
+  /** A name, trimmed; '' when there is none. */
+  name(id: number): string {
+    return this.read(id, 64)?.trim() ?? '';
+  }
+
+  /** A dialogue text, without the spaces before a break or the breaks at its end. */
+  dialogue(id: number): string | null {
+    return this.read(id, 4096)?.replace(/ +(?=[\n\f])/g, '').replace(/[\f\n\s]+$/, '') || null;
   }
 }

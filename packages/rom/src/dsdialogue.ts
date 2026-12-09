@@ -1,4 +1,5 @@
 import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
+import { codeSignature } from './arm.js';
 import { DS_COS } from './ds.js';
 import { scriptGroups, scriptWinner, readScript, type Cond, type DsCode, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
@@ -58,14 +59,15 @@ const K_TEST_TRUE = 15;
 const K_TEST_FALSE = 18;
 const NO_DAY = 0xffff;
 /**
- * Test functions of the state scenes (overlay 1, US ROM): all the turn's player's units out of
- * fuel (0x02350708), one of their Stealths (unit 12) at half its fuel or less (0x02351174; the
- * selected unit for 0x02351268).
+ * Test functions of the state scenes, by code signature (`codeSignature`; scripts overlay, US
+ * 0x02350708, 0x02351174 and 0x02351268, the same code relinked in the European build): all the
+ * turn's player's units out of fuel, one of their Stealths (unit 12) at half its fuel or less
+ * (the selected unit for the third).
  */
 const DS_STATE_TESTS: Record<number, DialogueWhen> = {
-  0x02350708: { type: 'fuel' },
-  0x02351174: { type: 'fuel', unit: 'stealth', half: true },
-  0x02351268: { type: 'fuel', unit: 'stealth', half: true },
+  0x5efd0ac1: { type: 'fuel' },
+  0xac7cbaf3: { type: 'fuel', unit: 'stealth', half: true },
+  0x927190e4: { type: 'fuel', unit: 'stealth', half: true },
 };
 const NO_FLAG = 0xff;
 const CURRENT = 5;
@@ -217,7 +219,7 @@ function opt(player: number | undefined) {
 }
 
 /** When a group's scene plays, if it is a moment we know. */
-function momentOf(list: number, tests: Cond[], winner: number | null, players: MapDef['players']): DialogueWhen | null {
+function momentOf(list: number, tests: Cond[], winner: number | null, players: MapDef['players'], stateTest: (fn: number) => DialogueWhen | undefined): DialogueWhen | null {
   const base = (c: Cond) => c.kind - (c.kind % 3);
   if (winner !== null) return { type: 'end', winner };
   // A flag still clear: the scene (or one sharing its flag) not shown yet; scenes play once anyway.
@@ -234,13 +236,14 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
   }
   // A state test (with the turn's player and day): looked at as the game goes.
   const fns = tests.filter((c) => base(c) === K_TEST_TRUE || base(c) === K_TEST_FALSE);
-  if ((LIST_TURN.includes(list) || list === LIST_ACTION) && fns.length === 1 && base(fns[0]!) === K_TEST_TRUE && DS_STATE_TESTS[fns[0]!.ptr]) {
+  const state = fns.length === 1 && base(fns[0]!) === K_TEST_TRUE ? stateTest(fns[0]!.ptr) : undefined;
+  if ((LIST_TURN.includes(list) || list === LIST_ACTION) && state) {
     const days = tests.filter((c) => base(c) === K_DAY);
     if (days.length + 1 !== tests.length || days.length > 1) return null;
     const d = days[0];
     const at = d && d.day !== NO_DAY ? { day: d.day } : {};
     const who = d && d.param > 0 && d.param <= players.length ? { player: d.param - 1 } : {};
-    return { ...DS_STATE_TESTS[fns[0]!.ptr]!, ...at, ...who, ...(list !== LIST_ACTION ? { onTurn: true } : {}) } as DialogueWhen;
+    return { ...state, ...at, ...who, ...(list !== LIST_ACTION ? { onTurn: true } : {}) } as DialogueWhen;
   }
   const events = tests.filter((c) => base(c) === K_EVENT);
   // Events also test functions (true or false) we do not read: the event is what matters.
@@ -284,13 +287,18 @@ export function readDsDialogues(
 ): DsDialogues {
   const res: DsDialogues = { dialogues: [], unplaced: 0 };
   const seen = new Set<string>();
+  const stateTest = (fn: number) => {
+    const img = code.at(fn);
+    const signature = img && codeSignature(img, fn);
+    return signature === null ? undefined : DS_STATE_TESTS[signature];
+  };
   for (const { list, tests, rec } of scriptGroups(code, script, opts)) {
     if (!rec.ptr) continue;
     const lines = readDialogueScript(code, rec.ptr, map, textOf);
     if (!lines.length) continue;
     const s = list === LIST_ACTION ? readScript(code, rec.ptr) : null;
     const winner = s?.win ? scriptWinner(opts.players, s.win) : null;
-    const when = momentOf(list, tests, winner, opts.players);
+    const when = momentOf(list, tests, winner, opts.players, stateTest);
     if (!when) {
       res.unplaced++;
       continue;

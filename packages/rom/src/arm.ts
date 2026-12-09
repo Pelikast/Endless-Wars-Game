@@ -16,6 +16,29 @@ function words(img: GbaRom, fn: number, max = MAX): number[] {
   return out;
 }
 
+/** `ldr rd, [pc, #n]` (always, up): the function's literal pool starts at or after its target. */
+const pcLiteral = (w: number, at: number): number | null => (((w & 0xffff0000) >>> 0) === 0xe59f0000 ? at + 8 + (w & 0xfff) : null);
+/** `bl` (always): its offset changes when the code moves, its opcode does not. */
+const isBl = (w: number) => w >>> 24 === 0xeb;
+
+/**
+ * A function's code fingerprint (an FNV-1a hash of its instruction words, up to its literal pool, with the
+ * call offsets left out): the same in every build whose compiler emitted the same code, wherever
+ * the function was linked. The European build relinks the scripts overlay (US overlay 1 at
+ * 0x02350560 is EU overlay 6 at 0x0237A520) without changing its code.
+ */
+export function codeSignature(img: GbaRom, fn: number): number | null {
+  if (!img.isPtr(fn) || fn & 3) return null;
+  let end = fn + MAX;
+  let hash = 0x811c9dc5;
+  for (let at = fn; at < end && img.isPtr(at + 3); at += 4) {
+    const w = img.u32(img.off(at));
+    end = Math.min(end, pcLiteral(w, at) ?? end);
+    hash = Math.imul(hash ^ (isBl(w) ? 0xeb000000 : w), 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
 /** Index of the first `bx lr` (unconditional), the end of a simple function. */
 const isBxLr = (w: number) => w === 0xe12fff1e;
 /** ARM data-processing immediate (rotated 8-bit value). */
@@ -175,8 +198,18 @@ export function twoArgTailCall(img: GbaRom, fn: number): { a: number; b: number 
   return { a: movImm(w[1]!, 0) as number, b: movImm(w[2]!, 1) as number };
 }
 
-/** MapObject_ClearVariant (main ARM9): `ldrh r1, [r0, #2]; bic r1, r1, #0xc000; strh r1, [r0, #2]; bx lr`. */
-const CLEAR_VARIANT = [0xe1d010b2, 0xe3c11903, 0xe1c010b2, 0xe12fff1e];
+/**
+ * MapObject_ClearVariant (main ARM9) clears the variant bits of the object's halfword at +2
+ * (`bic rX, rY, #0xc000` between a halfword load and store) and returns: US `ldrh r1, [r0, #2];
+ * bic; strh; bx lr`, EU `add r1, r0, #2; ldrh r0, [r1]; bic; strh; bx lr`.
+ */
+function isClearVariant(body: number[]): boolean {
+  const end = body.findIndex(isBxLr);
+  const code = body.slice(0, Math.max(end, 0));
+  const isLdrh = (w: number) => ((w & 0x0e1000f0) >>> 0) === 0x001000b0;
+  const isStrh = (w: number) => ((w & 0x0e1000f0) >>> 0) === 0x000000b0;
+  return end > 0 && end <= 4 && code.some(isLdrh) && code.some(isStrh) && code.some((w) => ((w & 0xfff00fff) >>> 0) === 0xe3c00903);
+}
 /** MapObjectKind of the volcano (sturmds map_object.h). */
 const VOLCANO_KIND = 2;
 
@@ -195,8 +228,7 @@ export function clearsVolcanoes(img: GbaRom, fn: number, at: (addr: number) => G
     if (!w.slice(Math.max(0, i - 4), i).some((v) => cmpImm(v) === VOLCANO_KIND)) continue;
     const to = (fn + i * 4 + 8 + (((x & 0xffffff) << 8) >> 6)) >>> 0;
     const callee = at(to);
-    const body = callee ? words(callee, to, 0x10) : [];
-    if (body.length === CLEAR_VARIANT.length && body.every((v, k) => v === CLEAR_VARIANT[k])) return true;
+    if (callee && isClearVariant(words(callee, to, 0x14))) return true;
   }
   return false;
 }
