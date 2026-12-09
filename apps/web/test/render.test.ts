@@ -6,7 +6,9 @@ import { ANGRY, HAPPY, moods, NORMAL, pickLine } from '../src/render/battle/co.j
 import { globeFill, hpFigure } from '../src/render/battle/panel.js';
 import { brighten, putRgb } from '../src/render/battle/pictures.js';
 import { backgroundShift, groundKey, skyKey } from '../src/render/battle/background.js';
-import { battleLandscape, otherSide, type BattleSideSpec, type BattleSpec } from '../src/render/battle/spec.js';
+import { battleLandscape, battleSpecOf, otherSide, type BattleSideSpec, type BattleSpec } from '../src/render/battle/spec.js';
+import { DEMO_MAPS } from '../src/maps/index.js';
+import { Session } from '../src/game/session.js';
 import { effectKinds } from '../src/audio/effects.js';
 import { FADE_MS, showOnScreen, startFade, stepFade, veilOf } from '../src/render/fade.js';
 
@@ -48,6 +50,25 @@ describe('battle screen helpers', () => {
   it('pairs the sides', () => {
     expect(otherSide(0)).toBe(1);
     expect(otherSide(1)).toBe(0);
+  });
+
+  it('describes a fight of the game: the attacker on the side it comes from, both units as before it', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const s = session.state;
+    const atk = s.units.find((u) => u.owner === 0)!;
+    const def = s.units.find((u) => u.owner === 1)!;
+    const e = { type: 'battle', attacker: atk.id, defender: def.id, attackerHp: 70, defenderHp: 20, countered: true } as const;
+    const right = battleSpecOf(s, session.rules, 'snow', e, atk, def, [def.x + 1, def.y]);
+    expect(right.attacker).toBe(1);
+    expect(right.countered).toBe(true);
+    expect(right.landscape).toBe('snow');
+    expect(right.weather).toBeUndefined();
+    expect(right.sides[1]).toMatchObject({ type: atk.type, army: 0, hpBefore: atk.hp, hpAfter: 70 });
+    expect(right.sides[0]).toMatchObject({ type: def.type, hpBefore: def.hp, hpAfter: 20 });
+    const left = battleSpecOf(s, session.rules, undefined, e, atk, def, [def.x - 1, def.y]);
+    expect(left.attacker).toBe(0);
+    expect(left.sides[0].type).toBe(atk.type);
+    expect('landscape' in left).toBe(false);
   });
 
   it('picks the CO moods before and after the fight', () => {

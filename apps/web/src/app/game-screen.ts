@@ -1,6 +1,6 @@
 import type { Application } from 'pixi.js';
-import { firepowerBonus, pickWeapon, terrainDefense10, type Action, type GameEvent, type TileState, type Unit, type UnitTypeId, type Weather } from '@awm/engine';
-import { ARMY_ORDER, DS_COS, type BattleKit } from '@awm/rom';
+import type { Action, GameEvent, TileState, Unit, UnitTypeId, Weather } from '@awm/engine';
+import type { BattleKit } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
@@ -13,6 +13,7 @@ import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { online, type RankedGame } from '../online/client.js';
 import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
+import { battleSpecOf } from '../render/battle/spec.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
 import { unitPictures } from '../render/unit-picture.js';
@@ -257,7 +258,6 @@ export class GameScreen {
     this.save(false);
   }
 
-  /** Starts this game again from its beginning (Play again on the result screen, Restart in the menu). */
   /** A press in the options sheet: a setting, or a problem report to send (`reportSend`) or to save (`reportFile`). */
   private sheetClick(el: HTMLElement): void {
     const { cmd } = el.dataset;
@@ -268,6 +268,7 @@ export class GameScreen {
     });
   }
 
+  /** Starts this game again from its beginning (Play again on the result screen, Restart in the menu). */
   private restart(): void {
     void this.hooks.again(this.ctrl.session.setup, this.ranked).catch((e: unknown) => {
       const text = onlineErrorText(e);
@@ -348,26 +349,11 @@ export class GameScreen {
       // The attacker fires from where it moved to.
       const moved = events.find((m): m is Extract<GameEvent, { type: 'moved' }> => m.type === 'moved' && m.unit === e.attacker);
       const [ax, ay] = moved?.path.at(-1) ?? [atk.x, atk.y];
-      const side = (u: Unit, x: number, y: number, hpAfter: number, target: Unit) => ({
-        type: u.type,
-        army: Math.max(0, ARMY_ORDER.indexOf(s.players[u.owner]?.army ?? '')),
-        hpBefore: u.hp,
-        hpAfter,
-        terrain: s.tiles[y * s.width + x]?.terrain ?? 'plain',
-        defense: terrainDefense10(s, rules, u, s.tiles[y * s.width + x]?.terrain ?? 'plain'),
-        tileArmy: ((o) => (o === null || o === undefined ? -1 : ARMY_ORDER.indexOf(s.players[o]?.army ?? '')))(s.tiles[y * s.width + x]?.owner),
-        secondary: pickWeapon(rules, u, target, firepowerBonus(s, rules, u))?.weapon === 'secondary',
-        co: Math.max(0, (DS_COS as readonly (string | null)[]).indexOf(s.players[u.owner]?.co?.id ?? '')),
-      });
       // In fog, only fights the player can see (one of the two units in sight or theirs).
       const { team, vis } = this.ctrl.session.view();
       const seen = (u: Unit, x: number, y: number) => s.players[u.owner]?.team === team || !!vis[y * s.width + x];
       if (!seen(atk, ax, ay) && !seen(def, def.x, def.y)) continue;
-      const a = side(atk, ax, ay, e.attackerHp, def);
-      const d = side(def, def.x, def.y, e.defenderHp, atk);
-      // The attacker stands on the side it comes from on the map.
-      const left = ax < def.x || (ax === def.x && ay < def.y) ? 0 : 1;
-      const spec: BattleSpec = { sides: left === 0 ? [a, d] : [d, a], attacker: left as 0 | 1, countered: e.countered, ...(this.ctrl.session.setup.map.landscape ? { landscape: this.ctrl.session.setup.map.landscape } : {}), ...(s.weather !== 'clear' ? { weather: s.weather } : {}) };
+      const spec = battleSpecOf(s, rules, this.ctrl.session.setup.map.landscape, e, atk, def, [ax, ay]);
       if (!BattleScene.canShow(kit, spec)) continue;
       this.battles.push({ spec, units: [e.attacker, e.defender] });
       this.board.keepDrawn(atk, [ax, ay]);
