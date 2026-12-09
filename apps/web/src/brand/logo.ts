@@ -109,16 +109,27 @@ interface Run {
 
 const runWidth = (r: Run) => [...r.text].reduce((w, c, i) => w + r.glyphs[c]![0]!.length + (i ? 1 + (r.track ?? 0) : 0), 0);
 
-/** Builds a logo from runs of letters and marks, adding extrusion, outline and shadow. */
-function compose(
-  runs: Run[],
-  marks: { mask: string[]; material: Material; x: number; y: number }[],
-  depth: number,
-  shadow: number,
-  { bevel = true, outline = true } = {},
-): Sprite {
-  const pad = 1;
-  // Marks may stick out to the left of the letters: move everything right.
+interface Mark {
+  mask: string[];
+  material: Material;
+  x: number;
+  y: number;
+}
+
+/** A logo being drawn: palette indices, where the letters' face is, and its material (1 steel, 2 brass). */
+interface Canvas {
+  W: number;
+  H: number;
+  px: Uint8Array;
+  face: Uint8Array;
+  mat: Uint8Array;
+}
+
+/** Margin around the drawing, so the outline never touches its edge. */
+const PAD = 1;
+
+/** Shifts runs and marks right of any mark sticking out to the left, and returns the size they cover. */
+function placeAll(runs: Run[], marks: Mark[]): { w: number; h: number } {
   const left = Math.min(0, ...marks.map((m) => m.x));
   for (const r of runs) r.x -= left;
   for (const m of marks) m.x -= left;
@@ -132,43 +143,37 @@ function compose(
     w = Math.max(w, m.x + m.mask[0]!.length);
     h = Math.max(h, m.y + m.mask.length);
   }
-  const W = w + depth + shadow + 2 * pad;
-  const H = h + depth + shadow + 2 * pad;
-  const px = new Uint8Array(W * H);
-  const face = new Uint8Array(W * H);
-  const mat = new Uint8Array(W * H); // 1 steel, 2 brass
-  const put = (mask: string[], ox: number, oy: number, material: Material, bands: number[]) => {
-    const rows = mask.length;
-    mask.forEach((row, y) =>
-      [...row].forEach((c, x) => {
-        if (c !== '#') return;
-        const i = (oy + y + pad) * W + ox + x + pad;
-        const f = y / rows;
-        const band = bands.findIndex((b) => f < b);
-        face[i] = 1;
-        mat[i] = material === 'steel' ? 1 : 2;
-        px[i] = BANDS[material][band < 0 ? 3 : band]!;
-      }),
-    );
-  };
-  for (const r of runs) {
-    let x = r.x;
-    for (const c of r.text) {
-      const g = r.glyphs[c]!;
-      put(g, x, r.y, r.material, r.bands ?? [0.2, 0.47, 0.74]);
-      x += g[0]!.length + 1 + (r.track ?? 0);
-    }
-  }
-  for (const m of marks) put(m.mask, m.x, m.y, m.material, [0.3, 0.75, 2]);
-  // Bevel: face pixels on a top or left edge catch the light.
+  return { w, h };
+}
+
+/** Paints a mask's face at (ox, oy) in the material's bands, from its top (`bands`: row fractions). */
+function stamp(c: Canvas, mask: string[], ox: number, oy: number, material: Material, bands: number[]): void {
+  const rows = mask.length;
+  mask.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch !== '#') return;
+      const i = (oy + y + PAD) * c.W + ox + x + PAD;
+      const band = bands.findIndex((b) => y / rows < b);
+      c.face[i] = 1;
+      c.mat[i] = material === 'steel' ? 1 : 2;
+      c.px[i] = BANDS[material][band < 0 ? 3 : band]!;
+    }),
+  );
+}
+
+/** Bevel: face pixels on a top or left edge catch the light. */
+function bevelEdges({ W, H, px, face, mat }: Canvas): void {
   const lit = new Uint8Array(W * H);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       if (face[i] && (!face[i - W] || !face[i - 1])) lit[i] = 1;
     }
-  if (bevel) for (let i = 0; i < W * H; i++) if (lit[i]) px[i] = mat[i] === 1 ? 3 : 9;
-  // Extrusion to the bottom right, two tones.
+  for (let i = 0; i < W * H; i++) if (lit[i]) px[i] = mat[i] === 1 ? 3 : 9;
+}
+
+/** Extrusion to the bottom right, two tones. */
+function extrude({ W, H, px, face, mat }: Canvas, depth: number): void {
   for (let d = 1; d <= depth; d++)
     for (let y = H - 1; y >= 0; y--)
       for (let x = W - 1; x >= 0; x--) {
@@ -178,9 +183,12 @@ function compose(
         const [near, deep] = EXTRUDE[mat[src] === 1 ? 'steel' : 'brass'];
         px[i] = d === 1 ? near : deep;
       }
-  // Outline around everything drawn so far (8 neighbours).
+}
+
+/** Outline around everything drawn so far (8 neighbours). */
+function outlineAll({ W, H, px }: Canvas): void {
   const body = px.map((c) => (c ? 1 : 0));
-  for (let y = 0; y < H && outline; y++)
+  for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       if (body[i]) continue;
@@ -193,13 +201,35 @@ function compose(
         }
       if (near) px[i] = 1;
     }
-  // Hard drop shadow to the bottom right.
-  if (shadow) {
-    const solid = px.map((c) => (c ? 1 : 0));
-    for (let y = H - 1; y >= shadow; y--)
-      for (let x = W - 1; x >= shadow; x--) if (!px[y * W + x] && solid[(y - shadow) * W + x - shadow]) px[y * W + x] = 2;
+}
+
+/** Hard drop shadow to the bottom right. */
+function dropShadow({ W, H, px }: Canvas, shadow: number): void {
+  const solid = px.map((c) => (c ? 1 : 0));
+  for (let y = H - 1; y >= shadow; y--)
+    for (let x = W - 1; x >= shadow; x--) if (!px[y * W + x] && solid[(y - shadow) * W + x - shadow]) px[y * W + x] = 2;
+}
+
+/** Builds a logo from runs of letters and marks, adding extrusion, outline and shadow. */
+function compose(runs: Run[], marks: Mark[], depth: number, shadow: number, { bevel = true, outline = true } = {}): Sprite {
+  const { w, h } = placeAll(runs, marks);
+  const W = w + depth + shadow + 2 * PAD;
+  const H = h + depth + shadow + 2 * PAD;
+  const c: Canvas = { W, H, px: new Uint8Array(W * H), face: new Uint8Array(W * H), mat: new Uint8Array(W * H) };
+  for (const r of runs) {
+    let x = r.x;
+    for (const ch of r.text) {
+      const g = r.glyphs[ch]!;
+      stamp(c, g, x, r.y, r.material, r.bands ?? [0.2, 0.47, 0.74]);
+      x += g[0]!.length + 1 + (r.track ?? 0);
+    }
   }
-  return { w: W, h: H, px, face };
+  for (const m of marks) stamp(c, m.mask, m.x, m.y, m.material, [0.3, 0.75, 2]);
+  if (bevel) bevelEdges(c);
+  extrude(c, depth);
+  if (outline) outlineAll(c);
+  if (shadow) dropShadow(c, shadow);
+  return { w: W, h: H, px: c.px, face: c.face };
 }
 
 export type LogoKind = 'title' | 'titleLine' | 'compact';
