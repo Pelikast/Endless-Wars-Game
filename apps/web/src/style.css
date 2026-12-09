@@ -95,8 +95,6 @@ button.primary:hover:not(:disabled) { background: #ffc24d; }
 .sheet table { border-collapse: collapse; width: 100%; }
 .sheet th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 12px 3px 0; white-space: nowrap; }
 .sheet td { padding: 3px 0; font-weight: 600; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip.on { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 700; }
 .toast { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.9); background: var(--danger); color: #fff; font-weight: 800; font-size: 22px; padding: 10px 22px; border-radius: 12px; opacity: 0; transition: 0.2s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
@@ -159,8 +157,6 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-status { color: var(--ew-paper); overflow-wrap: anywhere; }
 .ew-status.error { color: var(--ew-red); }
 @media (prefers-reduced-motion: reduce) { .ew-btn:focus-visible::before { animation: none; } }
-.romrow { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; }
-.romrow .hint { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 #notice { position: absolute; z-index: 20; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); max-width: calc(100% - 16px); padding: 6px 12px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); font-size: 14px; pointer-events: none; }
 
 /* ---- Title screen and main menu: one console screen covering the whole window at a whole number of
