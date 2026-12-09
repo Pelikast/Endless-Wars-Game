@@ -1,4 +1,6 @@
+import { followCode, type CodePath } from './armsig.js';
 import type { GbaRom } from './bytes.js';
+import { dsModules } from './dsmodules.js';
 import type { NdsRom } from './nds.js';
 
 /**
@@ -42,3 +44,27 @@ export function findNameTable(img: GbaRom, rows: number, cols: number, accept: (
 
 /** A `/bmap` file by name. */
 export const bmapFile = (nds: NdsRom, name: string) => nds.file(`bmap/${name}`);
+
+/** The name a pointer of the main module's code leads to (`followCode`: a loader's literal, a table's entry), or null. */
+export function codeName(nds: NdsRom, ...paths: CodePath[]): string | null {
+  const a = nds.arm9();
+  const ptr = followCode(a, ...paths);
+  return ptr === null ? null : bmapName(a, ptr);
+}
+
+/** The `/bmap` file the code names (`codeName`), or null. */
+export function codeFile(nds: NdsRom, ...paths: CodePath[]): Uint8Array | null {
+  const name = codeName(nds, ...paths);
+  return name === null ? null : bmapFile(nds, name);
+}
+
+/**
+ * Entry `lane` of a per-language table of names (five pointers indexed by the language byte, the
+ * strings beside them): in the data overlay in the North American build (all five the same), in
+ * the main module in the European one. Null when `table` is in neither or the entry is no name.
+ */
+export function laneName(nds: NdsRom, table: number | null, lane: number): string | null {
+  const data = dsModules(nds)?.data;
+  const img = [nds.arm9(), ...(data ? [data] : [])].find((i) => table !== null && i.isPtr(table + lane * 4));
+  return img && table !== null ? bmapName(img, img.u32(img.off(table) + lane * 4)) : null;
+}

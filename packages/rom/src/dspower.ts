@@ -2,7 +2,7 @@ import { codeSignature } from './armsig.js';
 import { u16s, type GbaRom } from './bytes.js';
 import { readDsBolt, type BoltKit } from './dsbolt.js';
 import { bmapFile, bmapName, findNameTable } from './dsnames.js';
-import { CO_COUNT, CO_NATION, CO_QUOTES, CO_SIZE, findCoTable, hasUsLayout, NATION_BLACK_HOLE } from './dscos.js';
+import { CO_COUNT, CO_NATION, CO_QUOTES, CO_SIZE, findCoTable, NATION_BLACK_HOLE } from './dscos.js';
 import { dsSuffix, dsTexts } from './dsmodules.js';
 import { letter } from './dstext.js';
 import { lz77File, type NdsRom } from './nds.js';
@@ -147,7 +147,7 @@ export function readDsPowers(nds: NdsRom, coRow: number, lane: number): PowerKit
     effectPalettes.push(pal && pal.length >= 32 ? u16s(pal, 0, 16) : null);
   }
   const superLayers = readSuperLayers(nds, dsSuffix(nds, lane));
-  const bolt = hasUsLayout(nds) ? readDsBolt(nds) : null;
+  const bolt = readDsBolt(nds);
   return { backdrop, font, cos, effects, effectPalettes, ...(superLayers ? { superLayers } : {}), ...(bolt ? { bolt } : {}) };
 }
 

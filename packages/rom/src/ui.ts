@@ -72,14 +72,39 @@ export function layoutLayer(tiles: Uint8Array, map: Uint8Array, bpp: 4 | 8, widt
   return out;
 }
 
+/** The default wallpaper's file (`/ohashi`), the first name of the wallpaper list. */
+const DEFAULT_WALL = 'res_wall_default';
+
 /**
- * Dual Strike's default menu wallpaper (`/ohashi/res_wall_default`, the first
- * name of the wallpaper list read by `Wallpaper_LoadSelected`): 8-bit tiles, a
- * 64x32 map and 256 colours. The picture fills its top left 320x192 pixels
- * (the screen shows 256 of them as the layer scrolls).
+ * The default wallpaper's name in language `lane`. `Wallpaper_LoadSelected` reads a list of
+ * names: one per wallpaper in the North American build, a row of five per wallpaper in the
+ * European one (lane order, English the bare name: `res_wall_default_F`…). The list is the word
+ * of the main module pointing at the bare name; entry `lane` of its row is taken when it names
+ * the same picture with a suffix.
  */
-function readDsBackdrop(nds: NdsRom): Backdrop | null {
-  const file = nds.file('ohashi/res_wall_default');
+function wallpaperName(nds: NdsRom, lane: number): string {
+  const a = nds.arm9();
+  const pattern = [...DEFAULT_WALL, '\0'].map((c) => c.charCodeAt(0));
+  for (let at = a.find(pattern); at >= 0; at = a.find(pattern, at + 1)) {
+    if (at > 0 && a.u8(at - 1) !== 0) continue;
+    const addr = a.base + at;
+    for (let o = 0; o + 4 <= a.size; o += 4) {
+      if (a.u32(o) !== addr) continue;
+      const ptr = a.u32(o + lane * 4);
+      const name = a.isPtr(ptr) ? a.cString(a.off(ptr), 32) : '';
+      return name.startsWith(`${DEFAULT_WALL}_`) ? name : DEFAULT_WALL;
+    }
+  }
+  return DEFAULT_WALL;
+}
+
+/**
+ * Dual Strike's default menu wallpaper in language `lane` (`/ohashi/res_wall_default`; the
+ * European build's others carry the language's words): 8-bit tiles, a 64x32 map and 256 colours.
+ * The picture fills its top left 320x192 pixels (the screen shows 256 of them as the layer scrolls).
+ */
+function readDsBackdrop(nds: NdsRom, lane: number): Backdrop | null {
+  const file = nds.file(`ohashi/${wallpaperName(nds, lane)}`);
   const parts = file && resParts(file);
   if (!parts || parts.length !== 3 || parts[1]!.length !== 4096 || parts[2]!.length < 512) return null;
   const full = layoutLayer(parts[0]!, parts[1]!, 8, 512, 256);
@@ -90,8 +115,8 @@ function readDsBackdrop(nds: NdsRom): Backdrop | null {
   return { width, height, pixels, palette: u16s(parts[2]!, 0, 256) };
 }
 
-export function readDsUi(nds: NdsRom): UiKit {
-  const backdrop = readDsBackdrop(nds);
+export function readDsUi(nds: NdsRom, lane = 0): UiKit {
+  const backdrop = readDsBackdrop(nds, lane);
   return { game: 'awds', version: UI_VERSION, ...(backdrop ? { backdrop } : {}) };
 }
 

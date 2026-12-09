@@ -15,6 +15,7 @@ const names = (info: RomInfo) => info.missions.map((m) => m.name);
 const lines = (info: RomInfo) => info.missions.flatMap((m) => (m.map.dialogues ?? []).flatMap((d) => d.lines.map((l) => l.text)));
 const powerTexts = (info: RomInfo) => (info.battle?.powers?.cos ?? []).flatMap((c) => (c ? [...c.names, ...c.quotes] : []));
 const hash = (xs: string[]) => createHash('sha256').update(xs.join('\n')).digest('hex').slice(0, 16);
+const sha = (b: Uint8Array | undefined) => (b ? createHash('sha256').update(b).digest('hex') : 'none');
 /** Characters of a text other than line and page breaks below U+0020, and the C1 controls. */
 const CONTROL = /[\u0000-\u0009\u000b\u000d-\u001f\u007f-\u009f]/;
 
@@ -77,7 +78,7 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     }
   });
 
-  it('reads the finished kits, and leaves out the ones that still need US addresses', () => {
+  it('reads every kit in every language', () => {
     const en = info('en');
     expect(en.art?.walk).toBeTruthy();
     expect(Object.keys(en.sound?.themes ?? {}).length).toBe(27);
@@ -88,9 +89,25 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     expect(battle.hud).toBeTruthy();
     expect(battle.powers?.cos.filter((c) => c).length).toBe(27);
     expect(battle.powers?.superLayers).toBeTruthy();
-    expect(en.ui?.backdrop).toBeTruthy();
-    // Unfinished for this build (docs/research/regions.md § 4.2): absent, never wrong.
-    for (const kit of [battle.capture, battle.explosions, battle.shots, battle.weather, battle.day, battle.labels, battle.powers?.bolt]) expect(kit).toBeUndefined();
+    for (const language of LANGUAGES) {
+      const { battle: b, ui } = info(language);
+      for (const kit of [b?.capture, b?.explosions, b?.shots, b?.weather, b?.day, b?.labels, b?.powers?.bolt, ui?.backdrop]) expect(kit, language).toBeDefined();
+    }
+  });
+
+  it('takes the pictures with words from the language’s own files', () => {
+    const distinct = (pick: (i: RomInfo) => Uint8Array | undefined) => new Set(LANGUAGES.map((l) => sha(pick(info(l))))).size;
+    expect(distinct((i) => i.battle?.labels?.tiles)).toBe(5);
+    expect(distinct((i) => i.battle?.day?.sprites)).toBe(5);
+    expect(distinct((i) => i.ui?.backdrop?.pixels)).toBe(5);
+    // French and Spanish share their capture banner's file.
+    expect(distinct((i) => i.battle?.capture?.text)).toBe(4);
+    // The banner spells the day's word letter by letter on a line of its own, then the ten digits.
+    for (const language of LANGUAGES) {
+      const day = info(language).battle!.day!;
+      expect(day.sprites.length, language).toBe((day.word! + 10) * 512);
+    }
+    expect(LANGUAGES.map((l) => info(l).battle!.day!.word)).toEqual([3, 4, 3, 3, 6]);
   });
 
   it('draws every power name in its language with the power font', () => {
@@ -106,12 +123,30 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     expect(new Set(quotes).size).toBe(LANGUAGES.length);
   });
 
-  it.skipIf(!existsSync(US))('reads the same music, battle textures and power effects as the North American build', () => {
+  it.skipIf(!existsSync(US))('reads the same music, battle textures, power effects and map effects as the North American build', () => {
     const us = readRom(new Uint8Array(readFileSync(US)));
     const en = info('en');
     expect(en.sound?.themes).toEqual(us.sound?.themes);
     expect(en.battle?.textures).toEqual(us.battle?.textures);
     expect(en.battle?.powers?.effects).toEqual(us.battle?.powers?.effects);
     expect(en.battle?.hud).toEqual(us.battle?.hud);
+    const usBattle = us.battle!;
+    for (const language of LANGUAGES) {
+      const b = info(language).battle!;
+      // No words in these: the same pictures, frames and tables in every language.
+      expect(b.explosions, language).toEqual(usBattle.explosions);
+      expect(b.shots, language).toEqual(usBattle.shots);
+      expect(b.weather, language).toEqual(usBattle.weather);
+      expect(b.powers?.bolt, language).toEqual(usBattle.powers?.bolt);
+      // Words only in the capture card and banner, the labels' tiles and the day banner's sprites.
+      expect({ ...b.capture, text: null }, language).toEqual({ ...usBattle.capture, text: null });
+      expect({ ...b.labels, tiles: null }, language).toEqual({ ...usBattle.labels, tiles: null });
+      expect({ ...b.day, sprites: null, word: null }, language).toEqual({ ...usBattle.day, sprites: null, word: null });
+    }
+    // English has the North American pictures; its banner puts the same "DAY" on a line of its own.
+    expect(en.battle?.capture).toEqual(usBattle.capture);
+    expect(en.battle?.labels).toEqual(usBattle.labels);
+    expect(en.battle?.day).toEqual({ ...usBattle.day, word: 3 });
+    expect(en.ui).toEqual(us.ui);
   });
 });

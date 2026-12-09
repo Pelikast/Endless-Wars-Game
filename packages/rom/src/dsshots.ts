@@ -1,4 +1,5 @@
-import { readSpriteSheet, type SpriteSheet } from './dsanim.js';
+import { codePath, type CodeStep } from './armsig.js';
+import { readCodeSheet, type SheetPaths, type SpriteSheet } from './dsanim.js';
 import type { NdsRom } from './nds.js';
 
 /**
@@ -22,15 +23,34 @@ export interface ShotKit {
   bomb: SpriteSheet;
 }
 
-/** Animation files of the US ROM's main module, with their `/bmap` tiles and palettes (second screen's 2D path). */
-const SHEETS: Record<keyof ShotKit, { anim: number; tiles: string; palettes: string[] }> = {
-  silo: { anim: 0x0213dd38, tiles: '065', palettes: ['066'] },
+/** The cannon shot task's main function (US 0x020D9494), entry 0x24 of the script its caller loads. */
+const CANNON: CodeStep[] = [{ literal: 0 }, { word: 0x24 }];
+/** The volcano's tile list task (US 0x020D906C) names both the eruption's files and the rocks' colours. */
+const VOLCANO = 0x400294c2;
+
+/**
+ * The animation files of the main module and the `/bmap` tiles and palettes of the second
+ * screen's 2D path, from functions both builds share (US names `065`-`07c`, EU renumbered).
+ */
+const SHEETS: Record<keyof ShotKit, SheetPaths> = {
+  // `SiloMissileLaunch_*`; the names from the missile's graphics loader.
+  silo: { anim: codePath(0x707a6aca, { literal: 6 }), tiles: codePath(0xade51838, { literal: 2 }), palettes: [codePath(0xade51838, { literal: 3 })] },
   // `CannonShot_Get2dGraphicsFile`, `CannonShotTask_PlayMuzzleFlash`: palette file 06b holds two rows.
-  blackCannon: { anim: 0x0213fe0c, tiles: '068', palettes: ['06b'] },
-  minicannon: { anim: 0x021400d8, tiles: '06a', palettes: ['06b'] },
-  eruption: { anim: 0x021480e0, tiles: '07b', palettes: ['07c'] },
-  rock: { anim: 0x02148eec, tiles: '079', palettes: ['07c'] },
-  bomb: { anim: 0x0213d11c, tiles: '05f', palettes: ['060'] },
+  blackCannon: {
+    anim: codePath(0xe2e4117e, ...CANNON, { call: 5 }, { literal: 0 }),
+    tiles: codePath(0xe2e4117e, ...CANNON, { call: 12 }, { literal: 0 }),
+    palettes: [codePath(0xe2e4117e, ...CANNON, { literal: 5 })],
+  },
+  minicannon: {
+    anim: codePath(0xe2e4117e, ...CANNON, { call: 5 }, { literal: 1 }),
+    tiles: codePath(0xe2e4117e, ...CANNON, { call: 12 }, { literal: 1 }),
+    palettes: [codePath(0xe2e4117e, ...CANNON, { literal: 5 })],
+  },
+  eruption: { anim: codePath(VOLCANO, { literal: 16 }), tiles: codePath(VOLCANO, { literal: 12 }), palettes: [codePath(VOLCANO, { literal: 13 })] },
+  // `TileStrikeTask_*`: the rock's tiles from the strike task (entry 0x44 of its script).
+  rock: { anim: codePath(0x4f28bf6e, { literal: 0 }), tiles: codePath(0xc42fecff, { literal: 0 }, { word: 0x44 }, { literal: 9 }), palettes: [codePath(VOLCANO, { literal: 6 })] },
+  // `BlackBombBlast_Hit`.
+  bomb: { anim: codePath(0x3456154e, { literal: 4 }), tiles: codePath(0x36cefeee, { literal: 9 }), palettes: [codePath(0x36cefeee, { literal: 6 })] },
 };
 
 /** Pixels the missile moves each frame: up when launched, down when it falls (`SiloMissile*_Update`). */
@@ -50,8 +70,8 @@ export const CANNON_FACING_ANIMATION = [0, 1, 4, 5] as const;
 
 export function readDsShots(nds: NdsRom): ShotKit | undefined {
   const kit: Partial<ShotKit> = {};
-  for (const [name, def] of Object.entries(SHEETS) as [keyof ShotKit, (typeof SHEETS)[keyof ShotKit]][]) {
-    const sheet = readSpriteSheet(nds, def.anim, def.tiles, def.palettes);
+  for (const [name, paths] of Object.entries(SHEETS) as [keyof ShotKit, SheetPaths][]) {
+    const sheet = readCodeSheet(nds, paths);
     if (!sheet) return undefined;
     kit[name] = sheet;
   }

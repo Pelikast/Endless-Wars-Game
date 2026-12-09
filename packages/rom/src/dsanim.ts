@@ -1,4 +1,6 @@
+import { followCode, type CodePath } from './armsig.js';
 import { u16s, type GbaRom } from './bytes.js';
+import { codeName } from './dsnames.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /** One OAM object of a cell set: where it sits from the sprite's position, its size, first tile, flips and palette row. */
@@ -130,6 +132,22 @@ export function readSpriteSheet(nds: NdsRom, anim: number, tiles: string, palett
   const animations = file.animations.map((_, i) => animationFrames(file, i, speed));
   if (animations.some((steps) => !steps.length)) return null;
   return { tiles: bytes, palettes: rows, cells: file.sets, animations };
+}
+
+/** Where the main module's code names a sprite sheet: its animation file, and pointers to the names of its tiles and palettes. */
+export interface SheetPaths {
+  anim: CodePath;
+  tiles: CodePath;
+  palettes: CodePath[];
+}
+
+/** The sprite sheet whose files the code names (`followCode`), in `/<dir>`; null as `readSpriteSheet`, or when a path leads nowhere. */
+export function readCodeSheet(nds: NdsRom, paths: SheetPaths, dir = 'bmap'): SpriteSheet | null {
+  const anim = followCode(nds.arm9(), paths.anim);
+  const tiles = codeName(nds, paths.tiles);
+  const palettes = paths.palettes.map((p) => codeName(nds, p));
+  if (anim === null || tiles === null || palettes.some((p) => p === null)) return null;
+  return readSpriteSheet(nds, anim, tiles, palettes.filter((p) => p !== null), undefined, dir);
 }
 
 /**

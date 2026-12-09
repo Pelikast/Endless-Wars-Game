@@ -204,7 +204,7 @@ function readNdsRom(bytes: Uint8Array, title: string, code: string, onStep: (ste
   }
   let ui: UiKit;
   try {
-    ui = readDsUi(nds);
+    ui = readDsUi(nds, lane);
   } catch {
     // The title screen composes its own scene without the wallpaper.
     ui = { game: 'awds', version: UI_VERSION };

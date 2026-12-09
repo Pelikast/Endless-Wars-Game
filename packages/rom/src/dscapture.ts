@@ -1,6 +1,7 @@
+import { codePath, followCode } from './armsig.js';
 import { u16s, type GbaRom } from './bytes.js';
 import { readSpriteFile } from './dsanim.js';
-import { dsModules } from './dsmodules.js';
+import { bmapFile, bmapName, codeFile, laneName } from './dsnames.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /**
@@ -17,7 +18,7 @@ export interface CaptureKit {
   soldiers: Uint8Array[];
   /** `/bmap/0b9`: 16 colours by army colour (0 neutral, then `ARMY_ORDER` + 1). */
   palettes: Uint16Array[];
-  /** The card (64x64, tiles in rows of 8) then the banner (64x32), `/national` file of the first language. */
+  /** The card (64x64, tiles in rows of 8) then the banner (64x32), the language's `/national` file. */
   text: Uint8Array;
   /** Their 16 colours (`/bmap/0ba`). */
   textPalette: Uint16Array;
@@ -43,14 +44,46 @@ export interface SpriteCell {
   tile: number;
 }
 
-/** Animation files given to `SpriteAnim_Create` by `CapturePicture_Init` (US ROM). */
-const SOLDIER_ANIM = 0x0214a568;
-const PROPERTY_ANIM = 0x0214a618;
-const CARD_ANIM = 0x0214a670;
-/** `data_02168d30`: the soldier file by army style (0 and 1 are both Orange Star). */
-const SOLDIER_FILES = 0x02168d30;
-/** Overlay 0's table of the capture text file by language (`data_ov000_022f66c4`). */
-const TEXT_FILES = 0x022f66c4;
+/**
+ * Where the main module's code names the capture's files (`docs/research/regions.md` § 8.5).
+ * `CapturePicture_Init` gives `SpriteAnim_Create` the soldier's, the property's and the card's
+ * animation files; the European build compiled it anew (other literal pools), so it is reached
+ * there by its own signature (US 0x020EC5CC, EU 0x020EF688). The card's file is also the first
+ * load of a function both builds share.
+ */
+const INIT_US = 0x26717222;
+const INIT_EU = 0xfee0bcc2;
+const SOLDIER_ANIM = [
+  codePath(INIT_US, { literal: 6 }),
+  codePath(INIT_EU, { literal: 2 }),
+];
+const PROPERTY_ANIM = [
+  codePath(INIT_US, { literal: 8 }),
+  codePath(INIT_EU, { literal: 4 }),
+];
+const CARD_ANIM = codePath(0x80166791, { literal: 0 });
+/** The card's colours (`/bmap/0ba`, EU `0c5`), named by `CapturePicture_Init`. */
+const TEXT_PALETTE = [
+  codePath(INIT_US, { literal: 5 }),
+  codePath(INIT_EU, { literal: 1 }),
+];
+/**
+ * The `/national` file of the card by language: five names indexed by the language byte (US
+ * overlay 0 0x022F66C4, read by `CapturePicture_Init`; EU main module 0x0218B954, read by the
+ * function the European init calls for it, 0x020EF318).
+ */
+const TEXT_FILES = [
+  codePath(INIT_US, { literal: 3 }),
+  codePath(0xfa391c17, { literal: 2 }),
+];
+/** `data_02168d30` (EU 0x02186764): the soldier file by army style (0 and 1 are both Orange Star), read by `CaptureArmyGfx_Load`. */
+const SOLDIER_FILES = [
+  codePath(0x82f90acb, { literal: 4 }),
+  codePath(0x5cc7b5a6, { literal: 4 }),
+];
+/** `PropertyPicture_Load`: the properties' tiles (`/bmap/0bb`, EU `0c6`) and the army colours (`0b9`, EU `0c4`). */
+const PROPERTY_FILES = codePath(0x61655c85, { literal: 4 });
+const ARMY_PALETTES = codePath(0x61655c85, { literal: 5 });
 
 const PROPERTY_BYTES = 0x400;
 const PROPERTIES = 10;
@@ -59,24 +92,29 @@ const FRAME_BYTES = 0x100;
 const TEXT_BYTES = 96 * 32;
 const ARMY_COLOURS = 6;
 
-export function readDsCapture(nds: NdsRom): CaptureKit | undefined {
+/**
+ * The capture in language `lane`. The Italian build draws three property kinds' banner from
+ * another file (`/national/01e`, a different word ending): the kit keeps the language's own.
+ */
+export function readDsCapture(nds: NdsRom, lane = 0): CaptureKit | undefined {
   const a = nds.arm9();
-  const ov = dsModules(nds)?.data ?? null;
-  const name = (rom: GbaRom, ptr: number) => (rom.isPtr(ptr) ? rom.cString(rom.off(ptr), 4) : '');
-  const properties = nds.file('bmap/0bb');
-  const colours = nds.file('bmap/0b9');
-  const textColours = nds.file('bmap/0ba');
-  const textRaw = ov ? nds.file(`national/${name(ov, ov.u32(TEXT_FILES - ov.base))}`) : null;
+  const properties = codeFile(nds, PROPERTY_FILES);
+  const colours = codeFile(nds, ARMY_PALETTES);
+  const textColours = codeFile(nds, ...TEXT_PALETTE);
+  const textName = laneName(nds, followCode(a, ...TEXT_FILES), lane);
+  const textRaw = textName ? nds.file(`national/${textName}`) : null;
   const text = textRaw && lz77File(textRaw);
-  const soldier = readAnimation(a, SOLDIER_ANIM);
-  const property = readAnimation(a, PROPERTY_ANIM);
-  const card = readAnimation(a, CARD_ANIM);
+  const soldier = readAnimation(a, followCode(a, ...SOLDIER_ANIM));
+  const property = readAnimation(a, followCode(a, ...PROPERTY_ANIM));
+  const card = readAnimation(a, followCode(a, CARD_ANIM));
+  const soldierFiles = followCode(a, ...SOLDIER_FILES);
   if (!properties || properties.length < PROPERTIES * PROPERTY_BYTES || !colours || colours.length < ARMY_COLOURS * 32) return undefined;
-  if (!textColours || textColours.length < 32 || !text || text.length < TEXT_BYTES || !soldier || !property || !card) return undefined;
+  if (!textColours || textColours.length < 32 || !text || text.length < TEXT_BYTES || !soldier || !property || !card || soldierFiles === null) return undefined;
   const soldiers: Uint8Array[] = [];
   // Army styles 1-5 are the armies in `ARMY_ORDER`.
   for (let style = 1; style <= 5; style++) {
-    const raw = nds.file(`bmap/${name(a, a.u32(SOLDIER_FILES - a.base + style * 4))}`);
+    const name = a.isPtr(soldierFiles) ? bmapName(a, a.u32(a.off(soldierFiles) + style * 4)) : null;
+    const raw = name ? bmapFile(nds, name) : null;
     const gfx = raw && lz77File(raw);
     if (!gfx || gfx.length < SOLDIER_FRAMES * FRAME_BYTES) return undefined;
     soldiers.push(gfx.slice(0, SOLDIER_FRAMES * FRAME_BYTES));
@@ -94,8 +132,8 @@ export function readDsCapture(nds: NdsRom): CaptureKit | undefined {
 }
 
 /** An animation file as the capture uses it: the first object of each cell set, steps up to the first command. */
-function readAnimation(rom: GbaRom, addr: number): SpriteAnimation | null {
-  const file = readSpriteFile(rom, addr);
+function readAnimation(rom: GbaRom, addr: number | null): SpriteAnimation | null {
+  const file = addr === null ? null : readSpriteFile(rom, addr);
   if (!file || file.sets.some((set) => !set.length)) return null;
   const cells = file.sets.map((set) => {
     const { x, y, w, h, tile } = set[0]!;

@@ -148,7 +148,7 @@ async function probeDs(bytes: Uint8Array, listMissions: boolean, listFiles: bool
     console.log(`  power texts: code points above 0x7E: ${codePoints(cos.flatMap((c) => [...c.names, ...c.quotes]))}`);
     console.log(`  ${Object.entries(kits).map(([k, v]) => `${k} ${v ? 'yes' : 'no'}`).join(', ')}`);
   }
-  stage('ui', () => readDsUi(nds), (u) => `backdrop ${u.backdrop ? 'yes' : 'no'}`);
+  stage('ui', () => readDsUi(nds, lane), (u) => `backdrop ${u.backdrop ? 'yes' : 'no'}`);
 }
 
 const [file, ...flags] = process.argv.slice(2);

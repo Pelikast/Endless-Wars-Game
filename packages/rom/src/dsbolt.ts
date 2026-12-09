@@ -1,5 +1,7 @@
 import { u16s } from './bytes.js';
-import { readSpriteSheet, type SpriteSheet } from './dsanim.js';
+import { codePath, followCode, type CodePath } from './armsig.js';
+import { readCodeSheet, type SheetPaths, type SpriteSheet } from './dsanim.js';
+import { codeName } from './dsnames.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { layoutLayer } from './ui.js';
 
@@ -21,31 +23,40 @@ export interface BoltKit {
   impact: SpriteSheet;
 }
 
-/** The file names `ExMachinaBolt_LoadGraphics` reads (US ROM's main module): the directory, then 1fe, 1fd, 1ff, 1fc, 1fb. */
-const DIR = 0x02168b60;
-const TILES = 0x02168b68;
-const MAP = 0x02168b6c;
-const PALETTE = 0x02168b70;
-const SPRITE_PALETTE = 0x02168b78;
-const SPRITE_TILES = 0x02168b7c;
-/** The impact's animation file (`data_02134d68`, the second screen's 2D path). */
-const IMPACT = 0x02134d68;
+/**
+ * `ExMachinaBolt_LoadGraphics` (US 0x020E4B84, EU 0x020E7B3C: compiled anew), reached through
+ * the bolt's task script (entry 0x4C of the script its caller loads), names the directory and
+ * the files it reads: tiles, map and colours of the bolt, then the impact's colours and tiles
+ * (US `1fe`, `1fd`, `1ff`, `1fc`, `1fb`); the impact's animation file (`data_02134d68`, the
+ * second screen's 2D path) comes from a function both builds share.
+ */
+const loaderWord = (literal: number) => codePath(0xc98bccea, { literal: 0 }, { word: 0x4c }, { literal });
+const DIR = loaderWord(0);
+const TILES = loaderWord(2);
+const MAP = loaderWord(4);
+const PALETTE = loaderWord(9);
+const IMPACT: SheetPaths = { anim: codePath(0xff530fed, { literal: 4 }), tiles: loaderWord(17), palettes: [loaderWord(15)] };
 /** The layer (a 256x256 picture in its first block) and where `ExMachinaBolt_ScrollPicture` puts the tile: scroll 40 - x, 208 - y. */
 const LAYER = 256;
 const TILE_AT: [number, number] = [40, 208];
 
 export function readDsBolt(nds: NdsRom): BoltKit | undefined {
   const a = nds.arm9();
-  const name = (addr: number) => a.cString(a.off(addr), 8);
-  const dir = name(DIR).replace(/^\//, '');
-  const unpacked = (addr: number) => {
-    const raw = nds.file(`${dir}/${name(addr)}`);
+  const dirName = followCode(a, DIR);
+  if (dirName === null || !a.isPtr(dirName)) return undefined;
+  const dir = a.cString(a.off(dirName), 8).replace(/^\//, '');
+  const file = (path: CodePath) => {
+    const name = codeName(nds, path);
+    return name === null ? null : nds.file(`${dir}/${name}`);
+  };
+  const unpacked = (path: CodePath) => {
+    const raw = file(path);
     return raw && lz77File(raw);
   };
   const tiles = unpacked(TILES);
   const map = unpacked(MAP);
-  const colours = nds.file(`${dir}/${name(PALETTE)}`);
-  const impact = readSpriteSheet(nds, IMPACT, name(SPRITE_TILES), [name(SPRITE_PALETTE)], undefined, dir);
+  const colours = file(PALETTE);
+  const impact = readCodeSheet(nds, IMPACT, dir);
   if (!tiles || !map || map.length < LAYER * LAYER / 32 || !colours || colours.length < 32 || !impact?.animations[0]?.length) return undefined;
   const layer = layoutLayer(tiles, map, 4, LAYER, LAYER);
   const box = paintedBox(layer, LAYER);

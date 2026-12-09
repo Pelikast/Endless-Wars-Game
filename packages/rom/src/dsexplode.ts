@@ -1,8 +1,10 @@
 import type { UnitTypeId } from '@awm/engine';
+import { codePath, followCode, literalLoads } from './armsig.js';
 import { u16s } from './bytes.js';
 import { readSpriteSheet, type SpriteObject } from './dsanim.js';
 import { UNITS } from './gba.js';
 import { dsModules } from './dsmodules.js';
+import { bmapFile, bmapName } from './dsnames.js';
 import type { NdsRom } from './nds.js';
 
 /**
@@ -28,8 +30,11 @@ export interface ExplosionSet {
   frames: [number, number][];
 }
 
-/** `Ov000_gUnitStats` (US ROM): 108 bytes per unit type, the destroy effect at 0x1d. */
-const UNIT_STATS = 0x022f4fb8;
+/**
+ * `Ov000_gUnitStats` (US overlay 0 0x022F4FB8, EU data overlay 0x02377218), from a function both
+ * builds share: 108 bytes per unit type, the destroy effect at 0x1d.
+ */
+const UNIT_STATS = codePath(0x9acd2886, { literal: 10 });
 const UNIT_STATS_SIZE = 108;
 const DESTROY_EFFECT = 0x1d;
 /** The Oozium's effect 24 is played by army colour, 1-5 (`ARMY_ORDER` + 1) giving 31-35 (`UnitDestroyTask_PlayEffectAndRemove`). */
@@ -38,32 +43,51 @@ const FIRST_ARMY_EFFECT = 31;
 const EFFECTS = 36;
 
 /**
- * `MapSpriteTask_LoadKindGraphics`, the second screen's 2D path: the tile file and animation of
- * each set, and its colours by effect. Effects 25 and 26 play at speed 0x7800 / 100.
+ * `MapSpriteTask_LoadKindGraphics` (US 0x020EE86C, EU 0x020F1908: the European build compiled it
+ * anew), reached through the task script that runs it (entry 0x24 of the script its caller
+ * loads). Each case of its switch loads four words: the 3D graphics' name, then the second
+ * screen's 2D tiles, colours and animation file.
  */
-const SETS: { tiles: string; anim: number; speed?: number; effects: [number[], string][] }[] = [
-  { tiles: '04e', anim: 0x0213d81c, effects: [[[0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 27], '04f']] },
-  { tiles: '051', anim: 0x0213c220, effects: [[[8, 11, 28], '04f']] },
-  { tiles: '053', anim: 0x0213d8b8, effects: [[[12, 13, 14, 15, 16, 17], '054']] },
-  { tiles: '056', anim: 0x0213d948, effects: [[[18, 19, 20, 21, 22, 23], '057']] },
-  { tiles: '062', anim: 0x0213d9c0, speed: Math.trunc(0x7800 / 100), effects: [[[25, 26], '063']] },
-  { tiles: '05c', anim: 0x0213c42c, effects: [[[29], '05d']] },
-  { tiles: '059', anim: 0x0213c734, effects: [[[30], '05a']] },
-  { tiles: '045', anim: 0x0213d6ac, effects: [[[24, 31], '046'], [[32], '047'], [[33], '048'], [[34], '049'], [[35], '04a']] },
+const LOADER = codePath(0xd3164805, { literal: 1 }, { word: 0x24 });
+const CASE_WORDS = 4;
+const [TILES, COLOURS, ANIMATION] = [1, 2, 3];
+
+/**
+ * The effect ids of each case of the loader's switch, by set of graphics: a set's tiles and
+ * animation are its first case's (the later ones only change the colours). Effects 25 and 26
+ * play at speed 0x7800 / 100.
+ */
+const SETS: { speed?: number; cases: [number[], number][] }[] = [
+  { cases: [[[0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 27], 0]] },
+  { cases: [[[8, 11, 28], 1]] },
+  { cases: [[[12, 13, 14, 15, 16, 17], 2]] },
+  { cases: [[[18, 19, 20, 21, 22, 23], 3]] },
+  { speed: Math.trunc(0x7800 / 100), cases: [[[25, 26], 4]] },
+  { cases: [[[29], 6]] },
+  { cases: [[[30], 5]] },
+  { cases: [[[24, 31], 7], [[32], 8], [[33], 9], [[34], 10], [[35], 11]] },
 ];
 
 export function readDsExplosions(nds: NdsRom): ExplosionKit | undefined {
+  const a = nds.arm9();
   const ov = dsModules(nds)?.data ?? null;
-  if (!ov) return undefined;
+  const loader = followCode(a, LOADER);
+  const stats = followCode(a, UNIT_STATS);
+  if (!ov || loader === null || stats === null || !ov.isPtr(stats)) return undefined;
+  const words = literalLoads(a, loader);
+  const word = (c: number, w: number) => words[c * CASE_WORDS + w] ?? 0;
   const sets: ExplosionSet[] = [];
   const effects: ExplosionKit['effects'] = [];
-  for (const def of SETS) {
-    const sheet = readSpriteSheet(nds, def.anim, def.tiles, [], def.speed);
+  for (const { speed, cases } of SETS) {
+    const first = cases[0]?.[1] ?? 0;
+    const tiles = bmapName(a, word(first, TILES));
+    const sheet = tiles === null ? null : readSpriteSheet(nds, word(first, ANIMATION), tiles, [], speed);
     const frames = sheet?.animations[0];
     if (!sheet || !frames) return undefined;
     const set: ExplosionSet = { tiles: sheet.tiles, cells: sheet.cells, frames };
-    for (const [ids, colours] of def.effects) {
-      const raw = nds.file(`bmap/${colours}`);
+    for (const [ids, c] of cases) {
+      const colours = bmapName(a, word(c, COLOURS));
+      const raw = colours === null ? null : bmapFile(nds, colours);
       if (!raw || raw.length < 32) return undefined;
       for (const id of ids) effects[id] = { set: sets.length, palette: u16s(raw, 0, 16) };
     }
@@ -75,7 +99,7 @@ export function readDsExplosions(nds: NdsRom): ExplosionKit | undefined {
   for (let id = 0; id < EFFECTS; id++) effects[id] ??= first;
   const units: ExplosionKit['units'] = {};
   UNITS.forEach((type, i) => {
-    const at = UNIT_STATS - ov.base + i * UNIT_STATS_SIZE + DESTROY_EFFECT;
+    const at = ov.off(stats) + i * UNIT_STATS_SIZE + DESTROY_EFFECT;
     if (type && at < ov.size) units[type] = Math.min(ov.u8(at), EFFECTS - 1);
   });
   return { units, effects, sets };
