@@ -1,5 +1,6 @@
 import { DS_COS } from './ds.js';
 import type { NdsRom } from './nds.js';
+import { GbaRom } from './bytes.js';
 import { extractM4a, M4a, type M4aDriver, type M4aSegment, type M4aSong } from './m4a.js';
 
 /**
@@ -47,11 +48,14 @@ export interface GbaSoundKit {
 
 export const SOUND_VERSION = 9;
 
-/** CO tables: theme (u32) at +0x0C of AW1's 0x124-byte records, +0x04 of AW2's 0x104-byte ones (US ROMs, same CO order). */
+/**
+ * CO tables (`findCoTable`), one record per CO in `cos` order: theme (u32) at +0x0C of AW1's 0x124-byte
+ * records (US 0x08284980), +0x04 of AW2's 0x104-byte ones (US 0x085D3DD0, EU 0x086564E4).
+ */
 const GBA_COS = {
-  aw1: { table: 0x08284980, size: 0x124, theme: 0x0c, cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'sturm2'], blackHole: ['sturm', 'sturm2'] },
+  aw1: { size: 0x124, theme: 0x0c, cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'sturm2'], blackHole: ['sturm', 'sturm2'] },
   aw2: {
-    table: 0x085d3dd0, size: 0x104, theme: 0x04,
+    size: 0x104, theme: 0x04,
     cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'flak', 'lash', 'adder', 'hawke', 'hachi', 'colin', 'jess', 'sensei'],
     // 0x08044BA0: CO ids 10 to 14 play the Black Hole power music.
     blackHole: ['sturm', 'flak', 'lash', 'adder', 'hawke'],
@@ -70,13 +74,35 @@ const GBA_SONGS = {
   aw2: { title: 216, power: 420, powerEnemy: 419, superPower: 410, superPowerEnemy: 409, victory: 205, defeat: 218, menu: 400 },
 } as const;
 
+/**
+ * Address of the CO table: the one run of `count` records `size` bytes apart whose themes (u32 at
+ * `theme`) are all songs of the m4a table, each a different one but for one (AW1's second Sturm
+ * plays the first one's). Null when no run or several match.
+ */
+function findCoTable(m4a: M4a, size: number, theme: number, count: number): number | null {
+  const rom = new GbaRom(m4a.rom);
+  const isSong = (off: number) => rom.u32(off) < m4a.count && m4a.song(rom.u32(off)) !== null;
+  let found: number | null = null;
+  for (let off = theme; off + (count - 1) * size + 4 <= rom.size; off += 4) {
+    const ids = new Set<number>();
+    let n = 0;
+    for (; n < count && isSong(off + n * size); n++) ids.add(rom.u32(off + n * size));
+    if (n < count || ids.size < count - 1) continue;
+    if (found !== null) return null;
+    found = rom.base + off - theme;
+  }
+  return found;
+}
+
 /** Reads AW1 or AW2's music (CO themes, powers, results, and `extra`: the mission scenes' songs), or null. */
 export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2', extra: number[] = []): GbaSoundKit | null {
   const m4a = new M4a(rom);
   const t = GBA_COS[game];
+  const table = findCoTable(m4a, t.size, t.theme, t.cos.length);
+  if (table === null) return null;
   const themes: Record<string, number> = {};
   t.cos.forEach((co, i) => {
-    const id = m4a.u32(t.table + i * t.size + t.theme);
+    const id = m4a.u32(table + i * t.size + t.theme);
     if (m4a.song(id)) themes[co] = id;
   });
   if (Object.keys(themes).length < t.cos.length - 1) return null;

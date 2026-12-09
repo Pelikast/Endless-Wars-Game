@@ -1,7 +1,7 @@
 import { GAME_RULES, type GameId } from '@awm/engine';
 import { readAw1 } from './aw1.js';
 import { readAw2 } from './aw2.js';
-import { readGbaPortraits } from './gbadialogue.js';
+import { readGbaPortraits } from './gbaportraits.js';
 import { readGbaMeteor } from './gbameteor.js';
 import { ART_VERSION, type ArtKit } from './art.js';
 import { readDsArt } from './dsart.js';
@@ -34,7 +34,8 @@ export type { LabelKit } from './dslabels.js';
 export { destroyEffect, type ExplosionKit, type ExplosionSet } from './dsexplode.js';
 export type { PowerCo, PowerEffect, PowerKit, PowerTargets } from './dspower.js';
 export * from './ui.js';
-export { gbaFace, gbaText } from './gbadialogue.js';
+export { gbaFace } from './gbadialogue.js';
+export { gbaText } from './gbatext.js';
 export { renderSequence, type RenderedSong } from './sseq.js';
 export { M4a, renderM4a, SparseMemory, type M4aSong } from './m4a.js';
 export { GbaRom, lz77 } from './bytes.js';
@@ -130,7 +131,7 @@ export const EXTRACT_VERSION = `r${ROM_READER_VERSION}.a${ART_VERSION}.s${SOUND_
 export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
 
 /** Languages of a ROM and the one to read it in, for the language the caller asked for. */
-function languageChoice(game: GameId, code: string, requested: RomLanguage | undefined): Pick<RomInfo, 'languages' | 'language'> {
+export function languageChoice(game: GameId, code: string, requested: RomLanguage | undefined): Pick<RomInfo, 'languages' | 'language'> {
   const languages = [...(VERSIONS[game][code] ?? [])];
   return { languages, language: chooseLanguage(languages, requested) };
 }
@@ -141,8 +142,10 @@ function readGbaRom(bytes: Uint8Array, game: 'aw1' | 'aw2', title: string, code:
   const tiles = findTileTable(rom);
   const maps: [Uint16Array, number, number][] = [];
   const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
+  const texts = languageChoice(game, code, options.language);
   onStep('missions');
-  const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap) : readAw1(rom, tiles, onMap)).map(checkPlayable);
+  const language = { count: texts.languages.length, index: texts.languages.indexOf(texts.language) };
+  const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap, language) : readAw1(rom, tiles, onMap)).map(checkPlayable);
   let art: ArtKit | null = null;
   onStep('art');
   try {
@@ -163,7 +166,7 @@ function readGbaRom(bytes: Uint8Array, game: 'aw1' | 'aw2', title: string, code:
     // Music is optional too.
   }
   const ui = readGbaUi(game);
-  return { game, title, code, ...languageChoice(game, code, options.language), missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}), ui };
+  return { game, title, code, ...texts, missions, ...(tiles ? { kit: { game, tiles } } : {}), ...(art ? { art } : {}), ...(sound ? { sound } : {}), ui };
 }
 
 /** Dual Strike cartridge: already recognised and checked. */

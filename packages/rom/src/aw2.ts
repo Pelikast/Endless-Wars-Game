@@ -1,9 +1,11 @@
-import { GAME_RULES, type MapDef, type MapEvent } from '@awm/engine';
+import { GAME_RULES, type DialogueWhen, type MapDef, type MapEvent } from '@awm/engine';
 import { GbaRom, longestRun, lz77, lz77Size } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
+import { findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
+import { findAw2StateTests } from './gbastate.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
@@ -36,8 +38,6 @@ const F = {
   structureInterval: 0x1e,
   chapter: 0x58,
 } as const;
-/** Text id of "Plain", used to find the string table. */
-const TEXT_PLAIN = 0x92c;
 
 function isEntry(rom: GbaRom, off: number): boolean {
   const map = rom.ptrAt(off + F.maps);
@@ -54,18 +54,6 @@ export function findTable(rom: GbaRom): { start: number; count: number } | null 
   return best && best.count >= 20 ? best : null;
 }
 
-/** File offset of the string table (text id 0), found through a pointer to the English "Plain" (id `TEXT_PLAIN`). */
-export function findTextTable(rom: GbaRom): number | null {
-  const enc = [0, ...'Plain'.split('').map((c) => c.charCodeAt(0)), 0];
-  for (let at = rom.find(enc); at !== -1; at = rom.find(enc, at + 1)) {
-    const addr = GbaRom.BASE + at + 1;
-    const pat = [addr & 0xff, (addr >> 8) & 0xff, (addr >> 16) & 0xff, addr >>> 24];
-    const loc = rom.find(pat);
-    if (loc !== -1 && loc % 4 === 0) return loc - TEXT_PLAIN * 4;
-  }
-  return null;
-}
-
 function group(category: number): MissionGroup | null {
   if (category === 1) return 'campaign';
   if (category === 7) return 'warRoom';
@@ -75,24 +63,27 @@ function group(category: number): MissionGroup | null {
 
 /**
  * `tileTable` is the ROM's tile id -> terrain table (`findTileTable`); `onMap` sees each map's raw
- * tile ids (the graphics reader learns from them how the game draws terrain).
+ * tile ids (the graphics reader learns from them how the game draws terrain); `language` says which
+ * of the ROM's languages the names and dialogue are read in.
  */
-export function readAw2(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
+export function readAw2(
+  rom: GbaRom,
+  tileTable: Uint8Array | null,
+  onMap?: (ids: Uint16Array, w: number, h: number) => void,
+  language: GbaLanguage = { count: 1, index: 0 },
+): RomMission[] {
   const table = findTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW2 map table not found');
-  const texts = findTextTable(rom);
+  const texts = findTextTable(rom, language.count);
   // The volcano's two tile lists, picked by the day's low bit (sub_0803ED60).
   const volcano = findTileLists(rom, 2, false);
   // Campaign entries are contiguous; the AI's mission records (factory production) follow their order.
   const campaign = [...Array(table.count).keys()].filter((i) => group(rom.u16(table.start + i * STRIDE + F.category)) === 'campaign');
   const firstCampaign = campaign.length ? campaign[0]! + 1 : 0;
   const records = campaign.length ? findFactoryRecords(rom, firstCampaign, campaign.length) : null;
-  const textOf = (id: number) => {
-    const p = texts === null ? null : rom.ptrAt(texts + id * 4);
-    return p === null ? null : rom.cString(p, 2000);
-  };
+  const textOf = (id: number, max = 2000) => (texts === null ? null : textAt(rom, texts, id, language.index, max));
   const hardFn = hardTest(rom, campaign.flatMap((i) => triggerScripts(rom, rom.ptrAt(table.start + i * STRIDE + F.events))));
-  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, hardTest: hardFn, profiles: findProfileTables(rom, 'aw2') };
+  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, hardTest: hardFn, stateTests: findAw2StateTests(rom), profiles: findProfileTables(rom, 'aw2') };
   const missions: RomMission[] = [];
   // After the last chapter, the campaign goes back to Orange Star: those entries
   // replace its missions in the hard campaign (Advance Campaign) and only exist there.
@@ -104,8 +95,8 @@ export function readAw2(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids:
     const index = i + 1;
     const g = group(rom.u16(e + F.category));
     if (!g) continue;
-    const textPtr = texts === null ? null : rom.ptrAt(texts + rom.u16(e + F.name) * 4);
-    const name = (textPtr !== null ? rom.cString(textPtr).trim() : '') || `Map ${index}`;
+    const raw = textOf(rom.u16(e + F.name), 64);
+    const name = (raw === null ? '' : gbaText(raw).trim()) || `Map ${index}`;
     if (g === 'campaign') {
       const chapter = rom.u8(e + F.chapter);
       if (chapter !== lastChapter && seenChapters.has(chapter)) revisit = true;
@@ -137,6 +128,7 @@ interface Ctx {
   textOf: (id: number) => string | null;
   /** The hard campaign's test in the scripts (op 0x1e). */
   hardTest: number | null;
+  stateTests: ReadonlyMap<number, DialogueWhen>;
   profiles: ProfileTables | null;
 }
 
@@ -205,6 +197,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
           hard,
           hardTest: ctx.hardTest,
           textOf: ctx.textOf,
+          stateTests: ctx.stateTests,
         })
       : null;
 

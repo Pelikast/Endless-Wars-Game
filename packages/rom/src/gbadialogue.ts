@@ -1,7 +1,7 @@
 import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDef, type MapDialogue } from '@awm/engine';
-import { lz77Size, lz77, type GbaRom } from './bytes.js';
-import type { BattleFace } from './battle.js';
+import type { GbaRom } from './bytes.js';
 import { ARMIES, COS, UNITS } from './gba.js';
+import { gbaText } from './gbatext.js';
 
 /**
  * AW1 and AW2 mission dialogue, read from the map scripts (16-byte commands `u32 op, u32 ptr,
@@ -19,7 +19,7 @@ import { ARMIES, COS, UNITS } from './gba.js';
  * - 0x1d jumps, 0x1e jumps when function `b` says so (followed only for the hard campaign's
  *   test), 0x3e jumps when story flag `a` is set (flags mark scenes seen: read as clear).
  * Text: "\r" breaks a line, 0x0F waits (a new page), 0x0E pauses, 0x80-0x83 colour words, 0x15
- * is the player's name.
+ * is the player's name (`gbaText`).
  */
 
 const OP = {
@@ -41,11 +41,10 @@ const OP = {
   ifCo: 0x43,
 } as const;
 const AW2_ROW = 24;
-const SOLDIER_FIRST = 19;
+/** Pictures from 19 on are the soldiers of the armies (Orange Star first). */
+export const SOLDIER_FIRST = 19;
 const BLACK_HOLE = 5;
 const MAX_STEPS = 4000;
-const PLAYER_NAME = 'Commander';
-const PICTURE_SIZE = 0x480;
 
 export type GbaGame = 'aw1' | 'aw2';
 
@@ -77,19 +76,6 @@ function isBlackHole(face: string, players: MapDef['players']): boolean {
   return p ? p.army === 'blackHole' : BLACK_HOLE_COS.has(face.split(':')[1] ?? '');
 }
 
-/** Text as the dialogue box takes it: "\n" and "\f" (a page per wait of the game). */
-export function gbaText(raw: string): string {
-  let s = '';
-  for (const c of raw) {
-    const x = c.charCodeAt(0);
-    if (c === '\r') s += '\n';
-    else if (x === 0x0f) s += '\f';
-    else if (x === 0x15) s += PLAYER_NAME;
-    else if (x >= 0x20 && x < 0x7f) s += c;
-  }
-  return s.replace(/[\f\n ]+$/, '').replace(/ +\n/g, '\n');
-}
-
 interface Walk {
   face: string | null;
   mood: number;
@@ -108,9 +94,13 @@ export interface GbaScriptOpts {
   hard: boolean;
   /** The hard campaign's test (op 0x1e's function), when known. */
   hardTest: number | null;
-  /** AW2: a text id's string. */
+  /** A text id's string, when op 0x19 prints by id (AW2; AW1 EU); without it, the string at `ptr` (AW1 US). */
   textOf?: (id: number) => string | null;
+  /** AW2: the state scenes' test functions (`findAw2StateTests`). */
+  stateTests?: StateTests;
 }
+
+type StateTests = ReadonlyMap<number, DialogueWhen>;
 
 /** The lines of a script (an address), along the path the game takes for that difficulty. */
 function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
@@ -177,7 +167,7 @@ function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): Dialogue
         break;
       }
       case OP.text: {
-        const raw = o.game === 'aw2' ? (o.textOf?.(a) ?? null) : rom.isPtr(ptr) ? rom.cString(rom.off(ptr), 2000) : null;
+        const raw = o.textOf ? o.textOf(a) : rom.isPtr(ptr) ? rom.cString(rom.off(ptr), 2000) : null;
         const text = raw && gbaText(raw);
         if (text && w.face) {
           const right = w.right ?? isBlackHole(w.face, map.players);
@@ -287,26 +277,10 @@ const TEST_FLAG_CLEAR = 3;
 const TEST_TRUE = 5;
 const TEST_FALSE = 6;
 
-/**
- * AW2 (US) test functions of the state scenes: all the turn's player's units out of fuel
- * (0x08045924: none with fuel left), one of them hurt (0x080459E4: shown HP under 10; 0x08045A78:
- * two Battle Copters or more, one hurt), player 1's CO Power usable (0x08074598 → 0x0804423C:
- * meter at the CO Power's cost), player 1's meter not empty (0x080745A8), player 1's CO Power on
- * (0x08045B18: power state 1).
- */
-const AW2_STATE_TESTS: Record<number, DialogueWhen> = {
-  0x08045925: { type: 'fuel' },
-  0x080459e5: { type: 'hurt' },
-  0x08045a79: { type: 'hurt', unit: 'bCopter' },
-  0x08074599: { type: 'meter', full: true, of: 0 },
-  0x080745a9: { type: 'meter', of: 0 },
-  0x08045b19: { type: 'power', of: 0 },
-};
-
 /** The state moment of a scene's function tests (and its player and day), or null. */
-function stateWhen(fns: { type: number; ptr: number }[], at: { day?: number; player?: number }, onTurn: boolean): DialogueWhen | null {
-  const yes = fns.filter((f) => f.type === TEST_TRUE).map((f) => AW2_STATE_TESTS[f.ptr]);
-  const no = fns.filter((f) => f.type === TEST_FALSE).map((f) => AW2_STATE_TESTS[f.ptr]);
+function stateWhen(fns: { type: number; ptr: number }[], tests: StateTests, at: { day?: number; player?: number }, onTurn: boolean): DialogueWhen | null {
+  const yes = fns.filter((f) => f.type === TEST_TRUE).map((f) => tests.get(f.ptr));
+  const no = fns.filter((f) => f.type === TEST_FALSE).map((f) => tests.get(f.ptr));
   if (yes.length !== 1 || !yes[0] || no.length > 1 || no.some((w) => !w)) return null;
   let w = yes[0];
   if (no.length) {
@@ -411,7 +385,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
     for (const g of triggerGroups(rom, events, list)) {
       const lines = rom.isPtr(g.rec.ptr) ? readGbaDialogue(rom, g.rec.ptr, o) : [];
       if (!lines.length) continue;
-      const when = groupWhen(rom, list, g, players, flags);
+      const when = groupWhen(rom, list, g, players, flags, o.stateTests ?? new Map());
       if (!when) {
         res.unplaced++;
         continue;
@@ -425,7 +399,7 @@ export function readAw2Dialogues(rom: GbaRom, briefing: number | null, events: n
 }
 
 /** The moment of a trigger group's scene, or null when it is not one we place. */
-function groupWhen(rom: GbaRom, list: number, g: TriggerGroup, players: MapDef['players'], flags: ReadonlyMap<number, DialogueOrderTest>): DialogueWhen | null {
+function groupWhen(rom: GbaRom, list: number, g: TriggerGroup, players: MapDef['players'], flags: ReadonlyMap<number, DialogueOrderTest>, stateTests: StateTests): DialogueWhen | null {
   // A flag still clear: the scene not shown yet (each plays once anyway).
   const tests = g.conds.filter((c) => c.type !== TEST_FLAG_CLEAR && !(c.type === 0 && !c.arg && !c.day));
   const days = tests.filter((c) => c.type === 0);
@@ -435,7 +409,7 @@ function groupWhen(rom: GbaRom, list: number, g: TriggerGroup, players: MapDef['
   const who = day && day.arg >= 1 && day.arg <= players.length ? { player: day.arg - 1 } : {};
   const fns = tests.filter((c) => c.type === TEST_TRUE || c.type === TEST_FALSE);
   if ((LIST_TURN.includes(list) || list === LIST_ACTION) && fns.length && days.length <= 1 && days.length + fns.length === tests.length) {
-    return stateWhen(fns, { ...at, ...who }, list !== LIST_ACTION);
+    return stateWhen(fns, stateTests, { ...at, ...who }, list !== LIST_ACTION);
   }
   if (LIST_TURN.includes(list) && days.length === 1 && tests.length === 1) return { type: 'turn', ...at, ...who };
   if (list === LIST_SELECT && units.length === 1 && days.length + units.length === tests.length && days.length <= 1) {
@@ -477,69 +451,4 @@ export function readAw1Dialogues(rom: GbaRom, setup: number | null, end: number 
     if (lines.length) res.dialogues.push({ when, lines, rom: true });
   }
   return res;
-}
-
-function picture(rom: GbaRom, ptr: number): Uint8Array | null {
-  if (!rom.isPtr(ptr) || lz77Size(rom, rom.off(ptr)) !== PICTURE_SIZE) return null;
-  return lz77(rom, rom.off(ptr));
-}
-
-function palette(rom: GbaRom, at: number): Uint16Array {
-  const p = new Uint16Array(16);
-  for (let i = 0; i < 16; i++) p[i] = rom.u16(at + i * 2);
-  return p;
-}
-
-/**
- * The dialogue pictures (48x48, 4-bit 8x8 tiles in rows of 6, by mood), keyed like the faces'
- * ids without the game ("nell", "soldier:blueMoon").
- * - AW2: 24 rows of 0x44 bytes (0x084A0090; `sub_08043E3C`): word 2 = the palettes, words 3-5 =
- *   the pictures by mood.
- * - AW1: 5 pictures by CO (0x08285748, `sub_0801BE90`; missing moods are 0), palettes 32 bytes
- *   apart, their address in the literal pool just after the table's.
- */
-export function readGbaPortraits(rom: GbaRom, game: GbaGame): Record<string, BattleFace> | undefined {
-  const pic = (at: number) => picture(rom, rom.u32(at)) !== null;
-  const out: Record<string, BattleFace> = {};
-  if (game === 'aw2') {
-    const rows = 24;
-    for (let at = 0; at + rows * 0x44 <= rom.size; at += 4) {
-      let ok = true;
-      for (let r = 0; r < rows && ok; r++) ok = pic(at + r * 0x44 + 12) && pic(at + r * 0x44 + 16) && pic(at + r * 0x44 + 20) && rom.isPtr(rom.u32(at + r * 0x44 + 8));
-      if (!ok) continue;
-      for (let r = 0; r < rows; r++) {
-        const row = at + r * 0x44;
-        const key = r >= SOLDIER_FIRST ? `soldier:${ARMIES[r - SOLDIER_FIRST + 1]}` : COS[r];
-        if (!key) continue;
-        out[key] = { moods: [12, 16, 20].map((w) => picture(rom, rom.u32(row + w))!), palette: palette(rom, rom.off(rom.u32(row + 8))) };
-      }
-      return out;
-    }
-    return undefined;
-  }
-  const cos = 11;
-  for (let at = 0; at + cos * 20 <= rom.size; at += 4) {
-    let ok = true;
-    for (let c = 0; c < cos && ok; c++) ok = pic(at + c * 20) && pic(at + c * 20 + 4) && pic(at + c * 20 + 8);
-    if (!ok) continue;
-    const addr = rom.base + at;
-    const lit = rom.find([addr & 255, (addr >> 8) & 255, (addr >> 16) & 255, addr >>> 24]);
-    let pals: number | null = null;
-    for (let l = lit; l >= 0 && l < lit + 0x20 && pals === null; l += 4) {
-      const v = rom.u32(l);
-      if (l > lit && rom.isPtr(v) && v !== addr) pals = rom.off(v);
-    }
-    if (lit < 0 || pals === null) return undefined;
-    for (let c = 0; c < cos; c++) {
-      const moods: Uint8Array[] = [];
-      for (let m = 0; m < 5; m++) {
-        const p = picture(rom, rom.u32(at + (c * 5 + m) * 4));
-        if (p) moods.push(p);
-        else break;
-      }
-      out[COS[c]!] = { moods, palette: palette(rom, pals + c * 32) };
-    }
-    return out;
-  }
-  return undefined;
 }

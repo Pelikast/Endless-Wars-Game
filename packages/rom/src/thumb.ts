@@ -21,6 +21,54 @@ export function literalAt(rom: GbaRom, off: number): number | null {
   return (op & 0xf800) === 0x4800 ? ((off + 4) & ~3) + (op & 0xff) * 4 : null;
 }
 
+/** File offset that the Thumb `bl` (two halfwords) at `off` calls, or null when there is none at `off`. */
+export function blTarget(rom: GbaRom, off: number): number | null {
+  const hi = rom.u16(off);
+  const lo = rom.u16(off + 2);
+  if ((hi & 0xf800) !== 0xf000 || (lo & 0xf800) !== 0xf800) return null;
+  return off + 4 + ((((hi & 0x7ff) << 21) >> 9) | ((lo & 0x7ff) << 1));
+}
+
+/**
+ * A Thumb function known by its first `bytes` (those of a build it was read in). A `bl` in them is
+ * compared by where it leads, not by its offset, which changes whenever the code moves between
+ * builds: its callee must match `calls[i]` (i = the byte offset of the `bl`), or anything without one.
+ * The first four bytes hold no `bl` (they are searched for as they are).
+ */
+export interface ThumbSignature {
+  bytes: readonly number[];
+  calls?: Readonly<Record<number, ThumbSignature>>;
+}
+
+function matchesThumb(rom: GbaRom, off: number, sig: ThumbSignature): boolean {
+  const b = sig.bytes;
+  for (let i = 0; i + 1 < b.length; i += 2) {
+    const want = b[i]! | (b[i + 1]! << 8);
+    const isBl = (want & 0xf800) === 0xf000 && i + 3 < b.length && (b[i + 3]! & 0xf8) === 0xf8;
+    if (!isBl) {
+      if (rom.u16(off + i) !== want) return false;
+      continue;
+    }
+    const callee = blTarget(rom, off + i);
+    const expected = sig.calls?.[i];
+    if (callee === null || (expected && !matchesThumb(rom, callee, expected))) return false;
+    i += 2;
+  }
+  return true;
+}
+
+/** Address (Thumb bit set, as code and tables hold it) of the one function that matches `sig`; null when none or several do. */
+export function findThumbFunction(rom: GbaRom, sig: ThumbSignature): number | null {
+  let found: number | null = null;
+  const head = sig.bytes.slice(0, 4);
+  for (let at = rom.find(head); at !== -1; at = rom.find(head, at + 1)) {
+    if (at % 2 || !matchesThumb(rom, at, sig)) continue;
+    if (found !== null) return null;
+    found = rom.base + at + 1;
+  }
+  return found;
+}
+
 export type TileCondition =
   | { type: 'owner'; x: number; y: number; slot: number }
   | { type: 'unit'; x: number; y: number; slot: number };
@@ -209,10 +257,9 @@ export function negatedCall(rom: GbaRom, fn: number): { arg: number | null; targ
     arg = rom.u16(o) & 0xff;
     o += 2;
   }
-  const hi = rom.u16(o);
-  const lo = rom.u16(o + 2);
-  if ((hi & 0xf800) !== 0xf000 || (lo & 0xf800) !== 0xf800) return undefined;
-  const target = (fn & ~1) + (o - rom.off(fn & ~1)) + 4 + ((((hi & 0x7ff) << 21) >> 9) | ((lo & 0x7ff) << 1));
+  const callee = blTarget(rom, o);
+  if (callee === null) return undefined;
+  const target = rom.base + callee;
   const tail = [0x0600, 0x2800, -1, 0x2000, -1, 0x2001, 0xbc02, 0x4708];
   for (let i = 0; i < tail.length; i++) {
     const h = rom.u16(o + 4 + i * 2);
