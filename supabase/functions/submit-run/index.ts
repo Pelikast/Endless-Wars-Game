@@ -1,14 +1,12 @@
 // Finishes a ranked game: replays it with the engine (and re-checks every computer move) before it reaches the leaderboard.
 import { admin, caller, CHECK_VIOLATION, fail, isUuid, json, serve } from '../_shared/http.ts';
-import { MAX_ACTIONS, verifyRun } from '../_shared/awm.js';
+import { isCoList, MAX_ACTIONS, verifyRun } from '../_shared/awm.js';
 
 /**
  * Edge functions get about 2 s of CPU: a longer replay stops with a checkpoint
  * (status "pending") and the device calls again with `resume` to carry it on.
  */
 const BUDGET_MS = 1500;
-/** Longest CO lists accepted (one entry per army; a map has at most 4). */
-const MAX_COS = 16;
 
 serve(async (body, req) => {
   const deadline = Date.now() + BUDGET_MS;
@@ -26,9 +24,10 @@ serve(async (body, req) => {
     // conditional write, so a parallel call cannot attach other actions, and a
     // call the platform stops still leaves a game `verify:pending` can finish.
     const actions = Array.isArray(body.actions) ? body.actions : null;
-    const cos = Array.isArray(body.cos) ? body.cos : null;
+    const cos = body.cos;
+    // Absent (or not a list, as before): no tag partners.
     const tagCos = Array.isArray(body.tagCos) ? body.tagCos : null;
-    if (!actions || actions.length > MAX_ACTIONS || !cos || cos.length > MAX_COS || (tagCos && tagCos.length > MAX_COS)) return fail('invalid', 'actions');
+    if (!actions || actions.length > MAX_ACTIONS || !isCoList(cos) || (tagCos && !isCoList(tagCos))) return fail('invalid', 'actions');
     const timeMs = Math.max(0, Math.min(2 ** 31 - 1, Math.round(Number(body.timeMs) || 0)));
     const claim = { status: 'pending', actions, cos, tag_cos: tagCos, time_ms: timeMs };
     const { data: claimed, error } = await db.from('runs').update(claim).eq('id', runId).eq('status', 'started').select('id');

@@ -2,16 +2,12 @@
 // the game on it with the engine (every computer move re-checked) and scores it here, never trusting the
 // device's score. The mission's map is ROM data: it is checked and hashed, never stored.
 import { admin, caller, CHECK_VIOLATION, fail, isUuid, json, serve } from '../_shared/http.ts';
-import { checkMissionContent, MAX_ACTIONS, missionHash, sha256Hex, verifyMissionRun } from '../_shared/awm.js';
+import { checkMissionContent, isCoList, MAX_ACTIONS, missionHash, sha256Hex, verifyMissionRun } from '../_shared/awm.js';
 
 /** Edge functions get about 2 s of CPU: a longer replay stops with a checkpoint the device carries back. */
 const BUDGET_MS = 1500;
-/** Longest CO lists accepted (one entry per army; a map has at most 4). */
-const MAX_COS = 16;
 /** Longest checkpoint carried back, in characters (a game's state is far smaller). */
 const MAX_CHECKPOINT = 8_000_000;
-
-const isCoList = (v: unknown): v is (string | null)[] => Array.isArray(v) && v.length <= MAX_COS && v.every((c) => c === null || (typeof c === 'string' && c.length <= 64));
 
 serve(async (body, req) => {
   const deadline = Date.now() + BUDGET_MS;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import type { Action, MapDef } from '@awm/engine';
 import { readFileSync } from 'node:fs';
-import { checkPublish, LocalService, MAX_MAP_CHARS, PUBLISH_LIMITS, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
+import { checkPublish, isCoList, LocalService, MAX_MAP_CHARS, PUBLISH_LIMITS, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
 
 const P = { terrain: 'plain' as const };
 /** 6x5 plains, an HQ each; two tanks against an infantry across the map: a ranked game lasts a few days. */
@@ -43,6 +43,18 @@ function playRanked(map: MapDef, seed: number, level: AiLevel, aiRevision = AI_R
 }
 
 describe('server checks', () => {
+  it('bounds the CO lists a submitted game carries before they are stored', () => {
+    expect(isCoList(['awds:andy', null])).toBe(true);
+    expect(isCoList([])).toBe(true);
+    // The submit-run function stored any list of 16 entries: 16 huge values filled the database.
+    expect(isCoList(['x'.repeat(1_000_000)])).toBe(false);
+    expect(isCoList([{ junk: 'x'.repeat(1000) }])).toBe(false);
+    expect(isCoList([[], 1])).toBe(false);
+    expect(isCoList(Array.from({ length: 17 }, () => null))).toBe(false);
+    expect(isCoList('awds:andy')).toBe(false);
+    expect(isCoList(null)).toBe(false);
+  });
+
   it('accepts a good map and explains a refusal', () => {
     expect(checkPublish(duel()).ok).toBe(true);
     // Dialogue from a ROM never leaves the device; the author's own does.

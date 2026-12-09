@@ -192,6 +192,17 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   return { ok: true, value: state };
 }
 
+/** Longest CO list a submitted game carries (one entry per army; a map has at most 4) and longest CO id. */
+const MAX_COS = 16;
+const MAX_CO_ID = 64;
+
+/**
+ * True for the CO list (or tag partners) of a submitted game. The edge functions store the list
+ * before the replay checks it, so it must be bounded first: a list of huge values would be kept.
+ */
+export const isCoList = (v: unknown): v is (string | null)[] =>
+  Array.isArray(v) && v.length <= MAX_COS && v.every((c) => c === null || (typeof c === 'string' && c.length <= MAX_CO_ID));
+
 /** Own keys only: "constructor" or "__proto__" must not pass for a CO. */
 export const isKnownCo = (cos: Ruleset['cos'], co: unknown): co is string => typeof co === 'string' && Object.hasOwn(cos, co);
 
