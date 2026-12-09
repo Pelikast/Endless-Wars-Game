@@ -83,14 +83,16 @@ async function probeGba(bytes: Uint8Array, game: 'aw1' | 'aw2', code: string, li
   console.log(`languages: ${languages.join(', ') || 'none listed (read as one)'}; texts read in ${language} (index ${texts.index} of ${texts.count})`);
   const tiles = stage('tile table', () => findTileTable(rom), (t) => `${hex(GbaRom.BASE + rom.find(t))}, ${t.length} bytes`);
   stage('map table', () => (game === 'aw2' ? findAw2Table(rom) : findAw1Table(rom)), (t) => `${hex(GbaRom.BASE + t.start)}, ${t.count} entries`);
-  if (game === 'aw2') {
+  // AW1's US build points at its strings; its European build, like AW2, names them by text id.
+  const aw1Fields = game === 'aw1' ? findAw1Table(rom)?.fields : undefined;
+  if (game === 'aw2' || aw1Fields?.textIds) {
     stage('text table', () => findTextTable(rom, texts.count), (t) => `${hex(GbaRom.BASE + t.start)}, ${t.ids} ids × ${t.languages} language${t.languages > 1 ? 's' : ''}`);
   }
-  stage('AI profile tables', () => findProfileTables(rom, game), (p) => `records ${hex(GbaRom.BASE + p.records)}, selector ${hex(GbaRom.BASE + p.selector)}, mix rows ${hex(GbaRom.BASE + p.mixRows)}${p.lastMissionMap === null ? '' : `, last mission map ${p.lastMissionMap}`}`);
+  stage('AI profile tables', () => findProfileTables(rom, game, aw1Fields?.aiBase), (p) => `records ${hex(GbaRom.BASE + p.records)}, selector ${hex(GbaRom.BASE + p.selector)}, mix rows ${hex(GbaRom.BASE + p.mixRows)}${p.lastMissionMap === null ? '' : `, last mission map ${p.lastMissionMap}`}`);
   const maps: Maps = [];
   const missions = stage(
     'missions',
-    () => (game === 'aw2' ? readAw2(rom, tiles, (ids, w, h) => void maps.push([ids, w, h]), texts) : readAw1(rom, tiles, (ids, w, h) => void maps.push([ids, w, h]))).map(checkPlayable),
+    () => (game === 'aw2' ? readAw2(rom, tiles, (ids, w, h) => void maps.push([ids, w, h]), texts) : readAw1(rom, tiles, (ids, w, h) => void maps.push([ids, w, h]), texts)).map(checkPlayable),
     (ms) => `${ms.length} missions, ${maps.length} maps`,
   );
   if (missions) await reportMissions(missions, listMissions);

@@ -21,8 +21,13 @@ const ROWS = 24;
 const SCAN = 0x60;
 
 interface GameCode {
-  /** The test that starts the mission path of the profile load, then the opcode byte of its branch. */
-  test: number[];
+  /**
+   * The test that starts the mission path of the profile load (`field`: the map entry's field it
+   * reads, the immediate of its first instruction), then the opcode byte of its branch.
+   */
+  test: (field: number) => number[];
+  /** The field's offset in the US entry layout. */
+  field: number;
   branch: number;
   /** COs per selector row. */
   cos: number;
@@ -30,9 +35,10 @@ interface GameCode {
 
 const GAME_CODE: Record<'aw1' | 'aw2', GameCode> = {
   // sub_08061788: `adds r3,#0x27; ldrb r0,[r3]; cmp r0,#0; beq`, the map entry's mission number.
-  aw2: { test: [0x27, 0x33, 0x18, 0x78, 0x00, 0x28], branch: 0xd0, cos: 19 },
-  // 0x0806820C: `adds r1,#0x22; ldrb r0,[r1]; cmp r0,#0xff; bne`, the map entry's base record.
-  aw1: { test: [0x22, 0x31, 0x08, 0x78, 0xff, 0x28], branch: 0xd1, cos: 12 },
+  aw2: { test: (field) => [field, 0x33, 0x18, 0x78, 0x00, 0x28], field: 0x27, branch: 0xd0, cos: 19 },
+  // 0x0806820C: `adds r1,#0x22; ldrb r0,[r1]; cmp r0,#0xff; bne`, the map entry's base record (European
+  // build: `adds r1,#0x20`, its entry fields sit 2 bytes earlier).
+  aw1: { test: (field) => [field, 0x31, 0x08, 0x78, 0xff, 0x28], field: 0x22, branch: 0xd1, cos: 12 },
 };
 
 /** AW1, before its signature: `ldrb r0,[r3,#2]; cmp r0,#last; bhi`, maps past `last` take the facility-mix row. */
@@ -83,9 +89,13 @@ function readSelection(rom: GbaRom, from: number): Omit<ProfileTables, 'game' | 
   return null;
 }
 
-/** Finds the profile tables of a GBA game through its profile load (AW2 sub_08061788, AW1 0x0806820C). */
-export function findProfileTables(rom: GbaRom, game: 'aw1' | 'aw2'): ProfileTables | null {
-  const { test, branch } = GAME_CODE[game];
+/**
+ * Finds the profile tables of a GBA game through its profile load (AW2 sub_08061788, AW1 0x0806820C),
+ * which reads the map entry's `field` (the reader's entry layout; the US one by default).
+ */
+export function findProfileTables(rom: GbaRom, game: 'aw1' | 'aw2', field = GAME_CODE[game].field): ProfileTables | null {
+  const { branch } = GAME_CODE[game];
+  const test = GAME_CODE[game].test(field);
   for (let at = rom.find(test); at !== -1; at = rom.find(test, at + 1)) {
     if (at % 2 || rom.u8(at + test.length + 1) !== branch) continue;
     const tables = readSelection(rom, at + test.length + 2);

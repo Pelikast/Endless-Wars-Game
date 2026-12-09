@@ -1,34 +1,45 @@
 import type { MapDef } from '@awm/engine';
 import { longestRun, lz77, lz77Size, matchesAt, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
-import { addProfiles, findProfileTables } from './gbaai.js';
+import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { hardTest, readAw1Dialogues } from './gbadialogue.js';
+import { findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { literalAt } from './thumb.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
 
 /**
- * Advance Wars 1 map table (0x082873EC in the US ROM, 0x3C bytes per entry).
- * Units are not in the entry: the setup script deploys them. Details in
- * docs/research/README.md.
+ * Advance Wars 1 map table (0x082873EC in the US ROM, 0x083041E0 in the European one, 0x3C bytes per
+ * entry). Units are not in the entry: the setup script deploys them. Details in docs/research/README.md.
  */
 const STRIDE = 0x3c;
-const F = {
-  map: 0x04,
-  setup: 0x08,
-  /** Script run after a victory (dialogue, story flags, rank). */
-  end: 0x0c,
-  name: 0x18,
-  players: 0x1c,
-  category: 0x1e,
-  /** Speed par days (0x080248BC, the speed score). */
-  par: 0x20,
-  /** AI profile (0x0806820C): base record (0xFF: none) and selector row, read for maps up to the code's last mission map. */
-  aiBase: 0x22,
-  aiRow: 0x23,
-  cos: 0x30,
-  armies: 0x34,
-  teams: 0x38,
-} as const;
+
+/**
+ * The entry's fields. The US build points at the map's name (+0x18); the European one holds a u16
+ * text id there, so every later field sits 2 bytes earlier (docs/research/regions.md § 3.1).
+ */
+function fields(textIds: boolean) {
+  const d = textIds ? 2 : 0;
+  return {
+    textIds,
+    map: 0x04,
+    setup: 0x08,
+    /** Script run after a victory (dialogue, story flags, rank). */
+    end: 0x0c,
+    name: 0x18,
+    players: 0x1c - d,
+    category: 0x1e - d,
+    /** Speed par days (0x080248BC, the speed score). */
+    par: 0x20 - d,
+    /** AI profile (0x0806820C): base record (0xFF: none) and selector row, read for maps up to the code's last mission map. */
+    aiBase: 0x22 - d,
+    aiRow: 0x23 - d,
+    cos: 0x30 - d,
+    armies: 0x34 - d,
+    teams: 0x38 - d,
+  } as const;
+}
+type Fields = ReturnType<typeof fields>;
+const LAYOUTS = [fields(false), fields(true)];
 
 /** Script opcodes (16-byte commands: op, pointer, two arguments). */
 const OP_DEPLOY = 0x0d;
@@ -92,19 +103,23 @@ function findScoreCode(rom: GbaRom): ScoreCode {
   return none;
 }
 
-function isEntry(rom: GbaRom, off: number): boolean {
-  const name = rom.ptrAt(off + F.name);
+function isEntry(rom: GbaRom, off: number, F: Fields): boolean {
   const map = rom.ptrAt(off + F.map);
-  if (name === null || map === null) return false;
+  if (map === null || (!F.textIds && rom.ptrAt(off + F.name) === null)) return false;
   const size = lz77Size(rom, map);
   if (size < 8 || size > 0x4000) return false;
   const players = rom.u16(off + F.players);
   return players >= 2 && players <= 4 && validArmies(rom, off + F.armies, players);
 }
 
-export function findTable(rom: GbaRom): { start: number; count: number } | null {
-  const best = longestRun(rom, STRIDE, (off) => isEntry(rom, off));
-  return best && best.count >= 20 ? best : null;
+/** The map table: the longest run of entries in either layout (`fields`), and that layout. */
+export function findTable(rom: GbaRom): { start: number; count: number; fields: Fields } | null {
+  let best: { start: number; count: number; fields: Fields } | null = null;
+  for (const F of LAYOUTS) {
+    const run = longestRun(rom, STRIDE, (off) => isEntry(rom, off, F));
+    if (run && run.count >= 20 && run.count > (best?.count ?? 0)) best = { ...run, fields: F };
+  }
+  return best;
 }
 
 function group(category: number): MissionGroup | null {
@@ -199,109 +214,153 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
  * The Advance Campaign (0x0201226C+0x21) takes its par from its own table and gives 100 to
  * power and technique; one training map gives 100 to power (no enemy builds anything there).
  */
-function rankOf(rom: GbaRom, e: number, g: MissionGroup, map: number, hard: boolean, score: ScoreCode): Pick<RomMission, 'rank'> {
-  const advance = hard && g === 'campaign' ? score.advancePar(map) : 0;
+function rankOf(rom: GbaRom, e: number, g: MissionGroup, map: number, hard: boolean, ctx: Ctx): Pick<RomMission, 'rank'> {
+  const advance = hard && g === 'campaign' ? ctx.score.advancePar(map) : 0;
   if (advance) return withRank(g, advance, { fullPower: true, fullTechnique: true });
-  return withRank(g, rom.u16(e + F.par), map === score.fullPowerMap ? { fullPower: true } : {});
+  return withRank(g, rom.u16(e + ctx.F.par), map === ctx.score.fullPowerMap ? { fullPower: true } : {});
+}
+
+/** What reading each entry needs from the whole ROM. */
+interface Ctx {
+  F: Fields;
+  tileTable: Uint8Array;
+  onMap: ((ids: Uint16Array, w: number, h: number) => void) | undefined;
+  score: ScoreCode;
+  profiles: ProfileTables | null;
+  /** The hard campaign's test in the scripts (op 0x1e). */
+  hardTest: number | null;
+  /** A text id's string (European build); undefined where the entries and scripts point at their strings (US). */
+  textOf: ((id: number, max?: number) => string | null) | undefined;
 }
 
 /**
  * `tileTable` is the ROM's tile id -> terrain table (`findTileTable`); `onMap` sees each map's raw
- * tile ids (the graphics reader learns the autotiling from them).
+ * tile ids (the graphics reader learns the autotiling from them); `language` says which of the
+ * ROM's languages the names and dialogue are read in.
  */
-export function readAw1(rom: GbaRom, tileTable: Uint8Array | null, onMap?: (ids: Uint16Array, w: number, h: number) => void): RomMission[] {
+export function readAw1(
+  rom: GbaRom,
+  tileTable: Uint8Array | null,
+  onMap?: (ids: Uint16Array, w: number, h: number) => void,
+  language: GbaLanguage = { count: 1, index: 0 },
+): RomMission[] {
   const table = findTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW1 map table not found');
-  const missions: RomMission[] = [];
+  const F = table.fields;
   const entries = [...Array(table.count).keys()].map((i) => table.start + i * STRIDE);
-  const score = findScoreCode(rom);
-  const profiles = findProfileTables(rom, 'aw1');
-  const hardFn = hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup)));
-  for (let i = 0; i < table.count; i++) {
-    const e = table.start + i * STRIDE;
-    const g = group(rom.u16(e + F.category));
-    if (!g) continue;
-    const name = rom.cString(rom.ptrAt(e + F.name)!).trim() || `Map ${i}`;
-    const setup = readSetup(rom, rom.ptrAt(e + F.setup));
-    const raw = lz77(rom, rom.ptrAt(e + F.map)!);
-    if (!raw || raw.length < 4) continue;
-    const w = raw[0]! | (raw[1]! << 8);
-    const h = raw[2]! | (raw[3]! << 8);
-    if (w === 0 || h === 0 || w > 64 || h > 64 || raw.length < 4 + w * h * 2) continue;
-    const ids = mapTileIds(raw, 4, w * h);
-    onMap?.(ids, w, h);
+  // The European build names its maps and prints its scripts' lines by text id, from one table of four
+  // languages (Text_Get 0x08004C5C); without that table its names fall back to "Map n", with no dialogue.
+  const texts = F.textIds ? findTextTable(rom, language.count) : null;
+  const ctx: Ctx = {
+    F,
+    tileTable,
+    onMap,
+    score: findScoreCode(rom),
+    profiles: findProfileTables(rom, 'aw1', F.aiBase),
+    hardTest: hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup))),
+    textOf: texts ? (id, max = 2000) => textAt(rom, texts, id, language.index, max) : undefined,
+  };
+  return entries.flatMap((e, i) => readEntry(rom, e, i, ctx));
+}
 
-    const playerCount = rom.u16(e + F.players);
-    // Field Training and the campaign start with CO powers off (0x08034C0A): only the script turns them on.
-    const powersOn = setup.powers ?? !(g === 'training' || g === 'campaign');
-    const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);
-    const coChoice: number[] = [];
-    const players: MapDef['players'] = [];
-    const coIds: number[] = [];
-    for (let s = 0; s < playerCount; s++) {
-      const army = ARMIES[rom.u8(e + F.armies + s)] ?? 'orangeStar';
-      // 0 is "picked by the player" (AW1 has no Nell in its missions).
-      const coId = rom.u8(e + F.cos + s);
-      coIds.push(coId);
-      const co = coId > 0 ? COS[coId] : undefined;
-      if (!co) coChoice.push(s);
-      const powerLocked = !powersOn || setup.lockedMeters.includes(s + 1);
-      players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}`, ...(powerLocked ? { powerLocked } : {}) });
-    }
-    // The AI indexes the table from its empty entry 0: this is its map i + 1.
-    if (profiles) {
-      const base = rom.u8(e + F.aiBase);
-      const own = profiles.lastMissionMap !== null && i + 1 <= profiles.lastMissionMap;
-      addProfiles(rom, profiles, own ? { row: rom.u8(e + F.aiRow), base: base === 0xff ? null : base } : null, { tiles, players });
-    }
-    // Lists deployed by CO: the player's CO picks the entry, whose `FE slot` header names that player
-    // (the other entries fall back on the main list).
-    const coUnits = setup.coLists.flatMap((lists) =>
-      coIds.flatMap((co, s) => {
-        const list = lists[co];
-        return co > 0 && list !== undefined && list !== lists[0] && rom.u8(list + 1) === s + 1 ? [list] : [];
-      }),
-    );
-    const humans = setup.humans.filter((p) => p > 1 && p <= playerCount).map((p) => p - 1);
+/** The map's name: the string the US entry points at, or the European entry's text id in the language read. */
+function nameOf(rom: GbaRom, e: number, i: number, ctx: Ctx): string {
+  const at = e + ctx.F.name;
+  const name = ctx.F.textIds ? gbaText(ctx.textOf?.(rom.u16(at), 64) ?? '') : rom.cString(rom.ptrAt(at)!);
+  return name.trim() || `Map ${i}`;
+}
 
-    const variants: [boolean, number | null][] = [[false, setup.units]];
-    if (setup.hardUnits !== null && setup.hardUnits !== setup.units) variants.push([true, setup.hardUnits]);
-    for (const [hard, list] of variants) {
-      const issues: MissionIssue[] = [];
-      if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
-      const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
-      // Dialogue: kept on the device only (`rom`), never published.
-      const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, script(F.setup), script(F.end), { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: hardFn }) : null;
-      const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
-      missions.push({
-        id: `aw1:${i}${hard ? ':hard' : ''}`,
-        game: 'aw1',
-        group: g,
-        index: i,
-        name,
-        hard,
-        map: {
-          formatVersion: 1,
-          name,
-          width: w,
-          height: h,
-          tiles,
-          units,
-          players,
-          rules: { base: 'aw1' },
-          fog: setup.fog || (hard && setup.hardFog),
-          // The game's property goal: the first team holding that many properties wins.
-          ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
-          ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
-        },
-        coChoice,
-        ...(humans.length ? { humans } : {}),
-        structures,
-        issues,
-        playable: true,
-        ...rankOf(rom, e, g, i + 1, hard, score),
-      });
-    }
+/** The armies of entry `e`, their COs (0: picked by the player, `coChoice`) and whose CO Power Meter is locked. */
+function readPlayers(rom: GbaRom, e: number, F: Fields, playerCount: number, locked: (s: number) => boolean) {
+  const coChoice: number[] = [];
+  const players: MapDef['players'] = [];
+  const coIds: number[] = [];
+  for (let s = 0; s < playerCount; s++) {
+    const army = ARMIES[rom.u8(e + F.armies + s)] ?? 'orangeStar';
+    // 0 is "picked by the player" (AW1 has no Nell in its missions).
+    const coId = rom.u8(e + F.cos + s);
+    coIds.push(coId);
+    const co = coId > 0 ? COS[coId] : undefined;
+    if (!co) coChoice.push(s);
+    const powerLocked = locked(s);
+    players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw1:${co ?? DEFAULT_CO[army]}`, ...(powerLocked ? { powerLocked } : {}) });
   }
-  return missions;
+  return { players, coChoice, coIds };
+}
+
+/** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */
+function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
+  const { F } = ctx;
+  const g = group(rom.u16(e + F.category));
+  if (!g) return [];
+  const name = nameOf(rom, e, i, ctx);
+  const setup = readSetup(rom, rom.ptrAt(e + F.setup));
+  const raw = lz77(rom, rom.ptrAt(e + F.map)!);
+  if (!raw || raw.length < 4) return [];
+  const w = raw[0]! | (raw[1]! << 8);
+  const h = raw[2]! | (raw[3]! << 8);
+  if (w === 0 || h === 0 || w > 64 || h > 64 || raw.length < 4 + w * h * 2) return [];
+  const ids = mapTileIds(raw, 4, w * h);
+  ctx.onMap?.(ids, w, h);
+
+  const playerCount = rom.u16(e + F.players);
+  // Field Training and the campaign start with CO powers off (0x08034C0A): only the script turns them on.
+  const powersOn = setup.powers ?? !(g === 'training' || g === 'campaign');
+  const { tiles, structures } = decodeTiles(ids, w, ctx.tileTable, playerCount);
+  const { players, coChoice, coIds } = readPlayers(rom, e, F, playerCount, (s) => !powersOn || setup.lockedMeters.includes(s + 1));
+  // The AI indexes the table from its empty entry 0: this is its map i + 1.
+  if (ctx.profiles) {
+    const base = rom.u8(e + F.aiBase);
+    const own = ctx.profiles.lastMissionMap !== null && i + 1 <= ctx.profiles.lastMissionMap;
+    addProfiles(rom, ctx.profiles, own ? { row: rom.u8(e + F.aiRow), base: base === 0xff ? null : base } : null, { tiles, players });
+  }
+  // Lists deployed by CO: the player's CO picks the entry, whose `FE slot` header names that player
+  // (the other entries fall back on the main list).
+  const coUnits = setup.coLists.flatMap((lists) =>
+    coIds.flatMap((co, s) => {
+      const list = lists[co];
+      return co > 0 && list !== undefined && list !== lists[0] && rom.u8(list + 1) === s + 1 ? [list] : [];
+    }),
+  );
+  const humans = setup.humans.filter((p) => p > 1 && p <= playerCount).map((p) => p - 1);
+
+  const variants: [boolean, number | null][] = [[false, setup.units]];
+  if (setup.hardUnits !== null && setup.hardUnits !== setup.units) variants.push([true, setup.hardUnits]);
+  return variants.map(([hard, list]): RomMission => {
+    const issues: MissionIssue[] = [];
+    if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
+    const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
+    // Dialogue: kept on the device only (`rom`), never published.
+    const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf } as const;
+    const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, script(F.setup), script(F.end), opts) : null;
+    const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
+    return {
+      id: `aw1:${i}${hard ? ':hard' : ''}`,
+      game: 'aw1',
+      group: g,
+      index: i,
+      name,
+      hard,
+      map: {
+        formatVersion: 1,
+        name,
+        width: w,
+        height: h,
+        tiles,
+        units,
+        players,
+        rules: { base: 'aw1' },
+        fog: setup.fog || (hard && setup.hardFog),
+        // The game's property goal: the first team holding that many properties wins.
+        ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
+        ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
+      },
+      coChoice,
+      ...(humans.length ? { humans } : {}),
+      structures,
+      issues,
+      playable: true,
+      ...rankOf(rom, e, g, i + 1, hard, ctx),
+    };
+  });
 }

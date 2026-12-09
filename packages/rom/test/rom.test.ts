@@ -420,7 +420,7 @@ describe('identifyRom', () => {
 
   it('recognises the other regions of our games and refuses them before reading anything', () => {
     for (const [platform, head, game] of [
-      ['gba', 'ADVANCEWARS\0AWRP', 'aw1'],
+      ['gba', 'ADVANCEWARS\0AWRJ', 'aw1'],
       ['gba', 'ADVANCEWARS2AW2D', 'aw2'],
       ['nds', 'FAMICOMWARS\0YW2J', 'awds'],
     ] as const) {
@@ -437,6 +437,7 @@ describe('identifyRom', () => {
       expect((error as RomError).code).toBe('unsupported');
     }
     expect(identifyRom(header('gba', 'ADVANCEWARS\0AWRE'))?.supported).toBe(true);
+    expect(identifyRom(header('gba', 'ADVANCEWARSPAWRP'))?.supported).toBe(true);
     expect(identifyRom(header('gba', 'ADVANCEWARS2AW2P'))?.supported).toBe(true);
     expect(identifyRom(header('nds', 'ADVANCEWARSEAWRE'))?.supported).toBe(true);
     expect(identifyRom(header('nds', 'ADVANCEWARSPAWRP'))?.supported).toBe(true);

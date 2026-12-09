@@ -19,12 +19,18 @@ async function fingerprints(file: string, language?: RomLanguage): Promise<Map<s
   return out;
 }
 
-describe.skipIf(!['AdvanceWars2.gba', 'AdvanceWars2-EU.gba'].every((f) => existsSync(romPath(f))))('Advance Wars 2 in Europe and in North America', () => {
-  it('every ranked mission has the same leaderboard content, in each of the European languages', async () => {
-    const us = await fingerprints('AdvanceWars2.gba');
-    expect(us.size).toBe(98);
-    for (const language of ['en', 'fr', 'de', 'es', 'it'] as const) {
-      expect(await fingerprints('AdvanceWars2-EU.gba', language), language).toEqual(us);
-    }
-  }, 60_000);
-});
+/** The GBA games read in both regions: their European ROM in each of its languages ranks the North American missions. */
+const GAMES = [
+  { title: 'Advance Wars 2', us: 'AdvanceWars2.gba', eu: 'AdvanceWars2-EU.gba', ranked: 98, languages: ['en', 'fr', 'de', 'es', 'it'] },
+  { title: 'Advance Wars', us: 'AdvanceWars1.gba', eu: 'AdvanceWars1-EU.gba', ranked: 102, languages: ['en', 'fr', 'de', 'es'] },
+] as const;
+
+for (const game of GAMES) {
+  describe.skipIf(![game.us, game.eu].every((f) => existsSync(romPath(f))))(`${game.title} in Europe and in North America`, () => {
+    it('every ranked mission has the same leaderboard content, in each of the European languages', async () => {
+      const us = await fingerprints(game.us);
+      expect(us.size).toBe(game.ranked);
+      for (const language of game.languages) expect(await fingerprints(game.eu, language), language).toEqual(us);
+    }, 60_000);
+  });
+}

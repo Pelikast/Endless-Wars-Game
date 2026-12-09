@@ -62,7 +62,7 @@ const isDsCode = (code: string) => code.startsWith('AWR') || code.startsWith('YW
  * but refused rather than half read (owner's decision D4).
  */
 const VERSIONS: Record<GameId, Record<string, readonly RomLanguage[]>> = {
-  aw1: { AWRE: ['en'] },
+  aw1: { AWRE: ['en'], AWRP: ['en', 'fr', 'de', 'es'] },
   aw2: { AW2E: ['en'], AW2P: ['en', 'fr', 'de', 'es', 'it'] },
   awds: { AWRE: ['en'], AWRP: ['en', 'fr', 'de', 'es', 'it'] },
 };
@@ -145,7 +145,7 @@ function readGbaRom(bytes: Uint8Array, game: 'aw1' | 'aw2', title: string, code:
   const texts = languageChoice(game, code, options.language);
   onStep('missions');
   const language = { count: texts.languages.length, index: texts.languages.indexOf(texts.language) };
-  const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap, language) : readAw1(rom, tiles, onMap)).map(checkPlayable);
+  const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap, language) : readAw1(rom, tiles, onMap, language)).map(checkPlayable);
   let art: ArtKit | null = null;
   onStep('art');
   try {

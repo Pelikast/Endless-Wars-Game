@@ -34,7 +34,7 @@ function header(info: RomInfo): string {
 }
 console.log('EXTRACT_VERSION', EXTRACT_VERSION);
 const kits = [];
-for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars2-EU.gba', 'AdvanceWars3-EU.nds']) {
+for (const file of ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars2-EU.gba', 'AdvanceWars3-EU.nds', 'AdvanceWars1-EU.gba']) {
   const p = `${root}/roms/${file}`;
   if (!existsSync(p)) continue;
   const steps: string[] = [];
