@@ -3,7 +3,7 @@ import { canSeeUnit, visibleTiles } from './fog.js';
 import type { PlayerIndex } from './ids.js';
 import { combatantFor, sameTeam, unitStats } from './query.js';
 import type { ChartColumn, Ruleset } from './rules.js';
-import { inBounds, tileIndex, unitAt, type GameState, type Unit } from './state.js';
+import { inBounds, playerAt, tileIndex, unitAt, type GameState, type Unit } from './state.js';
 
 /**
  * Black Hole's map objects (AW2 and Dual Strike). Their numbers come from the
@@ -287,7 +287,7 @@ export function runStructures(
     const hits: { unit: number; hp: number }[] = [];
     if (st.type === 'minicannon' || st.type === 'blackCannon') {
       // Cannon_AddBestTarget: the visible enemy worth the most (HP x cost), ties to the later tile.
-      const team = s.players[player]!.team;
+      const team = playerAt(s, player).team;
       const vis = visibleTiles(s, rules, team);
       let best: Unit | undefined;
       let bestValue = 0;
@@ -321,7 +321,7 @@ export function structureDangerTiles(s: GameState, rules: Ruleset, team: number)
   for (const st of s.structures) {
     const damage = structureStats(rules, st.type).damage ?? 0;
     if (st.destroyed || !damage) continue;
-    if (st.type !== 'volcano' && st.owner !== null && s.players[st.owner]!.team === team) continue;
+    if (st.type !== 'volcano' && st.owner !== null && playerAt(s, st.owner).team === team) continue;
     for (const [x, y] of structureFireTiles(s, rules, st, st.type === 'volcano' ? s.day + 1 : s.day)) {
       const i = tileIndex(s, x, y);
       out.set(i, Math.max(out.get(i) ?? 0, damage));

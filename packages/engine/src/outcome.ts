@@ -3,16 +3,10 @@ import type { PlayerIndex } from './ids.js';
 import { objectiveMet } from './objectives.js';
 import { sameTeam } from './query.js';
 import type { Ruleset } from './rules.js';
-import { isProperty, unitAt, unitById, type GameState, type Player } from './state.js';
+import { isProperty, playerAt, unitAt, unitById, type GameState } from './state.js';
 import { removeUnit } from './units.js';
 
 /** How players lose and games end: rout, HQ capture, mission objectives, capture and day limits. */
-
-function player(s: GameState, index: PlayerIndex): Player {
-  const p = s.players[index];
-  if (!p) throw new RangeError(`no player ${index}`);
-  return p;
-}
 
 /**
  * Rout: no unit left after having had one (DS Player_HasUnitsLeft, AW2 sub_080271CC, both on by default:
@@ -32,7 +26,7 @@ export function routed(s: GameState, owner: PlayerIndex): boolean {
  * was taken by `by`.
  */
 export function defeat(s: GameState, rules: Ruleset, loser: PlayerIndex, by: PlayerIndex | null, events: GameEvent[], captured = false): void {
-  const p = player(s, loser);
+  const p = playerAt(s, loser);
   if (p.defeated) return;
   p.defeated = true;
   events.push({ type: 'defeated', player: loser });
@@ -68,9 +62,9 @@ export function finish(s: GameState, winner: number | null, events: GameEvent[])
 /** Hold-out objectives (`day`) are met when the named turn starts: checked at the start of `current`'s turn. */
 export function checkHoldOut(s: GameState, current: PlayerIndex, events: GameEvent[]): void {
   s.objectives.forEach((o, i) => {
-    if (s.winnerTeam === null && o.type === 'day' && s.day >= o.day && (o.turn ?? o.player) === current && !player(s, o.player).defeated) {
+    if (s.winnerTeam === null && o.type === 'day' && s.day >= o.day && (o.turn ?? o.player) === current && !playerAt(s, o.player).defeated) {
       events.push({ type: 'objective', index: i, player: o.player, met: true });
-      finish(s, player(s, o.player).team, events);
+      finish(s, playerAt(s, o.player).team, events);
     }
   });
 }
@@ -81,7 +75,7 @@ export function checkLimits(s: GameState, rules: Ruleset, events: GameEvent[]): 
   checkObjectives(s, rules, events);
   if (s.winnerTeam !== null) return;
   const count = (team: number) =>
-    s.tiles.filter((t) => t.owner !== null && isProperty(t.terrain) && player(s, t.owner).team === team).length;
+    s.tiles.filter((t) => t.owner !== null && isProperty(t.terrain) && playerAt(s, t.owner).team === team).length;
   const teams = [...new Set(s.players.filter((p) => !p.defeated).map((p) => p.team))];
   const { captureLimit, dayLimit } = s;
   if (captureLimit !== null) {
@@ -96,7 +90,7 @@ export function checkLimits(s: GameState, rules: Ruleset, events: GameEvent[]): 
 
 function checkObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   s.objectives.forEach((o, i) => {
-    if (s.winnerTeam !== null || player(s, o.player).defeated) return;
+    if (s.winnerTeam !== null || playerAt(s, o.player).defeated) return;
     if (o.type === 'protectUnit') {
       const id = s.objectiveUnits[i];
       if (id !== null && id !== undefined && !unitById(s, id)) {
@@ -105,7 +99,7 @@ function checkObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): voi
       }
     } else if (objectiveMet(s, o)) {
       events.push({ type: 'objective', index: i, player: o.player, met: true });
-      finish(s, player(s, o.player).team, events);
+      finish(s, playerAt(s, o.player).team, events);
     }
   });
 }

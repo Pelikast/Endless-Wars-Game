@@ -196,10 +196,17 @@ export function inBounds(s: { width: number; height: number }, x: number, y: num
 }
 
 /** The tile at (x, y); callers pass a position already known to be on the map (a unit's, a checked target). */
-export function tileAt(s: { width: number; tiles: TileState[] }, x: number, y: number): TileState {
+export function tileAt<T extends MapTile>(s: { width: number; tiles: T[] }, x: number, y: number): T {
   const t = s.tiles[tileIndex(s, x, y)];
   if (!t) throw new RangeError(`tile ${x},${y} is off the map`);
   return t;
+}
+
+/** The player in seat `index`; callers pass a seat of this game (`current`, a unit's or a property's owner). */
+export function playerAt(s: { players: Player[] }, index: PlayerIndex): Player {
+  const p = s.players[index];
+  if (!p) throw new RangeError(`no player ${index}`);
+  return p;
 }
 
 /** The unit standing on (x, y), not counting carried units. */

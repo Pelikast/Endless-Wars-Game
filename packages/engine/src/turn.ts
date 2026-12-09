@@ -5,7 +5,7 @@ import { eventDue, eventHeld, type MapEvent } from './objectives.js';
 import { checkHoldOut } from './outcome.js';
 import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
-import { inBounds, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
+import { inBounds, playerAt, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
 import { isAdjacent, removeUnit, resupply, spawnPlacement } from './units.js';
 
@@ -28,7 +28,7 @@ export function endTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void
   do {
     next = (next + 1) % n;
     if (next === 0) s.day++;
-  } while (s.players[next]!.defeated && next !== s.current);
+  } while (playerAt(s, next).defeated && next !== s.current);
   s.current = next;
   startTurn(s, rules, events);
 }
@@ -39,7 +39,7 @@ export function endTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void
  * hold-out objectives. The order matters: it is the games' and replays depend on it.
  */
 export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
-  const p = s.players[s.current]!;
+  const p = playerAt(s, s.current);
   endPower(p);
   p.tagHalf = null;
   if (s.weatherDaysLeft > 0 && --s.weatherDaysLeft === 0) s.weather = s.defaultWeather;

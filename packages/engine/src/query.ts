@@ -2,7 +2,7 @@ import { NO_CO_BLOCK, powerIndex, type CoBlock, type CombatRole, type CoSkill, t
 import type { Combatant } from './combat.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import type { Ruleset, UnitStats } from './rules.js';
-import { tileIndex, type GameState, type Player, type Unit } from './state.js';
+import { playerAt, tileAt, type GameState, type Player, type Unit } from './state.js';
 
 /**
  * Derived values (firepower, defense, movement, range...) following Dual
@@ -18,24 +18,24 @@ export function unitStats(rules: Ruleset, type: UnitTypeId): UnitStats {
 }
 
 export function sameTeam(s: GameState, a: PlayerIndex, b: PlayerIndex): boolean {
-  return s.players[a]!.team === s.players[b]!.team;
+  return playerAt(s, a).team === playerAt(s, b).team;
 }
 
 export function activeBlock(s: GameState, owner: PlayerIndex): CoBlock {
-  const p = s.players[owner]!;
+  const p = playerAt(s, owner);
   return p.co ? p.co.blocks[powerIndex(p.powerState)] : NO_CO_BLOCK;
 }
 
 /** Player_GetTagFirepower: the pair's firepower bonus while a tag power runs. */
 export function tagFirepower(s: GameState, owner: PlayerIndex): number {
-  const p = s.players[owner]!;
+  const p = playerAt(s, owner);
   if (!p.tagHalf || !p.co || !p.tag || p.tag.co.game !== p.co.game) return 0;
   return p.co.tag?.firepower?.[p.tag.co.id] ?? 0;
 }
 
 /** Player_GetTagStars: 0-3 for the front CO with its partner; each adds 5 good luck. */
 function tagStars(s: GameState, owner: PlayerIndex): number {
-  const p = s.players[owner]!;
+  const p = playerAt(s, owner);
   if (!p.co || !p.tag || p.tag.co.game !== p.co.game) return 0;
   return p.co.tag?.stars?.[p.tag.co.id] ?? 0;
 }
@@ -82,7 +82,7 @@ export function attackRange(s: GameState, rules: Ruleset, unit: Unit): [number, 
 
 export function visionRange(s: GameState, rules: Ruleset, unit: Unit): number {
   const st = unitStats(rules, unit.type);
-  const tile = s.tiles[tileIndex(s, unit.x, unit.y)]!;
+  const tile = tileAt(s, unit.x, unit.y);
   let v = st.vision + (activeBlock(s, unit.owner).vision ?? 0);
   if (st.unitClass === 'foot' && tile.terrain === 'mountain') v += 3;
   if (s.weather === 'rain' && rules.base !== 'aw1') v -= 1;
@@ -156,9 +156,9 @@ export function pickWeapon(
 export function firepowerBonus(s: GameState, rules: Ruleset, unit: Unit): number {
   const st = unitStats(rules, unit.type);
   if (st.unitClass === 'all') return 0;
-  const p = s.players[unit.owner]!;
+  const p = playerAt(s, unit.owner);
   const block = activeBlock(s, unit.owner);
-  const terrain = s.tiles[tileIndex(s, unit.x, unit.y)]!.terrain;
+  const terrain = tileAt(s, unit.x, unit.y).terrain;
   let fp = statBonus(s, rules, unit.owner, unit.type, 'firepower');
   fp += block.towerFirepower * comTowers(s, unit.owner);
   fp += p.powerFirepower + (block.firepower ?? 0);
@@ -176,7 +176,7 @@ export function firepowerBonus(s: GameState, rules: Ruleset, unit: Unit): number
 export function defenseBonus(s: GameState, rules: Ruleset, unit: Unit, attackerType: UnitTypeId | null): number {
   const st = unitStats(rules, unit.type);
   if (st.unitClass === 'all') return 0;
-  const p = s.players[unit.owner]!;
+  const p = playerAt(s, unit.owner);
   const block = activeBlock(s, unit.owner);
   let d = p.powerDefense + (block.defense ?? 0) + statBonus(s, rules, unit.owner, unit.type, 'defense');
   d += (block.towerDefense ?? 0) * comTowers(s, unit.owner);
@@ -191,7 +191,7 @@ export function defenseBonus(s: GameState, rules: Ruleset, unit: Unit, attackerT
 /** Builds one side of a fight from the board, with every CO and terrain modifier applied. */
 export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: number, opponentType: UnitTypeId): Combatant {
   const block = activeBlock(s, unit.owner);
-  const terrain = s.tiles[tileIndex(s, unit.x, unit.y)]!.terrain;
+  const terrain = tileAt(s, unit.x, unit.y).terrain;
   const fp = firepowerBonus(s, rules, unit);
   const def = defenseBonus(s, rules, unit, opponentType);
   const ooze = unitStats(rules, unit.type).unitClass === 'all';

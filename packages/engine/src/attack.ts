@@ -6,7 +6,7 @@ import { defeat, routed } from './outcome.js';
 import { addBattleCharge } from './powers.js';
 import { activeBlock, attackRange, battleSides, combatantFor, hasSkill, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
-import { inBounds, tileAt, unitAt, type GameState, type Unit } from './state.js';
+import { inBounds, playerAt, tileAt, unitAt, type GameState, type Unit } from './state.js';
 import { seamWeapon, structureAt, structureWeapon, type StructureState } from './structures.js';
 import { removeUnit } from './units.js';
 
@@ -23,7 +23,7 @@ export function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: nu
     return;
   }
   // The acting player's team must see the target (fog, dived Subs, hidden Stealths).
-  const team = s.players[s.current]!.team;
+  const team = playerAt(s, s.current).team;
   const vis = visibleTiles(s, rules, team);
   if (sameTeam(s, target.owner, u.owner) || !canSeeUnit(s, vis, team, target)) fail('no enemy there');
   const sides = battleSides(s, rules, u, target) ?? fail('cannot attack that unit');
@@ -58,7 +58,7 @@ function payWarBonds(s: GameState, rules: Ruleset, earner: Unit, victim: Unit, s
   if (shownLost <= 0 || !hasSkill(s, earner.owner, 'damageToFunds')) return;
   const perHp = Math.floor(unitStats(rules, victim.type).cost / 10);
   const value = Math.floor((perHp * (100 + (activeBlock(s, victim.owner).costPercent ?? 0))) / 100);
-  s.players[earner.owner]!.funds += Math.floor((value * shownLost * 50) / 100);
+  playerAt(s, earner.owner).funds += Math.floor((value * shownLost * 50) / 100);
 }
 
 /** A pipe seam becomes a broken seam at 0 HP. Unlike a structure hit, this emits no event. */
