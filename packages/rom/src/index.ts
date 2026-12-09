@@ -55,16 +55,21 @@ const gbaGame = (code: string): 'aw1' | 'aw2' | null => (code.startsWith('AW2') 
 /** Nintendo DS header: title at 0x00 (12 bytes), game code at 0x0C (Dual Strike: AWR*, YW2* in Japan). */
 const isDsCode = (code: string) => code.startsWith('AWR') || code.startsWith('YW2');
 /**
- * The only versions read so far: the North American cartridges (region letter E), the ones every
- * reader was written and checked against (docs/research/README.md). Other regions have other texts,
- * fonts and layouts, so they are recognised but refused rather than half read (owner's decision D4).
+ * The versions read: those every reader was written and checked against (docs/research/README.md,
+ * docs/research/regions.md), each with the languages its texts come in, in the order of the game's
+ * own language index. Other versions have other texts, fonts and layouts, so they are recognised
+ * but refused rather than half read (owner's decision D4).
  */
-const TESTED_CODES: Record<GameId, string> = { aw1: 'AWRE', aw2: 'AW2E', awds: 'AWRE' };
-const isTested = (game: GameId, code: string) => TESTED_CODES[game] === code;
+const VERSIONS: Record<GameId, Record<string, readonly RomLanguage[]>> = {
+  aw1: { AWRE: ['en'] },
+  aw2: { AW2E: ['en'] },
+  awds: { AWRE: ['en'] },
+};
+const isTested = (game: GameId, code: string) => Object.hasOwn(VERSIONS[game], code);
 
 /** Refuses a version of one of our games that the readers were never checked against. */
 function checkTested(game: GameId, code: string): void {
-  if (!isTested(game, code)) throw new RomError('unsupported', `Untested version ${code}: only the North American ${TESTED_CODES[game]} is read`);
+  if (!isTested(game, code)) throw new RomError('unsupported', `Untested version ${code}: the versions read are ${Object.keys(VERSIONS[game]).join(', ')}`);
 }
 
 /**
@@ -124,18 +129,9 @@ export const EXTRACT_VERSION = `r${ROM_READER_VERSION}.a${ART_VERSION}.s${SOUND_
 /** Stages of `readRom`, reported as they start (to show the progress). */
 export type RomStep = 'missions' | 'art' | 'sound' | 'battle';
 
-/**
- * Languages the texts of a ROM come in. The North American versions, the only ones read so far,
- * hold English only; a European reader lists what its game holds here (and reads the texts in
- * the language `readRom` chose among them).
- */
-function languagesOf(_game: GameId, _code: string): RomLanguage[] {
-  return ['en'];
-}
-
 /** Languages of a ROM and the one to read it in, for the language the caller asked for. */
 function languageChoice(game: GameId, code: string, requested: RomLanguage | undefined): Pick<RomInfo, 'languages' | 'language'> {
-  const languages = languagesOf(game, code);
+  const languages = [...(VERSIONS[game][code] ?? [])];
   return { languages, language: chooseLanguage(languages, requested) };
 }
 

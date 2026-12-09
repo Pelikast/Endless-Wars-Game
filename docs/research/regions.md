@@ -17,7 +17,7 @@ names. The tool that measures most of it is `scripts/rom-probe.ts` (§ 7, output
 
 ## 0. The ten points that matter most
 
-1. **The gate** — `index.ts:60` `TESTED_CODES` refuses every code but `AWRE`/`AW2E`/`AWRE`. The probe
+1. **The gate** — `index.ts` `VERSIONS` (was `TESTED_CODES`) refuses every code but `AWRE`/`AW2E`/`AWRE`. The probe
    bypasses it; the readers do not. [code]
 2. **All three European builds interleave their languages in one string table, in the order
    English, French, German, Spanish, Italian** (index 0 to 4; AW1 has only the first four), and the
@@ -71,7 +71,7 @@ names. The tool that measures most of it is `scripts/rom-probe.ts` (§ 7, output
 | `index.ts:51` `isGbaHeader` | byte 0x96 at 0xB2, size ≥ 1 MiB | none (GBA standard) |
 | `index.ts:52` `gbaGame` | code `AW2*` → aw2, `AWR*` → aw1 | none: `AWRP`/`AW2P` are recognised [EU] |
 | `index.ts:54` `isDsCode` | `AWR*` or `YW2*` | none |
-| `index.ts:60` `TESTED_CODES` | `AWRE`, `AW2E`, `AWRE` | **the gate**: `RomError('unsupported')` for any other region (`checkTested`, line 64) |
+| `index.ts` `VERSIONS` (was `TESTED_CODES`) | `AWRE`, `AW2E`, `AWRE` | **the gate**: `RomError('unsupported')` for any other region (`checkTested`, line 64) |
 | `nds.ts` `NdsRom` | FNT/FAT/overlay table through the header | none (test `rom.test.ts:373`, "finds the overlay and files through the header when a hack moves them") |
 
 Titles: US `ADVANCEWARS` / `ADVANCEWARS2` / `ADVANCEWARSE`; EU `ADVANCEWARSP` / `ADVANCEWARS2` /
