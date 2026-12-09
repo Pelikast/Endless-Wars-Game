@@ -1,13 +1,13 @@
-import { GAME_RULES, type DialogueWhen, type MapDef, type MapEvent } from '@awm/engine';
+import { GAME_RULES, type DialogueWhen, type MapDef, type MapEvent, type MapStructure } from '@awm/engine';
 import { GbaRom, longestRun, lz77, lz77Size } from './bytes.js';
-import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
+import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, readSizedMap, readUnits, validArmies } from './gba.js';
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { findAw2StateTests } from './gbastate.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
-import { RomError, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
+import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomLanguage, type RomMission, type StructureKind } from './types.js';
 
 /**
  * Advance Wars 2 map table (0x085C77A0 in the US ROM, 0x5C bytes per entry,
@@ -134,76 +134,76 @@ interface Ctx {
   profiles: ProfileTables | null;
 }
 
-function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name: string, hard: boolean, ctx: Ctx): RomMission | null {
-  const { tileTable, volcano } = ctx;
-  const issues: MissionIssue[] = [];
-  const mapPtr = (hard ? rom.ptrAt(e + F.maps + 4) : null) ?? rom.ptrAt(e + F.maps)!;
-  const raw = lz77(rom, mapPtr);
-  if (!raw || raw.length < 2) return null;
-  const w = raw[0]!;
-  const h = raw[1]!;
-  if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
-  const ids = mapTileIds(raw, 2, w * h);
-  ctx.onMap?.(ids, w, h);
+/** The map of entry `e` (the hard campaign's own when it has one): its size and raw tile ids, or null. */
+function readMapIds(rom: GbaRom, e: number, hard: boolean): ReturnType<typeof readSizedMap> {
+  const mapPtr = (hard ? rom.ptrAt(e + F.maps + 4) : null) ?? rom.ptrAt(e + F.maps);
+  return readSizedMap(mapPtr === null ? null : lz77(rom, mapPtr));
+}
 
-  const playerCount = rom.u8(e + F.players);
-  const { tiles, structures } = decodeTiles(ids, w, tileTable, playerCount);
-
-  // No list in this difficulty: the mission starts without units (sub_080196C0 deploys
-  // nothing and no campaign script deploys any); each side builds.
-  const unitsOff = rom.ptrAt(e + F.units + (hard ? 4 : 0));
-  const units = unitsOff !== null && isUnitList(rom, unitsOff) ? readUnits(rom, 'aw2', unitsOff, playerCount, w, h) : [];
-
+/** The armies of entry `e` and their COs; `coChoice` lists the players whose CO the player picks (no CO set). */
+function readPlayers(rom: GbaRom, e: number, playerCount: number): { players: MapDef['players']; coChoice: number[] } {
   const coChoice: number[] = [];
   const players: MapDef['players'] = [];
   for (let s = 0; s < playerCount; s++) {
     const army = ARMIES[rom.u8(e + F.armies + s)] ?? 'orangeStar';
-    const coId = rom.u8(e + F.cos + s);
-    const co = COS[coId];
+    const co = COS[rom.u8(e + F.cos + s)];
     if (!co) coChoice.push(s);
     players.push({ army, team: rom.u8(e + F.teams + s) || s + 1, co: `aw2:${co ?? DEFAULT_CO[army]}` });
   }
+  return { players, coChoice };
+}
+
+/** Factory production (sub_080607E8), from the AI's mission record of campaign map `index`. */
+function factoryProduction(rom: GbaRom, index: number, hard: boolean, placed: MapStructure[], w: number, h: number, ctx: Ctx): MapEvent[] {
+  const factory = placed.find((p) => p.type === 'factory');
+  const rec = ctx.records !== null ? ctx.records + (index - ctx.firstCampaign) * 0x30 : null;
+  const prodTable = rec !== null && rom.u8(rec) === (index & 0xff) ? rom.ptrAt(rec + (hard ? 0x28 : 0x24)) : null;
+  return factory && factory.owner !== undefined && prodTable !== null ? factoryEvents(rom, prodTable, factory, factory.owner, w, h) : [];
+}
+
+/** The structure kinds the engine does not play here: unhandled ones, the factory without production, the volcano without targets. */
+function unplayedStructures(structures: MissionStructure[], placed: MapStructure[], events: MapEvent[]): StructureKind[] {
+  return [...new Set(structures.map((s) => s.kind))].filter(
+    (k) => (!HANDLED_STRUCTURES.has(k) && !(k === 'factory' && events.length)) || (k === 'volcano' && !placed.some((p) => p.targets)),
+  );
+}
+
+/** The mission of entry `e` (map `index`) in one difficulty, or null when its map does not read. */
+function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name: string, hard: boolean, ctx: Ctx): RomMission | null {
+  const grid = readMapIds(rom, e, hard);
+  if (!grid) return null;
+  const { w, h, ids } = grid;
+  ctx.onMap?.(ids, w, h);
+  const playerCount = rom.u8(e + F.players);
+  const { tiles, structures } = decodeTiles(ids, w, ctx.tileTable, playerCount);
+  // No list in this difficulty: the mission starts without units (sub_080196C0 deploys
+  // nothing and no campaign script deploys any); each side builds.
+  const unitsOff = rom.ptrAt(e + F.units + (hard ? 4 : 0));
+  const units = unitsOff !== null && isUnitList(rom, unitsOff) ? readUnits(rom, 'aw2', unitsOff, playerCount, w, h) : [];
+  const { players, coChoice } = readPlayers(rom, e, playerCount);
   const mission = rom.u8(e + F.aiMission);
   if (ctx.profiles) addProfiles(rom, ctx.profiles, mission ? { row: mission, base: null } : null, { tiles, players });
-
   const placed = toMapStructures(structures, players, {
     countdown: rom.u16(e + F.structureCountdown),
     interval: rom.u16(e + F.structureInterval),
     upInterval: GAME_RULES.aw2.structures?.blackCannon?.upInterval,
-    volcano: () => volcano,
+    volcano: () => ctx.volcano,
   });
+  const campaign = g === 'campaign';
   const dayLimit = rom.u16(e + F.dayLimit);
-  const script = g === 'campaign' ? readAw2Script(rom, rom.ptrAt(e + F.events)) : null;
+  const script = campaign ? readAw2Script(rom, rom.ptrAt(e + F.events)) : null;
   const objectives = script?.objectives ?? [];
-  if (g === 'campaign' && dayLimit && !objectives.some((o) => o.type === 'day')) issues.push({ type: 'dayLimit', days: dayLimit });
+  const issues: MissionIssue[] = [];
+  if (campaign && dayLimit && !objectives.some((o) => o.type === 'day')) issues.push({ type: 'dayLimit', days: dayLimit });
   if (script?.unread) issues.push({ type: 'objectiveUnread', count: script.unread });
   if (script?.deploys) issues.push({ type: 'scripted' });
-  // Factory production (sub_080607E8), from the AI's mission record.
-  const events: MapEvent[] = [];
-  const factory = placed.find((p) => p.type === 'factory');
-  const rec = ctx.records !== null && g === 'campaign' ? ctx.records + (index - ctx.firstCampaign) * 0x30 : null;
-  const prodTable = rec !== null && rom.u8(rec) === (index & 0xff) ? rom.ptrAt(rec + (hard ? 0x28 : 0x24)) : null;
-  if (factory && factory.owner !== undefined && prodTable !== null) events.push(...factoryEvents(rom, prodTable, factory, factory.owner, w, h));
-  const left = [...new Set(structures.map((s) => s.kind))].filter(
-    (k) => (!HANDLED_STRUCTURES.has(k) && !(k === 'factory' && events.length)) || (k === 'volcano' && !placed.some((p) => p.targets)),
-  );
+  const events = campaign ? factoryProduction(rom, index, hard, placed, w, h, ctx) : [];
+  const left = unplayedStructures(structures, placed, events);
   if (left.length) issues.push({ type: 'structures', kinds: left });
-
   // Dialogue: kept on the device only (`rom`), never published.
   const briefing = rom.u32(e + F.briefing);
-  const talk =
-    g === 'campaign'
-      ? readAw2Dialogues(rom, rom.isPtr(briefing) ? briefing : null, rom.ptrAt(e + F.events), {
-          game: 'aw2',
-          map: { width: w, height: h, players },
-          hard,
-          hardTest: ctx.hardTest,
-          textOf: ctx.textOf,
-          language: ctx.language,
-          stateTests: ctx.stateTests,
-        })
-      : null;
-
+  const opts = { game: 'aw2', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language, stateTests: ctx.stateTests } as const;
+  const talk = campaign ? readAw2Dialogues(rom, rom.isPtr(briefing) ? briefing : null, rom.ptrAt(e + F.events), opts) : null;
   const map: MapDef = {
     formatVersion: 1,
     name,
@@ -216,24 +216,24 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     rules: { base: 'aw2' },
     fog: rom.u8(e + F.fog) !== 0,
     // Versus maps keep their day limit (the engine's day-limit victory).
-    ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
+    ...(!campaign && dayLimit ? { dayLimit } : {}),
     ...(objectives.length ? { objectives } : {}),
     ...(events.length ? { events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
     // Dual Strike flags its campaign maps so that the computer never breaks a pipe seam (MapHeader.unk_42,
     // func_0209dec0); AW2's seams are the campaign's objectives (Liberation, Factory Blues, The Hunt's End,
     // Great Sea Battle), which Black Hole does not break for the player: the same for its campaign.
-    ...(g === 'campaign' ? { aiSparesSeams: true } : {}),
+    ...(campaign ? { aiSparesSeams: true } : {}),
   };
   const chapter = ARMIES[rom.u8(e + F.chapter)];
   // sub_080346FC: in the campaign every army but Black Hole is the player's (controller 1), the allies
   // too; Black Hole is the computer's (2). No campaign script changes a controller (op 0x1f).
-  const humans = g === 'campaign' ? players.flatMap((p, s) => (s > 0 && p.army !== 'blackHole' ? [s] : [])) : [];
+  const humans = campaign ? players.flatMap((p, s) => (s > 0 && p.army !== 'blackHole' ? [s] : [])) : [];
   return {
     id: `aw2:${index}${hard ? ':hard' : ''}`,
     game: 'aw2',
     group: g,
-    ...(g === 'campaign' && chapter ? { chapter } : {}),
+    ...(campaign && chapter ? { chapter } : {}),
     index,
     name,
     hard,

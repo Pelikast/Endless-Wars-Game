@@ -104,6 +104,15 @@ export function mapTileIds(raw: Uint8Array, header: number, cells: number): Uint
   return ids;
 }
 
+/** An unpacked AW2 or Dual Strike map: a width and a height byte, then the tile ids; null when the data is short of them. */
+export function readSizedMap(raw: Uint8Array | null): { w: number; h: number; ids: Uint16Array } | null {
+  if (!raw || raw.length < 2) return null;
+  const w = raw[0]!;
+  const h = raw[1]!;
+  if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
+  return { w, h, ids: mapTileIds(raw, 2, w * h) };
+}
+
 /** Turns tile ids into engine tiles. Owners are map slots (1..4) mapped to player indexes. */
 export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array, players: number): DecodedTerrain {
   const tiles: MapTile[] = [];

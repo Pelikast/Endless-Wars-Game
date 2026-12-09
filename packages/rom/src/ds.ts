@@ -1,9 +1,9 @@
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
-import { AI_PROFILE_SET_COUNT, aiOrderHasTarget, LANDSCAPES, type MapCargo, type MapDef, type MapTile, type MapUnitPlacement, type TerrainId, type UnitAi, type Weather } from '@awm/engine';
+import { AI_PROFILE_SET_COUNT, aiOrderHasTarget, LANDSCAPES, type MapCargo, type MapDef, type MapDialogue, type MapTile, type MapUnitPlacement, type TerrainId, type UnitAi, type Weather } from '@awm/engine';
 import { lz77, type GbaRom } from './bytes.js';
 import { F, isEntry, MAX_MAP, STRIDE } from './dsheader.js';
-import { ARMIES, mapTileIds, UNITS } from './gba.js';
-import { readDsScript, type DsCode } from './dsscript.js';
+import { ARMIES, readSizedMap, UNITS } from './gba.js';
+import { readDsScript, type DsCode, type DsScript } from './dsscript.js';
 import { readDsDialogues } from './dsdialogue.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { dsModules, dsTexts } from './dsmodules.js';
@@ -196,31 +196,17 @@ function readUnits(ov: GbaRom, off: number, players: number, w: number, h: numbe
   return { units, carried };
 }
 
-function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
-  const { id, group: g, name, hard } = info;
-  const issues: MissionIssue[] = [];
-  const mapOff = (hard ? ov.ptrAt(e + F.maps + 4) : null) ?? ov.ptrAt(e + F.maps)!;
-  const raw = lz77(ov, mapOff, MAX_MAP);
-  if (!raw) return null;
-  const w = raw[0]!;
-  const h = raw[1]!;
-  if (w === 0 || h === 0 || raw.length < 2 + w * h * 2) return null;
-  const ids = mapTileIds(raw, 2, w * h);
+/**
+ * The map's terrain. The game picks /bmap/002 by map id (Means to an End); that map is found by
+ * its weak points (a single such code also stands for river or sea on a few other maps).
+ */
+function readTerrain(ids: Uint16Array, w: number, playerCount: number, info: EntryInfo) {
+  const weakPoints = ids.filter((c) => ((info.boltTable[c & 0x3ff] ?? 0) & 0x1f) === GRAND_BOLT_WEAK_POINT).length;
+  return decodeDsTiles(ids, w, weakPoints >= 2 ? info.boltTable : info.tileTable, playerCount);
+}
 
-  info.onMap?.(ids, w, h);
-  const playerCount = ov.u8(e + F.players);
-  let decoded = decodeDsTiles(ids, w, info.tileTable, playerCount);
-  // The game picks /bmap/002 by map id (Means to an End); find that map by its weak points
-  // (a single such code also stands for river or sea on a few other maps).
-  if (ids.filter((c) => ((info.boltTable[c & 0x3ff] ?? 0) & 0x1f) === GRAND_BOLT_WEAK_POINT).length >= 2) {
-    decoded = decodeDsTiles(ids, w, info.boltTable, playerCount);
-  }
-  const { tiles, structures } = decoded;
-
-  const unitsOff = (hard ? ov.ptrAt(e + F.units + 4) : null) ?? ov.ptrAt(e + F.units);
-  const { units, carried } = unitsOff !== null ? readUnits(ov, unitsOff, playerCount, w, h) : { units: [], carried: 0 };
-  if (carried) issues.push({ type: 'cargo', count: carried });
-
+/** The armies of entry `e` (header slots 1-4), their COs and tag partners; `coChoice` lists the players whose CO the player picks. */
+function readPlayers(ov: GbaRom, e: number, playerCount: number) {
   const coChoice: number[] = [];
   const tagCos: (string | null)[] = [];
   const players: MapDef['players'] = [];
@@ -230,42 +216,84 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     const tag = DS_COS[ov.u8(e + F.cos + (s + 1) * 2 + 1) & 0x7f];
     if (!front) coChoice.push(s);
     tagCos.push(tag ? `awds:${tag}` : null);
-    players.push({
-      army,
-      team: ov.u8(e + F.teams + s + 1) || s + 1,
-      co: `awds:${front ?? DS_DEFAULT_CO[army]}`,
-      ...(tag ? { tagCo: `awds:${tag}` } : {}),
-    });
+    players.push({ army, team: ov.u8(e + F.teams + s + 1) || s + 1, co: `awds:${front ?? DS_DEFAULT_CO[army]}`, ...(tag ? { tagCo: `awds:${tag}` } : {}) });
   }
+  return { players, coChoice, tagCos };
+}
 
+/** A CO the player picks: the first one the dialogue has lines for (the game offers those). */
+function pickDialogueCos(players: MapDef['players'], coChoice: number[], dialogues: MapDialogue[]): void {
+  const conditions = dialogues.flatMap((d) => d.lines.flatMap((l) => l.if ?? []));
+  for (const slot of coChoice) {
+    const co = conditions.find((c) => c.player === slot && c.cos.length === 1 && !c.tag && !c.not)?.cos[0];
+    const player = players[slot];
+    if (co && player) player.co = co;
+  }
+}
+
+/** What of the campaign script the engine cannot play. The day counter means what the script does on that day; without a script for it, say so. */
+function scriptIssues(script: DsScript | null, campaign: boolean, dayLimit: number): MissionIssue[] {
+  const issues: MissionIssue[] = [];
+  if (script?.unread) issues.push({ type: 'objectiveUnread', count: script.unread });
+  if (script?.timeLimit) issues.push({ type: 'timeLimit', minutes: script.timeLimit });
+  if (script?.effects) issues.push({ type: 'scriptEffects' });
+  if (campaign && dayLimit && !script?.objectives.some((o) => o.type === 'day' && o.day === dayLimit)) issues.push({ type: 'dayLimit', days: dayLimit });
+  return issues;
+}
+
+/** The header's weather and landscape (DS map header +0x1A), as optional map fields. */
+function mapLook(ov: GbaRom, e: number): Pick<MapDef, 'weather' | 'landscape'> {
+  const weather = ov.u8(e + F.weather);
+  const landscape = LANDSCAPES[ov.u8(e + F.tileset) & 0x7f];
+  return {
+    ...(weather ? { weather: WEATHERS[weather] ?? 'clear' } : {}),
+    ...((ov.u8(e + F.tileset) & 0x7f) > 0 && landscape ? { landscape } : {}),
+  };
+}
+
+/** The header's computer settings: its AI profile set, and whether it spares the pipe seams. */
+function mapAi(ov: GbaRom, e: number): Pick<MapDef, 'aiProfileSet' | 'aiSparesSeams'> {
+  const profileSet = ov.u8(e + F.aiProfileSet);
+  return {
+    ...(profileSet < AI_PROFILE_SET_COUNT ? { aiProfileSet: profileSet } : {}),
+    ...(ov.u8(e + F.aiFlags) & 1 ? { aiSparesSeams: true } : {}),
+  };
+}
+
+/** The mission of entry `e` in one difficulty, or null when its map does not read. */
+function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
+  const { id, group: g, name, hard } = info;
+  const mapOff = (hard ? ov.ptrAt(e + F.maps + 4) : null) ?? ov.ptrAt(e + F.maps);
+  const grid = readSizedMap(mapOff === null ? null : lz77(ov, mapOff, MAX_MAP));
+  if (!grid) return null;
+  const { w, h, ids } = grid;
+  info.onMap?.(ids, w, h);
+  const playerCount = ov.u8(e + F.players);
+  const { tiles, structures } = readTerrain(ids, w, playerCount, info);
+  const issues: MissionIssue[] = [];
+  const unitsOff = (hard ? ov.ptrAt(e + F.units + 4) : null) ?? ov.ptrAt(e + F.units);
+  const { units, carried } = unitsOff !== null ? readUnits(ov, unitsOff, playerCount, w, h) : { units: [], carried: 0 };
+  if (carried) issues.push({ type: 'cargo', count: carried });
+  const { players, coChoice, tagCos } = readPlayers(ov, e, playerCount);
   const placed = toMapStructures(structures, players, {
     countdown: ov.u16(e + F.structureCountdown),
     interval: ov.u16(e + F.structureInterval),
-    volcano: (v) => (info.volcano && v !== undefined && info.volcano[v]?.length ? [info.volcano[v]!] : null),
+    volcano: (v) => {
+      const list = v === undefined ? undefined : info.volcano?.[v];
+      return list?.length ? [list] : null;
+    },
   });
-  const left = [...new Set(structures.map((s) => s.kind))].filter(
-    (k) => !HANDLED_STRUCTURES.has(k) || (k === 'volcano' && !placed.some((p) => p.targets)),
-  );
+  const left = [...new Set(structures.map((s) => s.kind))].filter((k) => !HANDLED_STRUCTURES.has(k) || (k === 'volcano' && !placed.some((p) => p.targets)));
   if (left.length) issues.push({ type: 'structures', kinds: left });
+  const campaign = g === 'campaign';
   const dayLimit = ov.u16(e + F.dayLimit + (hard ? 2 : 0));
   const propertyGoal = ov.u16(e + F.propertyGoal + (hard ? 2 : 0));
   const scriptAt = ov.u32(e + F.script);
   const scriptOpts = { second: info.second, hard, players };
-  const script = g === 'campaign' && scriptAt ? readDsScript(info.code, scriptAt, scriptOpts) : null;
+  const script = campaign && scriptAt ? readDsScript(info.code, scriptAt, scriptOpts) : null;
   const talk = scriptAt && info.code.at(scriptAt) ? readDsDialogues(info.code, scriptAt, scriptOpts, { width: w, height: h, players }, info.textOf) : null;
-  // A CO the player picks: the first one the dialogue has lines for (the game offers those).
-  for (const slot of coChoice) {
-    const co = talk?.dialogues.flatMap((d) => d.lines.flatMap((l) => l.if ?? [])).find((c) => c.player === slot && c.cos.length === 1 && !c.tag && !c.not)?.cos[0];
-    if (co) players[slot]!.co = co;
-  }
-  if (script?.unread) issues.push({ type: 'objectiveUnread', count: script.unread });
-  if (script?.timeLimit) issues.push({ type: 'timeLimit', minutes: script.timeLimit });
-  if (script?.effects) issues.push({ type: 'scriptEffects' });
-  // The day counter means what the script does on that day; without a script for it, say so.
-  if (g === 'campaign' && dayLimit && !script?.objectives.some((o) => o.type === 'day' && o.day === dayLimit)) {
-    issues.push({ type: 'dayLimit', days: dayLimit });
-  }
-
+  pickDialogueCos(players, coChoice, talk?.dialogues ?? []);
+  issues.push(...scriptIssues(script, campaign, dayLimit));
   const map: MapDef = {
     formatVersion: 1,
     name,
@@ -277,20 +305,18 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     players,
     rules: { base: 'awds' },
     fog: ov.u8(e + F.fog) !== 0,
-    ...(ov.u8(e + F.weather) ? { weather: WEATHERS[ov.u8(e + F.weather)] ?? 'clear' } : {}),
-    ...((ov.u8(e + F.tileset) & 0x7f) > 0 && LANDSCAPES[ov.u8(e + F.tileset) & 0x7f] ? { landscape: LANDSCAPES[ov.u8(e + F.tileset) & 0x7f] } : {}),
-    ...(g !== 'campaign' && dayLimit ? { dayLimit } : {}),
+    ...mapLook(ov, e),
+    ...(!campaign && dayLimit ? { dayLimit } : {}),
     // The game's property goal: the first team holding that many properties wins.
     ...(propertyGoal ? { captureLimit: propertyGoal } : {}),
     ...(script?.objectives.length ? { objectives: script.objectives } : {}),
     ...(script?.events.length ? { events: script.events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
-    ...(ov.u8(e + F.aiProfileSet) < AI_PROFILE_SET_COUNT ? { aiProfileSet: ov.u8(e + F.aiProfileSet) } : {}),
-    ...(ov.u8(e + F.aiFlags) & 1 ? { aiSparesSeams: true } : {}),
+    ...mapAi(ov, e),
   };
   // SetupMapRules: in the campaign the computer plays only the map's last slot; the player commands
   // every other army, the allies too (no campaign script hands one to the computer).
-  const humans = g === 'campaign' ? players.map((_, s) => s).filter((s) => s > 0 && s < playerCount - 1) : [];
+  const humans = campaign ? players.map((_, s) => s).filter((s) => s > 0 && s < playerCount - 1) : [];
   return {
     id: `awds:${id}${hard ? ':hard' : ''}`,
     game: 'awds',
