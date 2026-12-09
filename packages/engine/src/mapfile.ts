@@ -1,5 +1,5 @@
 import { GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type TerrainId, type UnitTypeId } from './ids.js';
-import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, type MapDef, type MapUnitPlacement, type UnitAi } from './state.js';
+import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, tileAt, type MapDef, type MapUnitPlacement, type UnitAi } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES, type MapStructure, type StructureType } from './structures.js';
 import { cleanGbaAiProfile, GBA_AI_MODE_COUNT, type GbaUnitAi } from './gbaai.js';
 import { validateCustomRules } from './custom.js';
@@ -19,7 +19,7 @@ export const MIN_SIZE = 5;
 export const MAX_SIZE = 50;
 export const MAX_PLAYERS = 4;
 /** Largest transport capacity allowed by custom rules (`LIMITS.unit.capacity`). */
-export const MAX_CARGO = 4;
+const MAX_CARGO = 4;
 export const ARMIES = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'] as const;
 
 export class MapFileError extends Error {}
@@ -67,7 +67,7 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
   });
   for (const u of m.units) {
     if (!rules.units[u.type]) out.push({ code: 'unitUnknown', blocking: true, x: u.x, y: u.y, unit: u.type });
-    else if (!canStand(rules, u.type, m.tiles[u.y * m.width + u.x]!.terrain)) out.push({ code: 'unitTerrain', blocking: false, x: u.x, y: u.y, unit: u.type });
+    else if (!canStand(rules, u.type, tileAt(m, u.x, u.y).terrain)) out.push({ code: 'unitTerrain', blocking: false, x: u.x, y: u.y, unit: u.type });
   }
   for (const u of [...m.units, ...(m.events ?? []).flatMap((e) => e.units ?? [])])
     if (rules.units[u.type] && !cargoFits(rules, u.type, u.cargo)) out.push({ code: 'cargo', blocking: true, x: u.x, y: u.y, unit: u.type });
@@ -118,7 +118,22 @@ function unitAi(u: UnitAi & GbaUnitAi, w: number, h: number): (UnitAi & GbaUnitA
   return out;
 }
 
-/** Reads a map file (JSON `MapDef`), keeping only known fields; throws MapFileError when it is not a usable map. */
+/** Rejects the file with the reason the editor shows (`MapFileError.message`). */
+function fail(why: string): never {
+  throw new MapFileError(why);
+}
+
+/** The map's size and player count, which bound every position and owner read after them. */
+interface Bounds {
+  w: number;
+  h: number;
+  nPlayers: number;
+}
+
+/**
+ * Reads a map file (JSON `MapDef`), keeping only known fields; throws MapFileError when it is not a
+ * usable map. The checks run in a fixed order, so a file with several faults always gets the same reason.
+ */
 export function parseMapFile(text: string): MapDef {
   let raw: unknown;
   try {
@@ -126,82 +141,21 @@ export function parseMapFile(text: string): MapDef {
   } catch {
     throw new MapFileError('notJson');
   }
-  const r = raw as Partial<MapDef>;
-  const bad = (why: string): never => {
-    throw new MapFileError(why);
-  };
-  if (!r || typeof r !== 'object' || r.formatVersion !== 1) bad('version');
-  if (!isInt(r.width, MIN_SIZE, MAX_SIZE) || !isInt(r.height, MIN_SIZE, MAX_SIZE)) bad('size');
-  const w = r.width!;
-  const h = r.height!;
-  if (!Array.isArray(r.players) || r.players.length < 2 || r.players.length > MAX_PLAYERS) bad('players');
-  const nPlayers = r.players!.length;
-  const owner = (o: unknown) => (o === null || o === undefined ? null : isInt(o, 0, nPlayers - 1) ? o : bad('owner'));
-  if (!Array.isArray(r.tiles) || r.tiles.length !== w * h) bad('tiles');
-  const tiles = r.tiles!.map((t) => {
-    if (!t || !TERRAINS.includes(t.terrain)) bad('tiles');
-    return isProperty(t.terrain) ? { terrain: t.terrain, owner: owner(t.owner) } : { terrain: t.terrain };
-  });
-  const unit = (u: MapUnitPlacement): MapUnitPlacement => {
-    if (!u || !UNIT_TYPES.includes(u.type) || !isInt(u.x, 0, w - 1) || !isInt(u.y, 0, h - 1) || !isInt(u.owner, 0, nPlayers - 1)) bad('units');
-    if (u.hp !== undefined && !isInt(u.hp, 1, 100)) bad('units');
-    if (u.cargo !== undefined && (!Array.isArray(u.cargo) || u.cargo.length > MAX_CARGO)) bad('units');
-    const ai = unitAi(u, w, h) ?? bad('units');
-    const cargo = (u.cargo ?? []).map((c) => {
-      if (!c || !UNIT_TYPES.includes(c.type) || (c.hp !== undefined && !isInt(c.hp, 1, 100))) bad('units');
-      return { type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}), ...(unitAi(c, w, h) ?? bad('units')) };
-    });
-    return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}), ...ai, ...(cargo.length ? { cargo } : {}) };
-  };
-  if (!Array.isArray(r.units)) bad('units');
-  const rules = r.rules;
-  if (!rules || !GAMES.includes(rules.base)) bad('rules');
-  if (rules!.custom && validateCustomRules(rules!.custom).length) bad('rules');
+  const { r, b, players } = readHeader(raw);
+  const tiles = readTiles(r.tiles, b);
+  if (!Array.isArray(r.units)) return fail('units');
+  const rules = readRules(r.rules);
   const map: MapDef = {
     formatVersion: 1,
     name: typeof r.name === 'string' ? r.name.slice(0, 60) : '',
-    width: w,
-    height: h,
+    width: b.w,
+    height: b.h,
     tiles,
-    units: r.units!.map(unit),
-    players: r.players!.map((p) => {
-      if (!p || typeof p.army !== 'string') bad('players');
-      return {
-        army: ARMIES.includes(p.army as (typeof ARMIES)[number]) ? p.army : ARMIES[0],
-        ...(isInt(p.team, 0, 9) ? { team: p.team } : {}),
-        ...(isInt(p.funds, 0, 999990) ? { funds: p.funds } : {}),
-        ...(typeof p.co === 'string' ? { co: p.co } : {}),
-        ...(typeof p.tagCo === 'string' ? { tagCo: p.tagCo } : {}),
-        ...(typeof p.ai === 'boolean' ? { ai: p.ai } : {}),
-        ...(p.powerLocked === true ? { powerLocked: true } : {}),
-        ...gbaAiProfileOf(p.gbaAiProfile),
-      };
-    }),
-    rules: {
-      base: rules!.base,
-      ...(rules!.units ? { units: Object.fromEntries(Object.entries(rules!.units).filter(([k, g]) => UNIT_TYPES.includes(k as UnitTypeId) && GAMES.includes(g))) } : {}),
-      ...(Array.isArray(rules!.bannedUnits) ? { bannedUnits: rules!.bannedUnits.filter((u) => UNIT_TYPES.includes(u)) } : {}),
-      ...(rules!.custom ? { custom: rules!.custom } : {}),
-    },
+    units: r.units.map((u) => readUnit(u, b)),
+    players: players.map(readPlayer),
+    rules,
   };
-  if (Array.isArray(r.structures)) {
-    map.structures = r.structures.map((st) => {
-      if (!st || !STRUCTURE_TYPES.includes(st.type) || !isInt(st.x, 0, w - 1) || !isInt(st.y, 0, h - 1)) bad('structures');
-      const [sw, sh] = STRUCTURE_SIZE[st.type];
-      if (st.x + sw > w || st.y + sh > h) bad('structures');
-      const o = owner(st.owner);
-      return {
-        type: st.type,
-        x: st.x,
-        y: st.y,
-        ...(st.facing && FACINGS.includes(st.facing) ? { facing: st.facing } : {}),
-        ...(o !== null ? { owner: o } : {}),
-        ...(isInt(st.countdown, 0, 99) ? { countdown: st.countdown } : {}),
-        ...(isInt(st.interval, 1, 99) ? { interval: st.interval } : {}),
-        ...targetsOf(st.targets, w, h),
-      };
-    });
-  }
+  if (Array.isArray(r.structures)) map.structures = r.structures.map((st) => readStructure(st, b));
   if (typeof r.fog === 'boolean') map.fog = r.fog;
   if (r.weather && WEATHERS.includes(r.weather)) map.weather = r.weather;
   if (r.landscape && r.landscape !== 'normal' && LANDSCAPES.includes(r.landscape)) map.landscape = r.landscape;
@@ -209,29 +163,114 @@ export function parseMapFile(text: string): MapDef {
     const v = r[k];
     if (isInt(v, 0, 999990)) map[k] = v;
   }
-  if (Array.isArray(r.objectives)) map.objectives = r.objectives.map((o) => objectiveOf(o, nPlayers, w, h)).filter((o) => o !== null);
-  if (Array.isArray(r.events)) {
-    map.events = r.events
-      .filter((e) => e && isInt(e.day, 1, 999))
-      .map((e) => ({
-        day: e.day,
-        ...(isInt(e.player, 0, nPlayers - 1) ? { player: e.player } : {}),
-        ...(isInt(e.every, 1, 99) ? { every: e.every } : {}),
-        ...(Array.isArray(e.units) ? { units: e.units.map(unit) } : {}),
-        ...(Array.isArray(e.funds) ? { funds: e.funds.filter((f) => isInt(f?.player, 0, nPlayers - 1) && isInt(f?.amount, 0, 999990)) } : {}),
-        ...(e.kind === 'reinforcements' || e.kind === 'factory' ? { kind: e.kind } : {}),
-        ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
-        ...heldOf(e.held, nPlayers, w, h),
-        ...(e.stopVolcanoes === true ? { stopVolcanoes: true } : {}),
-      }));
-  }
+  if (Array.isArray(r.objectives)) map.objectives = r.objectives.map((o) => objectiveOf(o, b.nPlayers, b.w, b.h)).filter((o) => o !== null);
+  if (Array.isArray(r.events)) map.events = r.events.filter((e) => e && isInt(e.day, 1, 999)).map((e) => readEvent(e, b));
   if (isInt(r.aiProfileSet, 0, AI_PROFILE_SET_COUNT - 1)) map.aiProfileSet = r.aiProfileSet;
   if (r.aiSparesSeams === true) map.aiSparesSeams = true;
   if (Array.isArray(r.dialogues)) {
-    const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, nPlayers, w, h)).filter((d): d is MapDialogue => d !== null);
+    const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, b.nPlayers, b.w, b.h)).filter((d): d is MapDialogue => d !== null);
     if (scenes.length) map.dialogues = scenes;
   }
   return map;
+}
+
+/** The format version, then the size, then the player count: everything after is checked against them. */
+function readHeader(raw: unknown): { r: Partial<MapDef>; b: Bounds; players: MapDef['players'] } {
+  const r = raw as Partial<MapDef> | null;
+  if (!r || typeof r !== 'object' || r.formatVersion !== 1) return fail('version');
+  const { width: w, height: h, players } = r;
+  if (!isInt(w, MIN_SIZE, MAX_SIZE) || !isInt(h, MIN_SIZE, MAX_SIZE)) return fail('size');
+  if (!Array.isArray(players) || players.length < 2 || players.length > MAX_PLAYERS) return fail('players');
+  return { r, b: { w, h, nPlayers: players.length }, players };
+}
+
+/** A property's owner: absent or null is neutral, anything else must be one of the map's players. */
+function readOwner(o: unknown, b: Bounds): number | null {
+  return o === null || o === undefined ? null : isInt(o, 0, b.nPlayers - 1) ? o : fail('owner');
+}
+
+function readTiles(tiles: MapDef['tiles'] | undefined, b: Bounds): MapDef['tiles'] {
+  if (!Array.isArray(tiles) || tiles.length !== b.w * b.h) return fail('tiles');
+  return tiles.map((t) => {
+    if (!t || !TERRAINS.includes(t.terrain)) return fail('tiles');
+    return isProperty(t.terrain) ? { terrain: t.terrain, owner: readOwner(t.owner, b) } : { terrain: t.terrain };
+  });
+}
+
+/** A placed unit (on the map or in an event) and its cargo; any malformed field rejects the file. */
+function readUnit(u: MapUnitPlacement, b: Bounds): MapUnitPlacement {
+  const { w, h } = b;
+  if (!u || !UNIT_TYPES.includes(u.type) || !isInt(u.x, 0, w - 1) || !isInt(u.y, 0, h - 1) || !isInt(u.owner, 0, b.nPlayers - 1)) fail('units');
+  if (u.hp !== undefined && !isInt(u.hp, 1, 100)) fail('units');
+  if (u.cargo !== undefined && (!Array.isArray(u.cargo) || u.cargo.length > MAX_CARGO)) fail('units');
+  const ai = unitAi(u, w, h) ?? fail('units');
+  const cargo = (u.cargo ?? []).map((c) => {
+    if (!c || !UNIT_TYPES.includes(c.type) || (c.hp !== undefined && !isInt(c.hp, 1, 100))) fail('units');
+    return { type: c.type, ...(c.hp !== undefined ? { hp: c.hp } : {}), ...(unitAi(c, w, h) ?? fail('units')) };
+  });
+  return { type: u.type, owner: u.owner, x: u.x, y: u.y, ...(u.hp !== undefined ? { hp: u.hp } : {}), ...ai, ...(cargo.length ? { cargo } : {}) };
+}
+
+/** The rules choice: a known base game and valid custom rules, else the file is rejected; unknown units are dropped. */
+function readRules(rules: MapDef['rules'] | undefined): MapDef['rules'] {
+  if (!rules || !GAMES.includes(rules.base)) return fail('rules');
+  if (rules.custom && validateCustomRules(rules.custom).length) fail('rules');
+  return {
+    base: rules.base,
+    ...(rules.units ? { units: Object.fromEntries(Object.entries(rules.units).filter(([k, g]) => UNIT_TYPES.includes(k as UnitTypeId) && GAMES.includes(g))) } : {}),
+    ...(Array.isArray(rules.bannedUnits) ? { bannedUnits: rules.bannedUnits.filter((u) => UNIT_TYPES.includes(u)) } : {}),
+    ...(rules.custom ? { custom: rules.custom } : {}),
+  };
+}
+
+/** A player: an army name is required; an unknown army plays Orange Star and malformed optional fields are left out. */
+function readPlayer(p: MapDef['players'][number]): MapDef['players'][number] {
+  if (!p || typeof p.army !== 'string') fail('players');
+  return {
+    army: ARMIES.includes(p.army as (typeof ARMIES)[number]) ? p.army : ARMIES[0],
+    ...(isInt(p.team, 0, 9) ? { team: p.team } : {}),
+    ...(isInt(p.funds, 0, 999990) ? { funds: p.funds } : {}),
+    ...(typeof p.co === 'string' ? { co: p.co } : {}),
+    ...(typeof p.tagCo === 'string' ? { tagCo: p.tagCo } : {}),
+    ...(typeof p.ai === 'boolean' ? { ai: p.ai } : {}),
+    ...(p.powerLocked === true ? { powerLocked: true } : {}),
+    ...gbaAiProfileOf(p.gbaAiProfile),
+  };
+}
+
+/** A map object, which must lie wholly on the map. */
+function readStructure(st: MapStructure, b: Bounds): MapStructure {
+  const { w, h } = b;
+  if (!st || !STRUCTURE_TYPES.includes(st.type) || !isInt(st.x, 0, w - 1) || !isInt(st.y, 0, h - 1)) fail('structures');
+  const [sw, sh] = STRUCTURE_SIZE[st.type];
+  if (st.x + sw > w || st.y + sh > h) fail('structures');
+  const o = readOwner(st.owner, b);
+  return {
+    type: st.type,
+    x: st.x,
+    y: st.y,
+    ...(st.facing && FACINGS.includes(st.facing) ? { facing: st.facing } : {}),
+    ...(o !== null ? { owner: o } : {}),
+    ...(isInt(st.countdown, 0, 99) ? { countdown: st.countdown } : {}),
+    ...(isInt(st.interval, 1, 99) ? { interval: st.interval } : {}),
+    ...targetsOf(st.targets, w, h),
+  };
+}
+
+/** An event already known to have a valid day: its units are checked as the map's, its other fields kept when well formed. */
+function readEvent(e: MapEvent, b: Bounds): MapEvent {
+  const { w, h, nPlayers } = b;
+  return {
+    day: e.day,
+    ...(isInt(e.player, 0, nPlayers - 1) ? { player: e.player } : {}),
+    ...(isInt(e.every, 1, 99) ? { every: e.every } : {}),
+    ...(Array.isArray(e.units) ? { units: e.units.map((u) => readUnit(u, b)) } : {}),
+    ...(Array.isArray(e.funds) ? { funds: e.funds.filter((f) => isInt(f?.player, 0, nPlayers - 1) && isInt(f?.amount, 0, 999990)) } : {}),
+    ...(e.kind === 'reinforcements' || e.kind === 'factory' ? { kind: e.kind } : {}),
+    ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
+    ...heldOf(e.held, nPlayers, w, h),
+    ...(e.stopVolcanoes === true ? { stopVolcanoes: true } : {}),
+  };
 }
 
 /** A player's GBA profile when it is well formed; a malformed one is left out (the computer then plays without it). */
