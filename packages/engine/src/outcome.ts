@@ -49,8 +49,7 @@ export function defeat(s: GameState, rules: Ruleset, loser: PlayerIndex, by: Pla
   const teams = new Set(s.players.filter((x) => !x.defeated).map((x) => x.team));
   if (teams.size <= 1) {
     const [last] = teams;
-    s.winnerTeam = last ?? null;
-    events.push({ type: 'gameOver', winnerTeam: s.winnerTeam });
+    finish(s, last ?? null, events);
   }
 }
 
@@ -60,7 +59,7 @@ export function finish(s: GameState, winner: number | null, events: GameEvent[])
 }
 
 /** Hold-out objectives (`day`) are met when the named turn starts: checked at the start of `current`'s turn. */
-export function checkHoldOut(s: GameState, current: PlayerIndex, events: GameEvent[]): void {
+export function runHoldOut(s: GameState, current: PlayerIndex, events: GameEvent[]): void {
   s.objectives.forEach((o, i) => {
     if (s.winnerTeam === null && o.type === 'day' && s.day >= o.day && (o.turn ?? o.player) === current && !playerAt(s, o.player).defeated) {
       events.push({ type: 'objective', index: i, player: o.player, met: true });
@@ -70,9 +69,9 @@ export function checkHoldOut(s: GameState, current: PlayerIndex, events: GameEve
 }
 
 /** After every action: mission objectives, then the capture limit, then the day limit (most properties wins). */
-export function checkLimits(s: GameState, rules: Ruleset, events: GameEvent[]): void {
+export function runLimits(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   if (s.winnerTeam !== null) return;
-  checkObjectives(s, rules, events);
+  runObjectives(s, rules, events);
   if (s.winnerTeam !== null) return;
   const count = (team: number) =>
     s.tiles.filter((t) => t.owner !== null && isProperty(t.terrain) && playerAt(s, t.owner).team === team).length;
@@ -88,7 +87,7 @@ export function checkLimits(s: GameState, rules: Ruleset, events: GameEvent[]): 
   }
 }
 
-function checkObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): void {
+function runObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   s.objectives.forEach((o, i) => {
     if (s.winnerTeam !== null || playerAt(s, o.player).defeated) return;
     if (o.type === 'protectUnit') {

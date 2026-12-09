@@ -2,16 +2,14 @@ import { shownHp } from './combat.js';
 import type { GameEvent } from './game.js';
 import type { PlayerIndex } from './ids.js';
 import { eventDue, eventHeld, type MapEvent } from './objectives.js';
-import { checkHoldOut } from './outcome.js';
+import { runHoldOut } from './outcome.js';
 import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { inBounds, playerAt, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
-import { isAdjacent, removeUnit, resupply, spawnPlacement } from './units.js';
+import { removeUnit, resupply, spawnPlacement, supplyAdjacent } from './units.js';
 
 /** Turn changes: the next player's turn start (fuel, income, repairs, structures, scripted events). */
-
-/** Properties that earn `fundsPerProperty` when the ruleset gives the terrain no income of its own. */
 
 /** Player_EndPower: the front CO back to day-to-day. */
 export function endPower(p: Player): void {
@@ -58,7 +56,7 @@ export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): vo
   }
   runStructures(s, rules, p.index, events);
   runEvents(s, rules, p.index, events);
-  checkHoldOut(s, p.index, events);
+  runHoldOut(s, p.index, events);
 }
 
 /** Daily fuel (dived units burn more); planes, copters and ships out of fuel are lost unless on a repair tile. */
@@ -105,7 +103,7 @@ function supplyFromTransports(s: GameState, rules: Ruleset, p: Player): void {
       }
     }
     if (u.carriedBy !== null || (u.type !== 'apc' && u.type !== 'blackBoat')) continue;
-    for (const o of s.units) if (o.owner === p.index && o.carriedBy === null && isAdjacent(u, o.x, o.y)) resupply(rules, o);
+    supplyAdjacent(s, rules, u);
   }
 }
 

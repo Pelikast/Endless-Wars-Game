@@ -4,7 +4,7 @@ import { attack } from './attack.js';
 import { fail } from './errors.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath, type PathCheck } from './movement.js';
-import { checkLimits, defeat, routed } from './outcome.js';
+import { runLimits, defeat, routed } from './outcome.js';
 import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost } from './powers.js';
 import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
 import { cloneData, type Ruleset } from './rules.js';
@@ -12,7 +12,7 @@ import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
 import { inBounds, isProperty, playerAt, tileAt, unitAt, unitById, type GameState, type MapDef, type TileState, type Unit } from './state.js';
-import { damageArea, isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit } from './units.js';
+import { damageArea, isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit, supplyAdjacent } from './units.js';
 
 export { ActionError } from './errors.js';
 export { cargoFits } from './units.js';
@@ -187,7 +187,7 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       fail('unknown action');
   }
   if (s.winnerTeam === null) runHeldEvents(s, rules, events);
-  checkLimits(s, rules, events);
+  runLimits(s, rules, events);
   return events;
 }
 
@@ -361,7 +361,7 @@ function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: Planne
 /** APC and Black Boat: refill every own unit next to it. */
 function supply(s: GameState, rules: Ruleset, u: Unit): void {
   if (u.type !== 'apc' && u.type !== 'blackBoat') fail('cannot supply');
-  for (const o of s.units) if (o.owner === u.owner && o.carriedBy === null && isAdjacent(u, o.x, o.y)) resupply(rules, o);
+  supplyAdjacent(s, rules, u);
 }
 
 /** UnitMenu_OoziumHidden / func_020dd89c: the enemy unit there (and its cargo) is destroyed. */

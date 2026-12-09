@@ -88,6 +88,11 @@ export function resupply(rules: Ruleset, u: Unit): void {
   u.ammo = st.ammo;
 }
 
+/** APC and Black Boat supply: every own unit next to `u` (not aboard a transport) is refilled. */
+export function supplyAdjacent(s: GameState, rules: Ruleset, u: Unit): void {
+  for (const o of s.units) if (o.owner === u.owner && o.carriedBy === null && isAdjacent(u, o.x, o.y)) resupply(rules, o);
+}
+
 export function isAdjacent(a: { x: number; y: number }, x: number, y: number): boolean {
   return Math.abs(a.x - x) + Math.abs(a.y - y) === 1;
 }

@@ -2,8 +2,9 @@ import { objectHpLost, shownHp } from './combat.js';
 import { canSeeUnit, visibleTiles } from './fog.js';
 import type { PlayerIndex } from './ids.js';
 import { combatantFor, sameTeam, unitStats } from './query.js';
-import type { ChartColumn, Ruleset } from './rules.js';
+import type { ChartColumn, ChartRow, Ruleset } from './rules.js';
 import { inBounds, playerAt, tileIndex, unitAt, type GameState, type Unit } from './state.js';
+import { damageNonLethal, resupply } from './units.js';
 
 /**
  * Black Hole's map objects (AW2 and Dual Strike). Their numbers come from the
@@ -164,13 +165,9 @@ export function structureWeapon(
   st: StructureState,
 ): { weapon: 'primary' | 'secondary'; chart: number } | null {
   if (st.maxHp === 0) return null;
-  const stats = unitStats(rules, u.type);
   const column = structureStats(rules, st.type).chart ?? 'mdTank';
   // A unit from a game without object columns: they equal the Md Tank's in both games.
-  const value = (row: typeof stats.primary) => row?.[column] ?? row?.mdTank ?? 0;
-  if (u.ammo > 0 && value(stats.primary) > 0) return { weapon: 'primary', chart: value(stats.primary) };
-  if (value(stats.secondary) > 0) return { weapon: 'secondary', chart: value(stats.secondary) };
-  return null;
+  return weaponFor(rules, u, (row) => row?.[column] ?? row?.mdTank ?? 0);
 }
 
 /**
@@ -178,8 +175,12 @@ export function structureWeapon(
  * column: like map objects, it uses the Md Tank's (sub_080251D8).
  */
 export function seamWeapon(rules: Ruleset, u: Unit): { weapon: 'primary' | 'secondary'; chart: number } | null {
+  return weaponFor(rules, u, (row) => (row && 'tile' in row ? row.tile : row?.mdTank) ?? 0);
+}
+
+/** The primary weapon when it has ammo and a chart value for the target, else the secondary one, else none. */
+function weaponFor(rules: Ruleset, u: Unit, value: (row: ChartRow | undefined) => number): { weapon: 'primary' | 'secondary'; chart: number } | null {
   const stats = unitStats(rules, u.type);
-  const value = (row: typeof stats.primary) => (row && 'tile' in row ? row.tile : row?.mdTank) ?? 0;
   if (u.ammo > 0 && value(stats.primary) > 0) return { weapon: 'primary', chart: value(stats.primary) };
   if (value(stats.secondary) > 0) return { weapon: 'secondary', chart: value(stats.secondary) };
   return null;
@@ -247,8 +248,7 @@ export function structureHealTiles(s: GameState, rules: Ruleset, st: StructureSt
 
 /** Takes damage off a unit; map weapons never destroy (Unit_DamageAtTile keeps 1 HP) and spare Oozium. */
 function hit(u: Unit, damage: number): number {
-  if (u.type === 'oozium') return u.hp;
-  u.hp = u.hp < damage + 1 ? 1 : u.hp - damage;
+  if (u.type !== 'oozium') damageNonLethal(u, damage);
   return u.hp;
 }
 
@@ -266,16 +266,7 @@ export function runStructures(
     if (st.destroyed || !structureActsFor(st, player)) continue;
     const stats = structureStats(rules, st.type);
     if (stats.heal) {
-      const healed: number[] = [];
-      for (const [x, y] of structureHealTiles(s, rules, st)) {
-        const u = unitAt(s, x, y);
-        if (!u || u.owner !== st.owner || u.type === 'oozium') continue;
-        const us = unitStats(rules, u.type);
-        u.hp = Math.min(100, (shownHp(u.hp) + stats.heal) * 10);
-        u.fuel = us.fuel;
-        u.ammo = us.ammo;
-        healed.push(u.id);
-      }
+      const healed = healAround(s, rules, st, stats.heal);
       if (healed.length) events.push({ type: 'structureHealed', structure: st.id, units: healed });
       continue;
     }
@@ -286,21 +277,7 @@ export function runStructures(
     const tiles = structureFireTiles(s, rules, st);
     const hits: { unit: number; hp: number }[] = [];
     if (st.type === 'minicannon' || st.type === 'blackCannon') {
-      // Cannon_AddBestTarget: the visible enemy worth the most (HP x cost), ties to the later tile.
-      const team = playerAt(s, player).team;
-      const vis = visibleTiles(s, rules, team);
-      let best: Unit | undefined;
-      let bestValue = 0;
-      const order = [...tiles].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-      for (const [x, y] of order) {
-        const u = unitAt(s, x, y);
-        if (!u || u.dived || sameTeam(s, u.owner, player) || !canSeeUnit(s, vis, team, u)) continue;
-        const value = u.hp * Math.floor(unitStats(rules, u.type).cost / 100);
-        if (bestValue <= value) {
-          best = u;
-          bestValue = value;
-        }
-      }
+      const best = cannonTarget(s, rules, player, tiles);
       if (best) hits.push({ unit: best.id, hp: hit(best, stats.damage) });
     } else {
       for (const [x, y] of tiles) {
@@ -315,6 +292,37 @@ export function runStructures(
   }
 }
 
+/** Crystal / Obelisk: the owner's units on its heal tiles get `heal` shown HP and are resupplied; returns their ids. */
+function healAround(s: GameState, rules: Ruleset, st: StructureState, heal: number): number[] {
+  const healed: number[] = [];
+  for (const [x, y] of structureHealTiles(s, rules, st)) {
+    const u = unitAt(s, x, y);
+    if (!u || u.owner !== st.owner || u.type === 'oozium') continue;
+    u.hp = Math.min(100, (shownHp(u.hp) + heal) * 10);
+    resupply(rules, u);
+    healed.push(u.id);
+  }
+  return healed;
+}
+
+/** Cannon_AddBestTarget: the visible enemy in the cone worth the most (HP x cost), ties to the later tile. */
+function cannonTarget(s: GameState, rules: Ruleset, player: PlayerIndex, tiles: [number, number][]): Unit | undefined {
+  const team = playerAt(s, player).team;
+  const vis = visibleTiles(s, rules, team);
+  let best: Unit | undefined;
+  let bestValue = 0;
+  const order = [...tiles].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  for (const [x, y] of order) {
+    const u = unitAt(s, x, y);
+    if (!u || u.dived || sameTeam(s, u.owner, player) || !canSeeUnit(s, vis, team, u)) continue;
+    const value = u.hp * Math.floor(unitStats(rules, u.type).cost / 100);
+    if (bestValue <= value) {
+      best = u;
+      bestValue = value;
+    }
+  }
+  return best;
+}
 /** Tile index -> damage `team`'s units risk there from the structures' next shots (for the AI). */
 export function structureDangerTiles(s: GameState, rules: Ruleset, team: number): Map<number, number> {
   const out = new Map<number, number>();
