@@ -31,6 +31,11 @@ export class GbaRom {
     return off >= 0 && off + 4 <= this.size ? this.view.getUint32(off, true) : 0;
   }
 
+  /** Signed 16-bit read at a file offset; 0 outside the image. */
+  s16(off: number): number {
+    return (this.u16(off) << 16) >> 16;
+  }
+
   /** True when `addr` is an address inside this image. */
   isPtr(addr: number): boolean {
     return addr >= this.base && addr < this.base + this.size;
@@ -118,6 +123,9 @@ export function lz77Stream(src: Uint8Array, p: number, size: number): { data: Ui
 
 /** The two bytes of a little-endian u16 (to build search patterns). */
 export const u16le = (v: number): [number, number] => [v & 0xff, v >> 8];
+
+/** The four bytes of a little-endian u32 (to search for a pointer). */
+export const u32le = (v: number): number[] => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24];
 
 /** `count` little-endian u16 values from `off`; values past the end of `bytes` read as 0. */
 export function u16s(bytes: Uint8Array, off: number, count: number): Uint16Array {
