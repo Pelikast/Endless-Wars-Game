@@ -69,9 +69,8 @@ export function noUnitTypeCheck(img: GbaRom, fn: number): { player: number; type
   if (((w[0]! & 0xffff0000) >>> 0) !== 0xe59f0000 || ((w[1]! & 0xfffff0f0) >>> 0) !== 0xe1d000b0 || w[3] !== 0xe2803033) return null;
   const player = (((w[1]! >> 4) & 0xf0) | (w[1]! & 0xf)) / 2;
   for (let i = 4; i + 2 < w.length; i++) {
-    if (w[i] === 0xe3500000 && cmpImm(w[i + 2]!) !== null && w[i + 3] === 0x03a00000) {
-      return { player, type: cmpImm(w[i + 2]!)! };
-    }
+    const type = w[i] === 0xe3500000 && w[i + 3] === 0x03a00000 ? cmpImm(w[i + 2]!) : null;
+    if (type !== null) return { player, type };
     if (isBxLr(w[i]!)) break;
   }
   return null;

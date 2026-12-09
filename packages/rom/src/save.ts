@@ -262,9 +262,15 @@ export function readSave(bytes: Uint8Array, kits: SaveKit[]): SaveInfo {
   return { game, missions };
 }
 
+function formatOf(game: GameId): Format {
+  const f = FORMATS.find((x) => x.game === game);
+  if (!f) throw new Error(`no save format for ${game}`);
+  return f;
+}
+
 /** Test helper and documentation of the layout: builds a save holding the given design map records. */
 export function buildSave(game: GameId, records: { n: number; data: Uint8Array }[]): Uint8Array {
-  const f = FORMATS.find((x) => x.game === game)!;
+  const f = formatOf(game);
   const out = new Uint8Array(f.slotSize * f.slots).fill(0xff);
   const ids = new Array<number>(f.slots).fill(0xff);
   const put = (slot: number, id: number, data: Uint8Array, counter: number) => {
@@ -301,7 +307,7 @@ export function buildDesignRecord(
   game: GameId,
   map: { width: number; height: number; tileIds: ArrayLike<number>; name: string; armies?: number[]; units?: { x: number; y: number; type: number; slot: number }[] },
 ): Uint8Array {
-  const L = FORMATS.find((x) => x.game === game)!.record;
+  const L = formatOf(game).record;
   const r = new Uint8Array(L.units + MAX_TILES + 1);
   if (L.sizeBytes === 2) {
     r[0] = map.width;
