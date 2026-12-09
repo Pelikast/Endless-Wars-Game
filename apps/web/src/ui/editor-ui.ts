@@ -8,7 +8,7 @@ import type { BoardTheme } from '../render/theme.js';
 import { consoleStyle } from './console.js';
 import type { PortraitSource } from './dialogue-box.js';
 import { acceptAttr } from './import-screen.js';
-import { focusNav, hex, setHtml } from './dom.js';
+import { focusNav, hex, setHtml, Toast } from './dom.js';
 import { bannerHtml, toolsHtml, topBarHtml } from './editor/bars.js';
 import { brushCommand, goalsCommand, mapCommand, type CommandContext } from './editor/commands.js';
 import { fileHtml } from './editor/file-panel.js';
@@ -70,7 +70,7 @@ export class EditorUI {
   private asking: string | null = null;
   /** Message at the top of the File panel (saved, import error). */
   private status = '';
-  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly toaster: Toast;
   private exactCache: { key: string; rules: Ruleset } | null = null;
   private commands: CommandContext;
 
@@ -85,6 +85,7 @@ export class EditorUI {
       <div class="ew-box ed-bar"></div><div class="ed-modal"></div><div class="ed-toast" role="status"></div><input type="file" class="mapfile"${acceptAttr('.json,application/json')} hidden></div>`;
     const q = (c: string) => root.querySelector<HTMLElement>(`.${c}`)!;
     this.els = { top: q('ed-top'), bar: q('ed-bar'), banner: q('ed-banner'), modal: q('ed-modal'), toast: q('ed-toast') };
+    this.toaster = new Toast(this.els.toast, 1800);
     const self = this;
     this.view = {
       ed,
@@ -119,7 +120,7 @@ export class EditorUI {
 
   destroy(): void {
     this.talk.stopPreview();
-    clearTimeout(this.toastTimer);
+    this.toaster.stop();
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('change', this.onChange);
     this.root.removeEventListener('input', this.onInput);
@@ -134,11 +135,7 @@ export class EditorUI {
   }
 
   toast(text: string): void {
-    const el = this.els.toast;
-    el.textContent = text;
-    el.classList.add('show');
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    this.toaster.show(text);
   }
 
   /** The exact rules (no custom changes) of the map's base and unit choices: the "original value" column. */

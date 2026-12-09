@@ -6,7 +6,7 @@ import { armyName } from '../../names.js';
 import type { ScreenRect } from '../../render/camera.js';
 import type { BoardTheme } from '../../render/theme.js';
 import type { Tile } from '@awm/ai';
-import { focusNav, hex, setHtml } from '../dom.js';
+import { focusNav, hex, setHtml, Toast } from '../dom.js';
 import { gameEndHtml, type MissionResult } from '../mission-result.js';
 import { PANEL_PLACES, pickPanelPlace, type PanelPlace } from '../panel-place.js';
 import { hudHtml } from './hud.js';
@@ -44,7 +44,7 @@ interface GameUiHooks {
 export class GameUI {
   modal: Modal = null;
   private els: Record<'gm' | 'hud' | 'card' | 'scrim' | 'panel' | 'overlay' | 'modal' | 'toast', HTMLElement>;
-  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly toast: Toast;
   /** Line under the result of a ranked game (sent, checked, rank). */
   private result: string | null = null;
   private mission: MissionResult | null = null;
@@ -73,6 +73,7 @@ export class GameUI {
     const [hud, card, scrim, panel, overlay, modal, toast] = gm ? ([...gm.children] as HTMLElement[]) : [];
     if (!gm || !hud || !card || !scrim || !panel || !overlay || !modal || !toast) throw new Error('game interface not built');
     this.els = { gm, hud, card, scrim, panel, overlay, modal, toast };
+    this.toast = new Toast(toast, 1600);
     const color = (owner: number) => hex(this.theme.armyColor(playerAt(this.ctrl.session.state, owner).army));
     this.view = {
       ctrl,
@@ -86,7 +87,7 @@ export class GameUI {
 
   destroy(): void {
     this.closed = true;
-    clearTimeout(this.toastTimer);
+    this.toast.stop();
     this.root.removeEventListener('click', this.onClick);
     document.removeEventListener('pointerdown', this.onPress, true);
     this.root.innerHTML = '';
@@ -247,10 +248,7 @@ export class GameUI {
 
   /** Shows a line briefly over the board (an event, a game that could not start again). */
   notice(text: string): void {
-    this.els.toast.textContent = text;
-    this.els.toast.classList.add('show');
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.els.toast.classList.remove('show'), 1600);
+    this.toast.show(text);
   }
 
   /** Keys for the screens above the board; true when used. */

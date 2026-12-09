@@ -56,3 +56,25 @@ export function downloadJson(name: string, text: string): void {
   // The click starts the download at once; the address is let go a little later (Safari reads it after the click).
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/** A line shown briefly in `el` (its `show` class) for `ms`; a new line restarts the delay. */
+export class Toast {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly el: HTMLElement,
+    private readonly ms: number,
+  ) {}
+
+  show(text: string): void {
+    this.el.textContent = text;
+    this.el.classList.add('show');
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.el.classList.remove('show'), this.ms);
+  }
+
+  /** Stops the pending hide (the screen closes). */
+  stop(): void {
+    clearTimeout(this.timer);
+  }
+}
