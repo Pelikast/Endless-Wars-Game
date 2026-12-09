@@ -109,6 +109,12 @@ export class M4a implements M4aMemory, M4aDriver {
     return o >= 0 && o + n <= this.rom.length ? new Int8Array(this.rom.buffer, this.rom.byteOffset + o, n) : null;
   }
 
+  /** The music player song `index` plays on (`gSongTable`'s `ms`): AW1 and AW2 play every tune on one, effects on others. */
+  player(index: number): number {
+    const at = this.off(this.table + 8 * index + 4);
+    return this.rom[at]! | (this.rom[at + 1]! << 8);
+  }
+
   song(index: number): M4aSong | null {
     if (index < 0 || index >= this.count) return null;
     const h = this.off(u32(this.rom, this.off(this.table + 8 * index)));

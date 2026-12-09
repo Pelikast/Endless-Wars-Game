@@ -50,13 +50,15 @@ export interface GbaSoundKit {
 export const SOUND_VERSION = 9;
 
 /**
- * CO tables (`findGbaCoTable`), one record per CO in `cos` order: theme (u32) at +0x0C of AW1's 0x124-byte
- * records (US 0x08284980), +0x04 of AW2's 0x104-byte ones (US 0x085D3DD0, EU 0x086564E4).
+ * CO tables (`findGbaCoTable`), one record per CO in `cos` order, of one of `sizes` bytes by build: theme
+ * (u32) at +0x0C of AW1's 0x124-byte US records (0x08284980), +0x08 of its 0x120-byte European ones
+ * (0x082FF0A4: the name pointer and the zero word after it became one text id), +0x04 of AW2's
+ * 0x104-byte ones (US 0x085D3DD0, EU 0x086564E4).
  */
 const GBA_COS = {
-  aw1: { size: 0x124, theme: 0x0c, cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'sturm2'], blackHole: ['sturm', 'sturm2'] },
+  aw1: { sizes: [0x124, 0x120], cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'sturm2'], blackHole: ['sturm', 'sturm2'] },
   aw2: {
-    size: 0x104, theme: 0x04,
+    sizes: [0x104],
     cos: ['nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'sturm', 'flak', 'lash', 'adder', 'hawke', 'hachi', 'colin', 'jess', 'sensei'],
     // 0x08044BA0: CO ids 10 to 14 play the Black Hole power music.
     blackHole: ['sturm', 'flak', 'lash', 'adder', 'hawke'],
@@ -76,21 +78,22 @@ const GBA_SONGS = {
 } as const;
 
 /**
- * Address of the CO table: the one run of `count` records `size` bytes apart whose themes (u32 at
- * `theme`) are all songs of the m4a table, each a different one but for one (AW1's second Sturm
- * plays the first one's). Null when no run or several match.
+ * Address of the CO table's first theme: the one run of `count` themes `size` bytes apart that are all
+ * songs of the m4a table played on one music player (runs of sound effect numbers mix players), each a
+ * different one but for one (AW1's second Sturm plays the first one's). Null when no run or several
+ * match.
  */
-function findGbaCoTable(m4a: M4a, size: number, theme: number, count: number): number | null {
+function findGbaCoTable(m4a: M4a, size: number, count: number): number | null {
   const rom = new GbaRom(m4a.rom);
   const isSong = (off: number) => rom.u32(off) < m4a.count && m4a.song(rom.u32(off)) !== null;
   let found: number | null = null;
-  for (let off = theme; off + (count - 1) * size + 4 <= rom.size; off += 4) {
+  for (let off = 0; off + (count - 1) * size + 4 <= rom.size; off += 4) {
     const ids = new Set<number>();
     let n = 0;
     for (; n < count && isSong(off + n * size); n++) ids.add(rom.u32(off + n * size));
-    if (n < count || ids.size < count - 1) continue;
+    if (n < count || ids.size < count - 1 || new Set([...ids].map((id) => m4a.player(id))).size > 1) continue;
     if (found !== null) return null;
-    found = rom.base + off - theme;
+    found = rom.base + off;
   }
   return found;
 }
@@ -99,11 +102,16 @@ function findGbaCoTable(m4a: M4a, size: number, theme: number, count: number): n
 export function readGbaSound(rom: Uint8Array, game: 'aw1' | 'aw2', extra: number[] = []): GbaSoundKit | null {
   const m4a = new M4a(rom);
   const t = GBA_COS[game];
-  const table = findGbaCoTable(m4a, t.size, t.theme, t.cos.length);
+  let size = 0;
+  let table: number | null = null;
+  for (let i = 0; i < t.sizes.length && table === null; i++) {
+    size = t.sizes[i]!;
+    table = findGbaCoTable(m4a, size, t.cos.length);
+  }
   if (table === null) return null;
   const themes: Record<string, number> = {};
   t.cos.forEach((co, i) => {
-    const id = m4a.u32(table + i * t.size + t.theme);
+    const id = m4a.u32(table + i * size);
     if (m4a.song(id)) themes[co] = id;
   });
   if (Object.keys(themes).length < t.cos.length - 1) return null;
