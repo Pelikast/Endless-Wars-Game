@@ -6,6 +6,20 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Security headers of every file. The policy allows only the game's own files, plus the Supabase
+# project for the online service. 'unsafe-eval': Pixi.js builds its shader uniform code with
+# `new Function`; 'unsafe-inline' styles: the screens set `style` attributes. Workers are inline
+# (blob: URLs), pictures drawn by the game are data: or blob: URLs. Checked with the full Playwright
+# scenario (scripts/e2e/run.cjs, both boards) and the online screen against a build served with
+# these headers: no violation. A new host the client calls must be added to connect-src.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' https://zzaqfkwehwphuzzwtbhy.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
 # The service worker must never be cached, so updates reach players.
 [[headers]]
   for = "/sw.js"
