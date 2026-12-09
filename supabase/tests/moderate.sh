@@ -55,5 +55,18 @@ expect 'message: stuck on day 4' 'problem prints the report'
 [ "$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).game.log.length)' "$tmp/problem-$problem.json")" = 2 ] ||
   fail 'problem: the document is written to problem-<id>.json'
 if moderate problem 999999 "$tmp/none.json" 2>/dev/null; then fail 'problem: an unknown report is an error'; fi
+
+# Texts players write never reach the terminal as escape sequences (a clear screen, a hidden line).
+esc_map=40000000-0000-0000-0000-0000000000c2
+sql "insert into maps (id, owner, name, base, width, height, players, data) values ('$esc_map', '00000000-0000-0000-0000-000000000c01', 'Nice'||chr(27)||'[2J'||chr(8238)||'map', 'aw2', 5, 5, 2, '{}')" >/dev/null
+sql "insert into reports (map_id, user_id, reason) values ('$esc_map', '00000000-0000-0000-0000-000000000401', 'see'||chr(27)||']52;c;cm0gLXJmIH4=' || chr(7))" >/dev/null
+escaped=$(sql "select submit_problem_report('00000000-0000-0000-0000-000000000401', null, 'line one'||chr(10)||'line'||chr(27)||'[8mtwo', '{}')")
+for out in "$(moderate reports)" "$(moderate show "$esc_map")" "$(cd "$tmp" && moderate problem "$escaped")"; do
+  if grep -q $'\x1b\|\x07\|\u202e' <<<"$out"; then fail "a control character reached the terminal: $out"; fi
+done
+out=$(moderate show "$esc_map")
+expect 'Nice\u001b[2J\u202emap' 'show: control characters printed as escapes'
+out=$(cd "$tmp" && moderate problem "$escaped")
+expect $'line one\nline\\u001b[8mtwo' 'problem: the message keeps its lines, not its escapes'
 if moderate problems "1; drop table maps" 2>/dev/null; then fail 'problems: a bad count is refused'; fi
 [ "$(sql "select count(*) > 0 from maps")" = t ] || fail 'the maps are all still there'

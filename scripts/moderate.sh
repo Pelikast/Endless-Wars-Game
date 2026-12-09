@@ -47,6 +47,12 @@ read_rows='
     if (text.trim()) console.error("error:", rows?.message ?? text.trim());
     process.exit(1);
   }
+  // Players write the names, descriptions, reasons and messages printed here: their control
+  // characters (terminal escape sequences) and direction overrides are shown as \u escapes, never
+  // sent to the terminal, so a text cannot hide itself, rewrite the screen or reach the clipboard.
+  const plain = (s, keep = "") =>
+    s.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) =>
+      keep.includes(c) ? c : "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 '
 
 # Prints the rows read on stdin as a table (the last column whole, the others cut at 40 characters).
@@ -54,7 +60,7 @@ table() {
   node -e "$read_rows"'
     if (!rows.length) { console.log("(nothing)"); process.exit(0); }
     const cols = Object.keys(rows[0]);
-    const cell = (v) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)).replace(/\s+/g, " ");
+    const cell = (v) => plain((v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)).replace(/\s+/g, " "));
     const cut = (s, last) => (last || s.length <= 40 ? s : s.slice(0, 39) + "…");
     const width = cols.map((c, i) => Math.max(c.length, ...rows.map((r) => cut(cell(r[c]), i === cols.length - 1).length)));
     const line = (values) => values.map((v, i) => (i === cols.length - 1 ? v : v.padEnd(width[i]))).join("  ").trimEnd();
@@ -114,7 +120,7 @@ case "$command" in
     # The document goes to the file whole; the rest is printed.
     query "select id, to_char(sent, $when) as sent, sender, message, document from moderation.problem($id)" | node -e "$read_rows"'
       const { document, ...report } = rows[0];
-      for (const [k, v] of Object.entries(report)) console.log(`${k}: ${v ?? ""}`);
+      for (const [k, v] of Object.entries(report)) console.log(`${k}: ${plain(String(v ?? ""), "\n")}`);
       require("fs").writeFileSync(process.argv[1], JSON.stringify(document, null, 2) + "\n");
       console.log(`document: ${process.argv[1]} (replay its game: npm run -s replay:report -- ${process.argv[1]})`);
     ' "$file" ;;
