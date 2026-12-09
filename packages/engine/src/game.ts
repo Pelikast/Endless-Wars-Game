@@ -3,7 +3,7 @@ import { shownHp } from './combat.js';
 import { attack } from './attack.js';
 import { fail } from './errors.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
-import { tileMoveCost, walkPath } from './movement.js';
+import { tileMoveCost, walkPath, type PathCheck } from './movement.js';
 import { checkLimits, defeat, routed } from './outcome.js';
 import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost } from './powers.js';
 import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
@@ -11,8 +11,8 @@ import { cloneData, type Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
-import { inBounds, isProperty, tileAt, unitAt, unitById, type GameState, type MapDef, type Player, type TileState, type Unit } from './state.js';
-import { isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit } from './units.js';
+import { inBounds, isProperty, playerAt, tileAt, unitAt, unitById, type GameState, type MapDef, type TileState, type Unit } from './state.js';
+import { damageArea, isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit } from './units.js';
 
 export { ActionError } from './errors.js';
 export { cargoFits } from './units.js';
@@ -148,13 +148,6 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
   return s;
 }
 
-/** The player whose turn it is (`current` always names a seat). */
-function currentPlayer(s: GameState): Player {
-  const p = s.players[s.current];
-  if (!p) throw new RangeError(`no player ${s.current}`);
-  return p;
-}
-
 /**
  * Plays one action of the current player, in place, and returns what happened.
  * Throws ActionError when the rules refuse it (see errors.ts: the state may
@@ -176,7 +169,7 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       break;
     case 'tagPower':
       if (!canUseTagPower(s, rules, s.current)) fail('tag power not available');
-      currentPlayer(s).tagHalf = 'front';
+      playerAt(s, s.current).tagHalf = 'front';
       startPower(s, rules, 'superPower', events);
       break;
     case 'swap':
@@ -199,7 +192,7 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
 }
 
 function doBuild(s: GameState, rules: Ruleset, x: number, y: number, type: UnitTypeId, events: GameEvent[]): void {
-  const p = currentPlayer(s);
+  const p = playerAt(s, s.current);
   if (!inBounds(s, x, y)) fail('out of the map');
   const t = tileAt(s, x, y);
   if (t.owner !== p.index) fail('not your property');
@@ -223,7 +216,7 @@ function doBuild(s: GameState, rules: Ruleset, x: number, y: number, type: UnitT
  * AW2 sub_0804438C), so what stays on the meter pays the next, dearer stars.
  */
 function startPower(s: GameState, rules: Ruleset, which: Exclude<PowerState, 'none'>, events: GameEvent[]): void {
-  const p = currentPlayer(s);
+  const p = playerAt(s, s.current);
   const co = p.co ?? fail('no CO');
   p.powerUses++;
   p.charge = Math.max(0, p.charge - powerCost(s, rules, p.index, which));
@@ -238,7 +231,7 @@ function startPower(s: GameState, rules: Ruleset, which: Exclude<PowerState, 'no
  * Super CO Power and every unit can act again (Player_RefreshUnits).
  */
 function doSwap(s: GameState, rules: Ruleset, events: GameEvent[]): void {
-  const p = currentPlayer(s);
+  const p = playerAt(s, s.current);
   if (!p.tag || !p.co) fail('no tag partner');
   if (p.tagHalf === 'back') fail('the tag power is already in its second half');
   endPower(p);
@@ -262,12 +255,29 @@ function doSwap(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   startPower(s, rules, 'superPower', events);
 }
 
+/** A move the rules accept, before anything on the board changes. */
+interface PlannedMove {
+  u: Unit;
+  walk: PathCheck;
+  dest: [number, number];
+  /** Another unit on the destination tile: the one to join, board or engulf. */
+  occupant: Unit | undefined;
+  moved: boolean;
+}
+
 /**
  * A unit's move and what it does at the end of it. The path is checked and
  * walked first; a move that runs into an enemy hidden in fog stops in front
  * of it ("trapped") and can only Wait.
  */
 function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number][], then: Then, events: GameEvent[]): void {
+  const plan = planMove(s, rules, id, path, then);
+  walkUnit(s, rules, plan, events);
+  if (!plan.walk.trapped) doFollowUp(s, rules, plan, then, events);
+}
+
+/** Checks the unit, its path and its destination (every refusal comes before the board changes). */
+function planMove(s: GameState, rules: Ruleset, id: number, path: [number, number][], then: Then): PlannedMove {
   const u = unitById(s, id) ?? fail('no such unit');
   if (u.owner !== s.current) fail('not your unit');
   if (u.done) fail('unit already acted');
@@ -281,7 +291,11 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
   const moved = walk.walked.length > 0;
   if (occupant && !walk.trapped && then.type !== 'join' && then.type !== 'load' && then.type !== 'engulf') fail('destination occupied');
   if (walk.trapped && then.type !== 'wait') fail('trapped: the unit can only wait');
+  return { u, walk, dest, occupant, moved };
+}
 
+/** Moves the unit to its destination: fuel burnt, a capture left behind reset, the unit done. */
+function walkUnit(s: GameState, rules: Ruleset, { u, walk, dest, moved }: PlannedMove, events: GameEvent[]): void {
   // Leaving a property resets its capture.
   if (moved && u.capture) {
     tileAt(s, u.x, u.y).capturePoints = rules.general.capturePoints;
@@ -293,8 +307,10 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
   u.y = dest[1];
   u.done = true;
   events.push({ type: 'moved', unit: u.id, path: walk.walked, trapped: walk.trapped });
-  if (walk.trapped) return;
+}
 
+/** What the unit does where it stopped. */
+function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: PlannedMove, then: Then, events: GameEvent[]): void {
   switch (then.type) {
     case 'wait':
       break;
@@ -315,8 +331,7 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
       unload(s, rules, u, then.drops);
       break;
     case 'supply':
-      if (u.type !== 'apc' && u.type !== 'blackBoat') fail('cannot supply');
-      for (const o of s.units) if (o.owner === u.owner && o.carriedBy === null && isAdjacent(u, o.x, o.y)) resupply(rules, o);
+      supply(s, rules, u);
       break;
     case 'repair':
       repair(s, rules, u, then.x, then.y);
@@ -332,21 +347,30 @@ function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number]
     case 'explode':
       explode(s, u, events);
       break;
-    case 'engulf': {
-      // UnitMenu_OoziumHidden / func_020dd89c: the unit there (and its cargo) is destroyed.
-      if (u.type !== 'oozium') fail('cannot engulf');
-      const o = occupant && !sameTeam(s, occupant.owner, u.owner) ? occupant : fail('no enemy there');
-      const owner = o.owner;
-      removeUnit(s, o, events, true);
-      if (routed(s, owner)) defeat(s, rules, owner, u.owner, events);
+    case 'engulf':
+      engulf(s, rules, u, occupant, events);
       break;
-    }
     case 'launch':
       launch(s, rules, u, then.x, then.y);
       break;
     default:
       fail('unknown follow-up');
   }
+}
+
+/** APC and Black Boat: refill every own unit next to it. */
+function supply(s: GameState, rules: Ruleset, u: Unit): void {
+  if (u.type !== 'apc' && u.type !== 'blackBoat') fail('cannot supply');
+  for (const o of s.units) if (o.owner === u.owner && o.carriedBy === null && isAdjacent(u, o.x, o.y)) resupply(rules, o);
+}
+
+/** UnitMenu_OoziumHidden / func_020dd89c: the enemy unit there (and its cargo) is destroyed. */
+function engulf(s: GameState, rules: Ruleset, u: Unit, occupant: Unit | undefined, events: GameEvent[]): void {
+  if (u.type !== 'oozium') fail('cannot engulf');
+  const o = occupant && !sameTeam(s, occupant.owner, u.owner) ? occupant : fail('no enemy there');
+  const owner = o.owner;
+  removeUnit(s, o, events, true);
+  if (routed(s, owner)) defeat(s, rules, owner, u.owner, events);
 }
 
 function capture(s: GameState, rules: Ruleset, u: Unit, events: GameEvent[]): void {
@@ -391,7 +415,7 @@ function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
   if (o.owner !== u.owner || o.type !== u.type || shownHp(o.hp) >= 10 || o.cargo.length || u.cargo.length) fail('cannot join');
   const st = unitStats(rules, u.type);
   const total = shownHp(o.hp) + shownHp(u.hp);
-  if (total > 10) s.players[u.owner]!.funds += Math.floor(((total - 10) * unitCost(s, rules, u.owner, u.type)) / 10);
+  if (total > 10) playerAt(s, u.owner).funds += Math.floor(((total - 10) * unitCost(s, rules, u.owner, u.type)) / 10);
   o.hp = Math.min(100, o.hp + u.hp);
   o.fuel = Math.min(st.fuel, o.fuel + u.fuel);
   o.ammo = Math.min(st.ammo, o.ammo + u.ammo);
@@ -422,7 +446,7 @@ function repair(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): vo
   if (!o || o.owner !== u.owner || !isAdjacent(u, o.x, o.y)) fail('nothing to repair');
   resupply(rules, o);
   const cost = Math.floor(unitCost(s, rules, u.owner, o.type) / 10);
-  const p = s.players[u.owner]!;
+  const p = playerAt(s, u.owner);
   if (shownHp(o.hp) < 10 && p.funds >= cost) {
     p.funds -= cost;
     o.hp = Math.min(100, (shownHp(o.hp) + 1) * 10);
@@ -433,9 +457,7 @@ function repair(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): vo
 function explode(s: GameState, u: Unit, events: GameEvent[]): void {
   if (u.type !== 'blackBomb') fail('cannot explode');
   removeUnit(s, u, events, false);
-  for (const o of s.units) {
-    if (o.carriedBy === null && o.type !== 'oozium' && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) <= 3) o.hp = Math.max(1, o.hp - 50);
-  }
+  damageArea(s, u.x, u.y, 3, 50);
 }
 
 /** Missile silo: a foot unit on it fires once at any tile; units within 2 tiles lose 30 internal HP, never below 1. */
@@ -444,7 +466,5 @@ function launch(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): vo
   if (t.terrain !== 'silo' || unitStats(rules, u.type).unitClass !== 'foot') fail('no silo here');
   if (!inBounds(s, x, y)) fail('out of the map');
   t.terrain = 'siloUsed';
-  for (const o of s.units) {
-    if (o.carriedBy === null && o.type !== 'oozium' && Math.abs(o.x - x) + Math.abs(o.y - y) <= 2) o.hp = Math.max(1, o.hp - 30);
-  }
+  damageArea(s, x, y, 2, 30);
 }

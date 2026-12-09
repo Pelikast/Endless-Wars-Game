@@ -91,3 +91,24 @@ export function resupply(rules: Ruleset, u: Unit): void {
 export function isAdjacent(a: { x: number; y: number }, x: number, y: number): boolean {
   return Math.abs(a.x - x) + Math.abs(a.y - y) === 1;
 }
+
+/** Power waves, strikes, heals and blasts skip carried units and Oozium (PowerDamage_HitNextEnemy, PowerDamage_HealNextUnit). */
+export function canBeHitByArea(u: Unit): boolean {
+  return u.carriedBy === null && u.type !== 'oozium';
+}
+
+/** Unit_DamageAtTile: area damage never destroys a unit (it stops at 1 internal HP). */
+export function damageNonLethal(u: Unit, damage: number): void {
+  u.hp = u.hp < damage + 1 ? 1 : u.hp - damage;
+}
+
+/** Every unit within `radius` tiles of (x, y) loses `damage` internal HP (CO strikes, Black Bomb, missile silo); returns the units hit. */
+export function damageArea(s: GameState, x: number, y: number, radius: number, damage: number): Unit[] {
+  const hit: Unit[] = [];
+  for (const u of s.units) {
+    if (!canBeHitByArea(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > radius) continue;
+    damageNonLethal(u, damage);
+    hit.push(u);
+  }
+  return hit;
+}

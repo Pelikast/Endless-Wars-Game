@@ -3,8 +3,9 @@ import { shownHp } from './combat.js';
 import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
 import { activeBlock, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
-import { tileIndex, unitAt, type GameState, type Unit } from './state.js';
+import { playerAt, tileAt, unitAt, type GameState, type Unit } from './state.js';
 import { rollMod } from './rng.js';
+import { canBeHitByArea, damageArea, damageNonLethal, resupply } from './units.js';
 
 /**
  * CO power meter and power effects.
@@ -23,16 +24,20 @@ import { rollMod } from './rng.js';
  * owner's chargePercent per shown HP; the meter stops at the cost.
  */
 
-/** PowerStarCharge: one star costs more with each power the CO used. */
+/** PowerStarCharge: each power the CO used makes the next ones dearer, 20 % more a use up to double. */
+function usePercent(uses: number): number {
+  return uses >= 10 ? 200 : 100 + uses * 20;
+}
+
+/** PowerStarCharge: the price of one star. */
 function starCharge(rules: Ruleset, uses: number): number {
-  const percent = uses >= 10 ? 200 : 100 + uses * 20;
-  return Math.floor((percent * (rules.base === 'awds' ? 50 : 9000)) / 100);
+  return Math.floor((usePercent(uses) * (rules.base === 'awds' ? 50 : 9000)) / 100);
 }
 
 function slotCost(rules: Ruleset, co: CoDef | null, uses: number, which: Exclude<PowerState, 'none'>): number {
   if (!co) return 0;
   if (co.powerCharge && which === 'power') {
-    const percent = uses >= 10 ? 200 : 100 + uses * 20;
+    const percent = usePercent(uses);
     // Dual Strike counts 50 per star where the GBA games count 9000 funds.
     const charge = rules.base === 'awds' ? Math.floor((co.powerCharge * 50) / 9000) : co.powerCharge;
     return Math.floor((charge * percent) / 100);
@@ -41,18 +46,18 @@ function slotCost(rules: Ruleset, co: CoDef | null, uses: number, which: Exclude
 }
 
 export function powerCost(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): number {
-  const p = s.players[owner]!;
+  const p = playerAt(s, owner);
   return slotCost(rules, p.co, p.powerUses, which);
 }
 
 /** Super CO Power cost of the tag partner (back CO), with its own power uses. */
 export function tagPartnerCost(s: GameState, rules: Ruleset, owner: PlayerIndex): number {
-  const t = s.players[owner]!.tag;
+  const t = playerAt(s, owner).tag;
   return t ? slotCost(rules, t.co, t.powerUses, 'superPower') : 0;
 }
 
 export function canUsePower(s: GameState, rules: Ruleset, owner: PlayerIndex, which: Exclude<PowerState, 'none'>): boolean {
-  const p = s.players[owner]!;
+  const p = playerAt(s, owner);
   if (!rules.general.powers || !p.co || p.powerState !== 'none') return false;
   const cost = powerCost(s, rules, owner, which);
   if (cost === 0) return false;
@@ -61,7 +66,7 @@ export function canUsePower(s: GameState, rules: Ruleset, owner: PlayerIndex, wh
 
 /** CanUseTagPower: a back CO, no power on, and both COs' Super CO Power meters full. */
 export function canUseTagPower(s: GameState, rules: Ruleset, owner: PlayerIndex): boolean {
-  const t = s.players[owner]!.tag;
+  const t = playerAt(s, owner).tag;
   if (!t || !canUsePower(s, rules, owner, 'superPower')) return false;
   const cost = tagPartnerCost(s, rules, owner);
   return cost > 0 && t.charge >= cost;
@@ -84,7 +89,7 @@ export const LOCKED_CHARGE = -1;
  * A locked meter stays locked (AW1 0x0801BF3C skips a negative meter).
  */
 function addCharge(s: GameState, rules: Ruleset, owner: PlayerIndex, amount: number): void {
-  const p = s.players[owner]!;
+  const p = playerAt(s, owner);
   if (!p.co || p.powerState !== 'none' || p.charge < 0) return;
   const scale = (n: number) => Math.floor((n * rules.general.powerChargePercent) / 100);
   const cap = powerCost(s, rules, owner, p.co.superStars ? 'superPower' : 'power');
@@ -105,18 +110,8 @@ export function addBattleCharge(s: GameState, rules: Ruleset, attacker: Unit, at
   addCharge(s, rules, defender.owner, dLoss + (aLoss >> share));
 }
 
-/** Power waves, strikes and heals skip carried units and Oozium (PowerDamage_HitNextEnemy, PowerDamage_HealNextUnit). */
-function affected(u: Unit): boolean {
-  return u.carriedBy === null && u.type !== 'oozium';
-}
-
 function enemiesOf(s: GameState, owner: PlayerIndex): Unit[] {
-  return s.units.filter((u) => affected(u) && !sameTeam(s, u.owner, owner));
-}
-
-/** Unit_DamageAtTile: power damage never destroys a unit (it stops at 1 internal HP). */
-function powerDamage(u: Unit, dmg: number): void {
-  u.hp = u.hp < dmg + 1 ? 1 : u.hp - dmg;
+  return s.units.filter((u) => canBeHitByArea(u) && !sameTeam(s, u.owner, owner));
 }
 
 function heal(u: Unit, hp: number): void {
@@ -127,10 +122,10 @@ function heal(u: Unit, hp: number): void {
 function wave(s: GameState, owner: PlayerIndex, damage: number, ownHeal: number, halveFuel: boolean, filter?: (u: Unit) => boolean): void {
   for (const u of enemiesOf(s, owner)) {
     if (filter && !filter(u)) continue;
-    powerDamage(u, damage);
+    damageNonLethal(u, damage);
     if (halveFuel) u.fuel = u.fuel >> 1;
   }
-  if (ownHeal) for (const u of s.units) if (u.owner === owner && affected(u)) heal(u, ownHeal);
+  if (ownHeal) for (const u of s.units) if (u.owner === owner && canBeHitByArea(u)) heal(u, ownHeal);
 }
 
 function setWeather(s: GameState, w: GameState['weather']): void {
@@ -155,7 +150,7 @@ function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage
     for (let x = 0; x < s.width; x++) {
       let score = 0;
       for (const u of s.units) {
-        if (!affected(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
+        if (!canBeHitByArea(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
         const lost = Math.min(shownHp(u.hp) - 1, Math.floor(damage / 10));
         let value = mode === 'funds' ? lost * Math.floor(unitStats(rules, u.type).cost / 10) : lost;
         if (mode === 'infantry' && unitStats(rules, u.type).unitClass !== 'foot') value = 0;
@@ -197,18 +192,15 @@ function aw1MeteorSite(s: GameState, rules: Ruleset, owner: PlayerIndex): [numbe
   return best;
 }
 
+/** The strike on a chosen site: radius 2; Ex Machina also paralyses the enemy units it hits. */
 function strike(s: GameState, x: number, y: number, damage: number, paralyse: boolean, owner: PlayerIndex): void {
-  for (const u of s.units) {
-    if (!affected(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > 2) continue;
-    powerDamage(u, damage);
-    if (paralyse && !sameTeam(s, u.owner, owner)) u.paralysed = true;
-  }
+  for (const u of damageArea(s, x, y, 2, damage)) if (paralyse && !sameTeam(s, u.owner, owner)) u.paralysed = true;
 }
 
 function dropUnits(s: GameState, owner: PlayerIndex, type: UnitTypeId, spawn: Spawn): void {
   for (let y = 0; y < s.height; y++) {
     for (let x = 0; x < s.width; x++) {
-      const t = s.tiles[tileIndex(s, x, y)]!;
+      const t = tileAt(s, x, y);
       if (t.terrain !== 'city' || t.owner !== owner) continue;
       if (unitAt(s, x, y)) continue;
       const u = spawn(type, x, y);
@@ -225,17 +217,20 @@ function unitFilter(affects: string | undefined, rules: Ruleset): (u: Unit) => b
   return (u) => unitStats(rules, u.type).unitClass !== 'all';
 }
 
-export function activateEffects(
-  s: GameState,
-  rules: Ruleset,
-  owner: PlayerIndex,
-  block: CoBlock,
-  spawn: Spawn,
-): void {
-  const p = s.players[owner]!;
-  // DS PowerDefaultBonus: +10 firepower and defense. AW2's power routine
-  // (sub_08044534; sub_08044560 for Colin) sets the defense only: its
-  // firepower comes from the CO's unit rows alone.
+/** Applies a power's block when it starts: its firepower and defense, its one-off effect, then its unit bonus. */
+export function activateEffects(s: GameState, rules: Ruleset, owner: PlayerIndex, block: CoBlock, spawn: Spawn): void {
+  setPowerBonus(s, rules, owner, block);
+  runActivation(s, rules, owner, block, spawn);
+  if (block.unitBonus) applyUnitBonus(s, rules, owner, block);
+}
+
+/**
+ * The firepower and defense the power adds to every unit, per its calcBonus. DS PowerDefaultBonus:
+ * +10 firepower and defense. AW2's power routine (sub_08044534; sub_08044560 for Colin) sets the
+ * defense only: its firepower comes from the CO's unit rows alone.
+ */
+function setPowerBonus(s: GameState, rules: Ruleset, owner: PlayerIndex, block: CoBlock): void {
+  const p = playerAt(s, owner);
   const flat = rules.base === 'aw2' ? 0 : 10;
   switch (block.calcBonus) {
     case 'MoneyMultiplier':
@@ -254,7 +249,11 @@ export function activateEffects(
       p.powerDefense = block.calcBonus ? 10 : 0;
       break;
   }
-  const isUrban = (u: Unit) => PROPERTY_TERRAINS.has(s.tiles[tileIndex(s, u.x, u.y)]!.terrain);
+}
+
+/** The power's one-off effect (block.activate): waves, weather, funds, drops and strikes. */
+function runActivation(s: GameState, rules: Ruleset, owner: PlayerIndex, block: CoBlock, spawn: Spawn): void {
+  const p = playerAt(s, owner);
   switch (block.activate) {
     case 'Blizzard':
       setWeather(s, 'snow');
@@ -280,20 +279,14 @@ export function activateEffects(
       wave(s, owner, 20, 20, false);
       break;
     case 'UrbanBlight':
-      wave(s, owner, 30, 0, false, isUrban);
+      wave(s, owner, 30, 0, false, (u) => PROPERTY_TERRAINS.has(tileAt(s, u.x, u.y).terrain));
       break;
     case 'GoldRush':
       p.funds += p.funds >> 1;
       break;
-    case 'MarketCrash': {
-      const percent = Math.min(100, Math.floor(p.funds / 500));
-      for (const e of s.players) {
-        if (sameTeam(s, e.index, owner) || !e.co || e.charge < 0) continue;
-        const cost = Math.floor((powerCost(s, rules, e.index, e.co.superStars ? 'superPower' : 'power') * percent) / 100);
-        e.charge = e.charge < cost ? 0 : e.charge - cost;
-      }
+    case 'MarketCrash':
+      marketCrash(s, rules, owner, p.funds);
       break;
-    }
     case 'CopterCommand':
     case 'AirborneAssault':
       dropUnits(s, owner, block.activate === 'CopterCommand' ? 'infantry' : 'mech', spawn);
@@ -317,30 +310,39 @@ export function activateEffects(
       break;
     }
   }
-  if (block.unitBonus) {
-    const keep = unitFilter(block.affects, rules);
-    for (const u of s.units) {
-      if (u.owner !== owner || u.carriedBy !== null || !keep(u)) continue;
-      switch (block.unitBonus) {
-        case 'UnitRepair2HP':
-          u.hp = Math.min(100, u.hp + 20);
-          break;
-        case 'UnitRepair5HP':
-          u.hp = Math.min(100, u.hp + 50);
-          break;
-        case 'UnitNonInfantryMove':
-          if (unitStats(rules, u.type).unitClass !== 'foot') {
-            u.done = false;
-            u.paralysed = false;
-          }
-          break;
-        case 'UnitResupply': {
-          const st = unitStats(rules, u.type);
-          u.fuel = st.fuel;
-          u.ammo = st.ammo;
-          break;
+}
+
+/** Market Crash: every enemy meter loses funds / 500 percent (all at most) of its CO's largest power cost. */
+function marketCrash(s: GameState, rules: Ruleset, owner: PlayerIndex, funds: number): void {
+  const percent = Math.min(100, Math.floor(funds / 500));
+  for (const e of s.players) {
+    if (sameTeam(s, e.index, owner) || !e.co || e.charge < 0) continue;
+    const cost = Math.floor((powerCost(s, rules, e.index, e.co.superStars ? 'superPower' : 'power') * percent) / 100);
+    e.charge = e.charge < cost ? 0 : e.charge - cost;
+  }
+}
+
+/** The block's unit bonus (repair, resupply, a second move) on the owner's units it affects; carried units are left out. */
+function applyUnitBonus(s: GameState, rules: Ruleset, owner: PlayerIndex, block: CoBlock): void {
+  const keep = unitFilter(block.affects, rules);
+  for (const u of s.units) {
+    if (u.owner !== owner || u.carriedBy !== null || !keep(u)) continue;
+    switch (block.unitBonus) {
+      case 'UnitRepair2HP':
+        u.hp = Math.min(100, u.hp + 20);
+        break;
+      case 'UnitRepair5HP':
+        u.hp = Math.min(100, u.hp + 50);
+        break;
+      case 'UnitNonInfantryMove':
+        if (unitStats(rules, u.type).unitClass !== 'foot') {
+          u.done = false;
+          u.paralysed = false;
         }
-      }
+        break;
+      case 'UnitResupply':
+        resupply(rules, u);
+        break;
     }
   }
 }
