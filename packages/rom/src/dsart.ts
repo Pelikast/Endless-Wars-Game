@@ -4,6 +4,8 @@ import { u16le, u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 import { lz77File, type NdsRom } from './nds.js';
 
+/** Dual Strike's map graphics (`readDsArt`): terrain, buildings and units, found by content in either build. */
+
 /** Terrain palettes (data_02157ae4) start: 32 u16, then the tall kinds and the 480 tile models. */
 const DS_TERRAIN_PALETTES = [0, 4, 2, 0, 4, 3, 6, 2, 6, 4, 6, 6, 3, 2, 6, 1].flatMap(u16le);
 /** Army style row of the unit textures (gUnit3dTextureBlocks, ITCM), from unit type 4 on. */

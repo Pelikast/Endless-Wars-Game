@@ -1,5 +1,7 @@
 import { ROM_LANGUAGES, type RomLanguage } from './types.js';
 
+/** Which language a ROM's texts are read in, decided in one place for the readers and the client. */
+
 /** Whether a value is one of the languages a game's texts can be read in (stored data is untrusted). */
 export const isRomLanguage = (v: unknown): v is RomLanguage => ROM_LANGUAGES.includes(v as RomLanguage);
 

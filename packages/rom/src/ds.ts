@@ -9,6 +9,12 @@ import { lz77File, type NdsRom } from './nds.js';
 import { dsModules, dsTexts } from './dsmodules.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
 
+/**
+ * Dual Strike's missions, one per entry of the map header table (`dsheader.ts`): the map decoded
+ * through the game's tile code table, the armies and their COs, the units with their AI orders,
+ * the special structures, the script's win conditions (`dsscript.ts`) and the dialogue.
+ */
+
 /** CO ids of Dual Strike (enum CoId), 1-based; 0x1C = the player picks; bit 7 = Black Hole clone. */
 export const DS_COS = [
   null, 'nell', 'andy', 'max', 'olaf', 'sami', 'grit', 'kanbei', 'sonja', 'eagle', 'drake', 'vonBolt',

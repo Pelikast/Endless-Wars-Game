@@ -2,6 +2,11 @@ import { FACINGS, type MapDef, type MapStructure, type StructureType } from '@aw
 import type { GbaRom } from './bytes.js';
 import type { MissionStructure, StructureKind } from './types.js';
 
+/**
+ * The campaigns' special structures (Black Cannons, the Death Ray, the Grand Bolt...) as the
+ * engine places them, from what the AW2 and Dual Strike readers find in a map.
+ */
+
 const ENGINE_TYPE: Record<StructureKind, StructureType> = {
   minicannon: 'minicannon',
   laser: 'laser',

@@ -3,6 +3,12 @@ import { u16s, type GbaRom } from './bytes.js';
 import { codeName } from './dsnames.js';
 import { lz77File, type NdsRom } from './nds.js';
 
+/**
+ * Dual Strike's 2D sprites (sturmds `SpriteAnim_*`): animation files of the main module that put
+ * OAM cell sets on screen frame by frame, drawn from LZ77 tiles and 16-colour palettes of the
+ * file system. The map effect readers (`ds*.ts`) all read their sprites this way.
+ */
+
 /** One OAM object of a cell set: where it sits from the sprite's position, its size, first tile, flips and palette row. */
 export interface SpriteObject {
   x: number;
