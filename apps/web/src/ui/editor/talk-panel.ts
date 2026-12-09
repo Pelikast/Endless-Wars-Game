@@ -1,6 +1,6 @@
 import { DIALOGUE_LIMITS, GAMES, STATE_MOMENTS, type DialogueLine, type DialogueWhen, type MapDialogue, type UnitTypeId } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
-import { lineToText, moveItem, newScene, textToLine } from '../../editor/doc.js';
+import { addLine, lineAt, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, textToLine } from '../../editor/dialogues.js';
 import type { Editor } from '../../editor/editor.js';
 import { t } from '../../i18n/index.js';
 import { armyName, unitName } from '../../names.js';
@@ -241,104 +241,92 @@ export class TalkPanel {
 
   /** The panel's buttons (`talk*` commands); every one redraws. */
   click(cmd: string, id: string, el: HTMLElement): Handled {
-    const ed = this.ed;
     const [i, j] = lineId(id);
-    const scene = () => ed.map.dialogues?.[i];
+    if (this.sceneCommand(cmd, i) || this.lineCommand(cmd, i, j, el)) return 'touch';
+    if (cmd !== 'talkFace') return null;
+    this.facePick = this.facePick === id ? null : id;
+    return 'touch';
+  }
+
+  /** The commands on scene `i`; false when `cmd` is not one of them. */
+  private sceneCommand(cmd: string, i: number): boolean {
+    const ed = this.ed;
     switch (cmd) {
       case 'talkOpen':
         this.open = this.open === i ? -1 : i;
         this.facePick = null;
-        return 'touch';
+        return true;
       case 'talkAdd':
         ed.edit((m) => {
           (m.dialogues ??= []).push(newScene(this.defaultFace()));
         });
         this.open = (ed.map.dialogues?.length ?? 0) - 1;
-        return 'touch';
+        return true;
       case 'talkDel':
-        ed.edit((m) => {
-          if (!m.dialogues?.[i]) return false;
-          m.dialogues.splice(i, 1);
-          if (!m.dialogues.length) delete m.dialogues;
-        });
+        ed.edit((m) => removeScene(m, i));
         this.open = -1;
-        return 'touch';
+        return true;
       case 'talkUp':
       case 'talkDown': {
         const by = cmd === 'talkUp' ? -1 : 1;
         if (ed.edit((m) => !!m.dialogues && moveItem(m.dialogues, i, by))) this.open = i + by;
         this.facePick = null;
-        return 'touch';
+        return true;
       }
       case 'talkScene':
         this.preview(i);
-        return 'touch';
+        return true;
+    }
+    return false;
+  }
+
+  /** The commands on line `j` of scene `i`; false when `cmd` is not one of them. */
+  private lineCommand(cmd: string, i: number, j: number, el: HTMLElement): boolean {
+    const ed = this.ed;
+    switch (cmd) {
       case 'talkPlay':
         this.preview(i, j);
-        return 'touch';
+        return true;
       case 'talkLineAdd':
-        ed.edit(() => {
-          const lines = scene()?.lines;
-          if (!lines) return false;
-          const n = lines.length;
-          // Speakers take turns: the line before last's speaker, or the other army's CO facing them.
-          const like = n >= 2 ? lines[n - 2] : undefined;
-          const last = lines[n - 1];
-          lines.push({
-            face: like?.face ?? (last ? this.defaultFace(1) : this.defaultFace()),
-            ...((like ? like.right : last ? !last.right : false) ? { right: true } : {}),
-            text: '',
-          });
-        });
-        this.facePick = null;
-        return 'touch';
+        ed.edit((m) => addLine(m, i, (player) => this.defaultFace(player)));
+        break;
       case 'talkLineDel':
         ed.edit((m) => {
-          const lines = scene()?.lines;
-          if (!lines) return false;
-          lines.splice(j, 1);
-          if (!lines.length && m.dialogues) {
-            m.dialogues.splice(i, 1);
-            if (!m.dialogues.length) delete m.dialogues;
-            // The scene is gone: do not open the one that took its place.
-            this.open = -1;
-          }
+          const removed = removeLine(m, i, j);
+          // The scene is gone: do not open the one that took its place.
+          if (removed === 'scene') this.open = -1;
+          return removed !== null;
         });
-        this.facePick = null;
-        return 'touch';
+        break;
       case 'talkLineUp':
       case 'talkLineDown':
-        ed.edit(() => {
-          const lines = scene()?.lines;
+        ed.edit((m) => {
+          const lines = m.dialogues?.[i]?.lines;
           return !!lines && moveItem(lines, j, cmd === 'talkLineUp' ? -1 : 1);
         });
-        this.facePick = null;
-        return 'touch';
+        break;
       case 'talkSide':
-        ed.edit(() => {
-          const l = scene()?.lines[j];
+        ed.edit((m) => {
+          const l = lineAt(m, i, j);
           if (!l) return false;
           if (l.right) delete l.right;
           else l.right = true;
         });
-        return 'touch';
-      case 'talkFace':
-        this.facePick = this.facePick === id ? null : id;
-        return 'touch';
+        return true;
       case 'talkFaceSet': {
         const face = el.dataset.face ?? '';
-        ed.edit(() => {
-          const l = scene()?.lines[j];
+        ed.edit((m) => {
+          const l = lineAt(m, i, j);
           if (!l) return false;
-          l.face = face;
-          const moods = this.portraits()(face)?.moods.length ?? 3;
-          if ((l.mood ?? 0) >= Math.max(3, moods)) delete l.mood;
+          setLineFace(l, face, this.portraits()(face)?.moods.length ?? 3);
         });
-        this.facePick = null;
-        return 'touch';
+        break;
       }
+      default:
+        return false;
     }
-    return null;
+    this.facePick = null;
+    return true;
   }
 
   /** The scene fields (`data-talk`) and a line's mood (`data-tl`); false when the field is not the panel's. */
@@ -353,7 +341,7 @@ export class TalkPanel {
     } else if (d.tl !== undefined && d.lf === 'mood') {
       const [i, j] = lineId(d.tl);
       this.ed.edit((m) => {
-        const l = m.dialogues?.[i]?.lines[j];
+        const l = lineAt(m, i, j);
         if (!l) return false;
         const v = Number(value);
         if (v > 0) l.mood = v;
@@ -368,7 +356,7 @@ export class TalkPanel {
     const [i, j] = lineId(el.dataset.tl ?? '');
     const text = textToLine(el.value);
     this.ed.edit((m) => {
-      const l = m.dialogues?.[i]?.lines[j];
+      const l = lineAt(m, i, j);
       if (!l || l.text === text) return false;
       l.text = text;
     });

@@ -4,7 +4,6 @@ import {
   MAX_SIZE,
   MIN_SIZE,
   cargoFits,
-  DIALOGUE_LIMITS,
   createStructures,
   isProperty,
   STRUCTURE_SIZE,
@@ -51,37 +50,6 @@ export function newMap(width: number, height: number, players = 2): MapDef {
 }
 
 export const inside = (m: MapDef, x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height;
-
-// ---- Mission dialogue ----
-
-/** A new scene: the briefing, with one empty line. */
-export function newScene(face: string): MapDialogue {
-  return { when: { type: 'start' }, lines: [{ face, text: '' }] };
-}
-
-/** A line's text as the editor shows it: a new page of the box ("\f") is a blank line. */
-export const lineToText = (text: string): string => text.replace(/\f/g, '\n\n');
-
-/** What was typed, as a line's text: blank lines start a new page. */
-export function textToLine(text: string): string {
-  return text
-    .replace(/\r/g, '')
-    .replace(/[ \t]+\n/g, '\n')
-    .trim()
-    .replace(/\n{2,}/g, '\f')
-    .slice(0, DIALOGUE_LIMITS.text);
-}
-
-/** Moves a scene or a line up (-1) or down (+1) in its list. */
-export function moveItem<T>(list: T[], i: number, by: -1 | 1): boolean {
-  const j = i + by;
-  const a = list[i];
-  const b = list[j];
-  if (!a || !b) return false;
-  list[i] = b;
-  list[j] = a;
-  return true;
-}
 
 /** Keeps `protectUnit` objectives pointing at the same unit after `m.units` changed. */
 export function remapProtected(m: MapDef, before: MapUnitPlacement[]): void {

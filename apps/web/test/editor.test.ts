@@ -15,12 +15,9 @@ import {
   removePlayer,
   structureAt,
   MapFileError,
-  lineToText,
-  moveItem,
-  newScene,
-  textToLine,
   unitAt,
 } from '../src/editor/doc.js';
+import { addLine, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, textToLine } from '../src/editor/dialogues.js';
 import { mirrorMap, resizeMap, transformMap } from '../src/editor/reshape.js';
 import { BRUSH_TERRAINS, Editor, TOOLS } from '../src/editor/editor.js';
 import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, togglePreset } from '../src/editor/rules-edit.js';
@@ -462,6 +459,30 @@ describe('mission dialogue in the editor', () => {
     expect(moveItem(l, 0, -1)).toBe(false);
     expect(moveItem(l, 0, 1)).toBe(true);
     expect(l).toEqual([2, 1, 3]);
+  });
+
+  it('adds lines with speakers taking turns, and removes a scene with its last line', () => {
+    const m = playable();
+    m.dialogues = [newScene('aw2:andy')];
+    const face = (player: number) => ['aw2:andy', 'aw2:max'][player]!;
+    expect(addLine(m, 1, face)).toBe(false);
+    addLine(m, 0, face);
+    addLine(m, 0, face);
+    expect(m.dialogues[0]!.lines.map((l) => [l.face, !!l.right])).toEqual([
+      ['aw2:andy', false],
+      ['aw2:max', true],
+      ['aw2:andy', false],
+    ]);
+    const line = m.dialogues[0]!.lines[1]!;
+    line.mood = 4;
+    setLineFace(line, 'aw2:sami', 3);
+    expect(line).toEqual({ face: 'aw2:sami', right: true, text: '' });
+    expect(removeLine(m, 0, 0)).toBe('line');
+    expect(removeLine(m, 0, 0)).toBe('line');
+    expect(removeLine(m, 0, 0)).toBe('scene');
+    expect(m.dialogues).toBeUndefined();
+    expect(removeLine(m, 0, 0)).toBe(null);
+    expect(removeScene(m, 0)).toBe(false);
   });
 
   it('keeps scenes and lines when the map is saved and read again', () => {
