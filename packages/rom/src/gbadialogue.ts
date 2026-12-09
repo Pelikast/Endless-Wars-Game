@@ -2,6 +2,7 @@ import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueOrder
 import type { GbaRom } from './bytes.js';
 import { ARMIES, COS, UNITS } from './gba.js';
 import { gbaText } from './gbatext.js';
+import type { RomLanguage } from './types.js';
 
 /**
  * AW1 and AW2 mission dialogue, read from the map scripts (16-byte commands `u32 op, u32 ptr,
@@ -96,6 +97,8 @@ export interface GbaScriptOpts {
   hardTest: number | null;
   /** A text id's string, when op 0x19 prints by id (AW2; AW1 EU); without it, the string at `ptr` (AW1 US). */
   textOf?: (id: number) => string | null;
+  /** The language the texts are read in (English when absent). */
+  language?: RomLanguage;
   /** AW2: the state scenes' test functions (`findAw2StateTests`). */
   stateTests?: StateTests;
 }
@@ -168,7 +171,7 @@ function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): Dialogue
       }
       case OP.text: {
         const raw = o.textOf ? o.textOf(a) : rom.isPtr(ptr) ? rom.cString(rom.off(ptr), 2000) : null;
-        const text = raw && gbaText(raw);
+        const text = raw && gbaText(raw, o.language);
         if (text && w.face) {
           const right = w.right ?? isBlackHole(w.face, map.players);
           const conds = w.until.map((u) => u.cond);

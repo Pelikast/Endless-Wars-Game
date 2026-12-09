@@ -4,10 +4,10 @@ import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
-import { findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
+import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { findAw2StateTests } from './gbastate.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
-import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
+import { RomError, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
 
 /**
  * Advance Wars 2 map table (0x085C77A0 in the US ROM, 0x5C bytes per entry,
@@ -70,7 +70,7 @@ export function readAw2(
   rom: GbaRom,
   tileTable: Uint8Array | null,
   onMap?: (ids: Uint16Array, w: number, h: number) => void,
-  language: GbaLanguage = { count: 1, index: 0 },
+  language: GbaLanguage = ENGLISH_ONLY,
 ): RomMission[] {
   const table = findTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW2 map table not found');
@@ -83,7 +83,7 @@ export function readAw2(
   const records = campaign.length ? findFactoryRecords(rom, firstCampaign, campaign.length) : null;
   const textOf = (id: number, max = 2000) => (texts === null ? null : textAt(rom, texts, id, language.index, max));
   const hardFn = hardTest(rom, campaign.flatMap((i) => triggerScripts(rom, rom.ptrAt(table.start + i * STRIDE + F.events))));
-  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, hardTest: hardFn, stateTests: findAw2StateTests(rom), profiles: findProfileTables(rom, 'aw2') };
+  const ctx: Ctx = { tileTable, volcano, records, firstCampaign, onMap, textOf, language: language.code, hardTest: hardFn, stateTests: findAw2StateTests(rom), profiles: findProfileTables(rom, 'aw2') };
   const missions: RomMission[] = [];
   // After the last chapter, the campaign goes back to Orange Star: those entries
   // replace its missions in the hard campaign (Advance Campaign) and only exist there.
@@ -126,6 +126,8 @@ interface Ctx {
   firstCampaign: number;
   onMap?: ((ids: Uint16Array, w: number, h: number) => void) | undefined;
   textOf: (id: number) => string | null;
+  /** The language the texts are read in. */
+  language: RomLanguage;
   /** The hard campaign's test in the scripts (op 0x1e). */
   hardTest: number | null;
   stateTests: ReadonlyMap<number, DialogueWhen>;
@@ -197,6 +199,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
           hard,
           hardTest: ctx.hardTest,
           textOf: ctx.textOf,
+          language: ctx.language,
           stateTests: ctx.stateTests,
         })
       : null;

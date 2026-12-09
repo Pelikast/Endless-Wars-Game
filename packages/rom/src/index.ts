@@ -144,7 +144,7 @@ function readGbaRom(bytes: Uint8Array, game: 'aw1' | 'aw2', title: string, code:
   const onMap = (ids: Uint16Array, w: number, h: number) => void maps.push([ids, w, h]);
   const texts = languageChoice(game, code, options.language);
   onStep('missions');
-  const language = { count: texts.languages.length, index: texts.languages.indexOf(texts.language) };
+  const language = { count: texts.languages.length, index: texts.languages.indexOf(texts.language), code: texts.language };
   const missions = (game === 'aw2' ? readAw2(rom, tiles, onMap, language) : readAw1(rom, tiles, onMap, language)).map(checkPlayable);
   let art: ArtKit | null = null;
   onStep('art');

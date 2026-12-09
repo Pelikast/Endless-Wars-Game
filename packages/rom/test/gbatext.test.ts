@@ -9,6 +9,12 @@ describe('gbaText', () => {
     expect(gbaText(latin1('One', 0x0d, 'two', 0x0f, 0x83, 'red', 0x80, ' end', 0x0e, 0x0d, 0x0f))).toBe('One\ntwo\fred end');
   });
 
+  it('writes a rank where the cartridge prints the name the player typed, in the language read', () => {
+    expect(gbaText(latin1(0x15, '! Andy!'))).toBe('Commander! Andy!');
+    expect(gbaText(latin1(0x15, '! Andy!'), 'fr')).toBe('Commandant! Andy!');
+    expect(gbaText(latin1(0x15), 'de')).toBe('Kommandant');
+  });
+
   it('decodes the Latin-1 letters of the European builds, and the Windows-1252 ones their font draws', () => {
     expect(gbaText(latin1(0xa1, 'H', 0xe9, ' ', 0xfc, 0xdf, 0xf1, 0xbf, 0xab, 0xbb))).toBe('¡Hé üßñ¿«»');
     expect(gbaText(latin1('c', 0x9c, 'ur ', 0x8c, 'il', 0x85))).toBe('cœur Œil…');

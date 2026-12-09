@@ -1,4 +1,5 @@
 import { longestRun, type GbaRom } from './bytes.js';
+import type { RomLanguage } from './types.js';
 
 /**
  * Text of AW1 and AW2 (one text engine): the ROM's string table, in one language or several, and
@@ -35,11 +36,15 @@ export function findTextTable(rom: GbaRom, languages: number): GbaTextTable | nu
   return { start: run.start, ids: run.count / languages, languages };
 }
 
-/** The language the texts are read in: the game's language index `index` among the ROM's `count`. */
+/** The language the texts are read in: the game's language index `index` among the ROM's `count`, and which it is. */
 export interface GbaLanguage {
   count: number;
   index: number;
+  code: RomLanguage;
 }
+
+/** The North American builds' one language. */
+export const ENGLISH_ONLY: GbaLanguage = { count: 1, index: 0, code: 'en' };
 
 /** The raw bytes of text `id` in language index `language` (Latin-1 code points, `GbaRom.cString`), or null. */
 export function textAt(rom: GbaRom, table: GbaTextTable, id: number, language: number, max: number): string | null {
@@ -48,7 +53,11 @@ export function textAt(rom: GbaRom, table: GbaTextTable, id: number, language: n
   return p === null ? null : rom.cString(p, max);
 }
 
-const PLAYER_NAME = 'Commander';
+/**
+ * What stands for the name the player typed into the cartridge (escape 0x15), which Endless Wars
+ * does not ask for: the rank the games' own advisers give the player, in the language read.
+ */
+const PLAYER_NAME: Record<RomLanguage, string> = { en: 'Commander', fr: 'Commandant', de: 'Kommandant', es: 'Comandante', it: 'Comandante' };
 
 /**
  * Bytes 0x84-0x9F that the European font draws as the Windows-1252 letters, not as Latin-1's
@@ -65,13 +74,13 @@ const isIconEscape = (code: number, next: number) => (code === 0x09 || code === 
  * 0x15 is the player's name; the colour codes (0x80-0x83), icons and other control codes are left
  * out. Letters are Latin-1 (the European builds' accents, ¡ ¿ « »), plus `WINDOWS_1252`.
  */
-export function gbaText(raw: string): string {
+export function gbaText(raw: string, language: RomLanguage = 'en'): string {
   let s = '';
   for (let i = 0; i < raw.length; i++) {
     const x = raw.charCodeAt(i);
     if (x === 0x0d) s += '\n';
     else if (x === 0x0f) s += '\f';
-    else if (x === 0x15) s += PLAYER_NAME;
+    else if (x === 0x15) s += PLAYER_NAME[language];
     else if (isIconEscape(x, raw.charCodeAt(i + 1))) i++;
     else if ((x >= 0x20 && x < 0x7f) || x >= 0xa0) s += raw[i];
     else s += WINDOWS_1252[x] ?? '';

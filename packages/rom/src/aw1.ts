@@ -3,9 +3,9 @@ import { longestRun, lz77, lz77Size, matchesAt, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { hardTest, readAw1Dialogues } from './gbadialogue.js';
-import { findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
+import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { literalAt } from './thumb.js';
-import { RomError, withRank, type MissionGroup, type MissionIssue, type RomMission } from './types.js';
+import { RomError, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
 
 /**
  * Advance Wars 1 map table (0x082873EC in the US ROM, 0x083041E0 in the European one, 0x3C bytes per
@@ -231,6 +231,8 @@ interface Ctx {
   hardTest: number | null;
   /** A text id's string (European build); undefined where the entries and scripts point at their strings (US). */
   textOf: ((id: number, max?: number) => string | null) | undefined;
+  /** The language the texts are read in. */
+  language: RomLanguage;
 }
 
 /**
@@ -242,7 +244,7 @@ export function readAw1(
   rom: GbaRom,
   tileTable: Uint8Array | null,
   onMap?: (ids: Uint16Array, w: number, h: number) => void,
-  language: GbaLanguage = { count: 1, index: 0 },
+  language: GbaLanguage = ENGLISH_ONLY,
 ): RomMission[] {
   const table = findTable(rom);
   if (!table || !tileTable) throw new RomError('tablesNotFound', 'AW1 map table not found');
@@ -259,6 +261,7 @@ export function readAw1(
     profiles: findProfileTables(rom, 'aw1', F.aiBase),
     hardTest: hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup))),
     textOf: texts ? (id, max = 2000) => textAt(rom, texts, id, language.index, max) : undefined,
+    language: language.code,
   };
   return entries.flatMap((e, i) => readEntry(rom, e, i, ctx));
 }
@@ -331,7 +334,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
     if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
     const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
     // Dialogue: kept on the device only (`rom`), never published.
-    const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf } as const;
+    const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language } as const;
     const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, script(F.setup), script(F.end), opts) : null;
     const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
     return {
