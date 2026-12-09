@@ -93,6 +93,7 @@ golden replay identical.
 
 ```sh
 npm run typecheck
+npm run check:code                                  # file and function sizes, type escapes, unused exports
 npm test -w packages/<the package you touched>     # and -w apps/web if the client changed
 ```
 
@@ -109,8 +110,9 @@ A fixed bug comes with a test that failed before the fix. An optimisation comes 
 before and after.
 
 Pull requests target the `main` branch. Keep them focused (one subject), with a clear English commit
-message that says what changed and why. The continuous integration runs the type check, the tests
-without ROMs and the `demo:` golden lines; the maintainer runs the ROM-dependent checks before merging.
+message that says what changed and why. The continuous integration runs the type check, the code
+rules, the tests without ROMs and the `demo:` golden lines; the maintainer runs the ROM-dependent
+checks before merging.
 
 AI-assisted contributions are fine (most of this project was written that way) as long as you have
 read, understood and tested what you submit, and it follows the rules above.

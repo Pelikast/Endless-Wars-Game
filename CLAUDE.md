@@ -43,7 +43,7 @@ sur la rapidité d'exécution ; on ne les contourne pas « pour aller vite ».
   chaque champ validé dans les fonctions edge, `encodeURIComponent` dans les URL PostgREST) ; points
   d'accroche des essais (`window.awm*`, `.romfile`, `.ew-progress`, `.mapcard`, `data-cmd`, `data-entry`,
   `?dev=norom`) ; pas d'`accept` sur les champs de fichier (iOS).
-- **Vérifications avant tout commit** : `npm run typecheck` et les tests du paquet touché (`npm test -w …`)
+- **Vérifications avant tout commit** : `npm run typecheck`, `npm run check:code` (la part mécanique des règles de style : zéro constat) et les tests du paquet touché (`npm test -w …`)
   verts ; si `engine`, `ai` ou `online` changent : `npm run -s golden:replay` identique à
   `scripts/golden/reference/replay.txt` ; si `rom` change : tests avec les ROMs et `npm run -s golden:extract`
   identique à `scripts/golden/reference/extract.txt` ; si `supabase/` change : `npm run test:sql` ; si le

@@ -16,6 +16,7 @@
     "dev": "npm run dev -w apps/web",
     "build": "npm run build -w apps/web",
     "build:functions": "esbuild packages/online/src/server.ts --bundle --format=esm --platform=neutral --main-fields=module,main --target=es2022 --outfile=supabase/functions/_shared/awm.js",
+    "check:code": "vite-node scripts/check-code.ts",
     "test:sql": "sh supabase/tests/run.sh",
     "verify:pending": "vite-node packages/online/scripts/verify-pending.ts",
     "golden:replay": "vite-node scripts/golden/replay.ts",

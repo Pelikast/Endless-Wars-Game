@@ -1,5 +1,6 @@
 # Checks every pull request and every push to main or production, without the ROMs: the type check,
-# the tests (those that need a ROM skip themselves), the golden replay of the demo maps and the build.
+# the code rules (scripts/check-code.ts), the tests (those that need a ROM skip themselves), the golden
+# replay of the demo maps and the build.
 name: CI
 
 on:
@@ -30,6 +31,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run check:code
       - run: npm test
       - name: Golden replay of the demo maps
         run: |
