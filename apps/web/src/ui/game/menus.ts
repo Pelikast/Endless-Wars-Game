@@ -1,6 +1,6 @@
 /** The windows of a player's orders: the action, unload, build and game menus, the target hint, the computer's line. */
 import { shownHp, unitById, type UnitTypeId } from '@awm/engine';
-import type { Menu, MenuItem, Mode } from '../../game/controller.js';
+import type { Menu, MenuItem, Mode } from '../../game/modes.js';
 import { mainMenuTitle } from '../../game/main-menu.js';
 import { t } from '../../i18n/index.js';
 import { unitName } from '../../names.js';

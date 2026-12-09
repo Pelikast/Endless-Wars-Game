@@ -1,6 +1,6 @@
 import { unitById, type Unit } from '@awm/engine';
 import { adjacentAllies, attackTargets, availableActions, dropTiles, type Tile } from '@awm/ai';
-import type { Mode, Pending } from './controller.js';
+import type { Mode, Pending } from './modes.js';
 import type { Session } from './session.js';
 
 /**

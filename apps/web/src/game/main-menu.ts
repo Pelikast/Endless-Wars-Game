@@ -1,5 +1,5 @@
 import { canUsePower, canUseTagPower } from '@awm/engine';
-import type { MenuItem } from './controller.js';
+import type { MenuItem } from './modes.js';
 import type { Session } from './session.js';
 
 /**

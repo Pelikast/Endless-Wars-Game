@@ -3,9 +3,6 @@ import {
   canUsePower,
   canUseTagPower,
   pathTo,
-  structureCovers,
-  structureFireTiles,
-  structureHealTiles,
   tileIndex,
   unitById,
   type Action,
@@ -15,13 +12,16 @@ import {
   type Unit,
   type UnitTypeId,
 } from '@awm/engine';
-import { buildOptions, nextAiAction, readyUnits, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
+import { nextAiAction, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
+import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cursor.js';
 import { followed } from './focus.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
+import { isBrowsing, pendingOf, type Menu, type Mode, type Pending } from './modes.js';
 import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
 import { refusalFallback, refusalKey } from './refusals.js';
 import type { Session } from './session.js';
-import { unitRange, type UnitRange } from './unit-range.js';
+import { buildMode, structureMode } from './tile-modes.js';
+import { unitRange } from './unit-range.js';
 
 /**
  * The player's side of a turn, as a state machine with no graphics: what is
@@ -29,47 +29,6 @@ import { unitRange, type UnitRange } from './unit-range.js';
  * (touch, mouse, keyboard, gamepad) drives it through the same few calls:
  * tap, hover, moveCursor, confirm, cancel, cycleUnit, showInfo, choose.
  */
-
-export type MenuKind = 'actions' | 'unloadPick' | 'unloadMore' | 'build' | 'main';
-export interface MenuItem {
-  id: string;
-  enabled: boolean;
-  /** Price, for the build menu. */
-  cost?: number;
-  /** Message key of the entry's help line (what Undo and Restart do, why Undo is not offered). */
-  note?: string;
-}
-export interface Menu {
-  kind: MenuKind;
-  items: MenuItem[];
-  index: number;
-  /** Factory tile, for the build menu. */
-  at?: Tile;
-}
-
-/** A move chosen but not played yet: the engine gets it with its follow-up action. */
-export interface Pending {
-  unit: number;
-  x: number;
-  y: number;
-  path: Tile[];
-  drops: { unit: number; x: number; y: number }[];
-}
-
-export type TargetPurpose = 'attack' | 'drop' | 'repair' | 'launch';
-
-export type Mode =
-  | { kind: 'turnStart' }
-  /** The computer plays this turn: inputs only move the camera. */
-  | { kind: 'ai' }
-  | { kind: 'idle' }
-  | ({ kind: 'selected'; unit: number } & UnitRange)
-  | ({ kind: 'inspect'; unit: number } & UnitRange)
-  /** A structure's next shot (red) or heal (green) zone, like a unit's range. */
-  | { kind: 'structure'; id: number; fire: Set<number>; heal: Set<number> }
-  | { kind: 'menu'; menu: Menu; pending?: Pending }
-  | { kind: 'target'; purpose: TargetPurpose; tiles: Tile[]; pending: Pending; cargo?: number }
-  | { kind: 'gameOver' };
 
 /** Requests the controller cannot serve itself: screens owned by the UI. */
 export type UiRequest = 'rules' | 'settings' | 'quit' | 'restart';
@@ -87,8 +46,6 @@ export interface ControllerHooks {
    */
   beforeEndTurn?: () => boolean;
 }
-
-const same = (a: Tile, x: number, y: number) => a[0] === x && a[1] === y;
 
 export class Controller {
   mode: Mode = { kind: 'turnStart' };
@@ -113,7 +70,7 @@ export class Controller {
     readonly session: Session,
     private hooks: ControllerHooks = {},
   ) {
-    this.cursor = this.homeTile();
+    this.cursor = homeTile(this.s);
     if (session.state.winnerTeam !== null) this.mode = { kind: 'gameOver' };
     else this.beginTurn();
   }
@@ -132,7 +89,7 @@ export class Controller {
       this.mode = { kind: 'turnStart' };
     } else {
       this.mode = { kind: 'idle' };
-      this.cursor = this.homeTile();
+      this.cursor = homeTile(this.s);
       this.follow = true;
     }
   }
@@ -206,19 +163,11 @@ export class Controller {
     return this.session.rules;
   }
 
-  /** Where the cursor starts a turn: the first unit that can act, else the HQ. */
-  private homeTile(): Tile {
-    const u = readyUnits(this.s)[0];
-    if (u) return [u.x, u.y];
-    const i = this.s.tiles.findIndex((t) => t.terrain === 'hq' && t.owner === this.s.current);
-    return i >= 0 ? [i % this.s.width, Math.floor(i / this.s.width)] : [0, 0];
-  }
-
   // ---- What views read ----
 
   /** The unit being moved and where it stands for now (shown there before the move is played). */
   ghost(): { unit: Unit; x: number; y: number } | null {
-    const p = this.mode.kind === 'menu' || this.mode.kind === 'target' ? this.mode.pending : undefined;
+    const p = pendingOf(this.mode);
     const unit = p && unitById(this.s, p.unit);
     return p && unit ? { unit, x: p.x, y: p.y } : null;
   }
@@ -229,8 +178,7 @@ export class Controller {
       const idx = tileIndex(this.s, this.cursor[0], this.cursor[1]);
       return this.mode.ends.has(idx) ? pathTo(this.s, this.mode.reach, idx) : null;
     }
-    const g = this.mode.kind === 'menu' || this.mode.kind === 'target' ? this.mode.pending : undefined;
-    return g ? g.path : null;
+    return pendingOf(this.mode)?.path ?? null;
   }
 
   // ---- Inputs ----
@@ -241,7 +189,7 @@ export class Controller {
     switch (m.kind) {
       case 'turnStart':
         this.mode = { kind: 'idle' };
-        this.cursor = this.homeTile();
+        this.cursor = homeTile(this.s);
         this.follow = true;
         break;
       case 'gameOver':
@@ -271,28 +219,17 @@ export class Controller {
   private tapIdle(x: number, y: number): void {
     const view = this.session.view();
     const u = visibleUnitAt(this.s, view, x, y);
-    const again = same(this.cursor, x, y);
+    const again = sameTile(this.cursor, x, y);
     this.cursor = [x, y];
     if (u) {
       const mine = u.owner === this.s.current && !u.done;
       this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...unitRange(this.s, this.rules, u, view) };
       return;
     }
-    const st = this.s.structures.find((o) => !o.destroyed && structureCovers(o, x, y));
-    if (st && !again) {
-      const idx = (t: [number, number][]) => new Set(t.map(([tx, ty]) => tileIndex(this.s, tx, ty)));
-      this.mode = { kind: 'structure', id: st.id, fire: idx(structureFireTiles(this.s, this.rules, st)), heal: idx(structureHealTiles(this.s, this.rules, st)) };
-      return;
-    }
-    const build = buildOptions(this.s, this.rules, x, y);
-    if (build) {
-      this.openMenu(
-        { kind: 'build', at: [x, y], index: 0, items: build.map((b) => ({ id: b.type, enabled: b.affordable, cost: b.cost })) },
-        undefined,
-      );
-      return;
-    }
-    if (again) this.openMainMenu();
+    // A second tap on a structure's tile acts as on open ground: a factory's build menu, else the game menu.
+    const opened = (!again && structureMode(this.s, this.rules, x, y)) || buildMode(this.s, this.rules, x, y);
+    if (opened) this.mode = opened;
+    else if (again) this.openMainMenu();
   }
 
   private tapSelected(m: Extract<Mode, { kind: 'selected' }>, x: number, y: number): void {
@@ -308,27 +245,23 @@ export class Controller {
   }
 
   private tapTarget(m: Extract<Mode, { kind: 'target' }>, x: number, y: number): void {
-    const valid = m.tiles.some((t) => same(t, x, y));
+    const valid = m.tiles.some((t) => sameTile(t, x, y));
     if (!valid) {
       this.openActions({ ...m.pending, drops: [] });
       return;
     }
     // Attacks and missiles take two taps on touch: the first shows the forecast.
     const twoStep = m.purpose === 'attack' || m.purpose === 'launch';
-    if (twoStep && !same(this.cursor, x, y)) {
+    if (twoStep && !sameTile(this.cursor, x, y)) {
       this.cursor = [x, y];
       return;
     }
     this.cursor = [x, y];
     switch (m.purpose) {
       case 'attack':
-        this.play(m.pending, { type: 'attack', x, y });
-        break;
       case 'repair':
-        this.play(m.pending, { type: 'repair', x, y });
-        break;
       case 'launch':
-        this.play(m.pending, { type: 'launch', x, y });
+        this.play(m.pending, { type: m.purpose, x, y });
         break;
       case 'drop': {
         if (m.cargo === undefined) break;
@@ -348,7 +281,7 @@ export class Controller {
 
   /** Pointer moved over a tile (mouse). */
   hover(x: number, y: number): void {
-    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || this.mode.kind === 'ai' || same(this.cursor, x, y)) return;
+    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || this.mode.kind === 'ai' || sameTile(this.cursor, x, y)) return;
     this.cursor = [x, y];
     this.follow = false;
     this.changed();
@@ -368,22 +301,17 @@ export class Controller {
       return;
     } else {
       const [x, y] = this.cursor;
-      this.cursor = [
-        Math.max(0, Math.min(this.s.width - 1, this.cursor[0] + dx)),
-        Math.max(0, Math.min(this.s.height - 1, this.cursor[1] + dy)),
-      ];
+      this.cursor = steppedTile(this.s, this.cursor, dx, dy);
       this.follow = true;
-      if (!same(this.cursor, x, y)) this.onSound?.('ui:cursor');
+      if (!sameTile(this.cursor, x, y)) this.onSound?.('ui:cursor');
     }
     this.changed();
   }
 
   private cycleTarget(tiles: Tile[], dir: number): void {
-    if (!tiles.length) return;
-    const i = tiles.findIndex((t) => same(t, this.cursor[0], this.cursor[1]));
-    const next = tiles[(i + dir + tiles.length) % tiles.length];
+    const next = cycledTile(tiles, this.cursor, dir);
     if (!next) return;
-    this.cursor = [next[0], next[1]];
+    this.cursor = next;
     this.follow = true;
   }
 
@@ -458,13 +386,11 @@ export class Controller {
       this.changed();
       return;
     }
-    if (m.kind !== 'idle' && m.kind !== 'inspect' && m.kind !== 'structure') return;
-    const ready = readyUnits(this.s);
-    const i = ready.findIndex((u) => same(this.cursor, u.x, u.y));
-    const next = ready[i < 0 ? (dir > 0 ? 0 : ready.length - 1) : (i + dir + ready.length) % ready.length];
+    if (!isBrowsing(m)) return;
+    const next = nextReadyTile(this.s, this.cursor, dir);
     if (!next) return;
     this.mode = { kind: 'idle' };
-    this.cursor = [next.x, next.y];
+    this.cursor = next;
     this.follow = true;
     this.changed();
   }
@@ -476,7 +402,7 @@ export class Controller {
   }
 
   openMainMenu(): void {
-    if (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure' && this.mode.kind !== 'selected') return;
+    if (!isBrowsing(this.mode) && this.mode.kind !== 'selected') return;
     this.openMenu({ kind: 'main', index: 0, items: mainMenuItems(this.session) }, undefined);
     this.changed();
   }
@@ -602,13 +528,13 @@ export class Controller {
   }
 
   activateTagPower(): void {
-    if (!this.canTagPower() || (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure')) return;
+    if (!this.canTagPower() || !isBrowsing(this.mode)) return;
     this.run({ type: 'tagPower' });
     this.changed();
   }
 
   activatePower(which: Exclude<PowerState, 'none'>): void {
-    if (!this.canPower(which) || (this.mode.kind !== 'idle' && this.mode.kind !== 'inspect' && this.mode.kind !== 'structure')) return;
+    if (!this.canPower(which) || !isBrowsing(this.mode)) return;
     this.run({ type: 'power', which });
     this.changed();
   }
