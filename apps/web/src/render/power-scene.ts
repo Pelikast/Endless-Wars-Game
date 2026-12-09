@@ -1,8 +1,8 @@
 import { cutinAt, totalFrames, type CutinFrame, type PowerKind } from './power/timeline.js';
 import { H, W, type CutinPictures } from './power/pictures.js';
+import { SceneClock, sceneCanvas } from './scene-clock.js';
 import { fitScreen } from './screen-fit.js';
 
-const FRAME_MS = 1000 / 60;
 /** Where the CO rests (`Sprite_QueueCoPortrait` at x = 184, its picture 144 pixels wide) and the letters' top. */
 const CO_LEFT = 112;
 const LETTERS_TOP = 80;
@@ -17,11 +17,8 @@ export class PowerScene {
   private readonly ctx: CanvasRenderingContext2D;
   /** The burst whitened by the flash, redrawn on the frames that change it. */
   private readonly flash: HTMLCanvasElement;
-  private readonly frames: number;
-  private frame = 0;
-  private acc = 0;
+  private readonly clock: SceneClock;
   private scale = 0;
-  done = false;
 
   constructor(
     private readonly kind: PowerKind,
@@ -29,43 +26,34 @@ export class PowerScene {
     /** Sound effect per letter popping in (the Super's). */
     private readonly onLetter: () => void = () => {},
   ) {
-    this.el = document.createElement('div');
-    this.el.className = 'power-scene';
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = W;
-    this.canvas.height = H;
-    this.el.appendChild(this.canvas);
-    this.ctx = this.canvas.getContext('2d')!;
-    this.ctx.imageSmoothingEnabled = false;
+    ({ el: this.el, canvas: this.canvas, ctx: this.ctx } = sceneCanvas('power-scene', W, H));
     this.flash = document.createElement('canvas');
     this.flash.width = W;
     this.flash.height = H;
-    this.frames = totalFrames(kind, pictures.letters.length);
+    this.clock = new SceneClock(totalFrames(kind, pictures.letters.length));
     this.draw();
+  }
+
+  get done(): boolean {
+    return this.clock.done;
   }
 
   update(dtMs: number): void {
     if (this.done) return;
     this.scale = fitScreen(this.el, this.canvas, W, H, this.scale);
-    this.acc += dtMs;
-    let stepped = false;
-    while (this.acc >= FRAME_MS && !this.done) {
-      this.acc -= FRAME_MS;
-      this.frame++;
-      stepped = true;
-      if (this.frame >= this.frames) this.done = true;
-      const f = cutinAt(this.kind, this.pictures.letters.length, this.frame);
+    const stepped = this.clock.advance(dtMs, (frame) => {
+      const f = cutinAt(this.kind, this.pictures.letters.length, frame);
       for (let i = 0; i < (f?.popped ?? 0); i++) this.onLetter();
-    }
-    if (stepped && !this.done) this.draw();
+    });
+    if (stepped) this.draw();
   }
 
   skip(): void {
-    this.done = true;
+    this.clock.done = true;
   }
 
   private draw(): void {
-    const f = cutinAt(this.kind, this.pictures.letters.length, this.frame);
+    const f = cutinAt(this.kind, this.pictures.letters.length, this.clock.frame);
     if (!f) return;
     const veil = f.veil.white ? '248, 248, 248' : '0, 0, 0';
     // Beyond the screen: the map under the veil while it shows, else the veil's colour.

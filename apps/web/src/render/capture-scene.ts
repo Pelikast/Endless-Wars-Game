@@ -1,8 +1,8 @@
 import { pixelCanvas, UI } from '../brand/pixels.js';
 import type { CapturePictures, Placed } from './capture/pictures.js';
 import { animationCell, captureFrames, type CaptureFrame, type CaptureSound, type CaptureSpec } from './capture/timeline.js';
+import { SceneClock, sceneCanvas } from './scene-clock.js';
 
-const FRAME_MS = 1000 / 60;
 /** The drawing area, in Dual Strike pixels, and where the sprites' position sits in it (the tile's bottom centre). */
 const W = 64;
 const H = 96;
@@ -29,9 +29,7 @@ export class CaptureScene {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly frames: CaptureFrame[];
   private readonly max: number;
-  private frame = 0;
-  private acc = 0;
-  done = false;
+  private readonly clock: SceneClock;
 
   constructor(
     spec: CaptureSpec,
@@ -39,41 +37,31 @@ export class CaptureScene {
     private readonly anchor: () => CaptureAnchor,
     private readonly onSound: (s: CaptureSound) => void,
   ) {
-    this.el = document.createElement('div');
-    this.el.className = 'capture-scene';
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = W;
-    this.canvas.height = H;
-    this.el.appendChild(this.canvas);
-    this.ctx = this.canvas.getContext('2d')!;
-    this.ctx.imageSmoothingEnabled = false;
+    ({ el: this.el, canvas: this.canvas, ctx: this.ctx } = sceneCanvas('capture-scene', W, H));
     this.frames = captureFrames(spec);
+    this.clock = new SceneClock(this.frames.length);
     this.max = spec.max;
     this.draw();
+  }
+
+  get done(): boolean {
+    return this.clock.done;
   }
 
   update(dtMs: number): void {
     if (this.done) return;
     this.place();
-    if (this.frame === 0 && this.acc === 0) this.sound();
-    this.acc += dtMs;
-    let stepped = false;
-    while (this.acc >= FRAME_MS && !this.done) {
-      this.acc -= FRAME_MS;
-      this.frame++;
-      stepped = true;
-      if (this.frame >= this.frames.length) this.done = true;
-      else this.sound();
-    }
-    if (stepped && !this.done) this.draw();
+    if (this.clock.atStart) this.sound();
+    // Past the last frame there is no sound to play.
+    if (this.clock.advance(dtMs, () => this.sound())) this.draw();
   }
 
   skip(): void {
-    this.done = true;
+    this.clock.done = true;
   }
 
   private sound(): void {
-    for (const s of this.frames[this.frame]?.sounds ?? []) this.onSound(s);
+    for (const s of this.frames[this.clock.frame]?.sounds ?? []) this.onSound(s);
   }
 
   /** A whole number of device pixels per game pixel, near the board's (16 game pixels a tile), kept on the stage. */
@@ -96,7 +84,7 @@ export class CaptureScene {
 
   /** `CapturePicture_Draw`, then the banner (`CaptureDone_Draw`). */
   private draw(): void {
-    const f = this.frames[this.frame];
+    const f = this.frames[this.clock.frame];
     if (!f) return;
     const g = this.ctx;
     const p = this.pictures;

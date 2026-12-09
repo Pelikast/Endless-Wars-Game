@@ -1,9 +1,9 @@
 import { dayAt, dayFrames, type DayFrame } from './day/timeline.js';
 import type { DayPictures } from './day/pictures.js';
 import { H as SCREEN_H, W } from './power/pictures.js';
+import { SceneClock, sceneCanvas } from './scene-clock.js';
 import { fitScreen } from './screen-fit.js';
 
-const FRAME_MS = 1000 / 60;
 const BAND = 256;
 /**
  * The game's 192-line screen cuts the disc at its top and bottom; over our larger map the cut
@@ -20,45 +20,31 @@ export class DayScene {
   readonly el: HTMLDivElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly frames: number;
-  private frame = 0;
-  private acc = 0;
+  private readonly clock: SceneClock;
   private scale = 0;
-  done = false;
 
   constructor(private readonly pictures: DayPictures) {
-    this.el = document.createElement('div');
-    this.el.className = 'day-scene';
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = W;
-    this.canvas.height = H;
-    this.el.appendChild(this.canvas);
-    this.ctx = this.canvas.getContext('2d')!;
-    this.ctx.imageSmoothingEnabled = false;
-    this.frames = dayFrames(pictures.sprites.length);
+    ({ el: this.el, canvas: this.canvas, ctx: this.ctx } = sceneCanvas('day-scene', W, H));
+    this.clock = new SceneClock(dayFrames(pictures.sprites.length));
     this.draw();
+  }
+
+  get done(): boolean {
+    return this.clock.done;
   }
 
   update(dtMs: number): void {
     if (this.done) return;
     this.scale = fitScreen(this.el, this.canvas, W, H, this.scale);
-    this.acc += dtMs;
-    let stepped = false;
-    while (this.acc >= FRAME_MS && !this.done) {
-      this.acc -= FRAME_MS;
-      this.frame++;
-      stepped = true;
-      if (this.frame >= this.frames) this.done = true;
-    }
-    if (stepped && !this.done) this.draw();
+    if (this.clock.advance(dtMs)) this.draw();
   }
 
   skip(): void {
-    this.done = true;
+    this.clock.done = true;
   }
 
   private draw(): void {
-    const f = dayAt(this.pictures.sprites.length, this.frame);
+    const f = dayAt(this.pictures.sprites.length, this.clock.frame);
     const g = this.ctx;
     g.clearRect(0, 0, W, H);
     if (f) this.drawFrame(g, f);
