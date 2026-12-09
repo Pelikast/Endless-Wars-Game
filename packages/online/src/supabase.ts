@@ -70,6 +70,7 @@ function readSession(saved: string | null | undefined): AuthSession | null {
       typeof s.profile.name === 'string';
     return ok ? (s as AuthSession) : null;
   } catch {
+    // A damaged saved session: signed out, the player asks for a new code.
     return null;
   }
 }
@@ -96,6 +97,7 @@ export class SupabaseService implements OnlineService {
     try {
       saved = store?.get();
     } catch {
+      // Storage refused (private browsing, blocked cookies): start signed out.
       saved = null;
     }
     this.session = readSession(saved);
@@ -157,6 +159,7 @@ export class SupabaseService implements OnlineService {
     try {
       data = text ? JSON.parse(text) : null;
     } catch {
+      // Not JSON (plain text, a proxy's error page): kept as is; a failure is told by its status below.
       data = text;
     }
     if (!res.ok) {
