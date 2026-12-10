@@ -2,11 +2,13 @@ import type { TerrainId, UnitTypeId } from '@awm/engine';
 import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
 import { u16le, u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
+import { isGrandBoltMap, readGrandBolt } from './dsgrandbolt.js';
+import { textureImages, textureTiles } from './dstexture.js';
 import { lz77File, type NdsRom } from './nds.js';
 
 /** Dual Strike's map graphics (`readDsArt`): terrain, buildings and units, found by content in either build. */
 
-/** Terrain palettes (data_02157ae4) start: 32 u16, then the tall kinds and the 480 tile models. */
+/** Terrain palettes (data_02157ae4) start: 32 u16, then the tall kinds, the 480 tile models and those of the Grand Bolt's map. */
 const DS_TERRAIN_PALETTES = [0, 4, 2, 0, 4, 3, 6, 2, 6, 4, 6, 6, 3, 2, 6, 1].flatMap(u16le);
 /** Army style row of the unit textures (gUnit3dTextureBlocks, ITCM), from unit type 4 on. */
 const DS_UNIT_ROW = [17, 1, 2, 3, 16, 18, 4, 5, 19, 20, 6, 7, 8, 9, 21, 10, 11, 12, 13, 14, 15, 22, 23].flatMap((v) => [...u16le(v), 0, 0]);
@@ -14,32 +16,6 @@ const DS_UNIT_ROW = [17, 1, 2, 3, 16, 18, 4, 5, 19, 20, 6, 7, 8, 9, 21, 10, 11, 
 const DS_ARMY_PALETTE = [0xd1, 0x3e, 0xff, 0x7f, 0x3f, 0x43, 0x7f, 0x3a];
 /** Images below this number are 16x32 (Map3d_DrawMapTile); the others 16x16, 79 being plain ground. */
 const DS_FLAT_FIRST = 79;
-
-/** Cuts a linear 4bpp texture (`width` pixels wide) into 8x8 tiles, row by row. */
-function textureTiles(px: Uint8Array, width: number, height: number): Uint8Array {
-  const out = new Uint8Array((width * height) / 2);
-  const cols = width / 8;
-  let o = 0;
-  for (let ty = 0; ty < height / 8; ty++) {
-    for (let tx = 0; tx < cols; tx++) {
-      for (let r = 0; r < 8; r++) {
-        const at = ((ty * 8 + r) * width + tx * 8) / 2;
-        out.set(px.subarray(at, at + 4), o);
-        o += 4;
-      }
-    }
-  }
-  return out;
-}
-
-/** Cuts every `w`x`h` image of a texture file into tiles. */
-export function textureImages(px: Uint8Array, w: number, h: number): Uint8Array {
-  const size = (w * h) / 2;
-  const n = Math.floor(px.length / size);
-  const out = new Uint8Array(n * size);
-  for (let i = 0; i < n; i++) out.set(textureTiles(px.subarray(i * size, (i + 1) * size), w, h), i * size);
-  return out;
-}
 
 /** Map objects (Black Cannon, Black Obelisk, volcano...): 64x64 over 8 drawing slots, from these slots. */
 const OBJECTS = [23, 31, 39, 47, 55, 63, 71];
@@ -51,8 +27,12 @@ const OBJECTS = [23, 31, 39, 47, 55, 63, 71];
  * sand shores), as the files' contents show.
  */
 const TEXTURE_SETS = { normal: ['00c', '020', '015'], dry: ['010', '011', '016'] } as const;
-/** BG palettes (16 rows of 16) of the landscapes, chosen like the textures by their contents (`/bmap/014` is left out: an unused yellow-sea desert). */
+/** BG palettes (16 rows of 16) of the landscapes, chosen like the textures by their contents. */
 const LANDSCAPE_PALETTES = { normal: '00e', snow: '00f', desert: '012', wasteland: '013' } as const;
+/** The Grand Bolt's map (`dsgrandbolt.ts`): its tile table, the Bolt's drawings (the first of three frames) and its palette. */
+const GRAND_BOLT_FILES = { table: '002', texture: '024', palette: '014' } as const;
+/** Tile codes with a model. */
+const MODELS = 480;
 
 /** Where the drawings sit in the kit's tiles (`ArtKit.bgTiles` layout). */
 interface TileLayout {
@@ -92,13 +72,16 @@ interface TerrainTables {
   tallKind(g: number): number;
   /** The drawing of tile code `cell` (data_02157bc4); plain ground past the 480 models. */
   model(cell: number): number;
+  /** The same on the Grand Bolt's map (the table that follows), with the drawing's flip bits. */
+  boltModel(cell: number): number;
 }
 
 function terrainTables(arm9: GbaRom, tp: number): TerrainTables {
   return {
     palette: (code) => arm9.u16(tp + code * 2),
     tallKind: (g) => arm9.u8(tp + 0x40 + g * 2),
-    model: (cell) => (cell < 480 ? arm9.u16(tp + 0xe0 + cell * 2) & 0x3fff : DS_FLAT_FIRST),
+    model: (cell) => (cell < MODELS ? arm9.u16(tp + 0xe0 + cell * 2) & 0x3fff : DS_FLAT_FIRST),
+    boltModel: (cell) => (cell < MODELS ? arm9.u16(tp + 0xe0 + (MODELS + cell) * 2) : DS_FLAT_FIRST),
   };
 }
 
@@ -138,7 +121,7 @@ const FACINGS = ['down', 'up', 'left', 'right'];
 function readStructures(table: Uint8Array, terrain: TerrainTables, layout: TileLayout): ArtKit['structures'] {
   const { tallFirst, objFirst } = layout;
   const structures: Record<string, [number, number, number, number]> = {};
-  for (let cell = 0; cell < 480; cell++) {
+  for (let cell = 0; cell < MODELS; cell++) {
     const code = (table[cell] ?? 0) & 0x1f;
     const k = DRAWN_STRUCTURES[code];
     const g = terrain.model(cell);
@@ -217,6 +200,7 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
   const armyPalettes = new Uint16Array(160);
   for (let i = 0; i < 160; i++) armyPalettes[i] = arm9.u16(armies + i * 2) & 0x7fff;
   const unitArt = readUnitTextures(arm9, unitRow, frames);
+  const grandBolt = grandBoltOf(file, terrain, maps, DS_FLAT_FIRST + flatPx.length / 128);
   return {
     game: 'awds',
     version: ART_VERSION,
@@ -235,7 +219,20 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     unitSize: 32,
     structures,
     ...(landscapes ? { landscapes } : {}),
+    ...(grandBolt ? { grandBolt } : {}),
   };
+}
+
+/** The Grand Bolt, from the files and tables of its map; `firstAnimated` is the model of the first animated drawing, whose place its drawings take. */
+function grandBoltOf(file: (name: string) => Uint8Array | null, terrain: TerrainTables, maps: [Uint16Array, number, number][], firstAnimated: number): ArtKit['grandBolt'] {
+  const table = file(GRAND_BOLT_FILES.table);
+  const texture = file(GRAND_BOLT_FILES.texture);
+  const palette = file(GRAND_BOLT_FILES.palette);
+  const map = table && maps.find(([ids]) => isGrandBoltMap(ids, table));
+  if (!table || !texture || !palette || !map) return undefined;
+  const rows = bgPalette(palette);
+  const colours = (code: number) => rows.slice(terrain.palette(code) * 16, terrain.palette(code) * 16 + 16);
+  return readGrandBolt({ ids: map[0], width: map[1], table, model: terrain.boltModel, firstModel: firstAnimated, texture, colours }) ?? undefined;
 }
 
 /** The files, or null when one is missing. */

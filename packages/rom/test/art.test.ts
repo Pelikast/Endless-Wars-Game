@@ -165,6 +165,37 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
     for (const look of [{ tiles: a.bgTiles, palette: snow }, { tiles: dry.tiles, palette: dry.palettes.desert! }]) expect(alpha(tallPixels(a, first, pal, 16, 32, look))).toBeGreaterThan(100);
   });
 
+  it('reads the Grand Bolt as its map lays it: ground of its own, three weak points, a quarter drawn four times', () => {
+    const bolt = art!.grandBolt!;
+    const drawn = [...bolt.cells].filter((c) => c >= 0);
+    expect([bolt.width, bolt.cells.length / bolt.width]).toEqual([19, 12]);
+    // The picture leaves its corners to the desert: 180 of its 228 tiles, each with a drawing, then a destroyed weak point's.
+    expect(drawn.length).toBe(180);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect(bolt.tiles.length).toBe((drawn.length + 1) * 128);
+    expect(bolt.destroyed).toBe(drawn.length * 4);
+    expect(bolt.palette.length).toBe(16);
+    // The weak points stand where the mission has them (the Bolt fills the top of its map).
+    const mission = readRom(bytes).missions.find((m) => m.map.structures?.some((st) => st.type === 'gboltWeakPoint'))!;
+    expect(bolt.weakPoints).toEqual(mission.map.structures!.filter((st) => st.type === 'gboltWeakPoint').map((st) => [st.x, st.y]));
+    // Each of its tiles is a structure's ground in the mission, and no other tile is.
+    const body = mission.map.tiles.flatMap((t, i) => (t.terrain === 'structure' ? [i] : []));
+    expect(body).toEqual([...bolt.cells].flatMap((c, k) => (c >= 0 ? [Math.floor(k / bolt.width) * mission.map.width + (k % bolt.width)] : [])));
+    // Every drawing covers its tile; across the rows the Bolt fills, the left half mirrors the right one.
+    const look = { tiles: bolt.tiles, palette: bolt.palette };
+    const pixels = (x: number, y: number) => tallPixels(art!, bolt.cells[y * bolt.width + x]!, 0, 16, 16, look);
+    const mirrored = (px: Uint8ClampedArray) => px.map((_, i) => px[(i - (i % 64)) + (15 - ((i % 64) >> 2)) * 4 + (i % 4)]!);
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 9; x++) {
+        if (bolt.cells[y * bolt.width + x]! < 0) continue;
+        expect(alpha(pixels(x, y)), `${x},${y}`).toBe(256);
+        if (y >= 3 && y <= 8) expect(pixels(18 - x, y), `${x},${y}`).toEqual(mirrored(pixels(x, y)));
+      }
+    }
+    // A destroyed weak point is drawn as the body: not as a live one.
+    expect(tallPixels(art!, bolt.destroyed, 0, 16, 16, look)).not.toEqual(pixels(9, 11));
+  });
+
   it('finds the walking drawings: left, right (left mirrored), down and up for every unit but the Oozium', () => {
     const walk = art!.walk!;
     expect(walk.size).toBe(64);

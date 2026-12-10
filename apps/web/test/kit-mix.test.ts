@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { undrawnTerrains, type ArtKit } from '@awm/rom';
-import { buildingArt, firstDrawing, sheetRow, sheetShadows, structureArt, withoutPlain } from '../src/render/kit-mix.js';
+import type { GameState, StructureState, TerrainId } from '@awm/engine';
+import { undrawnTerrains, type ArtKit, type GrandBoltArt } from '@awm/rom';
+import { buildingArt, firstDrawing, grandBoltTiles, sheetRow, sheetShadows, structureArt, withoutPlain, withoutSand } from '../src/render/kit-mix.js';
 import { lookShadows } from '../src/render/map-look.js';
 import { romTheme } from '../src/render/rom-theme.js';
 
@@ -135,5 +136,67 @@ describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () =>
     expect([...withoutPlain(pipe, plain)]).toEqual([10, 200, 10, 0, 150, 90, 80, 255, 10, 201, 10, 255]);
     // The kit's own pixels stay as they are.
     expect(pipe[3]).toBe(255);
+  });
+
+  /** A small Bolt: three tiles over three, its top corners left to the ground, weak points at its bottom corners. */
+  const bolt: GrandBoltArt = {
+    width: 3,
+    tiles: new Uint8Array(0),
+    palette: new Uint16Array(16),
+    cells: Int16Array.from([-1, 0, -1, 4, 8, 12, 16, 20, 24]),
+    weakPoints: [
+      [0, 2],
+      [2, 2],
+    ],
+    destroyed: 28,
+  };
+  const W = 6;
+  /** A 6x5 map: `rows` of letters (s: the terrain of a structure), weak points at `points` (x, y, destroyed). */
+  const boltMap = (rows: string[], points: [number, number, boolean?][]) =>
+    ({
+      width: W,
+      height: rows.length,
+      tiles: [...rows.join('')].map((c) => ({ terrain: (c === 's' ? 'structure' : 'plain') as TerrainId })),
+      structures: points.map(([x, y, destroyed]) => ({ type: 'gboltWeakPoint', x, y, destroyed: !!destroyed }) as StructureState),
+    }) as Pick<GameState, 'width' | 'height' | 'tiles' | 'structures'> as GameState;
+  const laid = (rows: string[], points: [number, number, boolean?][]) => [...grandBoltTiles(bolt, boltMap(rows, points))].sort(([a], [b]) => a - b);
+
+  it('lays the Grand Bolt where its weak points stand as on the game\'s map, on the tiles that are its body', () => {
+    // The whole picture, its top left corner on (2, 1).
+    expect(laid(['......', '...s..', '..sss.', '..sss.', '......'], [[2, 3], [4, 3]])).toEqual([
+      [1 * W + 3, 0],
+      [2 * W + 2, 4],
+      [2 * W + 3, 8],
+      [2 * W + 4, 12],
+      [3 * W + 2, 16],
+      [3 * W + 3, 20],
+      [3 * W + 4, 24],
+    ]);
+    // A tile of its body turned into a plain stays a plain.
+    expect(laid(['......', '...s..', '..s.s.', '..sss.', '......'], [[2, 3], [4, 3]]).some(([i]) => i === 2 * W + 3)).toBe(false);
+  });
+
+  it('draws a weak point placed alone as one, and a destroyed one as the body it becomes', () => {
+    // One weak point is not the Bolt: its own drawing, nothing around.
+    expect(laid(['......', '...s..', '..sss.', '..sss.', '......'], [[2, 3]])).toEqual([[3 * W + 2, 16]]);
+    expect(laid(['s.....'], [[0, 0, true]])).toEqual([[0, 28]]);
+    // On the Bolt, the picture stays with the destroyed one changed (the game changes that tile alone).
+    const hit = laid(['......', '...s..', '..sss.', '..sss.', '......'], [[2, 3], [4, 3, true]]);
+    expect(hit.length).toBe(7);
+    expect(hit.find(([i]) => i === 3 * W + 4)).toEqual([3 * W + 4, 28]);
+    // A picture that would hang over the map's edge is not laid: no weak point stands outside.
+    expect(laid(['....ss', '....ss', '....ss'], [[4, 2], [5, 2]])).toEqual([
+      [2 * W + 4, 16],
+      [2 * W + 5, 16],
+    ]);
+    expect(laid(['......'], [])).toEqual([]);
+  });
+
+  it('takes the sand of its map off the Bolt\'s drawing: the yellows, not its greys nor its reds', () => {
+    // A light grey and a dark one, a light sand and a dark one, a weak point's pink and its red.
+    const colours = [[240, 224, 240], [96, 80, 104], [255, 248, 144], [240, 220, 96], [240, 168, 160], [248, 72, 136]];
+    const drawing = Uint8ClampedArray.from(colours.flatMap((c) => [...c, 255]));
+    expect([...withoutSand(drawing)].filter((_, i) => i % 4 === 3)).toEqual([255, 255, 0, 0, 255, 255]);
+    expect(drawing[11]).toBe(255);
   });
 });

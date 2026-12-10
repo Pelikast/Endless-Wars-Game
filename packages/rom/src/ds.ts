@@ -2,6 +2,7 @@ import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures
 import { AI_PROFILE_SET_COUNT, aiOrderHasTarget, LANDSCAPES, type MapCargo, type MapDef, type MapDialogue, type MapTile, type MapUnitPlacement, type TerrainId, type UnitAi, type Weather } from '@awm/engine';
 import { lz77, type GbaRom } from './bytes.js';
 import { F, isEntry, MAX_MAP, STRIDE } from './dsheader.js';
+import { isGrandBoltMap } from './dsgrandbolt.js';
 import { ARMIES, readSizedMap, UNITS } from './gba.js';
 import { readDsScript, type DsCode, type DsScript } from './dsscript.js';
 import { readDsDialogues } from './dsdialogue.js';
@@ -55,7 +56,6 @@ const STRUCTURE_CODES: Record<number, [StructureKind | null, boolean?]> = {
   /** Missile platform / fortress: scenery with no HP in the game too. */
   31: [null],
 };
-const GRAND_BOLT_WEAK_POINT = 24;
 
 /** The second map of a battle on two maps: case 1 in the campaign, 8 in the War Room. */
 const isSecondFront = (c: number) => c === 1 || c === 8;
@@ -201,13 +201,9 @@ function readUnits(ov: GbaRom, off: number, players: number, w: number, h: numbe
   return { units, carried };
 }
 
-/**
- * The map's terrain. The game picks /bmap/002 by map id (Means to an End); that map is found by
- * its weak points (a single such code also stands for river or sea on a few other maps).
- */
+/** The map's terrain. The game picks /bmap/002 by map id (Means to an End: `isGrandBoltMap`). */
 function readTerrain(ids: Uint16Array, w: number, playerCount: number, info: EntryInfo) {
-  const weakPoints = ids.filter((c) => ((info.boltTable[c & 0x3ff] ?? 0) & 0x1f) === GRAND_BOLT_WEAK_POINT).length;
-  return decodeDsTiles(ids, w, weakPoints >= 2 ? info.boltTable : info.tileTable, playerCount);
+  return decodeDsTiles(ids, w, isGrandBoltMap(ids, info.boltTable) ? info.boltTable : info.tileTable, playerCount);
 }
 
 /** The armies of entry `e` (header slots 1-4), their COs and tag partners; `coChoice` lists the players whose CO the player picks. */

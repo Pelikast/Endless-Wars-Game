@@ -10,11 +10,12 @@ import {
   walkPixels,
   WALK_HEADINGS,
   type ArtKit,
+  type GrandBoltArt,
   type WalkHeading,
 } from '@awm/rom';
 import type { GameState, Landscape, StructureState, TerrainId, Unit, Weather } from '@awm/engine';
 import type { DrawnShadows } from './drawn-shadow.js';
-import { armyIndex, buildingArt, firstDrawing, sheetRow, sheetShadows, structureArt, withoutPlain } from './kit-mix.js';
+import { armyIndex, buildingArt, firstDrawing, grandBoltTiles, sheetRow, sheetShadows, structureArt, withoutPlain, withoutSand } from './kit-mix.js';
 import { lookShadows, mapLook, tintColour, type ThemeLook } from './map-look.js';
 import { markSprite, paintLabel, paintPicture } from './marks.js';
 import { rgbaCanvas } from './readback.js';
@@ -173,6 +174,32 @@ function layGround(own: Drawer, lenders: readonly Drawer[], layer: Container, fo
   for (const [lender, tiles] of lent) layBlocks(lender, layer, fog, s, size, tiles);
 }
 
+/** The Grand Bolt on a map: the kit that draws it, and the first tile of the drawing of each map tile it lies on. */
+interface LaidBolt {
+  art: KitArt;
+  bolt: GrandBoltArt;
+  tiles: Map<number, number>;
+}
+
+/** The map's Grand Bolt, drawn by the first of the player's ROMs that has it; null without either. */
+function grandBoltOn(drawers: readonly Drawer[], s: GameState): LaidBolt | null {
+  const art = drawers.find((d) => d.art.kit.grandBolt)?.art;
+  const bolt = art?.kit.grandBolt;
+  const tiles = bolt && grandBoltTiles(bolt, s);
+  return art && bolt && tiles?.size ? { art, bolt, tiles } : null;
+}
+
+/**
+ * The Grand Bolt, part of the ground as Dual Strike draws it (under the fog), in its own tiles and
+ * colours whatever the map's look; `onItsSand`: on the desert the game paints around it, else
+ * without that sand.
+ */
+function layGrandBolt({ art, bolt, tiles }: LaidBolt, layer: Container, s: GameState, size: number, onItsSand: boolean): void {
+  const look = { tiles: bolt.tiles, palette: bolt.palette };
+  const pixels = (first: number) => tallPixels(art.kit, first, 0, 16, 16, look);
+  for (const [i, first] of tiles) place(layer, art.texture(`gb:${first}:${onItsSand}`, () => (onItsSand ? pixels(first) : withoutSand(pixels(first)))), i, s, size, -0.7);
+}
+
 /**
  * A com tower without its own drawing (GBA kits): a city with a T. Painted into a standing city
  * (the HD-2D board stands it up with it); its own picture over a flat one.
@@ -232,22 +259,30 @@ function layBuildings(own: Drawer, lenders: readonly Drawer[], layer: Container,
 
 /**
  * The whole terrain layer: ground (-1), what other ROMs and the built-in drawings add to it
- * (-0.75), the board's fog over them (-0.5), standing drawings row by row, then badges and
- * structures (each drawn by the first kit that has it: AW2's laser on Dual Strike graphics, Dual
- * Strike's crystal on AW2's).
+ * (-0.75), the Grand Bolt (-0.7), the board's fog over them (-0.5), standing drawings row by row,
+ * then badges and structures (each drawn by the first kit that has it: AW2's laser on Dual Strike
+ * graphics, Dual Strike's crystal on AW2's).
  */
-function terrainLayer(own: Drawer, lenders: readonly Drawer[], s: GameState, armies: string[], size: number): Container {
+function terrainLayer(own: Drawer, lenders: readonly Drawer[], s: GameState, armies: string[], size: number, landscape: Landscape | undefined): Container {
   const layer = new Container();
   layer.sortableChildren = true;
   const fog: TerrainFog = { ground: new Graphics(), parts: [] };
   fog.ground.zIndex = -0.5;
   layer.addChild(fog.ground);
   terrainFogs.set(layer, fog);
-  layGround(own, lenders, layer, fog, s, size);
+  const drawers = [own, ...lenders];
+  const bolt = grandBoltOn(drawers, s);
+  // The Bolt is flat ground: the kits lay a plain under it, with no shadow on the tiles beside it.
+  const ground: GameState = bolt ? { ...s, tiles: s.tiles.map((t, i) => (bolt.tiles.has(i) ? { ...t, terrain: 'plain' } : t)) } : s;
+  layGround(own, lenders, layer, fog, ground, size);
+  if (bolt) layGrandBolt(bolt, layer, s, size, own.art.kit.game === 'awds' && landscape === 'desert');
   layBuildings(own, lenders, layer, fog, s, armies, size);
   const blackHolePlays = armies.includes('blackHole');
   const drawn = layer.addChild(
-    drawStructures(s, armies, size, placeholderTheme.armyColor, (st) => firstDrawing([own, ...lenders], (d) => d.art.structure(st, size, d.look, blackHolePlays))?.[1] ?? null),
+    drawStructures(s, armies, size, placeholderTheme.armyColor, (st) =>
+      // The ground shows the Bolt's weak points: nothing stands on them but their hit points.
+      st.type === 'gboltWeakPoint' && bolt ? new Container() : (firstDrawing(drawers, (d) => d.art.structure(st, size, d.look, blackHolePlays))?.[1] ?? null),
+    ),
   );
   drawn.zIndex = s.height + 1;
   return layer;
@@ -311,7 +346,7 @@ function walkerSprite(art: KitArt, unit: Unit, look: UnitLook, heading: WalkHead
  * sprites in each army's colours, in the map's look (`mapLook`: its weather, its
  * landscape). What the kit has no drawing of comes from `lenders`, the player's
  * other ROMs in order, each drawing it as its own game does (`kit-mix.ts`: Dual
- * Strike's units, crystals and com tower on GBA graphics, AW2's pipes, labs,
+ * Strike's units, crystals, com tower and Grand Bolt on GBA graphics, AW2's pipes, labs,
  * silos and structures on AW1's); the built-in drawings only show what no ROM has.
  */
 export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardTheme {
@@ -337,6 +372,7 @@ export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardThe
         s,
         armies,
         size,
+        landscape,
       ),
     unit(unit, look, size) {
       const art = artOf(unit);

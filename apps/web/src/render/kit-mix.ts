@@ -1,11 +1,11 @@
-import type { StructureState, TerrainId } from '@awm/engine';
-import { ARMY_ORDER, rgb555, type ArtKit } from '@awm/rom';
+import type { GameState, StructureState, TerrainId } from '@awm/engine';
+import { ARMY_ORDER, rgb555, type ArtKit, type GrandBoltArt } from '@awm/rom';
 
 /**
  * What a ROM's kit draws of the things another may lack, so that a theme mixes the player's
  * ROMs: the chosen graphics first, and only what they have no drawing of from the others (Dual
- * Strike's crystals and com towers on GBA graphics, AW2's pipes, labs and lasers on the others'),
- * each as its own game draws it. Pure choices; `rom-theme.ts` makes the pictures.
+ * Strike's crystals, com towers and Grand Bolt on GBA graphics, AW2's pipes, labs and lasers on
+ * the others'), each as its own game draws it. Pure choices; `rom-theme.ts` makes the pictures.
  */
 
 export const armyIndex = (army: string | undefined): number => (army ? ARMY_ORDER.indexOf(army) : -1);
@@ -66,5 +66,51 @@ export function withoutPlain(block: Uint8ClampedArray, plain: Uint8ClampedArray)
   for (let p = 0; p < out.length; p += 4) {
     if (out[p] === plain[p] && out[p + 1] === plain[p + 1] && out[p + 2] === plain[p + 2]) out[p + 3] = 0;
   }
+  return out;
+}
+
+/**
+ * The Grand Bolt on a map: the first tile (`GrandBoltArt.tiles`) of the drawing each map tile
+ * takes. Dual Strike draws the Bolt as ground, one picture over its body and weak points: it lies
+ * wherever the weak points stand as on the game's map, on the tiles that are its body. A weak
+ * point placed alone takes the drawing of one, and a destroyed one that of the body it becomes
+ * (the game changes its tile).
+ */
+export function grandBoltTiles(bolt: GrandBoltArt, s: Pick<GameState, 'width' | 'height' | 'tiles' | 'structures'>): Map<number, number> {
+  const out = new Map<number, number>();
+  const points = s.structures.filter((st) => st.type === 'gboltWeakPoint');
+  const [first] = bolt.weakPoints;
+  if (!first || !points.length) return out;
+  const tileAt = (x: number, y: number) => (x < 0 || y < 0 || x >= s.width || y >= s.height ? -1 : y * s.width + x);
+  const pointTiles = new Set(points.map((st) => tileAt(st.x, st.y)));
+  for (const st of points) {
+    // The picture's top left corner, were this its first weak point.
+    const [left, top] = [st.x - first[0], st.y - first[1]];
+    if (!bolt.weakPoints.every(([x, y]) => pointTiles.has(tileAt(left + x, top + y)))) continue;
+    bolt.cells.forEach((tile, k) => {
+      const i = tileAt(left + (k % bolt.width), top + Math.floor(k / bolt.width));
+      if (tile >= 0 && i >= 0 && s.tiles[i]!.terrain === 'structure') out.set(i, tile);
+    });
+  }
+  const alone = bolt.cells[first[1] * bolt.width + first[0]] ?? -1;
+  for (const st of points) {
+    const i = tileAt(st.x, st.y);
+    if (st.destroyed) out.set(i, bolt.destroyed);
+    else if (!out.has(i) && alone >= 0) out.set(i, alone);
+  }
+  return out;
+}
+
+/** How far green stands over blue (8-bit channels) in a yellow: the Bolt's greys and reds stay under 10, its sand over 90. */
+const SAND_GREEN_OVER_BLUE = 48;
+
+/**
+ * The Bolt's drawing (RGBA) without the sand of its map: the game paints the desert of Means to
+ * an End around the Bolt's outline, in yellows of the Bolt's own colours. They turn transparent,
+ * so the ground of any other map shows around it.
+ */
+export function withoutSand(drawing: Uint8ClampedArray): Uint8ClampedArray {
+  const out = drawing.slice();
+  for (let p = 0; p < out.length; p += 4) if (out[p + 1]! - out[p + 2]! > SAND_GREEN_OVER_BLUE) out[p + 3] = 0;
   return out;
 }

@@ -1,7 +1,7 @@
 import type { UnitTypeId } from '@awm/engine';
 import { ARMY_ORDER, WALK_HEADINGS, type UnitWalk, type WalkStep } from './art.js';
 import { u16, type GbaRom } from './bytes.js';
-import { textureImages } from './dsart.js';
+import { textureImages } from './dstexture.js';
 import { UNITS } from './gba.js';
 import { dsModules } from './dsmodules.js';
 import type { NdsRom } from './nds.js';

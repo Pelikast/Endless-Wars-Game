@@ -81,6 +81,8 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
   it('reads every kit in every language', () => {
     const en = info('en');
     expect(en.art?.walk).toBeTruthy();
+    // The Grand Bolt's files and tables sit where the American build has them.
+    expect(en.art?.grandBolt?.cells.length).toBe(19 * 12);
     expect(Object.keys(en.sound?.themes ?? {}).length).toBe(27);
     const battle = en.battle!;
     expect(battle.textures.length).toBe(192);

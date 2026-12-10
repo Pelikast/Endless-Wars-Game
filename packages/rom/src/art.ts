@@ -99,6 +99,28 @@ export interface ArtKit {
   landscapes?: { tiles: Uint8Array; palettes: Partial<Record<Landscape, Uint16Array>> };
   /** AW1 / AW2: Sturm's meteor (`readGbaMeteor`). Absent from kits read before. */
   meteor?: MeteorKit;
+  /** Dual Strike: the Grand Bolt (`readGrandBolt`). Absent from kits read before. */
+  grandBolt?: GrandBoltArt;
+}
+
+/**
+ * Dual Strike's Grand Bolt (Means to an End), which the game draws as ground in colours of its
+ * own: one 16x16 drawing (four tiles: top left, top right, bottom left, bottom right) per map
+ * tile it covers, as that map lays them.
+ */
+export interface GrandBoltArt {
+  /** Width of the picture in map tiles (`cells` gives its height). */
+  width: number;
+  /** 4bpp 8x8 tiles. */
+  tiles: Uint8Array;
+  /** Its 16 colours. */
+  palette: Uint16Array;
+  /** First tile of each map tile's drawing, in rows from the picture's top left; -1 where the Bolt leaves the ground alone. */
+  cells: Int16Array;
+  /** Where its weak points are in the picture (x, y in map tiles). */
+  weakPoints: [number, number][];
+  /** First tile of a destroyed weak point's drawing: the body it becomes. */
+  destroyed: number;
 }
 
 /** What a map is drawn with: the tiles (`bgTiles` layout) and BG palette of its landscape and weather. */
@@ -130,7 +152,7 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 6;
+export const ART_VERSION = 7;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];
