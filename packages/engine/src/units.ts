@@ -2,7 +2,7 @@ import type { GameEvent } from './game.js';
 import type { PlayerIndex, UnitTypeId } from './ids.js';
 import { unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
-import { unitById, type GameState, type MapCargo, type MapUnitPlacement, type Unit, type UnitAi } from './state.js';
+import { tileAt, unitById, type GameState, type MapCargo, type MapUnitPlacement, type Unit, type UnitAi } from './state.js';
 
 /**
  * Unit creation, removal and resupply, shared by the actions, the turn start
@@ -70,12 +70,23 @@ export function spawnPlacement(s: GameState, rules: Ruleset, p: MapUnitPlacement
   return { unit, loaded: loadCargo(s, rules, unit, p.cargo) };
 }
 
-/** Takes a unit off the board, its cargo first; `countLoss` adds them to the owner's units lost. */
-export function removeUnit(s: GameState, u: Unit, events: GameEvent[], countLoss: boolean): void {
+/**
+ * A capture belongs to the unit that makes it: when that unit leaves the property, is destroyed or
+ * sees its capture cancelled, the property is back to its full score and the next unit starts over.
+ */
+export function dropCapture(s: GameState, rules: Ruleset, u: Unit): void {
+  if (!u.capture) return;
+  tileAt(s, u.x, u.y).capturePoints = rules.general.capturePoints;
+  u.capture = 0;
+}
+
+/** Takes a unit off the board, its cargo first and its capture dropped; `countLoss` adds them to the owner's units lost. */
+export function removeUnit(s: GameState, rules: Ruleset, u: Unit, events: GameEvent[], countLoss: boolean): void {
   for (const c of u.cargo) {
     const cu = unitById(s, c);
-    if (cu) removeUnit(s, cu, events, countLoss);
+    if (cu) removeUnit(s, rules, cu, events, countLoss);
   }
+  dropCapture(s, rules, u);
   s.units = s.units.filter((x) => x.id !== u.id);
   events.push({ type: 'destroyed', unit: u.id });
   if (countLoss) s.stats.unitsLost[u.owner]!++;

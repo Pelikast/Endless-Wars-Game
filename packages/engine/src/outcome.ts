@@ -4,7 +4,7 @@ import { objectiveMet } from './objectives.js';
 import { sameTeam } from './query.js';
 import type { Ruleset } from './rules.js';
 import { isProperty, playerAt, unitAt, unitById, type GameState } from './state.js';
-import { removeUnit } from './units.js';
+import { dropCapture, removeUnit } from './units.js';
 
 /** How players lose and games end: rout, HQ capture, mission objectives, capture and day limits. */
 
@@ -30,7 +30,7 @@ export function defeat(s: GameState, rules: Ruleset, loser: PlayerIndex, by: Pla
   if (p.defeated) return;
   p.defeated = true;
   events.push({ type: 'defeated', player: loser });
-  for (const u of s.units.filter((x) => x.owner === loser)) removeUnit(s, u, events, false);
+  for (const u of s.units.filter((x) => x.owner === loser)) removeUnit(s, rules, u, events, false);
   // DS LinkPlayerDefeatTask_TransferProperties: the buildings go to whoever
   // captured the HQ (or the last lab), else back to neutral, HQs as cities;
   // that team's captures of them stop.
@@ -41,10 +41,7 @@ export function defeat(s: GameState, rules: Ruleset, loser: PlayerIndex, by: Pla
     if (t.terrain === 'hq') t.terrain = 'city';
     if (heir === null) return;
     const capturer = unitAt(s, i % s.width, Math.floor(i / s.width));
-    if (capturer?.capture && sameTeam(s, capturer.owner, heir)) {
-      capturer.capture = 0;
-      t.capturePoints = rules.general.capturePoints;
-    }
+    if (capturer && sameTeam(s, capturer.owner, heir)) dropCapture(s, rules, capturer);
   });
   const teams = new Set(s.players.filter((x) => !x.defeated).map((x) => x.team));
   if (teams.size <= 1) {

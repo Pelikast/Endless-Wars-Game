@@ -44,7 +44,7 @@ export function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: nu
   for (const dead of [target, u]) {
     if (dead.hp > 0) continue;
     const owner = dead.owner;
-    removeUnit(s, dead, events, true);
+    removeUnit(s, rules, dead, events, true);
     if (routed(s, owner)) defeat(s, rules, owner, dead === u ? target.owner : u.owner, events);
   }
 }

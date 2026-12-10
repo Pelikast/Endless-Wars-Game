@@ -424,10 +424,12 @@ création : 54 constats ; à la fin de la revue : **399 fichiers, zéro constat,
    Supabase, `X-Content-Type-Options`, `Referrer-Policy`, pas d'affichage dans un cadre). `'unsafe-eval'`
    est gardé pour le moteur de rendu (Pixi compile ses programmes).
 
-**Vu, laissé au propriétaire (décisions de produit ou réglages de son côté)** : nom par défaut d'un
-nouveau compte (recommandé : « Player » suivi de six caractères de l'identifiant, au lieu du début de
-l'adresse) ; CAPTCHA sur la demande de code de connexion (réglage Supabase) contre l'envoi d'e-mails en
-masse ; durée de partie (`timeMs`) déclarée par le client et utilisée pour départager deux scores égaux ;
+**Décidé par le propriétaire le 10/12/2026** : un nouveau compte s'appelle « Player » suivi de six
+caractères de son identifiant, et plus le début de son adresse (migration
+`20261210090000_default_player_name.sql`) ; pas de CAPTCHA sur la demande de code de connexion (la
+connexion doit rester simple : le risque d'envoi d'e-mails en masse est accepté).
+
+**Vu, laissé au propriétaire (décisions de produit)** : durée de partie (`timeMs`) déclarée par le client et utilisée pour départager deux scores égaux ;
 reprise sans limite d'une vérification en attente et signalements anonymes de problème (quota des
 fonctions) ; actions gardées des parties refusées ; cinq comptes jetables cachent toujours une carte
 (choix d'origine).

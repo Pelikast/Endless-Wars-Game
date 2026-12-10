@@ -12,7 +12,7 @@ import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
 import { inBounds, isProperty, playerAt, tileAt, unitAt, unitById, type GameState, type MapDef, type TileState, type Unit } from './state.js';
-import { damageArea, isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit, supplyAdjacent } from './units.js';
+import { damageArea, dropCapture, isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit, supplyAdjacent } from './units.js';
 
 export { ActionError } from './errors.js';
 export { cargoFits } from './units.js';
@@ -296,11 +296,7 @@ function planMove(s: GameState, rules: Ruleset, id: number, path: [number, numbe
 
 /** Moves the unit to its destination: fuel burnt, a capture left behind reset, the unit done. */
 function walkUnit(s: GameState, rules: Ruleset, { u, walk, dest, moved }: PlannedMove, events: GameEvent[]): void {
-  // Leaving a property resets its capture.
-  if (moved && u.capture) {
-    tileAt(s, u.x, u.y).capturePoints = rules.general.capturePoints;
-    u.capture = 0;
-  }
+  if (moved) dropCapture(s, rules, u);
   // Unit_GetFuelUsed: Oozium burns no fuel.
   if (u.type !== 'oozium') u.fuel = Math.max(0, u.fuel - walk.cost * fuelRate(s, rules, u.owner));
   u.x = dest[0];
@@ -345,7 +341,7 @@ function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: Planne
       u.dived = false;
       break;
     case 'explode':
-      explode(s, u, events);
+      explode(s, rules, u, events);
       break;
     case 'engulf':
       engulf(s, rules, u, occupant, events);
@@ -369,7 +365,7 @@ function engulf(s: GameState, rules: Ruleset, u: Unit, occupant: Unit | undefine
   if (u.type !== 'oozium') fail('cannot engulf');
   const o = occupant && !sameTeam(s, occupant.owner, u.owner) ? occupant : fail('no enemy there');
   const owner = o.owner;
-  removeUnit(s, o, events, true);
+  removeUnit(s, rules, o, events, true);
   if (routed(s, owner)) defeat(s, rules, owner, u.owner, events);
 }
 
@@ -454,9 +450,9 @@ function repair(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): vo
 }
 
 /** Black Bomb: the bomb is gone (not counted as a loss); every unit within 3 tiles loses 50 internal HP, never below 1. */
-function explode(s: GameState, u: Unit, events: GameEvent[]): void {
+function explode(s: GameState, rules: Ruleset, u: Unit, events: GameEvent[]): void {
   if (u.type !== 'blackBomb') fail('cannot explode');
-  removeUnit(s, u, events, false);
+  removeUnit(s, rules, u, events, false);
   damageArea(s, u.x, u.y, 3, 50);
 }
 

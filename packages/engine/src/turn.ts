@@ -69,7 +69,7 @@ function burnFuel(s: GameState, rules: Ruleset, p: Player, own: Unit[], events: 
     if ((st.unitClass === 'plane' || st.unitClass === 'copter') && hasSkill(s, p.index, 'airFuelSaving')) burn = Math.max(0, burn - 2);
     if (s.day > 1) u.fuel = Math.max(0, u.fuel - burn);
     if (u.fuel === 0 && (st.unitClass === 'plane' || st.unitClass === 'copter' || st.unitClass === 'navy')) {
-      if (!onRepairTile(s, rules, u)) removeUnit(s, u, events, true);
+      if (!onRepairTile(s, rules, u)) removeUnit(s, rules, u, events, true);
     }
   }
 }

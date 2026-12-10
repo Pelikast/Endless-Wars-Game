@@ -14,6 +14,7 @@ import {
   type Combatant,
   type MapDef,
   type TerrainId,
+  type Unit,
   pickWeapon,
   powerCost,
   terrainDefense10,
@@ -271,6 +272,29 @@ describe('game flow', () => {
     applyAction(s, rules, { type: 'endTurn' });
     applyAction(s, rules, { type: 'endTurn' });
     expect(s.players[0]!.funds).toBe(1000 + 1000 + 2000);
+  });
+
+  it('resets a capture when the capturing unit is destroyed: the next unit starts from the full score', () => {
+    const map = makeMap([['hq', 0], 'plain', 'city', 'plain', ['hq', 1]], {
+      units: [
+        { type: 'infantry', owner: 0, x: 1, y: 0 },
+        { type: 'infantry', owner: 0, x: 0, y: 0 },
+        { type: 'tank', owner: 1, x: 4, y: 0 },
+      ],
+    });
+    const s = createGame(map, rules, 1);
+    const [first, second, tank] = s.units as [Unit, Unit, Unit];
+    applyAction(s, rules, { type: 'move', unit: first.id, path: [[2, 0]], then: { type: 'capture' } });
+    expect(s.tiles[2]!.capturePoints).toBe(10);
+    applyAction(s, rules, { type: 'endTurn' });
+    first.hp = 1;
+    applyAction(s, rules, { type: 'move', unit: tank.id, path: [[3, 0]], then: { type: 'attack', x: 2, y: 0 } });
+    expect(s.units.some((u) => u.id === first.id)).toBe(false);
+    expect(s.tiles[2]!.capturePoints).toBe(20);
+    applyAction(s, rules, { type: 'endTurn' });
+    applyAction(s, rules, { type: 'move', unit: second.id, path: [[1, 0], [2, 0]], then: { type: 'capture' } });
+    expect(s.tiles[2]!.owner).toBe(null);
+    expect(s.tiles[2]!.capturePoints).toBe(10);
   });
 
   it('wins by capturing the HQ', () => {
