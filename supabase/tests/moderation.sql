@@ -11,6 +11,10 @@ end $$;
 grant execute on function pg_temp.check(boolean, text) to anon, authenticated, service_role;
 
 insert into auth.users (id, email) values (:fay, 'fay@example.com'), (:gus, 'gus@example.com'), (:hal, 'hal@example.com');
+-- The players of these tests have chosen a name (a new profile is "Player" and the start of its id).
+update profiles set name = 'fay' where id = :fay;
+update profiles set name = 'gus' where id = :gus;
+update profiles set name = 'hal' where id = :hal;
 
 -- Publication limit -------------------------------------------------------------------------------
 

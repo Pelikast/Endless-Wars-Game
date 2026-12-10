@@ -11,6 +11,9 @@ end $$;
 grant execute on function pg_temp.check(boolean, text) to anon, authenticated, service_role;
 
 insert into auth.users (id, email) values (:ida, 'ida@example.com'), (:jon, 'jon@example.com');
+-- The players of these tests have chosen a name (a new profile is "Player" and the start of its id).
+update profiles set name = 'ida' where id = :ida;
+update profiles set name = 'jon' where id = :jon;
 
 -- No client reads, writes or calls anything.
 set role authenticated;

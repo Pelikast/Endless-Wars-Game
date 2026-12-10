@@ -16,6 +16,10 @@ end $$;
 grant execute on function pg_temp.check(boolean, text) to anon, authenticated, service_role;
 
 insert into auth.users (id, email) values (:carl, 'carl@example.com'), (:dana, 'dana@example.com'), (:erin, 'erin@example.com');
+-- The players of these tests have chosen a name (a new profile is "Player" and the start of its id).
+update profiles set name = 'carl' where id = :carl;
+update profiles set name = 'dana' where id = :dana;
+update profiles set name = 'erin' where id = :erin;
 insert into maps (id, owner, name, description, base, width, height, players, data) values
   (:carlmap, :carl, 'Carl Island', 'by carl', 'aw2', 6, 5, 2, '{}'),
   (:hiddenmap, :carl, 'Carl Spam', '', 'aw2', 6, 5, 2, '{}'),

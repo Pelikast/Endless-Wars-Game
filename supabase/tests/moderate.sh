@@ -14,6 +14,8 @@ trap 'rm -rf "$tmp"' EXIT
 map=40000000-0000-0000-0000-0000000000c1
 name="Kim's \$\$ isle'); drop table maps; --"
 sql "insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000c01', 'kim@example.com')" >/dev/null
+# Kim has chosen a name (a new profile is "Player" and the start of its id).
+sql "update profiles set name = 'kim' where id = '00000000-0000-0000-0000-000000000c01'" >/dev/null
 sql "insert into auth.users (id, email) select ('00000000-0000-0000-0000-00000000040' || i)::uuid, 'k' || i || '@x.org' from generate_series(1, 5) i" >/dev/null
 sql "insert into maps (id, owner, name, base, width, height, players, data) values ('$map', '00000000-0000-0000-0000-000000000c01', \$n\$$name\$n\$, 'aw2', 5, 5, 2, '{}')" >/dev/null
 sql "insert into reports (map_id, user_id, reason) select '$map', ('00000000-0000-0000-0000-00000000040' || i)::uuid, 'offensive name' from generate_series(1, 5) i" >/dev/null

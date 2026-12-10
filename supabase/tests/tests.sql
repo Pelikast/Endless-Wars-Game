@@ -11,8 +11,9 @@ begin
 end $$;
 grant execute on function pg_temp.check(boolean, text) to anon, authenticated, service_role;
 
-select pg_temp.check((select name from profiles where id = :ann) = 'ann', 'profile named after the e-mail');
-select pg_temp.check((select name from profiles where id = :bob) = 'Player', 'one-letter e-mail gets a default name');
+-- A new account is named after its id, never after its e-mail address (20261210090000).
+select pg_temp.check((select name from profiles where id = :ann) = 'Player 000000', 'a new profile is named Player and the start of its id');
+select pg_temp.check(not exists (select 1 from profiles where name ilike '%ann%' or name ilike '%example%'), 'and nothing of its e-mail address');
 
 -- The edge function (service role) publishes a map.
 set role service_role;
@@ -26,7 +27,7 @@ select set_config('request.jwt.claim.sub', :ann, false);
 update profiles set name = 'Ann' where id = :ann;
 update profiles set name = 'Hacked' where id = :bob;
 reset role;
-select pg_temp.check((select name from profiles where id = :bob) = 'Player', 'cannot rename someone else');
+select pg_temp.check((select name from profiles where id = :bob) = 'Player 000000', 'cannot rename someone else');
 set role authenticated;
 do $$ begin
   insert into maps (owner, name, base, width, height, players, data) values (auth.uid(), 'Mine', 'aw2', 5, 5, 2, '{}');
@@ -102,7 +103,7 @@ select pg_temp.check((select count(*) from search_maps(null, null, null, null, n
 set role anon;
 select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.check((select count(*) from leaderboard('10000000-0000-0000-0000-000000000001', 'normal')) = 1, 'leaderboard is public');
-select pg_temp.check((select name from leaderboard('10000000-0000-0000-0000-000000000001', 'normal')) = 'Player', 'leaderboard names the player');
+select pg_temp.check((select name from leaderboard('10000000-0000-0000-0000-000000000001', 'normal')) = 'Player 000000', 'leaderboard names the player');
 select pg_temp.check((select count(*) from leaderboard('10000000-0000-0000-0000-000000000001', 'hard')) = 0, 'one leaderboard per level');
 select pg_temp.check((select count(*) from runs) = 0, 'games are private');
 do $$ begin
@@ -261,13 +262,13 @@ reset role;
 set role anon;
 select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = 2, 'one entry per player, current AI, majority content only');
-select pg_temp.check((select string_agg(name || ':' || score || ':' || time_ms, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = 'Player:280:500,Ann:280:900', 'ordered by score, days, losses, then time');
+select pg_temp.check((select string_agg(name || ':' || score || ':' || time_ms, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = 'Player 000000:280:500,Ann:280:900', 'ordered by score, days, losses, then time');
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'hard', 1::smallint)) = 1, 'one leaderboard per level');
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 0::smallint)) = 1, 'one leaderboard per AI revision');
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:148', 'normal', 1::smallint)) = 0, 'one leaderboard per mission');
 -- A content named by the caller (the mission as its own ROM gives it) has its own leaderboard.
 select pg_temp.check((select string_agg(score::text, ',') from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('b', 64))) = '999', 'the other content''s leaderboard for who names it');
-select pg_temp.check((select string_agg(name, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('a', 64))) = 'Player,Ann', 'the majority content named: the same leaderboard');
+select pg_temp.check((select string_agg(name, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('a', 64))) = 'Player 000000,Ann', 'the majority content named: the same leaderboard');
 select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('e', 64))) = 0, 'a content nobody played: an empty leaderboard');
 do $$ begin
   perform 1 from mission_runs;
@@ -293,7 +294,7 @@ update mission_runs set map_hash = repeat('a', 64) where map_hash = repeat('b', 
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :ann, false);
-select pg_temp.check((select string_agg(place || ':' || name, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 1)) = '1:m1,3:Ann', 'the top and the caller''s own place');
+select pg_temp.check((select string_agg(place || ':' || name, ',' order by place) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 1)) = '1:Player 000000,3:Ann', 'the top and the caller''s own place');
 -- Rate limit: 60 mission runs an hour (Ann started 3 above).
 do $$ declare i int; begin
   for i in 1..57 loop perform start_mission_run('aw1:1', 'easy', 1::smallint); end loop;
@@ -310,6 +311,10 @@ reset role;
 \set max '\'00000000-0000-0000-0000-000000000502\''
 \set ned '\'00000000-0000-0000-0000-000000000503\''
 insert into auth.users (id, email) values (:lee, 'lee.private@example.com'), (:max, 'max@example.com'), (:ned, 'ned@example.com');
+-- Accounts older than 20261210090000 are still named after their e-mail address.
+update profiles set name = 'lee.private' where id = :lee;
+update profiles set name = 'max' where id = :max;
+update profiles set name = 'ned' where id = :ned;
 set role service_role;
 insert into maps (id, owner, name, base, width, height, players, data, hidden) values
   ('50000000-0000-0000-0000-000000000001', :max, 'Max map', 'aw2', 5, 5, 2, '{}', false),
