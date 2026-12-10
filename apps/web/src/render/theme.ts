@@ -224,12 +224,14 @@ export function drawStructures(
   armies: string[],
   size: number,
   armyColor: (army: string) => number,
-  /** The ROM's drawing of a structure, when it has one (Dual Strike). */
+  /** A ROM's drawing of a structure, when one of the player's has it. */
   drawing?: (st: StructureState) => Container | null,
 ): Container {
   const layer = new Container();
   const u = size / 16;
   for (const st of s.structures) {
+    // A destroyed 1x1 structure left a plain (the engine's rule, from the games): nothing stands there. The Grand Bolt's weak point becomes its body.
+    if (st.destroyed && st.width === 1 && st.height === 1 && st.type !== 'gboltWeakPoint') continue;
     const pic = drawing?.(st);
     // The drawings under every mark (a big one reaches over its neighbours' tiles).
     if (pic) layer.addChildAt(pic, 0);

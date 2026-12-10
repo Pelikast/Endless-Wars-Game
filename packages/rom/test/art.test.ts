@@ -34,6 +34,25 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     expect(opaque(buildingPixels(a, a.buildings.city!, armyPalette(a, -1)))).toBeGreaterThan(60);
   });
 
+  it('reads the structures, which the game draws as sprites over plain ground', () => {
+    const a = art!;
+    const sheet = a.structureSheet!;
+    const keys = ['laser', 'minicannon:down', 'minicannon:up', 'minicannon:left', 'minicannon:right', 'blackCannon:down', 'blackCannon:up', 'deathray', 'factory', 'volcano', 'destroyed'];
+    expect(Object.keys(a.structures ?? {}).sort()).toEqual(keys.sort());
+    // Black Hole's colours, the row without Black Hole, the volcano's.
+    expect(sheet.palette.length).toBe(48);
+    const opaque = (px: Uint8ClampedArray) => px.filter((_, i) => i % 4 === 3 && px[i] === 255).length;
+    const sizes: Record<string, [number, number]> = { laser: [16, 32], 'minicannon:up': [16, 32], 'blackCannon:down': [48, 48], deathray: [48, 48], destroyed: [48, 48], factory: [48, 64], volcano: [64, 64] };
+    for (const [key, [first, row, w, h]] of Object.entries(a.structures!)) {
+      if (sizes[key]) expect([w, h], key).toEqual(sizes[key]);
+      expect((first + (w * h) / 64) * 32, key).toBeLessThanOrEqual(sheet.tiles.length);
+      // Each drawing fills most of its box; the 16x32 ones only the bottom half and a bit.
+      expect(opaque(tallPixels(a, first, row, w, h, sheet)), key).toBeGreaterThan((w * h) / (h === 32 ? 4 : 2));
+    }
+    // The map's own cells under them stay plain blocks.
+    expect(undrawnTerrains(a).has('structure')).toBe(false);
+  });
+
   it('draws each map terrain with blocks of the same terrain', () => {
     const rom = new GbaRom(bytes);
     const table = findTileTable(rom)!;

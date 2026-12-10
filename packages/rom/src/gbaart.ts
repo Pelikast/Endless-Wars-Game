@@ -2,6 +2,7 @@ import { isProperty, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
 import { lz77, u16le, u16s, type GbaRom } from './bytes.js';
 import { TERRAIN_CODE_OF, UNITS } from './gba.js';
+import { readAw2Structures } from './gbastructures.js';
 
 /** AW1 and AW2 map graphics (formats in `art.ts` and docs/research/README.md, « Graphismes »). */
 
@@ -126,6 +127,7 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     units,
     frames,
     autotile: learner.result(),
+    ...readAw2Structures(rom),
   };
 }
 

@@ -20,7 +20,8 @@ import type { MeteorKit } from './gbameteor.js';
  *   coloured by the army palettes (Orange Star, Blue Moon, Green Earth, Yellow Comet,
  *   Black Hole, then the same five dimmed);
  * - units are 16x16 sprites (four tiles each, three animation frames) indexed by
- *   army and unit type (sub_080261A4), coloured by the same army palettes.
+ *   army and unit type (sub_080261A4), coloured by the same army palettes;
+ * - the structures are sprites over plain blocks (`readAw2Structures`, `gbastructures.ts`).
  *
  * AW1 (`readAw1Art`, `gbaart.ts`): same tileset and block formats with the block quarters in
  * another order; units are background tiles copied frame by frame; buildings
@@ -71,11 +72,18 @@ export interface ArtKit {
   /** Unit sprite size in pixels (16; Dual Strike 32, drawn at tile size). */
   unitSize?: number;
   /**
-   * Dual Strike: structure drawings [first tile, palette, width, height in
+   * Dual Strike and AW2: structure drawings [first tile, palette, width, height in
    * pixels], keys type or `type:facing`, and `destroyed`; they stand on the
-   * bottom of the footprint, centred.
+   * bottom of the footprint, centred. Dual Strike's are in the map's look, AW2's in
+   * `structureSheet`.
    */
   structures?: Record<string, [number, number, number, number]>;
+  /**
+   * AW2: the tiles (in rows) and palette rows of its `structures`, sprites the game lays over
+   * plain ground (`readAw2Structures`). Row 0 is Black Hole's colours, row 1 takes its place when
+   * Black Hole does not play, row 2 is the volcano's. Absent from kits read before.
+   */
+  structureSheet?: { tiles: Uint8Array; palette: Uint16Array };
   /**
    * AW1 / AW2: dialogue pictures by face id without the game ("nell", "soldier:blueMoon"), by
    * mood (Dual Strike's are in its `BattleKit`).
@@ -122,7 +130,7 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 5;
+export const ART_VERSION = 6;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];

@@ -38,8 +38,8 @@ describe('the marks the themes draw over the terrain', () => {
   it('are pictures, the only drawings the HD-2D board stands up (no vector drawing nor text)', () => {
     const s = { structures: [structure({}), structure({ id: 2, type: 'laser', x: 6, width: 1, height: 1 }), structure({ id: 3, type: 'minicannon', x: 8, width: 1, height: 1, destroyed: true })] } as Pick<GameState, 'structures'> as GameState;
     const drawn = leaves(drawStructures(s, ['orangeStar', 'blackHole'], 32, () => 0x7a4fa3));
-    // A block and its hit points for each standing structure, a block for the destroyed one.
-    expect(drawn).toHaveLength(5);
+    // A block and its hit points for each standing structure; the destroyed 1x1 one left a plain.
+    expect(drawn).toHaveLength(4);
     for (const d of drawn) {
       expect(d).toBeInstanceOf(Sprite);
       expect(d).not.toBeInstanceOf(Graphics);
@@ -47,6 +47,17 @@ describe('the marks the themes draw over the terrain', () => {
     }
     expect(propertyBadge('lab', 0xe8513c, 0, 0, 32)).toBeInstanceOf(Sprite);
     expect(propertyBadge('plain', null, 0, 0, 32)).toBeNull();
+  });
+
+  it('leave nothing of a destroyed 1x1 structure, whose tile the games turn into a plain', () => {
+    const gone = { width: 1, height: 1, destroyed: true };
+    const count = (st: StructureState, drawing?: () => Container | null) => drawStructures({ structures: [st] } as Pick<GameState, 'structures'> as GameState, ['blackHole'], 32, () => 0, drawing).children.length;
+    for (const type of ['minicannon', 'laser', 'blackCrystal'] as const) expect(count(structure({ type, ...gone }))).toBe(0);
+    // Not even a ROM's drawing is asked for.
+    expect(count(structure({ type: 'laser', ...gone }), () => new Sprite())).toBe(0);
+    // A big one stays as a wreck, and the Grand Bolt's weak point as its body.
+    expect(count(structure({ destroyed: true }))).toBe(1);
+    expect(count(structure({ type: 'gboltWeakPoint', ...gone }))).toBe(1);
   });
 
   it('stand on the tile they mark, in whole board pixels', () => {

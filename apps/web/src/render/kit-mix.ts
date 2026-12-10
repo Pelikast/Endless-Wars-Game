@@ -1,11 +1,11 @@
 import type { StructureState, TerrainId } from '@awm/engine';
-import { ARMY_ORDER, type ArtKit } from '@awm/rom';
+import { ARMY_ORDER, rgb555, type ArtKit } from '@awm/rom';
 
 /**
  * What a ROM's kit draws of the things another may lack, so that a theme mixes the player's
  * ROMs: the chosen graphics first, and only what they have no drawing of from the others (Dual
- * Strike's cannons and com towers on GBA graphics, AW2's pipes and labs on AW1's), each as its
- * own game draws it. Pure choices; `rom-theme.ts` makes the pictures.
+ * Strike's crystals and com towers on GBA graphics, AW2's pipes, labs and lasers on the others'),
+ * each as its own game draws it. Pure choices; `rom-theme.ts` makes the pictures.
  */
 
 export const armyIndex = (army: string | undefined): number => (army ? ARMY_ORDER.indexOf(army) : -1);
@@ -37,6 +37,16 @@ export function structureArt(kit: ArtKit, st: Pick<StructureState, 'type' | 'fac
   if (!all) return null;
   return (st.destroyed ? (st.width > 1 ? all.destroyed : undefined) : (all[`${st.type}:${st.facing}`] ?? all[st.type])) ?? null;
 }
+
+/**
+ * The palette row of an AW2 structure drawing (`ArtKit.structureSheet`): Black Hole's colours, or
+ * the next row when Black Hole does not play (sub_08027198 finds no such player, and the game
+ * falls on its palette 13).
+ */
+export const sheetRow = (row: number, blackHolePlays: boolean): number => (row === 0 && !blackHolePlays ? 1 : row);
+
+/** The colours AW2's structure sprites paint their shadow with on the plain: colour 11 of both of those rows. */
+export const sheetShadows = (kit: ArtKit): [number, number, number][] => (kit.structureSheet ? [11, 27].map((c) => rgb555(kit.structureSheet?.palette[c] ?? 0)) : []);
 
 /** The first of `kits` (the chosen one, then the player's other ROMs) with a drawing, and that drawing; null when none has one. */
 export function firstDrawing<K, D>(kits: readonly K[], drawing: (kit: K) => D | null): [K, D] | null {

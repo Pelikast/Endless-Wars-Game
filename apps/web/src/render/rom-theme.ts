@@ -14,7 +14,7 @@ import {
 } from '@awm/rom';
 import type { GameState, Landscape, StructureState, TerrainId, Unit, Weather } from '@awm/engine';
 import type { DrawnShadows } from './drawn-shadow.js';
-import { armyIndex, buildingArt, firstDrawing, structureArt, withoutPlain } from './kit-mix.js';
+import { armyIndex, buildingArt, firstDrawing, sheetRow, sheetShadows, structureArt, withoutPlain } from './kit-mix.js';
 import { lookShadows, mapLook, tintColour, type ThemeLook } from './map-look.js';
 import { markSprite, paintLabel, paintPicture } from './marks.js';
 import { rgbaCanvas } from './readback.js';
@@ -90,12 +90,17 @@ class KitArt {
     return this.texture(`b:${b.flat}:${b.army}`, () => buildingPixels(kit, b.flat, armyPalette(kit, b.army)));
   }
 
-  /** The kit's drawing of a structure (Dual Strike's), standing on the bottom of its footprint; null when it has none. */
-  structure(st: StructureState, size: number, look: ThemeLook): Sprite | null {
+  /**
+   * The kit's drawing of a structure, standing on the bottom of its footprint; null when it has
+   * none. Dual Strike's are in the map's look, AW2's in the colours of its sheet.
+   */
+  structure(st: StructureState, size: number, look: ThemeLook, blackHolePlays: boolean): Sprite | null {
     const d = structureArt(this.kit, st);
     if (!d) return null;
-    const [first, palette, w, h] = d;
-    const sp = new Sprite(this.texture(`s:${first}:${palette}:${look.key}`, () => tallPixels(this.kit, first, palette, w, h, look), w, h));
+    const [first, row, w, h] = d;
+    const sheet = this.kit.structureSheet;
+    const palette = sheet ? sheetRow(row, blackHolePlays) : row;
+    const sp = new Sprite(this.texture(`s:${first}:${palette}:${sheet ? '' : look.key}`, () => tallPixels(this.kit, first, palette, w, h, sheet ?? look), w, h));
     const scale = size / 16;
     sp.scale.set(scale);
     sp.position.set(Math.round((st.x + st.width / 2) * size - (w / 2) * scale), (st.y + st.height) * size - h * scale);
@@ -228,7 +233,8 @@ function layBuildings(own: Drawer, lenders: readonly Drawer[], layer: Container,
 /**
  * The whole terrain layer: ground (-1), what other ROMs and the built-in drawings add to it
  * (-0.75), the board's fog over them (-0.5), standing drawings row by row, then badges and
- * structures (drawn by the first kit that has them: Dual Strike's).
+ * structures (each drawn by the first kit that has it: AW2's laser on Dual Strike graphics, Dual
+ * Strike's crystal on AW2's).
  */
 function terrainLayer(own: Drawer, lenders: readonly Drawer[], s: GameState, armies: string[], size: number): Container {
   const layer = new Container();
@@ -239,7 +245,10 @@ function terrainLayer(own: Drawer, lenders: readonly Drawer[], s: GameState, arm
   terrainFogs.set(layer, fog);
   layGround(own, lenders, layer, fog, s, size);
   layBuildings(own, lenders, layer, fog, s, armies, size);
-  const drawn = layer.addChild(drawStructures(s, armies, size, placeholderTheme.armyColor, (st) => firstDrawing([own, ...lenders], (d) => d.art.structure(st, size, d.look))?.[1] ?? null));
+  const blackHolePlays = armies.includes('blackHole');
+  const drawn = layer.addChild(
+    drawStructures(s, armies, size, placeholderTheme.armyColor, (st) => firstDrawing([own, ...lenders], (d) => d.art.structure(st, size, d.look, blackHolePlays))?.[1] ?? null),
+  );
   drawn.zIndex = s.height + 1;
   return layer;
 }
@@ -302,8 +311,8 @@ function walkerSprite(art: KitArt, unit: Unit, look: UnitLook, heading: WalkHead
  * sprites in each army's colours, in the map's look (`mapLook`: its weather, its
  * landscape). What the kit has no drawing of comes from `lenders`, the player's
  * other ROMs in order, each drawing it as its own game does (`kit-mix.ts`: Dual
- * Strike's units, structures and com tower on GBA graphics, AW2's pipes, labs
- * and silos on AW1's); the built-in drawings only show what no ROM has.
+ * Strike's units, crystals and com tower on GBA graphics, AW2's pipes, labs,
+ * silos and structures on AW1's); the built-in drawings only show what no ROM has.
  */
 export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardTheme {
   const own = new KitArt(kit);
@@ -311,7 +320,8 @@ export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardThe
   const arts = [own, ...others];
   // Dual Strike's mountains, woods, buildings and structures paint their shadow on the plain in colour 3, the same in all the rows of a look's palette.
   const shadows = (art: KitArt): DrawnShadows => (art.kit.tall ? lookShadows(art.kit) : []);
-  const standingShadows = arts.flatMap(shadows);
+  // AW2's structure sprites paint theirs too.
+  const standingShadows = arts.flatMap((art) => [...shadows(art), ...sheetShadows(art.kit)]);
   const artOf = (unit: Unit) => arts.find((art) => art.kit.units[unit.type]);
   const drawer = (art: KitArt, s: GameState, landscape: Landscape | undefined): Drawer => ({ art, look: mapLook(art.kit, s.weather, landscape) });
   return {

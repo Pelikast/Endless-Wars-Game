@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { undrawnTerrains, type ArtKit } from '@awm/rom';
-import { buildingArt, firstDrawing, structureArt, withoutPlain } from '../src/render/kit-mix.js';
+import { buildingArt, firstDrawing, sheetRow, sheetShadows, structureArt, withoutPlain } from '../src/render/kit-mix.js';
 import { lookShadows } from '../src/render/map-look.js';
 import { romTheme } from '../src/render/rom-theme.js';
 
@@ -21,7 +21,13 @@ const kit = (over: Partial<ArtKit>): ArtKit => ({
 
 /** The three games' kits as their ROMs give them: what each has a drawing of. */
 const aw1 = kit({ game: 'aw1', tallSnow: 100, tallBuildings: { 'hq:orangeStar': [10, 0], city: [20, 1], 'base:neutral': [30, 1], base: [32, 1] } });
-const aw2 = kit({ buildings: { 'hq:orangeStar': 1, 'hq:blueMoon': 2, city: 3, lab: 4, silo: 5, siloUsed: 6 }, autotile: { '1': 0, '15': 7, '16': 8, '9': 9 } });
+const aw2 = kit({
+  buildings: { 'hq:orangeStar': 1, 'hq:blueMoon': 2, city: 3, lab: 4, silo: 5, siloUsed: 6 },
+  autotile: { '1': 0, '15': 7, '16': 8, '9': 9 },
+  structures: { laser: [0, 0, 16, 32], 'minicannon:down': [8, 0, 16, 32], 'blackCannon:up': [16, 0, 48, 48], deathray: [52, 0, 48, 48], factory: [88, 0, 48, 64], destroyed: [136, 0, 48, 48] },
+  // Colour 11 of the first two rows: the sprites' painted shadow.
+  structureSheet: { tiles: new Uint8Array(32), palette: Uint16Array.from({ length: 48 }, (_, i) => (i === 11 ? 0x4f30 : i === 27 ? 0x4a0d : 0)) },
+});
 const awds = kit({
   game: 'awds',
   tallBuildings: { comTower: [40, 2], city: [42, 2], lab: [44, 2], 'hq:orangeStar': [46, 0] },
@@ -54,8 +60,36 @@ describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () =>
     expect(buildingArt(aw1, 'lab', undefined, false)).toBeNull();
     expect(buildingArt(aw1, 'comTower', 'orangeStar', false)).toBeNull();
     expect(buildingArt(aw2, 'comTower', undefined, false)).toBeNull();
-    expect(structureArt(aw2, { type: 'blackCannon', facing: 'up', destroyed: false, width: 3 })).toBeNull();
+    expect(structureArt(aw1, { type: 'blackCannon', facing: 'up', destroyed: false, width: 3 })).toBeNull();
+    expect(structureArt(aw2, { type: 'blackCrystal', facing: 'down', destroyed: false, width: 1 })).toBeNull();
     expect(structureArt(awds, { type: 'laser', facing: 'down', destroyed: false, width: 1 })).toBeNull();
+  });
+
+  it('gives each structure to the first ROM that draws it: the chosen graphics, then the others', () => {
+    const laser = { type: 'laser', facing: 'down', destroyed: false, width: 1 } as const;
+    const crystal = { type: 'blackCrystal', facing: 'down', destroyed: false, width: 1 } as const;
+    const cannon = { type: 'minicannon', facing: 'down', destroyed: false, width: 1 } as const;
+    // Dual Strike has no laser, Death Ray or factory: AW2's show on its graphics; AW2 has no crystal.
+    expect(firstDrawing([awds, aw2, aw1], (k) => structureArt(k, laser))).toEqual([aw2, [0, 0, 16, 32]]);
+    expect(firstDrawing([awds, aw2], (k) => structureArt(k, { type: 'factory', facing: 'down', destroyed: false, width: 3 }))?.[0]).toBe(aw2);
+    expect(firstDrawing([aw2, awds], (k) => structureArt(k, crystal))?.[0]).toBe(awds);
+    // What both draw stays the chosen game's.
+    expect(firstDrawing([aw2, awds], (k) => structureArt(k, cannon))).toEqual([aw2, [8, 0, 16, 32]]);
+    expect(firstDrawing([awds, aw2], (k) => structureArt(k, cannon))).toEqual([awds, [50, 3, 16, 32]]);
+    // The wreck of a big one, each game's own; a 1x1 one leaves a plain.
+    expect(structureArt(aw2, { type: 'deathray', facing: 'down', destroyed: true, width: 3 })).toEqual([136, 0, 48, 48]);
+    expect(structureArt(aw2, { ...laser, destroyed: true })).toBeNull();
+  });
+
+  it('colours AW2\'s structures as Black Hole, and as the game does when Black Hole does not play', () => {
+    expect(sheetRow(0, true)).toBe(0);
+    expect(sheetRow(0, false)).toBe(1);
+    // The volcano keeps its own row.
+    expect(sheetRow(2, false)).toBe(2);
+    expect(sheetShadows(aw2)).toEqual([[132, 206, 156], [107, 132, 148]]);
+    expect(sheetShadows(awds)).toEqual([]);
+    // A renderer that casts real shadows leaves those pixels out of the standing drawings.
+    expect(romTheme(aw1, [aw2]).standingShadows).toEqual([[132, 206, 156], [107, 132, 148]]);
   });
 
   it('draws a structure as it faces, and the rubble of a big one', () => {
@@ -66,15 +100,15 @@ describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () =>
   });
 
   it('takes what the chosen graphics lack from the first other ROM that has it', () => {
-    // AW1 graphics, with AW2 then Dual Strike to borrow from: a Dual Strike cannon used to be a labelled block.
-    const cannon = { type: 'blackCannon', facing: 'up', destroyed: false, width: 3 } as const;
-    expect(firstDrawing([aw1, aw2, awds], (k) => structureArt(k, cannon))).toEqual([awds, [60, 3, 48, 64]]);
+    // AW1 graphics, with AW2 then Dual Strike to borrow from: a Dual Strike crystal used to be a labelled block.
+    const crystal = { type: 'blackCrystal', facing: 'down', destroyed: false, width: 1 } as const;
+    expect(firstDrawing([aw1, aw2, awds], (k) => structureArt(k, crystal))).toEqual([awds, [70, 3, 16, 32]]);
     expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([aw2, { flat: 4, army: -1 }]);
     expect(firstDrawing([aw1, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([awds, { tall: [44, 2] }]);
     expect(firstDrawing([aw2, awds, aw1], (k) => buildingArt(k, 'comTower', 'blueMoon', false))).toEqual([awds, { tall: [40, 4] }]);
     // The chosen graphics first, and the built-in drawing when no ROM has it.
     expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'city', undefined, false))?.[0]).toBe(aw1);
-    expect(firstDrawing([aw1, aw2], (k) => structureArt(k, cannon))).toBeNull();
+    expect(firstDrawing([aw1, aw2], (k) => structureArt(k, crystal))).toBeNull();
   });
 
   it('knows the ground a kit lends: AW2 has pipes and the ground of structures, AW1 neither', () => {
@@ -88,11 +122,11 @@ describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () =>
     const standing = kit({ game: 'awds', tall: {}, bgPalettes: [Uint16Array.from({ length: 16 }, (_, i) => (i === 3 ? 0x4f30 : 0x1b54))] });
     const mixed = romTheme(aw2, [standing]);
     expect(mixed.drawnShadows).toBeUndefined();
-    expect(mixed.standingShadows).toEqual(lookShadows(standing));
+    expect(mixed.standingShadows).toEqual([...sheetShadows(aw2), ...lookShadows(standing)]);
     const own = romTheme(standing, [aw2]);
     expect(own.drawnShadows).toEqual(lookShadows(standing));
-    expect(own.standingShadows).toEqual(lookShadows(standing));
-    expect(romTheme(aw2, [aw1]).standingShadows).toBeUndefined();
+    expect(own.standingShadows).toEqual([...lookShadows(standing), ...sheetShadows(aw2)]);
+    expect(romTheme(aw1, [kit({})]).standingShadows).toBeUndefined();
   });
 
   it('drops a lent block\'s plain, pixel by pixel', () => {
