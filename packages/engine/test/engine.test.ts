@@ -264,11 +264,14 @@ describe('game flow', () => {
     const inf = s.units[0]!;
     applyAction(s, rules, { type: 'move', unit: inf.id, path: [[2, 0]], then: { type: 'capture' } });
     expect(s.tiles[2]!.capturePoints).toBe(10);
+    // The unit carries what it has taken (the games' capture progress, which their computer players read).
+    expect(inf.capture).toBe(10);
     applyAction(s, rules, { type: 'endTurn' });
     applyAction(s, rules, { type: 'endTurn' });
     expect(s.day).toBe(2);
     applyAction(s, rules, { type: 'move', unit: inf.id, path: [], then: { type: 'capture' } });
     expect(s.tiles[2]!.owner).toBe(0);
+    expect(inf.capture).toBe(0);
     applyAction(s, rules, { type: 'endTurn' });
     applyAction(s, rules, { type: 'endTurn' });
     expect(s.players[0]!.funds).toBe(1000 + 1000 + 2000);

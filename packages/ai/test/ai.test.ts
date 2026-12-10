@@ -103,7 +103,8 @@ describe('AI levels', () => {
     // The server replays ranked games and requires each computer move to be exactly
     // nextAiAction's (packages/online/src/validate.ts). A change here means games played
     // with older clients no longer verify: update the hashes only for a deliberate AI change.
-    // Every revision stays reachable (levels.ts): revision 0's line keeps the hashes of session 44.
+    // Every revision stays reachable (levels.ts). A rules change moves every revision's line at
+    // once: the capture progress units carry since 10/12/2026 (read by both computer players) did.
     const hashes: Record<string, string> = {};
     for (const [revision, level] of [...AI_LEVELS.map((l) => [AI_REVISION, l] as const), ...AI_LEVELS.map((l) => [0, l] as const)]) {
       const rules = resolveRuleset(ISLAND.rules, GAME_RULES);
@@ -121,15 +122,15 @@ describe('AI levels', () => {
     expect(hashes).toMatchInlineSnapshot(`
       {
         "easy": "c2021ed5a188c51b",
-        "easy (revision 0)": "ecd9d9a2d408c469",
-        "extreme": "c9833c4bcdad83da",
-        "extreme (revision 0)": "c9833c4bcdad83da",
-        "hard": "654b3d2992bf94b1",
-        "hard (revision 0)": "654b3d2992bf94b1",
-        "impossible": "c9833c4bcdad83da",
-        "impossible (revision 0)": "c9833c4bcdad83da",
-        "normal": "003593c5a775b98d",
-        "normal (revision 0)": "003593c5a775b98d",
+        "easy (revision 0)": "070bd514f9bb6daf",
+        "extreme": "a1ecd497ebdc1c43",
+        "extreme (revision 0)": "a1ecd497ebdc1c43",
+        "hard": "d55811ba8c3a1ca1",
+        "hard (revision 0)": "d55811ba8c3a1ca1",
+        "impossible": "586607a686bc0db1",
+        "impossible (revision 0)": "586607a686bc0db1",
+        "normal": "ba88baad3c54570b",
+        "normal (revision 0)": "ba88baad3c54570b",
       }
     `);
   });

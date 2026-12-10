@@ -374,7 +374,8 @@ function capture(s: GameState, rules: Ruleset, u: Unit, events: GameEvent[]): vo
   const t = tileAt(s, u.x, u.y);
   if (!isProperty(t.terrain) || (t.owner !== null && sameTeam(s, t.owner, u.owner))) fail('nothing to capture');
   t.capturePoints -= captureAmount(s, u.owner, shownHp(u.hp));
-  u.capture = 1;
+  // The unit carries its progress, as in the games (DS captureProgress, GBA unit+5): their computer players read it.
+  u.capture = rules.general.capturePoints - t.capturePoints;
   if (t.capturePoints <= 0) completeCapture(s, rules, u, t, events);
   else events.push({ type: 'capturing', x: u.x, y: u.y, left: t.capturePoints });
 }
