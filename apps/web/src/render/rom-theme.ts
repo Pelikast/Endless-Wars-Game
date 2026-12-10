@@ -1,6 +1,5 @@
 import { AnimatedSprite, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
-  ARMY_ORDER,
   armyPalette,
   blockPixels,
   buildingPixels,
@@ -13,7 +12,9 @@ import {
   type ArtKit,
   type WalkHeading,
 } from '@awm/rom';
-import type { GameState, StructureState, TerrainId, Unit, Weather } from '@awm/engine';
+import type { GameState, Landscape, StructureState, TerrainId, Unit, Weather } from '@awm/engine';
+import type { DrawnShadows } from './drawn-shadow.js';
+import { armyIndex, buildingArt, firstDrawing, structureArt, withoutPlain } from './kit-mix.js';
 import { lookShadows, mapLook, tintColour, type ThemeLook } from './map-look.js';
 import { markSprite, paintLabel, paintPicture } from './marks.js';
 import { rgbaCanvas } from './readback.js';
@@ -36,7 +37,9 @@ import { canvasPen } from './tile-pen.js';
 const FRAME_MS = 220;
 const FRAME_ORDER = [0, 1, 2, 1];
 
-const PROPERTIES = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed']);
+/** Terrains drawn as buildings, in their owner's colours. */
+const BUILDINGS = new Set<TerrainId>(['city', 'base', 'airport', 'port', 'hq', 'lab', 'silo', 'siloUsed', 'comTower']);
+const isBuilding = (terrain: TerrainId) => BUILDINGS.has(terrain);
 
 function texture(pixels: Uint8ClampedArray, w = 16, h = 16): Texture {
   const t = Texture.from(rgbaCanvas(pixels, w, h));
@@ -53,8 +56,6 @@ function builtInTile(terrain: TerrainId, neighbour: Neighbour, weather: Weather)
   drawTerrainTile(canvasPen(ctx), terrain, neighbour, 0, 0, 16, (c) => tintColour(c, weather));
   return ctx.getImageData(0, 0, 16, 16).data;
 }
-
-const armyIndex = (army: string | undefined) => (army ? ARMY_ORDER.indexOf(army) : -1);
 
 /** A kit's drawings as textures, each made once for the theme's lifetime. */
 class KitArt {
@@ -82,22 +83,16 @@ class KitArt {
   /** A property in its owner's colours (neutral without an army); null when the kit has no drawing of it. */
   building(terrain: TerrainId, army: string | undefined, look: ThemeLook): Texture | null {
     const kit = this.kit;
-    const a = armyIndex(army);
-    if (kit.tallBuildings) {
-      const all = kit.tallBuildings;
-      const b = terrain === 'hq' ? all[`hq:${army ?? 'orangeStar'}`] : ((a < 0 ? all[`${terrain}:neutral`] : undefined) ?? all[terrain]);
-      // AW1 has snowy drawings.
-      const snow = look.weather === 'snow' && kit.tallSnow ? kit.tallSnow : 0;
-      return b ? this.tall([b[0] + snow, b[1] + (terrain === 'silo' || terrain === 'siloUsed' ? 0 : a + 1)], look) : null;
-    }
-    const first = terrain === 'hq' ? (kit.buildings[`hq:${army}`] ?? kit.buildings['hq:orangeStar']) : kit.buildings[terrain];
-    if (first === undefined) return null;
-    return this.texture(`b:${terrain}:${a}`, () => buildingPixels(kit, first, armyPalette(kit, terrain === 'silo' || terrain === 'siloUsed' ? -1 : a)));
+    // AW1 has snowy drawings.
+    const b = buildingArt(kit, terrain, army, look.weather === 'snow');
+    if (!b) return null;
+    if ('tall' in b) return this.tall(b.tall, look);
+    return this.texture(`b:${b.flat}:${b.army}`, () => buildingPixels(kit, b.flat, armyPalette(kit, b.army)));
   }
 
-  /** Dual Strike's drawing of a structure, standing on the bottom of its footprint. */
-  structure(structures: NonNullable<ArtKit['structures']>, st: StructureState, size: number, look: ThemeLook): Sprite | null {
-    const d = st.destroyed ? (st.width > 1 ? structures.destroyed : undefined) : (structures[`${st.type}:${st.facing}`] ?? structures[st.type]);
+  /** The kit's drawing of a structure (Dual Strike's), standing on the bottom of its footprint; null when it has none. */
+  structure(st: StructureState, size: number, look: ThemeLook): Sprite | null {
+    const d = structureArt(this.kit, st);
     if (!d) return null;
     const [first, palette, w, h] = d;
     const sp = new Sprite(this.texture(`s:${first}:${palette}:${look.key}`, () => tallPixels(this.kit, first, palette, w, h, look), w, h));
@@ -108,46 +103,69 @@ class KitArt {
   }
 }
 
-/** The ground of every tile, its standing drawings row by row (Dual Strike), and the built-in drawing of what the kit lacks. */
-function layGround(art: KitArt, layer: Container, fog: TerrainFog, s: GameState, size: number, look: ThemeLook): void {
+/** One of the player's kits drawing a map: its drawings, in the map's look for that kit. */
+interface Drawer {
+  art: KitArt;
+  look: ThemeLook;
+}
+
+/** A 16-pixel-wide drawing on tile `i`, `up` tiles above it for a standing one. */
+function place(layer: Container, texture: Texture, i: number, s: GameState, size: number, zIndex: number, up = 0): Sprite {
+  const sp = new Sprite(texture);
+  sp.scale.set(size / 16);
+  sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - up) * size);
+  sp.zIndex = zIndex;
+  return layer.addChild(sp);
+}
+
+/** The built-in drawing of tile `i`'s ground, for a terrain no ROM of the player draws. */
+function builtInGround(art: KitArt, s: GameState, i: number, weather: Weather): Texture {
+  const terrain = s.tiles[i]!.terrain;
+  const near = neighbourOf(s, i % s.width, Math.floor(i / s.width));
+  // The drawing looks at the four sides only (pipes joining).
+  const sides = [near(-1, 0), near(1, 0), near(0, -1), near(0, 1)].join();
+  return art.texture(`d:${terrain}:${sides}:${weather}`, () => builtInTile(terrain, near, weather));
+}
+
+/**
+ * A kit's blocks for the map (all of it, or the tiles it lends to another kit's ground: those
+ * without its plain), with their standing drawings (Dual Strike's mountains, woods...) row by row
+ * so the lower ones cover the tops above.
+ */
+function layBlocks({ art, look }: Drawer, layer: Container, fog: TerrainFog, s: GameState, size: number, lent?: ReadonlySet<number>): void {
   const kit = art.kit;
-  const scale = size / 16;
   const ids = terrainBlocks(kit, s.width, s.height, (i) => s.tiles[i]!.terrain);
+  const plain = kit.autotile['1'] ?? 0;
   for (let i = 0; i < ids.length; i++) {
+    if (lent && !lent.has(i)) continue;
     const id = ids[i]!;
-    const sp = new Sprite(art.texture(`t:${id}:${look.key}`, () => blockPixels(kit, id, look)));
-    sp.scale.set(scale);
-    sp.position.set((i % s.width) * size, Math.floor(i / s.width) * size);
-    sp.zIndex = -1;
-    layer.addChild(sp);
+    if (!lent) place(layer, art.texture(`t:${id}:${look.key}`, () => blockPixels(kit, id, look)), i, s, size, -1);
+    // Dual Strike draws a plain under its structures: nothing to lend there.
+    else if (id !== plain) place(layer, art.texture(`l:${id}:${look.key}`, () => withoutPlain(blockPixels(kit, id, look), blockPixels(kit, plain, look))), i, s, size, -0.75);
+    const t = kit.tall?.[id];
+    if (t) fog.parts.push([place(layer, art.tall(t, look), i, s, size, Math.floor(i / s.width), 1), i]);
   }
-  // Over the plain the kit draws instead, under the board's fog: pictures, which the HD-2D board lays down too.
+}
+
+/** The first other ROM that draws a terrain the chosen kit has no drawing of. */
+const lenderOf = (lenders: readonly Drawer[], terrain: TerrainId) => lenders.find((d) => !d.art.undrawn.has(terrain));
+
+/**
+ * The ground of every tile (-1) and, over the plain the chosen kit draws where it has no drawing
+ * (-0.75, under the board's fog: pictures, which the HD-2D board lays down too), the blocks of the
+ * first other ROM that has one (its building: `layBuildings` draws it), else the built-in drawing.
+ */
+function layGround(own: Drawer, lenders: readonly Drawer[], layer: Container, fog: TerrainFog, s: GameState, size: number): void {
+  layBlocks(own, layer, fog, s, size);
+  const lent = new Map<Drawer, Set<number>>();
   for (let i = 0; i < s.tiles.length; i++) {
     const terrain = s.tiles[i]!.terrain;
-    if (!art.undrawn.has(terrain)) continue;
-    const x = i % s.width;
-    const y = Math.floor(i / s.width);
-    const near = neighbourOf(s, x, y);
-    // The drawing looks at the four sides only (pipes joining).
-    const sides = [near(-1, 0), near(1, 0), near(0, -1), near(0, 1)].join();
-    const sp = new Sprite(art.texture(`d:${terrain}:${sides}:${look.weather}`, () => builtInTile(terrain, near, look.weather)));
-    sp.scale.set(scale);
-    sp.position.set(x * size, y * size);
-    sp.zIndex = -0.75;
-    layer.addChild(sp);
+    if (!own.art.undrawn.has(terrain)) continue;
+    const lender = lenderOf(lenders, terrain);
+    if (!lender) place(layer, builtInGround(own.art, s, i, own.look.weather), i, s, size, -0.75);
+    else if (!buildingArt(lender.art.kit, terrain, undefined, false)) lent.set(lender, (lent.get(lender) ?? new Set()).add(i));
   }
-  // Mountains, woods... (Dual Strike), row by row so the lower ones cover the tops above.
-  if (!kit.tall) return;
-  for (let i = 0; i < ids.length; i++) {
-    const t = kit.tall[ids[i]!];
-    if (!t) continue;
-    const sp = new Sprite(art.tall(t, look));
-    sp.scale.set(scale);
-    sp.position.set((i % s.width) * size, (Math.floor(i / s.width) - 1) * size);
-    sp.zIndex = Math.floor(i / s.width);
-    layer.addChild(sp);
-    fog.parts.push([sp, i]);
-  }
+  for (const [lender, tiles] of lent) layBlocks(lender, layer, fog, s, size, tiles);
 }
 
 /**
@@ -164,20 +182,27 @@ function towerLetter(city: Texture, x: number, y: number, size: number): Sprite 
   });
 }
 
-/** Properties and com towers: the kit's drawings in their owner's colours, else the built-in badge. */
-function layBuildings(art: KitArt, layer: Container, fog: TerrainFog, s: GameState, armies: string[], size: number, look: ThemeLook): void {
-  const scale = size / 16;
-  const towerArt = !!art.kit.tallBuildings?.comTower;
+/**
+ * Properties and com towers in their owner's colours: the chosen kit's drawing, else the first
+ * other ROM's that has one (AW2's labs and silos on AW1 graphics, Dual Strike's com tower on
+ * both), else the built-in drawings.
+ */
+function layBuildings(own: Drawer, lenders: readonly Drawer[], layer: Container, fog: TerrainFog, s: GameState, armies: string[], size: number): void {
   for (let i = 0; i < s.tiles.length; i++) {
     const tile = s.tiles[i]!;
-    const comTower = tile.terrain === 'comTower';
-    if (!PROPERTIES.has(tile.terrain) && !comTower) continue;
+    if (!isBuilding(tile.terrain)) continue;
     const army = tile.owner !== null ? armies[tile.owner] : undefined;
     const [x, y] = [(i % s.width) * size, Math.floor(i / s.width) * size];
-    const t = art.building(comTower && !towerArt ? 'city' : tile.terrain, army, look);
+    const undrawn = own.art.undrawn.has(tile.terrain);
+    // Borrowed only where the chosen kit has nothing of its own: not over the ground it draws a silo with (Dual Strike), but for the com tower GBA kits draw as a city (the same terrain code).
+    const borrows = undrawn || tile.terrain === 'comTower';
+    const drawn = own.art.building(tile.terrain, army, own.look) ?? (borrows ? firstDrawing(lenders, (d) => d.art.building(tile.terrain, army, d.look))?.[1] : undefined);
+    // A com tower no ROM of the player draws (GBA kits alone): the chosen kit's city with a T.
+    const lettered = !drawn && tile.terrain === 'comTower';
+    const t = drawn ?? (lettered ? own.art.building('city', army, own.look) : null);
     if (!t) {
-      // No drawing in this ROM's kit (AW1 has no labs or silos): the built-in badge, over everything.
-      const badge = propertyBadge(tile.terrain, army ? placeholderTheme.armyColor(army) : null, x, y, size);
+      // No building in any kit (AW1 alone has no labs or silos): the built-in badge, over everything, but on another ROM's ground (Dual Strike's silos).
+      const badge = undrawn && lenderOf(lenders, tile.terrain) ? null : propertyBadge(tile.terrain, army ? placeholderTheme.armyColor(army) : null, x, y, size);
       if (!badge) continue;
       badge.zIndex = s.height + 1;
       layer.addChild(badge);
@@ -186,16 +211,11 @@ function layBuildings(art: KitArt, layer: Container, fog: TerrainFog, s: GameSta
     }
     // Standing drawings mix with the mountains row by row; flat ones lie on the ground.
     const standing = t.height > 16;
-    const lettered = comTower && !towerArt;
     let sp: Sprite;
-    if (lettered && standing) sp = towerLetter(t, x, y, size);
-    else {
-      sp = new Sprite(t);
-      sp.scale.set(scale);
-      sp.position.set(x, y - (standing ? size : 0));
-    }
-    sp.zIndex = standing ? Math.floor(i / s.width) : -1;
-    layer.addChild(sp);
+    if (lettered && standing) {
+      sp = layer.addChild(towerLetter(t, x, y, size));
+      sp.zIndex = Math.floor(i / s.width);
+    } else sp = place(layer, t, i, s, size, standing ? Math.floor(i / s.width) : -1, standing ? 1 : 0);
     if (standing) fog.parts.push([sp, i]);
     if (lettered && !standing) {
       const letter = layer.addChild(towerLetter(t, x, y, size));
@@ -205,18 +225,21 @@ function layBuildings(art: KitArt, layer: Container, fog: TerrainFog, s: GameSta
   }
 }
 
-/** The whole terrain layer: ground (-1), built-in drawings (-0.75), the board's fog over them (-0.5), standing drawings row by row, then badges and structures. */
-function terrainLayer(art: KitArt, s: GameState, armies: string[], size: number, look: ThemeLook): Container {
+/**
+ * The whole terrain layer: ground (-1), what other ROMs and the built-in drawings add to it
+ * (-0.75), the board's fog over them (-0.5), standing drawings row by row, then badges and
+ * structures (drawn by the first kit that has them: Dual Strike's).
+ */
+function terrainLayer(own: Drawer, lenders: readonly Drawer[], s: GameState, armies: string[], size: number): Container {
   const layer = new Container();
   layer.sortableChildren = true;
   const fog: TerrainFog = { ground: new Graphics(), parts: [] };
   fog.ground.zIndex = -0.5;
   layer.addChild(fog.ground);
   terrainFogs.set(layer, fog);
-  layGround(art, layer, fog, s, size, look);
-  layBuildings(art, layer, fog, s, armies, size, look);
-  const structures = art.kit.structures;
-  const drawn = layer.addChild(drawStructures(s, armies, size, placeholderTheme.armyColor, structures && ((st) => art.structure(structures, st, size, look))));
+  layGround(own, lenders, layer, fog, s, size);
+  layBuildings(own, lenders, layer, fog, s, armies, size);
+  const drawn = layer.addChild(drawStructures(s, armies, size, placeholderTheme.armyColor, (st) => firstDrawing([own, ...lenders], (d) => d.art.structure(st, size, d.look))?.[1] ?? null));
   drawn.zIndex = s.height + 1;
   return layer;
 }
@@ -277,30 +300,44 @@ function walkerSprite(art: KitArt, unit: Unit, look: UnitLook, heading: WalkHead
  * Theme drawn with the graphics of the player's own ROM (`ArtKit`, kept on the
  * device): terrain blocks picked like the game's maps do, buildings and unit
  * sprites in each army's colours, in the map's look (`mapLook`: its weather, its
- * landscape). The units the kit does not have (Dual Strike's, for a GBA kit) come
- * from `fallback` (the player's other ROMs, then the built-in theme); the terrains
- * it has no drawing of (AW1's pipes and silos), structures and com towers from the
- * built-in drawings.
+ * landscape). What the kit has no drawing of comes from `lenders`, the player's
+ * other ROMs in order, each drawing it as its own game does (`kit-mix.ts`: Dual
+ * Strike's units, structures and com tower on GBA graphics, AW2's pipes, labs
+ * and silos on AW1's); the built-in drawings only show what no ROM has.
  */
-export function romTheme(kit: ArtKit, fallback: BoardTheme = placeholderTheme): BoardTheme {
-  const art = new KitArt(kit);
+export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardTheme {
+  const own = new KitArt(kit);
+  const others = lenders.map((k) => new KitArt(k));
+  const arts = [own, ...others];
+  // Dual Strike's mountains, woods, buildings and structures paint their shadow on the plain in colour 3, the same in all the rows of a look's palette.
+  const shadows = (art: KitArt): DrawnShadows => (art.kit.tall ? lookShadows(art.kit) : []);
+  const standingShadows = arts.flatMap(shadows);
+  const artOf = (unit: Unit) => arts.find((art) => art.kit.units[unit.type]);
+  const drawer = (art: KitArt, s: GameState, landscape: Landscape | undefined): Drawer => ({ art, look: mapLook(art.kit, s.weather, landscape) });
   return {
     armyColor: placeholderTheme.armyColor,
     // Dual Strike units have twice the tiles' resolution: tiles at a multiple of 32 keep both sharp.
-    pixelSize: art.unitSize,
-    // Dual Strike's mountains, woods and buildings paint their shadow on the plain in colour 3, the same in all the rows of a look's palette.
-    ...(kit.tall ? { drawnShadows: lookShadows(kit) } : {}),
-    terrain: (s, armies, size, landscape) => terrainLayer(art, s, armies, size, mapLook(kit, s.weather, landscape)),
+    pixelSize: own.unitSize,
+    ...(kit.tall ? { drawnShadows: shadows(own) } : {}),
+    ...(standingShadows.length ? { standingShadows } : {}),
+    terrain: (s, armies, size, landscape) =>
+      terrainLayer(
+        drawer(own, s, landscape),
+        others.map((art) => drawer(art, s, landscape)),
+        s,
+        armies,
+        size,
+      ),
     unit(unit, look, size) {
-      const row = kit.units[unit.type];
-      if (!row) return fallback.unit(unit, look, size);
+      const art = artOf(unit);
       const a = armyIndex(look.army);
-      if (a < 0) return placeholderTheme.unit(unit, look, size);
+      const row = art?.kit.units[unit.type];
+      if (!art || !row || a < 0) return placeholderTheme.unit(unit, look, size);
       return unitSprite(art, row, a, look, size);
     },
     walker(unit, look, heading, size) {
-      if (!kit.units[unit.type]) return fallback.walker?.(unit, look, heading, size) ?? null;
-      return walkerSprite(art, unit, look, heading, size);
+      const art = artOf(unit);
+      return art ? walkerSprite(art, unit, look, heading, size) : null;
     },
   };
 }

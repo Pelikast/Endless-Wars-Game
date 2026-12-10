@@ -22,10 +22,9 @@ export async function pickTheme(): Promise<void> {
   // Automatic: AW2 first (the owner's choice), then Dual Strike, then AW1.
   const pick = (g: string) => kits.find((k) => k.game === g);
   const kit = app.settings.art === 'auto' ? (pick('aw2') ?? pick('awds') ?? kits[0]) : pick(app.settings.art);
-  // What the chosen kit lacks (Dual Strike's units on GBA graphics) comes from the other ROMs, in the same order.
+  // What the chosen kit lacks (Dual Strike's units, structures and com tower on GBA graphics) comes from the other ROMs, in the same order.
   const others = ['aw2', 'awds', 'aw1'].flatMap((g) => kits.filter((k) => k.game === g && k !== kit));
-  const fallback = others.reduceRight((rest, k) => romTheme(k, rest), placeholderTheme);
-  app.theme = kit ? romTheme(kit, fallback) : placeholderTheme;
+  app.theme = kit ? romTheme(kit, others) : placeholderTheme;
 }
 
 export async function pickBattle(): Promise<void> {

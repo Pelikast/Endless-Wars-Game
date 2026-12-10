@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { undrawnTerrains, type ArtKit } from '@awm/rom';
+import { buildingArt, firstDrawing, structureArt, withoutPlain } from '../src/render/kit-mix.js';
+import { lookShadows } from '../src/render/map-look.js';
+import { romTheme } from '../src/render/rom-theme.js';
+
+const kit = (over: Partial<ArtKit>): ArtKit => ({
+  game: 'aw2',
+  version: 4,
+  bgTiles: new Uint8Array(32),
+  blocks: new Uint16Array(4),
+  bgPalettes: [new Uint16Array(16)],
+  armyPalettes: new Uint16Array(160),
+  buildings: {},
+  unitTiles: new Uint8Array(0),
+  units: {},
+  frames: [0, 0, 0],
+  autotile: { '1': 0 },
+  ...over,
+});
+
+/** The three games' kits as their ROMs give them: what each has a drawing of. */
+const aw1 = kit({ game: 'aw1', tallSnow: 100, tallBuildings: { 'hq:orangeStar': [10, 0], city: [20, 1], 'base:neutral': [30, 1], base: [32, 1] } });
+const aw2 = kit({ buildings: { 'hq:orangeStar': 1, 'hq:blueMoon': 2, city: 3, lab: 4, silo: 5, siloUsed: 6 }, autotile: { '1': 0, '15': 7, '16': 8, '9': 9 } });
+const awds = kit({
+  game: 'awds',
+  tallBuildings: { comTower: [40, 2], city: [42, 2], lab: [44, 2], 'hq:orangeStar': [46, 0] },
+  structures: { 'minicannon:down': [50, 3, 16, 32], 'blackCannon:up': [60, 3, 48, 64], blackCrystal: [70, 3, 16, 32], destroyed: [80, 3, 48, 48] },
+});
+
+describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () => {
+  it('draws a property in its owner\'s colours, neutral without one', () => {
+    expect(buildingArt(aw2, 'city', 'blueMoon', false)).toEqual({ flat: 3, army: 1 });
+    expect(buildingArt(aw2, 'city', undefined, false)).toEqual({ flat: 3, army: -1 });
+    // Standing drawings: the neutral row, then one row per army.
+    expect(buildingArt(awds, 'city', undefined, false)).toEqual({ tall: [42, 2] });
+    expect(buildingArt(awds, 'city', 'greenEarth', false)).toEqual({ tall: [42, 5] });
+    expect(buildingArt(aw1, 'base', undefined, false)).toEqual({ tall: [30, 1] });
+    expect(buildingArt(aw1, 'base', 'orangeStar', false)).toEqual({ tall: [32, 2] });
+  });
+
+  it('keeps silos in the neutral colours and gives AW1 its snowy drawings', () => {
+    expect(buildingArt(aw2, 'silo', 'blueMoon', false)).toEqual({ flat: 5, army: -1 });
+    expect(buildingArt(aw1, 'city', 'orangeStar', true)).toEqual({ tall: [120, 2] });
+    expect(buildingArt(awds, 'city', 'orangeStar', true)).toEqual({ tall: [42, 3] });
+  });
+
+  it('draws the HQ of an army a flat kit has none for as Orange Star\'s', () => {
+    expect(buildingArt(aw2, 'hq', 'blueMoon', false)).toEqual({ flat: 2, army: 1 });
+    expect(buildingArt(aw2, 'hq', 'blackHole', false)).toEqual({ flat: 1, army: 4 });
+  });
+
+  it('has no drawing of what its game does not have', () => {
+    expect(buildingArt(aw1, 'lab', undefined, false)).toBeNull();
+    expect(buildingArt(aw1, 'comTower', 'orangeStar', false)).toBeNull();
+    expect(buildingArt(aw2, 'comTower', undefined, false)).toBeNull();
+    expect(structureArt(aw2, { type: 'blackCannon', facing: 'up', destroyed: false, width: 3 })).toBeNull();
+    expect(structureArt(awds, { type: 'laser', facing: 'down', destroyed: false, width: 1 })).toBeNull();
+  });
+
+  it('draws a structure as it faces, and the rubble of a big one', () => {
+    expect(structureArt(awds, { type: 'minicannon', facing: 'down', destroyed: false, width: 1 })).toEqual([50, 3, 16, 32]);
+    expect(structureArt(awds, { type: 'blackCrystal', facing: 'down', destroyed: false, width: 1 })).toEqual([70, 3, 16, 32]);
+    expect(structureArt(awds, { type: 'blackCannon', facing: 'up', destroyed: true, width: 3 })).toEqual([80, 3, 48, 48]);
+    expect(structureArt(awds, { type: 'minicannon', facing: 'down', destroyed: true, width: 1 })).toBeNull();
+  });
+
+  it('takes what the chosen graphics lack from the first other ROM that has it', () => {
+    // AW1 graphics, with AW2 then Dual Strike to borrow from: a Dual Strike cannon used to be a labelled block.
+    const cannon = { type: 'blackCannon', facing: 'up', destroyed: false, width: 3 } as const;
+    expect(firstDrawing([aw1, aw2, awds], (k) => structureArt(k, cannon))).toEqual([awds, [60, 3, 48, 64]]);
+    expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([aw2, { flat: 4, army: -1 }]);
+    expect(firstDrawing([aw1, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([awds, { tall: [44, 2] }]);
+    expect(firstDrawing([aw2, awds, aw1], (k) => buildingArt(k, 'comTower', 'blueMoon', false))).toEqual([awds, { tall: [40, 4] }]);
+    // The chosen graphics first, and the built-in drawing when no ROM has it.
+    expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'city', undefined, false))?.[0]).toBe(aw1);
+    expect(firstDrawing([aw1, aw2], (k) => structureArt(k, cannon))).toBeNull();
+  });
+
+  it('knows the ground a kit lends: AW2 has pipes and the ground of structures, AW1 neither', () => {
+    expect(undrawnTerrains(aw1).has('pipe')).toBe(true);
+    expect(undrawnTerrains(aw1).has('structure')).toBe(true);
+    for (const terrain of ['pipe', 'pipeSeam', 'structure', 'lab', 'silo'] as const) expect(undrawnTerrains(aw2).has(terrain)).toBe(false);
+  });
+
+  it('tells the HD-2D board the painted shadows of borrowed standing drawings, apart from the ground\'s', () => {
+    // Dual Strike's shadow colour is AW2's own: taken out of AW2's ground too, its flat mountains would lose theirs.
+    const standing = kit({ game: 'awds', tall: {}, bgPalettes: [Uint16Array.from({ length: 16 }, (_, i) => (i === 3 ? 0x4f30 : 0x1b54))] });
+    const mixed = romTheme(aw2, [standing]);
+    expect(mixed.drawnShadows).toBeUndefined();
+    expect(mixed.standingShadows).toEqual(lookShadows(standing));
+    const own = romTheme(standing, [aw2]);
+    expect(own.drawnShadows).toEqual(lookShadows(standing));
+    expect(own.standingShadows).toEqual(lookShadows(standing));
+    expect(romTheme(aw2, [aw1]).standingShadows).toBeUndefined();
+  });
+
+  it('drops a lent block\'s plain, pixel by pixel', () => {
+    const plain = Uint8ClampedArray.from([10, 200, 10, 255, 12, 190, 12, 255, 10, 200, 10, 255]);
+    const pipe = Uint8ClampedArray.from([10, 200, 10, 255, 150, 90, 80, 255, 10, 201, 10, 255]);
+    expect([...withoutPlain(pipe, plain)]).toEqual([10, 200, 10, 0, 150, 90, 80, 255, 10, 201, 10, 255]);
+    // The kit's own pixels stay as they are.
+    expect(pipe[3]).toBe(255);
+  });
+});

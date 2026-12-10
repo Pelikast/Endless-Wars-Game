@@ -42,7 +42,7 @@ export class Plinth {
       this.layer.addChild(new Container()).addChild(paving);
     }
     this.terrain = new Terrain(theme.drawnShadows, false);
-    this.scenery = new Scenery(theme.drawnShadows);
+    this.scenery = new Scenery(theme.standingShadows);
     this.terrain.update(this.layer, TILE_PX, this.state);
     const stand = (x: number, z: number) => this.terrain.standHeight(x, z);
     this.scenery.follow(drawn, TILE_PX, plan.width, plan.rows, (i) => tiles[i]!.terrain, stand);

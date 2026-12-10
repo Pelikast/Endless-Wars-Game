@@ -38,6 +38,12 @@ export interface BoardTheme {
   pixelSize?: number;
   /** The colours the theme's standing drawings paint their shadow with on the ground beside them. */
   drawnShadows?: DrawnShadows;
+  /**
+   * The same for every standing drawing the theme shows, those borrowed from another ROM too
+   * (`romTheme`): kept apart because a borrowed colour may be one the theme's own ground uses
+   * (Dual Strike's shadow is AW2's, whose flat mountains keep theirs).
+   */
+  standingShadows?: DrawnShadows;
 }
 
 /**

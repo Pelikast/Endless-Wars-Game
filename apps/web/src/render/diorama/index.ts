@@ -72,6 +72,8 @@ export interface PointerCamera {
 export interface DioramaOptions {
   /** The theme's painted shadows (`BoardTheme.drawnShadows`). */
   drawnShadows?: DrawnShadows;
+  /** Those of its standing drawings (`BoardTheme.standingShadows`). */
+  standingShadows?: DrawnShadows;
   /** The camera orb's name for screen readers. */
   orbLabel: () => string;
 }
@@ -117,7 +119,7 @@ export class Diorama {
     options: DioramaOptions,
   ) {
     this.terrain = new Terrain(options.drawnShadows);
-    this.scenery = new SceneryCards(options.drawnShadows);
+    this.scenery = new SceneryCards(options.standingShadows);
     this.quality = pickQuality(host.clientWidth, host.clientHeight, matchMedia('(pointer: coarse)').matches);
     this.stage = new Stage(this.quality.maxPixelRatio);
     this.lights = new Lights(this.quality.shadowMap);

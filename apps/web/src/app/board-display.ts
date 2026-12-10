@@ -66,6 +66,7 @@ export class BoardDisplay {
         if (this.closed || !hd2dWanted() || this.diorama) return;
         const d = new Diorama(this.host, this.board, this.ctrl, this.camera, {
           ...(app.theme.drawnShadows ? { drawnShadows: app.theme.drawnShadows } : {}),
+          ...(app.theme.standingShadows ? { standingShadows: app.theme.standingShadows } : {}),
           orbLabel: () => t('hud.cameraOrb'),
         });
         this.diorama = d;
