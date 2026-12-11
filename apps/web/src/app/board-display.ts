@@ -20,7 +20,7 @@ import { t } from '../i18n/index.js';
 import { devBoard } from '../ui/boot.js';
 import { app } from './context.js';
 import type { Show } from './show.js';
-import { cornerReach, ZoomButton } from './zoom-button.js';
+import { ZoomButton } from './zoom-button.js';
 
 /** The HD-2D board, asked for and possible: it stands up the pictures of a ROM's graphics (not the built-in drawings). */
 const hd2dWanted = () => (devBoard(location.search) ?? app.settings.board) === 'hd2d' && app.theme.pixelSize !== undefined;
@@ -148,7 +148,6 @@ export class BoardDisplay {
   /** Draws the board; `clear`: nothing of the interface covers it (the HD-2D camera's orb may show). */
   frame(dt: number, clear: boolean): void {
     this.zoom.update(clear && this.camera.canToggle, this.camera.whole, !!this.diorama);
-    this.camera.cornerReach = cornerReach(!!this.diorama);
     if (this.diorama) this.diorama.boardClear = clear;
     // Under a battle the board is not seen.
     if (!this.theatre?.covering) this.diorama?.frame(dt);

@@ -108,7 +108,7 @@ export class Diorama {
   private readonly point = new Vector3();
   private readonly panelBox = screenBox();
   private readonly spot: [number, number] = [0, 0];
-  private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, cornerReach: 0, mapW: 1, mapH: 1 };
+  private readonly view: FlatView = { x: 0, y: 0, tile: 1, fitTile: 1, viewW: 1, viewH: 1, insetTop: 0, insetBottom: 0, mapW: 1, mapH: 1 };
   private readonly hidden = (box: ScreenBox, tile: number) => this.watched.hiddenBy(box, tile);
 
   constructor(
@@ -131,9 +131,6 @@ export class Diorama {
     this.stage.scene.add(this.terrain.group, this.scenery.group, this.water.mesh, this.lights.group, this.sprites.group, this.overlay.group, this.particles.points);
     host.prepend(this.stage.canvas);
     this.orb = new CameraOrb(host, sessionOrbit, options.orbLabel);
-    // The diorama keeps the turned board on the screen itself (`rig.poseFor`).
-    camera.loose = true;
-    camera.clamp();
     this.resize();
   }
 
@@ -251,7 +248,6 @@ export class Diorama {
     // Never lower than over the peaks: from close, a low camera would stand in the scenery.
     const pitch = Math.max(sessionOrbit.pitch, lowestPitch(this.stage.distance));
     this.stage.update(dt, this.flatView(), sessionOrbit.yaw, pitch, this.board.shakeAmplitude / 16, this.lights.background);
-    this.holdTarget();
     this.orb.show(this.boardClear);
     this.mirror(dt, scene.tileSize);
     this.lights.aim(topness(this.stage.pose.pitch));
@@ -268,14 +264,6 @@ export class Diorama {
     this.particles.step(dt, s.weather, this.stage.pose.tx, this.stage.pose.tz, this.bufferSize.y * lens);
     this.water.step(dt, s.weather);
     this.draw();
-  }
-
-  /** Puts the flat camera where the diorama, keeping the turned board on the screen, stopped: a pan past an edge does not pile up. */
-  private holdTarget(): void {
-    const c = this.camera;
-    const g = this.stage.goal;
-    c.x = c.viewW / 2 - g.tx * c.tile;
-    c.y = (c.insetTop + c.viewH - c.insetBottom) / 2 - g.tz * c.tile;
   }
 
   /** Stands up the board's drawings: the units (aircraft aloft, ships rocking), their walkers, the effects. */
@@ -364,7 +352,6 @@ export class Diorama {
     v.viewH = c.viewH;
     v.insetTop = c.insetTop;
     v.insetBottom = c.insetBottom;
-    v.cornerReach = c.cornerReach;
     v.mapW = c.mapW;
     v.mapH = c.mapH;
     return v;
@@ -425,8 +412,6 @@ export class Diorama {
   }
 
   destroy(): void {
-    this.camera.loose = false;
-    this.camera.clamp();
     this.orb.dispose();
     this.stage.canvas.remove();
     this.post?.dispose();

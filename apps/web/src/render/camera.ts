@@ -43,24 +43,12 @@ export class Camera {
   insetLeft = 0;
   insetRight = 0;
   /**
-   * Room (CSS px) the board's bottom-right controls take from the right edge (the HD-2D camera's orb,
-   * the whole-map button): a map the screen does not hold whole may be pulled that much past the
-   * edge, so its last columns come out from under them.
-   */
-  cornerReach = 0;
-  /**
-   * The whole map is framed (`show`), and stays so through resizes (a phone turned, the bars
-   * redrawn); any zoom leaves it.
+   * The whole map is framed (`show`), and framed again at each resize (a phone turned, the bars
+   * redrawn), wherever a pan left it; any zoom leaves it.
    */
   whole = false;
   /** The close view's tile (CSS px): a finger's at first, then the zoom the player left before asking for the whole map. */
   private closeTile = 0;
-  /**
-   * Set while the HD-2D board films this view turned any way: it keeps the board
-   * on its screen itself (`render/diorama/rig.ts`), so here only the middle of the view stays on
-   * the map (keeping the flat screen's edges would block a pan the turned view allows).
-   */
-  loose = false;
 
   constructor(
     public dpr: number,
@@ -118,7 +106,8 @@ export class Camera {
     this.dpr = dpr;
     this.viewW = w;
     this.viewH = h;
-    this.tileDev = this.whole ? this.fitTileDev : Math.min(this.maxTileDev, Math.max(this.minTileDev, css * dpr));
+    if (this.whole) return this.fit();
+    this.tileDev = Math.min(this.maxTileDev, Math.max(this.minTileDev, css * dpr));
     this.x = w / 2 - cx * this.tile;
     this.y = h / 2 - cy * this.tile;
     this.clamp();
@@ -154,7 +143,7 @@ export class Camera {
   /**
    * Frames the map: whole, or close (`closeTileDev`) with tile `focus` in the middle of the free
    * area. Along an axis the map fits at that size, it is centred instead; along one it does not,
-   * the view stops at its edges (the margin past them is for pans, not a band to start with).
+   * the view stops at its edges (the room past them is for pans, not a band to start with).
    */
   show(zoom: Zoom, focus: readonly [number, number]): void {
     this.tileDev = zoom === 'whole' ? this.fitTileDev : this.closeTileDev;
@@ -197,33 +186,17 @@ export class Camera {
     this.clamp();
   }
 
-  /** Keeps the map on screen: centred when it fits, otherwise no farther than a margin past its edges. */
+  /**
+   * Keeps the middle of the view between the interface's bars on the map: each corner of the map
+   * can be pulled as far as that middle and no farther (the owner's rule: a thumb reaches the
+   * middle of a phone, not its edges, so any tile can be brought there), whatever the map's size.
+   */
   clamp(): void {
-    if (this.loose) this.keepMiddle();
-    else this.keepBoard();
-    this.x = Math.round(this.x * this.dpr) / this.dpr;
-    this.y = Math.round(this.y * this.dpr) / this.dpr;
-  }
-
-  private keepBoard(): void {
-    const w = this.mapW * this.tile;
-    const h = this.mapH * this.tile;
-    const margin = this.tile;
-    const top = this.insetTop;
-    const bottom = this.viewH - this.insetBottom;
-    const left = this.insetLeft;
-    const right = this.viewW - this.insetRight;
-    if (w + 2 * margin <= right - left) this.x = left + (right - left - w) / 2;
-    else this.x = Math.min(left + margin, Math.max(right - w - Math.max(margin, this.cornerReach), this.x));
-    if (h + 2 * margin <= bottom - top) this.y = top + (bottom - top - h) / 2;
-    else this.y = Math.min(top + margin, Math.max(bottom - h - margin, this.y));
-  }
-
-  /** Keeps the middle of the view between the interface's bars on the map. */
-  private keepMiddle(): void {
     const mid = (this.insetTop + this.viewH - this.insetBottom) / 2;
-    this.x = Math.min(this.viewW / 2, Math.max(this.viewW / 2 - this.mapW * this.tile, this.x));
-    this.y = Math.min(mid, Math.max(mid - this.mapH * this.tile, this.y));
+    const x = Math.min(this.viewW / 2, Math.max(this.viewW / 2 - this.mapW * this.tile, this.x));
+    const y = Math.min(mid, Math.max(mid - this.mapH * this.tile, this.y));
+    this.x = Math.round(x * this.dpr) / this.dpr;
+    this.y = Math.round(y * this.dpr) / this.dpr;
   }
 
   /** Where tile (x, y) is on the screen. */

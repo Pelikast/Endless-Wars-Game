@@ -55,8 +55,6 @@ export interface FlatView {
   viewH: number;
   insetTop: number;
   insetBottom: number;
-  /** `Camera.cornerReach`: how far past the screen's right edge a board wider than the screen may be pulled. */
-  cornerReach: number;
   /** The map's size in tiles. */
   mapW: number;
   mapH: number;
@@ -83,11 +81,9 @@ const FIT_WIDTH = 0.94;
 const FIT_HEIGHT = 0.96;
 /** Height of the tallest scenery (tiles): the far row's peaks must stay on the screen too. */
 const PEAKS = 1.4;
-/** How much of the table may show beyond the board's back edge and below its front side when it is bigger than the screen (tiles). */
+/** How much of the table shows beyond the back edge and below the front side of a board at rest that fills the free height (tiles). */
 const BACK_MARGIN = 0.2;
 const FRONT_MARGIN = 0.25;
-/** The flat board's margin round the map when it is bigger than the screen (tiles; `Camera.keepBoard`). */
-const TOP_MARGIN = 1;
 /** Depth of the board's block under its ground (tiles; `terrain.ts`): its front side shows below the board. */
 const BLOCK_DEPTH = 1.1;
 
@@ -97,10 +93,10 @@ const freeMiddle = (v: FlatView) => (v.insetTop + v.viewH - v.insetBottom) / 2;
 /**
  * The pose matching the flat view: it looks at the ground point the flat board shows in the
  * middle of its free area, a tile as wide times the same fit at every zoom (`CLOSER`), so pans,
- * zooms and follows keep matching. Kept on the board: centred along an axis the screen holds
- * whole, else stopped at the board's edges so a close view fills the screen.
- * The board is fitted and kept on the screen as turned: seen from its side or a corner, it is as
- * wide as its turned outline, and its near edge, nearer the lens, wider still.
+ * zooms and follows keep matching, and the flat camera's limits are the diorama's: each corner of
+ * the board can be pulled to the middle of the free area (`Camera.clamp`).
+ * The board is fitted as turned: seen from its side or a corner, it is as wide as its turned
+ * outline, and its near edge, nearer the lens, wider still.
  */
 export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { tx: 0, tz: 0, scale: 1, yaw: 0, pitch: 0 }): Pose {
   const sin = Math.sin(pitch);
@@ -120,37 +116,24 @@ export function poseFor(v: FlatView, yaw: number, pitch: number, out: Pose = { t
   out.scale = v.tile * (fitted + (1 - fitted) * top);
   out.yaw = yaw;
   out.pitch = pitch;
-  // The target and the board's corners along those axes.
-  const tx = (v.viewW / 2 - v.x) / v.tile;
-  const tz = (freeMiddle(v) - v.y) / v.tile;
-  const [left, right] = span(c, -s, v.mapW, v.mapH);
-  const [back, front] = span(s, c, v.mapW, v.mapH);
-  const half = v.viewW / 2 / out.scale;
-  // Straight down, the flat board's own bounds: a tile of margin round the board (`Camera.keepBoard`), no more table.
-  const flat = TOP_MARGIN * top;
-  const leftmost = left + half - flat;
-  const rightmost = right - half + flat;
-  // A board the screen holds whole stays in its middle; a wider one comes out from under the corner's controls.
-  const across = keep(tx * c - tz * s, leftmost, leftmost > rightmost ? rightmost : rightmost + v.cornerReach / out.scale);
-  // Ground rows the free area (between the interface's bars) shows above and below the target (a long lens: nearly as if parallel).
-  const mid = freeMiddle(v);
-  const up = (mid - v.insetTop) / out.scale / sin;
-  const down = (v.viewH - v.insetBottom - mid) / out.scale / sin;
-  const tilted = 1 - top;
-  const along = keep(tx * s + tz * c, back + up - BACK_MARGIN * tilted - flat, front + (BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN) * tilted + flat - down);
-  out.tx = across * c + along * s;
-  out.tz = -across * s + along * c;
+  const near = restShift(deep, freeH / 2 / out.scale / sin, pitch, 1 - top);
+  out.tx = (v.viewW / 2 - v.x) / v.tile + near * s;
+  out.tz = (freeMiddle(v) - v.y) / v.tile + near * c;
   return out;
 }
 
-/** The least and greatest of `ax * x + az * z` over the corners of a `w` x `h` board. */
-function span(ax: number, az: number, w: number, h: number): [number, number] {
-  const values = [0, ax * w, az * h, ax * w + az * h];
-  return [Math.min(...values), Math.max(...values)];
+/**
+ * How far towards the camera the tilted view looks from the flat board's (tiles), the same
+ * wherever the board is panned. A board `deep` tiles from back to front that the free height holds
+ * (`rows`: the ground rows it shows above its middle) rests with its block's front side in the
+ * picture, as much table below it as beyond its back edge; a closer view gives that up as its back
+ * edge reaches the top (never more table there than `BACK_MARGIN`), and a board bigger than the
+ * screen is looked at where the flat board is. `tilted`: 1 - `topness`, none of it straight down.
+ */
+function restShift(deep: number, rows: number, pitch: number, tilted: number): number {
+  const balanced = ((BLOCK_DEPTH / Math.tan(pitch) + FRONT_MARGIN - BACK_MARGIN) * tilted) / 2;
+  return Math.min(balanced, Math.max(0, rows - deep / 2 - BACK_MARGIN * tilted));
 }
-
-/** `value` within [lo, hi], or their middle when the range is empty (the board fits that way). */
-const keep = (value: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, value)));
 
 /** How far from its target the camera stands for `pose` on a `viewH` pixels tall screen: a tile there spans `pose.scale` pixels. */
 export const distanceFor = (pose: Pose, viewH: number) => viewH / (2 * Math.tan(MathUtils.degToRad(fovFor(pose.pitch) / 2)) * pose.scale);

@@ -3,12 +3,11 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { aroundTile, Facing, TURN_MS } from '../src/render/diorama/facing.js';
 import { Orbit, stickTurn, TILT_PER_PX, TURN_PER_PX } from '../src/render/diorama/orbit.js';
 import { aimCamera, distanceFor, FOV, fovFor, FREE_HIGHEST, FREE_LOWEST, followShift, groundAt, lowestPitch, panFor, placeCamera, poseFor, TOP, topness, type FlatView } from '../src/render/diorama/rig.js';
-import { Camera } from '../src/render/camera.js';
 
 const rad = MathUtils.degToRad;
 
-/** A phone upright with the interface's bars, the flat board at its whole-map zoom on a 30 x 20 map. */
-const phone: FlatView = { x: 0, y: 0, tile: 16, fitTile: 16, viewW: 393, viewH: 852, insetTop: 70, insetBottom: 50, cornerReach: 0, mapW: 30, mapH: 20 };
+/** A phone upright with the interface's bars, the flat board at its whole-map zoom on a 30 x 20 map, in the middle of the free area. */
+const phone: FlatView = { x: -43.5, y: 276, tile: 16, fitTile: 16, viewW: 393, viewH: 852, insetTop: 70, insetBottom: 50, mapW: 30, mapH: 20 };
 
 /** The free camera filming `v` turned by `yaw` and tilted by `pitch` (degrees), fitted as turned. */
 function film(v: FlatView, yaw: number, pitch: number) {
@@ -145,25 +144,6 @@ describe('free camera', () => {
     const [ex, ez] = followShift(moved, v, far[0], far[1], 1);
     expect(Math.hypot(ex, ez)).toBeLessThan(1e-9);
     expect(distanceFor(pose, v.viewH)).toBeGreaterThan(0);
-  });
-
-  it('leaves the flat camera free to put the middle of the view anywhere on the map, and only there', () => {
-    const cam = new Camera(3, 30, 20, 32);
-    cam.insetTop = 70;
-    cam.insetBottom = 50;
-    cam.resize(393, 852, 3);
-    cam.fit();
-    const fitted = cam.y;
-    cam.pan(0, 200);
-    // The classic board keeps a map that fits its height centred.
-    expect(cam.y).toBe(fitted);
-    cam.loose = true;
-    cam.pan(0, 200);
-    expect(cam.y).toBeGreaterThan(fitted);
-    cam.pan(10000, 10000);
-    const mid = (70 + 852 - 50) / 2;
-    expect((cam.viewW / 2 - cam.x) / cam.tile).toBeCloseTo(0, 1);
-    expect((mid - cam.y) / cam.tile).toBeCloseTo(0, 1);
   });
 });
 

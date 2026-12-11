@@ -76,11 +76,16 @@ describe('a phone held upright: the sheet keeps the bottom and the board moves f
     const lift = new SheetLift({
       height: () => 800,
       tileRect: (tx, ty) => rect(tx * 32, ty * 32 + state.y, 32, 32),
+      where: () => [0, state.y / 32],
       show: (tx, ty) => {
         state.shown.push([tx, ty]);
         state.y -= Math.max(0, (ty + 1) * 32 + state.y - (800 - state.clear));
       },
       keepClear: (px) => (state.clear = px),
+      release: (_dx, dy) => {
+        state.clear = 0;
+        state.y += dy * 32;
+      },
     });
     return { state, lift };
   }
@@ -92,7 +97,7 @@ describe('a phone held upright: the sheet keeps the bottom and the board moves f
     expect(lift.height).toBe(0);
   });
 
-  it('lifts the board when the unit or its target is under the sheet, and lets it back when the sheet closes', () => {
+  it('lifts the board when the unit or its target is under the sheet, and puts it back when the sheet closes', () => {
     const { state, lift } = view();
     // The target on row 20 (640 to 672 pixels) is under the sheet (from 572).
     lift.step(228, 1, () => [[3, 20], [3, 19]]);
@@ -109,6 +114,21 @@ describe('a phone held upright: the sheet keeps the bottom and the board moves f
     lift.step(0, 2, () => []);
     expect(state.clear).toBe(0);
     expect(lift.height).toBe(0);
+    // The board is back where it was: its own limits would leave it up there.
+    expect(state.y).toBe(0);
+  });
+
+  it('gives back only what it took: what the player panned under the open sheet stays', () => {
+    const { state, lift } = view();
+    lift.step(228, 1, () => [[3, 20]]);
+    expect(state.y).toBe(-100);
+    state.y -= 64;
+    lift.step(0, 1, () => []);
+    expect(state.y).toBe(-64);
+    // Nothing more to give back the next time.
+    lift.step(228, 2, () => [[3, 4]]);
+    lift.step(0, 2, () => []);
+    expect(state.y).toBe(-64);
   });
 
   it('follows the sheet from the menu to a taller forecast', () => {
@@ -118,6 +138,8 @@ describe('a phone held upright: the sheet keeps the bottom and the board moves f
     lift.step(228, 1, () => [[3, 22]]);
     expect(state.clear).toBe(228);
     expect(state.y).toBe(-164);
+    lift.step(0, 1, () => []);
+    expect(state.y).toBe(0);
   });
 });
 

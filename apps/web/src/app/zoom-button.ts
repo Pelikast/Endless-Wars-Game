@@ -60,13 +60,6 @@ function iconRows(rows: readonly string[]): string[] {
 
 const KEY = { b: UI.brass, p: '#f0f0e0', s: UI.ink };
 
-/**
- * CSS pixels the corner's controls take from the screen's right edge, with a fingertip's slack (a
- * tap lands on a button a few pixels away): the orb (12 + 80, `style.css`), or the button alone
- * (12 + 48, `board.css`).
- */
-export const cornerReach = (orb: boolean): number => (orb ? 100 : 68);
-
 export class ZoomButton {
   readonly el = document.createElement('button');
   private readonly whole = pixelCanvas(iconRows(WHOLE), KEY);

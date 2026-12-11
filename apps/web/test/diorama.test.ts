@@ -79,7 +79,7 @@ describe("the ground's sea and rivers", () => {
 
 describe('diorama camera', () => {
   // Zoomed in: the screen shows part of the board (100 pixels per tile on a 20 x 20 map).
-  const view: FlatView = { x: -575, y: -470, tile: 100, fitTile: 30, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, cornerReach: 0, mapW: 20, mapH: 20 };
+  const view: FlatView = { x: -575, y: -470, tile: 100, fitTile: 30, viewW: 1000, viewH: 800, insetTop: 0, insetBottom: 0, mapW: 20, mapH: 20 };
   const pitch = MathUtils.degToRad(54);
   const film = (v: FlatView, yaw: number, p = pitch) => {
     const camera = new PerspectiveCamera();
@@ -100,43 +100,48 @@ describe('diorama camera', () => {
     expect(px(pose.tx + 0.5, pose.tz - 4) - px(pose.tx - 0.5, pose.tz - 4)).toBeGreaterThan(0.9 * pose.scale);
   });
 
-  it('keeps the board on the screen: centred when it fits, stopped at its edges when it does not', () => {
+  it('shows a board the flat camera frames whole between the bars, its front side and its peaks in the picture', () => {
     const whole = { ...view, tile: 30, x: 200, y: 100 };
     const fit = film(whole, 0).pose;
     expect(fit.tx).toBeCloseTo(10);
     // The whole board, its front side and its far peaks fit the screen's height.
     expect(fit.scale * (20 * Math.sin(pitch) + 2.5 * Math.cos(pitch))).toBeLessThanOrEqual(whole.viewH);
+    // Tilted, it looks a little nearer than the board's middle: the block's front side shows below the board.
+    expect(fit.tz - 10).toBeCloseTo((1.1 / Math.tan(pitch) + 0.05) / 2);
+    expect(film(whole, 0, MathUtils.degToRad(TOP)).pose.tz).toBeCloseTo(10);
     // Between the interface's bars, even looking straight down.
-    const barred = { ...whole, insetTop: 60, insetBottom: 20 };
+    const barred = { ...whole, y: 120, insetTop: 60, insetBottom: 20 };
     for (const p of [pitch, MathUtils.degToRad(TOP)]) {
       const { camera } = film(barred, 0, p);
       const row = (x: number, y: number, z: number) => (1 - new Vector3(x, y, z).project(camera).y) * 0.5 * barred.viewH;
       expect(row(10, 0, 0)).toBeGreaterThanOrEqual(barred.insetTop);
       expect(row(10, -1.1, 20)).toBeLessThanOrEqual(barred.viewH - barred.insetBottom);
     }
-    // Panned off the board's edge, a close view stops so the board fills the screen.
-    const off = film({ ...view, x: 300 }, 0).pose;
-    expect(off.tx).toBeCloseTo(view.viewW / 2 / off.scale);
     // A phone upright, at the flat board's farthest zoom: the whole width shows.
-    const phone: FlatView = { ...view, viewW: 393, viewH: 852, tile: 21.3, fitTile: 21.3, x: -20, y: 200 };
+    const phone: FlatView = { ...view, viewW: 393, viewH: 852, tile: 21.3, fitTile: 21.3, x: -16.5, y: 200 };
     const p = film(phone, 0).pose;
     expect(p.scale * phone.mapW).toBeLessThan(phone.viewW);
     expect(p.tx).toBeCloseTo(10);
   });
 
-  it('lets the board be pulled out from under the corner controls, a board the screen holds whole staying centred', () => {
-    // Pulled as far left as it goes: the view's right edge stops at the board's.
-    const far = { ...view, x: -5000 };
-    const edge = film(far, 0).pose;
-    expect(edge.tx).toBeCloseTo(20 - view.viewW / 2 / edge.scale);
-    // With the orb and the whole-map button in the corner: that much farther, in tiles at the pose's scale.
-    const reach = film({ ...far, cornerReach: 100 }, 0).pose;
-    expect(reach.tx - edge.tx).toBeCloseTo(100 / reach.scale);
-    // The other edge does not move.
-    expect(film({ ...view, x: 5000, cornerReach: 100 }, 0).pose.tx).toBeCloseTo(film({ ...view, x: 5000 }, 0).pose.tx);
-    // A board narrower than the screen stays in its middle.
-    const small: FlatView = { ...view, mapW: 4, mapH: 4, x: -5000, cornerReach: 100 };
-    expect(film(small, 0).pose.tx).toBeCloseTo(2);
+  it('follows the flat camera to its limits: a corner of the board pulled to the middle of the free area shows there, however the board is turned', () => {
+    const barred = { ...view, insetTop: 60, insetBottom: 20 };
+    const mid = (60 + 800 - 20) / 2;
+    for (const yaw of [0, 0.7, Math.PI]) {
+      // The flat camera's two far limits (`Camera.clamp`): the map's first corner in the middle, then its last.
+      for (const [x, y, corner] of [[500, mid, 0], [500 - 2000, mid - 2000, 20]] as const) {
+        const { camera, pose } = film({ ...barred, x, y }, yaw);
+        expect([pose.tx, pose.tz]).toEqual([corner, corner]);
+        const at = new Vector3(corner, 0, corner).project(camera);
+        expect((at.x * 0.5 + 0.5) * barred.viewW).toBeCloseTo(500, 3);
+        expect((1 - at.y) * 0.5 * barred.viewH).toBeCloseTo(mid, 3);
+      }
+    }
+    // A whole board moves as far for the same drag: what it rests on does not depend on where it is.
+    const whole = { ...view, tile: 30, x: 200, y: 100 };
+    const [rest, dragged] = [film(whole, 0.7).pose, film({ ...whole, x: 200 - 90, y: 100 + 60 }, 0.7).pose];
+    expect(dragged.tx - rest.tx).toBeCloseTo(3);
+    expect(dragged.tz - rest.tz).toBeCloseTo(-2);
   });
 
   it('finds the tile under a point of the screen, the middle one first', () => {

@@ -127,26 +127,35 @@ describe('board camera: how a map is framed', () => {
     expect(cam.tileRect(18, 0).right).toBeLessThanOrEqual(852 - 47 + 1e-6);
   });
 
-  it('lets the last column be pulled out from under the corner controls, and keeps a map that fits centred', () => {
-    // AW2 "Cleanup"-sized (16 x 15) on an iPhone 15, close: the orb and the whole-map button take 100 px at the bottom right.
-    const cam = camera(16, 15, 393, 852, 3);
-    cam.show('close', [15, 14]);
-    cam.pan(-1000, 0);
-    // Without controls: a tile of margin past the map's edge, as on the left.
-    expect(393 - cam.tileRect(15, 14).right).toBeCloseTo(cam.tile, 0);
-    cam.cornerReach = 100;
-    cam.pan(-1000, 0);
-    expect(cam.tileRect(15, 14).right).toBeLessThanOrEqual(393 - 100 + 1 / 3);
-    // The other side is unchanged.
-    cam.pan(2000, 0);
-    expect(cam.x).toBeCloseTo(cam.tile, 0);
-    // A map the screen holds whole across, margins included, stays centred.
-    const narrow = camera(4, 30, 393, 852, 3);
-    narrow.cornerReach = 100;
-    narrow.show('close', [0, 0]);
-    narrow.pan(-1000, 0);
-    expect(4 * narrow.tile + 2 * narrow.tile).toBeLessThan(393);
-    expect(narrow.x).toBeCloseTo((393 - 4 * narrow.tile) / 2, 0);
+  it('lets each corner of the map be pulled as far as the middle of the free area, and no farther', () => {
+    // AW2 "Cleanup"-sized (16 x 15) on an iPhone 15, close; then a map the screen holds whole, which moves as far.
+    const mid = (57 + 852 - 33) / 2;
+    for (const [w, h] of [[16, 15], [8, 8]] as const) {
+      const cam = camera(w, h, 393, 852, 3);
+      cam.show('close', [w / 2, h / 2]);
+      for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+        cam.pan(dx * 10000, dy * 10000);
+        // Pulled right and down, the top-left corner stops in the middle; pulled left and up, the bottom-right one.
+        const corner = cam.tileRect(dx > 0 ? 0 : w - 1, dy > 0 ? 0 : h - 1);
+        expect(dx > 0 ? corner.left : corner.right).toBeCloseTo(393 / 2, 0);
+        expect(dy > 0 ? corner.top : corner.bottom).toBeCloseTo(mid, 0);
+      }
+      // Short of that, the board goes where the finger takes it.
+      const [x, y] = [cam.x, cam.y];
+      cam.pan(60, 90);
+      expect(cam.x - x).toBeCloseTo(60, 6);
+      expect(cam.y - y).toBeCloseTo(90, 6);
+    }
+  });
+
+  it('frames the whole map again when the screen turns, wherever it was dragged', () => {
+    const cam = camera(19, 12, 393, 852, 3);
+    cam.fit();
+    cam.pan(-150, 300);
+    expect(cam.whole).toBe(true);
+    cam.resize(852, 393, 3);
+    expect(cam.x).toBeCloseTo((852 - 19 * cam.tile) / 2, 0);
+    expect(cam.y).toBeCloseTo(57 + (393 - 57 - 33 - 12 * cam.tile) / 2, 0);
   });
 });
 

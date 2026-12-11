@@ -8,10 +8,14 @@ export interface LiftedView {
   /** The height of the screen the board is drawn on. */
   height(): number;
   tileRect(x: number, y: number): ScreenRect;
+  /** Where the map's top-left corner is on the screen, in tiles. */
+  where(): [number, number];
   /** Scrolls just enough to show the tile. */
   show(x: number, y: number): void;
-  /** Keeps `px` clear at the bottom of the board's view (0: only what the interface always keeps). */
+  /** Keeps `px` clear for the sheet at the bottom of the board's view. */
   keepClear(px: number): void;
+  /** Gives the sheet's room back to the board and moves it by (dx, dy) tiles. */
+  release(dx: number, dy: number): void;
 }
 
 /**
@@ -25,6 +29,12 @@ export class SheetLift {
   height = 0;
   private sheet = 0;
   private version = -1;
+  /**
+   * How far the board moved for the sheet (tiles). It is moved back by as much when the sheet
+   * closes: the board's own limits, which let a corner rest in the middle of the screen, would
+   * leave it up there. What the player panned meanwhile stays.
+   */
+  private readonly moved: [number, number] = [0, 0];
 
   constructor(private view: LiftedView) {}
 
@@ -35,7 +45,11 @@ export class SheetLift {
    */
   step(sheet: number, version: number, tiles: () => Tile[]): void {
     if (!sheet) {
-      if (this.height) this.view.keepClear((this.height = 0));
+      if (this.height) {
+        this.height = 0;
+        this.view.release(-this.moved[0], -this.moved[1]);
+        this.moved[0] = this.moved[1] = 0;
+      }
       this.sheet = 0;
       return;
     }
@@ -45,8 +59,12 @@ export class SheetLift {
     const list = tiles();
     const edge = this.view.height() - sheet;
     if (!this.height && !list.some(([x, y]) => this.view.tileRect(x, y).bottom > edge)) return;
+    const from = this.view.where();
     this.view.keepClear((this.height = sheet));
     for (const [x, y] of list) this.view.show(x, y);
+    const to = this.view.where();
+    this.moved[0] += to[0] - from[0];
+    this.moved[1] += to[1] - from[1];
   }
 }
 
@@ -55,11 +73,16 @@ export function boardLift(camera: Camera, display: BoardDisplay, ui: GameUI): Sh
   return new SheetLift({
     height: () => camera.viewH,
     tileRect: (x, y) => display.tileRect(x, y),
+    where: () => [camera.x / camera.tile, camera.y / camera.tile],
     // Half a tile of ground around it: the unit does not touch the sheet.
     show: (x, y) => display.ensureVisible(x, y, 0.5),
     keepClear: (px) => {
       camera.insetBottom = Math.max(ui.insets().bottom, px);
       camera.clamp();
+    },
+    release: (dx, dy) => {
+      camera.insetBottom = ui.insets().bottom;
+      camera.pan(dx * camera.tile, dy * camera.tile);
     },
   });
 }
