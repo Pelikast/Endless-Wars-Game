@@ -2,8 +2,9 @@ import type { ScreenRect } from '../render/camera.js';
 
 /**
  * Where the panel of a menu or a target's forecast may stand, in order of preference: the middle
- * of the right side, then the left one, then the corners (`style.css`, `.panel[data-place]`; a
- * phone has a sheet at the bottom or the top).
+ * of the right side, then the left one, then the corners (`ui/game/game.css`, `.panel[data-place]`).
+ * A phone held upright has one place only, a sheet across the bottom where the thumb is: the
+ * board moves from under it instead (`sheetHeight`, `app/sheet-lift.ts`).
  */
 export const PANEL_PLACES = ['right', 'left', 'topRight', 'topLeft', 'bottomRight', 'bottomLeft'] as const;
 export type PanelPlace = (typeof PANEL_PLACES)[number];
@@ -33,4 +34,14 @@ export function pickPanelPlace(places: readonly { place: PanelPlace; rect: Scree
     }
   }
   return best;
+}
+
+/**
+ * The height a panel with one place only takes at the bottom of a screen `height` tall (the sheet
+ * of a narrow screen), or 0 when it has places to move to.
+ */
+export function sheetHeight(places: readonly { rect: ScreenRect }[], height: number): number {
+  const first = places[0]?.rect;
+  if (!first || places.some(({ rect }) => rect.top !== first.top || rect.left !== first.left || rect.right !== first.right || rect.bottom !== first.bottom)) return 0;
+  return Math.max(0, height - first.top);
 }

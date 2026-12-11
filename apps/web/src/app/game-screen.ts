@@ -7,6 +7,7 @@ import { Controller } from '../game/controller.js';
 import { DialogueDirector, endTurnMoment } from '../game/dialogues.js';
 import { unitLabels } from '../game/service.js';
 import { mapShots } from '../game/shots.js';
+import { tilesToShow } from '../game/sight.js';
 import { drops } from '../game/unloads.js';
 import { startFocus } from '../game/focus.js';
 import type { GameSetup, Session } from '../game/session.js';
@@ -36,6 +37,7 @@ import { playLabels } from './map-labels.js';
 import { playShots } from './map-shots.js';
 import { powerQuote, powerShow } from './power-show.js';
 import { SafeSides } from './safe-sides.js';
+import { boardLift, type SheetLift } from './sheet-lift.js';
 import type { Show } from './show.js';
 import { startZoom } from './zoom-button.js';
 
@@ -66,6 +68,8 @@ export class GameScreen {
   readonly ui: GameUI;
   /** The board on screen, flat or HD-2D, and the inputs on it. */
   readonly display: BoardDisplay;
+  /** Moves the board from under a phone's sheet (the menu, the target's forecast). */
+  private readonly lift: SheetLift;
   private unsubscribe: () => void;
   private fitted = false;
   /** Time since the computer's last action. */
@@ -165,6 +169,7 @@ export class GameScreen {
     }
     this.queueDay();
     this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
+    this.lift = boardLift(this.camera, this.display, this.ui);
     this.ui.render();
     this.layout();
   }
@@ -487,7 +492,7 @@ export class GameScreen {
   layout(): void {
     const { top, bottom } = this.ui.insets();
     this.camera.insetTop = top;
-    this.camera.insetBottom = bottom;
+    this.camera.insetBottom = Math.max(bottom, this.lift.height);
     ({ left: this.camera.insetLeft, right: this.camera.insetRight } = this.sides.read());
     dom.stage.style.setProperty('--map-top', `${top}px`);
     dom.stage.style.setProperty('--map-bottom', `${bottom}px`);
@@ -518,6 +523,7 @@ export class GameScreen {
     this.board.frame(dt);
     this.display.frame(dt, !this.scene && !this.box && !this.ui.boardCovered);
     this.ui.placePanel();
+    this.lift.step(this.ui.sheetHeight, this.ctrl.version, () => tilesToShow(this.ctrl));
     this.runShows(dt);
     this.runDialogue(dt);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
-import { tilesInSight } from '../src/game/sight.js';
-import { PANEL_PLACES, pickPanelPlace, type PanelPlace } from '../src/ui/panel-place.js';
+import { tilesInSight, tilesToShow } from '../src/game/sight.js';
+import { SheetLift } from '../src/app/sheet-lift.js';
+import { PANEL_PLACES, pickPanelPlace, sheetHeight, type PanelPlace } from '../src/ui/panel-place.js';
 import type { ScreenRect } from '../src/render/camera.js';
 
 const rect = (left: number, top: number, w: number, h: number): ScreenRect => ({ left, top, right: left + w, bottom: top + h });
@@ -51,8 +52,72 @@ describe('the action menu and the forecast never hide what the player picks', ()
     ctrl.choose('attack');
     expect(ctrl.mode.kind).toBe('target');
     expect(tilesInSight(ctrl)).toEqual([[6, 4], [7, 4]]);
+    // Brought on screen one after the other: the unit, then the target under the cursor, stay when not all fit.
+    expect(tilesToShow(ctrl)).toEqual([[7, 4], [6, 4], [7, 4]]);
     // Nothing to keep clear once the order is given.
     ctrl.confirm();
     expect(tilesInSight(ctrl)).toEqual([]);
   });
 });
+
+describe('a phone held upright: the sheet keeps the bottom and the board moves from under it', () => {
+  // A 390 x 800 screen, 32-pixel tiles, the sheet 220 pixels tall in its only place.
+  const sheet = PANEL_PLACES.map((place) => ({ place, rect: rect(8, 572, 374, 220) }));
+
+  it('knows a sheet by its single place', () => {
+    expect(sheetHeight(sheet, 800)).toBe(228);
+    expect(sheetHeight(places, 800)).toBe(0);
+    expect(sheetHeight([], 800)).toBe(0);
+  });
+
+  /** A flat view scrolled by `y` pixels, with what the lift asked of it. */
+  function view() {
+    const state = { y: 0, clear: 0, shown: [] as [number, number][] };
+    const lift = new SheetLift({
+      height: () => 800,
+      tileRect: (tx, ty) => rect(tx * 32, ty * 32 + state.y, 32, 32),
+      show: (tx, ty) => {
+        state.shown.push([tx, ty]);
+        state.y -= Math.max(0, (ty + 1) * 32 + state.y - (800 - state.clear));
+      },
+      keepClear: (px) => (state.clear = px),
+    });
+    return { state, lift };
+  }
+
+  it('leaves the board alone while the sheet hides nothing', () => {
+    const { state, lift } = view();
+    lift.step(228, 1, () => [[3, 4], [3, 5]]);
+    expect(state).toEqual({ y: 0, clear: 0, shown: [] });
+    expect(lift.height).toBe(0);
+  });
+
+  it('lifts the board when the unit or its target is under the sheet, and lets it back when the sheet closes', () => {
+    const { state, lift } = view();
+    // The target on row 20 (640 to 672 pixels) is under the sheet (from 572).
+    lift.step(228, 1, () => [[3, 20], [3, 19]]);
+    expect(state.clear).toBe(228);
+    expect(state.shown).toEqual([[3, 20], [3, 19]]);
+    expect(state.y).toBe(-100);
+    expect(lift.height).toBe(228);
+    // Nothing moves again until the sheet or what it must show changes.
+    lift.step(228, 1, () => [[9, 30]]);
+    expect(state.shown.length).toBe(2);
+    // Another target picked: shown in turn, the board still lifted though it hides nothing now.
+    lift.step(228, 2, () => [[3, 19], [3, 18]]);
+    expect(state.shown.length).toBe(4);
+    lift.step(0, 2, () => []);
+    expect(state.clear).toBe(0);
+    expect(lift.height).toBe(0);
+  });
+
+  it('follows the sheet from the menu to a taller forecast', () => {
+    const { state, lift } = view();
+    lift.step(120, 1, () => [[3, 22]]);
+    expect(state.clear).toBe(120);
+    lift.step(228, 1, () => [[3, 22]]);
+    expect(state.clear).toBe(228);
+    expect(state.y).toBe(-164);
+  });
+});
+

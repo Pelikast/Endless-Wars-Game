@@ -24,3 +24,13 @@ export function tilesInSight(ctrl: Controller): Tile[] {
   const s = ctrl.session.state;
   return [at, ...attackTargets(s, ctrl.session.rules, u, p.x, p.y, u.x !== p.x || u.y !== p.y, ctrl.session.view())];
 }
+
+/**
+ * The same tiles in the order a view brings them on screen one after the other: when it cannot
+ * hold them all, the last ones stay, so the unit about to act and the tile under the cursor
+ * (the target picked) come last.
+ */
+export function tilesToShow(ctrl: Controller): Tile[] {
+  const tiles = tilesInSight(ctrl).reverse();
+  return ctrl.mode.kind === 'target' && tiles.length ? [...tiles, ctrl.cursor] : tiles;
+}

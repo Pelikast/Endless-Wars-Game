@@ -191,10 +191,10 @@
 .gm-toast.show { visibility: visible; }
 .gm-toast:empty { display: none; }
 
-/* Narrow screens: menus become sheets across the bottom (or the top); the computer's line takes the tile card's place. */
+/* Narrow screens: menus become sheets across the bottom, under the thumb, whatever their place (the board moves from
+   under them: app/sheet-lift.ts); the computer's line takes the tile card's place. */
 @media (max-width: 640px) {
   .gm .panel, .gm .panel[data-place] { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); top: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: none; max-height: 60%; }
-  .gm .panel[data-place^='top'] { top: calc(var(--hud-height, 56px) + 8px); bottom: auto; }
   .gm .panel[data-place='corner'] { left: auto; }
   .gm:has(.panel[data-place='corner']) .gm-cardbox { display: none; }
   .gm .menu { min-width: 0; flex: 1; }

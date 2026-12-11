@@ -8,7 +8,7 @@ import type { BoardTheme } from '../../render/theme.js';
 import type { Tile } from '@awm/ai';
 import { focusNav, hex, setHtml, Toast } from '../dom.js';
 import { gameEndHtml, type MissionResult } from '../mission-result.js';
-import { PANEL_PLACES, pickPanelPlace, type PanelPlace } from '../panel-place.js';
+import { PANEL_PLACES, pickPanelPlace, sheetHeight, type PanelPlace } from '../panel-place.js';
 import { hudHtml } from './hud.js';
 import { gameIconStyle } from './icons.js';
 import { aiTurnHtml, menuHtml, targetHtml } from './menus.js';
@@ -55,6 +55,8 @@ export class GameUI {
   private closed = false;
   /** The places the open menu or forecast may take, measured when its content changes (none: it is not placed). */
   private places: { place: PanelPlace; rect: ScreenRect }[] = [];
+  /** The height the open menu or forecast takes at the bottom when it has that place only (a phone held upright), else 0. */
+  sheetHeight = 0;
   /** The tiles the panel must leave in sight, for a controller version. */
   private sight: { version: number; tiles: Tile[] } = { version: -1, tiles: [] };
   private readonly view: GameView;
@@ -172,6 +174,7 @@ export class GameUI {
     const panel = this.els.panel;
     if (!setHtml(panel, html)) return;
     this.places = [];
+    this.sheetHeight = 0;
     if (fixed || !html) {
       if (fixed) panel.dataset.place = fixed;
       else delete panel.dataset.place;
@@ -187,6 +190,7 @@ export class GameUI {
       this.places.push({ place, rect: { left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top } });
     }
     panel.dataset.place = PANEL_PLACES.find((p) => p === current) ?? PANEL_PLACES[0];
+    this.sheetHeight = sheetHeight(this.places, box.height);
     this.placePanel();
   }
 
