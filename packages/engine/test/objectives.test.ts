@@ -308,6 +308,21 @@ describe('cargo in map placements', () => {
     expect(g.s.units.find((u) => u.carriedBy === cop.id)?.type).toBe('mech');
   });
 
+  it('unloads only where the cargo could stand under its transport: a copter over a river, not over the sea', () => {
+    // AW1 (0x08025998) and AW2 keep a table of terrains each transport unloads on (a T-Copter: all but sea and reef); Dual Strike's
+    // Transport_CanUnloadCargo (0x020DEF94) asks whether the cargo's move type enters the transport's own tile. Same result.
+    const over = (terrain: 'sea' | 'river') => {
+      const g = setup({
+        tiles: { '3,3': { terrain } },
+        units: [{ type: 'tCopter', owner: 0, x: 3, y: 3, cargo: [{ type: 'infantry' }] }, { type: 'infantry', owner: 1, x: 7, y: 7 }],
+      });
+      const cop = g.s.units.find((u) => u.type === 'tCopter')!;
+      return () => applyAction(g.s, g.rules, { type: 'move', unit: cop.id, path: [], then: { type: 'unload', drops: [{ unit: cop.cargo[0]!, x: 3, y: 2 }] } });
+    };
+    expect(over('sea')).toThrow('cargo cannot stand there');
+    expect(over('river')).not.toThrow();
+  });
+
   it('refuses cargo the transport cannot carry', () => {
     expect(() => setup({ units: [{ type: 'apc', owner: 0, x: 3, y: 3, cargo: [{ type: 'tank' }] }, { type: 'infantry', owner: 1, x: 7, y: 7 }] })).toThrow();
   });
