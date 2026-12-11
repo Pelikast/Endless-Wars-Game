@@ -2,7 +2,7 @@ import type { TerrainId, UnitTypeId } from '@awm/engine';
 import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
 import { u16le, u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
-import { isGrandBoltMap, readGrandBolt } from './dsgrandbolt.js';
+import { GRAND_BOLT_CODES, isGrandBoltMap, readGrandBolt } from './dsgrandbolt.js';
 import { textureImages, textureTiles } from './dstexture.js';
 import { lz77File, type NdsRom } from './nds.js';
 
@@ -151,12 +151,17 @@ function readUnitTextures(arm9: GbaRom, unitRow: number, frames: Uint8Array[]): 
   return { units, unitTiles, frames: [0, perFrame, perFrame * 2] };
 }
 
-/** How the maps put tile codes side by side; buildings are drawn by kind and owner over plain ground, so their codes all draw the ground. */
-function learnAutotile(table: Uint8Array, maps: [Uint16Array, number, number][]): ArtKit['autotile'] {
+/**
+ * How the maps put tile codes side by side; buildings are drawn by kind and owner over plain ground, so their codes all draw the ground.
+ * The Grand Bolt's map is read with its own table, as the game does (`boltTable`: with the others' its Bolt would teach seas and
+ * rivers laid out like nothing the game draws), and the Bolt's own codes teach nothing: its picture is not made of blocks.
+ */
+function learnAutotile(table: Uint8Array, boltTable: Uint8Array | null, maps: [Uint16Array, number, number][]): ArtKit['autotile'] {
   const learner = new AutotileLearner(table, 0x3ff);
-  for (const [ids, w, h] of maps) learner.add(ids.map((c) => c & 0x3ff), w, h);
+  for (const [ids, w, h] of maps) learner.add(ids.map((c) => c & 0x3ff), w, h, boltTable && isGrandBoltMap(ids, boltTable) ? boltTable : table);
   const autotile = learner.result();
-  for (const k of Object.keys(autotile)) if (PROPERTY_CODES.has(Number(k.split(/[:|]/)[0]))) delete autotile[k];
+  const drawnApart = (code: number) => PROPERTY_CODES.has(code) || GRAND_BOLT_CODES.has(code);
+  for (const k of Object.keys(autotile)) if (drawnApart(Number(k.split(/[:|]/)[0]))) delete autotile[k];
   const plain = autotile['1'];
   if (plain) for (const c of PROPERTY_CODES) autotile[String(c)] = plain;
   return autotile;
@@ -213,7 +218,7 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     unitTiles: unitArt.unitTiles,
     units: unitArt.units,
     frames: unitArt.frames,
-    autotile: learnAutotile(table, maps),
+    autotile: learnAutotile(table, file(GRAND_BOLT_FILES.table), maps),
     tall,
     tallBuildings,
     unitSize: 32,

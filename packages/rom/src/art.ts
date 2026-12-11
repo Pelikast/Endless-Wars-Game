@@ -152,7 +152,7 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 7;
+export const ART_VERSION = 8;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];
@@ -193,8 +193,9 @@ export class AutotileLearner {
   /** `mask`: bits of a map tile id that index the table (GBA 0x1ff, Dual Strike 0x3ff). */
   constructor(private table: Uint8Array, private mask = 0x1ff) {}
 
-  add(ids: ArrayLike<number>, w: number, h: number): void {
-    const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : this.table[ids[y * w + x]! & this.mask]! & 0x1f);
+  /** `table`: the map's own tile table when the game reads it with another (Dual Strike's Grand Bolt map). */
+  add(ids: ArrayLike<number>, w: number, h: number, table: Uint8Array = this.table): void {
+    const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : table[ids[y * w + x]! & this.mask]! & 0x1f);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const id = ids[y * w + x]!;

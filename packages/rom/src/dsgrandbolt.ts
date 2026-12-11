@@ -14,6 +14,8 @@ import { textureTiles } from './dstexture.js';
 /** Terrain codes of /bmap/002: a weak point of the Bolt, and its body. */
 const WEAK_POINT = 24;
 const BODY = 27;
+/** The Bolt's terrain codes: its tiles are drawn from its own picture, never from the map's blocks. */
+export const GRAND_BOLT_CODES: ReadonlySet<number> = new Set([WEAK_POINT, BODY]);
 /** The tile code a destroyed weak point takes, with the body's terrain (US 0x020ED86C). */
 const DESTROYED_CODE = 0x17a;
 /** Model bits: the drawing mirrored, and upside down. */
@@ -71,8 +73,7 @@ export function readGrandBolt(src: GrandBoltSource): GrandBoltArt | null {
   const { ids, width: w, table } = src;
   const own: number[] = [];
   ids.forEach((id, i) => {
-    const code = codeOf(table, id);
-    if (code === WEAK_POINT || code === BODY) own.push(i);
+    if (GRAND_BOLT_CODES.has(codeOf(table, id))) own.push(i);
   });
   if (!own.length || codeOf(table, DESTROYED_CODE) !== BODY) return null;
   const xs = own.map((i) => i % w);

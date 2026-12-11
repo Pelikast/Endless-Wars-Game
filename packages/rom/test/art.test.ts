@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, undrawnTerrains, walkPixels } from '../src/index.js';
 import { decodeDsTiles, readDs } from '../src/ds.js';
+import { isGrandBoltMap } from '../src/dsgrandbolt.js';
 import { lz77File, NdsRom } from '../src/nds.js';
 import { readAw1 } from '../src/aw1.js';
 import { readAw2 } from '../src/aw2.js';
@@ -239,5 +240,33 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
       }
     });
     expect(same / total).toBeGreaterThan(0.85);
+  });
+
+  it('learns its blocks from each map read with its own table: the Grand Bolt teaches no river, sea or shoal', () => {
+    // Read with the others' table, the Bolt's two maps are seas, rivers and shoals side by side as nothing is in the game:
+    // 67 rules picked a block the game never lays on that terrain (a river among rivers drawn as a bend).
+    const nds = new NdsRom(bytes);
+    const table = lz77File(nds.file('bmap/003')!)!;
+    const boltTable = lz77File(nds.file('bmap/002')!)!;
+    const codeOf = (key: string) => Number(key.split(/[:|]/)[0]);
+    const laid = new Set<string>();
+    const boltMaps: [number, number][] = [];
+    readDs(nds, table, (raw, w, h) => {
+      const ids = raw.map((c) => c & 0x3ff);
+      const own = isGrandBoltMap(ids, boltTable) ? boltTable : table;
+      for (const id of ids) laid.add(`${own[id]! & 0x1f}:${id}`);
+      if (own !== boltTable) return;
+      // Around its Bolt, the map is drawn as the game lays it.
+      const { tiles } = decodeDsTiles(ids, w, own, 4);
+      const drawn = terrainBlocks(art!, w, h, (i) => tiles[i]!.terrain);
+      const ground = [...ids.keys()].filter((i) => [1, 2, 3, 4, 5, 7, 12, 13, 15, 16].includes(own[ids[i]!]! & 0x1f));
+      boltMaps.push([ground.filter((i) => drawn[i] === ids[i]).length, ground.length]);
+    });
+    expect(boltMaps.length).toBe(2);
+    for (const [same, total] of boltMaps) expect(same).toBe(total);
+    // Buildings all take the plain's block; the Bolt's own codes (24, 27) and the empty code 0 have no rule.
+    const rules = Object.entries(art!.autotile).filter(([key]) => ![6, 8, 10, 11, 14, 20, 22].includes(codeOf(key)));
+    expect(rules.filter(([key, id]) => !laid.has(`${codeOf(key)}:${id}`)).map(([key]) => key)).toEqual([]);
+    expect(rules.filter(([key]) => [0, 24, 27].includes(codeOf(key)))).toEqual([]);
   });
 });
