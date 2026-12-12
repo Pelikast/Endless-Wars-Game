@@ -5,7 +5,7 @@ import { t } from '../../i18n/index.js';
 import { esc } from '../dom.js';
 import { askHtml, pickPage, type PanelView } from './frame.js';
 import { fieldHtml, numberInput } from './panels.js';
-import { confirmKey } from './view.js';
+import { confirmKey, sizeAttr } from './view.js';
 
 /**
  * File panel, in two pages: a new map of a chosen size, and the maps kept on this device
@@ -23,8 +23,8 @@ export function fileHtml(ed: Editor, saved: SavedMap[], status: string, asking: 
     return {
       tabs,
       page,
-      body: `${head}<div class="ed-line">${fieldHtml(t('editor.width'), numberInput('class="newW"', m.width, MIN_SIZE, MAX_SIZE))}
-        ${fieldHtml(t('editor.height'), numberInput('class="newH"', m.height, MIN_SIZE, MAX_SIZE))}</div>
+      body: `${head}<div class="ed-line">${fieldHtml(t('editor.width'), numberInput(sizeAttr('newW'), m.width, MIN_SIZE, MAX_SIZE))}
+        ${fieldHtml(t('editor.height'), numberInput(sizeAttr('newH'), m.height, MIN_SIZE, MAX_SIZE))}</div>
         <button class="ed-chip primary" data-cmd="newMap">${esc(t('editor.create'))}</button><p class="ed-note">${esc(t('editor.autosave'))}</p>`,
     };
   }

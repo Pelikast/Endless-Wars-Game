@@ -3,7 +3,7 @@ import type { BattlePiece, BattleSideView, PieceKind } from '../../battle/view.j
 import { billboard } from '../billboard.js';
 import { sharpTexture } from '../pictures.js';
 import { PLANE } from '../sprites.js';
-import { footAt, PX_PER_TILE, type BattleLayout } from './layout.js';
+import { footAt, PX_PER_TILE, underFloor, type BattleLayout } from './layout.js';
 
 /**
  * The battle screen's pictures in the HD-2D battle: every figure, projectile and effect the
@@ -75,6 +75,8 @@ export class Figures {
     for (const p of side.pieces) {
       // A projectile shows only over its half of the battle screen: past the middle the other side's own takes over.
       if (p.kind === 'shot' && (p.d < 1 || p.d > HALF)) continue;
+      // Nor under a flying side's floor: an aircraft's bombs fall out of the picture, never onto the tile below it.
+      if (p.kind === 'shot' && underFloor(side, p.y)) continue;
       const panel = this.piece(p, i, side, layout, stand, shift);
       if (hull && p.kind === 'figure') hull(panel.mesh.position, (p.picture.c.width * p.scale) / PX_PER_TILE);
     }

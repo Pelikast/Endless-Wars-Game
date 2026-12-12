@@ -4,14 +4,16 @@ import { unitById } from '@awm/engine';
 import type { Tile } from '@awm/ai';
 import { battleAir, battleSea } from '@awm/rom';
 import type { Controller } from '../../game/controller.js';
+import { blinkMark } from '../../game/supply-marks.js';
 import type { BoardView } from '../board.js';
 import type { Camera, ScreenRect } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
+import { SUPPLY_SIZE, supplyFrame } from '../supply-pictures.js';
 import { cornerMark } from '../theme.js';
 import { setViewport } from './billboard.js';
 import { SceneryCards } from './cards.js';
 import { aroundTile } from './facing.js';
-import { CORNER_SIZE, cornerFigure, hpFigure } from './glyphs.js';
+import { CORNER_SIZE, cornerFigure, hpFigure, supplyFigure } from './glyphs.js';
 import { Lights } from './light.js';
 import { panelBox, projectBox, screenBox, Watched, type ScreenBox } from './occlusion.js';
 import { CameraOrb } from './orb.js';
@@ -46,6 +48,8 @@ const ROCK = 0.018;
 const ROCK_MS = 900;
 /** Milliseconds between two puffs of dust under a moving unit. */
 const DUST_MS = 60;
+/** How far above a unit's foot the mark of a low supply stands in the GBA games' corner, the tile's top-right (tiles). */
+const SUPPLY_RISE = 9 / 16;
 /** How much of a unit, and of the cursor's or a marked tile, the scenery may cover before it fades. */
 const UNIT_SHARE = 0.2;
 const TILE_SHARE = 0.3;
@@ -101,7 +105,7 @@ export class Diorama {
   private marks: readonly TileMark[] = [];
   private markColours = new Map<number, readonly [number, number]>();
   private readonly walked = new Map<number, number>();
-  private readonly cornerKeys = new WeakMap<Container, object>();
+  private readonly markKeys = new WeakMap<Container, [object, object]>();
   private readonly bufferSize = new Vector2();
   private readonly viewProjection = new Matrix4();
   private readonly focus: Focus = { depth: 60, range: 1, span: 1, strength: 0 };
@@ -282,7 +286,13 @@ export class Diorama {
       // where the unit stands: the HP right, the capture or cargo mark left.
       if (look.shownHp < 10) m.beside(c, hpFigure(look.shownHp), 0.28, 5 / 16, 7 / 16);
       const corner = cornerMark(look);
-      if (corner) m.beside(this.cornerKey(c), cornerFigure(corner), -0.28, CORNER_SIZE / 16, CORNER_SIZE / 16);
+      // A low supply's mark blinks in the tile's top-right corner (AW1, AW2) or in the badge's, taking turns with it (Dual Strike).
+      const blink = look.supply;
+      const now = blink ? blinkMark(blink, supplyFrame()) : null;
+      const supply = now === 'badge' ? null : now;
+      const shared = blink?.corner === 'badge';
+      if (corner && !(shared && supply)) m.beside(this.markKey(c, 0), cornerFigure(corner), -0.28, CORNER_SIZE / 16, CORNER_SIZE / 16);
+      if (supply) m.beside(this.markKey(c, 1), supplyFigure(supply), shared ? -0.28 : 0.28, SUPPLY_SIZE / 16, SUPPLY_SIZE / 16, shared ? 0 : SUPPLY_RISE);
     });
     this.dustDue -= dt;
     scene.walkers.forEach((c, id) => {
@@ -305,11 +315,11 @@ export class Diorama {
     m.end(this.stage.yaw);
   }
 
-  /** The key of the corner mark's panel beside unit picture `c` (its HP figure's is `c` itself). */
-  private cornerKey(c: Container): object {
-    let key = this.cornerKeys.get(c);
-    if (!key) this.cornerKeys.set(c, (key = {}));
-    return key;
+  /** The key of a mark's panel beside unit picture `c` (its HP figure's is `c` itself): 0 its corner badge's, 1 its low supply's. */
+  private markKey(c: Container, which: 0 | 1): object {
+    let keys = this.markKeys.get(c);
+    if (!keys) this.markKeys.set(c, (keys = [{}, {}]));
+    return keys[which];
   }
 
   /** How far unit `id` stands above its ground: aircraft fly, ships rock on the water. */

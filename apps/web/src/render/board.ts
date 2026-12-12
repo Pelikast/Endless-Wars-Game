@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { canSeeUnit, shownHp, tileAt, unitById, type GameEvent, type Unit } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
+import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
 import { facesRight, restingHeading } from './heading.js';
@@ -308,14 +309,18 @@ export class BoardView {
   private lookOf(u: Unit): UnitLook {
     const s = this.ctrl.session.state;
     const tile = tileAt(s, u.x, u.y);
+    const rules = this.ctrl.session.rules;
+    const capturing = u.capture > 0 && tile.capturePoints < rules.general.capturePoints;
+    const loaded = u.cargo.length > 0;
     return {
       army: s.players[u.owner]?.army ?? '',
       shownHp: shownHp(this.heldHp.get(u.id) ?? u.hp),
       done: u.done && u.owner === s.current,
       dived: u.dived,
-      capturing: u.capture > 0 && tile.capturePoints < this.ctrl.session.rules.general.capturePoints,
-      loaded: u.cargo.length > 0,
+      capturing,
+      loaded,
       faceRight: facesRight(u.owner),
+      supply: supplyBlink(rules, u, capturing || loaded),
     };
   }
 

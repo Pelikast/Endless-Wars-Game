@@ -1,9 +1,11 @@
 import { Container, Graphics, Text, type Sprite } from 'pixi.js';
 import type { WalkHeading } from '@awm/rom';
 import { shownHp, type GameState, type Landscape, type StructureState, type StructureType, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { blinkMark, type Supply, type SupplyBlink } from '../game/supply-marks.js';
 import type { DrawnShadows } from './drawn-shadow.js';
 import { drawnWeather, tintColour } from './map-look.js';
 import { LABEL_FONT, labelFontSize, labelOutline, markSprite, paintBox, paintLabel, type MarkBox } from './marks.js';
+import { SUPPLY_COLOURS, SUPPLY_ROWS, SUPPLY_SIZE, supplyFrame } from './supply-pictures.js';
 import { graphicsPen, type TilePen } from './tile-pen.js';
 
 /**
@@ -20,6 +22,8 @@ export interface UnitLook {
   loaded: boolean;
   /** Mirrored to look right (`facesRight`): the drawings face left. */
   faceRight: boolean;
+  /** How the marks of its low supplies blink (`supplyBlink`), null when it is short of nothing or shown out of a game. */
+  supply: SupplyBlink | null;
 }
 
 export interface BoardTheme {
@@ -268,27 +272,60 @@ export function cornerMark(look: Pick<UnitLook, 'capturing' | 'loaded'>): Corner
   return look.capturing ? 'capture' : look.loaded ? 'cargo' : null;
 }
 
-/** HP, capture and cargo marks drawn over a unit. */
+/** HP, capture and cargo marks drawn over a unit, and the blinking marks of its low supplies. */
 export function drawBadges(c: Container, look: UnitLook, size: number): void {
-  const g = new Graphics();
-  c.addChild(g);
   const u = size / 16;
   if (look.shownHp < 10) {
-    g.roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111);
+    c.addChild(new Graphics().roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111));
     const hp = label(String(look.shownHp), 5.5 * u, 0xffffff);
     hp.anchor.set(0.5);
     hp.position.set(Math.round(12.75 * u), Math.round(12.9 * u));
     c.addChild(hp);
   }
   const corner = cornerMark(look);
-  if (corner) {
-    const capture = corner === 'capture';
-    g.roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(capture ? 0xffffff : 0x222222);
-    const mark = label(capture ? '⚑' : '+', 5 * u, capture ? 0x222222 : 0xffffff);
-    mark.anchor.set(0.5);
-    mark.position.set(Math.round(3.25 * u), Math.round(12.9 * u));
-    c.addChild(mark);
+  const badge = corner ? c.addChild(cornerBadge(corner, u)) : null;
+  if (look.supply) c.addChild(supplyMarks(look.supply, badge, u));
+}
+
+/** The badge of a unit's bottom-left corner, `u` board pixels per source pixel. */
+function cornerBadge(corner: CornerMark, u: number): Container {
+  const capture = corner === 'capture';
+  const badge = new Container();
+  badge.addChild(new Graphics().roundRect(0, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(capture ? 0xffffff : 0x222222));
+  const mark = label(capture ? '⚑' : '+', 5 * u, capture ? 0x222222 : 0xffffff);
+  mark.anchor.set(0.5);
+  mark.position.set(Math.round(3.25 * u), Math.round(12.9 * u));
+  badge.addChild(mark);
+  return badge;
+}
+
+/**
+ * The marks of a unit's low supplies, each drawn once and shown in its turn (`blinkMark`) as the
+ * board is rendered; in the badge's corner (Dual Strike) they take turns with `badge`.
+ */
+function supplyMarks(blink: SupplyBlink, badge: Container | null, u: number): Container {
+  const marks = new Container();
+  const [x, y] = blink.corner === 'topRight' ? [(16 - SUPPLY_SIZE) * u, 0] : [0, (16 - SUPPLY_SIZE) * u];
+  const drawn = new Map<Supply, Graphics>();
+  for (const { mark } of blink.steps) {
+    if (mark === null || mark === 'badge' || drawn.has(mark)) continue;
+    const g = marks.addChild(new Graphics());
+    SUPPLY_ROWS[mark].forEach((row, py) =>
+      [...row].forEach((ch, px) => {
+        const colour = SUPPLY_COLOURS[ch];
+        if (colour) g.rect(x + px * u, y + py * u, u, u).fill(colour);
+      }),
+    );
+    drawn.set(mark, g);
   }
+  const show = () => {
+    const now = blinkMark(blink, supplyFrame());
+    for (const [mark, g] of drawn) g.visible = mark === now;
+    if (badge && blink.corner === 'badge') badge.visible = now === 'badge';
+  };
+  show();
+  marks.onRender = show;
+  return marks;
 }
 
 /** Terrains a road joins, and those a pipe does. */

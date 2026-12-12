@@ -19,7 +19,7 @@ import { issuesHtml, mapHtml, playersHtml } from './editor/panels.js';
 import { RulesPanel } from './editor/rules-panel.js';
 import { onFieldChange } from './editor/fields.js';
 import { TalkPanel } from './editor/talk-panel.js';
-import { confirmKey, controlSelector, type EditorView, type Handled } from './editor/view.js';
+import { confirmKey, controlSelector, sizeAttr, type EditorView, type Handled } from './editor/view.js';
 
 export type EditorPanel = 'menu' | 'file' | 'map' | 'players' | 'goals' | 'talk' | 'rules' | 'issues' | null;
 type OpenPanel = Exclude<EditorPanel, null>;
@@ -99,8 +99,8 @@ export class EditorUI {
     this.rules = new RulesPanel(this.view);
     this.talk = new TalkPanel(ed, () => hooks.portraits(), root);
     this.commands = {
-      size: (cls, current) => {
-        const v = root.querySelector<HTMLInputElement>(`.${cls}`)?.value.trim() ?? '';
+      size: (field, current) => {
+        const v = root.querySelector<HTMLInputElement>(`[${sizeAttr(field)}]`)?.value.trim() ?? '';
         return v === '' ? current : Number(v);
       },
       resized: () => hooks.resized(),

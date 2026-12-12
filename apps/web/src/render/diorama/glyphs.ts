@@ -1,12 +1,14 @@
 import type { Texture } from 'three';
 import { pixelCanvas } from '../../brand/pixels.js';
+import type { Supply } from '../../game/supply-marks.js';
+import { SUPPLY_COLOURS, SUPPLY_ROWS } from '../supply-pictures.js';
 import type { CornerMark } from '../theme.js';
 import { sharpTexture } from './pictures.js';
 
 /**
  * Our own little pixel figures (3x5, drawn here, nothing from the games) for the diorama's hit
  * points and the numbers that pop up, outlined so they read over any ground; and the marks of a
- * unit's corner (capture, cargo), the classic board's badges in pixels.
+ * unit's corner (capture, cargo), the classic board's badges in pixels, with its low supplies'.
  */
 const DIGITS: Record<string, string[]> = {
   '0': ['###', '#.#', '#.#', '#.#', '###'],
@@ -81,11 +83,18 @@ const CORNER_ROWS: Record<CornerMark, string[]> = {
 /** Side of a corner mark (pixels). */
 export const CORNER_SIZE = 7;
 
-const corners = new Map<CornerMark, Texture>();
+const corners = new Map<CornerMark | Supply, Texture>();
 
 /** A unit's corner mark as the diorama shows it. */
 export function cornerFigure(mark: CornerMark): Texture {
   let t = corners.get(mark);
   if (!t) corners.set(mark, (t = sharpTexture(pixelCanvas(CORNER_ROWS[mark], { w: STYLES.hp[0], k: STYLES.hp[1] }))));
+  return t;
+}
+
+/** The mark of a unit's low supply as the diorama shows it: the classic board's own pixels. */
+export function supplyFigure(mark: Supply): Texture {
+  let t = corners.get(mark);
+  if (!t) corners.set(mark, (t = sharpTexture(pixelCanvas(SUPPLY_ROWS[mark], SUPPLY_COLOURS))));
   return t;
 }

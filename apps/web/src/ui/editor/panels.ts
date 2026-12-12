@@ -7,7 +7,7 @@ import { armyName, coLabel, unitName } from '../../names.js';
 import { mapArmies } from '../../game/setup-draft.js';
 import { esc } from '../dom.js';
 import { askHtml, pickPage, type PanelView } from './frame.js';
-import { confirmKey, type EditorView } from './view.js';
+import { confirmKey, sizeAttr, type EditorView } from './view.js';
 
 
 /** A number field a phone can type into: the numeric keyboard, text large enough not to zoom. */
@@ -55,8 +55,8 @@ export function mapHtml(ed: Editor, asked?: string): PanelView {
   } else {
     body = `${fieldHtml(t('editor.name'), `<input type="text" class="ew-input" data-map="name" maxlength="60" enterkeyhint="done" value="${esc(m.name)}">`, 'wide')}
       <h3>${esc(t('editor.size'))}</h3>
-      <div class="ed-line">${fieldHtml(t('editor.width'), numberInput('class="resW"', m.width, MIN_SIZE, MAX_SIZE))}
-      ${fieldHtml(t('editor.height'), numberInput('class="resH"', m.height, MIN_SIZE, MAX_SIZE))}
+      <div class="ed-line">${fieldHtml(t('editor.width'), numberInput(sizeAttr('resW'), m.width, MIN_SIZE, MAX_SIZE))}
+      ${fieldHtml(t('editor.height'), numberInput(sizeAttr('resH'), m.height, MIN_SIZE, MAX_SIZE))}
       <button class="ed-chip" data-cmd="resize">${esc(t('editor.resize'))}</button></div>
       <h3>${esc(t('editor.transform'))}</h3>${chipsHtml('transform', ['flipH', 'flipV', 'rotate180', 'rotateCW'], null, (op) => t(`editor.${op}`))}
       <h3>${esc(t('editor.symmetry'))}</h3>${chipsHtml('mirror', ['h', 'v', 'point'], null, (sym) => t(`editor.sym${sym === 'point' ? 'Point' : sym.toUpperCase()}`))}

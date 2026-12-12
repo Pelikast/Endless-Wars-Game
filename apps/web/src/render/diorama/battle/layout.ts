@@ -116,3 +116,9 @@ export function footAt(layout: BattleLayout, i: 0 | 1, side: Pick<BattleSideView
   out[2] = FORMATION_Z + z * DEPTH_PER_UNIT;
   return out;
 }
+
+/**
+ * A flying side's projectile `y` under its figures' feet has fallen below its floor: on the battle
+ * screen it has left the panel's bottom, where the game draws no land, only a sea of clouds.
+ */
+export const underFloor = (side: Pick<BattleSideView, 'air' | 'lift'>, y: number): boolean => side.air && y + side.lift > HOVER;

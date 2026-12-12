@@ -4,7 +4,7 @@ import type { TerrainId, UnitTypeId } from '@awm/engine';
 import type { BattleSideSpec, BattleSpec } from '../src/render/battle/spec.js';
 import { battleCamera, fitDistance, screenBox, STRIP_GAP, type CameraPlace } from '../src/render/diorama/battle/camera.js';
 import { battleStage } from '../src/render/diorama/battle/choice.js';
-import { BACKBOARD_HEIGHT, battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE } from '../src/render/diorama/battle/layout.js';
+import { BACKBOARD_HEIGHT, battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE, underFloor } from '../src/render/diorama/battle/layout.js';
 import { FOV } from '../src/render/diorama/rig.js';
 import { BASE_Y } from '../src/render/diorama/terrain.js';
 
@@ -109,6 +109,19 @@ describe('HD-2D battle: the battle screen in 3D', () => {
   it('flies aircraft above their plinth, a large one raised by its lift', () => {
     expect(footAt(l, 1, { air: true, lift: 0, sink: 0 }, 64, 0, 0, out)[1]).toBeCloseTo(HOVER / PX_PER_TILE);
     expect(footAt(l, 1, { air: true, lift: -16, sink: 0 }, 64, 0, 0, out)[1]).toBeCloseTo((HOVER + 16) / PX_PER_TILE);
+  });
+
+  it('takes a flying side\'s bombs out of the picture where they reach its floor, as they leave the battle screen\'s panel', () => {
+    const bomber = { air: true, lift: -16, sink: 0 };
+    // Dropped 32 pixels under the bomber: seen falling down to the floor, never into it.
+    for (const y of [32, 60, HOVER + 16]) {
+      expect(underFloor(bomber, y)).toBe(false);
+      expect(footAt(l, 0, bomber, 64, y, 0, out)[1]).toBeGreaterThanOrEqual(0);
+    }
+    expect(underFloor(bomber, HOVER + 17)).toBe(true);
+    expect(footAt(l, 0, bomber, 64, HOVER + 17, 0, out)[1]).toBeLessThan(0);
+    // A shell that falls short on the ground stays in the picture: the land takes it.
+    expect(underFloor({ air: false, lift: 0 }, 200)).toBe(false);
   });
 });
 

@@ -14,7 +14,7 @@ export function restingUnits(theme: BoardTheme, units: readonly Unit[], armies: 
     .filter((u) => u.carriedBy === null)
     .sort((a, b) => a.y - b.y)
     .map((u) => {
-      const c = theme.unit(u, { army: armies[u.owner] ?? '', shownHp: shownHp(u.hp), done: false, dived: false, capturing: false, loaded: u.cargo.length > 0, faceRight: facesRight(u.owner) }, size);
+      const c = theme.unit(u, { army: armies[u.owner] ?? '', shownHp: shownHp(u.hp), done: false, dived: false, capturing: false, loaded: u.cargo.length > 0, faceRight: facesRight(u.owner), supply: null }, size);
       c.position.set(u.x * size, u.y * size);
       return c;
     });

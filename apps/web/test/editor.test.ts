@@ -25,11 +25,12 @@ import { exactValue, fieldValue, isChanged, presetActive, resetCard, setField, t
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { bannerHtml, toolsHtml } from '../src/ui/editor/bars.js';
 import { mapCommand } from '../src/ui/editor/commands.js';
-import { issuesHtml, playersHtml } from '../src/ui/editor/panels.js';
+import { fileHtml } from '../src/ui/editor/file-panel.js';
+import { issuesHtml, mapHtml, playersHtml } from '../src/ui/editor/panels.js';
 import { menuHtml, pickPage } from '../src/ui/editor/frame.js';
 import { RulesPanel } from '../src/ui/editor/rules-panel.js';
 import { TalkPanel } from '../src/ui/editor/talk-panel.js';
-import { controlSelector, type EditorView } from '../src/ui/editor/view.js';
+import { controlSelector, sizeAttr, type EditorView, type SizeField } from '../src/ui/editor/view.js';
 import { Session } from '../src/game/session.js';
 
 const exact = resolveRuleset({ base: 'awds' }, GAME_RULES);
@@ -628,6 +629,33 @@ describe('editor panels', () => {
     expect(controlSelector({ dataset: { cmd: 'who', player: '0', id: 'human-0' } }, ['cmd', 'id'])).toBe('[data-cmd="who"][data-id="human-0"]');
     expect(controlSelector({ dataset: { face: 'a"b\\c' } })).toBe('[data-face="a\\"b\\\\c"]');
     expect(controlSelector({ dataset: {} })).toBeNull();
+  });
+
+  it('resizes the map to the size typed in its panel, an empty field keeping its side', () => {
+    const ed = new Editor(playable());
+    const typed: Partial<Record<SizeField, number>> = { resW: 12 };
+    const height = ed.map.height;
+    let refits = 0;
+    const ctx = { size: (field: SizeField, current: number) => typed[field] ?? current, resized: () => refits++, open: () => {}, close: () => {}, page: () => {} };
+    expect(mapCommand(ed, 'resize', '', ctx)).toBe('touch');
+    expect([ed.map.width, ed.map.height, refits]).toEqual([12, height, 1]);
+    // The same size again changes nothing: the camera is not framed again.
+    mapCommand(ed, 'resize', '', ctx);
+    expect(refits).toBe(1);
+  });
+
+  it('never writes an attribute twice on a tag: the parser would drop the second one', () => {
+    const ed = new Editor(playable());
+    const pages = [mapHtml(ed).body, mapHtml(ed, 'conditions').body, mapHtml(ed, 'victory').body, fileHtml(ed, [], '', null, 'new').body, playersHtml(view(ed)).body, toolsHtml(view(ed))];
+    for (const html of pages) {
+      for (const tag of html.match(/<[a-z][^>]*>/g) ?? []) {
+        const names = [...tag.matchAll(/\s([a-z-]+)=/g)].map((m) => m[1]);
+        expect(names.filter((n, i) => names.indexOf(n) !== i), tag).toEqual([]);
+      }
+    }
+    // The size fields are found by an attribute of their own.
+    expect(mapHtml(ed).body).toContain(sizeAttr('resW'));
+    expect(fileHtml(ed, [], '', null, 'new').body).toContain(sizeAttr('newH'));
   });
 
   it('draws the tools bar, the banner and the problems with their commands', () => {

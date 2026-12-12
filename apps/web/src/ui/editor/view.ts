@@ -28,6 +28,15 @@ export const confirmKey = (cmd: string, id: string): string => `${cmd}:${id}`;
 export type Handled = 'touch' | 'done' | null;
 
 
+/** A width or a height typed before a button applies it: a new map's, the resized map's. */
+export type SizeField = 'newW' | 'newH' | 'resW' | 'resH';
+
+/**
+ * The attribute a size field is found by when its button is pressed. Not a class: the field
+ * already has its own, and the parser drops a second `class` attribute.
+ */
+export const sizeAttr = (field: SizeField): string => `data-size="${field}"`;
+
 /**
  * A selector that finds the same control after its panel is redrawn: its data attributes
  * (all of them, or only `keys`). Null when it has none of them.

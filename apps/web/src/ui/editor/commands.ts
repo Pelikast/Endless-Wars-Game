@@ -8,12 +8,12 @@ import { addPlayer, removePlayer } from '../../editor/doc.js';
 import { mirrorMap, resizeMap, transformMap, type MapTransform, type Symmetry } from '../../editor/reshape.js';
 import type { Editor, Tool } from '../../editor/editor.js';
 import { newObjective, PICKED_OBJECTIVES } from './goals-panel.js';
-import type { Handled } from './view.js';
+import type { Handled, SizeField } from './view.js';
 
 /** What the panel commands ask of the interface around them. */
 export interface CommandContext {
-  /** A width or height typed in a panel (by the field's class); `current` when empty. */
-  size(cls: string, current: number): number;
+  /** A width or height typed in a panel; `current` when empty. */
+  size(field: SizeField, current: number): number;
   /** The map's size changed: the camera refits. */
   resized(): void;
   open(panel: 'goals'): void;

@@ -142,20 +142,18 @@ function skyGradient(d: Uint8ClampedArray, o: number, k: number): void {
 
 /** The rows of the screen a flying side's backboard shows: the sea of clouds below it (76 rows, as many as a ground side's sky and horizon). */
 const AIR_BACKBOARD_FROM = 84;
+/** The rows left under them down to the screen's bottom: the sea of clouds a flying side's floor shows. */
+const AIR_FLOOR_FROM = AIR_BACKBOARD_FROM + HORIZON;
 
-/**
- * A side's backboard for the HD-2D battle (256 x 76, the battle screen's columns): its picture
- * above the horizon, the backdrop over its sky (`HORIZON` rows from the top); a flying side's
- * clouds from `AIR_BACKBOARD_FROM` down. Unscrolled.
- */
-export function paintBackboard(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): void {
-  const { layer, land } = sources(kit, landscape, spec);
-  const from = battleAir(spec.type) ? AIR_BACKBOARD_FROM : 0;
+type Sources = ReturnType<typeof sources>;
+
+/** Rows `from` on (`rows` of them) of a side's picture, 256 wide and unscrolled: its backdrop on the horizon, over its sky. */
+function paintRows(c: HTMLCanvasElement, { layer, land }: Sources, from: number, rows: number): void {
   c.width = 256;
-  c.height = HORIZON;
-  const img = new ImageData(256, HORIZON);
+  c.height = rows;
+  const img = new ImageData(256, rows);
   const d = img.data;
-  for (let y = 0; y < HORIZON; y++) {
+  for (let y = 0; y < rows; y++) {
     const row = from + y;
     for (let x = 0; x < 256; x++) {
       const o = (y * 256 + x) * 4;
@@ -166,4 +164,26 @@ export function paintBackboard(c: HTMLCanvasElement, kit: BattleKit, landscape: 
     }
   }
   c.getContext('2d')!.putImageData(img, 0, 0);
+}
+
+/**
+ * A side's backboard for the HD-2D battle (256 x 76, the battle screen's columns): its picture
+ * above the horizon, the backdrop over its sky (`HORIZON` rows from the top); a flying side's
+ * clouds from `AIR_BACKBOARD_FROM` down. Unscrolled.
+ */
+export function paintBackboard(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): void {
+  paintRows(c, sources(kit, landscape, spec), battleAir(spec.type) ? AIR_BACKBOARD_FROM : 0, HORIZON);
+}
+
+/**
+ * A flying side's floor for the HD-2D battle (256 x 32): the game shows no land under aircraft,
+ * only its sky's sea of clouds (`sources`), so the floor is the rows of it left under the
+ * backboard's, which the board's picture runs on to. False (nothing painted) for a side with land
+ * under it: on the ground, or flying in a kit read before the game's skies.
+ */
+export function paintCloudFloor(c: HTMLCanvasElement, kit: BattleKit, landscape: Landscape | undefined, spec: BattleSideSpec): boolean {
+  const from = sources(kit, landscape, spec);
+  if (from.land || !from.layer) return false;
+  paintRows(c, from, AIR_FLOOR_FROM, H - AIR_FLOOR_FROM);
+  return true;
 }

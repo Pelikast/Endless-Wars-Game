@@ -137,12 +137,15 @@ export class SpriteMirror {
     }
   }
 
-  /** A picture of ours (an HP figure), `width` x `height` tiles, `right` tiles right of where the last unit picture stands, as the camera sees it. */
-  beside(key: object, texture: Texture, right: number, width: number, height: number): void {
+  /**
+   * A picture of ours (an HP figure, a mark), `width` x `height` tiles, `right` tiles right of
+   * where the last unit picture stands, as the camera sees it, and `up` tiles above its foot.
+   */
+  beside(key: object, texture: Texture, right: number, width: number, height: number, up = 0): void {
     if (!this.foot.set) return;
     const p = this.panel(key, 'mark', texture);
     const [dx, dz] = aroundTile(this.yaw, right, 0, spot);
-    p.mesh.position.set(this.foot.x + dx, this.foot.y, this.foot.z + dz);
+    p.mesh.position.set(this.foot.x + dx, this.foot.y + up, this.foot.z + dz);
     p.mesh.scale.set(width, height, 1);
   }
 

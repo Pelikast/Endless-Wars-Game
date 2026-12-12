@@ -39,7 +39,8 @@ export class BattleSet {
   readonly el: HTMLElement;
   private readonly battle: BattleScene;
   private readonly painter: BattlePainter;
-  private readonly plinths: [Plinth, Plinth];
+  /** Each side's plinth of its tile's land; none under a side flying over the backdrop's floor of clouds. */
+  private readonly plinths: [Plinth | null, Plinth | null];
   private readonly backdrop: Backdrop;
   private readonly figures = new Figures();
   private readonly group = new Group();
@@ -90,11 +91,12 @@ export class BattleSet {
       const c = document.createElement('canvas');
       return plan.paved && paintFloor(c, kit, battleLandscape(spec), sides[i].spec, i, plan.width * TILE_PX, plan.rows * TILE_PX) ? c : null;
     };
-    this.plinths = ([0, 1] as const).map((i) => new Plinth(theme, game, plans[i]!, sides[i].spec.tileArmy, spec.landscape, floor(i))) as [Plinth, Plinth];
     this.backdrop = new Backdrop(kit, battleLandscape(spec), [sides[0].spec, sides[1].spec], this.layout);
-    // Each side one block: its board stands on its plinth's back edge and moves with it.
-    this.plinths.forEach((p, i) => p.group.add(this.backdrop.sides[i]!));
-    this.group.add(this.plinths[0].group, this.plinths[1].group, this.figures.group);
+    const plinth = (i: 0 | 1) => (this.backdrop.clouds[i] ? null : new Plinth(theme, game, plans[i]!, sides[i].spec.tileArmy, spec.landscape, floor(i)));
+    this.plinths = [plinth(0), plinth(1)];
+    // Each side one block: its plinth is set in its boards' group and moves with them.
+    this.plinths.forEach((p, i) => p && this.backdrop.sides[i]!.add(p.group));
+    this.group.add(...this.backdrop.sides, this.figures.group);
     theatre.scene.add(this.group);
     this.weather = game.weather;
     theatre.lights.set(game.weather, this.layout.width, this.layout.depth);
@@ -131,15 +133,14 @@ export class BattleSet {
     view.sides.forEach((side, i) => {
       // The halves slide in from the screen's edges (and out at the end) and shake with the hits.
       const shift = (1 - view.open) * SLIDE + (side.shake ? (((side.shake % 4) - 1.5) * 1.5) / PX_PER_TILE : 0);
-      const plinth = this.plinths[i]!;
+      const plinth = this.plinths[i as 0 | 1];
       const x = plinthX(this.layout, i as 0 | 1) + (i === 0 ? -shift : shift);
-      plinth.group.position.x = x;
+      this.backdrop.sides[i]!.position.x = x;
       // Ripples ring a ship's hull: where its picture's waterline meets the sea, seen from the camera.
       this.hull.width = 0;
-      this.figures.side(side, i as 0 | 1, this.layout, (fx, fz) => plinth.standHeight(fx - x, fz), shift, battleSea(side.spec.type) && !side.air ? this.noteHull : null);
-      if (this.hull.width > 0) plinth.hull(this.hull.x - x, this.hull.z, this.hull.width / 2);
-      else plinth.hull(0, 0, 0);
-      plinth.step(dt);
+      this.figures.side(side, i as 0 | 1, this.layout, (fx, fz) => plinth?.standHeight(fx - x, fz) ?? 0, shift, battleSea(side.spec.type) && !side.air ? this.noteHull : null);
+      plinth?.hull(this.hull.x - x, this.hull.z, this.hull.width / 2);
+      plinth?.step(dt);
     });
     this.figures.end();
     this.burst();
@@ -186,7 +187,7 @@ export class BattleSet {
     if (this.disposed) return;
     this.disposed = true;
     this.theatre.scene.remove(this.group);
-    for (const p of this.plinths) p.dispose();
+    for (const p of this.plinths) p?.dispose();
     this.backdrop.dispose();
     this.figures.dispose();
   }
