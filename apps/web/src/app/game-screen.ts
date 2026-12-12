@@ -513,10 +513,12 @@ export class GameScreen {
 
   frame(dt: number): void {
     if (this.ctrl.follow) {
-      // A computer's move: its start first, so the walk is seen whole when the screen holds it.
-      const from = this.ctrl.followFrom;
-      if (from) this.display.ensureVisible(from[0], from[1]);
-      this.display.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
+      this.lift.follow(this.ui.sheetHeight, () => {
+        // A computer's move: its start first, so the walk is seen whole when the screen holds it.
+        const from = this.ctrl.followFrom;
+        if (from) this.display.ensureVisible(from[0], from[1]);
+        this.display.ensureVisible(this.ctrl.cursor[0], this.ctrl.cursor[1]);
+      });
       this.ctrl.follow = false;
       this.ctrl.followFrom = null;
     }

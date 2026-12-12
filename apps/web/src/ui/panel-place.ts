@@ -3,8 +3,8 @@ import type { ScreenRect } from '../render/camera.js';
 /**
  * Where the panel of a menu or a target's forecast may stand, in order of preference: the middle
  * of the right side, then the left one, then the corners (`ui/game/game.css`, `.panel[data-place]`).
- * A phone held upright has one place only, a sheet across the bottom where the thumb is: the
- * board moves from under it instead (`sheetHeight`, `app/sheet-lift.ts`).
+ * A phone held upright has one place only, a sheet across the bottom where the thumb is: while a
+ * target is picked the board moves from under it instead (`sheetHeight`, `app/sheet-lift.ts`).
  */
 export const PANEL_PLACES = ['right', 'left', 'topRight', 'topLeft', 'bottomRight', 'bottomLeft'] as const;
 export type PanelPlace = (typeof PANEL_PLACES)[number];

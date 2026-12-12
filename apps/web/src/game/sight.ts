@@ -26,11 +26,12 @@ export function tilesInSight(ctrl: Controller): Tile[] {
 }
 
 /**
- * The same tiles in the order a view brings them on screen one after the other: when it cannot
- * hold them all, the last ones stay, so the unit about to act and the tile under the cursor
- * (the target picked) come last.
+ * The tiles a sheet across the bottom of the screen makes the board move for: those the player has
+ * to touch, so none while a menu is open (a menu hides what is under it, and the board stays where
+ * it is). They come in the order a view brings them on screen one after the other: when it cannot
+ * hold them all, the last ones stay, so the unit about to act and the tile under the cursor (the
+ * target picked) come last.
  */
 export function tilesToShow(ctrl: Controller): Tile[] {
-  const tiles = tilesInSight(ctrl).reverse();
-  return ctrl.mode.kind === 'target' && tiles.length ? [...tiles, ctrl.cursor] : tiles;
+  return ctrl.mode.kind === 'target' ? [...tilesInSight(ctrl).reverse(), ctrl.cursor] : [];
 }

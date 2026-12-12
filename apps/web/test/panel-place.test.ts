@@ -49,6 +49,8 @@ describe('the action menu and the forecast never hide what the player picks', ()
     ctrl.tap(6, 4);
     expect(ctrl.mode.kind).toBe('menu');
     expect(tilesInSight(ctrl)).toEqual([[6, 4], [7, 4]]);
+    // A menu is chosen in, not on the board: the sheet of a narrow screen moves nothing for it.
+    expect(tilesToShow(ctrl)).toEqual([]);
     ctrl.choose('attack');
     expect(ctrl.mode.kind).toBe('target');
     expect(tilesInSight(ctrl)).toEqual([[6, 4], [7, 4]]);
@@ -57,6 +59,16 @@ describe('the action menu and the forecast never hide what the player picks', ()
     // Nothing to keep clear once the order is given.
     ctrl.confirm();
     expect(tilesInSight(ctrl)).toEqual([]);
+  });
+
+  it('keeps a base in sight of its build menu, and leaves the board where it is under the sheet', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const ctrl = new Controller(session);
+    ctrl.tap(0, 0);
+    ctrl.tap(3, 2);
+    expect(ctrl.mode.kind === 'menu' && ctrl.mode.menu.kind).toBe('build');
+    expect(tilesInSight(ctrl)).toEqual([[3, 2]]);
+    expect(tilesToShow(ctrl)).toEqual([]);
   });
 });
 
@@ -131,14 +143,41 @@ describe('a phone held upright: the sheet keeps the bottom and the board moves f
     expect(state.y).toBe(-64);
   });
 
-  it('follows the sheet from the menu to a taller forecast', () => {
+  it('gives back what the view moved by itself to follow the cursor under the sheet', () => {
     const { state, lift } = view();
-    lift.step(120, 1, () => [[3, 22]]);
-    expect(state.clear).toBe(120);
-    lift.step(228, 1, () => [[3, 22]]);
+    // Fire: the view goes to the first target, then the lift shows it above the forecast.
+    lift.follow(120, () => (state.y -= 20));
+    lift.step(228, 1, () => [[3, 20]]);
+    expect(state.y).toBe(-100);
+    lift.step(0, 1, () => []);
+    expect(state.y).toBe(0);
+    // Even when the sheet hid nothing and the board was not lifted.
+    lift.follow(120, () => (state.y -= 20));
+    lift.step(228, 2, () => [[3, 4]]);
+    expect(lift.height).toBe(0);
+    lift.step(0, 2, () => []);
+    expect(state.y).toBe(0);
+    // No sheet: the view stays where it followed the cursor.
+    lift.follow(0, () => (state.y -= 20));
+    lift.step(0, 3, () => []);
+    expect(state.y).toBe(-20);
+  });
+
+  it('does not move for a menu, whatever it hides, then lifts the board for the targets to pick', () => {
+    const { state, lift } = view();
+    // The action menu over the unit on row 22: nothing to touch on the board.
+    lift.step(120, 1, () => []);
+    expect(state).toEqual({ y: 0, clear: 0, shown: [] });
+    expect(lift.height).toBe(0);
+    // Fire: the taller forecast, and the unit under it.
+    lift.step(228, 2, () => [[3, 22]]);
     expect(state.clear).toBe(228);
     expect(state.y).toBe(-164);
-    lift.step(0, 1, () => []);
+    // Back to the menu: the board stays lifted, without a jump, until the sheet closes.
+    lift.step(120, 3, () => []);
+    expect(state.clear).toBe(120);
+    expect(state.y).toBe(-164);
+    lift.step(0, 3, () => []);
     expect(state.y).toBe(0);
   });
 });
