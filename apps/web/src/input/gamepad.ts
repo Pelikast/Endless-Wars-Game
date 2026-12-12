@@ -1,4 +1,4 @@
-import type { KeyTarget } from './keyboard.js';
+import { pressCancel, type BoardControls, type KeyTarget } from './keyboard.js';
 
 const REPEAT_DELAY = 260;
 const REPEAT_EVERY = 90;
@@ -21,7 +21,7 @@ const RIGHT = 15;
 
 /**
  * Gamepad API, polled once per frame: D-pad or left stick moves the cursor
- * (with key-like repeat), A confirms, B cancels, shoulders and triggers jump
+ * (with key-like repeat), A confirms, B cancels (held on a unit: its fire range), shoulders and triggers jump
  * between units, Y shows info, Start opens the menu, Back shows the whole map and goes back to the close view, right stick pans (or turns the HD-2D
  * board's camera: `orbit` says whether it took the stick).
  */
@@ -29,6 +29,8 @@ export class GamepadInput {
   private held = new Set<number>();
   private dir: [number, number] | null = null;
   private nextRepeat = 0;
+  /** The board whose unit shows its fire range while B is held. */
+  private ranging: BoardControls | null = null;
 
   constructor(
     private target: KeyTarget,
@@ -56,9 +58,11 @@ export class GamepadInput {
     // Read only when a button calls for it: the menus have no board controller.
     const ctrl = () => this.target.ctrl;
     if (edge(A)) this.press('Enter', () => ctrl().confirm());
-    if (edge(B)) this.press('Escape', () => {
-      if (!ctrl().cancel() && ctrl().idle) this.target.menu();
-    });
+    if (edge(B)) this.press('Escape', () => (this.ranging = pressCancel(this.target)));
+    else if (this.ranging && !pressed(B)) {
+      this.ranging.hideRange?.();
+      this.ranging = null;
+    }
     if (edge(Y)) this.press('i', () => (ctrl().info ? ctrl().cancel() : ctrl().showInfo(ctrl().cursor[0], ctrl().cursor[1])));
     if (edge(START)) this.press('Start', () => this.target.menu());
     if (edge(BACK)) this.press('m', () => this.target.wholeMap?.());

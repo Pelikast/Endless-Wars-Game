@@ -1,6 +1,7 @@
 /** What the pieces of the game's interface read to draw themselves. */
 import type { GameState, Player, UnitTypeId } from '@awm/engine';
 import type { Controller } from '../../game/controller.js';
+import { isBrowsing } from '../../game/modes.js';
 
 export interface GameView {
   ctrl: Controller;
@@ -21,6 +22,5 @@ export function playerAt(s: GameState, i: number): Player {
 
 /** True while the player is in the middle of an order (a unit selected, a menu, a target): the top bar's commands wait. */
 export function orderUnderway(ctrl: Controller): boolean {
-  const kind = ctrl.mode.kind;
-  return kind !== 'idle' && kind !== 'inspect' && kind !== 'structure';
+  return !isBrowsing(ctrl.mode);
 }

@@ -11,6 +11,12 @@ export type PointerCamera = Pick<Camera, 'tileDev' | 'screenToTile' | 'pan' | 'z
 /** What the pointer listens on: the board's canvas (a stand-in in the tests). */
 type PointerSurface = Pick<HTMLElement, 'addEventListener' | 'removeEventListener' | 'setPointerCapture'> & { getBoundingClientRect(): { left: number; top: number } };
 
+/**
+ * A press held still this long is a held one: Dual Strike's 20 frames (`TouchState.holdDelay`),
+ * after which the stylus shows the fire range of the unit under it (`MapTouch_HandleTileTap`).
+ */
+const HOLD_MS = 333;
+/** And this long on anything else: the tile's info sheet. */
 const LONG_PRESS_MS = 500;
 /**
  * How far two fingers must twist (radians) before a pinch also turns the camera: below it a pinch
@@ -32,7 +38,7 @@ interface Pt {
   button: number;
 }
 
-type Gesture = 'none' | 'pending' | 'drag' | 'orbit' | 'paint' | 'pinch' | 'done';
+type Gesture = 'none' | 'pending' | 'drag' | 'orbit' | 'paint' | 'pinch' | 'range' | 'done';
 
 /** A two-finger gesture as last seen, and how far it has twisted before it turns the camera. */
 interface Pinch {
@@ -85,17 +91,34 @@ class BoardPointer {
     if (this.pts.size === 1) {
       this.gesture = 'pending';
       this.stopLong();
-      if (e.button === 0) this.longTimer = setTimeout(() => this.longPress(x, y), LONG_PRESS_MS);
+      this.longTimer = setTimeout(() => this.hold(x, y, e.button), HOLD_MS);
     } else if (this.pts.size === 2) {
       this.stopLong();
       if (this.gesture === 'paint') this.ctrl.strokeEnd?.();
+      if (this.gesture === 'range') this.ctrl.hideRange?.();
       this.gesture = 'pinch';
       const threshold = this.camera.atTop?.() === false ? TWIST_TURNED : TWIST_FROM_TOP;
       this.pinch = { ...this.pinchInfo(), dev: this.camera.tileDev, twisted: 0, turning: false, threshold };
     }
   };
 
-  /** A press held still: the info sheet of the tile under it. */
+  /**
+   * A press held still, with any button: on a unit that can fire, its fire range until the press
+   * ends, as the games' B and Dual Strike's stylus show it. On anything else the main button goes
+   * on to the info sheet.
+   */
+  private hold(x: number, y: number, button: number): void {
+    if (this.gesture !== 'pending') return;
+    const tile = this.camera.screenToTile(x, y);
+    if (tile && this.ctrl.showRange?.(tile[0], tile[1])) {
+      this.gesture = 'range';
+      navigator.vibrate?.(20);
+    } else if (button === 0) {
+      this.longTimer = setTimeout(() => this.longPress(x, y), LONG_PRESS_MS - HOLD_MS);
+    }
+  }
+
+  /** A press held still for long on a tile with no range to show: its info sheet. */
   private longPress(x: number, y: number): void {
     if (this.gesture !== 'pending') return;
     this.gesture = 'done';
@@ -178,6 +201,7 @@ class BoardPointer {
     this.pts.delete(e.pointerId);
     this.stopLong();
     if (this.gesture === 'paint') this.ctrl.strokeEnd?.();
+    if (this.gesture === 'range') this.ctrl.hideRange?.();
     if (this.gesture === 'pending' && e.type === 'pointerup') this.click(p);
     if (this.pts.size === 0) this.gesture = 'none';
     else if (this.gesture === 'pinch') this.gesture = 'done';
@@ -212,8 +236,8 @@ const noMenu = (e: Event) => e.preventDefault();
 const noClick = (e: Event) => e.cancelable && e.preventDefault();
 
 /**
- * Touch and mouse on the board. Tap = select / move / pick; long press =
- * info sheet; drag = pan; pinch or wheel = zoom (a twist of two fingers, or the wheel with Shift,
+ * Touch and mouse on the board. Tap = select / move / pick; a press held still = the fire range
+ * of the unit under it while it lasts, else the tile's info sheet; drag = pan; pinch or wheel = zoom (a twist of two fingers, or the wheel with Shift,
  * turns a camera that can); right click = cancel, or info when there is nothing to cancel; a drag
  * with the right or middle button turns a camera that can orbit, else pans.
  */

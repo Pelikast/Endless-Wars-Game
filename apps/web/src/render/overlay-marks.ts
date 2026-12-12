@@ -2,7 +2,7 @@ import { unitById } from '@awm/engine';
 import type { Tile } from '@awm/ai';
 import type { Controller } from '../game/controller.js';
 
-/** A tile coloured on the board: a unit's reach, threat, a structure's zones, the targets of an action. */
+/** A tile coloured on the board: a unit's move range or fire range, a structure's zones, the targets of an action. */
 export interface TileMark {
   /** Index of the tile (y * width + x). */
   tile: number;
@@ -21,7 +21,8 @@ export function tileMarks(ctrl: Controller): TileMark[] {
   if (m.kind === 'selected' || m.kind === 'inspect') {
     const own = m.kind === 'selected';
     for (const i of m.ends) mark(i, own ? 0x2f6bff : 0xb050ff, 0.38);
-    for (const i of m.threat) mark(i, 0xff3b30, 0.3);
+  } else if (m.kind === 'range') {
+    for (const i of m.fire) mark(i, 0xff3b30, 0.38);
   } else if (m.kind === 'structure') {
     for (const i of m.fire) mark(i, 0xff3b30, 0.38);
     for (const i of m.heal) mark(i, 0x34c759, 0.35);

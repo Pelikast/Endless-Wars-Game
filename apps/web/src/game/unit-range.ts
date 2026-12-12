@@ -1,23 +1,26 @@
-import { unitStats, type GameState, type Reach, type Ruleset, type Unit } from '@awm/engine';
-import { destinations, threatTiles, type View } from '@awm/ai';
-
-/** What a selected or inspected unit shows: the tiles it can reach, those it can end on, and its fire range (red). */
-export interface UnitRange {
-  reach: Map<number, Reach>;
-  ends: Set<number>;
-  threat: Set<number>;
-}
+import { tileIndex, unitStats, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { destinations, threatTiles, visibleUnitAt, type View } from '@awm/ai';
 
 /**
- * The games show a unit's move range on A (AW2 sub_0802E4B4, for anyone's unit) and its fire range
- * while B is held (sub_0802E2D0): a direct unit's reach and the ring around it, an indirect unit's
- * own fire range from where it stands (sub_080201E0, whatever its move range). A tap shows both: a
- * direct unit's ring stays red around its move tiles; an indirect unit's fire range shows over
- * them, since it lies inside its reach.
+ * A unit's fire range as the three games show it while B is held on it (Dual Strike: while the
+ * stylus is), apart from its move range, which A shows alone (AW1 0x0802F61C, AW2 sub_0802E2D0,
+ * Dual Strike MapCursor_ShowRange, the same code): a unit that fires from where it stands, its
+ * range around its tile whatever its move; one that moves and fires, every tile it could hit from
+ * its tile or from a tile it can reach where no unit stands (sub_0801FE68 spreads from those
+ * only), its own tile left out. Null when it cannot fire: no weapon, or a main weapon out of ammo
+ * and no machine gun, which needs none (Unit_CanAttackDirect, Unit_CanAttackIndirect).
  */
-export function unitRange(s: GameState, rules: Ruleset, u: Unit, view: View): UnitRange {
-  const { reach, ends } = destinations(s, rules, u, view);
-  const threat = threatTiles(s, rules, u, ends);
-  if (unitStats(rules, u.type).minRange <= 1) for (const i of ends) threat.delete(i);
-  return { reach, ends, threat };
+export function fireRange(s: GameState, rules: Ruleset, u: Unit, view: View): Set<number> | null {
+  const st = unitStats(rules, u.type);
+  if (st.maxRange === 0 || (!st.secondary && u.ammo <= 0)) return null;
+  const start = tileIndex(s, u.x, u.y);
+  const from = [start];
+  if (st.minRange <= 1) {
+    for (const i of destinations(s, rules, u, view).reach.keys()) {
+      if (i !== start && !visibleUnitAt(s, view, i % s.width, Math.floor(i / s.width), u.id)) from.push(i);
+    }
+  }
+  const fire = threatTiles(s, rules, u, from);
+  fire.delete(start);
+  return fire;
 }

@@ -1,5 +1,4 @@
-import type { Tile } from '@awm/ai';
-import type { UnitRange } from './unit-range.js';
+import type { Moves, Tile } from '@awm/ai';
 
 /** The states of the player's side of a turn (`Controller.mode`): what is selected, which menu is open, the move waiting for its order. */
 
@@ -38,8 +37,12 @@ export type Mode =
   /** The computer plays this turn: inputs only move the camera. */
   | { kind: 'ai' }
   | { kind: 'idle' }
-  | ({ kind: 'selected'; unit: number } & UnitRange)
-  | ({ kind: 'inspect'; unit: number } & UnitRange)
+  /** A unit of the player to move, with its move range (blue): the games' A on it. */
+  | ({ kind: 'selected'; unit: number } & Moves)
+  /** Anyone else's unit and its move range, only looked at: the games show it on A too. */
+  | ({ kind: 'inspect'; unit: number } & Moves)
+  /** A unit's fire range (red) while the press that asked for it is held: the games' B (`fireRange`). */
+  | { kind: 'range'; unit: number; fire: Set<number> }
   /** A structure's next shot (red) or heal (green) zone, like a unit's range. */
   | { kind: 'structure'; id: number; fire: Set<number>; heal: Set<number> }
   | { kind: 'menu'; menu: Menu; pending?: Pending }
@@ -50,4 +53,4 @@ export type Mode =
 export const pendingOf = (mode: Mode): Pending | undefined => (mode.kind === 'menu' || mode.kind === 'target' ? mode.pending : undefined);
 
 /** Nothing is chosen, only looked at: the modes from which the game menu, a power or the next unit can be called. */
-export const isBrowsing = (mode: Mode): boolean => mode.kind === 'idle' || mode.kind === 'inspect' || mode.kind === 'structure';
+export const isBrowsing = (mode: Mode): boolean => mode.kind === 'idle' || mode.kind === 'inspect' || mode.kind === 'range' || mode.kind === 'structure';

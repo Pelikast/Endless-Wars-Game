@@ -3,6 +3,7 @@ import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
 import { GamepadInput } from '../src/input/gamepad.js';
+import { attachKeyboard } from '../src/input/keyboard.js';
 import { attachPointer, type PointerCamera } from '../src/input/pointer.js';
 import { Camera } from '../src/render/camera.js';
 
@@ -41,6 +42,103 @@ describe('gamepad', () => {
     state = pad([5]); // RB: next unit
     input.poll(460, 16);
     expect(ctrl.cursor).toEqual([2, 4]);
+  });
+});
+
+describe("a unit's fire range, shown while a press is held (the games' B, Dual Strike's held stylus)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  /** The island's game with nothing selected, and how many times the menu was asked for. */
+  function game() {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 });
+    const ctrl = new Controller(session);
+    ctrl.tap(0, 0);
+    const asked = { menus: 0 };
+    return { ctrl, asked, target: { ctrl, modalKey: () => false, zoom: () => {}, menu: () => void asked.menus++ } };
+  }
+
+  it('shows with the gamepad B held on a unit and goes when it is let go; B anywhere else opens the menu', () => {
+    const { ctrl, asked, target } = game();
+    let state = pad([]);
+    vi.stubGlobal('navigator', { getGamepads: () => [state] });
+    const input = new GamepadInput(target, () => {});
+    ctrl.cursor = [7, 4]; // the enemy tank
+    state = pad([1]);
+    input.poll(0, 16);
+    expect(ctrl.mode.kind).toBe('range');
+    input.poll(16, 16); // held
+    expect(ctrl.mode.kind).toBe('range');
+    state = pad([]);
+    input.poll(32, 16);
+    expect(ctrl.mode.kind).toBe('idle');
+    expect(asked.menus).toBe(0);
+    ctrl.cursor = [0, 0]; // the sea
+    state = pad([1]);
+    input.poll(48, 16);
+    expect(ctrl.mode.kind).toBe('idle');
+    expect(asked.menus).toBe(1);
+  });
+
+  it('shows with Escape held on a unit, whatever the key repeats, and goes when it is let go', () => {
+    const { ctrl, asked, target } = game();
+    const win = new EventTarget();
+    vi.stubGlobal('window', win);
+    const detach = attachKeyboard(target);
+    const key = (type: string, repeat = false) => win.dispatchEvent(Object.assign(new Event(type), { key: 'Escape', repeat }));
+    ctrl.cursor = [10, 5]; // the enemy artillery
+    key('keydown');
+    expect(ctrl.mode.kind).toBe('range');
+    key('keydown', true);
+    key('keydown', true);
+    expect(ctrl.mode.kind).toBe('range');
+    key('keyup');
+    expect(ctrl.mode.kind).toBe('idle');
+    expect(asked.menus).toBe(0);
+    // A unit selected: Escape still cancels it, and shows nothing.
+    ctrl.tap(4, 3);
+    key('keydown');
+    expect(ctrl.mode.kind).toBe('idle');
+    key('keyup');
+    ctrl.cursor = [0, 0];
+    key('keydown');
+    expect(asked.menus).toBe(1);
+    detach();
+  });
+
+  it('shows after a third of a second of a finger held still on a unit, without selecting it; a tap still selects, a hold on open ground still opens the info sheet', () => {
+    vi.useFakeTimers();
+    const { ctrl } = game();
+    const el = Object.assign(new EventTarget(), { setPointerCapture: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+    const camera: PointerCamera = { tileDev: 32, screenToTile: (x, y) => [Math.floor(x / 32), Math.floor(y / 32)], pan: () => {}, zoomAt: () => {} };
+    attachPointer(el, camera, ctrl);
+    const send = (type: string, tx: number, ty: number) => el.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType: 'touch', button: 0, clientX: tx * 32 + 16, clientY: ty * 32 + 16 }));
+    send('pointerdown', 4, 3); // one's own tank
+    vi.advanceTimersByTime(300);
+    expect(ctrl.mode.kind).toBe('idle');
+    vi.advanceTimersByTime(40);
+    expect(ctrl.mode.kind).toBe('range');
+    // It stays while the finger does, and the info sheet does not follow it.
+    vi.advanceTimersByTime(2000);
+    expect(ctrl.mode.kind).toBe('range');
+    expect(ctrl.info).toBeNull();
+    send('pointerup', 4, 3);
+    expect(ctrl.mode.kind).toBe('idle');
+    // A tap: the unit is selected, with its move range.
+    send('pointerdown', 4, 3);
+    vi.advanceTimersByTime(100);
+    send('pointerup', 4, 3);
+    expect(ctrl.mode.kind).toBe('selected');
+    ctrl.cancel();
+    // Open ground has no range: the info sheet, after half a second as before.
+    send('pointerdown', 0, 0);
+    vi.advanceTimersByTime(450);
+    expect(ctrl.info).toBeNull();
+    vi.advanceTimersByTime(100);
+    expect(ctrl.info).toEqual([0, 0]);
+    send('pointerup', 0, 0);
   });
 });
 

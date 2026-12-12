@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { tileIndex, unitAt } from '@awm/engine';
+import { tileIndex, unitAt, type MapDef } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session, type GameSetup } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
+import { tileMarks } from '../src/render/overlay-marks.js';
 import { availableActions, buildOptions, forecast } from '@awm/ai';
 
 const setup = (mapId = 'island', base: GameSetup['base'] = 'awds'): GameSetup => ({
@@ -12,6 +13,13 @@ const setup = (mapId = 'island', base: GameSetup['base'] = 'awds'): GameSetup =>
   cos: [null, null],
   seed: 1,
 });
+
+/** The fire range a held press shows now (read through a call: the mode changes under the type checker's feet). */
+function shownRange(ctrl: Controller): number[] {
+  const m = ctrl.mode;
+  if (m.kind !== 'range') throw new Error('no range');
+  return [...m.fire].sort((a, b) => a - b);
+}
 
 function start(mapId = 'island') {
   const session = new Session(setup(mapId));
@@ -47,11 +55,28 @@ describe('selection', () => {
     expect(ctrl.mode.kind).toBe('idle');
   });
 
-  it("shows an enemy artillery's fire range from where it stands, over its move tiles (AW2's B-held range)", () => {
+  it('shows only where a unit can go when it is tapped, as A does in the games: no fire range over its move tiles', () => {
+    const { ctrl } = start();
+    // An enemy artillery, then an enemy tank: the move range alone, in the colour of a unit that is only looked at.
+    for (const [x, y] of [[10, 5], [7, 4]] as const) {
+      ctrl.tap(x, y);
+      expect(ctrl.mode.kind).toBe('inspect');
+      const marks = tileMarks(ctrl);
+      expect(marks.length).toBeGreaterThan(0);
+      expect(new Set(marks.map((m) => m.color))).toEqual(new Set([0xb050ff]));
+      ctrl.cancel();
+    }
+    // One's own tank: every coloured tile is a tile it can go to.
+    ctrl.tap(4, 3);
+    if (ctrl.mode.kind !== 'selected') throw new Error('not selected');
+    expect(tileMarks(ctrl).map((m) => m.tile).sort((a, b) => a - b)).toEqual([...ctrl.mode.ends].sort((a, b) => a - b));
+  });
+
+  it("shows a unit's fire range while a press is held on it, as B does in the games, and nothing once it ends", () => {
     const { ctrl } = start();
     const s = ctrl.session.state;
-    ctrl.tap(10, 5);
-    if (ctrl.mode.kind !== 'inspect') throw new Error('not inspecting');
+    // An artillery fires from where it stands: 2 to 3 tiles around it, whatever its move.
+    expect(ctrl.showRange(10, 5)).toBe(true);
     const ring: number[] = [];
     for (let y = 0; y < s.height; y++) {
       for (let x = 0; x < s.width; x++) {
@@ -59,16 +84,62 @@ describe('selection', () => {
         if (d >= 2 && d <= 3) ring.push(tileIndex(s, x, y));
       }
     }
-    expect([...ctrl.mode.threat].sort((a, b) => a - b)).toEqual(ring);
-    // Its move tiles show too, and some of them lie in that range.
-    expect(ring.some((i) => ctrl.mode.kind === 'inspect' && ctrl.mode.ends.has(i))).toBe(true);
-    // A direct unit's red tiles stay the ring around its reach.
-    ctrl.cancel();
-    ctrl.tap(7, 4);
-    if (ctrl.mode.kind !== 'inspect') throw new Error('not inspecting');
-    const { ends, threat } = ctrl.mode;
-    expect(threat.size).toBeGreaterThan(0);
-    expect([...threat].some((i) => ends.has(i))).toBe(false);
+    expect(shownRange(ctrl)).toEqual(ring);
+    expect(tileMarks(ctrl).map((m) => [m.tile, m.color]).sort((a, b) => a[0]! - b[0]!)).toEqual(ring.map((i) => [i, 0xff3b30]));
+    expect(ctrl.cursor).toEqual([10, 5]);
+    ctrl.hideRange();
+    expect(ctrl.mode.kind).toBe('idle');
+    expect(tileMarks(ctrl)).toEqual([]);
+    // Nothing to show: an empty tile, and a unit already selected keeps its move range.
+    expect(ctrl.showRange(0, 0)).toBe(false);
+    ctrl.tap(4, 3);
+    expect(ctrl.showRange(7, 4)).toBe(false);
+    expect(ctrl.mode.kind).toBe('selected');
+    // A press that ends late (the range is gone) changes nothing.
+    ctrl.hideRange();
+    expect(ctrl.mode.kind).toBe('selected');
+  });
+
+  it('spreads the fire range of a unit that moves and fires from the tiles it can stop on, never from a tile where a unit stands (sub_0801FE68)', () => {
+    // A road three tiles long over the sea: a tank at its start, a damaged tank of its army at its end (it could join it).
+    const map: MapDef = {
+      formatVersion: 1,
+      name: 'range',
+      width: 3,
+      height: 2,
+      tiles: Array.from({ length: 6 }, (_, i) => ({ terrain: i < 3 ? ('road' as const) : ('sea' as const) })),
+      units: [
+        { type: 'tank', owner: 0, x: 0, y: 0 },
+        { type: 'tank', owner: 0, x: 2, y: 0, hp: 50 },
+        { type: 'apc', owner: 0, x: 1, y: 1 },
+        { type: 'artillery', owner: 1, x: 2, y: 1 },
+      ],
+      players: [{ army: 'orangeStar' }, { army: 'blueMoon' }],
+      rules: { base: 'aw2' },
+    };
+    for (const base of ['aw1', 'aw2', 'awds'] as const) {
+      const session = new Session({ mapId: 'range', map: { ...map, rules: { base } }, base, cos: [null, null], seed: 1 });
+      const ctrl = new Controller(session);
+      ctrl.tap(0, 0);
+      const s = session.state;
+      const at = (x: number, y: number) => tileIndex(s, x, y);
+      ctrl.tap(0, 0);
+      // The tank can go to the middle tile and join the other tank.
+      if (ctrl.mode.kind !== 'selected') throw new Error('not selected');
+      expect([...ctrl.mode.ends].sort((a, b) => a - b)).toEqual([at(0, 0), at(1, 0), at(2, 0)]);
+      ctrl.cancel();
+      // Its fire range: around its tile and the middle one, its own tile left out; the tile under the far tank is out of it.
+      expect(ctrl.showRange(0, 0)).toBe(true);
+      expect(shownRange(ctrl)).toEqual([at(1, 0), at(2, 0), at(0, 1), at(1, 1)]);
+      ctrl.hideRange();
+      // A unit with no weapon has none; nor has an artillery out of shells, while a tank out of shells keeps its machine gun.
+      expect(ctrl.showRange(1, 1)).toBe(false);
+      expect(ctrl.mode.kind).toBe('idle');
+      for (const u of s.units) u.ammo = 0;
+      expect(ctrl.showRange(2, 1)).toBe(false);
+      expect(ctrl.showRange(0, 0)).toBe(true);
+      ctrl.hideRange();
+    }
   });
 
   it('cancels back step by step and puts the unit back', () => {

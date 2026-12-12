@@ -12,7 +12,7 @@ import {
   type Unit,
   type UnitTypeId,
 } from '@awm/engine';
-import { nextAiAction, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
+import { destinations, nextAiAction, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
 import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cursor.js';
 import { followed } from './focus.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
@@ -20,14 +20,13 @@ import { isBrowsing, pendingOf, type Menu, type Mode, type Pending } from './mod
 import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
 import { refusalFallback, refusalKey } from './refusals.js';
 import type { Session } from './session.js';
-import { buildMode, structureMode } from './tile-modes.js';
-import { unitRange } from './unit-range.js';
+import { buildMode, rangeMode, structureMode } from './tile-modes.js';
 
 /**
  * The player's side of a turn, as a state machine with no graphics: what is
  * selected, which menu is open, where the cursor is. Every input method
  * (touch, mouse, keyboard, gamepad) drives it through the same few calls:
- * tap, hover, moveCursor, confirm, cancel, cycleUnit, showInfo, choose.
+ * tap, hover, moveCursor, confirm, cancel, cycleUnit, showRange, showInfo, choose.
  */
 
 /** Requests the controller cannot serve itself: screens owned by the UI. */
@@ -147,7 +146,7 @@ export class Controller {
   private changed(): void {
     const kind = this.mode.kind;
     if (kind !== this.soundKind) {
-      if (kind === 'selected') this.onSound?.('ui:confirm');
+      if (kind === 'selected' || kind === 'range') this.onSound?.('ui:confirm');
       else if (kind === 'menu') this.onSound?.('ui:open');
       this.soundKind = kind;
     }
@@ -199,6 +198,7 @@ export class Controller {
         this.tapIdle(x, y);
         break;
       case 'inspect':
+      case 'range':
       case 'structure':
         this.mode = { kind: 'idle' };
         this.tapIdle(x, y);
@@ -223,7 +223,7 @@ export class Controller {
     this.cursor = [x, y];
     if (u) {
       const mine = u.owner === this.s.current && !u.done;
-      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...unitRange(this.s, this.rules, u, view) };
+      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...destinations(this.s, this.rules, u, view) };
       return;
     }
     // A second tap on a structure's tile acts as on open ground: a factory's build menu, else the game menu.
@@ -342,6 +342,7 @@ export class Controller {
         this.mode = { kind: 'idle' };
         break;
       }
+      case 'range':
       case 'structure':
         this.mode = { kind: 'idle' };
         break;
@@ -369,7 +370,7 @@ export class Controller {
       this.mode = { kind: 'idle' };
       return;
     }
-    this.mode = { kind: 'selected', unit: id, ...unitRange(this.s, this.rules, u, this.session.view()) };
+    this.mode = { kind: 'selected', unit: id, ...destinations(this.s, this.rules, u, this.session.view()) };
     this.cursor = cursor;
   }
 
@@ -395,7 +396,24 @@ export class Controller {
     this.changed();
   }
 
-  /** Long press / right click on nothing to cancel / Y: info sheet of a tile. */
+  /** A press held on (x, y) while browsing (the games' B, Dual Strike's held stylus): the fire range of the unit there until `hideRange`; false when none can fire. */
+  showRange(x: number, y: number): boolean {
+    const mode = isBrowsing(this.mode) ? rangeMode(this.s, this.rules, this.session.view(), x, y) : null;
+    if (!mode) return false;
+    this.cursor = [x, y];
+    this.mode = mode;
+    this.changed();
+    return true;
+  }
+
+  /** The press that showed a fire range is over. */
+  hideRange(): void {
+    if (this.mode.kind !== 'range') return;
+    this.mode = { kind: 'idle' };
+    this.changed();
+  }
+
+  /** Long press on a tile with no range to show / right click on nothing to cancel / Y: info sheet of a tile. */
   showInfo(x: number, y: number): void {
     this.info = [x, y];
     this.changed();
