@@ -304,12 +304,12 @@ Travail fait par des agents en parallèle, chacun dans sa copie du dépôt, fusi
 ### Choix
 
 - **Licence GPL-3.0** (choix du propriétaire) : chacun peut utiliser, modifier et redistribuer le code, toute version redistribuée reste open source. Les extraits de décompilation de `docs/research/awds/` restent CC0 (projet sturmds).
-- **Nouveau dépôt public `pelikast/endless-wars-game`** (choix du propriétaire) plutôt que de rendre public le dépôt d'origine : celui-ci porte la branche `rom-dumps` (les ROMs de travail). Même supprimée, GitHub garde son commit téléchargeable par son identifiant, et le journal public des pushes le révèle pendant 90 jours : une ROM téléchargeable depuis le dépôt exposerait tout le projet à un retrait. Le dépôt d'origine reste donc privé, comme archive et réserve de ROMs.
+- **Nouveau dépôt public `pelikast/endless-wars-game`** (choix du propriétaire) plutôt que de rendre public le dépôt d'origine : celui-ci garde des branches de travail privées qui ne doivent jamais être publiées. Même branche supprimée, GitHub garde ses commits téléchargeables par leur identifiant, et le journal public des pushes les révèle pendant 90 jours. Le dépôt d'origine reste donc privé, comme archive.
 - **Branches du dépôt public** : `main` (par défaut, cible des pull requests) et `production` (construite par Netlify). On publie en avançant `production` sur `main` après vérification avec les ROMs.
 
 ### Vérification de l'historique (08/12/2026)
 
-Tous les fichiers de tous les commits des branches autres que `rom-dumps` (330 commits) ont été passés en revue :
+Tous les fichiers de tous les commits des branches à publier (330 commits) ont été passés en revue :
 
 - **aucune ROM**, aucun fichier binaire autre que les deux polices sous licence OFL, l'icône et le logo du projet ;
 - **aucun secret** : seule la clé `anon` de Supabase (publique par nature, protégée par les règles d'accès) ; pas de jeton, pas de clé `service_role`, pas de mot de passe ;
@@ -325,15 +325,15 @@ Tous les fichiers de tous les commits des branches autres que `rom-dumps` (330 c
 
 ### Fait le 08/12/2026
 
-- Le propriétaire a créé `pelikast/endless-wars-game`, **directement en public**. La session y a poussé `main` et `production` (commit `4aa8074`, 333 commits), après une dernière vérification de ce qui partait : le commit de `rom-dumps` hors de l'ascendance, aucun fichier de ROM, aucun secret, aucune adresse personnelle. GitHub y reconnaît la licence GPL-3.0.
+- Le propriétaire a créé `pelikast/endless-wars-game`, **directement en public**. La session y a poussé `main` et `production` (commit `4aa8074`, 333 commits), après une dernière vérification de ce qui partait : aucun commit des branches privées dans l'ascendance, aucun fichier de ROM, aucun secret, aucune adresse personnelle. GitHub y reconnaît la licence GPL-3.0.
 
 ### Ce qu'il reste au propriétaire
 
-1. **Netlify** : relier le site au dépôt public (branche de production : `production`). D'ici là le site continue d'être construit depuis le dépôt privé, que les sessions gardent au même commit.
-2. **Réglages du dépôt public** (la session n'y a pas accès) : description et adresse du site dans « About » ; protéger `main` et `production` (pull request obligatoire, pas de push direct par des tiers) ; activer « Private vulnerability reporting » ; vérifier que les Actions sont activées et demandent l'approbation pour les contributeurs extérieurs.
+1. **Netlify** : relier le site au dépôt public (branche de production : `production`). **Fait par le propriétaire le 13/12/2026.**
+2. **Réglages du dépôt public** (la session n'y a pas accès ; **faits par le propriétaire le 12/12/2026**, règle de branches comprise) : description et adresse du site dans « About » ; protéger `main` et `production` (pull request obligatoire, pas de push direct par des tiers) ; activer « Private vulnerability reporting » ; vérifier que les Actions sont activées et demandent l'approbation pour les contributeurs extérieurs.
 3. Publier le message sur Reddit.
 
-Le dépôt d'origine `pelikast/endless-wars` ne doit jamais devenir public (branche `rom-dumps`).
+Le dépôt d'origine `pelikast/endless-wars` ne doit jamais devenir public.
 
 ### Risques connus de l'ouverture
 

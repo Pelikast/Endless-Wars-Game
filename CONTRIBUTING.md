@@ -56,8 +56,7 @@ experiments against the production project.
 
 ## The code base in one page
 
-The full rules are in [`docs/ENGINEERING.md`](docs/ENGINEERING.md) (in French; a browser translation
-is enough). The essentials:
+The full rules are in [`docs/ENGINEERING.md`](docs/ENGINEERING.md). The essentials:
 
 **Architecture.** `engine` ← `ai` ← `online` ← `apps/web`, and `rom` ← `apps/web`. Dependencies only go
 that way.

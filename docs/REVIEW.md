@@ -59,7 +59,7 @@ les points de sécurité et ce qui reste à faire.
    `.romfile`, `[data-cmd="play"]`, `[data-entry=…]`, `.ew-progress` (+ classe `busy`), `.mapcard`, les
    104 valeurs `data-cmd`, les `data-*` lus par les tests ; titre, menu, écran d'importation.
 5. **iOS** : pas d'attribut `accept` sur les champs de fichier (`acceptAttr` dans `ui/import-screen.ts`).
-6. Jamais de ROM ni de données extraites dans le dépôt ; jamais la branche `rom-dumps`.
+6. Jamais de ROM ni de données extraites dans le dépôt ; jamais rien des branches privées du dépôt d'origine.
 7. Pas de nouvelle dépendance lourde ; pas de pull request ; pas de push sur `production`.
 8. Si le moteur, l'IA ou `packages/online` changent : **redéployer les fonctions edge**.
 

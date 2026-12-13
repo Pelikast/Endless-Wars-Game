@@ -71,9 +71,9 @@ Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **�
    `window.awmOnline`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
    `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`. On ne les renomme pas.
 6. **iOS** : pas d'attribut `accept` sur les champs de fichier (`acceptAttr`).
-7. **Jamais** de ROM, de données extraites (hors chiffres de règles `packages/engine/data` et `packages/ai/data`) ni de la
-   branche `rom-dumps` dans une branche de travail, et jamais rien de cette branche dans le dépôt public
-   (`CLAUDE.md` : le dépôt d'origine, qui la porte, reste privé). Pas de pull request, pas de push sur
+7. **Jamais** de ROM ni de données extraites (hors chiffres de règles `packages/engine/data` et `packages/ai/data`) dans
+   une branche de travail, et jamais rien des branches privées du dépôt d'origine dans le dépôt public
+   (`CLAUDE.md` : le dépôt d'origine reste privé). Pas de pull request, pas de push sur
    `production` sans demande du propriétaire.
 8. **Pas de nouvelle dépendance** sans raison solide écrite dans `docs/PLAN.md` ; jamais de SDK lourd là
    où `fetch` suffit (le client Supabase est en `fetch` pur).
@@ -124,7 +124,7 @@ Selon le périmètre touché, en plus :
 | Touché | En plus |
 | --- | --- |
 | `engine`, `ai`, `online` | **étalon de rejeu** `scripts/golden/replay.ts` (voir ci-dessous) identique à la référence ; sinon c'est une régression, ou un changement de règles décidé par le propriétaire (alors : nouvelle référence, note dans `docs/PLAN.md`, redéploiement des fonctions edge) |
-| `rom` | tests avec les trois ROMs (et, facultatives, les trois européennes `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds` : les tests qui en ont besoin se sautent sans elles ; mêmes sources que les ROMs US) (depuis le dépôt privé d'origine : `git fetch <dépôt privé> rom-dumps` puis `git show FETCH_HEAD:<fichier> > roms/<fichier>`) ; **étalon d'extraction** `scripts/golden/extract.ts` identique, sinon version du lecteur incrémentée |
+| `rom` | tests avec les trois ROMs (et, facultatives, les trois européennes `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds` : les tests qui en ont besoin se sautent sans elles) ; les ROMs ne sont dans aucun dépôt de code : chacun place les siennes dans `roms/` (ignoré par git) ; **étalon d'extraction** `scripts/golden/extract.ts` identique, sinon version du lecteur incrémentée |
 | `supabase/` | `npm run test:sql` (PostgreSQL 16 local) ; `npm run build:functions` |
 | `apps/web` | `npm run build:single -w apps/web`, essai Playwright (`scripts/e2e/run.cjs`, sur les deux plateaux : sans argument HD-2D, avec `classic` le plateau Classique) sans erreur console ; captures dans le scratchpad seulement |
 | fin de session | `npm test` complet, `npm run build`, republication de `awm-embed.html` sur l'artifact (CLAUDE.md) |

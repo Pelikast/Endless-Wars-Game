@@ -34,11 +34,9 @@ Les ROMs européennes, **une par jeu** (on peut commencer dès la première ; ch
 | Advance Wars 2 (Europe) | `AdvanceWars2-EU.gba` | `AW2P` (à confirmer) |
 | Advance Wars: Dual Strike (Europe) | `AdvanceWars3-EU.nds` | `AWRP` (à confirmer) |
 
-- **Où** : branche `rom-dumps` du dépôt **privé** `Pelikast/Endless-Wars` (« Add file » → « Upload
-  files », en vérifiant le nom du dépôt et la branche). **Jamais dans le dépôt public
-  `Endless-Wars-Game`.**
-- Un fichier de plus de 25 Mo ne passe pas par le navigateur : le déposer en `.zip` (comme
-  `AdvanceWars3.zip`).
+- **Où** : hors de tout dépôt de code, avec les autres ROMs de travail ; une session les place dans
+  `roms/` (ignoré par git). **Jamais dans le dépôt public `Endless-Wars-Game`.**
+- Un gros fichier peut être fourni en `.zip`.
 - Facultatif : une sauvegarde `.sav` de chaque version européenne (cartes du Design Room).
 - Les versions japonaises restent hors du chantier.
 

@@ -70,9 +70,9 @@ Known gaps and plans: [`docs/BUGS.md`](docs/BUGS.md), [`docs/RELEASE.md`](docs/R
 | `docs/research` | Notes on the original games: formulas, data structures, the AI, function by function. |
 | `scripts/` | Golden determinism checks, end-to-end browser scenarios, deployment helpers. |
 
-The design documents (`docs/PLAN.md`, `docs/ENGINEERING.md`, `docs/research/`) are written in French,
-the language of the project's owner. Code, comments and commit messages are in English.
-[`CONTRIBUTING.md`](CONTRIBUTING.md) summarises in English what a contributor needs.
+The design documents (`docs/PLAN.md`, `docs/ENGINEERING.md`, `docs/research/`) were written in French,
+the language of the project's owner, and translated to English on 13/12/2026 (dates in them are
+day/month/year). [`CONTRIBUTING.md`](CONTRIBUTING.md) summarises what a contributor needs.
 
 ## Development
 

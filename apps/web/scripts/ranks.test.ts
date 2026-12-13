@@ -129,7 +129,7 @@ function play(m: RomMission, seed: number): GameResult {
   return { seed, outcome, day: state.day, lost, score, robotMs, robotActions, ms: performance.now() - start };
 }
 
-const cell = (g: GameResult) => (g.score ? `${g.score.rank} ${g.score.total} (J${g.day}, ${g.score.speed}/${g.score.power}/${g.score.technique})` : `${g.outcome} J${g.day}`);
+const cell = (g: GameResult) => (g.score ? `${g.score.rank} ${g.score.total} (D${g.day}, ${g.score.speed}/${g.score.power}/${g.score.technique})` : `${g.outcome} D${g.day}`);
 
 /** The table row of a mission: its best game (highest total, then earliest day) and every seed. */
 function row(m: RomMission, games: GameResult[]): string {
@@ -146,7 +146,7 @@ it.skipIf(!existsSync(rom) || !process.env.RANKS)('ranks', () => {
   const lines = [
     `${GAME} ${process.env.MISSIONS ?? GROUP}, robot ${PLAYER} against ${OPPONENT}${process.env.ALLIES ? ' (and the allies)' : ''}, ${SEEDS} seed(s), cap ${DAYS} × par`,
     '',
-    '| Mission | Nom | Par | Meilleur jour | Pertes | Meilleur rang | Rang par graine (total, jour, vitesse/puissance/technique) | Temps (robot par coup) |',
+    '| Mission | Name | Par | Best day | Losses | Best rank | Rank per seed (total, day, speed/power/technique) | Time (robot per move) |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   // Row by row, so a long run that is stopped keeps what it measured.

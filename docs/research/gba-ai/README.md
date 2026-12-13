@@ -59,5 +59,5 @@ GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/npiriou/aw2bhr /som
 # AW1 code: capstone Thumb disassembly of roms/AdvanceWars1.gba at the addresses of aw1.md
 ```
 
-The ROMs stay on the `rom-dumps` branch / `roms/` (ignored); nothing from them is committed here
+The ROMs stay outside the repository, in `roms/` (ignored by git); nothing from them is committed here
 except addresses and a few rule numbers quoted as evidence.
