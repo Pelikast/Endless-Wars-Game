@@ -10,7 +10,7 @@ import type { GameState } from './state.js';
  * DS BattleScore_Speed / _Power / _Technique / _Total and Score_ToRank
  * (sturmds), AW2 sub_080263A4, sub_08026424, sub_080264BC, sub_08026368,
  * sub_08037D80 (aw2bhr), AW1 0x080248BC, 0x08024944, 0x08024A1C, 0x08024880,
- * 0x0803978C (see docs/research/README.md, "Rang").
+ * 0x0803978C (see docs/research/README.md, "End-of-mission rank").
  */
 
 /** The mission groups the games rank. */

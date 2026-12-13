@@ -4,7 +4,7 @@ import { lz77, u16le, u16s, type GbaRom } from './bytes.js';
 import { TERRAIN_CODE_OF, UNITS } from './gba.js';
 import { readAw2Structures } from './gbastructures.js';
 
-/** AW1 and AW2 map graphics (formats in `art.ts` and docs/research/README.md, « Graphismes »). */
+/** AW1 and AW2 map graphics (formats in `art.ts` and docs/research/README.md, "Map graphics"). */
 
 /** Army-independent part of the sprite index rows (unit types 3..17 of sub_080261A4's table). */
 const SPRITE_ROW = [0, 0, 2, 3, 4, 1, 0, 5, 6, 0, 0, 7, 8, 9, 10].flatMap(u16le);

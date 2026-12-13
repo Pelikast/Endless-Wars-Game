@@ -1,17 +1,17 @@
-# Banc des rangs du 03/11/2026 (session 57), révision d'IA 1 : tableaux bruts
+# Rank bench of 03/11/2026 (session 57), AI revision 1: raw tables
 
-Tableaux bruts du banc (`apps/web/scripts/ranks.test.ts`, option `OUT`), gardés pour **ne pas refaire ces
-mesures** tant que l'IA ne change pas (demande du propriétaire, 03/11/2026). La synthèse et les verdicts sont dans
-`docs/research/ranks.md`, section « Session 57 : remesure contre l'IA GBA (AW1, AW2) ».
+Raw tables of the bench (`apps/web/scripts/ranks.test.ts`, `OUT` option), kept so as **not to redo these
+measurements** as long as the AI does not change (owner's request, 03/11/2026). The summary and verdicts are in
+`docs/research/ranks.md`, section "Session 57: re-measurement against the GBA AI (AW1, AW2)".
 
-- **Valables pour** : `AI_REVISION = 1` (`packages/ai`), commit `af94226` (niveaux de la session 57) et suivants
-  tant que `npm run -s golden:replay` reste identique à la référence pour les lignes Normal, Extreme et Impossible
-  d'AW1 et d'AW2. Une nouvelle révision d'IA, ou un changement de règles, les rend périmés.
-- **Fichiers** : `<jeu>-<groupe>.md` = premier passage (robot `extreme`, `SEEDS=2 DAYS=3 MINUTES=15`, adversaire
-  Normal) ; `<jeu>-<groupe>.second` = missions sans le meilleur rang au par du jeu, rejouées ensuite ;
-  `<jeu>-<groupe>-imp*.md` = second passage (robot `impossible`, `SEEDS=3`, mêmes plafond et limite ; `aw2-hard`
-  réparti en trois lots `imp`, `impb`, `impc`).
-- **Dual Strike** : pas remesuré (son IA Normal et son robot Difficile n'ont pas changé) ; ses chiffres de
-  `ranks.md` restent valables.
-- **Niveaux** (arène Facile / Normal / Difficile / Extrême / Impossible) : mesurés à la même révision,
+- **Valid for**: `AI_REVISION = 1` (`packages/ai`), commit `af94226` (levels of session 57) and following as long
+  as `npm run -s golden:replay` stays identical to the reference for the Normal, Extreme and Impossible lines of
+  AW1 and AW2. A new AI revision, or a rules change, makes them obsolete.
+- **Files**: `<game>-<group>.md` = first pass (`extreme` robot, `SEEDS=2 DAYS=3 MINUTES=15`, Normal opponent);
+  `<game>-<group>.second` = missions without the best rank at the game's par, replayed afterwards;
+  `<game>-<group>-imp*.md` = second pass (`impossible` robot, `SEEDS=3`, same cap and limit; `aw2-hard` split
+  into three `imp`, `impb`, `impc` batches).
+- **Dual Strike**: not re-measured (its Normal AI and its Hard robot have not changed); its figures in
+  `ranks.md` remain valid.
+- **Levels** (Easy / Normal / Hard / Extreme / Impossible arena): measured at the same revision,
   `docs/research/gba-ai/design.md` § 12.

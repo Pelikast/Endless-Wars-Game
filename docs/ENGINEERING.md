@@ -1,160 +1,158 @@
-# Règles d'ingénierie — Endless Wars
+# Engineering rules — Endless Wars
 
-Document de référence, **à lire avant tout changement de code** (CLAUDE.md l'impose). Il fixe le niveau de
-qualité rétabli lors de la revue du 28/10/2026 (`docs/REVIEW.md`) et la façon de le garder au fil des
-demandes du propriétaire. Les règles sont écrites pour un développeur senior exigeant : on ne les
-contourne pas « pour aller vite ». Quand une demande du propriétaire semble les contredire, on le lui dit
-en une phrase et on propose la façon propre de faire ; on ne dégrade pas l'architecture en silence.
+Reference document, **to be read before any code change** (CLAUDE.md requires it). It fixes the quality
+level restored during the review of 28/10/2026 (`docs/REVIEW.md`) and the way to keep it through the
+owner's requests. The rules are written for a demanding senior developer: they are not bypassed "to go
+faster". When a request from the owner seems to contradict them, we tell them in one sentence and propose
+the clean way to do it; we do not degrade the architecture silently.
 
-## 1. Architecture (ce qui va où)
+## 1. Architecture (what goes where)
 
-Monorepo npm, TypeScript strict (`strict`, `noUncheckedIndexedAccess`, `noUnusedLocals`,
-`noUnusedParameters`), modules ES, pas de `any`.
+npm monorepo, strict TypeScript (`strict`, `noUncheckedIndexedAccess`, `noUnusedLocals`,
+`noUnusedParameters`), ES modules, no `any`.
 
-| Paquet | Rôle | Dépend de | Règle clé |
+| Package | Role | Depends on | Key rule |
 | --- | --- | --- | --- |
-| `packages/engine` | règles du jeu, état, actions, moteur pur et déterministe ; score de fin de bataille des jeux (`score.ts`, que le serveur recalcule) | rien | aucune dépendance au DOM, au réseau, au temps ou à `Math.random` |
-| `packages/ai` | adversaire ordinateur, options d'action partagées avec l'interface | engine | déterministe : même état → même action, à tous les niveaux |
-| `packages/rom` | lecture des ROMs GBA/DS (cartes, scripts, graphismes, son, sauvegardes) | engine (types et règles) | pur sur un `Uint8Array` ; rien n'est envoyé ; robuste aux ROMs modifiées |
-| `packages/online` | service en ligne (interface `OnlineService`), vérifications partagées client/serveur, rejeu | engine, ai | tout ce que le serveur accepte passe par `validate.ts` ; le client fait les mêmes vérifications avant d'envoyer |
-| `supabase/` | schéma SQL, RLS, fonctions edge (Deno) | online (bundle `_shared/awm.js`) | écritures sensibles seulement par fonctions edge ; RLS complète sur chaque table |
-| `apps/web` | client PWA (Pixi.js, DOM) | tous | couches : `brand`, `i18n`, `render`, `audio`, `game`, `editor`, `rom`, `online`, `ui`, `main.ts` |
+| `packages/engine` | game rules, state, actions, pure and deterministic engine; the games' end-of-battle score (`score.ts`, which the server recomputes) | nothing | no dependency on the DOM, the network, time or `Math.random` |
+| `packages/ai` | computer opponent, action options shared with the interface | engine | deterministic: same state → same action, at every level |
+| `packages/rom` | reading of GBA/DS ROMs (maps, scripts, graphics, sound, saves) | engine (types and rules) | pure on a `Uint8Array`; nothing is sent; robust to modified ROMs |
+| `packages/online` | online service (`OnlineService` interface), checks shared by client/server, replay | engine, ai | everything the server accepts goes through `validate.ts`; the client makes the same checks before sending |
+| `supabase/` | SQL schema, RLS, edge functions (Deno) | online (bundle `_shared/awm.js`) | sensitive writes only through edge functions; full RLS on every table |
+| `apps/web` | PWA client (Pixi.js, DOM) | all | layers: `brand`, `i18n`, `render`, `audio`, `game`, `editor`, `rom`, `online`, `ui`, `main.ts` |
 
-Dans `apps/web/src` :
+In `apps/web/src`:
 
-- `render/theme.ts` et `render/rom-theme.ts` sont **les seuls** endroits qui dessinent tuiles et unités. Le thème d'une ROM **mélange** les ROMs du joueur : ce que les graphismes choisis n'ont pas (cristal, obélisque, tour de com et Grand Bolt de Dual Strike sur ceux de la GBA ; laser, rayon mortel et usine d'AW2 sur ceux de Dual Strike ; tuyaux, labos, silos et structures d'AW2 sur ceux d'AW1) vient de la première autre ROM qui l'a, dessiné comme dans son jeu ; les dessins intégrés ne montrent plus que ce qu'aucune ROM importée n'a. Le choix est pur et testé (`render/kit-mix.ts`) ; `rom-theme.ts` en fait les images.
-- `render/diorama/` dessine aussi le plateau, en 3D (HD-2D, three.js chargé à la demande) : il relève la scène du plateau plat (`BoardView.scene`), qui continue de tout décider et animer, sans jamais dessiner lui-même une tuile ou une unité : le décor debout du thème et les unités et effets deviennent des cartes de leurs propres images tournées vers la caméra (`cards.ts` pour le décor, `billboard.ts`) : vu de dessus, où le plateau commence, il est l'image du plateau Classique pixel pour pixel (même échelle, même place, presque plus de perspective : `rig.ts`, `topness`, testé) ; les volumes de pixels (`voxels.ts`, pur et testé ; `scenery.ts`) ne servent plus qu'aux socles des combats (`billboard.ts`), la caméra est en perspective à longue focale (`rig.ts`, pur et testé), et le joueur la tourne, de la vue de dessus où elle commence jusqu'au plateau vu de côté (`orbit.ts`, pur et testé ; son orbe `orb.ts`, dessiné dans le canvas de la maquette, touché par un bouton transparent ; les unités se retournent quand la caméra passe de l'autre côté et se tiennent au bord de leur case le plus proche d'elle, `facing.ts`, pur et testé) . HD-2D est le plateau par défaut ; sans graphismes de ROM ou sans WebGL, le plateau Classique prend la place. Ses combats (`render/diorama/battle/`) : la chronologie de l'écran de combat de DS (`render/battle-scene.ts`) joue sans peindre (`BattleScene.advance`) et dit ce qu'elle montre (`BattleScene.view`, que lit aussi le peintre de l'écran 2D, `render/battle/paint.ts`) ; la maquette en fait deux socles (petites cartes dessinées par le thème et relevées comme le plateau : `Terrain`, `Scenery`, `Water` ; plan pur et testé dans `layout.ts`), des toiles peintes des fonds du combat, des panneaux pour les figures, et peint par-dessus les panneaux de PV avec le peintre 2D ; `choice.ts` (pur) choisit l'écran (HD-2D ou celui de DS) sans charger three.js.
-- `game/` (sélection, menus, actions possibles) et `editor/` (document, commandes, annulation) sont de la
-  logique **sans graphisme ni DOM**, testée en Node.
-- `ui/` produit du HTML (fonctions « état → html » pures autant que possible) et branche les événements ;
-  un écran = un module ; `ui/boot.ts` tient la machine à états des écrans et l'historique.
-- `main.ts` ne fait que **câbler** : création des écrans, transitions, réglages, ROMs. Pas de logique
-  métier dedans. Toute nouvelle fonctionnalité va dans un module dédié, importé par `main.ts`.
-- Textes visibles : uniquement via `t('clé')` ; chaque clé existe dans les 6 langues (test `i18n.test.ts`).
+- `render/theme.ts` and `render/rom-theme.ts` are **the only** places that draw tiles and units. A ROM theme **mixes** the player's ROMs: what the chosen graphics lack (crystal, obelisk, Com Tower and Grand Bolt of Dual Strike on the GBA ones; laser, death ray and AW2 factory on the Dual Strike ones; pipes, labs, silos and AW2 structures on the AW1 ones) comes from the first other ROM that has it, drawn as in its game; the built-in drawings now show only what no imported ROM has. The choice is pure and tested (`render/kit-mix.ts`); `rom-theme.ts` makes the images from it.
+- `render/diorama/` also draws the board, in 3D (HD-2D, three.js loaded on demand): it lifts the scene of the flat board (`BoardView.scene`), which keeps deciding and animating everything, without ever drawing a tile or a unit itself: the theme's standing scenery and the units and effects become cards of their own images facing the camera (`cards.ts` for the scenery, `billboard.ts`): seen from above, where the board starts, it is the image of the Classic board pixel for pixel (same scale, same place, almost no perspective: `rig.ts`, `topness`, tested); the pixel volumes (`voxels.ts`, pure and tested; `scenery.ts`) now serve only for the battle plinths (`billboard.ts`), the camera is a long-focal-length perspective (`rig.ts`, pure and tested), and the player rotates it, from the top view where it starts to the board seen from the side (`orbit.ts`, pure and tested; its orb `orb.ts`, drawn in the canvas of the mock-up, touched through a transparent button; units turn round when the camera passes to the other side and stand at the edge of their tile nearest to it, `facing.ts`, pure and tested). HD-2D is the default board; without ROM graphics or without WebGL, the Classic board takes its place. Its battles (`render/diorama/battle/`): the timeline of the DS battle screen (`render/battle-scene.ts`) plays without painting (`BattleScene.advance`) and says what it shows (`BattleScene.view`, which the 2D screen painter, `render/battle/paint.ts`, also reads); the mock-up makes two plinths from it (small cards drawn by the theme and lifted like the board: `Terrain`, `Scenery`, `Water`; pure and tested plan in `layout.ts`), painted backdrops of the battle backgrounds, panels for the figures, and paints the HP panels on top with the 2D painter; `choice.ts` (pure) chooses the screen (HD-2D or the DS one) without loading three.js.
+- `game/` (selection, menus, possible actions) and `editor/` (document, commands, undo) are
+  **graphics-free, DOM-free** logic, tested in Node.
+- `ui/` produces HTML ("state → html" functions, as pure as possible) and wires up the events; one screen
+  = one module; `ui/boot.ts` holds the screens' state machine and the history.
+- `main.ts` only does **wiring**: creation of the screens, transitions, settings, ROMs. No business
+  logic in it. Every new feature goes in a dedicated module, imported by `main.ts`.
+- Visible texts: only through `t('key')`; every key exists in the 6 languages (test `i18n.test.ts`).
 
-Taille : un fichier de plus de **≈ 600 lignes** ou une fonction de plus de **≈ 80 lignes** se découpe
-(modules internes nommés par responsabilité, comme `engine/turn.ts`, `engine/attack.ts`,
-`rom/gbaart.ts`, `rom/dsart.ts`). Un fichier ne mélange pas deux responsabilités.
+Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 lines** is split
+(internal modules named by responsibility, like `engine/turn.ts`, `engine/attack.ts`,
+`rom/gbaart.ts`, `rom/dsart.ts`). A file does not mix two responsibilities.
 
-## 2. Invariants (jamais cassés, même sur demande)
+## 2. Invariants (never broken, even on request)
 
-1. **Déterminisme moteur + IA.** Les parties classées enregistrées sont rejouées sur le serveur
-   (`packages/online/src/validate.ts`) : même ordre des appels au générateur (`rng.ts`), mêmes arrondis
-   entiers, même ordre d'itération (tableaux et `Map` en ordre d'insertion), mêmes choix de l'IA (ordre des
-   candidats, égalités, flottants). Tout changement volontaire des règles ou de l'IA :
-   - est une **décision du propriétaire**, notée dans `docs/PLAN.md` (« Décisions prises ») ;
-   - **invalide les parties classées en cours** (à dire au propriétaire) ;
-   - impose de **redéployer les fonctions edge** (`CLAUDE.md`, « Production »).
-   Avant de toucher `engine`, `ai` ou `online` : relancer les étalons (§ 4).
-2. **Données des joueurs.** Formats stockés sur l'appareil : `localStorage` `awm.settings`, `awm.save`
-   (`SavedGame` ; champ facultatif `scenes` depuis le 04/12/2026 : les scènes de dialogue déjà montrées),
-   `awm-online-local`, `awm-online-session`, `awm-published`, `awm.missionRun` (ticket d'une partie de
-   mission classée en cours), `awm-install-hint` (conseil d'installation déjà fermé) ; IndexedDB `awm-maps`, `awm-rom`
-   (`roms`, `romBytes`) ; OPFS ; `MapDef`/`.awm.json` (`formatVersion`) ; `GameState` (sauvegarde et
-   point de reprise serveur `runs.checkpoint`) ; kits de ROM (`ArtKit`, `SoundKit`, `BattleKit`,
-   `UiKit`, `RomMission`). On n'enlève ni ne renomme un champ ; on ajoute un champ **facultatif** avec une
-   valeur par défaut à la lecture ; une rupture de format passe par une version et une migration à la
-   lecture. Si l'extraction des ROMs change de résultat : incrémenter la version du lecteur concerné
-   (`ROM_READER_VERSION`, `ART_VERSION`, `SOUND_VERSION`, `BATTLE_VERSION`, `UI_VERSION`).
-3. **Base de données.** Jamais de suppression de données ; tout changement de schéma = **nouvelle**
-   migration `supabase/migrations/<horodatage>_<nom>.sql` (jamais modifier une migration existante),
-   RLS pour chaque verbe de chaque table, fonctions `security definer` avec `set search_path = public`,
-   `grant`/`revoke` explicites, test dans `supabase/tests/tests.sql`. La migration s'applique **avant** de
-   publier un client qui en dépend ; le client doit marcher avec l'ancien et le nouveau schéma pendant la
+1. **Engine + AI determinism.** The recorded ranked games are replayed on the server
+   (`packages/online/src/validate.ts`): same order of calls to the generator (`rng.ts`), same integer
+   roundings, same iteration order (arrays and `Map` in insertion order), same AI choices (order of
+   candidates, ties, floats). Any deliberate change to the rules or the AI:
+   - is an **owner's decision**, noted in `docs/PLAN.md` ("Decisions taken");
+   - **invalidates the ranked games in progress** (to be told to the owner);
+   - requires **redeploying the edge functions** (`CLAUDE.md`, "Production").
+   Before touching `engine`, `ai` or `online`: rerun the golden references (§
+   4).
+2. **Player data.** Formats stored on the device: `localStorage` `awm.settings`, `awm.save` (`SavedGame`; optional
+   field `scenes` since 04/12/2026: the dialogue scenes already shown), `awm-online-local`, `awm-online-session`,
+   `awm-published`, `awm.missionRun` (ticket of a ranked mission game in progress), `awm-install-hint` (install tip
+   already dismissed); IndexedDB `awm-maps`, `awm-rom` (`roms`, `romBytes`); OPFS; `MapDef`/`.awm.json`
+   (`formatVersion`); `GameState` (save and server resume point `runs.checkpoint`); ROM kits (`ArtKit`, `SoundKit`,
+   `BattleKit`, `UiKit`, `RomMission`). No field is removed or renamed; an **optional** field is added with a default
+   value on read; a format break goes through a version and a migration on read. If the extraction of the ROMs changes
+   result: increment the version of the reader concerned (`ROM_READER_VERSION`, `ART_VERSION`, `SOUND_VERSION`,
+   `BATTLE_VERSION`, `UI_VERSION`).
+3. **Database.** Never any deletion of data; any schema change = a **new** migration
+   `supabase/migrations/<horodatage>_<nom>.sql` (never modify an existing migration), RLS for every verb
+   of every table, `security definer` functions with `set search_path = public`, explicit
+   `grant`/`revoke`, test in `supabase/tests/tests.sql`. The migration is applied **before** publishing a
+   client that depends on it; the client must work with both the old and the new schema during the
    transition.
-4. **Sécurité.** Aucun secret dans le dépôt ni dans le chat (la clé anon est publique, la clé
-   service_role jamais). Les fonctions edge valident **chaque champ** du corps (type, taille, UUID,
-   longueur des listes), répondent par des codes (`error`, `reason`) et jamais par une trace. Côté
-   client, toute valeur insérée dans une URL PostgREST passe par `encodeURIComponent` ; tout HTML
-   construit passe par `esc()`. Pas de `innerHTML` avec du texte non échappé.
-5. **Points d'accroche des essais** (Playwright et tests) : `window.awm`, `window.awmEditor`,
+4. **Security.** No secret in the repository or in the chat (the anon key is public, the
+   service_role key never). The edge functions validate **every field** of the body (type, size,
+   UUID, list length), answer with codes (`error`, `reason`) and never with a stack trace. Client
+   side, every value inserted in a PostgREST URL goes through `encodeURIComponent`; all built HTML
+   goes through `esc()`. No `innerHTML` with unescaped text.
+5. **Test hooks** (Playwright and tests): `window.awm`, `window.awmEditor`,
    `window.awmOnline`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
-   `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`. On ne les renomme pas.
-6. **iOS** : pas d'attribut `accept` sur les champs de fichier (`acceptAttr`).
-7. **Jamais** de ROM ni de données extraites (hors chiffres de règles `packages/engine/data` et `packages/ai/data`) dans
-   une branche de travail, et jamais rien des branches privées du dépôt d'origine dans le dépôt public
-   (`CLAUDE.md` : le dépôt d'origine reste privé). Pas de pull request, pas de push sur
-   `production` sans demande du propriétaire.
-8. **Pas de nouvelle dépendance** sans raison solide écrite dans `docs/PLAN.md` ; jamais de SDK lourd là
-   où `fetch` suffit (le client Supabase est en `fetch` pur).
+   `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`. They are not renamed.
+6. **iOS**: no `accept` attribute on file fields (`acceptAttr`).
+7. **Never** any ROM or extracted data (apart from the rules figures `packages/engine/data` and `packages/ai/data`) in a
+   working branch, and never anything from the private branches of the original repository in the public repository
+   (`CLAUDE.md`: the original repository stays private). No pull request, no push to `production` without the owner's
+   request.
+8. **No new dependency** without a solid reason written in `docs/PLAN.md`; never a heavy SDK where
+   `fetch` suffices (the Supabase client is pure `fetch`).
 
-## 3. Qualité du code (règles de style contraignantes)
+## 3. Code quality (binding style rules)
 
-- **Types** : pas de `any` (hors `Row` PostgREST localisé), pas de `as unknown as` pour contourner un
-  type, pas de `@ts-ignore`. Les `!` (assertion non nulle) ne sont tolérés que sur des tableaux typés dans
-  une boucle chaude ou quand la garde existe deux lignes plus haut ; sinon une garde, une aide (`tileAt`,
-  `currentPlayer`) ou `?? valeurParDéfaut`.
-- **Pureté** : les fonctions de `engine`, `ai`, `rom`, `online/validate` et `web/game`, `web/editor`
-  ne touchent ni DOM, ni temps, ni réseau. Les effets de bord (stockage, audio, réseau) sont dans des
-  modules dédiés et injectables (`http: typeof fetch`, `clock`, `store`).
-- **Pas de duplication** : avant d'écrire une boucle de lecture d'octets, un parcours de cases, une
-  conversion, chercher l'aide existante (`bytes.ts` : `u16s`, `lz77Stream`, `longestRun` ;
-  `state.ts` : `tileAt`, `unitAt`, `unitById` ; `query.ts` ; `ui/dom.ts` ; `ui/console.ts`).
-  Deux occurrences = on factorise, en gardant un résultat prouvé identique.
-- **Nommage** : anglais, précis, cohérent avec le fichier (`readX` lit, `findX` cherche par contenu,
-  `checkX` renvoie une raison, `canX` répond vrai/faux, `doX` applique une action). Pas d'abréviation
-  nouvelle.
-- **Commentaires** : en anglais, ils expliquent le **pourquoi** et la règle tirée de la ROM (nom de la
-  fonction décompilée, adresse), jamais la paraphrase du code ; un commentaire périmé se supprime.
-  En-tête de module d'une phrase pour tout nouveau fichier.
-- **Erreurs** : le moteur lève `ActionError` pour un coup refusé, `MapFileError` pour un fichier de carte,
-  `RomError` (code) pour une ROM ; `online` renvoie des raisons (`Checked<T>`), ne lève `OnlineError`
-  qu'avec un code connu du client. Une exception inattendue n'est jamais avalée sans commentaire qui
-  dit pourquoi.
-- **Performance** : aucune optimisation sans mesure avant/après notée dans le commit ou `docs/PLAN.md`.
-  Les chemins chauds connus : `render/board.ts` (chaque image), `ai/ds/`, `ai/gba/` et `ai/search.ts` (chaque coup), les
-  synthétiseurs `sseq.ts`/`m4a.ts`, `art.ts` (importation). Pas d'allocation par image dans le rendu.
-- **Tests** : tout bug corrigé a un test qui le reproduit (qui échouait avant) ; toute fonction pure
-  nouvelle a un test ; les tests ROM utilisent `roms/` et se sautent sans. Les tests restent rapides
-  (l'arène IA est la seule exception, ≈ 90 s).
-- **Interface** : HTML produit par des fonctions pures, événements par délégation `data-cmd`,
-  focus conservé lors d'un nouveau rendu, rôles ARIA existants gardés, textes via `t()`, règles de
-  pixel art de `.claude/skills/pixel-art-ui/SKILL.md` pour tout dessin.
+- **Types**: no `any` (except the localised PostgREST `Row`), no `as unknown as` to get around a type, no
+  `@ts-ignore`. `!` (non-null assertion) is tolerated only on typed arrays in a hot loop or when the guard
+  exists two lines above; otherwise a guard, a helper (`tileAt`, `currentPlayer`) or `?? defaultValue`.
+- **Purity**: the functions of `engine`, `ai`, `rom`, `online/validate` and `web/game`, `web/editor`
+  touch neither the DOM, nor time, nor the network. Side effects (storage, audio, network) live in
+  dedicated, injectable modules (`http: typeof fetch`, `clock`, `store`).
+- **No duplication**: before writing a byte-reading loop, a tile traversal, a conversion, look for
+  the existing helper (`bytes.ts`: `u16s`, `lz77Stream`, `longestRun`; `state.ts`: `tileAt`,
+  `unitAt`, `unitById`; `query.ts`; `ui/dom.ts`; `ui/console.ts`). Two occurrences = we factor out,
+  keeping a result proven identical.
+- **Naming**: English, precise, consistent with the file (`readX` reads, `findX` searches by content,
+  `checkX` returns a reason, `canX` answers true/false, `doX` applies an action). No new
+  abbreviation.
+- **Comments**: in English, they explain the **why** and the rule taken from the ROM (name of the
+  decompiled function, address), never a paraphrase of the code; an outdated comment is deleted. A
+  one-sentence module header for every new file.
+- **Errors**: the engine throws `ActionError` for a refused move, `MapFileError` for a map file,
+  `RomError` (code) for a ROM; `online` returns reasons (`Checked<T>`), and throws `OnlineError` only with
+  a code known to the client. An unexpected exception is never swallowed without a comment saying why.
+- **Performance**: no optimisation without a before/after measurement noted in the commit or `docs/PLAN.md`. The known
+  hot paths: `render/board.ts` (every frame), `ai/ds/`, `ai/gba/` and `ai/search.ts` (every move), the synthesisers
+  `sseq.ts`/`m4a.ts`, `art.ts` (import). No per-frame allocation in rendering.
+- **Tests**: every fixed bug has a test that reproduces it (that failed before); every new pure
+  function has a test; the ROM tests use `roms/` and skip without it. Tests stay fast (the AI arena
+  is the only exception, ≈ 90 s).
+- **Interface**: HTML produced by pure functions, events by `data-cmd` delegation, focus kept on
+  re-render, existing ARIA roles kept, texts through `t()`, pixel art rules of
+  `.claude/skills/pixel-art-ui/SKILL.md` for any drawing.
 
-## 4. Vérifications obligatoires avant tout commit
+## 4. Mandatory checks before any commit
 
 ```sh
-npm run typecheck                     # tout le monorepo et les scripts (`scripts/tsconfig.json`), zéro erreur
-npm run check:code                    # la part mécanique du § 3 (tailles, `any`, casts, exports sans utilisateur) : zéro constat
-npm test -w packages/<paquet touché>  # et apps/web si le client change
+npm run typecheck                     # the whole monorepo and the scripts (`scripts/tsconfig.json`), zero errors
+npm run check:code                    # the mechanical part of § 3 (sizes, `any`, casts, exports without a user): zero findings
+npm test -w packages/<touched package>  # and apps/web if the client changes
 ```
 
-Selon le périmètre touché, en plus :
+Depending on the scope touched, in addition:
 
-| Touché | En plus |
+| Touched | In addition |
 | --- | --- |
-| `engine`, `ai`, `online` | **étalon de rejeu** `scripts/golden/replay.ts` (voir ci-dessous) identique à la référence ; sinon c'est une régression, ou un changement de règles décidé par le propriétaire (alors : nouvelle référence, note dans `docs/PLAN.md`, redéploiement des fonctions edge) |
-| `rom` | tests avec les trois ROMs (et, facultatives, les trois européennes `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds` : les tests qui en ont besoin se sautent sans elles) ; les ROMs ne sont dans aucun dépôt de code : chacun place les siennes dans `roms/` (ignoré par git) ; **étalon d'extraction** `scripts/golden/extract.ts` identique, sinon version du lecteur incrémentée |
-| `supabase/` | `npm run test:sql` (PostgreSQL 16 local) ; `npm run build:functions` |
-| `apps/web` | `npm run build:single -w apps/web`, essai Playwright (`scripts/e2e/run.cjs`, sur les deux plateaux : sans argument HD-2D, avec `classic` le plateau Classique) sans erreur console ; captures dans le scratchpad seulement |
-| fin de session | `npm test` complet, `npm run build`, republication de `awm-embed.html` sur l'artifact (CLAUDE.md) |
+| `engine`, `ai`, `online` | **replay golden reference** `scripts/golden/replay.ts` (see below) identical to the reference; otherwise it is a regression, or a rules change decided by the owner (then: new reference, note in `docs/PLAN.md`, redeployment of the edge functions) |
+| `rom` | tests with the three ROMs (and, optionally, the three European ones `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds`: the tests that need them skip without them); the ROMs are in no code repository: everyone places their own in `roms/` (ignored by git); **extraction golden reference** `scripts/golden/extract.ts` identical, otherwise reader version incremented |
+| `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
+| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; screenshots in the scratchpad only |
+| end of session | complete `npm test`, `npm run build`, republication of `awm-embed.html` to the artifact (CLAUDE.md) |
 
-Les étalons (`scripts/golden/*.ts`) hachent les parties IA contre IA et le résultat de `readRom` ; leurs
-références sont dans `scripts/golden/reference/` (texte, sans donnée de ROM). Commande :
-`npm run -s golden:replay > /tmp/replay.txt && diff scripts/golden/reference/replay.txt /tmp/replay.txt`
-(idem `golden:extract` / `extract.txt`). Rejeu ≈ 15 min (les niveaux qui cherchent), extraction ≈ 5 s.
+The golden references (`scripts/golden/*.ts`) hash the AI-vs-AI games and the result of `readRom`; their
+references are in `scripts/golden/reference/` (text, no ROM data). Command: `npm run -s golden:replay >
+/tmp/replay.txt && diff scripts/golden/reference/replay.txt /tmp/replay.txt` (same for `golden:extract`
+/ `extract.txt`). Replay ≈ 15 min (the levels that search), extraction ≈ 5 s.
 
-## 5. Méthode pour toute demande du propriétaire
+## 5. Method for any request from the owner
 
-1. Lire `CLAUDE.md`, ce document, `docs/PLAN.md` (« Décisions prises », « Prochaine étape ») et, si le
-   sujet le demande, `docs/research/README.md` et `docs/REVIEW.md` (« Reste à faire »).
-2. Situer la demande dans l'architecture (§ 1) : quel paquet, quel module ; s'il n'existe pas, le créer
-   plutôt que grossir un fichier existant.
-3. Chercher l'existant avant d'écrire (`grep -rn`), réutiliser les aides, ne pas dupliquer.
-4. Écrire le test (ou l'étalon) d'abord quand c'est un bug ; coder ; relancer § 4.
-5. Relire son propre diff comme un relecteur hostile : régression de déterminisme, format de données,
-   point d'accroche, texte sans `t()`, `!` ajouté, fichier qui grossit, commentaire paraphrase.
-6. Commit en anglais, message clair (quoi et pourquoi) ; `docs/PLAN.md` mis à jour (état, décisions,
-   journal avec coût estimé) ; résumé en français au propriétaire : ce qui a changé, les risques, s'il
-   faut redéployer les fonctions edge ou appliquer une migration, ce qu'il doit tester.
+1. Read `CLAUDE.md`, this document, `docs/PLAN.md` ("Decisions taken", "Suggested next step") and, if
+   the subject requires it, `docs/research/README.md` and `docs/REVIEW.md` ("Remaining to do").
+2. Place the request in the architecture (§ 1): which package, which module; if it does not exist,
+   create it rather than growing an existing file.
+3. Look for what exists before writing (`grep -rn`), reuse the helpers, do not duplicate.
+4. Write the test (or golden reference) first when it is a bug; code; rerun § 4.
+5. Reread your own diff like a hostile reviewer: determinism regression, data format, test hook, text
+   without `t()`, added `!`, growing file, paraphrase comment.
+6. Commit in English, clear message (what and why); `docs/PLAN.md` updated (status, decisions, log
+   with estimated cost); summary in French to the owner: what changed, the risks, whether the edge
+   functions must be redeployed or a migration applied, what they must test.
 
-## 6. Ce qu'on ne fait pas
+## 6. What we do not do
 
-- Pas de « correction rapide » dans `main.ts` ou `editor-ui.ts` qui ajoute un cas particulier : on passe
-  par le module responsable.
-- Pas de `setTimeout` pour masquer une course ; on corrige l'ordre ou l'état.
-- Pas de `console.log` laissé ; `console.error` seulement dans les gardes d'erreurs inattendues.
-- Pas de code mort gardé « au cas où » ; pas d'`export` sans utilisateur hors du fichier.
-- Pas de changement de règle du jeu ou de l'IA « parce que ça paraît mieux » : c'est une décision du
-  propriétaire, documentée, avec ses conséquences (§ 2.1).
-- Pas de refactorisation d'un module sans son étalon ou ses tests verts avant et après.
+- No "quick fix" in `main.ts` or `editor-ui.ts` that adds a special case: we go through the responsible
+  module.
+- No `setTimeout` to hide a race; we fix the order or the state.
+- No `console.log` left behind; `console.error` only in the guards for unexpected errors.
+- No dead code kept "just in case"; no `export` without a user outside the file.
+- No change to the game rules or the AI "because it seems better": it is an owner's decision,
+  documented, with its consequences (§ 2.1).
+- No refactoring of a module without its golden reference or its tests green before and after.

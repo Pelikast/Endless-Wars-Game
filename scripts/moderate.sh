@@ -1,5 +1,5 @@
 #!/bin/bash
-# Moderation of the online space by the project's owner (supabase/README.md, "Modération"): reports
+# Moderation of the online space by the project's owner (supabase/README.md, "Moderation"): reports
 # on maps, hide / restore / remove a map, a player's maps and reports, the problem reports players
 # sent. Runs the `moderation.*` SQL functions (migrations 20261203140000 and 20261203150000) through
 # the Supabase management API, like scripts/deploy-functions.sh: needs SUPABASE_ACCESS_TOKEN in the

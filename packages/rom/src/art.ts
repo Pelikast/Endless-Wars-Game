@@ -11,7 +11,7 @@ import type { MeteorKit } from './gbameteor.js';
  * This file holds the kit and what the client draws from it; the readers are in `gbaart.ts`
  * and `dsart.ts`.
  *
- * AW2 (`readAw2Art`; see docs/research/README.md, « Graphismes »):
+ * AW2 (`readAw2Art`; see docs/research/README.md, "Map graphics"):
  * - the map tileset is LZ77 data loaded at 0x06008000 (BG char block 2): 768 4bpp tiles;
  * - each map tile id (the u16 of the maps) is a 16x16 block of four tilemap entries
  *   (tile, flips, palette), 0x400 blocks right before the tile id -> terrain table;

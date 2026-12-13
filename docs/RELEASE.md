@@ -1,342 +1,334 @@
-# Vers la version publique — bilan et plan (session 59, 03/12/2026)
+# Towards the public release — assessment and plan (session 59, 03/12/2026)
 
-Demande du propriétaire : « où en est-on avant une version publique ? Tout paraît fouillis, les menus
-complexes, et il y a pas mal de bugs. Que ferais-tu ? Fais-moi un plan complet. »
+The owner's request: "where do we stand before a public release? Everything feels messy, the menus
+are complex, and there are quite a few bugs. What would you do? Give me a complete plan."
 
-Ce document donne le bilan (ce qui a été regardé, ce qui a été trouvé) puis le plan par lots. Rien n'est
-commencé le 03/12 au soir, sur les décisions du propriétaire (§ 3). `docs/PLAN.md` y renvoie.
+This document gives the assessment (what was examined, what was found) then the plan by batch. Nothing
+is started on the evening of 03/12, pending the owner's decisions (§ 3). `docs/PLAN.md` points here.
 
-## 1. Bilan
+## 1. Assessment
 
-### 1.1 Ce qui a été regardé
+### 1.1 What was examined
 
-Version examinée : `production` (commit `9fe253a`, session 58 du 04/11/2026), celle du site.
+Version examined: `production` (commit `9fe253a`, session 58 of 04/11/2026), the one on the site.
 
-| Vérification | Résultat |
+| Check | Result |
 | --- | --- |
-| `npm run typecheck` | sans erreur |
-| `npm test` (5 paquets) | 684 tests passés, 4 ignorés |
-| Scénario `scripts/e2e/run.cjs` (import des 3 ROMs, titre, menu, mission, annuler, recommencer, éditeur) | passe, aucune erreur console |
-| Toutes les missions des 3 ROMs (655), ordinateur contre ordinateur au niveau Normal, 8 jours chacune | 124 714 actions, aucune exception, aucun état incohérent |
-| Parcours à la main dans Chromium, en français : téléphone tenu droit 393×852 (toucher, écran ×3) et ordinateur 1280×800 | constats ci-dessous |
+| `npm run typecheck` | no errors |
+| `npm test` (5 packages) | 684 tests passed, 4 skipped |
+| Scenario `scripts/e2e/run.cjs` (import of the 3 ROMs, title, menu, mission, undo, restart, editor) | passes, no console errors |
+| All the missions of the 3 ROMs (655), computer against computer at Normal level, 8 days each | 124,714 actions, no exception, no inconsistent state |
+| Manual walkthrough in Chromium, in French: phone held upright 393×852 (touch, screen ×3) and desktop 1280×800 | findings below |
 
-**Limites de cet examen** : pas de vrai iPhone (Safari, son, installation en appli, performances du
-plateau HD-2D), pas de ROM européenne ou japonaise, serveur non joint depuis la page d'essai (les écrans
-en ligne ont été vus vides). Les essais automatiques ne voient ni un son en retard ni une animation
-laide : ils trouvent les plantages, pas l'inconfort.
+**Limits of this examination**: no real iPhone (Safari, sound, installation as an app, HD-2D board
+performance), no European or Japanese ROM, server not reachable from the test page (the online screens
+were seen empty). Automated tests see neither late sound nor ugly animation: they find crashes, not
+discomfort.
 
 ### 1.2 Verdict
 
-Le **fond est solide et rare** : règles fidèles des trois jeux, 655 missions lues des ROMs avec leurs
-dialogues, l'IA d'origine, rangs, éditeur complet, cartes en ligne, classements vérifiés par le serveur,
-sauvegarde cloud, six langues, et une base de code tenue (tests, étalons, règles écrites).
+The **foundation is solid and rare**: faithful rules of the three games, 655 missions read from the ROMs
+with their dialogues, the original AI, ranks, a full editor, online maps, server-verified leaderboards,
+cloud save, six languages, and a well-kept codebase (tests, golden references, written rules).
 
-La **forme n'est pas prête pour le public**. Le jeu est une **alpha technique** : tout existe, mais
-58 sessions ont ajouté des fonctions une par une sans passe d'ensemble sur l'expérience. L'impression de
-fouillis est fondée et a des causes précises (§ 1.3). Les bugs que j'ai pu reproduire sont peu nombreux et
-surtout d'interface (§ 1.4) : ceux que le propriétaire rencontre viennent très probablement du toucher
-réel, de Safari et du plateau HD-2D, que mes essais ne voient pas. Il faut donc **sa liste**, et un moyen
-simple de la produire (lot 1).
+The **form is not ready for the public**. The game is a **technical alpha**: everything exists, but 58
+sessions added features one by one without an overall pass on the experience. The impression of mess is
+justified and has precise causes (§ 1.3). The bugs I could reproduce are few and mostly in the interface
+(§ 1.4): those the owner runs into most likely come from real touch, Safari and the HD-2D board, which my
+tests do not see. So **their list** is needed, along with a simple way to produce it (batch 1).
 
-Distance estimée jusqu'à une **bêta publique** : lots 1 à 6, soit **13 à 18 sessions** (estimation, à
-≈ 25-30 $ la session). Aucune nouvelle fonction de jeu n'est nécessaire avant la sortie.
+Estimated distance to a **public beta**: batches 1 to 6, i.e. **13 to 18 sessions** (estimate, at ≈
+$25-30 a session). No new gameplay feature is needed before release.
 
-### 1.3 D'où vient le « fouillis »
+### 1.3 Where the "mess" comes from
 
-- **F1. Deux interfaces dans le même jeu.** Les menus (titre, menu principal, campagnes, cartes
-  communautaires, options, crédits) sont en style console pixel. Mais **la partie elle-même** (barre du
-  haut, boutons « Menu » / « Fin de tour », menu d'actions, menu de partie, prévision de dégâts, fiche
-  d'infos, fenêtre de dialogue, écran de victoire) et **tout l'éditeur** sont restés dans l'ancien style
-  « appli web sombre » (police système, boutons arrondis). Les réglages ouverts en partie sont, eux, en
-  style console par-dessus. On passe 95 % du temps dans la partie : c'est elle qui donne l'impression
-  d'un prototype.
-- **F2. Sur téléphone, le plateau est minuscule.** Une carte de 19×12 tenue droite s'affiche avec des
-  cases de **16 px** (≈ 2,5 mm) et occupe **≈ 22 % de l'écran**, entre deux grandes zones vides. Cause :
-  la caméra montre toujours la carte entière au départ (`Camera.fit`) et arrondit vers le bas à un
-  multiple de 16 pixels physiques. Viser une unité au doigt est difficile.
-- **F3. Barre du haut en partie, sur téléphone** : « Orange Star » coupé, « Fin de tour » sur deux
-  lignes, bouton ▦ sans nom (vue de dessus), jauge de pouvoir détachée sous la barre, orbe de caméra en
-  bas à droite. Cinq commandes de styles différents autour du plateau.
-- **F4. Trop de choix montrés d'emblée.**
-  - Préparer une mission de campagne : 7 lignes (Humain / Ordinateur, CO, partenaire de tag, difficulté,
-    CO adverse, partenaire adverse) avant « Jouer », dont un partenaire de tag proposé pour AW1 et AW2,
-    qui n'en ont pas. Boutons « Règles », « Classement », « Jouer » alignés en escalier.
-  - Menu de partie : 9 entrées (Fin de tour, Annuler, Pouvoir, Règles, Réglages, Recommencer,
-    Abandonner, Retour au menu, Annuler).
-  - Options : 14 réglages, dont plusieurs techniques (inverser l'axe X / Y de la caméra, images par
-    seconde, compteur d'images, « Musique de », « Graphismes de la carte », « Plateau »).
-- **F5. Écrans qui débordent sur téléphone.** Onglets d'Options coupés (« Sauvegar… », l'onglet ROMs
-  hors de l'écran sans indication), libellés tronqués (« Graphismes d… », « Animations de c… »), réglages
-  en partie sur trois lignes par libellé avec le texte d'aide coupé en bas, menu de partie dont « Retour
-  au menu » passe sous « Annuler ». Sur chaque page, la fenêtre du haut prend ≈ 40 % de l'écran pour
-  deux lignes d'aide.
-- **F6. Voix et textes inégaux.** Tutoiement en ligne (« Indique ton adresse e-mail », « Connecte-toi »),
-  vouvoiement ailleurs (« vos ROMs », « Votre progression ») ; « 8 jour(s) » ; dialogues des missions en
-  anglais dans une interface en français (texte des ROMs US).
-- **F7. Éditeur.** Sur téléphone, le bouton ☰ ouvre une feuille qui mélange outils, liste des 19 terrains
-  en mots, et panneaux (Fichier, Carte, Joueurs…) ; les palettes sont des mots et non des images de
-  tuiles ; les panneaux sont de longs formulaires. Fonctionnel, mais d'un autre produit.
-- **F8. Écran « Cartes communautaires »** : la fenêtre du haut affiche les filtres comme du texte (« Tri :
-  Mieux notées »), la recherche apparaît deux fois, l'état vide n'explique pas quoi faire.
+- **F1. Two interfaces in the same game.** The menus (title, main menu, campaigns, community maps,
+  options, credits) are in pixel console style. But **the game itself** (top bar, "Menu" / "End turn"
+  buttons, action menu, game menu, damage forecast, info sheet, dialogue window, victory screen) and
+  **the whole editor** remained in the old "dark web app" style (system font, rounded buttons). The
+  settings opened during a game are, for their part, in console style on top. 95% of the time is spent
+  in the game: it is what gives the impression of a prototype.
+- **F2. On a phone, the board is tiny.** A 19×12 map held upright is displayed with **16 px** tiles (≈
+  2.5 mm) and takes up **≈ 22% of the screen**, between two large empty areas. Cause: the camera always
+  shows the whole map at the start (`Camera.fit`) and rounds down to a multiple of 16 physical pixels.
+  Aiming at a unit with a finger is difficult.
+- **F3. Top bar in game, on a phone**: "Orange Star" cut off, "End turn" on two lines, an unnamed ▦
+  button (top view), power gauge detached below the bar, camera orb at bottom right. Five controls of
+  different styles around the board.
+- **F4. Too many choices shown up front.**
+  - Preparing a campaign mission: 7 rows (Human / Computer, CO, tag partner, difficulty, opposing CO,
+    opposing partner) before "Play", including a tag partner offered for AW1 and AW2, which have none.
+    "Rules", "Leaderboard", "Play" buttons lined up in a staircase.
+  - Game menu: 9 entries (End turn, Undo, Power, Rules, Settings, Restart, Give up, Back to
+    menu, Cancel).
+  - Options: 14 settings, several of them technical (invert camera X / Y axis, frames per second,
+    frame counter, "Music from", "Map graphics", "Board").
+- **F5. Screens that overflow on a phone.** Options tabs cut off ("Sauvegar…", the ROMs tab off screen
+  with no indication), truncated labels ("Graphismes d…", "Animations de c…"), settings in game on three
+  lines per label with the help text cut off at the bottom, game menu where "Back to menu" slides under
+  "Cancel". On every page, the top window takes ≈ 40% of the screen for two lines of help.
+- **F6. Uneven voice and texts.** Informal "tu" online ("Indique ton adresse e-mail", "Connecte-toi"),
+  formal "vous" elsewhere ("vos ROMs", "Votre progression"); "8 jour(s)"; mission dialogues in English in
+  a French interface (text from the US ROMs).
+- **F7. Editor.** On a phone, the ☰ button opens a sheet that mixes tools, a list of the 19 terrains in
+  words, and panels (File, Map, Players…); the palettes are words rather than tile images; the panels are
+  long forms. Functional, but from another product.
+- **F8. "Community maps" screen**: the top window shows the filters as text ("Sort: Best rated"), the
+  search appears twice, the empty state does not explain what to do.
 
-### 1.4 Bugs et risques trouvés
+### 1.4 Bugs and risks found
 
-| # | Constat | Gravité |
+| # | Finding | Severity |
 | --- | --- | --- |
-| B1 | **Bouton Retour du navigateur** : après un Retour depuis une page (« Cartes communautaires », Options…), le menu s'affiche mais son entrée d'historique porte le nom de la page quittée (`history.state` lu pendant l'essai ; cause probable dans `app/history.ts`, qui réécrit l'entrée avant que le menu soit ouvert). Après un passage par Campagnes, un Retour depuis une autre page a mené à l'écran titre au lieu du menu. Le Retour depuis la préparation d'une mission saute directement au menu, alors que le bouton ◀ à l'écran remonte d'un niveau. | gênant (Android, geste de Safari) |
-| B2 | **Action refusée par le moteur : rien à l'écran.** `onError` n'écrit qu'un `console.warn`. Pour le joueur, son ordre disparaît sans explication ; pour l'ordinateur, la même action peut être reproposée sans fin. Vu sur la version du 28/10 : débarquement sur un ennemi caché par le brouillard (« drop tile occupied », 3 missions d'AW1), tour de l'ordinateur bloqué. Pas reproduit avec l'IA actuelle, mais le moteur refuse toujours ce débarquement et rien ne protège la boucle. | bloquant quand il arrive |
-| B3 | L'écran de victoire s'affiche **en même temps** que le dialogue de fin de mission (vu sur la version du 28/10, à revérifier). | mineur |
-| B4 | Débordements de F5 (menu de partie, onglets, libellés, aide coupée). | gênant sur téléphone |
-| B5 | **Aucun essai automatique ne touche l'écran** : le scénario e2e joue au clavier et par `ctrl.tap()`. Le toucher, le plateau HD-2D et le téléphone ne sont couverts par rien, alors que c'est là que le propriétaire joue. | risque |
-| B6 | **ROMs** : tout code de jeu `AWR*` / `AW2*` est accepté, mais seules les ROMs US sont testées, et plusieurs lecteurs utilisent des adresses US (`rom/sound.ts`, scènes sur l'état de la partie, données de l'IA GBA). Résultat inconnu avec une cartouche européenne ou japonaise. | risque de lancement |
-| B7 | **Dépôt** : la branche par défaut de GitHub et `CLAUDE.md` désignaient `claude/great-cori-0k20w7`, en retard de 117 commits sur `production`. Cette session a démarré sur l'ancienne version. `CLAUDE.md` est corrigé ; la branche par défaut de GitHub reste à changer (réglage du dépôt). | risque de travail perdu |
-| B8 | Restes de `docs/REVIEW.md` (« Reste à faire ») : validation complète de `objectives` / `structures.targets` dans `parseMapFile`, taille maximale d'une carte publiée, `confirm()` du navigateur encore utilisé à 3 endroits, limites de mise à jour d'une carte, comptes jetables et signalements. | à traiter avant ouverture |
+| B1 | **Browser Back button**: after a Back from a page ("Community maps", Options…), the menu is displayed but its history entry carries the name of the page that was left (`history.state` read during the test; probable cause in `app/history.ts`, which rewrites the entry before the menu is open). After a pass through Campaigns, a Back from another page led to the title screen instead of the menu. Back from mission preparation jumps straight to the menu, whereas the on-screen ◀ button goes up one level. | annoying (Android, Safari gesture) |
+| B2 | **Action refused by the engine: nothing on screen.** `onError` only writes a `console.warn`. For the player, their order disappears without explanation; for the computer, the same action may be proposed again endlessly. Seen on the 28/10 version: unloading onto an enemy hidden by the fog ("drop tile occupied", 3 AW1 missions), computer turn blocked. Not reproduced with the current AI, but the engine still refuses this unload and nothing protects the loop. | blocking when it happens |
+| B3 | The victory screen is displayed **at the same time** as the end-of-mission dialogue (seen on the 28/10 version, to be rechecked). | minor |
+| B4 | Overflows from F5 (game menu, tabs, labels, cut-off help). | annoying on a phone |
+| B5 | **No automated test touches the screen**: the e2e scenario plays with the keyboard and through `ctrl.tap()`. Touch, the HD-2D board and the phone are covered by nothing, yet that is where the owner plays. | risk |
+| B6 | **ROMs**: any `AWR*` / `AW2*` game code is accepted, but only the US ROMs are tested, and several readers use US addresses (`rom/sound.ts`, scenes on the game state, GBA AI data). Result unknown with a European or Japanese cartridge. | launch risk |
+| B7 | **Repository**: GitHub's default branch and `CLAUDE.md` named `claude/great-cori-0k20w7`, 117 commits behind `production`. This session started on the old version. `CLAUDE.md` is fixed; GitHub's default branch remains to be changed (repository setting). | risk of lost work |
+| B8 | Leftovers from `docs/REVIEW.md` ("Remaining to do"): full validation of `objectives` / `structures.targets` in `parseMapFile`, maximum size of a published map, browser `confirm()` still used in 3 places, update limits of a map, throwaway accounts and reports. | to handle before opening |
 
-### 1.5 Ce qui manque pour ouvrir au public (hors interface)
+### 1.5 What is missing to open to the public (outside the interface)
 
-- **Première visite.** Sans ROM, le site ne montre que l'écran d'importation : un visiteur ne peut rien
-  essayer et aucune page n'explique comment obtenir la copie de sa cartouche. Pas de tutoriel propre
-  (l'entraînement d'AW1 en tient lieu, seulement avec cette ROM, en anglais).
-- **Données personnelles (RGPD)** : des comptes par e-mail existent, mais ni page de confidentialité, ni
-  suppression de compte, ni conditions pour les cartes publiées.
-- **Modération** : 5 signalements cachent une carte, mais aucun outil pour le propriétaire (voir les
-  signalements, rétablir, bannir).
-- **Exploitation** : codes de connexion envoyés par un compte Gmail (quota quotidien) ; des limites de
-  débit existent pour les parties classées et les sauvegardes, pas pour la publication de cartes ; aucune
-  remontée des erreurs des joueurs ; une nouvelle version remplace l'ancienne sans prévenir (le service
-  worker prend la main seul) ; version figée à 0.1.0.
-- **Signalement de bug** : une partie est déjà « carte + graine + liste d'actions », mais rien ne permet
-  au joueur d'envoyer ce fichier.
+- **First visit.** Without a ROM, the site shows only the import screen: a visitor cannot try anything
+  and no page explains how to get a copy of one's cartridge. No proper tutorial (AW1's training stands
+  in for it, only with that ROM, in English).
+- **Personal data (GDPR)**: email accounts exist, but there is no privacy page, no account deletion, no
+  terms for published maps.
+- **Moderation**: 5 reports hide a map, but there is no tool for the owner (see the reports,
+  restore, ban).
+- **Operations**: login codes sent from a Gmail account (daily quota); rate limits exist for ranked games
+  and saves, not for map publication; no reporting of players' errors; a new version replaces the old one
+  without warning (the service worker takes over by itself); version frozen at 0.1.0.
+- **Bug report**: a game is already "map + seed + list of actions", but nothing lets the player send
+  that file.
 
 ## 2. Plan
 
-Principe : **gel des nouvelles fonctions** jusqu'à la bêta. Chaque lot fait une ou deux sessions, se
-termine par les vérifications de `docs/ENGINEERING.md` § 4, des captures en 393×852, 852×393 et
-1280×800, et une publication sur `production` seulement à la demande du propriétaire.
+Principle: **freeze on new features** until the beta. Each batch takes one or two sessions, ends
+with the checks of `docs/ENGINEERING.md` § 4, screenshots in 393×852, 852×393 and 1280×800, and a
+publication to `production` only at the owner's request.
 
-### Lot 1 — Stabiliser et rendre les bugs visibles (2 à 3 sessions)
+### Batch 1 — Stabilise and make bugs visible (2 to 3 sessions)
 
-1. **Liste des bugs du propriétaire** dans `docs/BUGS.md` (un par ligne : où, quoi, appareil, état).
-2. **« Signaler un problème »** dans le menu de partie et Options : exporte un fichier (version, appareil,
-   réglages, carte, graine, journal d'actions, dernière erreur) que le propriétaire m'envoie ; je rejoue
-   la partie à l'identique. Aucune ROM dedans.
-3. **Erreurs visibles** (B2) : une action refusée affiche un message ; une action refusée de l'ordinateur
-   termine son tour au lieu de boucler ; erreurs inattendues gardées pour le rapport.
-4. **Essais au toucher** (B5) : scénario e2e sur téléphone (toucher réel sur le plateau HD-2D et
-   classique, menu d'actions, combat, fin de tour, Retour) ; l'essai des 655 missions ajouté aux étalons.
-5. Corrections : B1 (historique), B3, B4, puis la liste du propriétaire, chacune avec son test.
-6. Restes de la revue (B8) qui touchent la sécurité des cartes publiées.
+1. **The owner's bug list** in `docs/BUGS.md` (one per line: where, what, device, status).
+2. **"Report a problem"** in the game menu and Options: exports a file (version, device, settings, map,
+   seed, action log, last error) that the owner sends me; I replay the game identically. No ROM in it.
+3. **Visible errors** (B2): a refused action shows a message; a refused computer action ends its turn
+   instead of looping; unexpected errors kept for the report.
+4. **Touch tests** (B5): e2e scenario on a phone (real touch on the HD-2D and classic boards, action
+   menu, combat, end turn, Back); the test of the 655 missions added to the golden references.
+5. Fixes: B1 (history), B3, B4, then the owner's list, each with its test.
+6. Leftovers from the review (B8) that affect the security of published maps.
 
-*Fini quand* : la liste du propriétaire est vide ou triée, les essais au toucher passent sur les trois
-formats.
+*Done when*: the owner's list is empty or triaged, the touch tests pass on the three formats.
 
-### Lot 2 — Simplifier (2 sessions)
+### Batch 2 — Simplify (2 sessions)
 
-1. **Préparation d'une mission** : pour une mission de campagne, un écran « mission, rang obtenu,
-   difficulté, Jouer » ; le reste (qui joue chaque armée, COs, partenaires) derrière « Options avancées »,
-   et seulement ce que le jeu de la mission permet (pas de tag hors DS).
-2. **Menu de partie** à 5 entrées : Fin de tour, Pouvoir, Annuler l'action, Options, Quitter ; « Quitter »
-   ouvre Recommencer / Abandonner / Retour au menu ; « Règles de cette carte » rejoint la fiche d'infos.
-3. **Options** : l'essentiel (musique, bruitages, langue, vitesse de l'ordinateur, animations, dialogues)
-   et un onglet « Avancé » pour le reste ; **la même liste** en partie et dans le menu ; onglets qui
-   tiennent sur un téléphone.
-4. **Retour** : une seule règle partout (un niveau à la fois, à l'écran comme au navigateur).
-5. **Textes** : une seule voix (à décider : tu ou vous), pluriels, lexique des termes de jeu, relecture
-   des six langues sur les écrans changés.
+1. **Mission preparation**: for a campaign mission, a "mission, rank obtained, difficulty, Play" screen;
+   the rest (who plays each army, COs, partners) behind "Advanced options", and only what the mission's
+   game allows (no tag outside DS).
+2. **Game menu** with 5 entries: End turn, Power, Undo action, Options, Quit; "Quit" opens Restart / Give
+   up / Back to menu; "Rules of this map" moves into the info sheet.
+3. **Options**: the essentials (music, sound effects, language, computer speed, animations, dialogues)
+   and an "Advanced" tab for the rest; **the same list** in game and in the menu; tabs that fit on a
+   phone.
+4. **Back**: a single rule everywhere (one level at a time, on screen as in the browser).
+5. **Texts**: a single voice (to be decided: tu or vous), plurals, glossary of game terms, proofreading
+   of the six languages on the changed screens.
 
-*Fini quand* : un nouveau joueur lance sa première mission en 3 touchers depuis le menu, sans lire.
+*Done when*: a new player launches their first mission in 3 touches from the menu, without reading.
 
-### Lot 3 — Une seule interface, pensée pour le téléphone (4 à 5 sessions)
+### Batch 3 — A single interface, designed for the phone (4 to 5 sessions)
 
-Le plus gros lot, et celui qui change le plus l'impression. À faire avec la compétence `pixel-art-ui`.
+The biggest batch, and the one that changes the impression most. To be done with the `pixel-art-ui` skill.
 
-1. **Plateau** (F2) : sur écran tactile, cases d'au moins ≈ 40 px au départ, carte qui défile et suit
-   l'action, bouton « voir toute la carte » ; plus de bandes vides ; paysage et encoches vérifiés.
-2. **Barre de partie en style console** (F1, F3) : armée, CO, jour, fonds, jauge de pouvoir dans une
-   plaque du haut ; fiche case + unité en bas comme dans les jeux ; « Fin de tour » et « Menu » en plaques.
-3. **Menus d'actions, d'achat et prévision de dégâts** en fenêtres console, avec le dessin de l'unité et
-   son prix dans le menu d'achat.
-4. **Fenêtre de dialogue, écran de victoire et rang, messages** en style console ; victoire après le
-   dialogue de fin.
-5. **Éditeur** (F7) : même style, palettes en images de tuiles et d'unités, barre d'outils courte, panneaux
-   découpés en pages courtes. Peut passer après la bêta si le temps manque (l'éditeur sert à moins de
-   joueurs que la partie).
+1. **Board** (F2): on a touch screen, tiles of at least ≈ 40 px at the start, a map that scrolls and
+   follows the action, a "see the whole map" button; no more empty bands; landscape and notches
+   checked.
+2. **Game bar in console style** (F1, F3): army, CO, day, funds, power gauge in a top plate; tile + unit
+   sheet at the bottom as in the games; "End turn" and "Menu" as plates.
+3. **Action menus, purchase menus and damage forecast** in console windows, with the unit's drawing and
+   its price in the purchase menu.
+4. **Dialogue window, victory screen and rank, messages** in console style; victory after the end
+   dialogue.
+5. **Editor** (F7): same style, palettes as tile and unit images, short toolbar, panels split into short
+   pages. May come after the beta if time runs short (the editor is used by fewer players than the game).
 
-*Fini quand* : plus aucun écran dans l'ancien style ; une partie entière se joue à une main sur un
-téléphone tenu droit.
+*Done when*: no screen is left in the old style; an entire game can be played one-handed on a
+phone held upright.
 
-### Lot 4 — La première visite (2 à 3 sessions)
+### Batch 4 — The first visit (2 to 3 sessions)
 
-1. **Écran d'importation** : explication en trois phrases, lien vers une page « Comment copier ma
-   cartouche », messages clairs par cas (mauvais fichier, version non prise en charge, ROM déjà là).
-2. **Essayer sans ROM** (selon la décision D2) : quelques cartes d'essai avec nos propres dessins et nos
-   sons, pour voir le jeu avant d'importer.
-3. **Tutoriel propre** : 3 ou 4 petites cartes avec nos dialogues, dans la langue du joueur (déplacer,
-   attaquer, capturer, construire), jouables avec ou sans ROM.
-4. **Progression de campagne** : « Continuer la campagne » sur le menu, mission suivante proposée après
-   une victoire, pourcentage et rangs par série.
-5. **Compatibilité des ROMs** (B6) : essais avec les versions européennes et japonaises si le propriétaire
-   les fournit ; sinon, message net « version non prise en charge » au lieu d'un jeu à moitié lu.
+1. **Import screen**: an explanation in three sentences, a link to a "How to copy my cartridge"
+   page, clear messages per case (wrong file, unsupported version, ROM already there).
+2. **Try without a ROM** (depending on decision D2): a few trial maps with our own drawings and our
+   sounds, to see the game before importing.
+3. **Proper tutorial**: 3 or 4 small maps with our dialogues, in the player's language (move, attack,
+   capture, build), playable with or without a ROM.
+4. **Campaign progress**: "Continue the campaign" on the menu, next mission offered after a victory,
+   percentage and ranks per series.
+5. **ROM compatibility** (B6): tests with the European and Japanese versions if the owner provides them;
+   otherwise, a clear "unsupported version" message instead of a half-read game.
 
-### Lot 5 — Prérequis d'ouverture (2 à 3 sessions)
+### Batch 5 — Prerequisites for opening (2 to 3 sessions)
 
-1. **Légal** : page de confidentialité, suppression de compte (fonction edge + migration), règles pour les
-   cartes publiées, mentions « jeu de fans, non affilié », adresse de contact. Le texte juridique est à
-   valider par le propriétaire.
-2. **Modération** : page réservée au propriétaire (signalements, cacher / rétablir, bloquer un compte),
-   filtre des noms et descriptions.
-3. **Serveur** : limite de débit sur la publication de cartes, envoi des e-mails par un service prévu pour
-   (au lieu de Gmail), sauvegardes de la base, remontée anonyme des erreurs, tableau de bord minimal.
-4. **Mises à jour** : numéro de version réel, journal des changements dans le jeu, annonce « nouvelle
-   version, recharger », relecture automatique des ROMs déjà en place.
-5. **Appareils** : iPhone Safari (installation, stockage, son), Android Chrome, ordinateur Chrome /
-   Firefox / Safari ; repli automatique sur le plateau classique si le HD-2D rame.
-6. **Dépôt** (B7) : une branche par défaut à jour, une seule branche de travail nommée dans `CLAUDE.md`.
+1. **Legal**: privacy page, account deletion (edge function + migration), rules for published maps, "fan
+   game, not affiliated" notices, contact address. The legal text is to be validated by the owner.
+2. **Moderation**: a page reserved for the owner (reports, hide / restore, block an account), filter on
+   names and descriptions.
+3. **Server**: rate limit on map publication, sending emails through a service meant for it (instead of
+   Gmail), database backups, anonymous error reporting, minimal dashboard.
+4. **Updates**: real version number, in-game changelog, "new version, reload" notice, automatic
+   re-reading of the ROMs already in place.
+5. **Devices**: iPhone Safari (installation, storage, sound), Android Chrome, desktop Chrome /
+   Firefox / Safari; automatic fallback to the classic board if HD-2D lags.
+6. **Repository** (B7): an up-to-date default branch, a single working branch named in `CLAUDE.md`.
 
-### Lot 6 — Bêta fermée, puis publique (1 à 2 sessions, plus les retours)
+### Batch 6 — Closed beta, then public (1 to 2 sessions, plus feedback)
 
-1. Bêta fermée : 5 à 10 joueurs choisis par le propriétaire, deux semaines, retours par « Signaler un
-   problème ».
-2. Corrections, puis **feu vert** si : aucun bug bloquant ouvert ; première mission lancée sans aide par
-   chaque testeur ; une partie complète sur iPhone et Android sans erreur ; lot 5 terminé.
-3. Ouverture : annonce, surveillance des erreurs la première semaine.
+1. Closed beta: 5 to 10 players chosen by the owner, two weeks, feedback through "Report a problem".
+2. Fixes, then **green light** if: no blocking bug open; first mission launched without help by each
+   tester; a complete game on iPhone and Android without errors; batch 5 finished.
+3. Opening: announcement, error monitoring during the first week.
 
-### Après la sortie (volontairement repoussé)
+### After release (deliberately postponed)
 
-Parties en ligne entre joueurs, IA amphibie sur les cartes d'îles, écran de combat propre à AW1 / AW2,
-modes Survie et Combat de DS, cadres et police d'AW1 / AW2, restes d'animations (étape 6 du
-chantier « Interface console »), profils publics et commentaires.
+Online games between players, amphibious AI on island maps, AW1 / AW2's own battle screen, DS Survival
+and Combat modes, AW1 / AW2 frames and font, animation leftovers (step 6 of the "Console interface"
+workstream), public profiles and comments.
 
-## 3. Décisions du propriétaire (03/12/2026, 16 h 20)
+## 3. The owner's decisions (03/12/2026, 16:20)
 
-- **D1. Périmètre** : accepté tel que proposé (campagnes des ROMs, éditeur, cartes communautaires,
-  classements, téléphone d'abord ; gel des nouvelles fonctions jusqu'à la bêta).
-- **D2. Sans ROM : rien.** L'écran d'importation reste la seule entrée ; le tutoriel (lot 4) demande une
-  ROM mais a nos propres textes, dans la langue du joueur.
-- **D3. Toute l'interface passe en style console** (partie et éditeur).
-- **D4. ROMs européennes et japonaises : plus tard.** Pour la sortie, message net « version non prise en
-  charge » plutôt qu'un jeu à moitié lu.
-- **D5. Voix des textes : « tu »** partout.
-- **D6. Ordre** : libre ; le propriétaire demande de tout faire en autonomie avec des agents, jusqu'au
-  04/12 à midi, et si possible une bêta prête à sortir.
-- **D7. Pas de liste de bugs fournie** : à nous de les trouver (essais exploratoires, `docs/BUGS.md`).
-- **Autorisations données pour ce chantier** : publier sur `production` à chaque lot vérifié ; appliquer
-  de nouvelles migrations (ajouts seulement) et redéployer les fonctions edge sur le projet Supabase ;
-  avancer la branche par défaut de GitHub jusqu'à `production` et la tenir à jour.
-- **Suppression de compte (RGPD)** : exception décidée à la règle « jamais de suppression de données des
-  joueurs » : à la demande du joueur lui-même, son compte, son e-mail, ses sauvegardes cloud, ses scores
-  et ses notes sont effacés ; ses cartes publiées restent jouables sous le nom « joueur supprimé ».
-- **Restent au propriétaire** : valider les textes juridiques, choisir un service d'envoi d'e-mails à la
-  place de Gmail, inviter les testeurs de la bêta.
+- **D1. Scope**: accepted as proposed (ROM campaigns, editor, community maps, leaderboards, phone
+  first; freeze on new features until the beta).
+- **D2. Without a ROM: nothing.** The import screen remains the only entry; the tutorial (batch 4)
+  requires a ROM but has our own texts, in the player's language.
+- **D3. The whole interface moves to console style** (game and editor).
+- **D4. European and Japanese ROMs: later.** For release, a clear "unsupported version" message rather
+  than a half-read game.
+- **D5. Voice of the texts: "tu"** everywhere.
+- **D6. Order**: free; the owner asks to do everything autonomously with agents, until noon on 04/12,
+  and if possible a beta ready to ship.
+- **D7. No bug list provided**: it is up to us to find them (exploratory tests, `docs/BUGS.md`).
+- **Permissions given for this workstream**: publish to `production` at each verified batch; apply new
+  migrations (additions only) and redeploy the edge functions on the Supabase project; advance GitHub's
+  default branch to `production` and keep it up to date.
+- **Account deletion (GDPR)**: exception decided to the rule "never delete players' data": at the
+  player's own request, their account, email, cloud saves, scores and ratings are erased; their
+  published maps remain playable under the name "deleted player".
+- **Remaining with the owner**: validate the legal texts, choose an email-sending service to replace
+  Gmail, invite the beta testers.
 
-## 4. Avancement (travail autonome du 03/12 au 04/12/2026)
+## 4. Progress (autonomous work from 03/12 to 04/12/2026)
 
-Travail fait par des agents en parallèle, chacun dans sa copie du dépôt, fusionnés et vérifiés un par un
-(typecheck, tests, étalons, scénario de bout en bout, captures regardées sur téléphone).
+Work done by agents in parallel, each in its own copy of the repository, merged and verified one by one
+(typecheck, tests, golden references, end-to-end scenario, screenshots looked at on a phone).
 
-### Fait et fusionné
+### Done and merged
 
-| Lot | Constat | Ce qui a changé |
+| Batch | Finding | What changed |
 |---|---|---|
-| 3.5 | F7 | **Éditeur en style console** : barre courte en haut, outils et palettes en images en bas, menu ☰ sans doublon, panneaux en fenêtres à pages, confirmations en deux temps à la place des trois `confirm()` (`ui/editor/`, `editor.css`, `render/palette-art.ts`). |
-| 2 | F4, F5, F6, F8, B1 | **Menus simplifiés** : une mission de ROM ne montre que la difficulté et « Jouer » (armées et COs sous « Options avancées », partenaire de tag seulement sur DS) ; Campagnes s'ouvre sur la prochaine mission à gagner (première mission en 3 touchers) ; Options en Essentiel / Avancé, même liste pendant la partie ; **Retour = un niveau à la fois** par tous les moyens (B1 corrigé, tests) ; français au « tu », pluriels `{n:jour|jours}` dans `t()` ; filtres des cartes communautaires en lignes à valeur (`ui/menus.css`). |
-| 3.2 à 3.4 | F1, F3, F4, B3, B4 | **Écran de partie en style console** (`ui/game/`, `game.css`) : plaque du haut, plaque de case et d'unité, fenêtres d'action, de construction (dessin de l'unité et prix), de prévision, dialogue, fiche d'infos, règles, résultat. **Menu de partie : Fin de tour, Pouvoir, Annuler, Options, Quitter** (→ Recommencer / Abandonner / Retour au menu) ; les règles de la carte se lisent depuis la fiche d'infos (toucher la plaque de case, puis « Règles »). B3 vérifié : le résultat vient après le dialogue de fin. |
-| 3.1 | F2 | **Plateau à taille de doigt sur écran tactile** : cases de ≈ 43 px au lieu de 16 sur un téléphone (plus petite échelle entière ≥ 40 px), vue centrée sur l'armée du joueur, la caméra suit les coups de l'ordinateur visibles, bouton « Toute la carte / Vue rapprochée » au-dessus de l'orbe (touche M, bouton Back de la manette), pincement retenu. À la souris : inchangé. |
-| 1 | (nouveau) | **Bug du toucher corrigé** : un toucher sur le plateau ouvrait le menu d'action, puis le clic du même toucher tombait sur le fond du menu et le refermait. Présent dans la version en ligne du 03/12 ; invisible pour le scénario automatique, qui ne touchait pas vraiment l'écran. Deux protections : le canvas annule le clic synthétisé, et l'interface de partie n'accepte qu'un clic dont l'appui a commencé sur elle. |
-| 5 | RGPD, B8 | **Suppression de compte** (migration `20261203120000_account_deletion.sql`, fonction edge `delete-account`, onglet Compte : confirmation en écrivant son nom) : compte, e-mail, sauvegardes cloud, scores, notes et signalements effacés ; cartes publiées gardées sous « joueur supprimé ». **Page « Confidentialité et règles »** dans les six langues (Crédits, onglet Compte, fenêtre de connexion). **B8** : `parseMapFile` valide les objectifs et les cibles des volcans ; taille d'une carte publiée bornée (`PUBLISH_LIMITS`, raison `size`). |
-| 4 | F9, F10, B7 | **Première visite** : écran d'importation qui dit quoi faire (une cartouche à soi, lue avec un lecteur de cartouches), **refus expliqué** des ROM non prises en charge (versions européennes et japonaises : « seule la version américaine est lue pour l'instant »), accueil au premier lancement, **« Mission suivante »** sur l'écran de résultat, **conseil d'installation** sur l'écran d'accueil (iPhone : Partager → Sur l'écran d'accueil ; se referme pour de bon), **numéro de version** (0.1.0 et jour de construction, dans Crédits et les rapports) et **avis de mise à jour** sur le menu principal (jamais pendant une partie). |
-| 5 | (nouveau) | **Limite de publication** (5 cartes nouvelles par heure et 15 par jour, 10 versions par heure et 30 par jour, côté serveur), **modération** par le script `scripts/moderate.sh` (signalements, masquer, rétablir, retirer une carte, voir un joueur, lire les rapports de problème), **rapports de problème** reçus par le serveur (fonction `report-problem`, 256 Kio au plus, limites par personne et globales, effacés au bout de 90 jours ou avec le compte). |
-| 1 | B2, B5, B6 | **Les erreurs ne sont plus muettes** : une action refusée dit pourquoi (« Cette unité a déjà agi », « Le transport est plein »…, six langues) ; **un tour d'ordinateur qui se bloque ne fige plus la partie** (son action refusée est notée, il passe son tour) ; journal des 50 dernières erreurs gardé pour les rapports. |
-| 1 | (nouveau) | **« Signaler un problème »** : Options > Sauvegarde, et en bas des options pendant une partie. « Envoyer » dépose le rapport sur le serveur et affiche son numéro (à nous citer) ; « Enregistrer un fichier » ouvre la feuille de partage du téléphone ou télécharge le fichier. Le rapport décrit l'appareil, les réglages, les erreurs et la partie (préparation et coups, **jamais de données de ROM**) : `npm run replay:report -- <fichier>` rejoue la partie à l'identique. Rien ne part sans l'un de ces deux appuis. |
-| 1 | (nouveau) | **Scénario tactile automatique** (`scripts/e2e/touch.cjs`) : de vrais touchers, sur les deux plateaux et dans les deux orientations (déplacer, attaquer, construire, finir le tour, tour de l'ordinateur). **Passage de toutes les missions** par l'ordinateur contre lui-même (`npm run golden:soak`) pour repérer une mission qui plante ou ne finit pas. |
-| 1 | (nouveau) | **Mise à jour sans casse** : après une publication, une page restée ouverte avec l'ancienne version perdait ses fichiers chargés à la demande (plateau HD-2D, lecture des ROMs) parce que le nouveau cache hors ligne effaçait l'ancien. Le cache de la version d'avant est maintenant gardé jusqu'à la suivante. Trouvé en essayant l'envoi des rapports. |
-| 3 | (nouveau) | **Écran de résultat en paysage** : les trois boutons tiennent sur une ligne sur un téléphone couché. |
-| 1 | Q2, Q3, Q4 | **Plus de partie perdue sans prévenir** : l'essai d'une carte dans l'éditeur ne prend plus la place de la partie en cours ; « Jouer » sur une mission demande d'abord « Une partie est en cours : <carte>, jour N. La remplacer ? » ; les scènes de mission déjà vues ne reviennent plus après « Continuer » ; annuler / refaire de l'éditeur survit à un essai ; redimensionner ou tourner une carte déplace aussi les cases des événements et les cibles des volcans. |
-| 1 | R3, R5 | Un record de mission n'est gardé que si la mission est jouée telle que son jeu la pose (plus de « victoire » en faisant abandonner l'ennemi joué à la main) ; les boutons de la fenêtre « Supprimer mon compte » ne sont plus coupés sur téléphone. |
-| 1 | R1 | **Coin bas-droit du plateau** : en vue rapprochée, les cases sous l'orbe de caméra et le bouton « Toute la carte » ne pouvaient pas être touchées ; le plateau se tire maintenant assez loin pour les dégager (deux plateaux). |
+| 3.5 | F7 | **Editor in console style**: short bar at the top, tools and palettes as images at the bottom, ☰ menu without duplicates, panels as windows with pages, two-step confirmations in place of the three `confirm()` (`ui/editor/`, `editor.css`, `render/palette-art.ts`). |
+| 2 | F4, F5, F6, F8, B1 | **Simplified menus**: a ROM mission shows only the difficulty and "Play" (armies and COs under "Advanced options", tag partner only on DS); Campaigns opens on the next mission to win (first mission in 3 touches); Options in Essential / Advanced, same list during the game; **Back = one level at a time** by every means (B1 fixed, tests); French in "tu", plurals `{n:jour|jours}` in `t()`; community map filters as value rows (`ui/menus.css`). |
+| 3.2 to 3.4 | F1, F3, F4, B3, B4 | **Game screen in console style** (`ui/game/`, `game.css`): top plate, tile and unit plate, action windows, build windows (unit drawing and price), forecast, dialogue, info sheet, rules, result. **Game menu: End turn, Power, Undo, Options, Quit** (→ Restart / Give up / Back to menu); the map's rules are read from the info sheet (touch the tile plate, then "Rules"). B3 verified: the result comes after the end dialogue. |
+| 3.1 | F2 | **Finger-sized board on a touch screen**: tiles of ≈ 43 px instead of 16 on a phone (smallest integer scale ≥ 40 px), view centred on the player's army, the camera follows the computer's visible moves, "Whole map / Close view" button above the orb (M key, gamepad Back button), pinch retained. With the mouse: unchanged. |
+| 1 | (new) | **Touch bug fixed**: a touch on the board opened the action menu, then the click from the same touch landed on the menu's backdrop and closed it. Present in the online version of 03/12; invisible to the automated scenario, which did not really touch the screen. Two protections: the canvas cancels the synthesised click, and the game interface accepts only a click whose press began on it. |
+| 5 | GDPR, B8 | **Account deletion** (migration `20261203120000_account_deletion.sql`, edge function `delete-account`, Account tab: confirmation by typing one's name): account, email, cloud saves, scores, ratings and reports erased; published maps kept under "deleted player". **"Privacy and rules" page** in the six languages (Credits, Account tab, login window). **B8**: `parseMapFile` validates objectives and volcano targets; size of a published map bounded (`PUBLISH_LIMITS`, reason `size`). |
+| 4 | F9, F10, B7 | **First visit**: import screen that says what to do (one's own cartridge, read with a cartridge reader), **explained refusal** of unsupported ROMs (European and Japanese versions: "only the US version is read for now"), welcome on first launch, **"Next mission"** on the result screen, **install tip** on the home screen (iPhone: Share → Add to Home Screen; closes for good), **version number** (0.1.0 and build day, in Credits and in the reports) and **update notice** on the main menu (never during a game). |
+| 5 | (new) | **Publication limit** (5 new maps per hour and 15 per day, 10 versions per hour and 30 per day, server-side), **moderation** through the script `scripts/moderate.sh` (reports, hide, restore, remove a map, view a player, read the problem reports), **problem reports** received by the server (function `report-problem`, 256 KiB at most, per-person and global limits, erased after 90 days or with the account). |
+| 1 | B2, B5, B6 | **Errors are no longer silent**: a refused action says why ("This unit has already acted", "The transport is full"…, six languages); **a computer turn that gets stuck no longer freezes the game** (its refused action is noted, it passes its turn); log of the last 50 errors kept for the reports. |
+| 1 | (new) | **"Report a problem"**: Options > Save, and at the bottom of the options during a game. "Send" deposits the report on the server and shows its number (to quote to us); "Save a file" opens the phone's share sheet or downloads the file. The report describes the device, the settings, the errors and the game (preparation and moves, **never any ROM data**): `npm run replay:report -- <fichier>` replays the game identically. Nothing leaves without one of these two presses. |
+| 1 | (new) | **Automated touch scenario** (`scripts/e2e/touch.cjs`): real touches, on both boards and in both orientations (move, attack, build, end turn, computer turn). **Run of all the missions** by the computer against itself (`npm run golden:soak`) to spot a mission that crashes or does not finish. |
+| 1 | (new) | **Update without breakage**: after a publication, a page left open on the old version lost its lazily loaded files (HD-2D board, ROM reading) because the new offline cache erased the old one. The previous version's cache is now kept until the next one. Found while testing report sending. |
+| 3 | (new) | **Result screen in landscape**: the three buttons fit on one line on a phone held sideways. |
+| 1 | Q2, Q3, Q4 | **No more game lost without warning**: trying a map in the editor no longer takes the place of the game in progress; "Play" on a mission first asks "A game is in progress: <map>, day N. Replace it?"; mission scenes already seen no longer come back after "Continue"; the editor's undo / redo survives a test; resizing or rotating a map also moves the event squares and the volcano targets. |
+| 1 | R3, R5 | A mission record is kept only if the mission is played as its game sets it up (no more "victory" by making the enemy, played by hand, give up); the buttons of the "Delete my account" window are no longer cut off on a phone. |
+| 1 | R1 | **Bottom-right corner of the board**: in close view, the squares under the camera orb and the "Whole map" button could not be touched; the board is now pulled far enough to clear them (two boards). |
 
-### Serveur (base et fonctions de production)
+### Server (database and production functions)
 
-- **Quatre migrations appliquées et inscrites**, chacune essayée d'abord par `npm run test:sql` : `20261203120000_account_deletion.sql` (auteur d'une carte facultatif, `delete_account` réservé au rôle de service), `20261203130000_publication_limit.sql` (limites de publication), `20261203140000_moderation.sql` (schéma `moderation`, `reports.handled_at`), `20261203150000_problem_reports.sql` (table `problem_reports`, limites, 90 jours). Rien n'a été supprimé.
-- **Fonctions edge en service** : `submit-run` (15), `publish-map` (14), `submit-mission-run` (3), `delete-account` (2), `report-problem` (1). Vérifié sur la production : `delete-account` répond 401 sans connexion et 400 sans confirmation ; un rapport de problème envoyé depuis le client arrive et reçoit son numéro (les rapports d'essai ont été effacés).
-- Étalon `golden:replay` identique à la référence après chaque fusion qui touchait `engine`, `ai` ou `online` ; `golden:extract` identique. Les règles du jeu et l'IA n'ont pas changé.
-- `scripts/moderate.sh` (jeton `SUPABASE_ACCESS_TOKEN`) : `reports`, `show`, `hide`, `restore`, `remove`, `player`, `problems`, `problem`. Les commandes de lecture ont été essayées sur la production.
+- **Four migrations applied and recorded**, each tried first with `npm run test:sql`: `20261203120000_account_deletion.sql` (map author optional, `delete_account` reserved to the service role), `20261203130000_publication_limit.sql` (publication limits), `20261203140000_moderation.sql` (`moderation` schema, `reports.handled_at`), `20261203150000_problem_reports.sql` (`problem_reports` table, limits, 90 days). Nothing was deleted.
+- **Edge functions in service**: `submit-run` (15), `publish-map` (14), `submit-mission-run` (3), `delete-account` (2), `report-problem` (1). Verified on production: `delete-account` answers 401 without login and 400 without confirmation; a problem report sent from the client arrives and receives its number (the test reports were erased).
+- `golden:replay` golden reference identical to the reference after each merge that touched `engine`, `ai` or `online`; `golden:extract` identical. The game rules and the AI have not changed.
+- `scripts/moderate.sh` (token `SUPABASE_ACCESS_TOKEN`): `reports`, `show`, `hide`, `restore`, `remove`, `player`, `problems`, `problem`. The read commands were tried on production.
 
-### Publié
+### Published
 
-- 03/12/2026 au soir : `production` = `42f8ecf` (éditeur, menus, écran de partie, plateau au doigt, suppression de compte).
-- 04/12/2026 après-midi : tout le reste du tableau ci-dessus. La branche par défaut de GitHub est avancée à chaque publication.
+- 03/12/2026 in the evening: `production` = `42f8ecf` (editor, menus, game screen, finger-sized board, account deletion).
+- 04/12/2026 in the afternoon: all the rest of the table above. GitHub's default branch is advanced at each publication.
 
-### À essayer par le propriétaire sur un vrai iPhone (jamais fait : pas de Safari dans l'environnement de travail)
+### To be tried by the owner on a real iPhone (never done: no Safari in the working environment)
 
-1. Toucher une unité : le menu d'action s'ouvre et reste ouvert ; donner un ordre complet (déplacer, attaquer, capturer).
-2. Bouton « Toute la carte / Vue rapprochée », pincement, glisser jusqu'au coin bas-droit et toucher une case sous l'orbe.
-3. Téléphone couché : rien sous l'encoche ni sous la barre d'accueil ; écran de résultat lisible.
-4. Première visite dans Safari : écran d'importation, conseil d'installation, puis le jeu lancé depuis l'écran d'accueil.
-5. Gagner une mission : « Mission suivante ». En lancer une autre pendant une partie : la question « La remplacer ? ».
-6. Options > Sauvegarde > « Signaler un problème » : « Envoyer » affiche un numéro ; « Enregistrer un fichier » ouvre la feuille de partage.
-7. Éditeur au pouce : peindre, palettes, « Essayer » puis retour (annuler fonctionne encore, « Continuer » ouvre toujours la partie d'avant).
-8. Compte : créer, puis supprimer le compte (écrire son nom) : les cartes publiées restent sous « joueur supprimé ».
-9. Après une nouvelle publication : l'avis de mise à jour sur le menu principal.
+1. Touch a unit: the action menu opens and stays open; give a complete order (move, attack, capture).
+2. "Whole map / Close view" button, pinch, drag to the bottom-right corner and touch a square under the orb.
+3. Phone held sideways: nothing under the notch or under the home bar; result screen legible.
+4. First visit in Safari: import screen, install tip, then the game launched from the home screen.
+5. Win a mission: "Next mission". Launch another during a game: the "Replace it?" question.
+6. Options > Save > "Report a problem": "Send" shows a number; "Save a file" opens the share sheet.
+7. Editor with the thumb: paint, palettes, "Try" then back (undo still works, "Continue" still opens the previous game).
+8. Account: create, then delete the account (type one's name): published maps remain under "deleted player".
+9. After a new publication: the update notice on the main menu.
 
-### Décisions du propriétaire (08/12/2026)
+### The owner's decisions (08/12/2026)
 
-- **Partenaire de duo et classement** (Dual Strike) : **autorisé**. Une mission de Dual Strike reste classée quand le joueur ajoute un partenaire (`docs/BUGS.md`, test dans `packages/online/test/missions.test.ts`).
-- **Page « Confidentialité et règles »** et adresse de contact `endlesswars.thegame@gmail.com` : validées.
-- **E-mails** : le SMTP Gmail est gardé (jeu de niche, envois rares). À revoir seulement si les codes de connexion n'arrivent plus.
-- **Pas de bêta fermée** : le projet est ouvert directement, en open source, et annoncé sur Reddit ; les contributions sont les bienvenues (§ 5).
-- **Numéro de version** : 0.1.0 (`package.json`), inchangé.
+- **Tag partner and leaderboard** (Dual Strike): **allowed**. A Dual Strike mission stays ranked when the player adds a partner (`docs/BUGS.md`, test in `packages/online/test/missions.test.ts`).
+- **"Privacy and rules" page** and contact address `endlesswars.thegame@gmail.com`: validated.
+- **Emails**: the Gmail SMTP is kept (niche game, rare sends). To be revisited only if login codes stop arriving.
+- **No closed beta**: the project is opened directly, as open source, and announced on Reddit; contributions are welcome (§ 5).
+- **Version number**: 0.1.0 (`package.json`), unchanged.
 
-### Reste (petit, sans urgence)
+### Remaining (small, not urgent)
 
-- La question « remplacer la partie en cours ? » n'est pas encore posée sur la page d'une carte communautaire (« Jouer librement », « Jouer en classé »).
-- L'éditeur n'a pas de bouton « Toute la carte » (le pincement fonctionne).
-- Vieux CSS d'avant le style console encore présent dans `style.css` (`.hud`, `.screen`, `.toast`…), sans effet.
-- Le panneau Dialogues de l'éditeur n'est pas découpé en pages comme les autres.
-- Bande vide en bas des menus sur écran tactile (la place des aides de touches).
-- Le Retour du navigateur pendant une partie ramène au menu (la partie est gardée, « Continuer » la rouvre).
-- Une ROM japonaise d'AW1 ou d'AW2 reçoit le message « pas l'un des trois jeux » au lieu de « version non prise en charge ».
-- Les fonctions edge ne sont pas vérifiées par un compilateur (pas de Deno dans l'environnement) : elles sont essayées par leurs réponses.
-- Deux bugs mineurs ouverts du second testeur (`docs/BUGS.md`, R2 et R4) : le Retour du navigateur sur la page d'aide de l'importation et sur la page Confidentialité ouverte depuis l'onglet Compte.
+- The "replace the game in progress?" question is not yet asked on a community map's page ("Play freely", "Play ranked").
+- The editor has no "Whole map" button (pinch works).
+- Old pre-console-style CSS still present in `style.css` (`.hud`, `.screen`, `.toast`…), with no effect.
+- The editor's Dialogues panel is not split into pages like the others.
+- Empty band at the bottom of the menus on a touch screen (the place of the key hints).
+- The browser's Back during a game returns to the menu (the game is kept, "Continue" reopens it).
+- A Japanese ROM of AW1 or AW2 gets the message "not one of the three games" instead of "unsupported version".
+- The edge functions are not checked by a compiler (no Deno in the environment): they are tried through their responses.
+- Two minor open bugs from the second tester (`docs/BUGS.md`, R2 and R4): the browser's Back on the import help page and on the Privacy page opened from the Account tab.
 
-## 5. Ouverture en open source (décision du propriétaire, 08/12/2026)
+## 5. Opening as open source (owner's decision, 08/12/2026)
 
-### Choix
+### Choices
 
-- **Licence GPL-3.0** (choix du propriétaire) : chacun peut utiliser, modifier et redistribuer le code, toute version redistribuée reste open source. Les extraits de décompilation de `docs/research/awds/` restent CC0 (projet sturmds).
-- **Nouveau dépôt public `pelikast/endless-wars-game`** (choix du propriétaire) plutôt que de rendre public le dépôt d'origine : celui-ci garde des branches de travail privées qui ne doivent jamais être publiées. Même branche supprimée, GitHub garde ses commits téléchargeables par leur identifiant, et le journal public des pushes les révèle pendant 90 jours. Le dépôt d'origine reste donc privé, comme archive.
-- **Branches du dépôt public** : `main` (par défaut, cible des pull requests) et `production` (construite par Netlify). On publie en avançant `production` sur `main` après vérification avec les ROMs.
+- **GPL-3.0 licence** (owner's choice): anyone may use, modify and redistribute the code, and any redistributed version stays open source. The decompilation excerpts in `docs/research/awds/` remain CC0 (sturmds project).
+- **New public repository `pelikast/endless-wars-game`** (owner's choice) rather than making the original repository public: the latter keeps private working branches that must never be published. Even a deleted branch leaves its commits downloadable on GitHub by their identifier, and the public push log reveals them for 90 days. The original repository therefore stays private, as an archive.
+- **Branches of the public repository**: `main` (default, target of pull requests) and `production` (built by Netlify). Publishing is done by advancing `production` to `main` after verification with the ROMs.
 
-### Vérification de l'historique (08/12/2026)
+### History check (08/12/2026)
 
-Tous les fichiers de tous les commits des branches à publier (330 commits) ont été passés en revue :
+All the files of all the commits of the branches to be published (330 commits) were reviewed:
 
-- **aucune ROM**, aucun fichier binaire autre que les deux polices sous licence OFL, l'icône et le logo du projet ;
-- **aucun secret** : seule la clé `anon` de Supabase (publique par nature, protégée par les règles d'accès) ; pas de jeton, pas de clé `service_role`, pas de mot de passe ;
-- **aucune adresse personnelle** : les commits sont signés « Claude » ; la seule adresse du projet est celle de contact ;
-- données tirées des jeux : seulement les chiffres de règles (`packages/engine/data`, `packages/ai/data`), les empreintes des étalons et dix-huit noms de cartes dans `scripts/golden/reference/replay.txt`.
+- **no ROM**, no binary file other than the two fonts under the OFL licence, the project's icon and logo;
+- **no secret**: only Supabase's `anon` key (public by nature, protected by the access rules); no token, no `service_role` key, no password;
+- **no personal address**: the commits are signed "Claude"; the only address in the project is the contact one;
+- data taken from the games: only the rules figures (`packages/engine/data`, `packages/ai/data`), the golden reference fingerprints and eighteen map names in `scripts/golden/reference/replay.txt`.
 
-À savoir avant d'ouvrir : `CLAUDE.md`, `docs/PLAN.md` et l'historique montrent que le jeu a été écrit avec une IA, et contiennent des notes de budget des sessions. Le `README.md` le dit ouvertement ; rien n'y est sensible.
+To know before opening: `CLAUDE.md`, `docs/PLAN.md` and the history show that the game was written with an AI, and contain session budget notes. The `README.md` says so openly; nothing in it is sensitive.
 
-### Ajouté pour l'ouverture
+### Added for the opening
 
-- `LICENSE` (GPL-3.0), `README.md` (anglais : ce qu'est le jeu, ROM à apporter, état, structure, développement, crédits, mentions légales), `CONTRIBUTING.md` (règles du code en une page, vérifications avant une pull request, ce qui se décide avec le propriétaire), `SECURITY.md` (signalement privé des failles), modèles d'issue et de pull request, et une **vérification automatique** (`.github/workflows/ci.yml` : types, tests sans ROM, étalon des cartes de démonstration, construction du client) sur chaque pull request.
-- Dans le jeu : ligne **« Code source »** dans les Crédits (six langues), qui ouvre le dépôt.
+- `LICENSE` (GPL-3.0), `README.md` (English: what the game is, the ROM to bring, status, structure, development, credits, legal notices), `CONTRIBUTING.md` (code rules on one page, checks before a pull request, what is decided with the owner), `SECURITY.md` (private reporting of vulnerabilities), issue and pull request templates, and a **CI check** (`.github/workflows/ci.yml`: types, tests without ROMs, golden reference of the demo maps, client build) on every pull request.
+- In the game: a **"Source code"** line in the Credits (six languages), which opens the repository.
 
-### Fait le 08/12/2026
+### Done on 08/12/2026
 
-- Le propriétaire a créé `pelikast/endless-wars-game`, **directement en public**. La session y a poussé `main` et `production` (commit `4aa8074`, 333 commits), après une dernière vérification de ce qui partait : aucun commit des branches privées dans l'ascendance, aucun fichier de ROM, aucun secret, aucune adresse personnelle. GitHub y reconnaît la licence GPL-3.0.
+- The owner created `pelikast/endless-wars-game`, **directly as public**. The session pushed `main` and `production` to it (commit `4aa8074`, 333 commits), after a last check of what was leaving: no commit of the private branches in the ancestry, no ROM file, no secret, no personal address. GitHub recognises the GPL-3.0 licence there.
 
-### Ce qu'il reste au propriétaire
+### What remains for the owner
 
-1. **Netlify** : relier le site au dépôt public (branche de production : `production`). **Fait par le propriétaire le 13/12/2026.**
-2. **Réglages du dépôt public** (la session n'y a pas accès ; **faits par le propriétaire le 12/12/2026**, règle de branches comprise) : description et adresse du site dans « About » ; protéger `main` et `production` (pull request obligatoire, pas de push direct par des tiers) ; activer « Private vulnerability reporting » ; vérifier que les Actions sont activées et demandent l'approbation pour les contributeurs extérieurs.
-3. Publier le message sur Reddit.
+1. **Netlify**: link the site to the public repository (production branch: `production`). **Done by the owner on 13/12/2026.**
+2. **Public repository settings** (the session has no access to them; **done by the owner on 12/12/2026**, branch rule included): description and site address in "About"; protect `main` and `production` (pull request required, no direct push by third parties); enable "Private vulnerability reporting"; check that Actions are enabled and require approval for outside contributors.
+3. Publish the message on Reddit.
 
-Le dépôt d'origine `pelikast/endless-wars` ne doit jamais devenir public.
+The original repository `pelikast/endless-wars` must never become public.
 
-### Risques connus de l'ouverture
+### Known risks of the opening
 
-- **Nintendo** : un jeu de fans qui n'embarque aucun contenu des jeux et exige les ROMs du joueur est la forme la plus prudente, mais le nom « Advance Wars » reste une marque et un retrait reste possible. Ne jamais accepter de ROM, de lien vers une ROM ni d'élément extrait dans les issues et les pull requests.
-- **Classements** : le moteur et l'IA étant publics, quelqu'un peut écrire un programme qui joue à sa place ; le serveur garantit seulement qu'une partie classée a vraiment été jouée selon les règles.
-- **Serveur** : les règles d'accès et les limites sont en place, mais le code qui les décrit devient lisible par tous ; `SECURITY.md` demande un signalement privé.
+- **Nintendo**: a fan game that ships none of the games' content and requires the player's own ROMs is the most prudent form, but the name "Advance Wars" remains a trademark and a takedown remains possible. Never accept a ROM, a link to a ROM or an extracted item in issues and pull requests.
+- **Leaderboards**: since the engine and the AI are public, someone can write a program that plays in their place; the server only guarantees that a ranked game was truly played according to the rules.
+- **Server**: the access rules and limits are in place, but the code that describes them becomes readable by everyone; `SECURITY.md` asks for private reporting.

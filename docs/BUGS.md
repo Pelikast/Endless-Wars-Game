@@ -1,73 +1,71 @@
-# Bugs connus et corrigés (chantier « Version publique »)
+# Known and fixed bugs ("Public release" workstream)
 
-Liste tenue pendant le travail du 03/12 au 04/12/2026 (`docs/RELEASE.md`, lot 1). Le propriétaire ne fournit
-pas de liste : les bugs sont cherchés par des testeurs automatiques (vrais touchers sur un écran de
-téléphone, parties entières) et par les scénarios `scripts/e2e/`. Gravité : **bloquant** (la partie ne peut
-pas continuer, ou des données sont perdues), **majeur** (résultat faux ou fonction inutilisable), **mineur**.
+List kept during the work of 03/12 to 04/12/2026 (`docs/RELEASE.md`, batch 1). The owner does not provide a
+list: bugs are looked for by automated testers (real touches on a phone screen, entire games) and by the
+`scripts/e2e/` scenarios. Severity: **blocking** (the game cannot continue, or data is lost), **major**
+(wrong result or unusable function), **minor**.
 
-Un bug corrigé garde sa ligne, avec le test qui le reproduisait.
+A fixed bug keeps its row, with the test that reproduced it.
 
-## Trouvés par le bilan (docs/RELEASE.md § 1.4)
+## Found by the assessment (docs/RELEASE.md § 1.4)
 
-| N° | Gravité | Bug | État |
+| No. | Severity | Bug | Status |
 |---|---|---|---|
-| B1 | majeur | Le Retour du navigateur renvoyait à l'écran titre ou à la mauvaise page (l'entrée d'historique du menu prenait le nom de la page quittée). | **Corrigé** : un niveau à la fois par tous les moyens ; `apps/web/test/history.test.ts` (3 tests). |
-| B2 | bloquant (risque) | Une action refusée par le moteur ne montre rien ; un coup refusé de l'ordinateur pourrait se répéter sans fin. | **Corrigé** : une action refusée dit pourquoi (`game/refusals.ts`, six langues) ; un coup refusé de l'ordinateur est noté et il passe son tour au lieu de recommencer ; `apps/web/test/refusals.test.ts`, `scripts/golden/soak.ts` (toutes les missions jouées par l'ordinateur). |
-| B3 | majeur | Écran de victoire affiché en même temps que le dialogue de fin. | Vérifié sur la version actuelle : ne se produit plus (le résultat attend la fin du dialogue). |
-| B4 | mineur | Débordements sur téléphone (menu de partie, onglets d'Options, libellés coupés). | **Corrigé** par les nouveaux écrans (menu de partie à 5 entrées, onglets avec repère de défilement, libellés mesurés dans les 6 langues). |
-| B5 | majeur | Aucun essai automatique ne touchait vraiment l'écran. | **Corrigé** : `scripts/e2e/touch.cjs` (vrais touchers, deux plateaux, deux orientations : déplacer, attaquer, construire, finir le tour, tour de l'ordinateur), à lancer avant chaque publication. |
-| B6 | mineur | Seules les ROM américaines sont essayées ; les autres étaient acceptées sans garantie. | **Corrigé** : une ROM européenne ou japonaise est refusée avec « Cette version du jeu n'est pas encore prise en charge : utilise la version nord-américaine » (`apps/web/test/roms.test.ts`, `packages/rom/test/rom.test.ts`). Lire ces versions : plus tard. |
-| B7 | mineur | La branche par défaut du dépôt avait 117 commits de retard sur `production`. | **Corrigé** : avancée à chaque publication. |
-| B8 | majeur | `parseMapFile` ne validait pas les objectifs ni les cibles des volcans (une carte mal formée faisait planter `checkPublish`) ; taille d'une carte publiée non bornée ; trois `confirm()`. | **Corrigé** : `packages/engine/test/mapfile.test.ts`, `PUBLISH_LIMITS` ; confirmations en deux temps dans l'éditeur. Limite du nombre de publications : faite (migration `20261203130000_publication_limit.sql`). |
+| B1 | major | The browser's Back sent to the title screen or to the wrong page (the menu's history entry took the name of the page that was left). | **Fixed**: one level at a time by every means; `apps/web/test/history.test.ts` (3 tests). |
+| B2 | blocking (risk) | An action refused by the engine shows nothing; a refused computer move could repeat endlessly. | **Fixed**: a refused action says why (`game/refusals.ts`, six languages); a refused computer move is noted and it passes its turn instead of starting again; `apps/web/test/refusals.test.ts`, `scripts/golden/soak.ts` (all missions played by the computer). |
+| B3 | major | Victory screen displayed at the same time as the end dialogue. | Verified on the current version: no longer happens (the result waits for the end of the dialogue). |
+| B4 | minor | Overflows on a phone (game menu, Options tabs, cut-off labels). | **Fixed** by the new screens (game menu with 5 entries, tabs with a scroll marker, labels measured in the 6 languages). |
+| B5 | major | No automated test really touched the screen. | **Fixed**: `scripts/e2e/touch.cjs` (real touches, two boards, two orientations: move, attack, build, end turn, computer turn), to be run before each publication. |
+| B6 | minor | Only the US ROMs are tested; the others were accepted without any guarantee. | **Fixed**: a European or Japanese ROM is refused with "This version of the game is not yet supported: use the North American version" (`apps/web/test/roms.test.ts`, `packages/rom/test/rom.test.ts`). Reading these versions: later. |
+| B7 | minor | The repository's default branch was 117 commits behind `production`. | **Fixed**: advanced at each publication. |
+| B8 | major | `parseMapFile` did not validate the objectives or the volcano targets (a malformed map made `checkPublish` crash); size of a published map not bounded; three `confirm()`. | **Fixed**: `packages/engine/test/mapfile.test.ts`, `PUBLISH_LIMITS`; two-step confirmations in the editor. Limit on the number of publications: done (migration `20261203130000_publication_limit.sql`). |
 
-## Trouvés par le premier testeur (03/12/2026, 2 h 30 de jeu au toucher)
+## Found by the first tester (03/12/2026, 2 h 30 of touch play)
 
-| N° | Gravité | Bug | État |
+| No. | Severity | Bug | Status |
 |---|---|---|---|
-| Q1 | **bloquant** (Android / Chromium tactile) | Un toucher sur une case ouvrait le menu d'action, puis le clic du même toucher tombait sur le fond du menu et le refermait : impossible de donner un ordre. Présent dans la version en ligne du 03/12. Probablement invisible sur iPhone (Safari choisit la cible du clic quand le doigt se pose) : non vérifié. | **Corrigé** deux fois : le canvas annule le clic synthétisé (`apps/web/test/input.test.ts`), et l'interface de partie n'accepte qu'un clic dont l'appui a commencé sur elle. |
-| Q3 | majeur (données perdues) | Lancer une autre partie, ou « Essayer » dans l'éditeur, remplaçait sans prévenir la partie en cours derrière « Continuer ». | **Corrigé** : l'essai de l'éditeur ne prend plus l'emplacement de sauvegarde ni le cloud ; « Jouer » demande d'abord « Une partie est en cours : <carte>, jour N. La remplacer ? » (curseur sur Non, tentative classée signalée) ; `apps/web/test/setup.test.ts`, `scripts/e2e/run.cjs` (l'essai ne touche pas la sauvegarde). |
-| Q2 | mineur | Les scènes de mission « une seule fois » (sélection, capture, construction, unité blessée, jauge pleine…) reviennent après un rechargement et « Continuer ». | **Corrigé** : les scènes déjà montrées sont gardées avec la partie (`SavedGame.scenes`, champ facultatif : les anciennes sauvegardes reprennent comme avant) ; `apps/web/test/dialogue.test.ts`, `saves.test.ts`. |
-| Q4 | mineur | L'historique annuler / refaire de l'éditeur est perdu après « Essayer ». | **Corrigé** : quitter l'essai rouvre le même éditeur, annuler / refaire compris ; vérifié par `scripts/e2e/run.cjs`. |
-| — | mineur | Redimensionner ou tourner une carte ne déplace ni les cases « tenues » d'un événement ni les cibles d'un volcan (cartes copiées d'une mission de ROM). | **Corrigé** : cases tenues et cibles déplacées comme le reste, celles qui sortent de la carte retirées (`editor/reshape.ts`, `apps/web/test/editor.test.ts`). |
-| — | décidé | Un partenaire de tag ajouté à une mission de Dual Strike qui n'en avait pas : la partie est-elle encore classée ? | **Oui : autorisé (décision du propriétaire, 08/12/2026).** La campagne de Dual Strike laisse choisir un second CO dans beaucoup de missions et les données lues dans la ROM ne disent pas lesquelles. Rien ne change dans le code ; le comportement est fixé par un test (`packages/online/test/missions.test.ts`, « keeps a Dual Strike mission ranked when the player adds a tag partner »). Le correctif qui déclassait ces parties est abandonné. |
+| Q1 | **blocking** (Android / touch Chromium) | A touch on a square opened the action menu, then the click from the same touch landed on the menu's backdrop and closed it: impossible to give an order. Present in the online version of 03/12. Probably invisible on iPhone (Safari picks the click target when the finger lands): not verified. | **Fixed** twice: the canvas cancels the synthesised click (`apps/web/test/input.test.ts`), and the game interface accepts only a click whose press began on it. |
+| Q3 | major (data lost) | Launching another game, or "Try" in the editor, replaced the game in progress behind "Continue" without warning. | **Fixed**: the editor's test no longer takes the save slot or the cloud; "Play" first asks "A game is in progress: <map>, day N. Replace it?" (cursor on No, ranked attempt flagged); `apps/web/test/setup.test.ts`, `scripts/e2e/run.cjs` (the test does not touch the save). |
+| Q2 | minor | "Once only" mission scenes (selection, capture, build, wounded unit, full gauge…) come back after a reload and "Continue". | **Fixed**: the scenes already shown are kept with the game (`SavedGame.scenes`, optional field: old saves resume as before); `apps/web/test/dialogue.test.ts`, `saves.test.ts`. |
+| Q4 | minor | The editor's undo / redo history is lost after "Try". | **Fixed**: leaving the test reopens the same editor, undo / redo included; verified by `scripts/e2e/run.cjs`. |
+| — | minor | Resizing or rotating a map moves neither the "held" squares of an event nor a volcano's targets (maps copied from a ROM mission). | **Fixed**: held squares and targets moved like the rest, those that fall off the map removed (`editor/reshape.ts`, `apps/web/test/editor.test.ts`). |
+| — | decided | A tag partner added to a Dual Strike mission that had none: is the game still ranked? | **Yes: allowed (owner's decision, 08/12/2026).** The Dual Strike campaign lets one choose a second CO in many missions and the data read from the ROM do not say which. Nothing changes in the code; the behaviour is fixed by a test (`packages/online/test/missions.test.ts`, "keeps a Dual Strike mission ranked when the player adds a tag partner"). The fix that downgraded these games is abandoned. |
 
-Vérifié sans bug par ce testeur : parties au toucher (déplacer, attaquer, capturer sur deux tours, ravitailler,
-fusionner, charger et décharger, pouvoir, fin de tour), victoire avec rang et record gardé, défaite ;
-rechargement pendant une animation de pouvoir, le tour de l'ordinateur, un combat, après une annulation ;
-rotation du téléphone ; embuscade dans le brouillard ; échange de tag ; éditeur (peindre, transports, essai,
-export puis import identique) ; en ligne avec le service local (connexion, publication, note, partie classée,
-classement) ; export et import de la sauvegarde ; clavier et souris sur ordinateur.
+Verified without bugs by this tester: touch games (move, attack, capture over two turns, resupply, merge, load
+and unload, power, end turn), victory with rank and record kept, defeat; reload during a power animation, the
+computer's turn, a battle, after an undo; phone rotation; ambush in the fog; tag swap; editor (paint,
+transports, test, export then identical import); online with the local service (login, publication, rating,
+ranked game, leaderboard); save export and import; keyboard and mouse on desktop.
 
-Pas encore couvert : cartes navales, canons et tuyaux, silos, météo, pouvoir de tag ; missions d'AW2 et de DS
-jouées plusieurs jours au toucher ; miroir, rotation et redimensionnement dans l'éditeur ; **un vrai iPhone**.
-Un second testeur repasse sur la version refaite (rapport à suivre ci-dessous).
+Not yet covered: naval maps, cannons and pipes, silos, weather, Tag Power; AW2 and DS missions played over
+several days by touch; mirror, rotation and resizing in the editor; **a real iPhone**. A second tester goes
+over the reworked version again (report to follow below).
 
-## Trouvés en branchant l'envoi des rapports (04/12/2026)
+## Found while wiring up report sending (04/12/2026)
 
-| N° | Gravité | Bug | État |
+| No. | Severity | Bug | Status |
 |---|---|---|---|
-| U1 | majeur | Après une publication, une page restée ouverte (ou rouverte depuis le cache) avec l'ancienne version ne trouvait plus ses fichiers chargés à la demande (plateau HD-2D, lecture des ROMs) : le nouveau cache hors ligne effaçait l'ancien et le serveur ne les a plus. Le plateau retombait sur l'affichage classique, avec une erreur. | **Corrigé** (`apps/web/vite.config.ts`) : le cache de la version d'avant est gardé, et la version courante répond d'abord (un rechargement apporte bien la nouvelle). Vérifié dans un navigateur sur deux mises à jour de suite. Vaut à partir de la publication qui suit celle-ci. |
+| U1 | major | After a publication, a page left open (or reopened from the cache) on the old version no longer found its lazily loaded files (HD-2D board, ROM reading): the new offline cache erased the old one and the server no longer has them. The board fell back to the classic display, with an error. | **Fixed** (`apps/web/vite.config.ts`): the previous version's cache is kept, and the current version answers first (a reload does bring the new one). Verified in a browser over two updates in a row. Applies from the publication following this one. |
 
-## Trouvés par le second testeur (03/12 et 04/12/2026, version refaite, vrais touchers)
+## Found by the second tester (03/12 and 04/12/2026, reworked version, real touches)
 
-Q1 confirmé corrigé : tous les touchers de ce passage ont ouvert le menu d'action sans contournement.
+Q1 confirmed fixed: all the touches of this pass opened the action menu without any workaround.
 
-| N° | Gravité | Bug | État |
+| No. | Severity | Bug | Status |
 |---|---|---|---|
-| R1 | majeur | En vue rapprochée sur un téléphone, les cases du coin bas-droit de la carte restaient sous l'orbe de caméra et le bouton « Toute la carte » : le plateau ne pouvait pas être tiré plus loin, une unité ou un bâtiment à cet endroit ne pouvait pas être choisi. | **Corrigé** : une carte plus large que l'écran peut être tirée de la largeur de ces boutons au-delà du bord droit, sur les deux plateaux (`Camera.cornerReach`, `render/diorama/rig.ts`) ; `apps/web/test/camera.test.ts`, `diorama.test.ts` ; rejoué avec le scénario du testeur (6 cases du coin sur 6 touchées, HD-2D et classique). |
-| R3 | mineur | Une mission de campagne pouvait être « gagnée » en mettant l'ennemi sur « Humain » dans les options avancées puis en abandonnant à sa place : rang, « Nouveau record ! » et record gardé sur l'appareil (le classement en ligne, lui, refusait déjà). | **Corrigé** : un record n'est gardé que si la partie est la mission telle que son jeu la pose (`recordable`, la même vérification que pour le classement) ; sinon le score s'affiche sans être gardé ; `apps/web/test/score.test.ts`. |
-| R5 | mineur | Fenêtre « Supprimer mon compte » sur un téléphone debout : les deux boutons du bas étaient coupés (« Supprimer pour tou », « Confidentialité et »). | **Corrigé** : les boutons d'une fenêtre prennent au moins la largeur de leur libellé et passent sur deux lignes (`ui/menus.css`) ; vérifié sur capture. Reste : changer d'onglet laisse cette fenêtre ouverte par-dessus. |
-| R2 | mineur | Première visite : sur la page « Comment obtenir le fichier de mon jeu ? », le Retour du navigateur quitte le site (la page n'ajoute pas d'entrée d'historique). Le bouton Retour de la page et Échap fonctionnent. | Ouvert. |
-| R4 | mineur | La page Confidentialité ouverte depuis Cartes communautaires › Compte n'ajoute pas d'entrée d'historique : le Retour du navigateur saute au menu principal, et ◀ ou Échap reviennent à l'onglet Cartes au lieu de Compte. Depuis Crédits, tout fonctionne. | Ouvert. |
+| R1 | major | In close view on a phone, the squares in the bottom-right corner of the map stayed under the camera orb and the "Whole map" button: the board could not be pulled further, a unit or a property there could not be chosen. | **Fixed**: a map wider than the screen can be pulled by the width of these buttons beyond the right edge, on both boards (`Camera.cornerReach`, `render/diorama/rig.ts`); `apps/web/test/camera.test.ts`, `diorama.test.ts`; replayed with the tester's scenario (6 corner squares out of 6 touched, HD-2D and classic). |
+| R3 | minor | A campaign mission could be "won" by setting the enemy to "Human" in the advanced options then giving up in its place: rank, "New record!" and record kept on the device (the online leaderboard, for its part, already refused). | **Fixed**: a record is kept only if the game is the mission as its game sets it up (`recordable`, the same check as for the leaderboard); otherwise the score is displayed without being kept; `apps/web/test/score.test.ts`. |
+| R5 | minor | "Delete my account" window on a phone held upright: the two bottom buttons were cut off ("Supprimer pour tou", "Confidentialité et"). | **Fixed**: a window's buttons take at least the width of their label and go onto two lines (`ui/menus.css`); verified on a screenshot. Remaining: changing tab leaves this window open on top. |
+| R2 | minor | First visit: on the "How to get my game's file?" page, the browser's Back leaves the site (the page adds no history entry). The page's Back button and Escape work. | Open. |
+| R4 | minor | The Privacy page opened from Community maps › Account adds no history entry: the browser's Back jumps to the main menu, and ◀ or Escape return to the Maps tab instead of Account. From Credits, everything works. | Open. |
 
-Vérifié sans bug par ce testeur, au toucher et à la taille de doigt, debout et couché : plonger, faire surface, ravitailler,
-charger, décharger sur une case choisie, attaquer, capturer, exploser, fusionner ; fin de tour et tour de l'ordinateur ;
-défaite puis « Réessayer », victoire puis « Mission suivante » ; annuler, fiche d'infos, règles, options (changement de langue
-en partie) ; quitter puis « Continuer » (partie identique) ; « Signaler un problème » (fichier complet) ; première visite
-(mauvais fichier, `.gba` quelconque et AW2 européen refusés avec un message clair ; menu et campagne avec AW2 seul) ;
-Retour un niveau à la fois dans Campagnes, Options et Crédits ; suppression de compte avec le service local.
+Verified without bugs by this tester, by touch and at finger size, upright and sideways: dive, surface, resupply, load, unload
+onto a chosen square, attack, capture, explode, merge; end turn and computer turn; defeat then "Retry", victory then "Next
+mission"; undo, info sheet, rules, options (language change in game); quit then "Continue" (identical game); "Report a
+problem" (complete file); first visit (wrong file, any `.gba` and European AW2 refused with a clear message; menu and campaign
+with AW2 alone); Back one level at a time in Campaigns, Options and Credits; account deletion with the local service.
 
-Pas couvert : silo, réparation du Black Boat, pouvoirs de CO et de duo, dernier article d'un long menu de construction,
-météo, missions à canons, lasers ou volcan, longue partie ordinateur contre ordinateur, ordres sur le plateau classique
-autres que le coin, caméra tournée par l'orbe, éditeur au toucher, publication, ordinateur de bureau, allemand et portugais
-sur tous les écrans, **un vrai iPhone**.
+Not covered: silo, Black Boat repair, CO Powers and Tag Powers, last item of a long build menu, weather, missions with
+cannons, lasers or volcano, long computer-vs-computer game, orders on the classic board other than the corner, camera
+rotated by the orb, editor by touch, publication, desktop computer, German and Portuguese on all screens, **a real
+iPhone**.

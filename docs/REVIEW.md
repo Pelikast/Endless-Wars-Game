@@ -1,447 +1,436 @@
-# Revue complète du dépôt (session de revue, 28/10/2026)
+# Full repository review (review session, 28/10/2026)
 
-Objectif : un dépôt propre, lisible, sûr et évolutif, **sans changement de comportement visible**
-(aucune nouvelle fonctionnalité, aucune modification des règles du jeu). Ce document tient
-l'état initial, le plan par lots, les invariants, les bugs trouvés et corrigés, les refactorisations,
-les points de sécurité et ce qui reste à faire.
+Goal: a clean, readable, safe and evolvable repository, **with no visible change of behaviour** (no
+new feature, no change to the game rules). This document holds the initial state, the plan by
+batches, the invariants, the bugs found and fixed, the refactorings, the security points and what
+remains to be done.
 
-## État initial
+## Initial state
 
-- Branche `claude/great-cori-0k20w7` au commit `7fb21ea`. `npm run typecheck` vert, `npm test` vert
-  (sans ROM : 38 tests ROM sautés ; avec les ROMs de `roms/` : tout vert aussi).
-- Monorepo npm, TypeScript strict (`noUncheckedIndexedAccess`), ≈ 32 600 lignes de TS :
-  `packages/engine` 4 635, `packages/ai` 1 550, `packages/rom` 7 522, `packages/online` 1 229,
-  `apps/web` 17 486 (dont ≈ 4 550 de traductions), `supabase/functions` 148.
-- Dépendances entre paquets : `engine` ← `ai` ← `online` ← `web` ; `rom` ← `web` (`rom` ne dépend que
-  d'`engine`). Les fonctions edge embarquent `online` + `ai` + `engine` (`npm run build:functions`).
-  Dans `apps/web/src`, le graphe d'imports est en couches (brand, i18n, render, game, editor, rom, ui,
-  main) sans cycle repéré.
-- Qualité déjà bonne : 10 `any` en tout, aucun `@ts-ignore`, pas de `eslint-disable`, peu de duplication
-  (deux fenêtres répétées : `rom/m4a.ts`/`rom/sseq.ts` 605-612/573-581 et `rom/aw1.ts`/`rom/aw2.ts` 46-56/43-54).
-- Points faibles repérés :
-  - **Fichiers trop gros / responsabilités mêlées** : `apps/web/src/ui/editor-ui.ts` (1 441 lignes, une
-    classe ; `key()` fait ≈ 300 lignes), `apps/web/src/main.ts` (1 112 lignes : état global en `let`,
-    deux classes d'écran, câblage des ROMs, historique, démarrage), `apps/web/src/render/battle-scene.ts`
-    (1 073), `packages/ai/src/ai.ts` (846), `packages/engine/src/game.ts` (751, `doMove` ≈ 140 lignes).
-  - **Assertions non nulles** nombreuses (`!`) : `rom/sseq.ts` 44, `engine/game.ts` 32, `ai/ai.ts` 32,
-    `rom/m4a.ts` 31… À remplacer quand une garde existe déjà, sans changer le flux.
-  - **Exports jamais utilisés ailleurs** (liste brute par nom, à vérifier) : `engine` `tagStars`,
-    `combatRole`, `comTowers`, `dialogueCondHolds`, `structureCore`, `structureActsFor`, `spawnUnit`,
-    `moveBudget` ; `online` `setupMap`, `MAX_*` ; `rom` `readDsBackdrop`, `blz`, `findTextBanks`,
-    `dsFace`, `readDialogueScript`, `checkPlayable` ; `web` `customValue`, `formatTime`, `touchFirst`,
-    `pixelUrl`, `frameRows`, `buildEmblem`, `drawMap`, `pingPong`, `mapThumbnail`, `drawArrow`,
-    `missionSource`, `clearMissions`, `pickFiles`, `droppedFiles`. Les types exportés font partie de l'API
-    et restent.
-  - **Sécurité** : client REST Supabase sans SDK (`packages/online/src/supabase.ts`) ; RLS complètes sur
-    `profiles`, `maps`, `ratings`, `runs`, `reports` ; fonctions SQL `security definer` ; fonctions edge
-    (`publish-map`, `submit-run`) avec la clé service_role côté serveur seulement ; aucun secret dans le
-    dépôt (la clé anon de `apps/web/.env.production` est publique par conception). À vérifier en détail :
-    validation des entrées des fonctions edge (`cleanMeta(body.meta as never)`), encodage des paramètres
-    d'URL PostgREST, `ilike` non échappé dans `search_maps`, limites de taille, CORS.
-  - **Chemins coûteux** : IA (`distanceField`, `danger`, `rollout`) ; rendu (`board.ts`, `battle-scene.ts`)
-    ; extraction (`art.ts`, `sseq.ts`, `m4a.ts`). Aucune optimisation ne sera revendiquée sans mesure.
+- Branch `claude/great-cori-0k20w7` at commit `7fb21ea`. `npm run typecheck` green, `npm test`
+  green (without ROMs: 38 ROM tests skipped; with the ROMs in `roms/`: all green too).
+- npm monorepo, strict TypeScript (`noUncheckedIndexedAccess`), ≈ 32,600 lines of TS:
+  `packages/engine` 4,635, `packages/ai` 1,550, `packages/rom` 7,522, `packages/online` 1,229,
+  `apps/web` 17,486 (of which ≈ 4,550 of translations), `supabase/functions` 148.
+- Dependencies between packages: `engine` ← `ai` ← `online` ← `web`; `rom` ← `web` (`rom` depends only
+  on `engine`). The edge functions embed `online` + `ai` + `engine` (`npm run build:functions`). In
+  `apps/web/src`, the import graph is layered (brand, i18n, render, game, editor, rom, ui, main) with
+  no cycle spotted.
+- Quality already good: 10 `any` in all, no `@ts-ignore`, no `eslint-disable`, little duplication (two repeated
+  windows: `rom/m4a.ts`/`rom/sseq.ts` 605-612/573-581 and `rom/aw1.ts`/`rom/aw2.ts` 46-56/43-54).
+- Weak points spotted:
+  - **Files too big / mixed responsibilities**: `apps/web/src/ui/editor-ui.ts` (1,441 lines, one class;
+    `key()` is ≈ 300 lines), `apps/web/src/main.ts` (1,112 lines: global state in `let`, two screen
+    classes, ROM wiring, history, startup), `apps/web/src/render/battle-scene.ts` (1,073),
+    `packages/ai/src/ai.ts` (846), `packages/engine/src/game.ts` (751, `doMove` ≈ 140 lines).
+  - **Many non-null assertions** (`!`): `rom/sseq.ts` 44, `engine/game.ts` 32, `ai/ai.ts` 32,
+    `rom/m4a.ts` 31… To be replaced where a guard already exists, without changing the flow.
+  - **Exports never used elsewhere** (raw list by name, to be checked): `engine` `tagStars`, `combatRole`,
+    `comTowers`, `dialogueCondHolds`, `structureCore`, `structureActsFor`, `spawnUnit`, `moveBudget`;
+    `online` `setupMap`, `MAX_*`; `rom` `readDsBackdrop`, `blz`, `findTextBanks`, `dsFace`,
+    `readDialogueScript`, `checkPlayable`; `web` `customValue`, `formatTime`, `touchFirst`, `pixelUrl`,
+    `frameRows`, `buildEmblem`, `drawMap`, `pingPong`, `mapThumbnail`, `drawArrow`, `missionSource`,
+    `clearMissions`, `pickFiles`, `droppedFiles`. Exported types are part of the API and stay.
+  - **Security**: Supabase REST client without an SDK (`packages/online/src/supabase.ts`); complete RLS
+    on `profiles`, `maps`, `ratings`, `runs`, `reports`; `security definer` SQL functions; edge functions
+    (`publish-map`, `submit-run`) with the service_role key on the server side only; no secret in the
+    repository (the anon key in `apps/web/.env.production` is public by design). To be checked in detail:
+    input validation of the edge functions (`cleanMeta(body.meta as never)`), encoding of PostgREST URL
+    parameters, unescaped `ilike` in `search_maps`, size limits, CORS.
+  - **Costly paths**: AI (`distanceField`, `danger`, `rollout`); rendering (`board.ts`, `battle-scene.ts`);
+    extraction (`art.ts`, `sseq.ts`, `m4a.ts`). No optimisation will be claimed without a measurement.
 
-## Invariants (à ne jamais casser)
+## Invariants (never to be broken)
 
-1. **Déterminisme du moteur et de l'IA** : parties classées rejouées et vérifiées sur le serveur
-   (`packages/online/src/validate.ts`). Même ordre des appels au générateur aléatoire (`rng.ts`), mêmes
-   arrondis, mêmes choix de l'IA. Étalons : `scratchpad/golden/replay.ts` (hachage coup par coup de
-   parties IA contre IA sur les cartes de démo et ≈ 30 missions des trois ROMs, 5 graines/niveaux) et
-   `scratchpad/golden/extract.ts` (hachage de tout ce que `readRom` renvoie). Toute différence = régression.
-2. **Données des joueurs** : formats de sauvegarde (`awm.settings`, `awm.save` du localStorage,
-   `awm-online-local`, `awm-online-session`, `awm-published`), IndexedDB `awm-maps` et `awm-rom`
-   (magasins `roms`, `romBytes`), OPFS, identifiants `@awm/*`, format `MapDef` / `.awm.json`
-   (`formatVersion`). Si l'extraction des ROMs change de résultat : incrémenter la version du lecteur
-   concerné (`EXTRACT_VERSION`).
-3. **Base de données** : jamais de suppression de données ; toute modification du schéma = nouvelle
-   migration `supabase/migrations/<horodatage>_<nom>.sql`.
-4. **Points d'accroche des tests et outils** : `window.awm` (et `awmMusic`, `awmOnline`, `awmEditor`),
-   `.romfile`, `[data-cmd="play"]`, `[data-entry=…]`, `.ew-progress` (+ classe `busy`), `.mapcard`, les
-   104 valeurs `data-cmd`, les `data-*` lus par les tests ; titre, menu, écran d'importation.
-5. **iOS** : pas d'attribut `accept` sur les champs de fichier (`acceptAttr` dans `ui/import-screen.ts`).
-6. Jamais de ROM ni de données extraites dans le dépôt ; jamais rien des branches privées du dépôt d'origine.
-7. Pas de nouvelle dépendance lourde ; pas de pull request ; pas de push sur `production`.
-8. Si le moteur, l'IA ou `packages/online` changent : **redéployer les fonctions edge**.
+1. **Determinism of the engine and the AI**: ranked games replayed and verified on the server
+   (`packages/online/src/validate.ts`). Same order of calls to the random generator (`rng.ts`), same
+   roundings, same AI choices. Golden references: `scratchpad/golden/replay.ts` (move-by-move hash of
+   AI-vs-AI games on the demo maps and ≈ 30 missions of the three ROMs, 5 seeds/levels) and
+   `scratchpad/golden/extract.ts` (hash of everything `readRom` returns). Any difference = regression.
+2. **Player data**: save formats (`awm.settings`, `awm.save` in localStorage, `awm-online-local`,
+   `awm-online-session`, `awm-published`), IndexedDB `awm-maps` and `awm-rom` (stores `roms`,
+   `romBytes`), OPFS, `@awm/*` identifiers, `MapDef` / `.awm.json` format (`formatVersion`). If ROM
+   extraction changes its result: increment the version of the reader concerned (`EXTRACT_VERSION`).
+3. **Database**: never any deletion of data; any schema change = a new migration
+   `supabase/migrations/<timestamp>_<name>.sql`.
+4. **Test and tool hooks**: `window.awm` (and `awmMusic`, `awmOnline`, `awmEditor`), `.romfile`,
+   `[data-cmd="play"]`, `[data-entry=…]`, `.ew-progress` (+ class `busy`), `.mapcard`, the 104
+   `data-cmd` values, the `data-*` read by the tests; title, menu, import screen.
+5. **iOS**: no `accept` attribute on file fields (`acceptAttr` in `ui/import-screen.ts`).
+6. Never any ROM or extracted data in the repository; never anything from the private branches of the original repository.
+7. No new heavy dependency; no pull request; no push to `production`.
+8. If the engine, the AI or `packages/online` change: **redeploy the edge functions**.
 
-## Lots (ordre), consignes communes et critères d'acceptation
+## Batches (order), common instructions and acceptance criteria
 
-Consignes communes à chaque lot : d'abord les bugs, puis la structure, puis le style ; comportement
-visible inchangé ; pas de renommage d'export public sans mettre à jour tous les appelants du dépôt
-(`grep -rn` sur tout le monorepo) ; commentaires en anglais, précis, sans paraphrase du code ; aucune
-dépendance ajoutée ; `npm run typecheck` et les tests du paquet verts ; rapport : changements et raisons,
-points vus non corrigés, résultats des vérifications.
+Instructions common to every batch: bugs first, then structure, then style; visible behaviour unchanged;
+no renaming of a public export without updating all the callers in the repository (`grep -rn` over the
+whole monorepo); comments in English, precise, not paraphrasing the code; no dependency added; `npm run
+typecheck` and the package tests green; report: changes and reasons, points seen but not fixed, results
+of the checks.
 
-| Lot | Périmètre | Vérifications propres |
+| Batch | Scope | Own checks |
 | --- | --- | --- |
-| A | `packages/engine` | tests du paquet ; étalon `replay.ts` identique |
-| B | `packages/rom` | tests du paquet avec ROMs ; étalon `extract.ts` identique (sinon version du lecteur) |
-| C | `packages/online` + `supabase/` (fonctions edge, migrations) | tests du paquet ; `npm run build:functions` ; nouvelle migration seulement si nécessaire |
-| D | `packages/ai` (après A) | tests du paquet ; étalon `replay.ts` identique |
-| E | `apps/web` rendu et audio (`render/`, `audio/`, `brand/`) | typecheck, tests web |
-| F | `apps/web` interface et démarrage (`ui/` sauf éditeur, `main.ts`, `settings.ts`, `game/`, `rom/`, `online/`, `input/`) | typecheck, tests web, essai Playwright |
-| G | `apps/web` éditeur (`editor/`, `ui/editor-ui.ts`, `render/editor-board.ts`) | typecheck, tests web |
-| H | Fin : suite complète, builds, essai en vrai, documentation | `npm test`, `npm run build`, `build:single`, `build:functions`, Playwright |
+| A | `packages/engine` | package tests; `replay.ts` golden reference identical |
+| B | `packages/rom` | package tests with ROMs; `extract.ts` golden reference identical (otherwise reader version) |
+| C | `packages/online` + `supabase/` (edge functions, migrations) | package tests; `npm run build:functions`; new migration only if necessary |
+| D | `packages/ai` (after A) | package tests; `replay.ts` golden reference identical |
+| E | `apps/web` rendering and audio (`render/`, `audio/`, `brand/`) | typecheck, web tests |
+| F | `apps/web` interface and startup (`ui/` except editor, `main.ts`, `settings.ts`, `game/`, `rom/`, `online/`, `input/`) | typecheck, web tests, Playwright test |
+| G | `apps/web` editor (`editor/`, `ui/editor-ui.ts`, `render/editor-board.ts`) | typecheck, web tests |
+| H | End: full suite, builds, real-world test, documentation | `npm test`, `npm run build`, `build:single`, `build:functions`, Playwright |
 
-Critères d'acceptation d'un lot : typecheck et tests verts ; étalons identiques (A, B, D) ; diff relu par
-l'orchestrateur (régressions, hors périmètre, choix discutables) ; un commit par lot, poussé.
+Acceptance criteria for a batch: typecheck and tests green; golden references identical (A, B, D); diff
+reviewed by the orchestrator (regressions, out-of-scope changes, debatable choices); one commit per
+batch, pushed.
 
-## Risques
+## Risks
 
-- Une « simplification » du moteur ou de l'IA qui change l'ordre des tirages ou un arrondi : couverte par
-  les étalons et les tests de rejeu, mais seulement sur les positions jouées ; relecture attentive des
-  diffs de `combat.ts`, `game.ts`, `powers.ts`, `ai.ts`.
-- Une refonte de `main.ts` qui casse l'historique du navigateur ou les points d'accroche Playwright :
-  essai en vrai en fin de session.
-- Les agents travaillent dans des copies (worktrees) : conflits à l'intégration limités par des périmètres
-  disjoints.
+- A "simplification" of the engine or the AI that changes the order of draws or a rounding: covered by
+  the golden references and the replay tests, but only on the positions played; careful review of the
+  diffs of `combat.ts`, `game.ts`, `powers.ts`, `ai.ts`.
+- A rework of `main.ts` that breaks the browser history or the Playwright hooks: real-world test at
+  the end of the session.
+- The agents work in copies (worktrees): conflicts at integration limited by disjoint scopes.
 
-## Bugs trouvés et corrigés
+## Bugs found and fixed
 
-### Lot A — `packages/engine` (commit `cb8df07`, fusion `599b51b`)
+### Batch A — `packages/engine` (commit `cb8df07`, merge `599b51b`)
 
-- **Mineur, `applyAction`** : un type d'action inconnu était ignoré en silence et un `then` inconnu
-  valait « attendre » ; les actions venant du réseau (parties classées) passaient donc comme des coups
-  nuls. Les deux lèvent `ActionError` (test ajouté).
-- **Mineur, `validateCustomRules`** : un `null` dans `custom.units.X` ou `custom.cos.X` faisait planter
-  `parseMapFile` (`TypeError` au lieu de `MapFileError`, donc plantage de l'import dans l'éditeur).
-  Signalé comme erreur « must be an object » (test ajouté).
-- Vu, non corrigé (décisions de règles ou de format, hors périmètre d'une revue) : `parseMapFile` garde
-  `objectives` et `structures.targets` presque tels quels (un objectif `capture` sans `tiles` fait lever
-  un `TypeError` dans `mapIssues`) ; la déroute n'est vérifiée qu'après un combat ou un engloutissement
-  (une dernière unité perdue par carburant, Black Bomb ou fusion ne fait pas perdre) ; l'attaque d'une
-  jointure n'émet pas d'événement ; un type d'unité inconnu lève `Error` et non `ActionError`.
+- **Minor, `applyAction`**: an unknown action type was silently ignored and an unknown `then` counted
+  as "wait"; actions coming from the network (ranked games) therefore passed as null moves. Both now
+  raise `ActionError` (test added).
+- **Minor, `validateCustomRules`**: a `null` in `custom.units.X` or `custom.cos.X` made `parseMapFile`
+  crash (`TypeError` instead of `MapFileError`, hence a crash of the import in the editor). Now
+  reported as a "must be an object" error (test added).
+- Seen, not fixed (decisions on rules or format, outside the scope of a review): `parseMapFile` keeps
+  `objectives` and `structures.targets` almost as they are (a `capture` objective without `tiles` makes
+  `mapIssues` throw a `TypeError`); rout is checked only after a combat or a swallowing (a last unit
+  lost to fuel, Black Bomb or merge does not cause a loss); attacking a pipe seam emits no event; an
+  unknown unit type throws `Error` and not `ActionError`.
 
-### Lot B — `packages/rom` (commit `4d19274`, fusion `d07d572`)
+### Batch B — `packages/rom` (commit `4d19274`, merge `d07d572`)
 
-Aucun résultat d'extraction ne change (étalons `extract.ts` et rendu des aides client identiques,
-`EXTRACT_VERSION` inchangé) : les corrections ne concernent que des ROMs abîmées ou modifiées.
+No extraction result changes (`extract.ts` golden references and client helper rendering
+identical, `EXTRACT_VERSION` unchanged): the fixes concern only damaged or modified ROMs.
 
-- **Majeur, `sound.ts` `Sdat`** : les compteurs d'entrées de l'archive étaient crus sur parole ; un
-  compteur abîmé construisait un tableau de 4 milliards d'entrées (plantage mémoire que le `try/catch`
-  de `readRom` ne rattrape pas). Compteurs bornés à ce que l'archive peut contenir.
-- **Majeur, `sseq.ts`** : une piste qui saute ou boucle sans jamais attendre tournait sans fin dans un
-  seul tick (gel du synthétiseur). Garde de 10 000 commandes par tick (comme `renderM4a`).
-- **Mineur** : `nds.ts` `arm9()` (adresse de fin incohérente → découpe négative ou tampon de 16 Mo) ;
-  `bytes.ts` `u16/u32` à décalage négatif (`RangeError` au lieu de 0, comme `u8`) ; `ui.ts` `resParts`
-  (flux LZ77 tronqué rempli de zéros → `null`) ; `thumb.ts` (`mov pc, rm` traité comme écriture de
-  registre et non comme retour) ; `m4a.ts` `SparseMemory` triait en place le tableau `segments` du kit
-  stocké (copie triée).
-- 8 tests de robustesse ajoutés (`test/robustness.test.ts`), tous en échec sur l'ancien code.
-- Vu, non corrigé : les cartes perso d'AW1 lues d'une sauvegarde reçoivent des COs `aw2:*` (corriger
-  change le résultat de `readSave` → version du lecteur à incrémenter, et perte des cartes déjà
-  importées) ; adresses US codées en dur dans `sound.ts` ; clé `"…:undefined"` possible dans `dsart.ts`
-  pour les bits propriétaire 4-7 ; arrondi `* 8.226` de `paintBattleFrame` différent selon le type de
-  tableau ; tableaux partagés entre variantes normale/difficile d'AW1.
+- **Major, `sound.ts` `Sdat`**: the archive's entry counters were taken on trust; a damaged counter
+  built an array of 4 billion entries (memory crash that the `try/catch` of `readRom` does not catch).
+  Counters bounded to what the archive can hold.
+- **Major, `sseq.ts`**: a track that jumps or loops without ever waiting ran endlessly within a single
+  tick (synthesiser freeze). Guard of 10,000 commands per tick (like `renderM4a`).
+- **Minor**: `nds.ts` `arm9()` (inconsistent end address → negative slice or 16 MB buffer); `bytes.ts`
+  `u16/u32` with a negative offset (`RangeError` instead of 0, like `u8`); `ui.ts` `resParts`
+  (truncated LZ77 stream filled with zeros → `null`); `thumb.ts` (`mov pc, rm` treated as a register
+  write and not as a return); `m4a.ts` `SparseMemory` sorted the stored kit's `segments` array in
+  place (sorted copy).
+- 8 robustness tests added (`test/robustness.test.ts`), all failing on the old code.
+- Seen, not fixed: AW1 custom maps read from a save receive `aw2:*` COs (fixing it changes the result
+  of `readSave` → reader version to increment, and loss of the maps already imported); US addresses
+  hard-coded in `sound.ts`; possible `"…:undefined"` key in `dsart.ts` for owner bits 4-7; `* 8.226`
+  rounding of `paintBattleFrame` differs depending on the array type; arrays shared between AW1
+  normal/hard variants.
 
-### Lot D — `packages/ai` (commits `0e54cb9`, `901a1c4`, `44381fe`, fusion `e725ca9`)
+### Batch D — `packages/ai` (commits `0e54cb9`, `901a1c4`, `44381fe`, merge `e725ca9`)
 
-Aucune décision ne change (étalon de rejeu identique ; nouveau test qui épingle les premiers coups de
-chaque niveau sur la carte d'essai : toute dérive casserait la vérification des parties classées).
+No decision changes (replay golden reference identical; new test that pins the first moves of each
+level on the test map: any drift would break the verification of ranked games).
 
-- **Mineur** : commentaire d'en-tête faux (« aucun hasard » : les erreurs des niveaux faibles et la
-  chance des recherches viennent de générateurs dérivés de l'état) ; commentaire de `Context` sur le
-  mauvais champ ; paramètres jamais passés (`danger(ignore)`, `aiRandom(salt)`) ; `fogSafe` plantait sur
-  une unité inconnue (laissée au moteur maintenant) ; `objectiveUnits[i]!`.
-- Vu, non corrigé (changerait les décisions) : `quickTurn` garde un seul contexte pour tout un tour
-  simulé (ennemis morts encore ciblés) ; clé de cache FNV 32 bits de `distanceField` (collision
-  théorique) ; `rollout` avale toute exception ; la cargaison des transports ennemis visibles est comptée
-  dans le brouillard ; `visibleUnitAt` linéaire par case (`options.ts`, partagé avec l'interface).
+- **Minor**: wrong header comment ("no randomness": the weak levels' mistakes and the luck of the
+  searches come from generators derived from the state); `Context` comment on the wrong field;
+  parameters never passed (`danger(ignore)`, `aiRandom(salt)`); `fogSafe` crashed on an unknown unit
+  (now left to the engine); `objectiveUnits[i]!`.
+- Seen, not fixed (would change the decisions): `quickTurn` keeps a single context for a whole simulated
+  turn (dead enemies still targeted); FNV 32-bit cache key of `distanceField` (theoretical collision);
+  `rollout` swallows any exception; the cargo of visible enemy transports is counted in the fog;
+  `visibleUnitAt` linear per tile (`options.ts`, shared with the interface).
 
-### Lot G — éditeur de cartes (commits `b6656e5`, `d2bfdfb`, `d2e4501`, `f1b4240`, fusion `b432461`)
+### Batch G — map editor (commits `b6656e5`, `d2bfdfb`, `d2e4501`, `f1b4240`, merge `b432461`)
 
-- **Majeur** : le pinceau pouvait désigner un joueur disparu (joueur retiré, ajout annulé) ; peindre
-  une propriété écrivait ce propriétaire et `parseMapFile` refusait ensuite le fichier exporté.
-  `Editor.fitToMap()` après chaque changement : propriétaires, calque d'événement, objectif pointé,
-  curseur ramenés dans la carte.
-- **Majeur** : carte nouvelle ou chargée avec le pinceau QG → QG neutre (le pinceau n'offre pas de QG
-  neutre) ; propriétaire 0 maintenant.
-- **Mineur** : `removePlayer` ignorait le joueur `of` des scènes jauge/pouvoir ; Ctrl+Z pendant un
-  glisser perdait le trait en cours ; lire un calque d'événement ajoutait `units: []` hors de tout pas
-  d'annulation ; `putMap` copiait la carte à l'ouverture d'IndexedDB et non à l'appel ; focus perdu quand
-  un `select` changeait au clavier/manette ; retirer un objectif pendant le pointage passait au suivant ;
-  champ de taille vide → carte réduite au minimum ; jour d'événement > 999 perdu à l'export (borné
-  1-99) ; indices du panneau Dialogues après suppression/déplacement ; `accept` codé en dur sur le champ
-  de fichier de carte (→ `acceptAttr`, règle iOS) ; minuterie du toast non effacée par `destroy()`.
-- 12 tests ajoutés (32 dans `editor.test.ts`). Harnais temporaire à faux DOM : 135 états
-  (HTML, carte, état) identiques avant/après la refonte.
-- Vu, non corrigé : Échap n'atteint pas un champ de panneau ayant le focus (`input/keyboard.ts`
-  ignore les touches dans INPUT/SELECT/TEXTAREA) ; l'annulation peut changer l'objectif pointé ;
-  bornes des champs objectif/événement non appliquées (le format les accepte) ; `mirrorMap` laisse
-  objectifs, renforts et dialogues en place (documenté).
+- **Major**: the brush could designate a vanished player (player removed, addition undone); painting
+  a property wrote that owner and `parseMapFile` then refused the exported file. `Editor.fitToMap()`
+  after every change: owners, event layer, targeted objective, cursor brought back inside the map.
+- **Major**: new or loaded map with the HQ brush → neutral HQ (the brush offers no neutral HQ); owner
+  0 now.
+- **Minor**: `removePlayer` ignored the `of` player of the meter/CO Power scenes; Ctrl+Z during a drag
+  lost the stroke in progress; reading an event layer added `units: []` outside any undo step; `putMap`
+  copied the map when IndexedDB was opened and not at the call; focus lost when a `select` changed by
+  keyboard/gamepad; removing an objective while pointing moved on to the next; empty size field → map
+  reduced to the minimum; event day > 999 lost on export (bounded 1-99); Dialogues panel indices after
+  deletion/move; `accept` hard-coded on the map file field (→ `acceptAttr`, iOS rule); toast timer not
+  cleared by `destroy()`.
+- 12 tests added (32 in `editor.test.ts`). Temporary fake-DOM harness: 135 states (HTML,
+  map, state) identical before/after the rework.
+- Seen, not fixed: Esc does not reach a focused panel field (`input/keyboard.ts` ignores keys in
+  INPUT/SELECT/TEXTAREA); undo can change the targeted objective; bounds of the objective/event
+  fields not enforced (the format accepts them); `mirrorMap` leaves objectives, reinforcements and
+  dialogues in place (documented).
 
-### Lot E — client : `render/`, `audio/`, `brand/`, `scripts/` (fusion `2fd7d9c`)
+### Batch E — client: `render/`, `audio/`, `brand/`, `scripts/` (merge `2fd7d9c`)
 
-- **Majeur, `audio/music.ts` `load()`** : un rechargement (import d'une ROM, nouveau chargement au
-  démarrage pendant qu'un rendu était en cours) tuait l'ancien worker mais gardait sa liste d'attente ;
-  toute demande suivante du même morceau ou bruitage rejoignait cette liste et restait muette jusqu'au
-  rechargement de la page. Les attentes sont soldées (`null`) et vidées quand le worker est remplacé.
-- **Mineur, `audio/music.ts`** : mauvais son au tir d'une structure (`s.structures[e.structure]` alors
-  que `e.structure` est un identifiant = indice + 1 : son de la structure suivante, ou `cannon` pour la
-  dernière). Logique déplacée dans `audio/effects.ts` (pure, testée). **Seul changement audible du lot.**
-- **Mineur, `brand/logo-view.ts`** : onglet masqué pendant l'entrée du logo → brillance sur un logo à
-  moitié dessiné ; masqué entre l'entrée et la première brillance → plus de brillances du tout.
-  Logo redessiné une fois par pas d'animation (83 ms) au lieu de chaque image (60-144 par s).
-- Vu, non corrigé : les textures de `rom-theme.ts` ne sont pas détruites quand le thème change
-  (fuite GPU à chaque changement du réglage graphismes ; demande un `destroy` sur `BoardTheme` appelé par
-  `main.ts`) ; `BoardView` sans `destroy()` (le `root` Pixi est détruit avec ses enfants) ; `Music.load()`
-  ne relance que le morceau nommé, pas celui de la partie en cours.
+- **Major, `audio/music.ts` `load()`**: a reload (ROM import, new load at startup while a render was in
+  progress) killed the old worker but kept its waiting list; every later request for the same track or
+  sound effect joined that list and stayed silent until the page was reloaded. The waits are settled
+  (`null`) and cleared when the worker is replaced.
+- **Minor, `audio/music.ts`**: wrong sound when a structure fires (`s.structures[e.structure]` whereas
+  `e.structure` is an identifier = index + 1: sound of the next structure, or `cannon` for the last).
+  Logic moved into `audio/effects.ts` (pure, tested). **Only audible change of the batch.**
+- **Minor, `brand/logo-view.ts`**: tab hidden during the logo entrance → shine on a half-drawn logo;
+  hidden between the entrance and the first shine → no shines at all. Logo redrawn once per animation
+  step (83 ms) instead of every frame (60-144 per s).
+- Seen, not fixed: the `rom-theme.ts` textures are not destroyed when the theme changes (GPU leak at every
+  change of the graphics setting; needs a `destroy` on `BoardTheme` called by `main.ts`); `BoardView`
+  without `destroy()` (the Pixi `root` is destroyed with its children); `Music.load()` restarts only the
+  named track, not the one of the game in progress.
 
-### Lot F — client : `main.ts`, `ui/`, `game/`, `rom/`, `online/`, `input/`, `settings.ts` (fusion `8917c37`)
+### Batch F — client: `main.ts`, `ui/`, `game/`, `rom/`, `online/`, `input/`, `settings.ts` (merge `8917c37`)
 
-- **Mineur (connu)** : la page unique enregistrait un service worker `sw.js` inexistant (erreur 404 dans
-  la console à chaque chargement) ; enregistré seulement hors mode `single`.
-- **Majeur** : une réponse tardive de l'écran « En ligne » (Retour pendant le chargement de la liste)
-  redessinait dans la racine partagée et effaçait le menu ; garde `closed` sur `OnlineScreen`, l'écran
-  d'importation (import encore en cours) et `GameUI` (résultat classé tardif).
-- **Majeur** : un réglage stocké abîmé (`aiSpeed: "toString"`, test par `in`) donnait une fonction comme
-  pause de l'IA : l'ordinateur ne jouait plus jamais ; même défaut pour `lang`. `loadSettings` valide
-  chaque champ ; `loadGame` refuse une sauvegarde sans la forme d'une partie (avant : « Continuer »
-  affiché puis plantage) ; `awm-published` abîmé ne lève plus de `TypeError`.
-- **Majeur** : une archive zip abîmée pouvait laisser une ROM tronquée sur l'appareil (entrée coupée,
-  hors archive, qui ne se décompresse pas ou de taille fausse → `RomError('unknown')` maintenant).
-- **Mineur** : scène de dialogue dont toutes les répliques échouent à leurs conditions → fenêtre vide
-  qui bloquait la partie jusqu'à un toucher (passe comme vue) ; connexions IndexedDB laissées ouvertes
-  dans `rom/store.ts` après une transaction en échec (bloquaient la prochaine montée de version) →
-  `rom/db.ts` commun à `files.ts` et `store.ts`, `transact()` ferme toujours, plus d'enregistrement
-  caché « importer store.ts d'abord » ; courses entre écrans (titre/menu asynchrones apparaissant
-  par-dessus un écran ouvert entre-temps ; « Continuer » de l'importation attend le rechargement des
-  kits) ; sauvegarde illisible : le menu reste et l'erreur est journalisée ; sauvegarde tardive de
-  l'éditeur écrasant la carte ouverte ensuite ; promesses sans `catch` (erreurs de stockage affichées
-  sur la ligne d'état des ROMs) ; minuterie d'appui long non effacée au changement d'écran ; `rank` du
-  classement non échappé ; sélecteur de focus via `CSS.escape`.
-- 15 tests ajoutés (`settings.test.ts`, `rom-db.test.ts`, `history.test.ts`, zips abîmés, scène vide) ;
-  essais Playwright : scénario complet sans erreur console, Retour partie → menu → titre, Continuer,
-  `?dev=norom`, réglage conservé après rechargement, page En ligne.
-- Vu, non corrigé : `confirm()` pour retirer une ROM ou supprimer une carte (bloqué par certaines pages
-  hôtes) ; `Session.apply` copie tout l'état à chaque action (non mesuré) ; tout changement de réglage
-  recharge tous les kits graphiques ; `querySelector(...)!` sur un balisage construit deux lignes plus
-  haut (titre, menu, dialogue).
+- **Minor (known)**: the single page registered a nonexistent `sw.js` service worker (404 error in the
+  console at every load); now registered only outside `single` mode.
+- **Major**: a late response of the "Online" screen (Back during the loading of the list) redrew into
+  the shared root and erased the menu; `closed` guard on `OnlineScreen`, the import screen (import
+  still in progress) and `GameUI` (late ranked result).
+- **Major**: a damaged stored setting (`aiSpeed: "toString"`, test by `in`) gave a function as the AI's
+  pause: the computer never played again; same defect for `lang`. `loadSettings` validates each field;
+  `loadGame` refuses a save that does not have the shape of a game (before: "Continue" displayed then a
+  crash); a damaged `awm-published` no longer throws a `TypeError`.
+- **Major**: a damaged zip archive could leave a truncated ROM on the device (entry cut off, outside
+  the archive, that does not decompress or has a wrong size → `RomError('unknown')` now).
+- **Minor**: dialogue scene whose lines all fail their conditions → empty window that blocked the game
+  until a touch (now passes as seen); IndexedDB connections left open in `rom/store.ts` after a failed
+  transaction (blocked the next version upgrade) → `rom/db.ts` shared by `files.ts` and `store.ts`,
+  `transact()` always closes, no more hidden registration "import store.ts first"; races between
+  screens (asynchronous title/menu appearing over a screen opened in the meantime; import "Continue"
+  waits for the kits to reload); unreadable save: the menu stays and the error is logged; late save of
+  the editor overwriting the map opened afterwards; promises without `catch` (storage errors shown on
+  the ROM status line); long-press timer not cleared on screen change; leaderboard `rank` not escaped;
+  focus selector via `CSS.escape`.
+- 15 tests added (`settings.test.ts`, `rom-db.test.ts`, `history.test.ts`, damaged zips, empty scene);
+  Playwright tests: full scenario with no console error, Back game → menu → title, Continue,
+  `?dev=norom`, setting kept after reload, Online page.
+- Seen, not fixed: `confirm()` to remove a ROM or delete a map (blocked by some host pages);
+  `Session.apply` copies the whole state at every action (not measured); any setting change reloads all
+  the graphics kits; `querySelector(...)!` on markup built two lines above (title, menu, dialogue).
 
-### Lot C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
+### Batch C — `packages/online`, `supabase/` (commits `47b1415`, `d8b91b6`, `848b83c`, `4e01cc7`)
 
-- **Majeur, SQL** : un joueur pouvait noter sa propre carte (la règle d'insertion l'interdisait, mais la
-  règle de mise à jour ne vérifiait que `user_id` : noter une autre carte puis déplacer la note sur la
-  sienne). Migration `20261028200000_review_fixes.sql` : la règle de mise à jour refuse aussi sa carte.
-- **Mineur, SQL** : moyennes périmées quand une note changeait de carte (`refresh_map_ratings` ne
-  rafraîchissait qu'une carte) ; `search_maps` : `%` et `_` tapés par l'utilisateur agissaient comme
-  jokers, texte non borné (coupé à 200 caractères maintenant).
-- **Majeur, `validate.ts`** : une action mal formée (`move` sans `then`, chemin qui n'est pas un tableau)
-  faisait planter `verifyRun` (500 côté serveur, partie laissée `started`, lot `verify:pending`
-  interrompu) ; renvoie `illegal` désormais.
-- **Mineur, `validate.ts`** : clés héritées (`constructor`, `toString`) acceptées comme CO.
-- **Majeur, `submit-run`** : courses entre appels parallèles (actions écrasées après un point de reprise),
-  erreurs d'écriture ignorées (réponse `ok:true` sans rien d'enregistré si la limite de 4 Mio était
-  dépassée). La première requête prend la partie en une écriture conditionnelle (`started → pending`),
-  les suivantes n'écrivent que tant qu'elle est `pending`, chaque erreur est remontée.
-- **Mineur, fonctions edge** : `runId`/`id` doivent être des UUID (avant : un `id` non texte créait une
-  nouvelle carte en silence), listes de COs bornées (16), corps JSON obligatoirement un objet, corps > 16 Mio
-  refusé (413), carte trop grosse → `invalid/size` au lieu d'un 500, compteur journalier avant les
-  vérifications coûteuses.
-- **Mineur, `verify-pending.ts`** : écriture conditionnée à `status=pending` (plus de course avec la
-  fonction), `finished_at` renseigné (le classement affichait `at` nul), une partie cassée n'arrête plus
-  le lot, lignes typées, ids encodés, script inclus dans le typecheck.
-- **Mineur, `SupabaseService`** : rafraîchissement du jeton partagé entre appels concurrents (un jeton de
-  rafraîchissement ne se dépense qu'une fois), panne réseau/serveur pendant le rafraîchissement ne
-  déconnecte plus, session stockée validée à la lecture, `verifyCode` ne laisse plus d'état à moitié
-  connecté, ids encodés dans toutes les requêtes, second signalement d'une carte ignoré (409) au lieu d'un
-  message brut « duplicate key ». Décision de l'orchestrateur : le client n'utilise pas `on_conflict`
-  (qui aurait exigé la nouvelle politique avant toute publication) ; il ignore le 409.
+- **Major, SQL**: a player could rate their own map (the insert rule forbade it, but the update rule
+  checked only `user_id`: rate another map then move the rating onto one's own). Migration
+  `20261028200000_review_fixes.sql`: the update rule also refuses one's own map.
+- **Minor, SQL**: stale averages when a rating changed map (`refresh_map_ratings` refreshed only one
+  map); `search_maps`: `%` and `_` typed by the user acted as wildcards, unbounded text (now cut to
+  200 characters).
+- **Major, `validate.ts`**: a malformed action (`move` without `then`, path that is not an array) made
+  `verifyRun` crash (500 on the server side, game left `started`, `verify:pending` batch interrupted);
+  now returns `illegal`.
+- **Minor, `validate.ts`**: inherited keys (`constructor`, `toString`) accepted as COs.
+- **Major, `submit-run`**: races between parallel calls (actions overwritten after a resume point), write
+  errors ignored (response `ok:true` with nothing recorded if the 4 MiB limit was exceeded). The first
+  request takes the game in one conditional write (`started → pending`), the following ones write only
+  while it is `pending`, every error is raised.
+- **Minor, edge functions**: `runId`/`id` must be UUIDs (before: a non-text `id` silently created a new map),
+  CO lists bounded (16), JSON body must be an object, body > 16 MiB refused (413), map too big →
+  `invalid/size` instead of a 500, daily counter before the costly checks.
+- **Minor, `verify-pending.ts`**: write conditional on `status=pending` (no more race with the
+  function), `finished_at` filled in (the leaderboard displayed a null `at`), a broken game no longer
+  stops the batch, typed rows, encoded ids, script included in the typecheck.
+- **Minor, `SupabaseService`**: token refresh shared between concurrent calls (a refresh token can be
+  spent only once), a network/server outage during the refresh no longer logs out, stored session
+  validated on read, `verifyCode` no longer leaves a half-connected state, ids encoded in all requests,
+  second report of a map ignored (409) instead of a raw "duplicate key" message. Decision of the
+  orchestrator: the client does not use `on_conflict` (which would have required the new policy before any
+  publication); it ignores the 409.
 
-## Refactorisations
+## Refactorings
 
-- **Lot A** : `game.ts` 751 → 443 lignes ; modules internes `turn.ts` (début/fin de tour : carburant,
-  revenus, réparations, ravitaillement, événements), `outcome.ts` (déroute, défaite, objectifs, limites),
-  `attack.ts`, `units.ts`, `errors.ts` ; suites de `doMove` en fonctions nommées ; doublons retirés
-  (`fuelRateFor` = `fuelRate`, `unitOn` = `unitAt`, « cible inerte » des jointures et structures →
-  `objectTarget`) ; `tileAt` ; `export` retiré de neuf noms utilisés dans leur seul fichier ; la plupart
-  des `!` de `game.ts` remplacés par des gardes existantes.
-- **Lot D** : `ai.ts` 846 lignes → `levels.ts`, `context.ts`, `goals.ts`, `moves.ts`, `build.ts`,
-  `ai.ts` (évaluation, rollouts, décision) ; déplacement pur (seuls imports et `export` diffèrent).
-- **Lot G** : `ui/editor-ui.ts` 1 441 → ≈ 520 lignes (façade) ; `ui/editor/view.ts`, `bars.ts`,
-  `panels.ts`, `goals-panel.ts`, `rules-panel.ts`, `talk-panel.ts` (fonctions « état → html » pures,
-  classes `RulesPanel` et `TalkPanel`) ; gestion des clics par zone avec un résultat `Handled`.
-- **Lot E** : `render/battle-scene.ts` 1 073 → 805 lignes, `render/battle/{spec,script,co,pictures,
-  background,panel,screen}.ts` ; pixels écrits directement dans l'`ImageData` (plus de tableau par
-  pixel) ; `music.ts` : un objet de graphe audio au lieu de trois champs nullables, messages du worker
-  typés (`MusicRequest`/`MusicReply`), code mort retiré ; `board.ts` : plus de chaîne ni de tableau
-  construit par image ; `title-scene.ts` : un canevas de travail par taille au lieu d'un par tuile ;
-  `inline.mjs` échoue clairement si une balise n'est pas intégrée (sortie identique octet pour octet) ;
-  harnais temporaire (234 scènes de combat, visages, scènes de titre des 3 ROMs) identique avant/après.
-- **Lot F** : `main.ts` 1 112 → 96 lignes (Pixi, boucle d'images, mise en page, premier écran, service
-  worker) ; `apps/web/src/app/` : `context.ts` (racines, `music`, état `app` typé, déclaration `Window`
-  des accroches), `history.ts` (`enter`, `followHistory`, logique identique), `screens.ts` (tous les
-  `show…`), `game-screen.ts`, `editor-screen.ts` (avec interfaces de hooks), `roms.ts`, `apply-settings.ts` ;
-  `ROM_GUARD` mort retiré, commandes inutilisées de `HomeScreen` retirées, `!` et `as unknown as` retirés
-  des fichiers du périmètre, `export` retiré de dix noms.
-- **Lot B** : `art.ts` 692 → ≈255 lignes, lecteurs déplacés dans `gbaart.ts` et `dsart.ts` ; aides
-  partagées `bytes.ts` (`longestRun`, `lz77Stream`, `u16s`, `u16le`) et `gba.ts` (`validArmies`,
-  `mapTileIds`) ; `finishRender` commun aux deux synthétiseurs ; `unitSprites` commun AW1/AW2 ;
-  `DS_COS` défini une fois ; ARM9 décompressé une fois (7 fois avant), ligne `gCoGraphics` et scènes
-  AW2 lues une fois ; 22 `!` de `thumb.ts` remplacés par `reg()` ; `export` retiré de neuf noms.
-- **Lot C** : `isEmail` et `MAX_REPORT` partagés par `local.ts` et `supabase.ts` (`service.ts`) ;
-  `export` retiré de `setupMap`, `MAX_DESCRIPTION`, `MAX_TAGS`, `MAX_TAG_LENGTH`, `MAX_DAYS`, `MAX_NAME`
-  (utilisés dans leur seul fichier) ; `RATING_KEYS` réutilisé ; 409 PostgREST → `invalid/duplicate`.
+- **Batch A**: `game.ts` 751 → 443 lines; internal modules `turn.ts` (start/end of turn: fuel, income,
+  repairs, resupply, events), `outcome.ts` (rout, defeat, objectives, limits), `attack.ts`, `units.ts`,
+  `errors.ts`; the continuations of `doMove` in named functions; duplicates removed (`fuelRateFor` =
+  `fuelRate`, `unitOn` = `unitAt`, "inert target" of pipe seams and structures → `objectTarget`);
+  `tileAt`; `export` removed from nine names used in their own file only; most of the `!` in `game.ts`
+  replaced by existing guards.
+- **Batch D**: `ai.ts` 846 lines → `levels.ts`, `context.ts`, `goals.ts`, `moves.ts`, `build.ts`,
+  `ai.ts` (evaluation, rollouts, decision); pure move (only imports and `export` differ).
+- **Batch G**: `ui/editor-ui.ts` 1,441 → ≈ 520 lines (facade); `ui/editor/view.ts`, `bars.ts`,
+  `panels.ts`, `goals-panel.ts`, `rules-panel.ts`, `talk-panel.ts` (pure "state → html" functions,
+  `RulesPanel` and `TalkPanel` classes); click handling by zone with a `Handled` result.
+- **Batch E**: `render/battle-scene.ts` 1,073 → 805 lines, `render/battle/{spec,script,co,pictures,
+  background,panel,screen}.ts`; pixels written directly into the `ImageData` (no more per-pixel array);
+  `music.ts`: one audio graph object instead of three nullable fields, typed worker messages
+  (`MusicRequest`/`MusicReply`), dead code removed; `board.ts`: no more string or array built per
+  frame; `title-scene.ts`: one working canvas per size instead of one per tile; `inline.mjs` fails
+  clearly if a tag is not inlined (output identical byte for byte); temporary harness (234 battle
+  scenes, faces, title scenes of the 3 ROMs) identical before/after.
+- **Batch F**: `main.ts` 1,112 → 96 lines (Pixi, frame loop, layout, first screen, service worker);
+  `apps/web/src/app/`: `context.ts` (roots, `music`, typed `app` state, `Window` declaration of the hooks),
+  `history.ts` (`enter`, `followHistory`, identical logic), `screens.ts` (all the `show…`), `game-screen.ts`,
+  `editor-screen.ts` (with hook interfaces), `roms.ts`, `apply-settings.ts`; dead `ROM_GUARD` removed, unused
+  `HomeScreen` commands removed, `!` and `as unknown as` removed from the files in scope, `export` removed
+  from ten names.
+- **Batch B**: `art.ts` 692 → ≈255 lines, readers moved into `gbaart.ts` and `dsart.ts`; shared
+  helpers `bytes.ts` (`longestRun`, `lz77Stream`, `u16s`, `u16le`) and `gba.ts` (`validArmies`,
+  `mapTileIds`); `finishRender` common to both synthesisers; `unitSprites` common to AW1/AW2;
+  `DS_COS` defined once; ARM9 decompressed once (7 times before), `gCoGraphics` row and AW2 scenes
+  read once; 22 `!` of `thumb.ts` replaced by `reg()`; `export` removed from nine names.
+- **Batch C**: `isEmail` and `MAX_REPORT` shared by `local.ts` and `supabase.ts` (`service.ts`);
+  `export` removed from `setupMap`, `MAX_DESCRIPTION`, `MAX_TAGS`, `MAX_TAG_LENGTH`, `MAX_DAYS`,
+  `MAX_NAME` (used in their own file only); `RATING_KEYS` reused; PostgREST 409 → `invalid/duplicate`.
 
-## Sécurité
+## Security
 
-- **Vérifié (lot C)** : RLS sur les cinq tables, fonctions `security definer` avec `search_path`,
-  `start_run` réservé aux connectés et limité (60/h), clé service_role seulement côté fonctions edge,
-  aucun secret dans le dépôt, CORS `*` justifié (jeton porteur, jamais de cookie).
-- **Corrigé** : voir lot C ci-dessus (note sur sa propre carte, validation des entrées, courses).
-- **Vu, non corrigé (décisions produit)** : les mises à jour d'une même carte ne sont pas limitées (chaque
-  version remet son classement à zéro) ; course possible sur le numéro de version d'une carte ; taille d'une
-  carte bornée seulement par le corps (16 Mio) et la colonne (1 Mio compressé) ; la graine d'une partie
-  classée est connue du client avant de jouer (chance reconnaissable hors ligne, inhérent au modèle) ;
-  5 comptes jetables cachent n'importe quelle carte, notes gonflables de même ; `count_play` peut compter
-  deux fois sous course ; classement public des cartes cachées ; `LocalService` ne cache pas une carte à
-  5 signalements.
+- **Verified (batch C)**: RLS on the five tables, `security definer` functions with `search_path`,
+  `start_run` reserved to signed-in users and rate-limited (60/h), service_role key only on the
+  edge-function side, no secret in the repository, CORS `*` justified (bearer token, never a cookie).
+- **Fixed**: see batch C above (rating one's own map, input validation, races).
+- **Seen, not fixed (product decisions)**: updates to the same map are not limited (each version resets its
+  leaderboard); possible race on a map's version number; map size bounded only by the body (16 MiB) and the
+  column (1 MiB compressed); the seed of a ranked game is known to the client before playing (luck
+  recognisable offline, inherent to the model); 5 disposable accounts hide any map, ratings can be inflated
+  likewise; `count_play` can count twice under a race; public leaderboard of hidden maps; `LocalService`
+  does not hide a map at 5 reports.
 
-## État final (28/10/2026, commit de fin de session)
+## Final state (28/10/2026, end-of-session commit)
 
-| Mesure | Avant | Après |
+| Measurement | Before | After |
 | --- | --- | --- |
-| Lignes TS (hors `i18n`) | ≈ 28 100 | ≈ 30 000 (modules découpés, tests, étalons) |
-| Plus gros fichier source | `ui/editor-ui.ts` 1 441 | `render/battle-scene.ts` 802 |
-| Fichiers > 1 000 lignes | 3 | 0 |
-| Lignes avec assertion non nulle `!` (sources) | 111 | 53 |
-| `as unknown as` (sources) | 9 | 6 (interfaces non standard du navigateur) |
-| `any` | 10 | 9 (lignes `Row` PostgREST et types Deno) |
-| Cas de test | 56 | 211 (236 tests exécutés avec les ROMs) |
-| Étalons de non-régression | aucun | `scripts/golden/` (rejeu IA, extraction ROM) + `scripts/e2e/` |
+| TS lines (excluding `i18n`) | ≈ 28,100 | ≈ 30,000 (split modules, tests, golden references) |
+| Largest source file | `ui/editor-ui.ts` 1,441 | `render/battle-scene.ts` 802 |
+| Files > 1,000 lines | 3 | 0 |
+| Lines with a non-null assertion `!` (sources) | 111 | 53 |
+| `as unknown as` (sources) | 9 | 6 (non-standard browser interfaces) |
+| `any` | 10 | 9 (PostgREST `Row` lines and Deno types) |
+| Test cases | 56 | 211 (236 tests run with the ROMs) |
+| Non-regression golden references | none | `scripts/golden/` (AI replay, ROM extraction) + `scripts/e2e/` |
 
-`npm run typecheck`, `npm test` (236 tests, 3 scripts sautés), `npm run build`, `build:single`,
-`build:functions`, `test:sql` et le scénario Playwright sont verts ; étalons de rejeu et d'extraction
-identiques à la version de départ.
+`npm run typecheck`, `npm test` (236 tests, 3 scripts skipped), `npm run build`, `build:single`,
+`build:functions`, `test:sql` and the Playwright scenario are green; replay and extraction golden
+references identical to the starting version.
 
-## Mesures
+## Measurements
 
-- **Lot E** : boucle de mise à jour de l'écran de combat (Node, canevas factices, 60 scènes,
-  18 800 images) 440-445 µs → 403-410 µs par image (≈ 8 %) ; ailleurs seules les allocations baissent.
-- **Lot D** (banc `aw2:28`, jour 15, 20 coups par niveau, machine chargée) : extrême 3,9-4,5 s →
-  2,8-3,4 s ; impossible 11,4-12,2 s → 7,8-7,9 s (cartes de menace construites à la demande, entrées de
-  `bestBuild` calculées une fois par décision) ; difficile : pas de gain mesurable.
-- **Lot B** : `readRom` de Dual Strike 0,72-0,99 s → 0,55-0,63 s (médiane de 5, à chaud) grâce à la
-  mémoïsation de l'ARM9 ; AW1 et AW2 inchangés au bruit près.
+- **Batch E**: update loop of the battle screen (Node, fake canvases, 60 scenes, 18,800 frames)
+  440-445 µs → 403-410 µs per frame (≈ 8 %); elsewhere only allocations drop.
+- **Batch D** (bench `aw2:28`, day 15, 20 moves per level, loaded machine): Extreme 3.9-4.5 s → 2.8-3.4
+  s; Impossible 11.4-12.2 s → 7.8-7.9 s (threat maps built on demand, `bestBuild` inputs computed once
+  per decision); Hard: no measurable gain.
+- **Batch B**: Dual Strike `readRom` 0.72-0.99 s → 0.55-0.63 s (median of 5, warm) thanks to
+  memoisation of the ARM9; AW1 and AW2 unchanged within noise.
 
-## Déploiement fait en fin de session
+## Deployment done at the end of the session
 
-- Migration `20261028200000_review_fixes.sql` appliquée en production et enregistrée.
-- Fonctions edge `publish-map` et `submit-run` redéployées (version 7) avec le bundle des paquets revus.
-- Artifact claude.ai republié (`awm-embed.html`). Le site Netlify (`production`) n'a **pas** été mis à
-  jour (sur demande du propriétaire seulement) : `git push origin claude/great-cori-0k20w7:production`.
+- Migration `20261028200000_review_fixes.sql` applied in production and recorded.
+- Edge functions `publish-map` and `submit-run` redeployed (version 7) with the bundle of the reviewed packages.
+- claude.ai artifact republished (`awm-embed.html`). The Netlify site (`production`) was **not**
+  updated (only at the owner's request): `git push origin claude/great-cori-0k20w7:production`.
 
-## Reste à faire
+## Remaining to do
 
-Points vus pendant la revue et laissés (décisions de produit, de règles ou de format) :
+Points seen during the review and left (product, rules or format decisions):
 
-1. **Format de carte** : `parseMapFile` ne valide pas complètement `objectives` ni `structures.targets`
-   (un objectif `capture` sans `tiles` fait lever un `TypeError` dans `mapIssues`, donc dans
-   `checkPublish`) ; borner la taille d'une carte publiée (aujourd'hui : corps 16 Mio, colonne 1 Mio).
-2. **Règles** : déroute vérifiée seulement après combat/engloutissement ; attaque de jointure sans
-   événement ; cartes perso d'AW1 lues d'une sauvegarde avec des COs `aw2:*` (version du lecteur à
-   incrémenter) ; adresses US codées en dur dans `rom/sound.ts`.
-3. **En ligne** : limite des mises à jour d'une même carte ; course sur le numéro de version ; comptes
-   jetables (5 signalements cachent une carte) ; `LocalService` ne cache pas une carte signalée 5 fois.
-4. **Client** : textures de `rom-theme.ts` non détruites au changement de thème ; `Session.apply` copie
-   tout l'état ; `confirm()` ; Échap n'atteint pas un champ de panneau de l'éditeur qui a le focus ;
-   `Music.load()` ne relance pas le morceau de la partie en cours ; `online.reasons.size` à ajouter dans
-   les 6 langues (nouvelle raison `size` des fonctions edge, affichée par le repli générique).
-5. **IA** : `quickTurn` garde un contexte pour tout un tour simulé ; `visibleUnitAt` linéaire par case.
+1. **Map format**: `parseMapFile` does not fully validate `objectives` or `structures.targets` (a
+   `capture` objective without `tiles` makes `mapIssues`, hence `checkPublish`, throw a `TypeError`);
+   bound the size of a published map (today: body 16 MiB, column 1 MiB).
+2. **Rules**: rout checked only after combat/swallowing; pipe seam attack without an event; AW1
+   custom maps read from a save with `aw2:*` COs (reader version to increment); US addresses
+   hard-coded in `rom/sound.ts`.
+3. **Online**: limit on updates to the same map; race on the version number; disposable accounts (5
+   reports hide a map); `LocalService` does not hide a map reported 5 times.
+4. **Client**: `rom-theme.ts` textures not destroyed on theme change; `Session.apply` copies the whole
+   state; `confirm()`; Esc does not reach a focused editor panel field; `Music.load()` does not restart
+   the track of the game in progress; `online.reasons.size` to add in the 6 languages (new `size` reason
+   of the edge functions, shown by the generic fallback).
+5. **AI**: `quickTurn` keeps one context for a whole simulated turn; `visibleUnitAt` linear per tile.
 
 ---
 
-# Seconde revue : ménage avant le partage en open source (09/12/2026)
+# Second review: tidy-up before the open-source release (09/12/2026)
 
-Demande du propriétaire (09/12/2026) : « faire du propre dans le dépôt » pour que le code partagé soit
-très propre, compréhensible, bien sécurisé et bien factorisé. Même contrat que la première revue :
-**aucun changement de comportement visible, aucune règle ni aucun chiffre modifié** ; étalons de rejeu
-et d'extraction identiques. Travail réparti sur cinq agents (copies séparées du dépôt, à partir de
-`15c92cf`), relus et fusionnés par l'orchestrateur.
+Request of the owner (09/12/2026): "clean up the repository" so that the shared code is very clean,
+understandable, well secured and well factored. Same contract as the first review: **no visible change
+of behaviour, no rule or number modified**; replay and extraction golden references identical. Work
+split across five agents (separate copies of the repository, from `15c92cf`), reviewed and merged by
+the orchestrator.
 
-## Ce qui garde ce niveau désormais : `npm run check:code`
+## What keeps this level from now on: `npm run check:code`
 
-`scripts/check-code.ts` vérifie la part mécanique de `docs/ENGINEERING.md` § 3 sur les sources des paquets
-et du client (fichiers de langue exclus : ce sont des données) : fichier de plus de 600 lignes, fonction
-de plus de 80 lignes, type `any`, `as unknown as`, `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`,
-`console.log|debug|info`, fonction, classe ou constante exportée qu'aucun autre fichier n'utilise (les
-fichiers d'entrée `index.ts` et `server.ts` sont la surface publique d'un paquet). Il sort en erreur au
-premier constat ; la vérification automatique de GitHub le lance sur chaque pull request. Le jour de sa
-création : 54 constats ; à la fin de la revue : **399 fichiers, zéro constat, aucune exception**.
+`scripts/check-code.ts` checks the mechanical part of `docs/ENGINEERING.md` § 3 on the sources of the
+packages and the client (language files excluded: they are data): file of more than 600 lines, function of
+more than 80 lines, `any` type, `as unknown as`, `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`,
+`console.log|debug|info`, exported function, class or constant that no other file uses (the `index.ts` and
+`server.ts` entry files are a package's public surface). It exits with an error at the first finding; the
+GitHub CI check runs it on every pull request. On the day it was created: 54 findings; at the end of the
+review: **399 files, zero findings, no exception**.
 
-## Refactorisations (résultat prouvé identique)
+## Refactorings (result proven identical)
 
-- **`packages/rom`** (17 commits) : synthétiseurs découpés en pilote, séquenceur et mixeur (`renderM4a`
-  393 lignes → 25, `renderSequence` 384 → 24 ; `m4a.ts` 698 → 214, `sseq.ts` 612 → 164 ; `synth.ts`
-  porte ce qu'ils partagent ; son produit haché identique pour les trois jeux, pas plus lent), lecteur
-  des kits de combat découpé par ce qu'il lit (`battle.ts` 706 → 336 ; `readDsBattle` 255 → 22), lecteurs
-  d'entrées de cartes, de dialogues (`dialogue.ts` commun aux GBA et à la DS), d'images de carte et
-  marcheur Thumb découpés ; `GbaRom.findAll` remplace 17 boucles de recherche écrites à la main,
-  `lz77File(null)` une vingtaine de gardes copiées, `lz77StreamAt` / `lz77HeaderSize` quatre en-têtes LZ77
-  décodés à la main ; le lecteur de portraits d'AW2 ne décompresse plus chaque image deux fois ; `!`
-  sans garde remplacés par de vraies gardes (`aw1.ts`, `arm.ts`, `save.ts`).
-- **`packages/engine`, `ai`, `online`** (11 commits) : tables de règles chargées par un lecteur vérifié
-  (plus de double cast), `playerAt` / `tileAt` à la place des index non vérifiés, `parseMapFile` découpé en
-  un lecteur par partie de la carte (112 lignes → 37 ; 200 000 cartes altérées comparées à l'ancien
-  lecteur : aucune différence), `activateEffects` et `doMove` découpés, un seul `damageArea` pour les
-  frappes de pouvoir, la Bombe noire et le silo, `supplyAdjacent`, `objectiveStructures` partagé avec
-  l'IA ; réponses de Supabase typées (`supabase-rows.ts`, plus aucun `any`), `signedIn` / `validOrThrow`
-  communs aux deux services ; passes de la carte de menace et zones du Bateau noir factorisées dans l'IA.
-- **`apps/web`** (18 commits) : contrôleur de partie allégé (`game/modes.ts`, `game/cursor.ts`,
-  `game/tile-modes.ts` ; 655 lignes → 581), `romTheme` (218 lignes) découpé en cache de textures et étapes
-  nommées, pointeur du plateau (fermeture de 155 lignes) devenu une classe de gestes, panneau des
-  dialogues de l'éditeur découpé (`editor/dialogues.ts`), composition du logo découpée (images identiques
-  au pixel près), accès typé aux champs de règles (plus de `as unknown as`) ; une seule aide pour chaque
-  chose répétée : `Toast`, ouverture d'IndexedDB (`idb.ts`), horloge des scènes (`render/scene-clock.ts`),
-  relecture de pixels (`render/readback.ts`), ouverture d'une page des menus (`enterPage`, 8 copies),
-  garde `isObject` des lecteurs de sauvegardes ; 16 exports sans utilisateur retirés, CSS morte supprimée ;
-  ce que les champs des formulaires de l'éditeur changent dans la carte quitte `ui/editor/` pour
-  `editor/form.ts` et `editor/dialogues.ts` (logique sans graphisme, comme le veut l'architecture).
-- **Compilateur** : `noUnusedLocals` et `noUnusedParameters` activés pour tous les paquets ; `npm run
-  typecheck` compile aussi `scripts/` et `packages/ai/scripts`, que rien ne vérifiait (l'outil de sondage
-  des ROMs passait une langue sans son code depuis le chantier européen : corrigé).
-- **Outils** : `vitest` 2 → 5 et `vite` 5 → 7 (`npm audit` : 6 alertes → 0 ; le jeu livré n'était pas
-  touché), `vite-node` déclaré (vitest 5 ne l'apporte plus) ; Node 22.12 minimum.
+- **`packages/rom`** (17 commits): synthesisers split into driver, sequencer and mixer (`renderM4a` 393
+  lines → 25, `renderSequence` 384 → 24; `m4a.ts` 698 → 214, `sseq.ts` 612 → 164; `synth.ts` holds what
+  they share; hashed sound output identical for the three games, no slower), battle kit reader split by
+  what it reads (`battle.ts` 706 → 336; `readDsBattle` 255 → 22), map entry readers, dialogue readers
+  (`dialogue.ts` common to GBA and DS), map image readers and the Thumb walker split; `GbaRom.findAll`
+  replaces 17 hand-written search loops, `lz77File(null)` about twenty copied guards, `lz77StreamAt` /
+  `lz77HeaderSize` four hand-decoded LZ77 headers; the AW2 portrait reader no longer decompresses each
+  image twice; `!` without a guard replaced by real guards (`aw1.ts`, `arm.ts`, `save.ts`).
+- **`packages/engine`, `ai`, `online`** (11 commits): rules tables loaded by a verified reader (no more
+  double cast), `playerAt` / `tileAt` in place of unchecked indices, `parseMapFile` split into one reader
+  per part of the map (112 lines → 37; 200,000 altered maps compared with the old reader: no difference),
+  `activateEffects` and `doMove` split, a single `damageArea` for CO Power strikes, the Black Bomb and the
+  silo, `supplyAdjacent`, `objectiveStructures` shared with the AI; Supabase responses typed
+  (`supabase-rows.ts`, no `any` left), `signedIn` / `validOrThrow` common to both services; threat map
+  passes and Black Boat zones factored in the AI.
+- **`apps/web`** (18 commits): game controller lightened (`game/modes.ts`, `game/cursor.ts`,
+  `game/tile-modes.ts`; 655 lines → 581), `romTheme` (218 lines) split into a texture cache and named
+  steps, board pointer (155-line closure) turned into a gesture class, editor dialogues panel split
+  (`editor/dialogues.ts`), logo composition split (images identical to the pixel), typed access to rules
+  fields (no more `as unknown as`); a single helper for each repeated thing: `Toast`, IndexedDB opening
+  (`idb.ts`), scene clock (`render/scene-clock.ts`), pixel readback (`render/readback.ts`), opening a menu
+  page (`enterPage`, 8 copies), `isObject` guard of the save readers; 16 exports without users removed,
+  dead CSS deleted; what the editor form fields change in the map leaves `ui/editor/` for `editor/form.ts`
+  and `editor/dialogues.ts` (logic without graphics, as the architecture requires).
+- **Compiler**: `noUnusedLocals` and `noUnusedParameters` enabled for all packages; `npm run typecheck`
+  also compiles `scripts/` and `packages/ai/scripts`, which nothing checked (the ROM probing tool passed
+  a language without its code since the European workstream: fixed).
+- **Tooling**: `vitest` 2 → 5 and `vite` 5 → 7 (`npm audit`: 6 alerts → 0; the shipped game was not
+  affected), `vite-node` declared (vitest 5 no longer brings it); Node 22.12 minimum.
 
-## Sécurité (audit du 09/12/2026)
+## Security (audit of 09/12/2026)
 
-**Corrigé** (chaque correctif a son test) :
+**Fixed** (each fix has its test):
 
-1. **Vie privée (moyenne)** : la règle « profiles are public » laissait n'importe qui lister tous les
-   profils (identifiant, date d'inscription, nom), et le nom par défaut d'un compte est le début de son
-   adresse e-mail. Migration `20261209180000_profile_reads.sql` : un profil n'est lu que par son
-   propriétaire, ou quand il est l'auteur d'une carte visible ; les classements nomment toujours leurs
-   joueurs (fonctions `security definer`). Aucune ligne modifiée.
-2. **Archive zip piégée** : `apps/web/src/rom/zip.ts` cesse de décompresser une entrée au-delà de la
-   taille qu'elle annonce.
-3. **Listes de COs d'une partie classée** bornées et vérifiées avant d'être gardées (`isCoList`,
-   `submit-run` et `submit-mission-run`).
-4. **Pied BLZ d'une ROM DS** refusé s'il annonce plus qu'il ne peut décompresser (`nds.ts`).
-5. **Outils du mainteneur** (`scripts/moderate.sh`, `scripts/replay-report.ts`) : les textes des joueurs
-   sont affichés sans leurs caractères de contrôle (séquences de terminal).
-6. **Vérification automatique** : actions GitHub épinglées à un commit, jeton du dépôt non laissé dans
-   `.git/config`.
-7. **Site** : en-têtes de sécurité dans `netlify.toml` (politique de contenu limitée au site et à
-   Supabase, `X-Content-Type-Options`, `Referrer-Policy`, pas d'affichage dans un cadre). `'unsafe-eval'`
-   est gardé pour le moteur de rendu (Pixi compile ses programmes).
+1. **Privacy (medium)**: the "profiles are public" rule let anyone list all the profiles (identifier,
+   sign-up date, name), and an account's default name is the start of its e-mail address. Migration
+   `20261209180000_profile_reads.sql`: a profile is read only by its owner, or when it is the author of
+   a visible map; the leaderboards still name their players (`security definer` functions). No row
+   modified.
+2. **Booby-trapped zip archive**: `apps/web/src/rom/zip.ts` stops decompressing an entry beyond the
+   size it announces.
+3. **CO lists of a ranked game** bounded and verified before being kept (`isCoList`,
+   `submit-run` and `submit-mission-run`).
+4. **BLZ footer of a DS ROM** refused if it announces more than it can decompress (`nds.ts`).
+5. **Maintainer tools** (`scripts/moderate.sh`, `scripts/replay-report.ts`): player texts are displayed
+   without their control characters (terminal sequences).
+6. **CI check**: GitHub actions pinned to a commit, repository token not left in `.git/config`.
+7. **Site**: security headers in `netlify.toml` (content policy limited to the site and Supabase,
+   `X-Content-Type-Options`, `Referrer-Policy`, no display in a frame). `'unsafe-eval'` is kept for the
+   rendering engine (Pixi compiles its programs).
 
-**Décidé par le propriétaire le 10/12/2026** : un nouveau compte s'appelle « Player » suivi de six
-caractères de son identifiant, et plus le début de son adresse (migration
-`20261210090000_default_player_name.sql`) ; pas de CAPTCHA sur la demande de code de connexion (la
-connexion doit rester simple : le risque d'envoi d'e-mails en masse est accepté).
+**Decided by the owner on 10/12/2026**: a new account is named "Player" followed by six characters
+of its identifier, and no longer the start of its address (migration
+`20261210090000_default_player_name.sql`); no CAPTCHA on the sign-in code request (sign-in must
+stay simple: the risk of mass e-mail sending is accepted).
 
-**Vu, laissé au propriétaire (décisions de produit)** : durée de partie (`timeMs`) déclarée par le client et utilisée pour départager deux scores égaux ;
-reprise sans limite d'une vérification en attente et signalements anonymes de problème (quota des
-fonctions) ; actions gardées des parties refusées ; cinq comptes jetables cachent toujours une carte
-(choix d'origine).
+**Seen, left to the owner (product decisions)**: game duration (`timeMs`) declared by the client and used to break ties between two equal scores;
+unlimited resumption of a pending verification and anonymous problem reports (functions quota); actions kept from refused games; five disposable accounts
+still hide a map (original choice).
 
-## Mesures
+## Measurements
 
-| Mesure | Avant (`15c92cf`) | Après |
+| Measurement | Before (`15c92cf`) | After |
 | --- | --- | --- |
-| Constats de `check:code` | 54 | 0 |
-| Plus gros fichier source | `rom/battle.ts` 706 | `game/controller.ts` 581 |
-| Plus longue fonction | `renderM4a` 393 lignes | 80 au plus, partout |
+| `check:code` findings | 54 | 0 |
+| Largest source file | `rom/battle.ts` 706 | `game/controller.ts` 581 |
+| Longest function | `renderM4a` 393 lines | 80 at most, everywhere |
 | `as unknown as` (sources) | 6 | 0 |
-| Type `any` (sources) | 3 | 0 |
-| Lignes avec assertion non nulle `!` (sources) | ≈ 635 | ≈ 533 |
-| Alertes `npm audit` | 6 (outils seulement) | 0 |
+| `any` type (sources) | 3 | 0 |
+| Lines with a non-null assertion `!` (sources) | ≈ 635 | ≈ 533 |
+| `npm audit` alerts | 6 (tools only) | 0 |
