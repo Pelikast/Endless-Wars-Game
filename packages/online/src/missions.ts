@@ -138,19 +138,12 @@ function playerAlly(map: Pick<MapDef, 'players'>, k: number): boolean {
  * whatever the map file says (the player switches them in the setup window
  * for a game between friends), except the allies the player commands in the
  * original mission (`RomMission.humans`: The Final Battle!, the AW2 and DS
- * campaigns).
+ * campaigns). The enemy army that AW1's first three Field Training missions
+ * hand to the player's controller stays the computer's: Nell's lines there
+ * expect an enemy that fights back ("You can't let mech units frighten you").
  */
 export function computerArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
   return map.players.map((_, k) => k > 0 && !(humans.includes(k) && playerAlly(map, k)));
-}
-
-/**
- * The enemy armies the original mission hands to the player (AW1's first
- * Field Training missions set Blue Moon's controller to the player's): the
- * player never moves them there, so the computer only ends their turns.
- */
-export function passiveArmies(map: Pick<MapDef, 'players'>, humans: readonly number[] = []): boolean[] {
-  return map.players.map((_, k) => humans.includes(k) && !playerAlly(map, k));
 }
 
 /**
@@ -168,7 +161,6 @@ export function missionSetup(
 ): GameSetup {
   const { map } = c;
   const ai = computerArmies(map, c.humans);
-  const passive = passiveArmies(map, c.humans);
   const chosen = (i: number) => c.coChoice.includes(i) && !ai[i];
   return {
     mapId: c.id,
@@ -178,7 +170,6 @@ export function missionSetup(
     tagCos: map.players.map((p, i) => (chosen(i) && c.game === 'awds' ? tagCos?.[i] ?? null : p.tagCo ?? null)),
     ai,
     aiLevel: map.players.map(() => level),
-    ...(passive.some(Boolean) ? { passive } : {}),
     seed,
     aiRevision,
   };
@@ -202,7 +193,7 @@ export function checkMissionCos(c: Pick<MissionContent, 'game' | 'map' | 'coChoi
 export function missionRunLevel(setup: GameSetup, c: MissionContent): AiLevel | null {
   const n = c.map.players.length;
   const std = missionSetup(c, setup.seed, 'normal', 0, setup.cos, setup.tagCos);
-  const active = std.ai?.flatMap((ai, i) => (ai && !std.passive?.[i] ? [i] : [])) ?? [];
+  const active = std.ai?.flatMap((ai, i) => (ai ? [i] : [])) ?? [];
   const level = setup.aiLevel?.[active[0] ?? -1] ?? 'normal';
   const list = <T>(v: readonly T[] | undefined, fill: T) => Array.from({ length: n }, (_, i) => v?.[i] ?? fill);
   const same = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined, fill: T) => JSON.stringify(list(a, fill)) === JSON.stringify(list(b, fill));
@@ -211,7 +202,6 @@ export function missionRunLevel(setup: GameSetup, c: MissionContent): AiLevel | 
     setup.base === c.game &&
     setup.map.players.length === n &&
     same(setup.ai, std.ai, false) &&
-    same(setup.passive, std.passive, false) &&
     same(setup.cos, std.cos, null) &&
     same(setup.tagCos, std.tagCos, null) &&
     active.every((i) => (setup.aiLevel?.[i] ?? 'normal') === level);

@@ -5,7 +5,7 @@
  */
 import type { GameId, MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import { computerArmies, passiveArmies } from '@awm/online';
+import { computerArmies } from '@awm/online';
 import { DEMO_MAPS } from '../maps/index.js';
 import { rulesFor, type GameSetup } from './session.js';
 
@@ -24,8 +24,6 @@ export interface SetupDraft {
   tagCos: (string | null)[];
   /** Who plays each army: true for the computer. */
   ai: boolean[];
-  /** Computer armies that only end their turns (`passiveArmies`): no level, never a human. */
-  passive: boolean[];
   aiLevel: AiLevel[];
 }
 
@@ -68,16 +66,15 @@ interface DraftOptions {
   levels?: readonly AiLevel[];
 }
 
-/** A fresh draft for a map: the computer plays every army but the player's (`computerArmies`, `passiveArmies`). */
+/** A fresh draft for a map: the computer plays every army but the player's (`computerArmies`). */
 export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [] }: DraftOptions = {}): SetupDraft {
   const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
-  const passive = passiveArmies(map, humans);
   const ai = computerArmies(map, humans);
-  return withDefaultCos({ mapId, map, base, ai, passive, aiLevel, cos: [], tagCos: [] });
+  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [] });
 }
 
-/** Computer armies that play (passive ones only end their turns: no level). */
-const playingComputers = (d: SetupDraft) => d.map.players.flatMap((_, i) => (d.ai[i] && !d.passive[i] ? [i] : []));
+/** The armies the computer plays. */
+const playingComputers = (d: SetupDraft) => d.map.players.flatMap((_, i) => (d.ai[i] ? [i] : []));
 
 /**
  * The rows of the setup window, in order: per army who, level, CO, and a tag partner
@@ -87,7 +84,7 @@ export function setupRows(d: SetupDraft): SetupRow[] {
   const rows: SetupRow[] = [];
   d.map.players.forEach((_, player) => {
     rows.push({ kind: 'who', player });
-    if (d.ai[player] && !d.passive[player]) rows.push({ kind: 'level', player });
+    if (d.ai[player]) rows.push({ kind: 'level', player });
     rows.push({ kind: 'co', player });
     if (d.base === 'awds') rows.push({ kind: 'tag', player });
   });
@@ -104,7 +101,7 @@ export function missionRows(d: SetupDraft): SetupRow[] {
 export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
     case 'who':
-      return d.passive[row.player] ? ['computer'] : ['human', 'computer'];
+      return ['human', 'computer'];
     case 'level':
     case 'difficulty':
       return [...AI_LEVELS];
@@ -163,6 +160,5 @@ export const gameSetup = (d: SetupDraft, seed: number): GameSetup => ({
   tagCos: d.tagCos,
   ai: d.ai,
   aiLevel: d.aiLevel,
-  ...(d.passive.some(Boolean) ? { passive: d.passive } : {}),
   seed,
 });

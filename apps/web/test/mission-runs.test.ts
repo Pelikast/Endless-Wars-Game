@@ -32,7 +32,8 @@ describe.skipIf(!ROMS.every((f) => existsSync(romPath(f))))('the ROMs’ mission
   });
 
   it('a mission game played on the device replays on the server, without the ROM’s dialogues', () => {
-    // AW1 Terrain Intel (its enemy is a passive army) and AW2 Cleanup; the player's moves are chosen by the computer.
+    // AW1 Terrain Intel (its enemy, handed to the player in the original, is the computer's) and AW2 Cleanup;
+    // the player's moves are chosen by the computer.
     const missions = [...ranked('AdvanceWars1.gba'), ...ranked('AdvanceWars2.gba')];
     for (const id of ['aw1:116', 'aw2:138']) {
       const m = missions.find((x) => x.id === id)!;
@@ -43,7 +44,7 @@ describe.skipIf(!ROMS.every((f) => existsSync(romPath(f))))('the ROMs’ mission
       const actions: Action[] = [];
       for (let n = 0; n < 1000 && state.winnerTeam === null; n++) {
         const p = state.current;
-        const r = playAction(state, rules, setup.passive?.[p] ? { type: 'endTurn' } : nextAiAction(state, rules, setup.ai?.[p] ? 'easy' : 'hard'));
+        const r = playAction(state, rules, nextAiAction(state, rules, setup.ai?.[p] ? 'easy' : 'hard'));
         state = r.state;
         actions.push(r.action);
       }

@@ -46,13 +46,13 @@ function duel(): MapDef {
 const source = (map = duel()): MissionSource => ({ id: 'aw2:140', game: 'aw2', group: 'campaign', map, rank: { par: 4 }, coChoice: [0], playable: true, reader: 19 });
 const content = (map = duel()): MissionContent => missionContentOf(source(map))!;
 
-/** Plays a mission game, the person's moves chosen by the computer too; passive armies only end their turns. */
+/** Plays a mission game, the person's moves chosen by the computer too. */
 function playMission(setup: GameSetup) {
   let { rules, state } = startGame(setup);
   const actions: Action[] = [];
   for (let n = 0; n < 3000 && state.winnerTeam === null; n++) {
     const p = state.current;
-    const a: Action = setup.passive?.[p] ? { type: 'endTurn' } : nextAiAction(state, rules, setup.ai?.[p] ? setup.aiLevel?.[p] ?? 'normal' : 'hard');
+    const a: Action = nextAiAction(state, rules, setup.ai?.[p] ? setup.aiLevel?.[p] ?? 'normal' : 'hard');
     const r = playAction(state, rules, a);
     state = r.state;
     actions.push(r.action);
@@ -205,13 +205,14 @@ describe('mission replays', () => {
     expect(r).toEqual(whole);
   });
 
-  it('lets a passive army only end its turns (AW1’s first Field Training)', () => {
+  it('has the computer play an enemy army the original hands to the player (AW1’s first Field Training)', () => {
     const map = duel();
     map.players = [{ army: 'orangeStar' }, { army: 'blueMoon', co: 'aw2:olaf', team: 2 }, { army: 'greenEarth', co: 'aw2:eagle', team: 3 }];
     map.units.push({ type: 'infantry', owner: 2, x: 5, y: 2 });
     const c = { ...content(map), humans: [2] };
     const { setup, actions } = won(c, 4, 'easy');
-    expect(setup.passive).toEqual([false, false, true]);
+    expect(setup).toMatchObject({ ai: [false, true, true], aiLevel: ['easy', 'easy', 'easy'] });
+    expect(setup.passive).toBeUndefined();
     expect(verifyMissionRun(c, 4, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions }).ok).toBe(true);
   });
 });

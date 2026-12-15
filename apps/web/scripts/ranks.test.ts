@@ -10,8 +10,7 @@
 // also commands the allied armies whose CO the player picks, `coChoice`; in Dual Strike's campaign the player
 // commands every allied army already, `RomMission.humans`); OPPONENT (the computer's level, normal by default);
 // AI_REVISION (the computer player's revision, latest by default: 0 measures Dual Strike's AI at Normal as before session 54);
-// MINUTES (each game's time limit: past it the game stops undecided, 'time'). An enemy army the game hands to the person
-// (AW1's first three trainings) only ends its turns, as in the client (`GameSetup.passive`).
+// MINUTES (each game's time limit: past it the game stops undecided, 'time').
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +100,7 @@ function play(m: RomMission, seed: number): GameResult {
     const t = performance.now();
     let a: Action;
     try {
-      a = session.isPassive() ? { type: 'endTurn' } : nextAiAction(s(), session.rules, robot ? PLAYER : session.aiLevel());
+      a = nextAiAction(s(), session.rules, robot ? PLAYER : session.aiLevel());
       session.apply(a);
     } catch (e) {
       outcome = `error (${robot ? 'robot' : 'computer'}, day ${s().day}): ${e instanceof Error ? e.message : String(e)}`;

@@ -12,7 +12,7 @@ import { draftFor, gameSetup } from './setup-draft.js';
 
 /** The difficulty a game was played at: the level of its first computer army that plays (`difficulty` row). */
 export function playedLevel(setup: GameSetup): AiLevel {
-  const first = (setup.ai ?? []).findIndex((ai, i) => ai && !setup.passive?.[i]);
+  const first = (setup.ai ?? []).findIndex((ai) => ai);
   return (first >= 0 && setup.aiLevel?.[first]) || 'normal';
 }
 

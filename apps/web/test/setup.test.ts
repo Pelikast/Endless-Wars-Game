@@ -73,7 +73,7 @@ describe('setup draft', () => {
     expect(draftFor('my:x', map).ai).toEqual([false, true, true]);
     // The allies the player commands in the original mission stay the player's (the AW2 and DS campaigns).
     const allied: MapDef = { ...map, players: map.players.map((p, k) => ({ ...p, team: k < 2 ? 0 : 1 })) };
-    expect(draftFor('aw2:149', allied, { base: 'aw2', humans: [1] })).toMatchObject({ base: 'aw2', ai: [false, false, true], passive: [false, false, false] });
+    expect(draftFor('aw2:149', allied, { base: 'aw2', humans: [1] })).toMatchObject({ base: 'aw2', ai: [false, false, true] });
     // A seat still switches to a human for a game between friends.
     expect(stepRow(draftFor('my:x', map), { kind: 'who', player: 2 }, 1).ai).toEqual([false, true, false]);
   });
@@ -211,46 +211,35 @@ describe('who plays', () => {
     expect(computerArmies(map)).toEqual([false, true, true]);
     // A mission where the player commands an allied army too (AW1's The Final Battle!).
     expect(computerArmies({ players: map.players.map((p, k) => ({ ...p, team: k < 2 ? 0 : 1 })) }, [1])).toEqual([false, false, true]);
-    // An enemy army handed to the player in the original game stays the computer's (passive in the draft).
+    // An enemy army handed to the player in the original game stays the computer's (AW1's first Field Training).
     expect(computerArmies(map, [1])).toEqual([false, true, true]);
     // The editor's test games follow the map, with the same default where it says nothing.
     expect(mapArmies(map)).toEqual([true, false, true]);
   });
 });
 
-describe('passive armies (AW1\'s first Field Training)', () => {
-  // The original hands Blue Moon to the player (controller 1), who never moves it.
+describe('the enemy of AW1\'s first Field Training', () => {
+  // The original hands Blue Moon to the player's controller (Troop Orders, Terrain Intel, Base Capture), yet
+  // Nell's lines expect an enemy that fights back: the computer plays it, at the mission's difficulty.
   const draft = draftFor('aw1:115', island, { base: 'aw1', humans: [1] });
 
-  it('shows the enemy army as the computer, with no level and no switch to a human', () => {
-    expect(draft).toMatchObject({ ai: [false, true], passive: [false, true] });
+  it('is a computer army with a level, which a human can still take', () => {
+    expect(draft.ai).toEqual([false, true]);
     // AW1 has no tag battles: no partner line.
-    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'co']);
-    // Nothing to choose on the mission's short page: no computer army plays.
-    expect(missionRows(draft)).toEqual([]);
+    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'level', 'co']);
+    expect(missionRows(draft)).toEqual([{ kind: 'difficulty', player: 1 }]);
     const who = { kind: 'who', player: 1 } as const;
-    expect(rowChoices(draft, who)).toEqual(['computer']);
-    expect(stepRow(draft, who, 1).ai).toEqual([false, true]);
-    expect(gameSetup(draft, 3).passive).toEqual([false, true]);
-    expect(gameSetup(draftFor('island', island), 3)).not.toHaveProperty('passive');
+    expect(rowChoices(draft, who)).toEqual(['human', 'computer']);
+    expect(gameSetup(draft, 3)).not.toHaveProperty('passive');
   });
 
-  it('only ends its turns in the game, and replays the same', () => {
-    const session = new Session(gameSetup(draft, 3));
-    const ctrl = new Controller(session);
-    const units = () => JSON.stringify(session.state.units.filter((u) => u.owner === 1));
-    const funds = () => session.state.players[1]?.funds;
-    for (let day = 1; day <= 3; day++) {
-      const before = units();
+  it('plays its turns, also in a game saved when it only ended them', () => {
+    // A setup saved before version 0.1.1 still carries `passive`, which is now ignored.
+    for (const setup of [gameSetup(draft, 3), { ...gameSetup(draft, 3), passive: [false, true] }]) {
+      const ctrl = new Controller(new Session(setup));
       ctrl.endTurn(true);
-      // Blue Moon's whole turn went by: back to the player, nothing of Blue Moon's moved or was bought.
-      expect(session.state.current).toBe(0);
-      expect(ctrl.mode.kind).not.toBe('ai');
-      expect(units()).toBe(before);
-      expect(session.log.slice(-2)).toEqual([{ type: 'endTurn' }, { type: 'endTurn' }]);
+      expect(ctrl.mode.kind).toBe('ai');
     }
-    expect(funds()).toBeGreaterThan(0);
-    expect(Session.replay(session.setup, session.log).state).toEqual(session.state);
   });
 });
 

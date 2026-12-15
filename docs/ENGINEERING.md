@@ -126,6 +126,7 @@ Depending on the scope touched, in addition:
 | `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
 | `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; screenshots in the scratchpad only |
 | end of session | complete `npm test`, `npm run build`, republication of `awm-embed.html` to the artifact (CLAUDE.md) |
+| publication to production | version of `apps/web/package.json` (and its line in `package-lock.json`) incremented: last figure for a fix, as `CLAUDE.md` says; both repositories moved to the same commit |
 
 The golden references (`scripts/golden/*.ts`) hash the AI-vs-AI games and the result of `readRom`; their
 references are in `scripts/golden/reference/` (text, no ROM data). Command: `npm run -s golden:replay >

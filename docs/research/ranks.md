@@ -46,7 +46,8 @@ training (A) 9 / 3 / 2; DS War Room 2 / 2 / 33 (+ 7 not measured); AW2 War Room 
   AW1, those that the setup script gives to controller 1: the allies of The Final Battle!, and Olaf's **enemy**
   army in Troop Orders, Terrain Intel and Base Capture); the enemy is the computer in **Normal**; the player's
   seats are played by the **robot** (an AI level), except an enemy army given to the player, whose turns the robot
-  merely passes (step 4d). Cap: `DAYS` × par days and 20,000 actions.
+  merely passed (step 4d; since version 0.1.1, 15/12/2026, the computer plays that army like any other enemy, and the
+  three training rows measured before no longer describe the game). Cap: `DAYS` × par days and 20,000 actions.
 - **Score**: `missionScore` of `apps/web/src/game/mission-score.ts`, exact rules of each game (DS: speed
   + power + technique, technique bonus 20 in the campaign, whole team counted, power of the player whose turn
   it is at the end, `Player_GetCurrentOrFirstInGame`; AW2: the same sum, but only the units of the rated army,

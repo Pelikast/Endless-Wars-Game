@@ -35,8 +35,9 @@ export interface GameSetup {
   /** Difficulty of each computer player (default: normal). */
   aiLevel?: AiLevel[];
   /**
-   * Computer players that never act and only end their turns (absent: none): the enemy army
-   * AW1's first Field Training missions hand to the player, who leaves it idle in the game.
+   * Obsolete, ignored: games set up before version 0.1.1 marked here the enemy army of AW1's first three
+   * Field Training missions, which then only ended its turns. The computer now plays it like any other
+   * enemy; the field stays so that those saved games still read (player data keeps its fields).
    */
   passive?: boolean[];
   seed: number;

@@ -189,8 +189,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
     if (playerAt(state, state.current).ai) {
       let expected: Action;
       try {
-        // A passive army (`GameSetup.passive`) only ends its turns, as the device plays it.
-        expected = setup.passive?.[state.current] ? { type: 'endTurn' } : fogTrap(state, rules, nextAiAction(state, rules, level)).action;
+        expected = fogTrap(state, rules, nextAiAction(state, rules, level)).action;
       } catch {
         return { ok: false, reason: 'ai', detail: String(i) };
       }
