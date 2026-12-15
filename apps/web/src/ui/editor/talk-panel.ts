@@ -1,6 +1,6 @@
 import { DIALOGUE_LIMITS, GAMES, STATE_MOMENTS, type DialogueLine, type DialogueWhen, type MapDialogue, type UnitTypeId } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
-import { addLine, lineAt, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, setSceneField, textToLine } from '../../editor/dialogues.js';
+import { addLine, EDITABLE_MOMENTS, lineAt, lineToText, moveItem, newScene, removeLine, removeScene, setLineFace, setSceneField, textToLine } from '../../editor/dialogues.js';
 import type { Editor } from '../../editor/editor.js';
 import { t } from '../../i18n/index.js';
 import { armyName, unitName } from '../../names.js';
@@ -9,7 +9,6 @@ import { DialogueBox, speakerName, type PortraitSource } from '../dialogue-box.j
 import { esc } from '../dom.js';
 import type { Handled } from './view.js';
 
-const MOMENTS: DialogueWhen['type'][] = ['start', 'turn', 'select', 'build', 'capture', 'endTurn', 'meter', 'power', 'fuel', 'hurt', 'end'];
 
 /** "scene:line" ids of the line controls. */
 const lineId = (id: string): [number, number] => {
@@ -135,7 +134,7 @@ export class TalkPanel {
     const opt = (v: string | number, label: string, on: boolean) => `<option value="${v}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
     const playerOpts = (cur: number | undefined, none: string) =>
       opt('', none, cur === undefined) + m.players.map((p, k) => opt(k, armyName(p.army), cur === k)).join('');
-    let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select class="ed-select" data-talk="${i}" data-tf="type">${MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
+    let params = `<label class="ed-field">${esc(t('editor.talk.moment'))} <select class="ed-select" data-talk="${i}" data-tf="type">${EDITABLE_MOMENTS.map((k) => opt(k, t(`editor.talk.moments.${k}`), w.type === k)).join('')}</select></label>`;
     if (w.type === 'meter') {
       const v = w.full === undefined ? '' : String(w.full);
       params += `<label class="ed-field">${esc(t('editor.talk.moments.meter'))} <select class="ed-select" data-talk="${i}" data-tf="full">${opt('', t('editor.talk.meterAny'), v === '')}${opt('true', t('editor.talk.meterFull'), v === 'true')}${opt('false', t('editor.talk.meterCharging'), v === 'false')}</select></label>`;

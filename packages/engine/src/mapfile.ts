@@ -368,6 +368,25 @@ function cleanOrderTests(v: unknown): DialogueOrderTest[][] | undefined {
   return groups.length ? groups : undefined;
 }
 
+/** AW2's list 3 moments (a tile owned, two armies meeting, orders given) and a cannon firing; null when malformed. */
+function cleanListWhen(wh: Record<string, unknown>, nPlayers: number, w: number, h: number): DialogueWhen | null {
+  const at = { ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...(isInt(wh.player, 0, nPlayers - 1) ? { player: wh.player } : {}) };
+  if (wh.type === 'cannon') return { type: 'cannon', ...at };
+  if (wh.type === 'orders') {
+    const orders = cleanOrderTests(wh.orders);
+    return orders ? { type: 'orders', orders, ...at } : null;
+  }
+  if (wh.type === 'meet') {
+    const [a, b] = Array.isArray(wh.armies) ? wh.armies : [];
+    const army = (v: unknown): v is string => ARMIES.includes(v as (typeof ARMIES)[number]);
+    return army(a) && army(b) ? { type: 'meet', armies: [a, b], ...at } : null;
+  }
+  if (wh.type !== 'owns' || !Array.isArray(wh.tiles) || !isInt(wh.of, 0, nPlayers - 1)) return null;
+  // A tile off the map leaves the scene out: fewer tiles would be another test.
+  const tiles = wh.tiles.slice(0, DIALOGUE_LIMITS.marks).map((t) => tileOf(t, w, h));
+  return tiles.length && tiles.every((t) => t !== null) ? { type: 'owns', tiles, of: wh.of, ...at, ...(wh.onTurn === true ? { onTurn: true } : {}) } : null;
+}
+
 function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapDialogue | null {
   const r = d as Partial<MapDialogue> | null;
   const wh = r?.when as Record<string, unknown> | undefined;
@@ -394,7 +413,11 @@ function cleanDialogue(d: unknown, nPlayers: number, w: number, h: number): MapD
     else when = { type: 'fuel', ...(UNIT_TYPES.includes(wh.unit as UnitTypeId) ? { unit: wh.unit as UnitTypeId } : {}), ...(wh.half === true ? { half: true } : {}), ...at };
   }
   else if (wh.type === 'end') when = { type: 'end', ...(isInt(wh.winner, 0, nPlayers - 1) ? { winner: wh.winner } : {}) };
-  else return null;
+  else {
+    const read = cleanListWhen(wh, nPlayers, w, h);
+    if (!read) return null;
+    when = read;
+  }
   const lines: DialogueLine[] = [];
   for (const l of r.lines.slice(0, DIALOGUE_LIMITS.lines)) {
     if (!l || typeof l.face !== 'string' || typeof l.text !== 'string') continue;

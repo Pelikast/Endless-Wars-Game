@@ -1,4 +1,4 @@
-import { dialogueLines, dueDialogues, type DialogueLine, type DialogueMoment, type GameState, type MapDef } from '@awm/engine';
+import { dialogueLines, dueDialogues, type DialogueLine, type DialogueMoment, type GameEvent, type GameState, type MapDef } from '@awm/engine';
 import { readyUnits } from '@awm/ai';
 import type { Session } from './session.js';
 
@@ -111,6 +111,40 @@ export class DialogueDirector {
 export function endTurnMoment(session: Session): Extract<DialogueMoment, { type: 'endTurn' }> | null {
   const s = session.state;
   return readyUnits(s).length ? { type: 'endTurn', day: s.day, player: s.current, orders: session.orders } : null;
+}
+
+/**
+ * The dialogue moments an action brings, in order: each turn's start (its turn and state scenes), a
+ * cannon firing at a unit (AW2's event 0x2C: a Black Cannon's or a Minicannon's shot) and the end,
+ * whoever plays; then, for a person's own action only (the computer's play no scene), a capture,
+ * a deployment, and the state scenes looked at after it, with the unit that acted and the orders
+ * given so far.
+ */
+export function actionMoments(session: Session, events: GameEvent[]): DialogueMoment[] {
+  const s = session.state;
+  const { rules, orders } = session;
+  const person = !session.setup.ai?.[s.current];
+  const out: DialogueMoment[] = [];
+  for (const e of events) {
+    if (e.type === 'turn') out.push({ type: 'turn', day: e.day, player: e.player }, { type: 'state', day: e.day, player: e.player, turnStart: true, rules, orders });
+    if (e.type === 'gameOver') out.push({ type: 'end', winnerTeam: e.winnerTeam });
+    if (e.type === 'structureFired' && e.hits.length) {
+      const kind = s.structures.find((st) => st.id === e.structure)?.type;
+      if (kind === 'blackCannon' || kind === 'minicannon') out.push({ type: 'cannon', day: s.day, player: s.current });
+    }
+    if (!person) continue;
+    if (e.type === 'capturing' || e.type === 'captured') out.push({ type: 'capture', day: s.day, player: s.current });
+    if (e.type === 'built') {
+      const u = s.units.find((x) => x.id === e.unit);
+      if (u) out.push({ type: 'build', unit: u.type, day: s.day, player: u.owner });
+    }
+  }
+  if (person && !events.some((e) => e.type === 'gameOver' || e.type === 'turn')) {
+    const action = session.log.at(-1);
+    const unit = action?.type === 'move' ? { unit: action.unit } : {};
+    out.push({ type: 'state', day: s.day, player: s.current, turnStart: false, rules, ...unit, orders });
+  }
+  return out;
 }
 
 /** A line's pages ("\f" starts a new page of the box). */

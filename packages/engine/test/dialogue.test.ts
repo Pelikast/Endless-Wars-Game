@@ -142,4 +142,39 @@ describe('mission dialogue', () => {
     expect(at(1)).toEqual([2]);
     expect(parseMapFile(JSON.stringify(st)).dialogues).toEqual(st.dialogues);
   });
+  it("places AW2's list 3 scenes: a tile owned, two armies meeting, orders given, a cannon firing", () => {
+    const st = map([
+      { when: { type: 'owns', tiles: [{ x: 2, y: 2 }], of: 0 }, lines: [{ face: 'soldier:orangeStar', text: 'We recovered this.' }] },
+      { when: { type: 'meet', armies: ['orangeStar', 'greenEarth'] }, lines: [{ face: 'aw2:eagle', text: 'Joined up.' }] },
+      { when: { type: 'orders', orders: [[{ unit: 'infantry', count: 2 }, { unit: 'apc' }]], day: 1, player: 0 }, lines: [{ face: 'aw2:nell', text: 'Select End.' }] },
+      { when: { type: 'cannon' }, lines: [{ face: 'aw2:lash', right: true, text: 'Black Cannon...attack!' }] },
+    ]);
+    st.players.push({ army: 'greenEarth', co: 'aw2:eagle' });
+    st.units.push({ type: 'apc', owner: 2, x: 1, y: 2 });
+    st.tiles[2 * 5 + 2] = { terrain: 'city', owner: null };
+    const rules = resolveRuleset({ base: 'aw2' }, GAME_RULES);
+    const g = createGame(st, rules, 1);
+    const at = (more: { unit?: number; orders?: [UnitTypeId, number][] } = {}, day = 1, turnStart = false) =>
+      dueDialogues(st, g, { type: 'state', day, player: 0, turnStart, rules, orders: new Map(more.orders ?? []), ...(more.unit !== undefined ? { unit: more.unit } : {}) });
+    const inf = g.units.find((u) => u.owner === 0)!;
+    const apc = g.units.find((u) => u.owner === 2)!;
+    expect(at()).toEqual([]);
+    g.tiles[2 * 5 + 2]!.owner = 1;
+    expect(at()).toEqual([]);
+    g.tiles[2 * 5 + 2]!.owner = 0;
+    expect(at()).toEqual([0]);
+    expect(at({ unit: inf.id }, 1, true)).toEqual([0]);
+    // The unit that acted stands next to a unit of the other army (either way round).
+    expect(at({ unit: inf.id }, 1).includes(1)).toBe(true);
+    expect(at({ unit: apc.id }, 1).includes(1)).toBe(true);
+    expect(at({ unit: inf.id }, 1, true).includes(1)).toBe(false);
+    apc.x = 3;
+    expect(at({ unit: inf.id }).includes(1)).toBe(false);
+    expect(at({ orders: [['infantry', 2]] }).includes(2)).toBe(false);
+    expect(at({ orders: [['infantry', 2], ['apc', 1]] }).includes(2)).toBe(true);
+    expect(at({ orders: [['infantry', 2], ['apc', 1]] }, 2).includes(2)).toBe(false);
+    expect(dueDialogues(st, g, { type: 'cannon', day: 3, player: 1 })).toEqual([3]);
+    expect(dueDialogues(st, g, { type: 'turn', day: 3, player: 1 })).toEqual([]);
+    expect(parseMapFile(JSON.stringify(st)).dialogues).toEqual(st.dialogues);
+  });
 });

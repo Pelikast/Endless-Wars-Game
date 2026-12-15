@@ -4,7 +4,7 @@ import type { BattleKit } from '@awm/rom';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
-import { DialogueDirector, endTurnMoment } from '../game/dialogues.js';
+import { actionMoments, DialogueDirector, endTurnMoment } from '../game/dialogues.js';
 import { GuideDirector } from '../game/guide.js';
 import { unitLabels } from '../game/service.js';
 import { mapShots } from '../game/shots.js';
@@ -177,7 +177,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'start' });
       this.guide.start(session.state);
       this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
-      this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
+      this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules, orders: session.orders });
     }
     this.queueDay();
     this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
@@ -332,28 +332,10 @@ export class GameScreen {
     }
   }
 
-  /** The dialogue moments of an action's events (a person's own actions only, beyond turns and the end). */
+  /** The dialogue scenes of an action's events (`actionMoments`). */
   private sceneMoments(events: GameEvent[]): void {
     const session = this.ctrl.session;
-    for (const e of events) {
-      if (e.type === 'turn') {
-        this.talk.moment(session.state, { type: 'turn', day: e.day, player: e.player });
-        this.talk.moment(session.state, { type: 'state', day: e.day, player: e.player, turnStart: true, rules: session.rules });
-      }
-      if (e.type === 'gameOver') this.talk.moment(session.state, { type: 'end', winnerTeam: e.winnerTeam });
-      // A person's own actions (the computer's play no scene).
-      const s = session.state;
-      if (session.setup.ai?.[s.current]) continue;
-      if (e.type === 'capturing' || e.type === 'captured') this.talk.moment(s, { type: 'capture', day: s.day, player: s.current });
-      if (e.type === 'built') {
-        const u = s.units.find((x) => x.id === e.unit);
-        if (u) this.talk.moment(s, { type: 'build', unit: u.type, day: s.day, player: u.owner });
-      }
-    }
-    const s = session.state;
-    if (!events.some((e) => e.type === 'gameOver') && !session.setup.ai?.[s.current] && !events.some((e) => e.type === 'turn')) {
-      this.talk.moment(s, { type: 'state', day: s.day, player: s.current, turnStart: false, rules: session.rules });
-    }
+    for (const m of actionMoments(session, events)) this.talk.moment(session.state, m);
   }
 
   /** Battles of an action to show on the battle screen; returns the units they involve. */

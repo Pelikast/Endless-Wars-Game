@@ -511,7 +511,7 @@ export const it: Messages = {
       add: 'Aggiungi una scena',
       addLine: 'Aggiungi una battuta',
       moment: 'Momento',
-      moments: { start: 'Inizio della missione', turn: 'Inizio del turno', select: 'Unità selezionata', build: 'Unità prodotta', capture: 'Conquista iniziata', endTurn: '«Fine» con unità ancora da muovere', meter: 'Barra del potere', power: 'Potere attivo', fuel: 'Senza carburante', hurt: 'Unità danneggiata', end: 'Fine della partita' },
+      moments: { start: 'Inizio della missione', turn: 'Inizio del turno', select: 'Unità selezionata', build: 'Unità prodotta', capture: 'Conquista iniziata', endTurn: '«Fine» con unità ancora da muovere', meter: 'Barra del potere', power: 'Potere attivo', fuel: 'Senza carburante', hurt: 'Unità danneggiata', end: 'Fine della partita', owns: 'Caselle possedute', meet: 'Eserciti riuniti', orders: 'Ordini impartiti', cannon: 'Colpo di cannone' },
       winnerIs: 'vince {army}',
       anyDay: 'ogni giorno',
       anyUnit: 'Qualsiasi unità',

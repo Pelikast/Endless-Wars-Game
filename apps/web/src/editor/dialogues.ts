@@ -77,13 +77,19 @@ export function setLineFace(l: DialogueLine, face: string, moods: number): void 
   if ((l.mood ?? 0) >= Math.max(3, moods)) delete l.mood;
 }
 
+/**
+ * The moments a scene of the map's author can take; AW2's tiles owned, armies meeting and orders
+ * given come only from a ROM (their tiles, armies and order tests have no fields here).
+ */
+export const EDITABLE_MOMENTS = ['start', 'turn', 'select', 'build', 'capture', 'endTurn', 'meter', 'power', 'fuel', 'hurt', 'cannon', 'end'] as const satisfies readonly DialogueWhen['type'][];
+
 /** Sets a scene's moment field from its input (`data-tf`); false when nothing changed. */
 export function setSceneField(sc: MapDialogue, players: number, field: string, value: string, checked: boolean): boolean {
   const w = sc.when;
   const v = intOrNull(value);
   if (field === 'type') {
-    const type = value as DialogueWhen['type'];
-    if (type === w.type) return false;
+    const type = EDITABLE_MOMENTS.find((k) => k === value);
+    if (!type || type === w.type) return false;
     sc.when =
       type === 'turn' ? { type, day: 1, player: 0 }
       : type === 'select' ? { type, unit: 'infantry', player: 0 }

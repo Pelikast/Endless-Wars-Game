@@ -327,6 +327,26 @@ describe('readRom', () => {
     ]);
     expect(campaign.find((m) => m.name === "Andy's Time" && !m.hard)!.map.dialogues!.find((d) => d.when.type === 'power')!.when).toEqual({ type: 'power', of: 0, player: 1, onTurn: true });
     expect(campaign.find((m) => m.name === 'Orange Dawn' && !m.hard)!.map.dialogues!.find((d) => d.when.type === 'hurt')!.when).toEqual({ type: 'hurt', unit: 'bCopter', player: 0, onTurn: true });
+    // The after-action list's scenes (scripts-audit.md § 4): intel found in a captured city (the
+    // tile's owner tested), Green Earth joining up with Orange Star, Cleanup's units all given
+    // orders (script flags 3-6), and the cannons' event 0x2C.
+    const scene = (name: string, hard: boolean, text: RegExp) => {
+      const m = campaign.find((x) => x.name === name && x.hard === hard)!;
+      const d = m.map.dialogues!.find((x) => text.test(x.lines[0]!.text))!;
+      // Not the player's at the start: the scene waits for its capture.
+      return { when: d.when, ours: d.when.type === 'owns' && d.when.tiles.some(({ x, y }) => m.map.tiles[y * m.map.width + x]!.owner === 0) };
+    };
+    const owns = (x: number, y: number) => ({ when: { type: 'owns', tiles: [{ x, y }], of: 0 }, ours: false });
+    expect(scene('Flak Attack', false, /^Commander! We recovered this in\na city/)).toEqual(owns(13, 5));
+    expect(scene('Toy Box', false, /^Commander! We recovered this\nfrom a property/)).toEqual(owns(3, 8));
+    expect(scene('Show Stopper', false, /^Commander! This was found/)).toEqual(owns(6, 8));
+    for (const hard of [false, true]) {
+      expect(scene('Sinking Feeling', hard, /^Commander! We found this/)).toEqual(owns(0, 9));
+      expect(scene('To the Rescue', hard, /^Commander, we successfully joined\nup/).when).toEqual({ type: 'meet', armies: ['orangeStar', 'greenEarth'] });
+    }
+    expect(scene("Andy's Time", true, /^Commander! We discovered this/)).toEqual(owns(15, 2));
+    expect(scene('Cleanup', false, /^When you've finished deploying/).when).toEqual({ type: 'orders', orders: [[{ unit: 'infantry', count: 3 }, { unit: 'apc' }]], day: 1, player: 0 });
+    expect(scene("Andy's Time", false, /^Yippee!/).when).toEqual({ type: 'cannon' });
     // Op 0x41's songs play at their line, from the sound kit.
     const songs = new Set(all.flatMap((d) => d.lines).filter((l) => l.song !== undefined).map((l) => (expect(l.songOf).toBe('aw2'), l.song!)));
     expect([...songs].sort()).toEqual([220, 402, 409, 411, 413, 420, 421, 422, 423]);

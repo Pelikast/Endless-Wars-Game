@@ -3,7 +3,7 @@ import { shownHp } from './combat.js';
 import type { UnitTypeId } from './ids.js';
 import { canUsePower } from './powers.js';
 import type { Ruleset } from './rules.js';
-import type { GameState, MapDef } from './state.js';
+import { tileAt, unitAt, unitById, type GameState, type MapDef } from './state.js';
 
 /**
  * Mission dialogue: presentation only. The engine never reads it while playing (rules, replays
@@ -45,7 +45,13 @@ export function withoutRomDialogues(map: MapDef): MapDef {
  * - `power`: player `of`'s CO Power (or Super CO Power) is on;
  * - `fuel`: all of the player's units are out of fuel; with `half`, one of them (of that type) has
  *   half its fuel or less;
- * - `hurt`: one of the player's units (of that type) has lost HP.
+ * - `hurt`: one of the player's units (of that type) has lost HP;
+ * - `owns`: player `of` owns all these tiles (AW2: the intel found in a captured city);
+ * - after an action only: `meet`, the unit that acted stands next to a unit, one of them of each
+ *   army (AW2's To the Rescue: Green Earth joins up with Orange Star); `orders`, one of these
+ *   groups of order tests holds (AW2's Cleanup: every unit was given orders).
+ * - `cannon`: a Black Cannon or a Minicannon fires at a unit (AW2's event 0x2C, raised as a
+ *   cannon's shot starts).
  */
 export type DialogueWhen =
   | { type: 'start' }
@@ -58,6 +64,10 @@ export type DialogueWhen =
   | { type: 'power'; of?: number; day?: number; player?: number; onTurn?: boolean }
   | { type: 'fuel'; unit?: UnitTypeId; half?: boolean; day?: number; player?: number; onTurn?: boolean }
   | { type: 'hurt'; unit?: UnitTypeId; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'owns'; tiles: { x: number; y: number }[]; of: number; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'meet'; armies: [string, string]; day?: number; player?: number }
+  | { type: 'orders'; orders: DialogueOrderTest[][]; day?: number; player?: number }
+  | { type: 'cannon'; day?: number; player?: number }
   | { type: 'end'; winner?: number };
 
 /**
@@ -72,7 +82,7 @@ export interface DialogueOrderTest {
 }
 
 /** Moments looked at from the game state (`DialogueMoment` `state`). */
-export const STATE_MOMENTS: readonly DialogueWhen['type'][] = ['meter', 'power', 'fuel', 'hurt'];
+export const STATE_MOMENTS: readonly DialogueWhen['type'][] = ['meter', 'power', 'fuel', 'hurt', 'owns', 'meet', 'orders'];
 
 export interface DialogueLine {
   /** Portrait: a CO id ("awds:rachel", "aw2:nell") or an army's soldier ("soldier:blackHole"). */
@@ -135,10 +145,14 @@ export type DialogueMoment =
   | { type: 'select'; unit: UnitTypeId; day: number; player: number }
   | { type: 'build'; unit: UnitTypeId; day: number; player: number }
   | { type: 'capture'; day: number; player: number }
+  | { type: 'cannon'; day: number; player: number }
   /** `orders`: how many orders units of each type were given so far in the game. */
   | { type: 'endTurn'; day: number; player: number; orders: ReadonlyMap<UnitTypeId, number> }
-  /** A turn started (`turnStart`) or `player` acted: the state scenes are looked at. */
-  | { type: 'state'; day: number; player: number; turnStart: boolean; rules: Ruleset }
+  /**
+   * A turn started (`turnStart`) or `player` acted (with `unit`, the unit that acted): the state
+   * scenes are looked at; `orders` as at `endTurn` (absent: none given).
+   */
+  | { type: 'state'; day: number; player: number; turnStart: boolean; rules: Ruleset; unit?: number; orders?: ReadonlyMap<UnitTypeId, number> }
   | { type: 'end'; winnerTeam: number | null };
 
 function stateHolds(s: GameState, w: DialogueWhen, m: Extract<DialogueMoment, { type: 'state' }>): boolean {
@@ -150,11 +164,26 @@ function stateHolds(s: GameState, w: DialogueWhen, m: Extract<DialogueMoment, { 
     const ready = canUsePower(s, m.rules, of, 'power');
     return w.full === true ? ready : w.full === false ? p.charge > 0 && !ready && p.powerState === 'none' : p.charge > 0;
   }
+  if (w.type === 'owns') return w.tiles.every(({ x, y }) => x < s.width && y < s.height && tileAt(s, x, y).owner === w.of);
+  if (w.type === 'meet') return !m.turnStart && m.unit !== undefined && meets(s, m.unit, w.armies);
+  if (w.type === 'orders') return !m.turnStart && w.orders.some((group) => group.every((o) => ordersHold(o, m.orders ?? new Map())));
   const units = s.units.filter((u) => u.owner === m.player);
   if (w.type === 'fuel' && w.half) return units.some((u) => (!w.unit || u.type === w.unit) && u.fuel <= (m.rules.units[u.type]?.fuel ?? 0) / 2);
   if (w.type === 'fuel') return units.length > 0 && units.every((u) => u.fuel <= 0);
   if (w.type === 'hurt') return units.some((u) => (!w.unit || u.type === w.unit) && shownHp(u.hp) < 10);
   return false;
+}
+
+/** The unit `id` stands next to a unit (aboard nothing) of the other army of the pair `armies`. */
+function meets(s: GameState, id: number, armies: [string, string]): boolean {
+  const u = unitById(s, id);
+  const army = u && s.players[u.owner]?.army;
+  const other = army === armies[0] ? armies[1] : army === armies[1] ? armies[0] : null;
+  if (!u || u.carriedBy !== null || other === null) return false;
+  return ([[0, -1], [0, 1], [-1, 0], [1, 0]] as const).some(([dx, dy]) => {
+    const n = unitAt(s, u.x + dx, u.y + dy);
+    return !!n && s.players[n.owner]?.army === other;
+  });
 }
 
 function ordersHold(o: DialogueOrderTest, orders: ReadonlyMap<UnitTypeId, number>): boolean {

@@ -16,8 +16,8 @@ committed).
 | --- | --- | --- |
 | AW1 | the 14 Field Training maps (`aw1:115` … `aw1:128`) | **done on 15/12/2026 (version 0.1.2, § 2)**: the whole interactive tutorial: Nell's step-by-step guidance (expected action, correction lines), **Olaf's turns played by recorded button presses**, Olaf's and Nell's lines at each turn; only the first lines of the setup script are read today (and they run into the first correction line, "No, not there.") |
 | AW1 | the 34 campaign maps and the versus / War Room maps | nothing found: their scripts only hold the start and end scenes (ops 0x12, 0x13, 0x22, 0x32, 0x35, 0x39 around them: to identify, but no game effect seen) |
-| AW2 | 15 campaign missions, one scene each | a dialogue scene the reader cannot place: `aw2:138`, `141`, `143`, `146`, `155`, `164`, `165` (normal and hard), `aw2:174:hard` |
-| AW2 | — | no scripted enemy turn (op 0x11 appears twice, a single A press, in `aw2:138` and `aw2:139`) |
+| AW2 | 12 scenes of 10 missions (the audit's 15 counted per mission and difficulty) | **done on 15/12/2026 (version 0.1.3, § 4)**: a dialogue scene the reader could not place: `aw2:138`, `141`, `143`, `146` and `155` (normal and hard), `164` and `165` (normal and hard), `aw2:174:hard`; `unplaced` is now 0 for every AW2 mission (US and European ROMs) |
+| AW2 | — | no scripted enemy turn: op 0x11 appears twice (`aw2:138`, `aw2:139`), an A press that lets the player's own held Capture go through (§ 4); nothing to play |
 | Dual Strike | 27 missions, 39 scenes | dialogue scenes not placed: 224 Jake's Trial (1), 225 The New Black (1, hard 1), 231 Tag Battle (2), 232 Victory or Death! (1), 233 Black Boats Ahoy! (2, hard 2), 234 Lightning Strikes (1), 235 Frozen Fortress (2, hard 1), 236 Verdant Hills (1), 237 Snow Hunters (1, hard 1), 238 Omens and Signs (3), 239 Into the Woods (1), 240 Muck Amok! (1, hard 1), 242 Crystal Calamity (5, hard 3), 243 Dark Ambition (1, hard 1), 245 Ring of Fire (1, hard 1), 250 Lash's Test (1), 252 Victory or Death! (1), 256 Means to an End (1, hard 1) |
 | Dual Strike | 4 missions (×2 with hard) | issues already reported by the reader: real-time clock (`timeLimit`: 227 Reclaim the Skies, 242 Crystal Calamity), `scriptEffects` (232 Victory or Death!, 248 Means to an End), `objectiveUnread` (242 Crystal Calamity) |
 
@@ -138,3 +138,30 @@ in the event sub-scripts, op 0x21/0x27).
 
 Any change to rules or AI on these missions changes their mission fingerprint or setup: their
 leaderboards are reset (owner's agreement, 15/12/2026); the edge functions are redeployed.
+
+## 4. AW2's after-action and event scenes (lot 2, session 77, 15/12/2026)
+
+Trigger lists as in `aw2script.ts` (records `type, arg, u16 day, u32 ptr`; type 7 runs a script,
+then sets flag `arg` unless 0xFF). The scenes left unplaced were all in list 3 (after each action)
+or list 4 (events), and every one is placed now (`packages/rom/src/gbadialogue.ts`, ROM reader
+version 21; new `DialogueWhen` kinds `owns`, `meet`, `orders`, `cannon`, presentation only):
+
+| Mission | Trigger | Read [code] | Moment |
+| --- | --- | --- | --- |
+| Flak Attack (141), Toy Box (146, + hard), Show Stopper (155, + hard), Sinking Feeling (164, + hard), Andy's Time hard (174) | list 3, test 5 of 0x08045849, 0x080458A1, 0x080458CD, 0x080458F9, 0x08045875 | `TILE_OWNER(x, y) == 1` on one tile (row table +0x417A, terrain grid +0x1432, owner in the top 3 bits; read by `tileConditions`): (13,5), (3,8), (6,8), (0,9), (15,2), cities the enemy or nobody holds at the start | `owns`: "Commander! We recovered this in a city we captured!" (the intel of the hidden lab) once the first player owns the tile |
+| To the Rescue (165, + hard) | list 3, test 6 of 0x080457E9 and test 5 of 0x08045D4D | 0x080457E9 = no laser left (`!sub_0803E388(1)`), the mission's own objective (its list 3 group makes player 1 win): the scene plays while the mission goes on. 0x08045D4D: the unit that acted (pointer at 0x030040D8, x and y at +2 / +3; owner = slot / 12 >> 6), its owner's player struct (table at `*0x0812A0FC`, 60 bytes each) +0x56 = army 1 or 3, then the four neighbours on the unit grid (+0x51A, through the row table) whose owner has the other army | `meet` Orange Star / Green Earth: "Commander, we successfully joined up with the Orange Star Army." |
+| Cleanup (138) | list 3, player 1 day 1, flags 3, 4, 5 and 6 set | the flags the after-action list sets as its three infantry and its APC are given orders (`orderFlags`) | `orders` (3 infantry and the APC, day 1): "When you've finished deploying all of your units, your turn's finished." |
+| Andy's Time (143) | list 4, event 0x2C | raised by 0x0803F0A4 (`movs r0, #0x2C; bl 0x08074410`, the list 4 runner) as a shot's effect starts; its only caller is the map objects' turn 0x0803EBD0, whose switch on the object kind (table at 0x0803EC0C) reaches it for kinds 3 (Black Cannon) and 4 (Minicannon) only | `cannon`: Lash's "Yippee! It's ready to fire! Black Cannon...attack!" when a cannon fires at a unit |
+
+Other ops read on the way:
+
+- **0x11** (handler 0x08017E0C): copies `a` to the simulated keys (0x03002EF0) and waits `b` frames,
+  unless 0x03002514 is 1; the same press as AW1's. Its only two uses are in Capture scenes (list 4,
+  event 0x18, which holds the Capture command): `aw2:139` presses A first, then the lines;
+  `aw2:138` after the lines. The press lets the player's own Capture go through: no move of its
+  own, nothing to reproduce (Endless Wars shows the scene once the capture has started).
+- **0x32** (handler 0x0801894C → 0x0801A548): back to the music of the CO whose turn it is (player
+  struct +0x1A, the CO, minus 1, to 0x0802D5CC with a fade of 8; 0 = song 0), after a scene that
+  changed the music (op 0x41). The client already goes back to the turn's music after a scene.
+- Script 0x084A0CD8 (`0x40 1`, end) is shared by several missions' objectives (no laser, no Black
+  Cannon, no Minicannon left): it has no line.

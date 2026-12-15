@@ -511,7 +511,7 @@ export const pt: Messages = {
       add: 'Adicionar uma cena',
       addLine: 'Adicionar uma fala',
       moment: 'Momento',
-      moments: { start: 'Início da missão', turn: 'Início do turno', select: 'Unidade selecionada', build: 'Unidade produzida', capture: 'Captura iniciada', endTurn: '«Fim» com unidades por mover', meter: 'Barra de poder', power: 'Poder ativo', fuel: 'Sem combustível', hurt: 'Unidade danificada', end: 'Fim da partida' },
+      moments: { start: 'Início da missão', turn: 'Início do turno', select: 'Unidade selecionada', build: 'Unidade produzida', capture: 'Captura iniciada', endTurn: '«Fim» com unidades por mover', meter: 'Barra de poder', power: 'Poder ativo', fuel: 'Sem combustível', hurt: 'Unidade danificada', end: 'Fim da partida', owns: 'Casas possuídas', meet: 'Exércitos reunidos', orders: 'Ordens dadas', cannon: 'Disparo de canhão' },
       winnerIs: 'vitória de {army}',
       anyDay: 'todos os dias',
       anyUnit: 'Qualquer unidade',

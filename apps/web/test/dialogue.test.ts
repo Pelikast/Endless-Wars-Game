@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
-import { DialogueDirector, dialoguePages, endTurnMoment, unbrokenPage } from '../src/game/dialogues.js';
+import { actionMoments, DialogueDirector, dialoguePages, endTurnMoment, unbrokenPage } from '../src/game/dialogues.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { facePicture } from '../src/ui/dialogue-box.js';
@@ -143,5 +143,22 @@ describe("the End scene's moment", () => {
     // Day 2 of Cleanup: everything moved, an infantry aboard the APC (not done, as every unit at a turn's start).
     infantry.carriedBy = tank.id;
     expect(endTurnMoment(session)).toBeNull();
+  });
+});
+
+describe("an action's dialogue moments", () => {
+  it('names the unit that acted and the orders given, and a cannon firing at a unit, whoever plays', () => {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'aw2', cos: [null, null], seed: 1 });
+    const st = session.state;
+    const tank = st.units[1]!;
+    const rules = session.rules;
+    const events = session.apply({ type: 'move', unit: tank.id, path: [], then: { type: 'wait' } }).events;
+    expect(actionMoments(session, events)).toEqual([{ type: 'state', day: 1, player: 0, turnStart: false, rules, unit: tank.id, orders: new Map([['tank', 1]]) }]);
+    const cannon = { id: 1, type: 'blackCannon', x: 0, y: 0, width: 3, height: 3, facing: 'down', owner: 1, hp: 0, maxHp: 0, destroyed: false, countdown: 1, interval: 1, targets: [] } as const;
+    st.structures.push({ ...cannon, targets: [] }, { ...cannon, id: 2, type: 'laser', targets: [] });
+    const fired = (structure: number, hits: { unit: number; hp: number }[]) => actionMoments(session, [{ type: 'structureFired', structure, tiles: [], hits }]);
+    expect(fired(1, [{ unit: tank.id, hp: 50 }])).toContainEqual({ type: 'cannon', day: 1, player: 0 });
+    expect(fired(1, []).some((m) => m.type === 'cannon')).toBe(false);
+    expect(fired(2, [{ unit: tank.id, hp: 50 }]).some((m) => m.type === 'cannon')).toBe(false);
   });
 });

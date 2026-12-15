@@ -32,8 +32,8 @@ describe.skipIf(!euBytes)('Advance Wars 2, European ROM', () => {
       expect([info.missions.length, count('versus'), count('warRoom'), count('campaign'), count('campaign', true)]).toEqual([205, 107, 30, 34, 34]);
       expect(info.missions.every((m) => m.playable)).toBe(true);
       expect(info.missions.filter((m) => m.rank).length).toBe(98);
-      expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(374);
-      expect(lines(info).length).toBe(2319);
+      expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(386);
+      expect(lines(info).length).toBe(2370);
       expect(info.missions.map(withoutTexts)).toEqual(byLanguage.get('en')!.missions.map(withoutTexts));
     }
   });
