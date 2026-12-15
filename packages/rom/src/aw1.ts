@@ -1,8 +1,9 @@
-import type { MapDef } from '@awm/engine';
+import type { MapDef, MapDialogue } from '@awm/engine';
 import { longestRun, lz77, lz77Size, matchesAt, u16, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
-import { hardTest, readAw1Dialogues } from './gbadialogue.js';
+import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
+import { hardTest, readAw1Dialogues, type GbaScriptOpts } from './gbadialogue.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { literalAt } from './thumb.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
@@ -292,6 +293,18 @@ function readPlayers(rom: GbaRom, e: number, F: Fields, playerCount: number, loc
   return { players, coChoice, coIds };
 }
 
+/**
+ * The scripts' story parts of entry `e` (dialogue and guidance: kept on the device only, never
+ * published). Field Training's setup script is the tutorial: its guidance, its scripted turns, its end lines.
+ */
+function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScriptOpts): { dialogues: MapDialogue[]; guidance: Aw1Guidance | null } {
+  const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
+  const setup = script(ctx.F.setup);
+  const guidance = g === 'training' && setup !== null ? readAw1Guidance(rom, setup, opts, opts.map) : null;
+  const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, guidance ? null : setup, script(ctx.F.end), opts) : null;
+  return { dialogues: [...(guidance?.dialogues ?? []), ...(talk?.dialogues ?? [])], guidance };
+}
+
 /** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */
 function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
   const { F } = ctx;
@@ -334,10 +347,8 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
   return variants.map(([hard, list]): RomMission => {
     const issues: MissionIssue[] = [];
     if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
-    const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
-    // Dialogue: kept on the device only (`rom`), never published.
     const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language } as const;
-    const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, script(F.setup), script(F.end), opts) : null;
+    const { dialogues, guidance } = storyOf(rom, e, g, ctx, opts);
     const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
     return {
       id: `aw1:${i}${hard ? ':hard' : ''}`,
@@ -358,7 +369,9 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
         fog: setup.fog || (hard && setup.hardFog),
         // The game's property goal: the first team holding that many properties wins.
         ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
-        ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
+        ...(dialogues.length ? { dialogues } : {}),
+        ...(guidance?.scriptedTurns.length ? { scriptedTurns: guidance.scriptedTurns } : {}),
+        ...(guidance ? { guide: guidance.guide } : {}),
       },
       coChoice,
       ...(humans.length ? { humans } : {}),

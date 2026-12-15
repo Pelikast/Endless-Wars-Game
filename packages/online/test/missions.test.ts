@@ -77,6 +77,18 @@ describe('mission content', () => {
     expect(missionContentOf({ ...source(), id: 'aw2:design:1' })).toBeNull();
   });
 
+  it('keeps the turns a script plays (they change the game) and leaves out its guidance (ROM text)', async () => {
+    const scriptedTurns = [{ player: 1, day: 1, orders: [{ x: 4, y: 2, path: [[3, 2]] as [number, number][] }] }];
+    const guide = { nodes: [{ type: 'say' as const, lines: [{ face: 'aw1:nell', text: 'Hi.' }], next: 1 }, { type: 'end' as const }] };
+    const m = { ...source(), map: { ...source().map, scriptedTurns, guide } };
+    const c = missionContentOf(m)!;
+    expect(c.map.scriptedTurns).toEqual(scriptedTurns);
+    expect(c.map.guide).toBeUndefined();
+    expect(checkMissionContent(JSON.parse(JSON.stringify(c)), c.id)).toEqual({ ok: true, value: c });
+    // The fingerprint follows the turns: the leaderboard of a map whose script changed starts again.
+    expect(await missionHash(c)).not.toBe(await missionHash(content()));
+  });
+
   it('checks every field the device sends', () => {
     const c = content();
     expect(checkMissionContent(JSON.parse(JSON.stringify(c)), 'aw2:140')).toEqual({ ok: true, value: c });

@@ -7,6 +7,8 @@ import type { RngState } from './rng.js';
 import type { MapEvent, Objective } from './objectives.js';
 import type { MapStructure, StructureState } from './structures.js';
 import type { GbaAiProfile, GbaUnitAi } from './gbaai.js';
+import type { MapGuide } from './guide.js';
+import type { ScriptedTurn } from './scripted.js';
 
 /** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
 export interface MapTile {
@@ -87,6 +89,10 @@ export interface MapDef {
   aiProfileSet?: number;
   /** The computer never strikes pipe seams here (DS MapHeader.unk_42 bit 0, func_0209dec0: the campaign maps; AW2's campaign likewise). */
   aiSparesSeams?: boolean;
+  /** Turns the mission's script plays for an army (scripted.ts): the computer plays them as written. */
+  scriptedTurns?: ScriptedTurn[];
+  /** AW1 Field Training's step-by-step guidance (guide.ts), read from the player's ROM: presentation only, kept on the device. */
+  guide?: MapGuide;
 }
 
 /** `aiMode`: the map's GBA AI mode (MapUnitPlacement.aiMode), copied at placement; absent: rolled by the computer (gbaai.ts). */
@@ -179,6 +185,8 @@ export interface GameState {
   aiProfileSet?: number;
   /** MapDef.aiSparesSeams; no rule reads it. */
   aiSparesSeams?: boolean;
+  /** MapDef.scriptedTurns: the computer plays these as written (packages/ai); no rule reads them. */
+  scriptedTurns?: ScriptedTurn[];
   /**
    * The computer player's revision this game plays (`AI_REVISION` of packages/ai): set for ranked
    * games, which the server replays with the revision recorded when the game started; absent: the

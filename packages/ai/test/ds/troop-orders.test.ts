@@ -22,7 +22,8 @@ const LINE: [number, number, number, [number, number]?][][] = [
 ];
 
 function troopOrders(): { map: MapDef; rules: Ruleset } {
-  const m = readRom(new Uint8Array(readFileSync(ROM))).missions.find((x) => x.id === 'aw1:115')!.map;
+  // The AI's own play is measured here: without the turns the tutorial's script plays for Olaf (scripted.test.ts).
+  const { scriptedTurns: _scripted, ...m } = readRom(new Uint8Array(readFileSync(ROM))).missions.find((x) => x.id === 'aw1:115')!.map;
   const map = { ...m, players: m.players.map((p, i) => ({ ...p, ai: i === 1 })) };
   return { map, rules: resolveRuleset(map.rules, GAME_RULES) };
 }

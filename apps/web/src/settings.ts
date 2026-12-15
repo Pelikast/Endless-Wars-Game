@@ -107,6 +107,8 @@ export interface SavedGame {
   startedAt?: number;
   /** The map's dialogue scenes shown so far (indices in `setup.map.dialogues`), not shown again; absent in older saves. */
   scenes?: number[];
+  /** AW1 Field Training: the guidance's step after the last action (`GuideDirector.step`); absent: the guidance is over, or an older save. */
+  guide?: number;
 }
 
 /** Whether `v` lists scenes of a map (`SavedGame.scenes`): distinct indices of its `dialogues` (untrusted: read from storage). */
@@ -124,6 +126,7 @@ export function loadGame(): SavedGame | null {
   if (saved.ranked && saved.setup.aiRevision === undefined) saved.setup.aiRevision = saved.ranked.ticket.aiRevision ?? 0;
   // Damaged scenes: the game is taken up again as an older save is (its briefing and turn scenes as seen).
   if (saved.scenes !== undefined && !isSceneList(saved.scenes, (saved.setup.map as Partial<MapDef> | undefined)?.dialogues)) delete saved.scenes;
+  if (saved.guide !== undefined && !Number.isInteger(saved.guide)) delete saved.guide;
   return saved;
 }
 

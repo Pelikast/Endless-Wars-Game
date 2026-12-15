@@ -339,8 +339,9 @@ describe('readRom', () => {
 
   it.skipIf(!aw1)('reads the AW1 dialogue and its portraits', () => {
     const story = aw1!.missions.filter((m) => m.group === 'campaign' || m.group === 'training');
-    expect(story.every((m) => m.map.dialogues?.length)).toBe(true);
-    const all = story.flatMap((m) => m.map.dialogues!);
+    // Field Training's lines are its guidance's (aw1guide.test.ts); some have end scenes too.
+    expect(story.every((m) => m.map.dialogues?.length || m.map.guide)).toBe(true);
+    const all = story.flatMap((m) => m.map.dialogues ?? []);
     expect(all.every((d) => d.rom && d.lines.every((l) => /^aw1:/.test(l.face) && l.text && !/[\x00-\x09\x0b\x0d-\x1f\x7f-\xff]/.test(l.text)))).toBe(true);
     const war = story.find((m) => m.name === "It's War!" && !m.hard)!.map.dialogues!;
     expect(war[0]!.when).toEqual({ type: 'start' });

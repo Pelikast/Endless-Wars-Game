@@ -78,7 +78,7 @@ function isBlackHole(face: string, players: MapDef['players']): boolean {
   return p ? p.army === 'blackHole' : BLACK_HOLE_COS.has(face.split(':')[1] ?? '');
 }
 
-interface Walk extends DialogueWindow {
+export interface Walk extends DialogueWindow {
   /** Window colour given (ops 0x30 / 0x31): its army decides the side, else the speaker's. */
   right: boolean | null;
   until: { cond: DialogueCond; end: number }[];
@@ -101,25 +101,25 @@ export interface GbaScriptOpts {
 type StateTests = ReadonlyMap<number, DialogueWhen>;
 
 /** One script command. */
-interface Command {
+export interface Command {
   op: number;
   ptr: number;
   a: number;
   b: number;
 }
 
-const COMMAND_SIZE = 16;
+export const COMMAND_SIZE = 16;
 
 /** The command at file offset `at`, or null past the end of the ROM. */
-function commandAt(rom: GbaRom, at: number): Command | null {
+export function commandAt(rom: GbaRom, at: number): Command | null {
   return at + COMMAND_SIZE > rom.size ? null : { op: rom.u32(at), ptr: rom.u32(at + 4), a: rom.u32(at + 8), b: rom.u32(at + 12) };
 }
 
 /** True for the end op, and for a word past 0xFF: no command, the script ran off its end. */
-const endsScript = (op: number) => op === OP.end || op > 0xff;
+export const endsScript = (op: number) => op === OP.end || op > 0xff;
 
 /** The lines of a script (an address), along the path the game takes for that difficulty. */
-function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
+export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
   const lines: DialogueLine[] = [];
   const seen = new Set<number>();
   const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
@@ -138,7 +138,7 @@ function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): Dialogue
 }
 
 /** Op 0x19: the text (by id, or the string at `ptr`) said by the face shown, or null. */
-function sayText(rom: GbaRom, c: Command, w: Walk, o: GbaScriptOpts): DialogueLine | null {
+export function sayText(rom: GbaRom, c: Command, w: Walk, o: GbaScriptOpts): DialogueLine | null {
   const raw = o.textOf ? o.textOf(c.a) : rom.isPtr(c.ptr) ? rom.cString(rom.off(c.ptr), 2000) : null;
   const text = raw && gbaText(raw, o.language);
   if (!text || !w.face) return null;
@@ -147,7 +147,7 @@ function sayText(rom: GbaRom, c: Command, w: Walk, o: GbaScriptOpts): DialogueLi
 }
 
 /** The window and view commands (pictures, colours, view, arrows, music, CO tests). */
-function runCommand(c: Command, pc: number, w: Walk, o: GbaScriptOpts): void {
+export function runCommand(c: Command, pc: number, w: Walk, o: GbaScriptOpts): void {
   const { map } = o;
   const { a } = c;
   const onMap = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height;

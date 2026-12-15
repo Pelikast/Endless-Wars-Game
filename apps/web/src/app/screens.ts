@@ -244,7 +244,7 @@ function resumeGame(): boolean {
     console.error('saved game not replayed', e);
     return false;
   }
-  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved.scenes);
+  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved.scenes, saved.guide);
   return true;
 }
 
@@ -380,8 +380,8 @@ async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slo
   await playRanked(m, again.level, again.co);
 }
 
-/** A game on screen, kept in `slot`; `seen`: the dialogue scenes a game taken up again had shown. */
-function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, seen?: readonly number[]): void {
+/** A game on screen, kept in `slot`; `seen` and `guideAt`: the dialogue scenes and guidance step of a game taken up again. */
+function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, seen?: readonly number[], guideAt?: number): void {
   closeScreens();
   enter('game');
   showBoard();
@@ -395,7 +395,7 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
       if (next) applySettings(next);
     },
     keep: keeper(slot),
-  }, startedAt, seen);
+  }, startedAt, seen, guideAt);
   app.screens.game = game;
   window.awm = game;
 }

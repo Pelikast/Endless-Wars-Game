@@ -2,6 +2,7 @@ import { type Action, type GameState, type Ruleset } from '@awm/engine';
 import { dsNextAction } from './ds/turn.js';
 import { gbaNextAction } from './gba/turn.js';
 import { AI_REVISION, levelFor, type AiLevel, type Level } from './levels.js';
+import { scriptedAction } from './scripted.js';
 import { searchAction, type Policy } from './search.js';
 
 /**
@@ -37,9 +38,13 @@ function playerOf(l: Level): Policy {
 
 /**
  * The next action for the player whose turn it is: a power, a unit's move,
- * a deployment, and finally End turn. Call it again after applying each one.
+ * a deployment, and finally End turn (or the orders of a scripted turn,
+ * `scriptedAction`). Call it again after applying each one.
  */
 export function nextAiAction(s: GameState, rules: Ruleset, level: AiLevel = 'hard'): Action {
+  // A turn the mission's script plays is played as written, at every level.
+  const scripted = scriptedAction(s, rules);
+  if (scripted) return scripted;
   const revision = s.aiRevision ?? AI_REVISION;
   const l = levelFor(level, revision);
   if (l.search) return searchAction(s, rules, l.search, playerOf(l), playerOf(levelFor('normal', revision)));

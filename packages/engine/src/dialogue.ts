@@ -18,11 +18,14 @@ export interface MapDialogue {
   rom?: boolean;
 }
 
-/** The map without the dialogue read from the player's ROM (`rom`), which never leaves the device (publishing, cloud saves, save files). */
+/**
+ * The map without the dialogue read from the player's ROM (`rom`) and its guidance (`guide`, always
+ * read from one), which never leave the device (publishing, cloud saves, save files).
+ */
 export function withoutRomDialogues(map: MapDef): MapDef {
-  if (!map.dialogues?.some((d) => d.rom)) return map;
-  const { dialogues, ...rest } = map;
-  const own = dialogues.filter((d) => !d.rom);
+  if (!map.dialogues?.some((d) => d.rom) && !map.guide) return map;
+  const { dialogues, guide: _guide, ...rest } = map;
+  const own = (dialogues ?? []).filter((d) => !d.rom);
   return own.length ? { ...rest, dialogues: own } : rest;
 }
 

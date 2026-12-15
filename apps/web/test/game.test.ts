@@ -3,6 +3,7 @@ import { tileIndex, unitAt, type MapDef } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session, type GameSetup } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
+import { ghostOf, previewPath } from '../src/game/modes.js';
 import { tileMarks } from '../src/render/overlay-marks.js';
 import { availableActions, buildOptions, forecast } from '@awm/ai';
 
@@ -147,7 +148,7 @@ describe('selection', () => {
     ctrl.tap(4, 3);
     ctrl.tap(5, 3);
     expect(ctrl.mode.kind).toBe('menu');
-    expect(ctrl.ghost()).toMatchObject({ x: 5, y: 3 });
+    expect(ghostOf(ctrl.session.state, ctrl.mode)).toMatchObject({ x: 5, y: 3 });
     ctrl.cancel();
     expect(ctrl.mode.kind).toBe('selected');
     ctrl.cancel();
@@ -175,7 +176,7 @@ describe('paths', () => {
     session.state.units.find((u) => u.type === 'mech')!.y = 5;
     ctrl.tap(2, 4);
     ctrl.tap(2, 6);
-    expect(ctrl.path()).toEqual([[2, 5], [2, 6]]);
+    expect(previewPath(ctrl.session.state, ctrl.mode, ctrl.cursor)).toEqual([[2, 5], [2, 6]]);
     ctrl.choose('wait');
     expect(unitAt(session.state, 2, 6)?.type).toBe('infantry');
   });

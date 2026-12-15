@@ -106,3 +106,18 @@ describe('map file structure targets', () => {
     }
   });
 });
+
+describe('map file scripted turns', () => {
+  const turnsOf = (scriptedTurns: unknown) => parseMapFile(file({ scriptedTurns })).scriptedTurns;
+
+  it('keeps well-formed turns field by field', () => {
+    const turns = [{ player: 1, day: 2, orders: [{ x: 6, y: 6, path: [[5, 6], [4, 6]], fire: true, extra: 1 }] }];
+    expect(turnsOf(turns)).toEqual([{ player: 1, day: 2, orders: [{ x: 6, y: 6, path: [[5, 6], [4, 6]], fire: true }] }]);
+  });
+
+  it('leaves out a turn with a bad order, and the field when nothing is left', () => {
+    expect(turnsOf([{ player: 1, day: 1, orders: [{ x: 6, y: 6, path: [[9, 6]] }] }])).toBeUndefined();
+    expect(turnsOf([{ player: 2, day: 1, orders: [] }, { player: 1, day: 0, orders: [] }, 'x'])).toBeUndefined();
+    expect(turnsOf({})).toBeUndefined();
+  });
+});

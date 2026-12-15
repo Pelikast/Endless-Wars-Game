@@ -1,6 +1,7 @@
 import { unitById } from '@awm/engine';
 import type { Tile } from '@awm/ai';
 import type { Controller } from '../game/controller.js';
+import { ghostOf, previewPath } from '../game/modes.js';
 
 /** A tile coloured on the board: a unit's move range or fire range, a structure's zones, the targets of an action. */
 export interface TileMark {
@@ -46,7 +47,7 @@ export function tileMarks(ctrl: Controller): TileMark[] {
 export function markedPath(ctrl: Controller): Tile[] | null {
   const s = ctrl.session.state;
   const m = ctrl.mode;
-  const path = ctrl.path();
-  const sel = m.kind === 'selected' ? unitById(s, m.unit) : ctrl.ghost()?.unit;
+  const path = previewPath(s, m, ctrl.cursor);
+  const sel = m.kind === 'selected' ? unitById(s, m.unit) : ghostOf(s, m)?.unit;
   return path && path.length && sel ? [[sel.x, sel.y], ...path] : null;
 }

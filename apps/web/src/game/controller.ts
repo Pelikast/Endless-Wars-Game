@@ -9,14 +9,14 @@ import {
   type GameEvent,
   type PowerState,
   type Then,
-  type Unit,
   type UnitTypeId,
 } from '@awm/engine';
 import { destinations, nextAiAction, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
 import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cursor.js';
 import { followed } from './focus.js';
+import { menuInput, type GuideAsk } from './guide.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
-import { isBrowsing, pendingOf, type Menu, type Mode, type Pending } from './modes.js';
+import { isBrowsing, type Menu, type Mode, type Pending } from './modes.js';
 import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
 import { refusalFallback, refusalKey } from './refusals.js';
 import type { Session } from './session.js';
@@ -44,6 +44,8 @@ export interface ControllerHooks {
    * `endTurn(true)` once it is over.
    */
   beforeEndTurn?: () => boolean;
+  /** The mission's guidance (AW1 Field Training, guide.ts): false refuses a person's input on `tile`. */
+  guide?: (ask: GuideAsk, tile: Tile) => boolean;
 }
 
 export class Controller {
@@ -160,24 +162,6 @@ export class Controller {
     return this.session.rules;
   }
 
-  // ---- What views read ----
-
-  /** The unit being moved and where it stands for now (shown there before the move is played). */
-  ghost(): { unit: Unit; x: number; y: number } | null {
-    const p = pendingOf(this.mode);
-    const unit = p && unitById(this.s, p.unit);
-    return p && unit ? { unit, x: p.x, y: p.y } : null;
-  }
-
-  /** Path preview from the selected unit to the cursor. */
-  path(): Tile[] | null {
-    if (this.mode.kind === 'selected') {
-      const idx = tileIndex(this.s, this.cursor[0], this.cursor[1]);
-      return this.mode.ends.has(idx) ? pathTo(this.s, this.mode.reach, idx) : null;
-    }
-    return pendingOf(this.mode)?.path ?? null;
-  }
-
   // ---- Inputs ----
 
   /** Primary action on a tile (touch, left click, or confirm on the cursor). */
@@ -221,6 +205,7 @@ export class Controller {
     this.cursor = [x, y];
     if (u) {
       const mine = u.owner === this.s.current && !u.done;
+      if (mine && !this.allow('select', [x, y])) return;
       this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...destinations(this.s, this.rules, u, view) };
       return;
     }
@@ -231,6 +216,7 @@ export class Controller {
   }
 
   private tapSelected(m: Extract<Mode, { kind: 'selected' }>, x: number, y: number): void {
+    if (!this.allow('move', [x, y])) return;
     const idx = tileIndex(this.s, x, y);
     if (!m.ends.has(idx)) {
       this.mode = { kind: 'idle' };
@@ -254,6 +240,7 @@ export class Controller {
       this.cursor = [x, y];
       return;
     }
+    if (!this.allow(m.purpose === 'drop' ? 'dropTile' : 'target', [x, y])) return;
     this.cursor = [x, y];
     switch (m.purpose) {
       case 'attack':
@@ -332,6 +319,7 @@ export class Controller {
       return true;
     }
     const m = this.mode;
+    if (!this.allow('cancel', this.cursor)) return true;
     switch (m.kind) {
       case 'selected':
       case 'inspect': {
@@ -418,7 +406,7 @@ export class Controller {
   }
 
   openMainMenu(): void {
-    if (!isBrowsing(this.mode) && this.mode.kind !== 'selected') return;
+    if ((!isBrowsing(this.mode) && this.mode.kind !== 'selected') || !this.allow('menu', this.cursor)) return;
     this.openMenu({ kind: 'main', index: 0, items: mainMenuItems(this.session) }, undefined);
     this.changed();
   }
@@ -428,7 +416,7 @@ export class Controller {
    * where the action began (the unit that moved, the base that deployed).
    */
   undo(): void {
-    if (this.session.undoBlock()) return;
+    if (this.session.undoBlock() || !this.allow('undo', this.cursor)) return;
     const a = this.session.undo();
     this.mode = { kind: 'idle' };
     this.info = null;
@@ -494,6 +482,8 @@ export class Controller {
   }
 
   private chooseAction(id: ActionId, p: Pending): void {
+    const input = menuInput(id);
+    if (input && !this.allow(input, [p.x, p.y])) return;
     switch (id) {
       case 'attack':
       case 'repair':
@@ -526,7 +516,8 @@ export class Controller {
   }
 
   endTurn(confirmed = false): void {
-    if (!confirmed && this.mode.kind !== 'ai' && this.hooks.beforeEndTurn?.()) {
+    const held = !confirmed && this.mode.kind !== 'ai' && (!this.allow('end', this.cursor) || this.hooks.beforeEndTurn?.());
+    if (held) {
       this.changed();
       return;
     }
@@ -553,6 +544,11 @@ export class Controller {
     if (!this.canPower(which) || !isBrowsing(this.mode)) return;
     this.run({ type: 'power', which });
     this.changed();
+  }
+
+  /** The guidance lets the person's input through (always, without one). */
+  private allow(ask: GuideAsk, tile: Tile): boolean {
+    return this.hooks.guide?.(ask, tile) ?? true;
   }
 
   private play(p: Pending, then: Then): void {

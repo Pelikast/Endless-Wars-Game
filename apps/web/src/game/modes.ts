@@ -1,3 +1,4 @@
+import { pathTo, tileIndex, unitById, type GameState, type Unit } from '@awm/engine';
 import type { Moves, Tile } from '@awm/ai';
 
 /** The states of the player's side of a turn (`Controller.mode`): what is selected, which menu is open, the move waiting for its order. */
@@ -50,7 +51,23 @@ export type Mode =
   | { kind: 'gameOver' };
 
 /** The move a menu or a target pick is about, if any. */
-export const pendingOf = (mode: Mode): Pending | undefined => (mode.kind === 'menu' || mode.kind === 'target' ? mode.pending : undefined);
+const pendingOf = (mode: Mode): Pending | undefined => (mode.kind === 'menu' || mode.kind === 'target' ? mode.pending : undefined);
 
 /** Nothing is chosen, only looked at: the modes from which the game menu, a power or the next unit can be called. */
 export const isBrowsing = (mode: Mode): boolean => mode.kind === 'idle' || mode.kind === 'inspect' || mode.kind === 'range' || mode.kind === 'structure';
+
+/** The unit being moved and where it stands for now (shown there before the move is played). */
+export function ghostOf(s: GameState, mode: Mode): { unit: Unit; x: number; y: number } | null {
+  const p = pendingOf(mode);
+  const unit = p && unitById(s, p.unit);
+  return p && unit ? { unit, x: p.x, y: p.y } : null;
+}
+
+/** Path preview from the selected unit to the cursor, or of the move waiting for its order. */
+export function previewPath(s: GameState, mode: Mode, cursor: Tile): Tile[] | null {
+  if (mode.kind === 'selected') {
+    const idx = tileIndex(s, cursor[0], cursor[1]);
+    return mode.ends.has(idx) ? pathTo(s, mode.reach, idx) : null;
+  }
+  return pendingOf(mode)?.path ?? null;
+}

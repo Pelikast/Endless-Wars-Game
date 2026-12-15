@@ -135,6 +135,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
   }
   if (map.aiProfileSet !== undefined) s.aiProfileSet = map.aiProfileSet;
   if (map.aiSparesSeams) s.aiSparesSeams = true;
+  if (map.scriptedTurns?.length) s.scriptedTurns = cloneData(map.scriptedTurns);
   const placed = map.units.map((p) => {
     const { unit, loaded } = spawnPlacement(s, rules, p);
     if (!loaded) fail('cargo cannot board');

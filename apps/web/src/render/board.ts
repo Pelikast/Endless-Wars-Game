@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { canSeeUnit, shownHp, tileAt, unitById, type GameEvent, type Unit } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
+import { ghostOf } from '../game/modes.js';
 import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
@@ -241,7 +242,7 @@ export class BoardView {
       const layer = this.terrain.addChild(this.theme.terrain(s, s.players.map((p) => p.army), size, ctrl.session.setup.map.landscape));
       this.terrainFog = terrainFogs.get(layer) ?? null;
     }
-    const ghost = ctrl.ghost();
+    const ghost = ghostOf(ctrl.session.state, ctrl.mode);
     const uKey = `${logLen}|${s.current}|${ctrl.mode.kind === 'turnStart'}|${ghost ? `${ghost.unit.id},${ghost.x},${ghost.y}` : ''}`;
     if (uKey !== this.unitsKey) {
       this.unitsKey = uKey;
@@ -274,7 +275,7 @@ export class BoardView {
     const size = this.size;
     const view = ctrl.session.view();
     const hideAll = ctrl.mode.kind === 'turnStart' && s.fog;
-    const ghost = ctrl.ghost();
+    const ghost = ghostOf(ctrl.session.state, ctrl.mode);
     for (const c of this.units.removeChildren()) c.destroy({ children: true });
     this.views.clear();
     this.fog.clear();

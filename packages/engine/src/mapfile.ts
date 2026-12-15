@@ -5,6 +5,7 @@ import { cleanGbaAiProfile, GBA_AI_MODE_COUNT, type GbaUnitAi } from './gbaai.js
 import { validateCustomRules } from './custom.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDialogue } from './dialogue.js';
 import { createGame } from './game.js';
+import { readScriptedTurns } from './scripted.js';
 import type { MapEvent, Objective } from './objectives.js';
 import { cargoFits } from './units.js';
 import type { Ruleset } from './rules.js';
@@ -167,6 +168,8 @@ export function parseMapFile(text: string): MapDef {
   if (Array.isArray(r.events)) map.events = r.events.filter((e) => e && isInt(e.day, 1, 999)).map((e) => readEvent(e, b));
   if (isInt(r.aiProfileSet, 0, AI_PROFILE_SET_COUNT - 1)) map.aiProfileSet = r.aiProfileSet;
   if (r.aiSparesSeams === true) map.aiSparesSeams = true;
+  const scripted = readScriptedTurns(r.scriptedTurns, b.nPlayers, b.w, b.h);
+  if (scripted) map.scriptedTurns = scripted;
   if (Array.isArray(r.dialogues)) {
     const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, b.nPlayers, b.w, b.h)).filter((d): d is MapDialogue => d !== null);
     if (scenes.length) map.dialogues = scenes;

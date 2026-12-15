@@ -10,7 +10,12 @@ const EU = romPath('AdvanceWars1-EU.gba');
 const US = romPath('AdvanceWars1.gba');
 const LANGUAGES = ['en', 'fr', 'de', 'es'] as const;
 
-const lines = (info: RomInfo) => info.missions.flatMap((m) => (m.map.dialogues ?? []).flatMap((d) => d.lines.map((l) => l.text)));
+/** Every line of the dialogue scenes and of Field Training's guidance (aw1guide.ts). */
+const lines = (info: RomInfo) =>
+  info.missions.flatMap((m) => [
+    ...(m.map.dialogues ?? []).flatMap((d) => d.lines.map((l) => l.text)),
+    ...(m.map.guide?.nodes ?? []).flatMap((n) => (n.type === 'say' ? n.lines.map((l) => l.text) : [])),
+  ]);
 /** A mission without its texts (names, dialogue lines): what must not depend on the language or the region. */
 const withoutTexts = (m: RomMission) => JSON.stringify(m, (k, v) => (k === 'name' || k === 'text' ? undefined : v));
 
@@ -40,8 +45,10 @@ describe.skipIf(!existsSync(EU))('Advance Wars, European ROM', () => {
       expect(info.missions.every((m) => m.playable)).toBe(true);
       expect(info.missions.filter((m) => m.rank).length).toBe(102);
       expect(info.missions.filter((m) => m.map.players.some((p) => p.gbaAiProfile)).length).toBe(197);
-      expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(162);
-      expect(lines(info).length).toBe(662);
+      // Field Training's start scenes are its guidance now (14 fewer scenes); Tank Ops ends on two more.
+      expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(150);
+      expect(info.missions.filter((m) => m.map.guide).length).toBe(14);
+      expect(lines(info).length).toBe(1014);
       expect(info.missions.map(withoutTexts)).toEqual(read('en').missions.map(withoutTexts));
     }
   });

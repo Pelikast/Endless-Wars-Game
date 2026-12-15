@@ -5,6 +5,7 @@ import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
 import { DialogueDirector, endTurnMoment } from '../game/dialogues.js';
+import { GuideDirector } from '../game/guide.js';
 import { unitLabels } from '../game/service.js';
 import { mapShots } from '../game/shots.js';
 import { tilesToShow } from '../game/sight.js';
@@ -86,6 +87,9 @@ export class GameScreen {
   /** Mission dialogue: the scenes due, and the window while one shows. */
   private talk: DialogueDirector;
   private box: DialogueBox | null = null;
+  /** AW1 Field Training's guidance, and its step when the last action was played (kept with the game). */
+  private guide: GuideDirector;
+  private guideStep: number | null = null;
   /** Held until the dialogue closes (the End chosen while a scene was due). */
   private afterTalk: (() => void) | null = null;
   /** The last problem report's news, in the options sheet. */
@@ -109,17 +113,22 @@ export class GameScreen {
     private hooks: GameScreenHooks,
     /** When the game began (ms since 1970): the mission record's time. */
     private startedAt: number,
-    /** A game taken up again: the dialogue scenes it had shown (`SavedGame.scenes`). */
+    /** A game taken up again: the dialogue scenes it had shown (`SavedGame.scenes`) and its guidance step (`SavedGame.guide`). */
     seen: readonly number[] = [],
+    guideAt?: number,
   ) {
     this.noteUnits(session);
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
+    // The guidance teaches the first army when a person plays it and the dialogue shows.
+    const guided = app.settings.dialogue && !session.setup.ai?.[0];
+    this.guide = new GuideDirector(guided ? session.setup.map.guide : undefined, (lines) => this.talk.say(lines));
     this.ctrl = new Controller(session, {
       onAction: (events) => this.acted(events),
       onUndo: () => this.undone(),
       onRequest: (r) => (r === 'quit' ? hooks.leave() : r === 'restart' ? this.restart() : this.ui.openModal(r)),
       // The person reads why (the controller's toast); both are kept for a problem report.
       onError: (msg, computer) => errorLog.record('refused', computer ? `computer: ${msg}` : msg),
+      guide: (ask, tile) => this.guide.allow(ask, tile, session.state),
       beforeEndTurn: () => {
         const moment = endTurnMoment(session);
         if (!moment || !this.talk.moment(session.state, moment)) return false;
@@ -161,9 +170,12 @@ export class GameScreen {
     });
     tune();
     // The briefing and the first turn's scenes; a game taken up again does not show them twice.
-    if (session.log.length) this.talk.resume(session.state, seen);
-    else {
+    if (session.log.length) {
+      this.talk.resume(session.state, seen);
+      this.guide.resume(guideAt);
+    } else {
       this.talk.moment(session.state, { type: 'start' });
+      this.guide.start(session.state);
       this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules });
     }
@@ -193,6 +205,8 @@ export class GameScreen {
     const shown = this.queueBattles(events, before);
     this.board.onEvents(events, before, shown);
     this.sceneMoments(events);
+    for (const e of events) if (e.type === 'turn') this.guide.turn(e.player, session.state);
+    this.guideStep = this.guide.step;
     for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, d.wait);
     const tiles = this.tilesBefore;
     for (const e of events) {
@@ -240,7 +254,9 @@ export class GameScreen {
     const { setup, log } = this.ctrl.session;
     const ranked = this.ranked;
     const scenes = this.talk.seen();
-    this.hooks.keep(over ? null : { setup, log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}), ...(scenes.length ? { scenes } : {}) }, action);
+    const guide = this.guideStep;
+    const kept = { setup, log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}), ...(scenes.length ? { scenes } : {}), ...(guide !== null ? { guide } : {}) };
+    this.hooks.keep(over ? null : kept, action);
   }
 
   /**
