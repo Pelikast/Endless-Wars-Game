@@ -177,4 +177,67 @@ describe('mission dialogue', () => {
     expect(dueDialogues(st, g, { type: 'turn', day: 3, player: 1 })).toEqual([]);
     expect(parseMapFile(JSON.stringify(st)).dialogues).toEqual(st.dialogues);
   });
+  it("places Dual Strike's list 3 and event scenes", () => {
+    const say = (text: string) => [{ face: 'awds:rachel', text }];
+    const st = map([
+      { when: { type: 'allActed', day: 1, player: 0 }, lines: say('Tap the menu button.') },
+      { when: { type: 'acted', unit: 'infantry' }, lines: say('An infantry waited.') },
+      { when: { type: 'noUnit', unit: 'infantry', of: 1 }, lines: say('They lost their infantry.') },
+      { when: { type: 'structures', kind: 'minicannon', count: 2 }, lines: say('One cannon down.') },
+      { when: { type: 'structures', kind: 'minicannon', count: 2, full: true }, lines: say('A cannon was hit.') },
+      { when: { type: 'sees', unit: 'oozium' }, lines: say('What is that?') },
+      { when: { type: 'moveEnd', terrain: 'airport', of: 0 }, lines: say('We captured an airport.') },
+      { when: { type: 'owns', tiles: [{ x: 2, y: 2 }], of: 0, team: true }, lines: say('A map to the lab.') },
+      { when: { type: 'blast', player: 0 }, lines: say('Kaboom!') },
+    ]);
+    st.players.push({ army: 'blueMoon', co: 'awds:sasha', team: 1 });
+    st.players[0]!.team = 1;
+    st.players[1]!.team = 2;
+    st.units.push({ type: 'oozium', owner: 1, x: 4, y: 0 });
+    st.tiles[2 * 5 + 2] = { terrain: 'airport', owner: null };
+    const rules = resolveRuleset({ base: 'awds' }, GAME_RULES);
+    const g = createGame(st, rules, 1);
+    const at = (more: { unit?: number; to?: { x: number; y: number } } = {}, player = 0, turnStart = false) =>
+      dueDialogues(st, g, { type: 'state', day: 1, player, turnStart, rules, ...more });
+    const inf = g.units.find((u) => u.owner === 0)!;
+    const enemy = g.units.find((u) => u.owner === 1 && u.type === 'infantry')!;
+    const cannon = (id: number, hp: number) => ({ id, type: 'minicannon' as const, x: 0, y: 4, width: 1, height: 1, facing: 'down' as const, owner: 1, hp, maxHp: 99, destroyed: false, countdown: 1, interval: 1, targets: [] });
+    g.structures.push(cannon(1, 99), cannon(2, 99));
+    // No fog: every tile is in sight, the Oozium too.
+    expect(at()).toEqual([5]);
+    inf.done = true;
+    expect(at({ unit: inf.id })).toEqual([0, 1, 5]);
+    expect(at({ unit: inf.id }, 0, true)).toEqual([0, 5]);
+    expect(at({ unit: inf.id }, 2)).toEqual([1, 5]);
+    g.units.splice(g.units.indexOf(enemy), 1);
+    expect(at().includes(2)).toBe(true);
+    g.structures[0]!.hp = 50;
+    expect(at().includes(3)).toBe(false);
+    expect(at().includes(4)).toBe(true);
+    g.structures[0]!.destroyed = true;
+    expect(at().includes(3)).toBe(true);
+    expect(at({ to: { x: 2, y: 2 } }).includes(6)).toBe(false);
+    g.tiles[2 * 5 + 2]!.owner = 0;
+    expect(at({ to: { x: 2, y: 2 } }).includes(6)).toBe(true);
+    expect(at({ to: { x: 2, y: 2 } }, 0, true).includes(6)).toBe(false);
+    expect(at().includes(7)).toBe(true);
+    g.tiles[2 * 5 + 2]!.owner = 2;
+    expect(at().includes(7)).toBe(true);
+    expect(at({ to: { x: 2, y: 2 } }).includes(6)).toBe(false);
+    g.tiles[2 * 5 + 2]!.owner = 1;
+    expect(at().includes(7)).toBe(false);
+    expect(dueDialogues(st, g, { type: 'blast', day: 4, player: 0 })).toEqual([8]);
+    expect(dueDialogues(st, g, { type: 'blast', day: 4, player: 1 })).toEqual([]);
+    expect(parseMapFile(JSON.stringify(st)).dialogues).toEqual(st.dialogues);
+  });
+  it('plays a scene only once the scenes setting its story flags were shown', () => {
+    const st = map([
+      { when: { type: 'turn', player: 0 }, lines: [{ face: 'awds:rachel', text: 'I found the energy source!' }], needs: [5] },
+      { when: { type: 'turn', day: 2 }, lines: [{ face: 'awds:colin', text: 'We cannot damage it.' }], flag: 5 },
+    ]);
+    const g = createGame(st, resolveRuleset({ base: 'awds' }, GAME_RULES), 1);
+    expect(dueDialogues(st, g, { type: 'turn', day: 2, player: 0 })).toEqual([1]);
+    expect(dueDialogues(st, g, { type: 'turn', day: 3, player: 0 }, new Set([1]))).toEqual([0]);
+    expect(parseMapFile(JSON.stringify(st)).dialogues).toEqual(st.dialogues);
+  });
 });

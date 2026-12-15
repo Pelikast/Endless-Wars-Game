@@ -125,6 +125,10 @@ export function actionMoments(session: Session, events: GameEvent[]): DialogueMo
   const { rules, orders } = session;
   const person = !session.setup.ai?.[s.current];
   const out: DialogueMoment[] = [];
+  const action = session.log.at(-1);
+  const move = action?.type === 'move' ? action : null;
+  // Dual Strike's event 45, raised as a Black Bomb's blast starts, whoever set it off.
+  if (move?.then.type === 'explode') out.push({ type: 'blast', day: s.day, player: s.current });
   for (const e of events) {
     if (e.type === 'turn') out.push({ type: 'turn', day: e.day, player: e.player }, { type: 'state', day: e.day, player: e.player, turnStart: true, rules, orders });
     if (e.type === 'gameOver') out.push({ type: 'end', winnerTeam: e.winnerTeam });
@@ -140,8 +144,10 @@ export function actionMoments(session: Session, events: GameEvent[]): DialogueMo
     }
   }
   if (person && !events.some((e) => e.type === 'gameOver' || e.type === 'turn')) {
-    const action = session.log.at(-1);
-    const unit = action?.type === 'move' ? { unit: action.unit } : {};
+    // The tile the move ended on (Dual Strike's actingUnitDestX / Y): the path's last, or where the unit stood.
+    const start = move && s.units.find((u) => u.id === move.unit);
+    const end = move?.path.at(-1) ?? (start ? [start.x, start.y] : null);
+    const unit = move ? { unit: move.unit, ...(end ? { to: { x: end[0], y: end[1] } } : {}) } : {};
     out.push({ type: 'state', day: s.day, player: s.current, turnStart: false, rules, ...unit, orders });
   }
   return out;

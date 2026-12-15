@@ -91,7 +91,7 @@ export function withRank(g: MissionGroup, par: number, extra: Omit<RankRule, 'pa
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 21;
+export const ROM_READER_VERSION = 22;
 
 /** Languages the games' texts (mission names, dialogues) come in; the North American ROMs hold English only. */
 export const ROM_LANGUAGES = ['en', 'fr', 'de', 'es', 'it'] as const;

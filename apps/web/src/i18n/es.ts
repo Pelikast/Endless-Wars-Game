@@ -511,7 +511,7 @@ export const es: Messages = {
       add: 'Añadir una escena',
       addLine: 'Añadir una frase',
       moment: 'Momento',
-      moments: { start: 'Inicio de la misión', turn: 'Inicio de turno', select: 'Unidad seleccionada', build: 'Unidad producida', capture: 'Captura iniciada', endTurn: '«Fin» con unidades sin mover', meter: 'Barra de poder', power: 'Poder activado', fuel: 'Sin combustible', hurt: 'Unidad dañada', end: 'Fin de la partida', owns: 'Casillas en posesión', meet: 'Ejércitos reunidos', orders: 'Órdenes dadas', cannon: 'Disparo de cañón' },
+      moments: { start: 'Inicio de la misión', turn: 'Inicio de turno', select: 'Unidad seleccionada', build: 'Unidad producida', capture: 'Captura iniciada', endTurn: '«Fin» con unidades sin mover', meter: 'Barra de poder', power: 'Poder activado', fuel: 'Sin combustible', hurt: 'Unidad dañada', end: 'Fin de la partida', owns: 'Casillas en posesión', meet: 'Ejércitos reunidos', orders: 'Órdenes dadas', cannon: 'Disparo de cañón', allActed: 'Todas las unidades han actuado', noUnit: 'Ninguna unidad de un tipo', structures: 'Estructuras perdidas', sees: 'Unidad a la vista', acted: 'Unidad que ha actuado', moveEnd: 'Movimiento acabado en una propiedad', blast: 'Explota una Black Bomb' },
       winnerIs: 'gana {army}',
       anyDay: 'cada día',
       anyUnit: 'Cualquier unidad',

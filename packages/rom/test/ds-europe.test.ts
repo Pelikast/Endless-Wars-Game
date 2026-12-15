@@ -44,8 +44,8 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     expect(en.missions.filter((m) => m.rank).length).toBe(100);
     // The dialogue scenes and lines are placed in every language as in English (the state tests too).
     for (const language of LANGUAGES) {
-      expect(info(language).missions.flatMap((m) => m.map.dialogues ?? []).length, language).toBe(230);
-      expect(lines(info(language)).length, language).toBe(2050);
+      expect(info(language).missions.flatMap((m) => m.map.dialogues ?? []).length, language).toBe(256);
+      expect(lines(info(language)).length, language).toBe(2119);
     }
   });
 

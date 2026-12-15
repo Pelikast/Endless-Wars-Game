@@ -517,7 +517,7 @@ export const fr: Messages = {
       add: 'Ajouter une scène',
       addLine: 'Ajouter une réplique',
       moment: 'Moment',
-      moments: { start: 'Début de la mission', turn: 'Début de tour', select: 'Unité sélectionnée', build: 'Unité produite', capture: 'Capture commencée', endTurn: '« Fin » avec des unités pas jouées', meter: 'Jauge de pouvoir', power: 'Pouvoir activé', fuel: 'Carburant épuisé', hurt: 'Unité blessée', end: 'Fin de la partie', owns: 'Cases possédées', meet: 'Armées réunies', orders: 'Ordres donnés', cannon: 'Tir de canon' },
+      moments: { start: 'Début de la mission', turn: 'Début de tour', select: 'Unité sélectionnée', build: 'Unité produite', capture: 'Capture commencée', endTurn: '« Fin » avec des unités pas jouées', meter: 'Jauge de pouvoir', power: 'Pouvoir activé', fuel: 'Carburant épuisé', hurt: 'Unité blessée', end: 'Fin de la partie', owns: 'Cases possédées', meet: 'Armées réunies', orders: 'Ordres donnés', cannon: 'Tir de canon', allActed: 'Toutes les unités ont agi', noUnit: "Plus aucune unité d'un type", structures: 'Structures perdues', sees: 'Unité en vue', acted: 'Unité qui a agi', moveEnd: 'Déplacement fini sur une propriété', blast: 'Une Black Bomb explose' },
       winnerIs: 'victoire de {army}',
       anyDay: 'chaque jour',
       anyUnit: 'Toute unité',

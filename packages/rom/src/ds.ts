@@ -34,7 +34,7 @@ export const DS_DEFAULT_CO: Record<string, string> = {
 const WEATHERS: Weather[] = ['clear', 'snow', 'rain', 'sandstorm'];
 
 /** Terrain ids 0..22 (enum TerrainId); 9 is the body of a large object. */
-const TERRAIN_CODES: (TerrainId | null)[] = [
+export const TERRAIN_CODES: (TerrainId | null)[] = [
   null, 'plain', 'river', 'mountain', 'wood', 'road', 'city', 'sea', 'hq', 'structure', 'airport',
   'port', 'bridge', 'shoal', 'base', 'pipe', 'pipeSeam', 'silo', 'siloUsed', 'reef', 'lab', null, 'comTower',
 ];

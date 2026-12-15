@@ -1,9 +1,11 @@
 import type { CoDef } from './co.js';
 import { shownHp } from './combat.js';
-import type { UnitTypeId } from './ids.js';
+import { visibleTiles } from './fog.js';
+import type { TerrainId, UnitTypeId } from './ids.js';
 import { canUsePower } from './powers.js';
 import type { Ruleset } from './rules.js';
-import { tileAt, unitAt, unitById, type GameState, type MapDef } from './state.js';
+import { tileAt, tileIndex, unitAt, unitById, type GameState, type MapDef } from './state.js';
+import type { StructureType } from './structures.js';
 
 /**
  * Mission dialogue: presentation only. The engine never reads it while playing (rules, replays
@@ -16,6 +18,10 @@ export interface MapDialogue {
   repeat?: boolean;
   /** Read from the player's ROM: kept on the device, never published. */
   rom?: boolean;
+  /** A story flag set once the scene is shown (Dual Strike's trigger flags). */
+  flag?: number;
+  /** Plays only once scenes setting all these flags were shown. */
+  needs?: number[];
 }
 
 /**
@@ -46,12 +52,23 @@ export function withoutRomDialogues(map: MapDef): MapDef {
  * - `fuel`: all of the player's units are out of fuel; with `half`, one of them (of that type) has
  *   half its fuel or less;
  * - `hurt`: one of the player's units (of that type) has lost HP;
- * - `owns`: player `of` owns all these tiles (AW2: the intel found in a captured city);
+ * - `owns`: player `of` (with `team`, a player of `of`'s team) owns all these tiles (AW2 and Dual
+ *   Strike: the intel found in a captured city);
+ * - `allActed`: every one of the player's units has acted (Dual Strike's Jake's Trial: "tap the
+ *   menu button");
+ * - `noUnit`: player `of` has no unit of that type left (a Megatank or a Piperunner destroyed);
+ * - `structures`: the number of standing structures of that kind (with `full`, at full HP) is no
+ *   longer `count` (one of the Black Arc's cannons destroyed, or hit; a black crystal shattered);
+ * - `sees`: a unit of that type stands on a tile in the player's sight (the first Oozium);
  * - after an action only: `meet`, the unit that acted stands next to a unit, one of them of each
  *   army (AW2's To the Rescue: Green Earth joins up with Orange Star); `orders`, one of these
- *   groups of order tests holds (AW2's Cleanup: every unit was given orders).
- * - `cannon`: a Black Cannon or a Minicannon fires at a unit (AW2's event 0x2C, raised as a
- *   cannon's shot starts).
+ *   groups of order tests holds (AW2's Cleanup: every unit was given orders); `acted`, the unit
+ *   that acted is of that type and has finished its orders (a Carrier); `moveEnd`, its move ended
+ *   on a tile of that terrain that player `of` (with `team`, `of`'s team) owns (an airport or a
+ *   Com Tower just captured).
+ * - `cannon`: a Black Cannon or a Minicannon fires at a unit (AW2's event 0x2C, Dual Strike's 44,
+ *   raised as a cannon's shot starts).
+ * - `blast`: a Black Bomb explodes (Dual Strike's event 45).
  */
 export type DialogueWhen =
   | { type: 'start' }
@@ -64,10 +81,17 @@ export type DialogueWhen =
   | { type: 'power'; of?: number; day?: number; player?: number; onTurn?: boolean }
   | { type: 'fuel'; unit?: UnitTypeId; half?: boolean; day?: number; player?: number; onTurn?: boolean }
   | { type: 'hurt'; unit?: UnitTypeId; day?: number; player?: number; onTurn?: boolean }
-  | { type: 'owns'; tiles: { x: number; y: number }[]; of: number; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'owns'; tiles: { x: number; y: number }[]; of: number; team?: boolean; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'allActed'; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'noUnit'; unit: UnitTypeId; of: number; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'structures'; kind: StructureType; count: number; full?: boolean; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'sees'; unit: UnitTypeId; day?: number; player?: number; onTurn?: boolean }
+  | { type: 'acted'; unit: UnitTypeId; day?: number; player?: number }
+  | { type: 'moveEnd'; terrain: TerrainId; of: number; team?: boolean; day?: number; player?: number }
   | { type: 'meet'; armies: [string, string]; day?: number; player?: number }
   | { type: 'orders'; orders: DialogueOrderTest[][]; day?: number; player?: number }
   | { type: 'cannon'; day?: number; player?: number }
+  | { type: 'blast'; day?: number; player?: number }
   | { type: 'end'; winner?: number };
 
 /**
@@ -82,7 +106,7 @@ export interface DialogueOrderTest {
 }
 
 /** Moments looked at from the game state (`DialogueMoment` `state`). */
-export const STATE_MOMENTS: readonly DialogueWhen['type'][] = ['meter', 'power', 'fuel', 'hurt', 'owns', 'meet', 'orders'];
+export const STATE_MOMENTS: readonly DialogueWhen['type'][] = ['meter', 'power', 'fuel', 'hurt', 'owns', 'meet', 'orders', 'allActed', 'noUnit', 'structures', 'sees', 'acted', 'moveEnd'];
 
 export interface DialogueLine {
   /** Portrait: a CO id ("awds:rachel", "aw2:nell") or an army's soldier ("soldier:blackHole"). */
@@ -146,13 +170,14 @@ export type DialogueMoment =
   | { type: 'build'; unit: UnitTypeId; day: number; player: number }
   | { type: 'capture'; day: number; player: number }
   | { type: 'cannon'; day: number; player: number }
+  | { type: 'blast'; day: number; player: number }
   /** `orders`: how many orders units of each type were given so far in the game. */
   | { type: 'endTurn'; day: number; player: number; orders: ReadonlyMap<UnitTypeId, number> }
   /**
-   * A turn started (`turnStart`) or `player` acted (with `unit`, the unit that acted): the state
-   * scenes are looked at; `orders` as at `endTurn` (absent: none given).
+   * A turn started (`turnStart`) or `player` acted (with `unit`, the unit that acted, and `to`, the
+   * tile its move ended on): the state scenes are looked at; `orders` as at `endTurn` (absent: none given).
    */
-  | { type: 'state'; day: number; player: number; turnStart: boolean; rules: Ruleset; unit?: number; orders?: ReadonlyMap<UnitTypeId, number> }
+  | { type: 'state'; day: number; player: number; turnStart: boolean; rules: Ruleset; unit?: number; to?: { x: number; y: number }; orders?: ReadonlyMap<UnitTypeId, number> }
   | { type: 'end'; winnerTeam: number | null };
 
 function stateHolds(s: GameState, w: DialogueWhen, m: Extract<DialogueMoment, { type: 'state' }>): boolean {
@@ -164,14 +189,43 @@ function stateHolds(s: GameState, w: DialogueWhen, m: Extract<DialogueMoment, { 
     const ready = canUsePower(s, m.rules, of, 'power');
     return w.full === true ? ready : w.full === false ? p.charge > 0 && !ready && p.powerState === 'none' : p.charge > 0;
   }
-  if (w.type === 'owns') return w.tiles.every(({ x, y }) => x < s.width && y < s.height && tileAt(s, x, y).owner === w.of);
-  if (w.type === 'meet') return !m.turnStart && m.unit !== undefined && meets(s, m.unit, w.armies);
-  if (w.type === 'orders') return !m.turnStart && w.orders.some((group) => group.every((o) => ordersHold(o, m.orders ?? new Map())));
+  if (w.type === 'owns') return w.tiles.every(({ x, y }) => x < s.width && y < s.height && ownedBy(s, tileAt(s, x, y).owner, w.of, w.team));
+  if (w.type === 'noUnit') return !s.units.some((u) => u.owner === w.of && u.type === w.unit);
+  if (w.type === 'structures') return s.structures.filter((st) => st.type === w.kind && !st.destroyed && (!w.full || st.hp >= st.maxHp)).length !== w.count;
+  if (w.type === 'sees') return sees(s, m, w.unit);
+  if (w.type === 'allActed') return s.units.every((u) => u.owner !== m.player || u.carriedBy !== null || u.done);
+  if (w.type === 'meet' || w.type === 'orders' || w.type === 'acted' || w.type === 'moveEnd') return !m.turnStart && actionHolds(s, w, m);
   const units = s.units.filter((u) => u.owner === m.player);
   if (w.type === 'fuel' && w.half) return units.some((u) => (!w.unit || u.type === w.unit) && u.fuel <= (m.rules.units[u.type]?.fuel ?? 0) / 2);
   if (w.type === 'fuel') return units.length > 0 && units.every((u) => u.fuel <= 0);
   if (w.type === 'hurt') return units.some((u) => (!w.unit || u.type === w.unit) && shownHp(u.hp) < 10);
   return false;
+}
+
+/** The moments looked at after an action only: they test the unit that acted or where it went. */
+function actionHolds(s: GameState, w: Extract<DialogueWhen, { type: 'meet' | 'orders' | 'acted' | 'moveEnd' }>, m: Extract<DialogueMoment, { type: 'state' }>): boolean {
+  if (w.type === 'meet') return m.unit !== undefined && meets(s, m.unit, w.armies);
+  if (w.type === 'orders') return w.orders.some((group) => group.every((o) => ordersHold(o, m.orders ?? new Map())));
+  if (w.type === 'acted') {
+    const u = m.unit === undefined ? undefined : unitById(s, m.unit);
+    return !!u && u.type === w.unit && u.done;
+  }
+  const tile = m.to && m.to.x < s.width && m.to.y < s.height ? tileAt(s, m.to.x, m.to.y) : null;
+  return !!tile && tile.terrain === w.terrain && ownedBy(s, tile.owner, w.of, w.team);
+}
+
+/** `owner` is player `of` or, with `team`, a player of `of`'s team. */
+function ownedBy(s: GameState, owner: number | null, of: number, team?: boolean): boolean {
+  if (owner === null) return false;
+  return team ? s.players[owner]?.team === s.players[of]?.team : owner === of;
+}
+
+/** A unit of that type stands on a tile the player's team sees (Dual Strike: an Oozium in sight). */
+function sees(s: GameState, m: Extract<DialogueMoment, { type: 'state' }>, type: UnitTypeId): boolean {
+  const team = s.players[m.player]?.team;
+  if (team === undefined) return false;
+  const vis = visibleTiles(s, m.rules, team);
+  return s.units.some((u) => u.type === type && u.carriedBy === null && vis[tileIndex(s, u.x, u.y)] === 1);
 }
 
 /** The unit `id` stands next to a unit (aboard nothing) of the other army of the pair `armies`. */
@@ -193,12 +247,15 @@ function ordersHold(o: DialogueOrderTest, orders: ReadonlyMap<UnitTypeId, number
 
 /**
  * Indices of the map's scenes due at a moment, in order, skipping those in `played` that do not
- * repeat (the caller adds the ones it shows).
+ * repeat and those whose story flags (`needs`) no scene shown so far set (the caller adds the ones it shows).
  */
 export function dueDialogues(map: MapDef, s: GameState, m: DialogueMoment, played: ReadonlySet<number> = new Set()): number[] {
   const out: number[] = [];
-  (map.dialogues ?? []).forEach((d, i) => {
+  const scenes = map.dialogues ?? [];
+  const flags = new Set([...played].map((i) => scenes[i]?.flag));
+  scenes.forEach((d, i) => {
     if (played.has(i) && !d.repeat) return;
+    if (d.needs && !d.needs.every((f) => flags.has(f))) return;
     const w = d.when;
     let hit = false;
     if (w.type === 'start') hit = m.type === 'start';

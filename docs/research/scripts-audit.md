@@ -18,8 +18,8 @@ committed).
 | AW1 | the 34 campaign maps and the versus / War Room maps | nothing found: their scripts only hold the start and end scenes (ops 0x12, 0x13, 0x22, 0x32, 0x35, 0x39 around them: to identify, but no game effect seen) |
 | AW2 | 12 scenes of 10 missions (the audit's 15 counted per mission and difficulty) | **done on 15/12/2026 (version 0.1.3, § 4)**: a dialogue scene the reader could not place: `aw2:138`, `141`, `143`, `146` and `155` (normal and hard), `164` and `165` (normal and hard), `aw2:174:hard`; `unplaced` is now 0 for every AW2 mission (US and European ROMs) |
 | AW2 | — | no scripted enemy turn: op 0x11 appears twice (`aw2:138`, `aw2:139`), an A press that lets the player's own held Capture go through (§ 4); nothing to play |
-| Dual Strike | 27 missions, 39 scenes | dialogue scenes not placed: 224 Jake's Trial (1), 225 The New Black (1, hard 1), 231 Tag Battle (2), 232 Victory or Death! (1), 233 Black Boats Ahoy! (2, hard 2), 234 Lightning Strikes (1), 235 Frozen Fortress (2, hard 1), 236 Verdant Hills (1), 237 Snow Hunters (1, hard 1), 238 Omens and Signs (3), 239 Into the Woods (1), 240 Muck Amok! (1, hard 1), 242 Crystal Calamity (5, hard 3), 243 Dark Ambition (1, hard 1), 245 Ring of Fire (1, hard 1), 250 Lash's Test (1), 252 Victory or Death! (1), 256 Means to an End (1, hard 1) |
-| Dual Strike | 4 missions (×2 with hard) | issues already reported by the reader: real-time clock (`timeLimit`: 227 Reclaim the Skies, 242 Crystal Calamity), `scriptEffects` (232 Victory or Death!, 248 Means to an End), `objectiveUnread` (242 Crystal Calamity) |
+| Dual Strike | 27 missions, 39 scenes | **lot 3a done on 15/12/2026 (version 0.1.4, § 5)**: 26 scenes placed (new moments `allActed`, `acted`, `noUnit`, `structures`, `sees`, `moveEnd`, `blast`, `owns` with `team`, story flags `flag` / `needs`); 5 left out on purpose (Delete and Send, commands Endless Wars does not have); the 8 scenes of 242 Crystal Calamity wait for its Black Onyx (§ 5.3) |
+| Dual Strike | 4 missions (×2 with hard) | issues already reported by the reader, **read on 15/12/2026 (§ 5.2, § 5.3), to reproduce in lot 3b**: real-time clock (`timeLimit`: 227 Reclaim the Skies, 242 Crystal Calamity), `scriptEffects` (232 Victory or Death!: the Black Arc's strike; 248 Means to an End: Oozium every sixth day), `objectiveUnread` (242 Crystal Calamity: Black Hole wins by capturing a missile base) |
 
 Counts of unplaced scenes come from the `unplaced` field of `readAw2Dialogues` / `readDsDialogues`,
 which the readers compute but do not surface.
@@ -165,3 +165,101 @@ Other ops read on the way:
   changed the music (op 0x41). The client already goes back to the turn's music after a scene.
 - Script 0x084A0CD8 (`0x40 1`, end) is shared by several missions' objectives (no laser, no Black
   Cannon, no Minicannon left): it has no line.
+
+## 5. Dual Strike's unplaced scenes and reported issues (lot 3, session 78, 15/12/2026)
+
+Read with capstone in the US overlay 1 (scripts at 0x02350560) and the main ARM9, names from the
+sturmds decompilation (`config/AWRE/arm9/overlays/ov001/symbols.txt`, `src/game/ov001/`). The
+European build has the same code relinked: every recogniser below finds the same scenes there, in
+every language.
+
+### 5.1 The 39 scenes
+
+The trigger lists as in `dsscript.ts` (list 3: after each action, `MapScript_RunList0c` with the
+unit; list 4: `MapScript_RunList10(id, unit)`, an event id; list 6: `MapScript_RunList18`, the time
+limit). Placed by `packages/rom/src/dsmoments.ts` (test functions) and `dsdialogue.ts` (events,
+flags), ROM reader version 22:
+
+| Mission | Trigger | Read [code] | Moment |
+| --- | --- | --- | --- |
+| Jake's Trial (224) | list 3, day 1 player 1, 0x0235066c | Ov001_AllCurrentPlayerUnitsWaited: the 50 unit slots of the turn's player (14-byte units at +0x575C), each one present has its waited bit (+1 bit 0) | `allActed` day 1, player 1: "tap the menu button" |
+| Tag Battle (231) | list 3, 0x02350C60 | Ov001_IsMoveDestPlayer1Airport: the tile at the map state's `actingUnitDestX` / `Y` (+0x42 / +0x44) is terrain 10 (airport) owned by player 1 | `moveEnd` airport, player 1 |
+| Frozen Fortress (235) | list 3, 0x02350F28 | …ComTowerOfPlayer1Or2: terrain 22, owner 1 or 2 (one team) | `moveEnd` comTower, `team` |
+| Tag Battle (231), Verdant Hills (236) | list 3, 0x02350BE4, 0x02350FF0 | the shape `noUnitTypeCheck` already reads: player 2 has no Piperunner; player 3 no Megatank | `noUnit` |
+| Black Boats Ahoy! (233, + hard), Lightning Strikes (234), Frozen Fortress (235, + hard), Snow Hunters (237, + hard), Muck Amok! (240, + hard), Dark Ambition (243, + hard), Ring of Fire (245, + hard) | list 3 | `TILE_OWNER(x, y)` tests (`tileOwnerChecks`), Frozen Fortress' and Muck Amok!'s "owner 1 or 2" (`moveq r0, #1; bxeq lr; cmp #2`) | `owns`, with `team` for "1 or 2" (the reader keeps it only when those owners are exactly one team) |
+| Omens and Signs (238) | list 3, 0x023512EC | ActingUnit_IsWaitedCarrier | `acted` carrier |
+| Omens and Signs (238) | list 3, flag 4 clear, 0x023510FC | Ov001_IsFullHpKind4ObjectCountNot4: not exactly four Minicannons (object kind 4) at 99 HP; sets flag 5 | `structures` minicannon, count 4, `full`; `flag: 5` |
+| Omens and Signs (238) | list 1 (turn start), player 1 any day, flag 5 set, flag 4 clear | flag 4 is set only by the second front's victory (its list 3, `run 24`), never on a front played alone | `turn` player 1, `needs: [5]` |
+| Victory or Death! second front (252), Means to an End second front (256, + hard) | list 3 (second-map variant 16), 0x02350CD4, 0x02351C58 | object counts: not four Minicannons; not three black crystals (kind 9) | `structures` |
+| Into the Woods (239) | list 3, 0x02351444 | Map_HasOoziumOnMarkedTile: an Oozium on a tile whose `MapTiles.unk_2338` byte is set, the sight grid `UnitShowTask_CheckVisible` reads | `sees` oozium |
+| Lash's Test (250) | list 4, event 45, player 1 any day | BlackBombBlast_Start raises 45 (`MapScript_RunList10(45, 0)`; 44 is CannonShotTask_Start, the AW2 0x2C) | `blast` player 1 |
+| The New Black (225, + hard), Black Boats Ahoy! (233, + hard) | list 4, event 47 with a unit type | action 20 (Delete) raises 47 with the unit; when the script answers, `func_020b8230` returns before removing it: Rachel refuses to delete the unit to protect | left out: Endless Wars has no Delete, so there is nothing to refuse |
+| Victory or Death! (232) | list 4, event 46 | UnitMenu_Send raises 46: a unit sent to the other front | left out: the fronts are played apart (no Send) |
+| Crystal Calamity (242, + hard) | lists 3, 4, 6 | the Black Onyx (§ 5.3) | unplaced until lot 3b |
+
+Recognisers (`packages/rom/src/arm.ts`): `tileOwnerTests` (the owners each tile accepts; the walk now
+stops at a tail call's `bx ip`, where it ran into the next function before: 0x0235172C), `moveDestCheck`
+(`ldrsh` of +0x42 and +0x44, `and #0x1f; cmp #terrain`, the owner), `objectCountCheck` (the object walk
+`lsl #22; lsrs #28`, `cmp #kind`, optional `cmp #0x63`, then `cmp #n; movne r0, #1; moveq r0, #0`), and
+signatures for the three single-purpose tests. Story flags: a trigger test 6 (flag set) becomes the
+scene's `needs`, kept only when a scene of the same map sets the flag (its run record); that scene
+carries `flag`. The engine plays a scene with `needs` once the scenes setting those flags were shown.
+
+### 5.2 The real-time clock (Reclaim the Skies, Crystal Calamity)
+
+- Op 90 sets `MapState.timeLimitFrames` (`arg` frames): 108,000 (30 min) in Reclaim the Skies (list 1,
+  player 1 day 1), 180,000 (50 min) in Crystal Calamity.
+- `Game_TickPlayerTimer` (each frame of the game loop, skipped while the map overview script runs, in a
+  few other states, and when list 6 takes the frame) adds one to the **current player's**
+  `Player.playTimeFrames`. `TimeLimit_GetFramesLeft` = limit / 60 − `Team_GetSecondsUsed`, the whole
+  seconds of player 1 and every player on its team: **only the player's team's turns count**, the
+  computer's do not.
+- List 6 runs from the free-cursor state (`Game_State15`, the player's input, when the view is at rest):
+  Reclaim the Skies' group tests 0x02350900 (`TimeLimit_GetRemaining` = 0) and runs op 65 player 2:
+  Black Hole wins when the player's own turns have used 30 minutes.
+- To reproduce: a clock of the person's turn time kept by the client (paused when the page is hidden, as
+  the DS pauses), shown on screen, and a defeat when it runs out. The engine is turn-based and its replay
+  has no time: the defeat would be a new action (like `resign`) that the server replays as sent; the
+  server cannot prove the time was used, but a player gains nothing by sending it, and a modified client
+  could ignore the clock (the same trust as today's client-side timer of the score). A rules change for
+  the owner: new optional map field (the minutes), mission fingerprint of these two missions changed.
+
+### 5.3 Crystal Calamity's Black Onyx (objectiveUnread, the clock, 8 scenes)
+
+A mission-specific mechanic the map scripts drive with main ARM9 helpers (state at `*0x021694C0`):
+
+- +0x14 / +0x18: the Black Onyx's HP and maximum (`func_020f2224` subtracts damage, never below 0;
+  0x02351708: HP 0, Koal's "I would never have believed Black Onyx could be destroyed"; it clears the time
+  limit, op 91); `func_020f2280`: HP at 30 % or less.
+- Missiles: in this mission the unit menu's Launch handler (`func_020bd358`, campaign map 0xF2) calls
+  `func_020dda8c(actingUnitDestX, Y, 3)` instead of the silo's own launch: the player's missiles hit the
+  Black Onyx ("They used our own missiles against us").
+- +0x38 / +0x3C: the laser's charge and its full value. `EffectScene_TickProgress`, called by
+  `Game_TickPlayerTimer`, adds one per frame of the player's turns while a time limit is on and the Black
+  Onyx stands (Scene kind 2). List 6: at 90 % (0x0235172C) flags 3, 15, 16 and the Black Onyx stops
+  (`func_020f216c`, state 2: "Yo! Check out Black Onyx!"); at 100 % (0x02351738) `func_020f2134` fires
+  (state 3, charge back to 0) and Hawke explains the laser ("roughly ten minutes to power up"). List 3
+  (flags 1 and 7 clear, flag 2 set, charge under 90 %): "Black Onyx has stopped moving!".
+- Event 50: the computer's action 22 on this map (`AiShowAction_Step2`, mapId 0xF2: `func_020dd9a0`)
+  raises it: Black Hole captured an anti-satellite missile base, "the barrier field will be completed",
+  op 65 player 4 (Black Hole wins): the `objectiveUnread` the reader reports.
+- Still to read before reproducing: what the laser hits (`func_020f4658(7)` and the tasks it starts),
+  the Black Onyx's starting HP and the damage of a missile, action 22's condition in the computer's turn,
+  and how the top screen shows it. Then the mechanic becomes map data (a new optional field) and engine
+  rules: a rules change for the owner, leaderboard reset.
+
+### 5.4 Victory or Death! and Means to an End (scriptEffects)
+
+- **Victory or Death!** (232, + hard): list 1, player 2's turns, any day, while flag 2 is clear (set by
+  the second front's victory, never on the main front played alone): `func_ov001_02350d44` =
+  `func_020eee1c(13, 5, 100, NULL)`, the blast task Rachel's Covering Fire also starts
+  (`CoveringFire_StartBlast`: tile, damage 30 = 3 HP); here a 10 HP blast at tile (13, 5) every Black
+  Hole turn, then 150 frames. To read: the blast's area (the task script `data_0216928c`), then an
+  engine event (a strike every turn of a player, at a tile, with damage): rules change.
+- **Means to an End** (248, + hard): list 1, player 2's turns, any day, day % 6 == 0
+  (0x02351CC8): op 30 runs `Ov001_SpawnOoziumAt15_10`, `…At9_12`, `…At3_10` when
+  `Ov001_CanSpawnOozium…` holds: the Grand Bolt weak point above the tile still stands (object kind 13
+  covering (15, 9), 12 covering (9, 11), 11 covering (3, 9)), the tile holds no unit of the current player, and Black
+  Hole has a free unit slot. `Unit_Spawn(x, y, OOZIUM)`. To reproduce as an engine event (conditional on
+  the structure and the tile): rules change.
+

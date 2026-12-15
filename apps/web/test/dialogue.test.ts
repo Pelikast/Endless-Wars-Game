@@ -153,12 +153,24 @@ describe("an action's dialogue moments", () => {
     const tank = st.units[1]!;
     const rules = session.rules;
     const events = session.apply({ type: 'move', unit: tank.id, path: [], then: { type: 'wait' } }).events;
-    expect(actionMoments(session, events)).toEqual([{ type: 'state', day: 1, player: 0, turnStart: false, rules, unit: tank.id, orders: new Map([['tank', 1]]) }]);
+    expect(actionMoments(session, events)).toEqual([{ type: 'state', day: 1, player: 0, turnStart: false, rules, unit: tank.id, to: { x: tank.x, y: tank.y }, orders: new Map([['tank', 1]]) }]);
     const cannon = { id: 1, type: 'blackCannon', x: 0, y: 0, width: 3, height: 3, facing: 'down', owner: 1, hp: 0, maxHp: 0, destroyed: false, countdown: 1, interval: 1, targets: [] } as const;
     st.structures.push({ ...cannon, targets: [] }, { ...cannon, id: 2, type: 'laser', targets: [] });
     const fired = (structure: number, hits: { unit: number; hp: number }[]) => actionMoments(session, [{ type: 'structureFired', structure, tiles: [], hits }]);
     expect(fired(1, [{ unit: tank.id, hp: 50 }])).toContainEqual({ type: 'cannon', day: 1, player: 0 });
     expect(fired(1, []).some((m) => m.type === 'cannon')).toBe(false);
     expect(fired(2, [{ unit: tank.id, hp: 50 }]).some((m) => m.type === 'cannon')).toBe(false);
+  });
+});
+
+describe("a Black Bomb's blast", () => {
+  it('is a dialogue moment, whoever plays (Dual Strike event 45)', () => {
+    const map: MapDef = structuredClone(DEMO_MAPS.island!);
+    const session = new Session({ mapId: 'island', map, base: 'awds', cos: [null, null], seed: 1 });
+    const st = session.state;
+    const infantry = st.units.find((u) => u.owner === 0)!;
+    infantry.type = 'blackBomb';
+    const events = session.apply({ type: 'move', unit: infantry.id, path: [], then: { type: 'explode' } }).events;
+    expect(actionMoments(session, events)).toContainEqual({ type: 'blast', day: 1, player: 0 });
   });
 });

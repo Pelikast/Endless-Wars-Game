@@ -86,7 +86,7 @@ export class TalkPanel {
   private momentLabel(w: DialogueWhen): string {
     const players = this.ed.map.players;
     const parts = [t(`editor.talk.moments.${w.type}`)];
-    if ((w.type === 'select' || w.type === 'build' || w.type === 'fuel' || w.type === 'hurt') && w.unit) parts.push(unitName(w.unit));
+    if ((w.type === 'select' || w.type === 'build' || w.type === 'fuel' || w.type === 'hurt' || w.type === 'noUnit' || w.type === 'sees' || w.type === 'acted') && w.unit) parts.push(unitName(w.unit));
     if (w.type === 'meter' && w.full !== undefined) parts.push(t(w.full ? 'editor.talk.meterFull' : 'editor.talk.meterCharging'));
     if ((w.type === 'meter' || w.type === 'power') && w.of !== undefined) parts.push(`${t('editor.talk.of')} ${armyName(players[w.of]?.army ?? '')}`);
     if (w.type !== 'start' && w.type !== 'end' && w.day !== undefined) parts.push(`${t('editor.day')} ${w.day}`);

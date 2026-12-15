@@ -44,7 +44,7 @@ const ENDS = new Set([OP_END, 2, 3, 22]);
 const BRANCHES = new Set([30, 63, 64, 78]);
 
 /** MapObjectKind (sturmds map_object.h) to engine structures. */
-const OBJECT_KIND: Record<number, StructureType> = {
+export const OBJECT_KIND: Record<number, StructureType> = {
   1: 'laser',
   2: 'volcano',
   3: 'blackCannon',

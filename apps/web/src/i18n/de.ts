@@ -511,7 +511,7 @@ export const de: Messages = {
       add: 'Szene hinzufügen',
       addLine: 'Satz hinzufügen',
       moment: 'Zeitpunkt',
-      moments: { start: 'Missionsbeginn', turn: 'Zugbeginn', select: 'Einheit ausgewählt', build: 'Einheit gebaut', capture: 'Eroberung begonnen', endTurn: '„Ende“ mit wartenden Einheiten', meter: 'Kraftleiste', power: 'Gabe aktiv', fuel: 'Kein Treibstoff', hurt: 'Einheit beschädigt', end: 'Spielende', owns: 'Felder in Besitz', meet: 'Armeen vereint', orders: 'Befehle erteilt', cannon: 'Kanone feuert' },
+      moments: { start: 'Missionsbeginn', turn: 'Zugbeginn', select: 'Einheit ausgewählt', build: 'Einheit gebaut', capture: 'Eroberung begonnen', endTurn: '„Ende“ mit wartenden Einheiten', meter: 'Kraftleiste', power: 'Gabe aktiv', fuel: 'Kein Treibstoff', hurt: 'Einheit beschädigt', end: 'Spielende', owns: 'Felder in Besitz', meet: 'Armeen vereint', orders: 'Befehle erteilt', cannon: 'Kanone feuert', allActed: 'Alle Einheiten haben gehandelt', noUnit: 'Keine Einheit eines Typs mehr', structures: 'Bauwerke verloren', sees: 'Einheit in Sicht', acted: 'Einheit hat gehandelt', moveEnd: 'Zug endet auf einem Gebäude', blast: 'Eine Black Bomb explodiert' },
       winnerIs: '{army} gewinnt',
       anyDay: 'jeden Tag',
       anyUnit: 'Jede Einheit',

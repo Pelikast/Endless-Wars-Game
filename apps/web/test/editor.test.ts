@@ -709,9 +709,11 @@ describe('editor panels', () => {
     expect(sc).toEqual({ when: { type: 'meter', player: 1, full: true, of: 1 }, lines: [{ face: 'aw2:andy', text: '' }], repeat: true });
     expect(setSceneField(sc, 2, 'winner', '1', false)).toBe(false);
     // The moments only a ROM gives (tiles, armies, order tests to fill) are not offered.
-    for (const rom of ['owns', 'meet', 'orders', 'nope']) expect(setSceneField(sc, 2, 'type', rom, false)).toBe(false);
+    for (const rom of ['owns', 'meet', 'orders', 'allActed', 'noUnit', 'structures', 'sees', 'acted', 'moveEnd', 'nope']) expect(setSceneField(sc, 2, 'type', rom, false)).toBe(false);
     setSceneField(sc, 2, 'type', 'cannon', false);
     expect(sc.when).toEqual({ type: 'cannon', player: 0 });
+    setSceneField(sc, 2, 'type', 'blast', false);
+    expect(sc.when).toEqual({ type: 'blast', player: 0 });
   });
 
   it('closes a scene whose last line was removed, instead of opening the next one', () => {

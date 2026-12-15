@@ -259,6 +259,40 @@ describe('readRom', () => {
     expect(omens.map((d) => d.when)).toEqual([{ type: 'fuel', unit: 'stealth', half: true, player: 0, onTurn: true }]);
   });
 
+  it.skipIf(!ds)('places the after-action, event and story-flag scenes (scripts-audit.md § 5)', () => {
+    // A two-front battle's second map has no rank of its own.
+    const scene = (name: string, hard: boolean, text: RegExp, front = 1) => {
+      const m = ds!.missions.find((x) => x.name === name && x.hard === hard && x.group === 'campaign' && !x.rank === (front === 2))!;
+      return m.map.dialogues!.find((d) => text.test(d.lines[0]!.text.replace(/\s+/g, ' ')));
+    };
+    const second = (name: string, hard: boolean, text: RegExp) => scene(name, hard, text, 2)?.when;
+    const when = (name: string, text: RegExp, hard = false) => scene(name, hard, text)?.when;
+    expect(when("Jake's Trial", /^When you've given commands/)).toEqual({ type: 'allActed', day: 1, player: 0 });
+    expect(when('Tag Battle', /^With that airport/)).toEqual({ type: 'moveEnd', terrain: 'airport', of: 0 });
+    expect(when('Tag Battle', /^No! No! No! They blew it up!/)).toEqual({ type: 'noUnit', unit: 'piperunner', of: 1 });
+    expect(when('Verdant Hills', /^What's this\? My megatank/)).toEqual({ type: 'noUnit', unit: 'megatank', of: 2 });
+    expect(when('Frozen Fortress', /^We've captured a com tower!/)).toEqual({ type: 'moveEnd', terrain: 'comTower', of: 0, team: true });
+    for (const hard of [false, true]) {
+      expect(when('Black Boats Ahoy!', /^Commander Rachel! We've secured a map/, hard)).toEqual({ type: 'owns', tiles: [{ x: 9, y: 1 }], of: 0 });
+      expect(when('Frozen Fortress', /^Lady Sasha! We've found a map/, hard)).toEqual({ type: 'owns', tiles: [{ x: 17, y: 1 }], of: 0, team: true });
+      expect(when('Muck Amok!', /^The oozium\.\.\. It's vanishing!/, hard)).toEqual({ type: 'owns', tiles: [{ x: 14, y: 1 }], of: 0, team: true });
+      expect(when('Dark Ambition', /^Commander! We found an unidentified/, hard)).toEqual({ type: 'owns', tiles: [{ x: 8, y: 2 }, { x: 8, y: 15 }], of: 0 });
+      expect(second('Means to an End', hard, /^Commander! We have shattered/)).toEqual({ type: 'structures', kind: 'blackCrystal', count: 3 });
+    }
+    expect(when('Into the Woods', /^Whoa! What's up with that jiggly/)).toEqual({ type: 'sees', unit: 'oozium' });
+    expect(when("Lash's Test", /^Whoa! Kaboom!/)).toEqual({ type: 'blast', player: 0 });
+    expect(second('Victory or Death!', false, /^Hey! Take a look at the top screen!/)).toEqual({ type: 'structures', kind: 'minicannon', count: 4 });
+    // Omens and Signs: the Carrier hint, a cannon hit (story flag 5), then "I found the energy
+    // source!" on the player's next turn once flag 5 is set (flag 4, the second front won, never is here).
+    const omens = (text: RegExp) => scene('Omens and Signs', false, text)!;
+    expect(omens(/^Carriers can also engage/).when).toEqual({ type: 'acted', unit: 'carrier' });
+    expect(omens(/^Hey! What gives\?/)).toMatchObject({ when: { type: 'structures', kind: 'minicannon', count: 4, full: true }, flag: 5 });
+    expect(omens(/^Listen up, everyone!/)).toMatchObject({ when: { type: 'turn', player: 0 }, needs: [5] });
+    // Delete and Send have no counterpart here: their scenes are left out.
+    expect(scene('The New Black', false, /^Hey! What's up\? You can't let that unit/)).toBeUndefined();
+    expect(scene('Victory or Death!', false, /^Nice work! Now the unit you transferred/)).toBeUndefined();
+  });
+
   it.skipIf(!aw2 || !aw1)("reads AW2's HQ-rush AI mode as Dual Strike's order 2; AW1 maps carry no order", () => {
     const foul = aw2!.missions.find((m) => m.name === 'Foul Play' && !m.hard)!.map;
     // Mode 1 (sub_0805AD90: march on the enemy HQ): the five soldiers by Black Hole's HQ.

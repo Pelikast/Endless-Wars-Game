@@ -1,7 +1,7 @@
 import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
-import { codeSignature } from './armsig.js';
 import { playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
 import { DS_COS } from './ds.js';
+import { stateTestOf } from './dsmoments.js';
 import { COMMAND_SIZE, condBase, endsScript, K_DAY, K_TEST_TRUE, LIST_ACTION, LIST_END_OF_GAME, NO_DAY, nextCommand, readCommand, readScript, scriptGroups, scriptWinner, type Cond, type DsCode, type ScriptCommand, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
 
@@ -46,19 +46,18 @@ const K_EVENT = 12;
 const EVENT_BUILT = 14;
 const EVENT_CAPTURE = 24;
 const EVENT_END_WITH_IDLE_UNITS = 41;
+/** CannonShotTask_Start and BlackBombBlast_Start raise these (sturmds `MapScript_RunList10` callers). */
+const EVENT_CANNON = 44;
+const EVENT_BLAST = 45;
+/**
+ * Commands Endless Wars does not have: Send, a unit to the other front of a two-front battle (the
+ * fronts are played apart), and Delete (action 20: the scene's script answers and the unit is not
+ * deleted, so there is nothing to refuse). Their scenes have no moment to play at.
+ */
+const EVENTS_WITHOUT_COUNTERPART = new Set([46, 47]);
+const K_FLAG_SET = 6;
 const K_FLAG_CLEAR = 9;
 const K_TEST_FALSE = 18;
-/**
- * Test functions of the state scenes, by code signature (`codeSignature`; scripts overlay, US
- * 0x02350708, 0x02351174 and 0x02351268, the same code relinked in the European build): all the
- * turn's player's units out of fuel, one of their Stealths (unit 12) at half its fuel or less
- * (the selected unit for the third).
- */
-const DS_STATE_TESTS: Record<number, DialogueWhen> = {
-  0x044ef1f3: { type: 'fuel' },
-  0x8f8bd3b3: { type: 'fuel', unit: 'stealth', half: true },
-  0xe7b619a8: { type: 'fuel', unit: 'stealth', half: true },
-};
 const NO_FLAG = 0xff;
 const CURRENT = 5;
 const SOLDIER_FIRST = 28;
@@ -214,7 +213,8 @@ function readDialogueScript(code: DsCode, start: number, map: Pick<MapDef, 'widt
 function momentOf(list: number, tests: Cond[], winner: number | null, players: MapDef['players'], stateTest: (fn: number) => DialogueWhen | undefined): DialogueWhen | null {
   if (winner !== null) return { type: 'end', winner };
   // A flag still clear: the scene (or one sharing its flag) not shown yet; scenes play once anyway.
-  tests = tests.filter((c) => condBase(c) !== K_FLAG_CLEAR);
+  // A flag set: the caller's `needs`.
+  tests = tests.filter((c) => condBase(c) !== K_FLAG_CLEAR && condBase(c) !== K_FLAG_SET);
   if (list === LIST_END_OF_GAME) {
     // The end-of-game test: the first player's team won (15) or not (18).
     if (tests.length !== 1) return null;
@@ -234,7 +234,9 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
     const d = days[0];
     const at = d && d.day !== NO_DAY ? { day: d.day } : {};
     const who = d && d.param > 0 && d.param <= players.length ? { player: d.param - 1 } : {};
-    return { ...state, ...at, ...who, ...(list !== LIST_ACTION ? { onTurn: true } : {}) } as DialogueWhen;
+    if (list === LIST_ACTION) return { ...state, ...at, ...who };
+    // The tests of the unit that acted mean nothing when a turn starts.
+    return state.type === 'acted' || state.type === 'moveEnd' ? null : ({ ...state, ...at, ...who, onTurn: true } as DialogueWhen);
   }
   const events = tests.filter((c) => condBase(c) === K_EVENT);
   // Events also test functions (true or false) we do not read: the event is what matters.
@@ -245,15 +247,8 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
   const day = days[0];
   const at = day && day.day !== NO_DAY ? { day: day.day } : {};
   const who = day && day.param > 0 && day.param <= players.length ? { player: day.param - 1 } : {};
+  if (list === LIST_EVENT) return eventMoment(events.length === 1 ? events[0]!.param : -1, units.length ? units[0]!.param : null, { ...at, ...who });
   // Day 0: before the first turn.
-  if (list === LIST_EVENT) {
-    const code = events.length === 1 ? events[0]!.param : -1;
-    if (code === EVENT_CAPTURE && !units.length) return { type: 'capture', ...at, ...who };
-    if (code === EVENT_END_WITH_IDLE_UNITS && !units.length) return { type: 'endTurn', ...at, ...who };
-    if (code !== EVENT_BUILT) return null;
-    const unit = units.length ? UNITS[units[0]!.param] : undefined;
-    return !units.length || unit ? { type: 'build', ...(unit ? { unit } : {}), ...at, ...who } : null;
-  }
   if (LIST_TURN.includes(list) && !units.length && day?.day === 0) return { type: 'start' };
   if (LIST_TURN.includes(list) && !units.length && day) return { type: 'turn', ...at, ...who };
   if (list === LIST_SELECT && units.length) {
@@ -262,6 +257,22 @@ function momentOf(list: number, tests: Cond[], winner: number | null, players: M
   }
   return null;
 }
+
+/** An event's scene (list 4): the event `code`, maybe for units of one type. */
+function eventMoment(code: number, unitType: number | null, at: { day?: number; player?: number }): DialogueWhen | null {
+  if (unitType === null) {
+    if (code === EVENT_CAPTURE) return { type: 'capture', ...at };
+    if (code === EVENT_END_WITH_IDLE_UNITS) return { type: 'endTurn', ...at };
+    if (code === EVENT_CANNON) return { type: 'cannon', ...at };
+    if (code === EVENT_BLAST) return { type: 'blast', ...at };
+  }
+  if (code !== EVENT_BUILT) return null;
+  const unit = unitType === null ? undefined : UNITS[unitType];
+  return unitType === null || unit ? { type: 'build', ...(unit ? { unit } : {}), ...at } : null;
+}
+
+/** The group answers an event of a command Endless Wars does not have (`EVENTS_WITHOUT_COUNTERPART`). */
+const answersMissingCommand = (list: number, tests: Cond[]) => list === LIST_EVENT && tests.some((c) => condBase(c) === K_EVENT && EVENTS_WITHOUT_COUNTERPART.has(c.param));
 
 export interface DsDialogues {
   dialogues: MapDialogue[];
@@ -278,18 +289,19 @@ export function readDsDialogues(
 ): DsDialogues {
   const res: DsDialogues = { dialogues: [], unplaced: 0 };
   const seen = new Set<string>();
-  const stateTest = (fn: number) => {
-    const img = code.at(fn);
-    const signature = img && codeSignature(img, fn);
-    return signature === null ? undefined : DS_STATE_TESTS[signature];
-  };
-  for (const { list, tests, rec } of scriptGroups(code, script, opts)) {
-    if (!rec.ptr) continue;
-    const lines = readDialogueScript(code, rec.ptr, map, textOf);
-    if (!lines.length) continue;
+  const stateTest = (fn: number) => stateTestOf(code, fn, opts.players);
+  const scenes = [...scriptGroups(code, script, opts)].flatMap((g) => {
+    const lines = g.rec.ptr ? readDialogueScript(code, g.rec.ptr, map, textOf) : [];
+    return lines.length && !answersMissingCommand(g.list, g.tests) ? [{ ...g, lines }] : [];
+  });
+  // Story flags (trigger tests 6): set by the scenes themselves as they run (their record's flag).
+  const flagsSet = new Set(scenes.map((g) => g.rec.param).filter((f) => f !== NO_FLAG));
+  const needed = new Set(scenes.flatMap((g) => g.tests.filter((c) => condBase(c) === K_FLAG_SET).map((c) => c.param)));
+  for (const { list, tests, rec, lines } of scenes) {
     const s = list === LIST_ACTION ? readScript(code, rec.ptr) : null;
     const winner = s?.win ? scriptWinner(opts.players, s.win) : null;
-    const when = momentOf(list, tests, winner, opts.players, stateTest);
+    const needs = tests.filter((c) => condBase(c) === K_FLAG_SET).map((c) => c.param);
+    const when = needs.every((f) => flagsSet.has(f)) ? momentOf(list, tests, winner, opts.players, stateTest) : null;
     if (!when) {
       res.unplaced++;
       continue;
@@ -300,7 +312,14 @@ export function readDsDialogues(
     if (seen.has(key)) continue;
     seen.add(key);
     const anyDay = playsAnyDay(when);
-    res.dialogues.push({ when, lines, ...(anyDay && rec.param === NO_FLAG ? { repeat: true } : {}), rom: true });
+    res.dialogues.push({
+      when,
+      lines,
+      ...(anyDay && rec.param === NO_FLAG ? { repeat: true } : {}),
+      rom: true,
+      ...(needed.has(rec.param) ? { flag: rec.param } : {}),
+      ...(needs.length ? { needs } : {}),
+    });
   }
   return res;
 }

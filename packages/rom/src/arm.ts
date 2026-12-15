@@ -18,6 +18,27 @@ function words(img: GbaRom, fn: number, max = MAX): number[] {
 
 /** Index of the first `bx lr` (unconditional), the end of a simple function. */
 const isBxLr = (w: number) => w === 0xe12fff1e;
+/** An unconditional `bx` to any register: `bx lr`, or a tail call's `bx ip`. */
+const isBx = (w: number) => ((w & 0xfffffff0) >>> 0) === 0xe12fff10;
+const MOVEQ_1 = 0x03a00001;
+const BXEQ_LR = 0x012fff1e;
+/** `beq` (a branch taken on equal). */
+const isBeq = (w: number) => w >>> 24 === 0x0a;
+
+/**
+ * The owners an owner test at word `i` (`cmp rX, #p`) accepts: `p`, and the alternatives the
+ * compiler chains after it for "owner p or q", `moveq r0, #1; bxeq lr; cmp rX, #q` or
+ * `beq <yes>; cmp rX, #q`. Returns them with the index of the last compare.
+ */
+function ownersAt(w: number[], i: number): { owners: number[]; end: number } {
+  const owners = [cmpImm(w[i]!)!];
+  for (;;) {
+    if (w[i + 1] === MOVEQ_1 && w[i + 2] === BXEQ_LR && cmpImm(w[i + 3] ?? 0) !== null) i += 3;
+    else if (isBeq(w[i + 1] ?? 0) && cmpImm(w[i + 2] ?? 0) !== null) i += 2;
+    else return { owners, end: i };
+    owners.push(cmpImm(w[i]!)!);
+  }
+}
 /** ARM data-processing immediate (rotated 8-bit value). */
 const imm = (w: number) => {
   const rot = ((w >>> 8) & 0xf) * 2;
@@ -98,12 +119,14 @@ const writesRd = (v: number) => {
  * row y at 0x4168 + 2y), the column an `add rD, rC, #x` from a register that
  * holds a row (right after its load, or later when the compiler reuses the row
  * for another column: Ring of Fire), before the terrain byte (`and #0xe0;
- * asr #5`), and the owner a `cmp #p`. Returns the tiles tested and the owner
- * each is compared with, in order, or null.
+ * asr #5`), and the owner a `cmp #p`, maybe chained with others ("owner 1 or
+ * 2": Frozen Fortress, Muck Amok!). Returns the tiles tested and the owners
+ * each is compared with, in order, or null. The walk stops at the function's
+ * end, a tail call's `bx ip` included.
  */
-export function tileOwnerChecks(img: GbaRom, fn: number): { x: number; y: number; owner: number }[] | null {
+export function tileOwnerTests(img: GbaRom, fn: number): { x: number; y: number; owners: number[] }[] | null {
   const w = words(img, fn);
-  const tiles: { x: number; y: number; owner: number }[] = [];
+  const tiles: { x: number; y: number; owners: number[] }[] = [];
   let rowBase: number | null = null;
   /** Registers holding a row start: register -> y. */
   const rows = new Map<number, number>();
@@ -132,12 +155,72 @@ export function tileOwnerChecks(img: GbaRom, fn: number): { x: number; y: number
       rows.delete(rd);
     } else if (((v & 0xfff00fff) >>> 0) === 0xe20000e0) masked = true;
     else if (masked && tile !== null && cmpImm(v) !== null) {
-      tiles.push({ ...tile, owner: cmpImm(v)! });
+      const { owners, end } = ownersAt(w, i);
+      tiles.push({ ...tile, owners });
       masked = false;
-    } else if (isBxLr(v)) break;
+      i = end;
+    } else if (isBx(v)) break;
     else if (writesRd(v)) rows.delete(rd);
   }
   return tiles.length ? tiles : null;
+}
+
+/** `tileOwnerTests` with the first owner each tile is compared with (the objectives and held events). */
+export function tileOwnerChecks(img: GbaRom, fn: number): { x: number; y: number; owner: number }[] | null {
+  return tileOwnerTests(img, fn)?.map(({ x, y, owners }) => ({ x, y, owner: owners[0]! })) ?? null;
+}
+
+/** `ldrsh rd, [rn, #o]` (any registers): the offset, or null. */
+const ldrshOffset = (w: number): number | null => (((w & 0xfff000f0) >>> 0) === 0xe1d000f0 ? ((w >> 4) & 0xf0) | (w & 0xf) : null);
+
+/**
+ * Tests of the acting unit's move destination (Ov001_IsMoveDestPlayer1Airport,
+ * …ComTowerOfPlayer1Or2): the map state's `actingUnitDestX` / `Y` (`ldrsh` of
+ * +0x42 and +0x44), the tile's terrain code (`and #0x1f; cmp #t`, a mismatch
+ * answers 0), then its owner (`and #0xe0; asr #5; cmp #p`, maybe "p or q").
+ * Returns the terrain code and the owners, or null.
+ */
+export function moveDestCheck(img: GbaRom, fn: number): { terrain: number; owners: number[] } | null {
+  const w = words(img, fn, 0xa0);
+  const end = w.findIndex(isBx);
+  const body = end < 0 ? w : w.slice(0, end + 1);
+  const offsets = new Set(body.map(ldrshOffset));
+  if (!offsets.has(0x42) || !offsets.has(0x44)) return null;
+  let terrain: number | null = null;
+  for (let i = 0; i + 1 < body.length; i++) {
+    const v = body[i]!;
+    if (((v & 0xfff00fff) >>> 0) === 0xe200001f && terrain === null) terrain = cmpImm(body[i + 1]!);
+    else if (((v & 0xfff00fff) >>> 0) === 0xe20000e0 && terrain !== null && cmpImm(body[i + 2] ?? 0) !== null) return { terrain, owners: ownersAt(body, i + 2).owners };
+  }
+  return null;
+}
+
+/**
+ * Counts of map objects (Ov001_IsKind4ObjectCountNot4, …FullHpKind4…, the
+ * black crystals of Means to an End): a walk over the objects that takes each
+ * one's kind (`lsl #22; lsrs #28` of its halfword at +2), counts kind `k`
+ * (`cmp #k`), with `full` only at 99 HP (`cmp #0x63`), and answers 1 when the
+ * count is not `n` (`cmp #n; movne r0, #1; moveq r0, #0`). Returns them, or null.
+ */
+export function objectCountCheck(img: GbaRom, fn: number): { kind: number; count: number; full: boolean } | null {
+  const w = words(img, fn, 0xa0);
+  const isKindBits = (v: number) => ((v & 0xffff0ff0) >>> 0) === 0xe1a00b00;
+  const isKindShift = (v: number) => ((v & 0xffff0ff0) >>> 0) === 0xe1b00e20;
+  let kind: number | null = null;
+  let full = false;
+  for (let i = 0; i < w.length; i++) {
+    const v = w[i]!;
+    if (isBx(v)) return null;
+    const c = cmpImm(v);
+    if (c === null) continue;
+    if (w[i + 1] === 0x13a00001 && w[i + 2] === 0x03a00000 && isBxLr(w[i + 3] ?? 0)) {
+      const walks = w.slice(0, i).some((x, k) => isKindBits(x) && isKindShift(w[k + 1] ?? 0));
+      return walks && kind !== null ? { kind, count: c, full } : null;
+    }
+    if (c === 0x63) full = true;
+    else kind ??= c;
+  }
+  return null;
 }
 
 /**

@@ -1,3 +1,5 @@
+import { isInt } from './check.js';
+
 /**
  * Turns a mission's script plays for an army. AW1's first Field Training maps hand Blue Moon to the
  * player's controller (op 0x1F) and press its buttons from the script (op 0x11): Olaf's moves there are
@@ -25,8 +27,6 @@ export interface ScriptedOrder {
 }
 
 const SCRIPTED_LIMITS = { turns: 32, orders: 16, path: 32 } as const;
-
-const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 function readOrder(v: unknown, w: number, h: number): ScriptedOrder | null {
   if (!v || typeof v !== 'object') return null;

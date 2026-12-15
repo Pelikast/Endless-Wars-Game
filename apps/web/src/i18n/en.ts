@@ -509,7 +509,7 @@ export const en = {
       add: 'Add a scene',
       addLine: 'Add a line',
       moment: 'Moment',
-      moments: { start: 'Mission start', turn: 'Turn start', select: 'Unit selected', build: 'Unit deployed', capture: 'Capture started', endTurn: 'End with units still waiting', meter: 'CO Power Meter', power: 'CO Power on', fuel: 'Out of fuel', hurt: 'Unit hurt', end: 'Game over', owns: 'Tiles owned', meet: 'Armies meet', orders: 'Orders given', cannon: 'Cannon fires' },
+      moments: { start: 'Mission start', turn: 'Turn start', select: 'Unit selected', build: 'Unit deployed', capture: 'Capture started', endTurn: 'End with units still waiting', meter: 'CO Power Meter', power: 'CO Power on', fuel: 'Out of fuel', hurt: 'Unit hurt', end: 'Game over', owns: 'Tiles owned', meet: 'Armies meet', orders: 'Orders given', cannon: 'Cannon fires', allActed: 'All units have acted', noUnit: 'No unit of a type left', structures: 'Structures lost', sees: 'Unit in sight', acted: 'Unit has acted', moveEnd: 'Move ends on a property', blast: 'Black Bomb explodes' },
       winnerIs: '{army} wins',
       anyDay: 'every day',
       anyUnit: 'Any unit',
