@@ -107,6 +107,7 @@ function objectiveProgress(s: GameState, rules: Ruleset, o: Objective, index: nu
       return (OBJECTIVE * done) / total - PULL * pull;
     }
     case 'day':
+    case 'timeLimit':
       return 0;
   }
 }

@@ -709,6 +709,14 @@ describe('editor panels', () => {
     setObjectiveField(m, 0, 'count', '0');
     setObjectiveField(m, 0, 'kind', 'minicannon');
     expect(m.objectives[0]).toEqual({ type: 'destroyStructures', player: 0, kind: 'minicannon' });
+    // A time limit is typed in minutes, kept in seconds, and a removed player's clock goes with it.
+    m.objectives.push({ type: 'timeLimit', player: 1, timed: 0, seconds: 1800 });
+    setObjectiveField(m, 1, 'minutes', '50');
+    setObjectiveField(m, 1, 'timed', '0');
+    expect(m.objectives[1]).toEqual({ type: 'timeLimit', player: 1, timed: 0, seconds: 3000 });
+    setObjectiveField(m, 1, 'minutes', '5000');
+    expect(m.objectives[1]).toMatchObject({ seconds: 999 * 60 });
+    expect(parseMapFile(mapFileText(m)).objectives).toEqual(m.objectives);
     m.events = [{ day: 2, player: 0 }];
     setEventField(m, 0, 'day', '5000');
     setEventField(m, 0, 'funds', '300');

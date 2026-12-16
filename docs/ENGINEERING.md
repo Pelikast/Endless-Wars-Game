@@ -48,7 +48,7 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    Before touching `engine`, `ai` or `online`: rerun the golden references (§
    4).
 2. **Player data.** Formats stored on the device: `localStorage` `awm.settings`, `awm.save` (`SavedGame`; optional
-   field `scenes` since 04/12/2026: the dialogue scenes already shown; optional field `guide` since 15/12/2026: AW1 Field Training's guidance step), `awm-online-local`, `awm-online-session`,
+   field `scenes` since 04/12/2026: the dialogue scenes already shown; optional field `guide` since 15/12/2026: AW1 Field Training's guidance step; optional field `clock` since 16/12/2026: the milliseconds a real-time limit's clock has counted), `awm-online-local`, `awm-online-session`,
    `awm-published`, `awm.missionRun` (ticket of a ranked mission game in progress), `awm-install-hint` (install tip
    already dismissed); IndexedDB `awm-maps`, `awm-rom` (`roms`, `romBytes`); OPFS; `MapDef`/`.awm.json`
    (`formatVersion`); `GameState` (save and server resume point `runs.checkpoint`); ROM kits (`ArtKit`, `SoundKit`,

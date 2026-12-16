@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blastTaskEffect, dayMultipleCheck, objectCoveringCheck, tileBlastCall, unitAtTileCall, unitSpawnCall } from '../src/arm.js';
+import { blastTaskEffect, dayMultipleCheck, objectCoveringCheck, tileBlastCall, timeUpCheck, unitAtTileCall, unitSpawnCall } from '../src/arm.js';
 import { GbaRom } from '../src/bytes.js';
 
 // The words of the North American Dual Strike's functions (overlay 1 and main ARM9), as capstone
@@ -34,6 +34,11 @@ describe('recognisers of the map scripts’ game effects', () => {
     0xe2810a05, 0xe28c1c41, 0xe1d117bc, 0xe590375c, 0xe281000f, 0xe08c0000, 0xe5d00508, 0xe0020290, 0xe7d31002, 0xe0830002, 0xe3510000,
     0x028dd004, 0x08bd4000, 0x012fff1e, 0xebf66f37, 0xe28dd004, 0xe8bd4000, 0xe12fff1e,
   ];
+  // func_ov001_02350900: TimeLimit_GetRemaining(&left) and left == 0 (scripts-audit.md § 5.2).
+  const timeUp = [
+    0xe92d4000, 0xe24dd004, 0xe28d0000, 0xebf34dfa, 0xe3500000, 0x028dd004, 0x03a00000, 0x08bd4000, 0x012fff1e, 0xe59d0000, 0xe3500000,
+    0x03a00001, 0x13a00000, 0xe28dd004, 0xe8bd4000, 0xe12fff1e,
+  ];
   const OV = 0x02350000;
 
   it('reads the blast call and its task’s effect', () => {
@@ -49,12 +54,23 @@ describe('recognisers of the map scripts’ game effects', () => {
     expect(objectCoveringCheck(at(OV, canSpawn), OV)).toEqual({ x: 15, y: 9, kind: 13 });
     expect(unitSpawnCall(at(OV, spawn), OV)).toEqual({ x: 15, y: 10, type: 26 });
     expect(unitAtTileCall(at(OV, unitTask), OV)).toBe(true);
+    expect(timeUpCheck(at(OV, timeUp), OV)).toBe(true);
+    // Frames left compared with another value: not the time running out.
+    expect(timeUpCheck(at(OV, timeUp.map((w, i) => (i === 10 ? 0xe3500001 : w))), OV)).toBe(false);
   });
 
   it('refuses the other shapes', () => {
-    for (const fn of [blastCall, blastTask, daySix, canSpawn, spawn, unitTask]) {
+    for (const fn of [blastCall, blastTask, daySix, canSpawn, spawn, unitTask, timeUp]) {
       const img = at(OV, fn);
-      const hits = [tileBlastCall(img, OV), blastTaskEffect(img, OV), dayMultipleCheck(img, OV), objectCoveringCheck(img, OV), unitSpawnCall(img, OV), unitAtTileCall(img, OV) || null];
+      const hits = [
+        tileBlastCall(img, OV),
+        blastTaskEffect(img, OV),
+        dayMultipleCheck(img, OV),
+        objectCoveringCheck(img, OV),
+        unitSpawnCall(img, OV),
+        unitAtTileCall(img, OV) || null,
+        timeUpCheck(img, OV) || null,
+      ];
       expect(hits.filter((h) => h !== null)).toHaveLength(1);
     }
     // A spawn whose two calls get other tiles is not one spawn.

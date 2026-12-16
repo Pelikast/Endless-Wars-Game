@@ -46,6 +46,8 @@ export function setObjectiveField(m: MapDef, index: number, field: string, value
     if (value) o[field] = value;
     else delete o[field];
   } else if (field === 'count' && (v === null || v <= 0)) delete o.count;
+  // A time limit is typed in minutes and kept in seconds, within the map file's bounds.
+  else if (field === 'minutes') o.seconds = Math.max(1, Math.min(999, v === null || Number.isNaN(v) ? 30 : v)) * 60;
   else if (v !== null && !Number.isNaN(v)) o[field] = Math.max(field === 'day' ? 2 : 0, v);
   return true;
 }

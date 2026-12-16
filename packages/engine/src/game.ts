@@ -4,7 +4,7 @@ import { attack } from './attack.js';
 import { fail } from './errors.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath, type PathCheck } from './movement.js';
-import { runLimits, defeat, routed } from './outcome.js';
+import { runLimits, defeat, routed, timeUp } from './outcome.js';
 import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost } from './powers.js';
 import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
 import { cloneData, type Ruleset } from './rules.js';
@@ -48,7 +48,9 @@ export type Action =
   /** Dual Strike: swap front and back CO. Ends the turn, except in the front half of a tag power. */
   | { type: 'swap' }
   | { type: 'endTurn' }
-  | { type: 'resign' };
+  | { type: 'resign' }
+  /** The real-time limit's clock ran out on this team's turn (`Objective` `timeLimit`, counted by the client). */
+  | { type: 'timeUp' };
 
 /** What happened, for animations and replays' summaries. */
 export type GameEvent =
@@ -184,6 +186,9 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
     case 'resign':
       defeat(s, rules, s.current, null, events);
       if (s.winnerTeam === null) endTurn(s, rules, events);
+      break;
+    case 'timeUp':
+      timeUp(s, events);
       break;
     default:
       // Actions come from the network too (ranked replays): refuse unknown types rather than skip them.

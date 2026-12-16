@@ -389,3 +389,16 @@ export function unitAtTileCall(img: GbaRom, fn: number): boolean {
   const calls = body.filter((v, k) => blTarget(v, fn + k * 4) !== null);
   return calls.length === 1 && body.some((v) => ((v & 0xfff00fff) >>> 0) === 0xe5d00508) && body.includes(BXEQ_LR);
 }
+
+/**
+ * "The time limit has run out" (`func_ov001_02350900`, `func_ov001_023516c8`): `add r0, sp, #0;
+ * bl TimeLimit_GetRemaining; cmp r0, #0` (no limit: false), then `ldr r0, [sp]; cmp r0, #0; moveq r0, #1;
+ * movne r0, #0`: true when the frames left are 0.
+ */
+export function timeUpCheck(img: GbaRom, fn: number): boolean {
+  const w = words(img, fn, 0x40);
+  const i = w.indexOf(0xe28d0000);
+  if (i < 0 || blTarget(w[i + 1] ?? 0, fn + (i + 1) * 4) === null || w[i + 2] !== 0xe3500000) return false;
+  const j = w.indexOf(0xe59d0000, i);
+  return j > 0 && w[j + 1] === 0xe3500000 && w[j + 2] === MOVEQ_1 && w[j + 3] === 0x13a00000;
+}

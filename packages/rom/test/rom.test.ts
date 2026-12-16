@@ -165,7 +165,7 @@ describe('readRom', () => {
     for (const t of ['destroyStructures', 'day', 'capture', 'eliminateType']) expect(types).toContain(t);
     expect(all.filter((m) => m.map.objectives?.length).length).toBeGreaterThan(20);
     expect(all.some((m) => m.map.events?.some((e) => e.weather))).toBe(true);
-    expect(all.some((m) => m.issues.some((i) => i.type === 'timeLimit'))).toBe(true);
+    expect(all.some((m) => m.issues.some((i) => i.type === 'timeLimit'))).toBe(false);
     // Every day counter of the campaign is a script's day objective.
     expect(all.some((m) => m.issues.some((i) => i.type === 'dayLimit'))).toBe(false);
     expect(info.missions.every((m) => m.playable)).toBe(true);
@@ -216,6 +216,15 @@ describe('readRom', () => {
     // The weak points the spawns need cover those tiles.
     const points = byId('awds:248').map.structures!.filter((st) => st.type === 'gboltWeakPoint').map((st) => [st.x, st.y]);
     expect(points).toEqual(expect.arrayContaining([[9, 11], [3, 9], [15, 9]]));
+  });
+
+  it.skipIf(!ds)("reads Reclaim the Skies' and Crystal Calamity's real-time limits as objectives (scripts-audit.md § 5.2)", () => {
+    const byId = (id: string) => ds!.missions.find((m) => m.id === id)!;
+    // Op 90's 108,000 and 180,000 frames; list 6's TimeLimit_GetRemaining test runs op 65 for Black Hole.
+    for (const [id, seconds, winner] of [['awds:227', 1800, 1], ['awds:227:hard', 1800, 1], ['awds:242', 3000, 3], ['awds:242:hard', 3000, 3]] as const) {
+      expect(byId(id).map.objectives).toContainEqual({ type: 'timeLimit', player: winner, timed: 0, seconds });
+      expect(byId(id).issues.some((i) => i.type === 'timeLimit')).toBe(false);
+    }
   });
 
   it.skipIf(!ds)("reads the computer player's settings: profile sets, orders and targets (Map_PlacePredeployedUnits)", () => {

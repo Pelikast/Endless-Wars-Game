@@ -57,6 +57,10 @@ export function objectiveLines(
         if (mine) return t('objectives.eliminateType', { what, army: army(o.target) });
         return teamOf(o.target) === team ? t('objectives.keepType', { what }) : t('objectives.eliminateType', { what, army: army(o.target) });
       }
+      case 'timeLimit': {
+        const n = Math.round(o.seconds / 60);
+        return teamOf(o.timed) === team ? t('objectives.beatClock', { n, army: who }) : t('objectives.holdClock', { n, army: army(o.timed) });
+      }
     }
   }
 }

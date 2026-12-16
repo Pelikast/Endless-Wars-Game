@@ -34,6 +34,9 @@ function powerStateHtml(v: GameView, p: Player, busy: boolean): string {
   return ready ? `<button class="gm-cmd pow" data-cmd="${ready}">${esc(t(`hud.${ready}`))}</button>` : '';
 }
 
+/** The time left of a real-time limit (Dual Strike's top screen shows it the same way, minutes then seconds). */
+const clockHtml = (clock: string | null) => (clock === null ? '' : `<span class="gm-clock" role="timer">${esc(t('hud.clock', { time: clock }))}</span>`);
+
 /** The HD-2D board's top view button: a grid seen from above, its name beside it where there is room. */
 function topViewHtml(): string {
   const name = esc(t('hud.topView'));
@@ -42,9 +45,10 @@ function topViewHtml(): string {
 
 /**
  * The plate: on a phone held upright two rows (who plays and the commands, then the day, funds
- * and power), else one row. `topView`: the HD-2D board is on screen.
+ * and power), else one row. `topView`: the HD-2D board is on screen; `clock`: a real-time limit's
+ * time left.
  */
-export function hudHtml(v: GameView, topView: boolean): string {
+export function hudHtml(v: GameView, topView: boolean, clock: string | null = null): string {
   const { session } = v.ctrl;
   const s = session.state;
   const p = playerAt(s, s.current);
@@ -54,7 +58,7 @@ export function hudHtml(v: GameView, topView: boolean): string {
   const off = busy ? ' disabled' : '';
   return `<div class="gm-plate gm-hudplate">
     <div class="gm-who" style="--army:${v.color(p.index)}"><b>${esc(armyName(p.army))}</b><span>${esc(co)}</span></div>
-    <div class="gm-stats"><span>${esc(t('hud.day', { n: s.day }))}</span><span class="gm-funds">${esc(t('hud.funds', { n: v.num.format(p.funds) }))}</span></div>
+    <div class="gm-stats"><span>${esc(t('hud.day', { n: s.day }))}</span><span class="gm-funds">${esc(t('hud.funds', { n: v.num.format(p.funds) }))}</span>${clockHtml(clock)}</div>
     <div class="gm-power">${power}</div>
     <div class="gm-view"><span class="fps" hidden></span>${topView ? topViewHtml() : ''}</div>
     <div class="gm-cmds"><button class="gm-cmd" data-cmd="menu"${off}>${esc(t('hud.menu'))}</button><button class="gm-cmd primary" data-cmd="endTurn"${off}>${esc(t('hud.endTurn'))}</button></div>

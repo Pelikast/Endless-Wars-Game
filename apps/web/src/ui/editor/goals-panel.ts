@@ -8,7 +8,7 @@ import { pickPage, type PanelView } from './frame.js';
 import { fieldHtml, numberInput } from './panels.js';
 import { playerSelect, type EditorView } from './view.js';
 
-const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType'];
+const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType', 'timeLimit'];
 
 /** Objectives whose tiles (or unit) are chosen on the map. */
 export const PICKED_OBJECTIVES: readonly Objective['type'][] = ['reach', 'capture', 'protectUnit'];
@@ -29,6 +29,9 @@ function objectiveHtml(view: EditorView, o: Objective, i: number): string {
   } else if (o.type === 'eliminateType') {
     const units = UNIT_TYPES.map((u) => `<option value="${u}" ${o.unit === u ? 'selected' : ''}>${esc(unitName(u))}</option>`).join('');
     params = fieldHtml(t('editor.target'), playerSelect(ed, `data-obj="${i}" data-of="target"`, o.target)) + fieldHtml(t('info.unit'), select('unit', units));
+  } else if (o.type === 'timeLimit') {
+    const minutes = numberInput(`data-obj="${i}" data-of="minutes"`, Math.round(o.seconds / 60), 1, 999);
+    params = fieldHtml(t('editor.timedPlayer'), playerSelect(ed, `data-obj="${i}" data-of="timed"`, o.timed)) + fieldHtml(t('editor.minutes'), minutes);
   } else if (PICKED_OBJECTIVES.includes(o.type)) {
     params = `<button class="ed-chip" data-cmd="pick" data-id="${i}">${esc(t(o.type === 'protectUnit' ? 'editor.pickUnitBtn' : 'editor.pickTilesBtn'))}</button>`;
   }
@@ -96,5 +99,7 @@ export function newObjective(ed: Editor, type: Objective['type']): Objective {
       return { type, player: 0, unit: Math.max(0, ed.map.units.findIndex((u) => u.owner === 0)) };
     case 'eliminateType':
       return { type, player: 0, target: enemy, unit: 'infantry' };
+    case 'timeLimit':
+      return { type, player: enemy, timed: 0, seconds: 30 * 60 };
   }
 }

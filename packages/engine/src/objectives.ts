@@ -25,7 +25,13 @@ export type Objective =
   /** Keep this unit (index in `MapDef.units`) alive, or lose. */
   | { type: 'protectUnit'; player: PlayerIndex; unit: number }
   /** Met when `target` has no unit of this type left (DS The New Black: no Infantry, Black Boats Ahoy!: no Lander). */
-  | { type: 'eliminateType'; player: PlayerIndex; target: PlayerIndex; unit: UnitTypeId };
+  | { type: 'eliminateType'; player: PlayerIndex; target: PlayerIndex; unit: UnitTypeId }
+  /**
+   * Real-time limit (Dual Strike's op 90 and its trigger list 6's `TimeLimit_GetRemaining` test): met
+   * when the turns of `timed`'s team have used `seconds` of play (`Team_GetSecondsUsed` counts the
+   * player's team only). The engine has no clock: the client counts and plays `timeUp`.
+   */
+  | { type: 'timeLimit'; player: PlayerIndex; timed: PlayerIndex; seconds: number };
 
 /**
  * Scripted event: at the start of `player`'s turn on day `day` (and every
@@ -88,7 +94,7 @@ export function objectiveStructures(s: GameState, o: Extract<Objective, { type: 
   return s.structures.filter((st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0);
 }
 
-/** True when an objective other than `day` and `protectUnit` is met now. */
+/** True when an objective other than `day`, `protectUnit` and `timeLimit` is met now. */
 export function objectiveMet(s: GameState, o: Objective): boolean {
   switch (o.type) {
     case 'destroyStructures': {
@@ -110,6 +116,7 @@ export function objectiveMet(s: GameState, o: Objective): boolean {
       return !s.units.some((u) => u.owner === o.target && u.type === o.unit);
     case 'day':
     case 'protectUnit':
+    case 'timeLimit':
       return false;
   }
 }

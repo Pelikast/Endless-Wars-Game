@@ -243,9 +243,10 @@ export function removePlayer(m: MapDef, index: number): boolean {
     else if (st.owner !== undefined) st.owner = shift(st.owner);
   }
   m.objectives = (m.objectives ?? []).flatMap((o): Objective[] => {
-    if (o.player === index || (o.type === 'eliminateType' && o.target === index)) return [];
+    if (o.player === index || (o.type === 'eliminateType' && o.target === index) || (o.type === 'timeLimit' && o.timed === index)) return [];
     const n = { ...o, player: shift(o.player) } as Objective;
     if (n.type === 'eliminateType') n.target = shift(n.target);
+    if (n.type === 'timeLimit') n.timed = shift(n.timed);
     if (n.type === 'day' && n.turn !== undefined) n.turn = n.turn === index ? undefined : shift(n.turn);
     if (n.type === 'protectUnit') {
       const k = kept.indexOf(n.unit);

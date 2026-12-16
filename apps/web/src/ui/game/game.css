@@ -67,6 +67,7 @@
 .gm-who span { color: var(--ew-dim); overflow: hidden; text-overflow: ellipsis; }
 .gm-stats { grid-area: stats; display: flex; gap: calc(var(--u) * 6); white-space: nowrap; color: var(--ew-paper); font-variant-numeric: tabular-nums; }
 .gm-funds { color: var(--ew-brass); }
+.gm-clock { color: var(--ew-cursor); }
 .gm-power { grid-area: power; display: flex; align-items: center; gap: calc(var(--u) * 4); min-width: 0; }
 .gm-view { grid-area: view; display: flex; align-items: center; justify-content: flex-end; gap: calc(var(--u) * 4); }
 .gm-view .fps { color: var(--ew-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -82,6 +83,8 @@
 @media (min-width: 1000px) { .gm .top-view .label { display: inline; } }
 @media (max-width: 599px) {
   .gm-hudplate { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'who who cmds' 'stats power view'; column-gap: calc(var(--u) * 4); }
+  /* A time limit's clock makes the figures too long for one line of a phone held upright. */
+  .gm-stats { flex-wrap: wrap; }
 }
 
 /* ---- Tile card: the terrain and the unit under the cursor, two plates at the bottom left (a tap opens the info sheet). */

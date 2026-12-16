@@ -1,5 +1,20 @@
 import type { MapDef, MapEvent, MapUnitPlacement, Objective, StructureType, Weather } from '@awm/engine';
-import { blastTaskEffect, clearsVolcanoes, constantTailCall, dayMultipleCheck, isWeatherChange, noUnitTypeCheck, objectCoveringCheck, objectKindsCheck, tileBlastCall, tileOwnerChecks, twoArgTailCall, unitAtTileCall, unitSpawnCall } from './arm.js';
+import {
+  blastTaskEffect,
+  clearsVolcanoes,
+  constantTailCall,
+  dayMultipleCheck,
+  isWeatherChange,
+  noUnitTypeCheck,
+  objectCoveringCheck,
+  objectKindsCheck,
+  tileBlastCall,
+  tileOwnerChecks,
+  timeUpCheck,
+  twoArgTailCall,
+  unitAtTileCall,
+  unitSpawnCall,
+} from './arm.js';
 import type { GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 
@@ -75,7 +90,7 @@ export interface DsScript {
   unread: number;
   /** Other script actions that change the game (spawns, a volcano stopping, weather on a condition...). */
   effects: number;
-  /** Real-time limit in minutes (the enemy wins when it runs out). */
+  /** Real-time limit in minutes (the enemy wins when it runs out) the reader found no time-out group for. */
   timeLimit?: number;
 }
 
@@ -222,6 +237,8 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
   const valid = (slot: number) => slot >= 0 && slot < opts.players.length;
   const winnerOf = (w: { op: number; slot: number }) => scriptWinner(opts.players, w);
   let timeLimit = 0;
+  /** The player the time-out group makes win. */
+  let timeUpWinner: number | null = null;
   const groups = [...scriptGroups(code, script, opts)];
   // The game flags this map's scripts can set: a "flag clear" test on any other always holds here.
   const flags = new Set(groups.flatMap((g) => [g.rec.param, ...readScript(code, g.rec.ptr).flags]).filter((f) => f !== NO_FLAG));
@@ -244,8 +261,11 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
 
     if (s.win) {
       const player = winnerOf(s.win);
-      // The timer list: the time ran out.
-      if (list === LIST_TIMER) continue;
+      // The timer list (it runs while a limit is set): the group that tests the time has run out.
+      if (list === LIST_TIMER) {
+        if (player !== null && tests.length === 1 && isTimeUpTest(code, tests[0]!)) timeUpWinner ??= player;
+        continue;
+      }
       const obj = player === null ? null : objectiveFor(code, tests, player, opts.players.length);
       if (!obj) res.unread++;
       else if (!res.objectives.some((o) => JSON.stringify(o) === JSON.stringify(obj))) res.objectives.push(obj);
@@ -270,8 +290,27 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
     // dialogue helpers live in the main ARM9, and normal-only groups are tutorials and hints.
     if (!normalOnly && s.calls.some((c, k) => weather[k] === null && !quiets[k] && img.isPtr(c))) res.effects++;
   }
-  if (timeLimit) res.timeLimit = Math.round(timeLimit / 60 / 60);
+  const limit = timeLimitObjective(opts.players, timeLimit, timeUpWinner);
+  if (limit) res.objectives.push(limit);
+  else if (timeLimit) res.timeLimit = Math.round(timeLimit / 60 / 60);
   return res;
+}
+
+const isTimeUpTest = (code: DsCode, c: Cond) => {
+  const img = condBase(c) === K_TEST_TRUE ? code.at(c.ptr) : null;
+  return img !== null && timeUpCheck(img, c.ptr);
+};
+
+/**
+ * Op 90's limit (`frames`) as an objective for the time-out group's winner. `TimeLimit_GetFramesLeft`
+ * counts whole seconds (limit / 60) against `Team_GetSecondsUsed`: the turns of the first player and
+ * its team only, so a winner on that team is not a time-out.
+ */
+function timeLimitObjective(players: MapDef['players'], frames: number, winner: number | null): Objective | null {
+  const team = (slot: number) => players[slot]?.team ?? slot + 1;
+  const seconds = Math.floor(frames / 60);
+  if (!seconds || winner === null || team(winner) === team(0)) return null;
+  return { type: 'timeLimit', player: winner, timed: 0, seconds };
 }
 
 function clearsVolcanoesAt(code: DsCode, fn: number): boolean {

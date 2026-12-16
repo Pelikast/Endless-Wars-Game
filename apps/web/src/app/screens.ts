@@ -36,7 +36,7 @@ import { applySettings } from './apply-settings.js';
 import { gameSaved, gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
-import { GameScreen } from './game-screen.js';
+import { GameScreen, type ResumedGame } from './game-screen.js';
 import { enter, followingHistory, type HistoryFollower } from './history.js';
 import { hideMenuBanner, showMenuBanner, welcomed, welcomeNext, welcoming } from './menu-notes.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
@@ -244,7 +244,7 @@ function resumeGame(): boolean {
     console.error('saved game not replayed', e);
     return false;
   }
-  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved.scenes, saved.guide);
+  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved);
   return true;
 }
 
@@ -381,7 +381,7 @@ async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slo
 }
 
 /** A game on screen, kept in `slot`; `seen` and `guideAt`: the dialogue scenes and guidance step of a game taken up again. */
-function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, seen?: readonly number[], guideAt?: number): void {
+function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, resumed?: ResumedGame): void {
   closeScreens();
   enter('game');
   showBoard();
@@ -395,7 +395,7 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
       if (next) applySettings(next);
     },
     keep: keeper(slot),
-  }, startedAt, seen, guideAt);
+  }, startedAt, resumed);
   app.screens.game = game;
   window.awm = game;
 }

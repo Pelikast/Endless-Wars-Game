@@ -526,6 +526,12 @@ export class Controller {
     this.changed();
   }
 
+  /** The real-time limit's clock ran out on the person's turn (`time-limit.ts`): the game ends there, whatever was open. */
+  timeUp(): void {
+    this.run({ type: 'timeUp' });
+    this.changed();
+  }
+
   /** Swap of the tag pair: ends the turn, except in the front half of a tag power. */
   swapCo(): void {
     const player = this.s.current;

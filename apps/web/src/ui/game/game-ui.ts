@@ -49,6 +49,8 @@ export class GameUI {
   private result: string | null = null;
   private mission: MissionResult | null = null;
   private hasNext = false;
+  /** A real-time limit's time left, on the top plate (`setClock`); null without one. */
+  private clock: string | null = null;
   /** The game is over and its last fight and scenes have been shown: the victory screen shows. */
   private ended = false;
   /** Destroyed: a late result (ranked game sent) must not draw any more. */
@@ -140,12 +142,21 @@ export class GameUI {
     const scale = String(gameScale());
     if (this.els.gm.style.getPropertyValue('--s') !== scale) this.els.gm.style.setProperty('--s', scale);
     this.view.num = new Intl.NumberFormat(language());
-    setHtml(this.els.hud, hudHtml(this.view, this.hooks.hd2d()));
+    setHtml(this.els.hud, hudHtml(this.view, this.hooks.hd2d(), this.clock));
     setHtml(this.els.card, tileCardHtml(this.view));
     this.renderPanel();
     this.renderOverlay();
     this.renderModal();
     this.renderToast();
+  }
+
+  /** The time left of a real-time limit, shown on the top plate (written in place once shown: the plate keeps its focus). */
+  setClock(text: string): void {
+    const first = this.clock === null;
+    this.clock = text;
+    const el = this.els.hud.querySelector<HTMLElement>('.gm-clock');
+    if (el) el.textContent = t('hud.clock', { time: text });
+    else if (first) this.render();
   }
 
   /** FPS counter (updated every half second by the frame loop). */

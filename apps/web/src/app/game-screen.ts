@@ -30,6 +30,7 @@ import { app, dom, music } from './context.js';
 import { finishMission, followingMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { dayShow } from './day-show.js';
+import { LimitClock } from './limit-clock.js';
 import { errorLog } from './error-log.js';
 import { canSendReport, reportProblem } from './problem-report.js';
 import { FadedShow } from './fade-show.js';
@@ -58,6 +59,9 @@ export interface GameScreenHooks {
    */
   keep(game: SavedGame | null, action?: Action): void;
 }
+
+/** What a game taken up again had kept besides its actions: its dialogue scenes, guidance step and clock. */
+export type ResumedGame = Pick<SavedGame, 'scenes' | 'guide' | 'clock'>;
 
 /** A game on screen: engine session, controller, camera, board, interface and inputs. */
 export class GameScreen {
@@ -90,6 +94,8 @@ export class GameScreen {
   /** AW1 Field Training's guidance, and its step when the last action was played (kept with the game). */
   private guide: GuideDirector;
   private guideStep: number | null = null;
+  /** The mission's real-time limit, when it has one. */
+  private clock: LimitClock;
   /** Held until the dialogue closes (the End chosen while a scene was due). */
   private afterTalk: (() => void) | null = null;
   /** The last problem report's news, in the options sheet. */
@@ -113,9 +119,8 @@ export class GameScreen {
     private hooks: GameScreenHooks,
     /** When the game began (ms since 1970): the mission record's time. */
     private startedAt: number,
-    /** A game taken up again: the dialogue scenes it had shown (`SavedGame.scenes`) and its guidance step (`SavedGame.guide`). */
-    seen: readonly number[] = [],
-    guideAt?: number,
+    /** A game taken up again: what it had kept (`SavedGame`). */
+    resumed: ResumedGame = {},
   ) {
     this.noteUnits(session);
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
@@ -171,8 +176,8 @@ export class GameScreen {
     tune();
     // The briefing and the first turn's scenes; a game taken up again does not show them twice.
     if (session.log.length) {
-      this.talk.resume(session.state, seen);
-      this.guide.resume(guideAt);
+      this.talk.resume(session.state, resumed.scenes ?? []);
+      this.guide.resume(resumed.guide);
     } else {
       this.talk.moment(session.state, { type: 'start' });
       this.guide.start(session.state);
@@ -180,6 +185,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules, orders: session.orders });
     }
     this.queueDay();
+    this.clock = new LimitClock(this.ctrl, resumed.clock ?? 0, (text) => this.ui.setClock(text), () => this.save(false));
     this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
     this.lift = boardLift(this.camera, this.display, this.ui);
     this.ui.render();
@@ -255,7 +261,16 @@ export class GameScreen {
     const ranked = this.ranked;
     const scenes = this.talk.seen();
     const guide = this.guideStep;
-    const kept = { setup, log, startedAt: this.startedAt, ...(ranked ? { ranked } : {}), ...(scenes.length ? { scenes } : {}), ...(guide !== null ? { guide } : {}) };
+    const clock = this.clock.usedMs;
+    const kept = {
+      setup,
+      log,
+      startedAt: this.startedAt,
+      ...(ranked ? { ranked } : {}),
+      ...(scenes.length ? { scenes } : {}),
+      ...(guide !== null ? { guide } : {}),
+      ...(clock !== undefined ? { clock: Math.round(clock) } : {}),
+    };
     this.hooks.keep(over ? null : kept, action);
   }
 
@@ -526,6 +541,7 @@ export class GameScreen {
     this.lift.step(this.ui.sheetHeight, this.ctrl.version, () => tilesToShow(this.ctrl));
     this.runShows(dt);
     this.runDialogue(dt);
+    this.clock.frame(dt, this.talking);
     if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {
       this.ui.showEnd();
       this.tune();
@@ -566,6 +582,7 @@ export class GameScreen {
   }
 
   destroy(): void {
+    this.clock.destroy();
     this.scene?.el.remove();
     this.box?.el.remove();
     this.worker?.terminate();

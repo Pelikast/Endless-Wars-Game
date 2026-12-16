@@ -74,7 +74,10 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
   for (const u of [...m.units, ...(m.events ?? []).flatMap((e) => e.units ?? [])])
     if (rules.units[u.type] && !cargoFits(rules, u.type, u.cargo)) out.push({ code: 'cargo', blocking: true, x: u.x, y: u.y, unit: u.type });
   for (const o of m.objectives ?? []) {
-    if (!m.players[o.player] || (o.type === 'capture' && !o.tiles.length) || (o.type === 'protectUnit' && !m.units[o.unit]))
+    const team = (p: number) => m.players[p]?.team ?? p;
+    // A time limit counts another team's turns: on the winner's own team it could only be given away.
+    const clockless = o.type === 'timeLimit' && (!m.players[o.timed] || team(o.timed) === team(o.player));
+    if (!m.players[o.player] || (o.type === 'capture' && !o.tiles.length) || (o.type === 'protectUnit' && !m.units[o.unit]) || clockless)
       out.push({ code: 'objective', blocking: true, player: o.player });
   }
   if (m.rules.custom) {
@@ -322,6 +325,9 @@ function targetsOf(v: unknown, w: number, h: number): Pick<MapStructure, 'target
   return { targets: lists };
 }
 
+/** Longest real-time limit a `timeLimit` objective may hold, in seconds (999 minutes, the editor's bound). */
+const MAX_TIME_LIMIT = 999 * 60;
+
 /** Largest unit index a `protectUnit` objective may hold; whether that unit exists is `mapIssues`' "objective" issue. */
 const MAX_UNIT_INDEX = MAX_SIZE * MAX_SIZE;
 
@@ -355,6 +361,8 @@ function objectiveOf(v: unknown, nPlayers: number, w: number, h: number): Object
       return isInt(o.unit, 0, MAX_UNIT_INDEX - 1) ? { type: o.type, player, unit: o.unit } : null;
     case 'eliminateType':
       return isInt(o.target, 0, nPlayers - 1) && UNIT_TYPES.includes(o.unit as UnitTypeId) ? { type: o.type, player, target: o.target, unit: o.unit as UnitTypeId } : null;
+    case 'timeLimit':
+      return isInt(o.timed, 0, nPlayers - 1) && isInt(o.seconds, 1, MAX_TIME_LIMIT) ? { type: o.type, player, timed: o.timed, seconds: o.seconds } : null;
     default:
       return null;
   }

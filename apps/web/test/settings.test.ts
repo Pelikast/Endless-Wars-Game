@@ -99,6 +99,15 @@ describe('stored data', () => {
     expect(loadGame()?.scenes).toBeUndefined();
   });
 
+  it("reads a time limit's clock, and starts a damaged one again from zero", () => {
+    storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'island' }, log: [], clock: 61500 }) });
+    expect(loadGame()?.clock).toBe(61500);
+    for (const clock of [-1, 'x', null]) {
+      storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'island' }, log: [], clock }) });
+      expect(loadGame()?.clock, JSON.stringify(clock)).toBeUndefined();
+    }
+  });
+
   it('keeps a ranked game saved before AI revisions on the revision the server replays it with (0)', () => {
     const ranked = { ticket: { runId: 'r', mapId: 'm', version: 1, seed: 1, level: 'normal' }, startedAt: 0 };
     storage({ 'awm.save': JSON.stringify({ setup: { mapId: 'online:m' }, log: [], ranked }) });

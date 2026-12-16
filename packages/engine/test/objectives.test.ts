@@ -3,6 +3,7 @@ import {
   applyAction,
   createGame,
   GAME_RULES,
+  mapIssues,
   parseMapFile,
   resolveRuleset,
   STRUCTURE_SIZE,
@@ -181,6 +182,38 @@ describe('objectives', () => {
     const tank = g.s.units.find((u) => u.type === 'mdTank')!;
     applyAction(g.s, g.rules, { type: 'move', unit: tank.id, path: [], then: { type: 'attack', x: 4, y: 4 } });
     expect(g.s.winnerTeam).toBe(g.s.players[1]!.team);
+  });
+
+  it("timeLimit: the timed team's clock running out makes the other side win, on that team's turn only", () => {
+    const objectives: Objective[] = [{ type: 'timeLimit', player: 1, timed: 0, seconds: 1800 }];
+    const g = setup({ objectives });
+    // Nothing on the engine's side runs the clock: turns pass without a winner.
+    endTurns(g, 4);
+    expect(g.s.winnerTeam).toBe(null);
+    // The computer's turn is not counted: the action is refused there.
+    applyAction(g.s, g.rules, { type: 'endTurn' });
+    expect(g.s.current).toBe(1);
+    expect(() => applyAction(g.s, g.rules, { type: 'timeUp' })).toThrow(/no time limit/);
+    applyAction(g.s, g.rules, { type: 'endTurn' });
+    expect(applyAction(g.s, g.rules, { type: 'timeUp' })).toEqual([
+      { type: 'objective', index: 0, player: 1, met: true },
+      { type: 'gameOver', winnerTeam: g.s.players[1]!.team },
+    ]);
+    // Without a time limit, there is no clock to run out.
+    const plain = setup({});
+    expect(() => applyAction(plain.s, plain.rules, { type: 'timeUp' })).toThrow(/no time limit/);
+  });
+
+  it('a map file keeps a time limit only when well formed, and a limit on the winner\'s own team is an issue', () => {
+    const base = setup({}).s;
+    const map = (objective: Record<string, unknown>) =>
+      JSON.stringify({ formatVersion: 1, name: 't', width: base.width, height: base.height, tiles: base.tiles.map((t) => ({ terrain: t.terrain, ...(t.owner !== null ? { owner: t.owner } : {}) })), units: [{ type: 'infantry', owner: 0, x: 1, y: 1 }, { type: 'infantry', owner: 1, x: 7, y: 7 }], players: [{ army: 'orangeStar' }, { army: 'blackHole' }], rules: { base: 'awds' }, objectives: [objective] });
+    const read = (objective: Record<string, unknown>) => parseMapFile(map(objective)).objectives?.[0];
+    expect(read({ type: 'timeLimit', player: 1, timed: 0, seconds: 3000, extra: 1 })).toEqual({ type: 'timeLimit', player: 1, timed: 0, seconds: 3000 });
+    expect(read({ type: 'timeLimit', player: 1, timed: 2, seconds: 3000 })).toBeUndefined();
+    expect(read({ type: 'timeLimit', player: 1, timed: 0, seconds: 0 })).toBeUndefined();
+    const own = parseMapFile(map({ type: 'timeLimit', player: 1, timed: 1, seconds: 60 }));
+    expect(mapIssues(own, resolveRuleset(own.rules, GAME_RULES)).some((i) => i.code === 'objective')).toBe(true);
   });
 });
 

@@ -205,7 +205,7 @@ signatures for the three single-purpose tests. Story flags: a trigger test 6 (fl
 scene's `needs`, kept only when a scene of the same map sets the flag (its run record); that scene
 carries `flag`. The engine plays a scene with `needs` once the scenes setting those flags were shown.
 
-### 5.2 The real-time clock (Reclaim the Skies, Crystal Calamity)
+### 5.2 The real-time clock (Reclaim the Skies, Crystal Calamity): reproduced (lot 3b, session 80, 16/12/2026)
 
 - Op 90 sets `MapState.timeLimitFrames` (`arg` frames): 108,000 (30 min) in Reclaim the Skies (list 1,
   player 1 day 1), 180,000 (50 min) in Crystal Calamity.
@@ -223,6 +223,16 @@ carries `flag`. The engine plays a scene with `needs` once the scenes setting th
   server cannot prove the time was used, but a player gains nothing by sending it, and a modified client
   could ignore the clock (the same trust as today's client-side timer of the score). A rules change for
   the owner: new optional map field (the minutes), mission fingerprint of these two missions changed.
+- **Reproduced** (session 80): both time-out tests, `func_ov001_02350900` (Reclaim the Skies) and
+  `func_ov001_023516c8` (Crystal Calamity), are `add r0, sp, #0; bl TimeLimit_GetRemaining; cmp r0, #0`
+  then `ldr r0, [sp]; cmp r0, #0; moveq r0, #1`: true when a limit is set and no frame is left
+  (recogniser `timeUpCheck`). `TimeLimit_GetFramesLeft` = (limit / 60 − `Team_GetSecondsUsed`) × 60, 0
+  once the whole seconds used reach the budget. `dsscript.ts` turns op 90 and that group's op 65 into the
+  objective `{ type: 'timeLimit', player: <Black Hole>, timed: 0, seconds: 1800 | 3000 }`; the engine's
+  `timeUp` action (refused off the timed team's turns) makes Black Hole win; the client's `LimitClock`
+  counts the person's turns of the player's team, paused while the page is hidden and while a dialogue
+  scene shows, and keeps the time in the save. Op 91 (Crystal Calamity: the limit cleared when the Black
+  Onyx falls) is left for § 5.3.
 
 ### 5.3 Crystal Calamity's Black Onyx (objectiveUnread, the clock, 8 scenes)
 

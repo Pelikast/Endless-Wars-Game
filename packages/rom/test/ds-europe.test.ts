@@ -49,10 +49,11 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     }
   });
 
-  it.skipIf(!existsSync(US))("reads the map scripts' events as the North American build (the Black Arc's strike, the Oozium)", () => {
+  it.skipIf(!existsSync(US))("reads the map scripts' events and objectives as the North American build (the Black Arc's strike, the Oozium, the time limits)", () => {
     const us = readRom(new Uint8Array(readFileSync(US)));
-    const events = (i: RomInfo) => i.missions.map((m) => [m.id, m.map.events ?? []]);
+    const events = (i: RomInfo) => i.missions.map((m) => [m.id, m.map.events ?? [], m.map.objectives ?? []]);
     expect(events(info('en'))).toEqual(events(us));
+    expect(info('en').missions.find((m) => m.id === 'awds:242')!.map.objectives).toContainEqual({ type: 'timeLimit', player: 3, timed: 0, seconds: 3000 });
     expect(info('en').missions.find((m) => m.id === 'awds:232')!.map.events?.[0]?.strike).toEqual({ x: 13, y: 5, damage: 100, spares: 'blackHole' });
   });
 
