@@ -286,6 +286,46 @@ chunking needed for human actions. **Deno cold / warm start** with the `_shared/
 here (installing Deno in the container was refused); measured in lot 2 on the deployed `match` function
 (target p50 < 400 ms warm round trip unchanged).
 
+## 8c. Lot 1 results (session 87, 16/12/2026)
+
+The pure core is in `packages/online/src/match/` (`types`, `setup`, `view`, `diff`, `steps`, `lobby`, `turn`,
+`service`, `local`, each well under the size limits) and `packages/online/src/push/` (`base64url`, `encrypt`,
+`vapid`, `endpoint`, `payload`), exported by `@awm/online`; nothing in the engine or the AI changed (golden replay
+identical). Tests: `match-view`, `match-steps`, `match-turn`, `match-local` and `push` (71 tests in the package,
+≈ 5 s). Choices made while writing it, beyond § 4:
+
+- **Withheld values** keep the state's types: another team's `funds` and `stats.damageDealt` read 0, an unseen
+  property's owner reads `null` on AW1 / AW2 rules (HQs and Com Towers keep theirs: the HQ's drawing shows its army,
+  and Com Towers feed the firepower the damage forecast shows), an unseen tile's `capturePoints` reads untouched,
+  `nextUnitId` follows the units the view holds, `rng` is `seedRng(0)`. The client (lot 3) shows "?" for funds and
+  the fog colour for unseen properties from the same rules (fog on, another team, tile unseen). The top-level keys
+  of a view are sorted, so that a view rebuilt from diffs is the same bytes as one made afresh.
+- **Counts** (`MatchView.counts`): each army's live units always, its properties only with a property goal or
+  without fog.
+- **Steps**: a hidden side of a battle event reads `HIDDEN_UNIT` (−1) for its id and HP; a move is shown on the tiles
+  where the seat saw the unit (its start included: a unit firing where it stands has an empty path), and its
+  follow-up only when the seat saw where it stopped (else `wait`); a unit crossing the seat's sight that neither
+  view holds comes as `glimpse`, placed where it was first seen; `cause` marks undo, timeout and resign steps.
+- **Undo** is refused for luck too (`undo.luck`: the attack drew from `rng`), and "revealed" also counts a tile newly
+  in sight that reads otherwise than in the fog (an owner, a capture in progress).
+- **Resigning out of turn** ends the battle at once when that leaves one team (played from a stand-in state where
+  it is that army's turn, the engine's `resign` acting for the current army); otherwise the army resigns as soon
+  as its turn comes (`MatchSeat.resigned`), as timeouts do.
+- **Retries**: the retry check comes right after `notParticipant`, before `ended` and `notYourTurn`, because the
+  order may have ended the turn or the battle.
+- **Refusals under fog carry no engine message**: "no enemy there" against "no pipe seam there" for a shot into the
+  fog would tell a modified client what a tile hides. Known limit, for lot 2's rate limits: an order the engine
+  refuses because of a hidden unit (a drop onto it) still tells such a client one bit; the games' own menus never
+  send it.
+- **Not hidden, as before**: the HP of a seen unit whose CO has the hidden-HP skill (the client does not draw the
+  skill's badge yet: a fidelity point for lot 3); `objectiveUnits` (ids fixed by the map).
+- **Push**: the encryption gives RFC 8291 Appendix A's message byte for byte (the RFC site is not reachable from the
+  container: the values were checked by that exact match, which cannot be fortuitous); VAPID tokens live 12 hours
+  and are verified with the public key; notices are bounded to 200 bytes by shortening the names; `Topic` is the
+  battle id without its dashes.
+- **Duplicate to remove in lot 3**: `revealedTo` (view.ts) and the client's `Session.enemiesInSight`
+  (`apps/web/src/game/session.ts`) both list the enemies a team sees; lot 3 makes the client use the online one.
+
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry
@@ -308,7 +348,7 @@ here (installing Deno in the container was refused); measured in lot 2 on the de
 | Lot | Content | Done when |
 | --- | --- | --- |
 | **0. Research and measure** (done 16/12/2026, § 8b) | ROM research of § 4.3 (what an opponent's view shows in fog), noted in `docs/research/README.md`; measure: size of `GameState` and of a view on the largest maps (JSON and gzip), time of `playAction` + `viewFor` × 4 in Deno; edge cold/warm start with the bundle | figures in `docs/PLAN.md`; go/no-go on "full view per step" (else steps carry diffs) |
-| **1. Pure core** | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
+| **1. Pure core** (done 16/12/2026, § 8c) | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
 | **2. Server** | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
 | **3. Client play** | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
 | **4. Notifications** | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |

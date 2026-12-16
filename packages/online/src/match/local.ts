@@ -1,0 +1,211 @@
+import type { Action, MapDef } from '@awm/engine';
+import { sha256Hex } from '../missions.js';
+import { toBase64Url } from '../push/base64url.js';
+import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../service.js';
+import { matchRules, createMatch, joinMatch, matchStatus, seatsOf } from './lobby.js';
+import { checkMatchMap, checkMatchRequest } from './setup.js';
+import { playMatch } from './turn.js';
+import { matchView } from './view.js';
+import { sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
+import type { MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
+
+/**
+ * Online battles without a server (docs/MATCHES.md § 4.6): the same `playMatch` as the `match`
+ * edge function, kept in memory (or wherever `storage` says). Any signed-in profile may take any
+ * seat, so one device can play every army: unit tests, the e2e scenario, `?dev=norom`.
+ */
+
+/** Steps kept per seat for `view(match, sinceSeq)`; older ones are dropped (the head view stays). */
+const KEPT_STEPS = 1000;
+
+interface StoredMatch {
+  record: MatchRecord;
+  /** Steps per seat, oldest first. */
+  steps: MatchStep[][];
+}
+
+/** Everything `LocalMatches` keeps (plain JSON). */
+export interface LocalMatchData {
+  matches: Record<string, StoredMatch>;
+  /** Player names, as seen when they created or joined a battle. */
+  names: Record<string, string>;
+  next: number;
+}
+
+export interface LocalMatchStorage {
+  load(): LocalMatchData | null;
+  save(d: LocalMatchData): void;
+}
+
+export class LocalMatches implements MatchService {
+  private d: LocalMatchData;
+
+  constructor(
+    private online: Pick<OnlineService, 'user' | 'get'>,
+    private opts: { storage?: LocalMatchStorage; inviteBase?: string; seed?: () => number; random?: (n: number) => Uint8Array } = {},
+  ) {
+    this.d = opts.storage?.load() ?? { matches: {}, names: {}, next: 1 };
+  }
+
+  private save() {
+    this.opts.storage?.save(this.d);
+  }
+
+  private me(): string {
+    const p = signedIn(this.online);
+    this.d.names[p.id] = p.name;
+    return p.id;
+  }
+
+  private stored(id: string): StoredMatch {
+    const m = this.d.matches[id];
+    if (!m) throw new OnlineError('notFound');
+    return m;
+  }
+
+  /** A fresh invitation: the token goes in the link, only its hash is kept. */
+  private async invite(): Promise<{ token: string; hash: string }> {
+    const bytes = this.opts.random?.(16) ?? globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const token = toBase64Url(bytes);
+    return { token, hash: await sha256Hex(token) };
+  }
+
+  private inviteUrl(token: string) {
+    return `${this.opts.inviteBase ?? './'}?join=${encodeURIComponent(token)}`;
+  }
+
+  /** A battle's id in the UUID form the server's ids have (requests are checked against it). */
+  private newId(): string {
+    const n = (this.d.next++).toString(16).padStart(12, '0');
+    return `00000000-0000-4000-8000-${n}`;
+  }
+
+  private summary(r: MatchRecord, user: string): MatchSummary {
+    const held = seatsOf(r, user);
+    const status = matchStatus(r);
+    const state = r.state;
+    return {
+      id: r.id,
+      mapName: r.setup.map.name,
+      base: r.setup.base,
+      settings: r.setup.settings,
+      status,
+      seats: r.setup.map.players.map((p, seat) => {
+        const s = r.seats[seat];
+        return { seat, army: p.army, name: s?.user ? this.d.names[s.user] ?? null : null, co: s?.co ?? null, you: held.includes(seat) };
+      }),
+      current: state && status === 'active' ? state.current : null,
+      day: state?.day ?? 0,
+      seq: r.seq,
+      yourTurn: !!state && status === 'active' && held.includes(state.current),
+      ended: state && state.winnerTeam !== null ? { winnerTeam: state.winnerTeam } : null,
+    };
+  }
+
+  /** Keeps a change: the record and every seat's new steps. */
+  private commit(id: string, u: MatchUpdate) {
+    const m = this.d.matches[id] ?? { record: u.record, steps: u.record.seats.map(() => []) };
+    m.record = u.record;
+    for (const step of u.steps) {
+      const list = m.steps[step.seat] ?? (m.steps[step.seat] = []);
+      list.push(step);
+      if (list.length > KEPT_STEPS) list.splice(0, list.length - KEPT_STEPS);
+    }
+    this.d.matches[id] = m;
+    this.save();
+  }
+
+  private async open(req: NewMatchRequest, user: string): Promise<{ match: MatchSummary; inviteUrl: string }> {
+    const checked = validOrThrow(checkMatchRequest({ op: 'create', ...req }));
+    if (checked.op !== 'create') throw new OnlineError('invalid', 'op');
+    let source: { mapId: string | null; map: MapDef } | null = checked.map ? { mapId: null, map: checked.map } : null;
+    if (checked.mapId) {
+      const published = await this.online.get(checked.mapId);
+      if (!published) throw new OnlineError('notFound');
+      source = { mapId: checked.mapId, map: validOrThrow(checkMatchMap(published.map)) };
+    }
+    if (!source) throw new OnlineError('invalid', 'map');
+    const { token, hash } = await this.invite();
+    const draw = { id: this.newId(), seed: this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31), inviteHash: hash };
+    const record = validOrThrow(createMatch(draw, user, source, checked.settings, checked.co, checked.tagCo ?? null));
+    this.commit(record.id, { record, steps: [], reply: null, notify: [] });
+    return { match: this.summary(record, user), inviteUrl: this.inviteUrl(token) };
+  }
+
+  create(req: NewMatchRequest) {
+    return this.open(req, this.me());
+  }
+
+  async join(token: string, co: string | null, tagCo?: string | null): Promise<MatchSummary> {
+    const user = this.me();
+    validOrThrow(checkMatchRequest({ op: 'join', token, co, ...(tagCo !== undefined ? { tagCo } : {}) }));
+    const hash = await sha256Hex(token);
+    const m = Object.values(this.d.matches).find((x) => x.record.inviteHash === hash);
+    if (!m) throw new OnlineError('notFound');
+    const u = validOrThrow(joinMatch(m.record, user, co, tagCo ?? null, { multiSeat: true }));
+    this.commit(m.record.id, u);
+    return this.summary(u.record, user);
+  }
+
+  async list(): Promise<MatchSummary[]> {
+    const user = this.me();
+    return sortMatches(
+      Object.values(this.d.matches)
+        .filter((m) => seatsOf(m.record, user).length)
+        .map((m) => this.summary(m.record, user)),
+    );
+  }
+
+  /** The seat this device shows: the one whose turn it is when the player holds it, else their first. */
+  private seatFor(r: MatchRecord, user: string): Seat {
+    const held = seatsOf(r, user);
+    const seat = r.state && held.includes(r.state.current) ? r.state.current : held[0];
+    if (seat === undefined) throw new OnlineError('notOwner', 'notParticipant');
+    return seat;
+  }
+
+  async view(match: string, sinceSeq?: number) {
+    const user = this.me();
+    const m = this.stored(match);
+    const seat = this.seatFor(m.record, user);
+    if (!m.record.state) throw new OnlineError('invalid', 'notStarted');
+    const view = matchView(m.record.state, matchRules(m.record), seat, m.record.seq);
+    const kept = m.steps[seat] ?? [];
+    const first = kept[0];
+    const complete = sinceSeq !== undefined && !!first && first.seq <= sinceSeq + 1;
+    return { view, steps: complete ? kept.filter((s) => s.seq > sinceSeq) : [] };
+  }
+
+  private async order(match: string, req: { op: 'act'; seq: number; action: Action } | { op: 'undo'; seq: number }): Promise<MatchStep> {
+    const user = this.me();
+    const m = this.stored(match);
+    const u = validOrThrow(playMatch(m.record, user, { ...req, match }));
+    this.commit(match, u);
+    if (!u.reply) throw new OnlineError('server');
+    return u.reply;
+  }
+
+  act(match: string, seq: number, action: Action) {
+    return this.order(match, { op: 'act', seq, action });
+  }
+
+  undo(match: string, seq: number) {
+    return this.order(match, { op: 'undo', seq });
+  }
+
+  async resign(match: string): Promise<void> {
+    const user = this.me();
+    const m = this.stored(match);
+    this.commit(match, validOrThrow(playMatch(m.record, user, { op: 'resign', match })));
+  }
+
+  async rematch(match: string) {
+    const user = this.me();
+    const r = this.stored(match).record;
+    if (!seatsOf(r, user).length) throw new OnlineError('notOwner', 'notParticipant');
+    const { mapId, setup } = r;
+    const seat = r.seats[this.seatFor(r, user)];
+    const req = { settings: setup.settings, co: seat?.co ?? null, tagCo: seat?.tagCo ?? null };
+    return this.open(mapId ? { ...req, mapId } : { ...req, map: setup.map }, user);
+  }
+}

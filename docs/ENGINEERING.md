@@ -16,7 +16,7 @@ npm monorepo, strict TypeScript (`strict`, `noUncheckedIndexedAccess`, `noUnused
 | `packages/engine` | game rules, state, actions, pure and deterministic engine; the games' end-of-battle score (`score.ts`, which the server recomputes) | nothing | no dependency on the DOM, the network, time or `Math.random` |
 | `packages/ai` | computer opponent, action options shared with the interface | engine | deterministic: same state → same action, at every level |
 | `packages/rom` | reading of GBA/DS ROMs (maps, scripts, graphics, sound, saves) | engine (types and rules) | pure on a `Uint8Array`; nothing is sent; robust to modified ROMs |
-| `packages/online` | online service (`OnlineService` interface), checks shared by client/server, replay | engine, ai | everything the server accepts goes through `validate.ts`; the client makes the same checks before sending |
+| `packages/online` | online service (`OnlineService` interface), checks shared by client/server, replay; online battles (`match/`: fog-redacted views, steps, turns, `MatchService`) and Web Push (`push/`: RFC 8291 encryption, VAPID) | engine, ai | everything the server accepts goes through `validate.ts` (battles: `match/setup.ts`); the client makes the same checks before sending; a battle's full state never leaves the server (`viewFor`, tested for indistinguishability) |
 | `supabase/` | SQL schema, RLS, edge functions (Deno) | online (bundle `_shared/awm.js`) | sensitive writes only through edge functions; full RLS on every table |
 | `apps/web` | PWA client (Pixi.js, DOM) | all | layers: `brand`, `i18n`, `render`, `audio`, `game`, `editor`, `rom`, `online`, `ui`, `main.ts` |
 

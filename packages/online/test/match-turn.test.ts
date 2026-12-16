@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import type { Action, MapDef, TerrainId, UnitTypeId } from '@awm/engine';
+import { checkMatchMap, checkMatchRequest, createMatch, joinMatch, matchSetup, matchStatus, playMatch, timeoutMatch, type MatchRecord, type MatchSettings, type MatchUpdate } from '../src/index.js';
+
+/** Battles from creation to the end (docs/MATCHES.md § 4.2, § 4.5): checks, seats, orders, undo, resign, clock, retries. */
+
+const MATCH = '00000000-0000-4000-8000-000000000001';
+const SETTINGS: MatchSettings = { fog: false, funds: 1000, turnHours: 72 };
+
+/** A plains map, an HQ per army in a corner, the given units. */
+function plains(w: number, h: number, units: [UnitTypeId, number, number, number][], armies = 2, extra: Partial<MapDef> = {}): MapDef {
+  const tiles: { terrain: TerrainId; owner?: number }[] = Array.from({ length: w * h }, () => ({ terrain: 'plain' }));
+  const corners = [0, w * h - 1, w - 1, (h - 1) * w];
+  for (let a = 0; a < armies; a++) tiles[corners[a]!] = { terrain: 'hq', owner: a };
+  const players = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet'].slice(0, armies).map((army) => ({ army }));
+  return { formatVersion: 1, name: 'Plains', width: w, height: h, tiles, units: units.map(([type, owner, x, y]) => ({ type, owner, x, y })), players, rules: { base: 'aw2' }, ...extra };
+}
+
+const duel = () => plains(6, 5, [['infantry', 0, 1, 2], ['tank', 0, 1, 3], ['infantry', 1, 4, 2]]);
+
+/** A started battle: `users[i]` in seat i. */
+function started(map: MapDef, settings = SETTINGS, users = ['ann', 'bob', 'cat'].slice(0, map.players.length)): MatchRecord {
+  const made = createMatch({ id: MATCH, seed: 9, inviteHash: 'h' }, users[0]!, { mapId: null, map }, settings, null, null);
+  if (!made.ok) throw new Error(made.reason);
+  let r = made.value;
+  for (const u of users.slice(1)) r = ok(joinMatch(r, u, null, null)).record;
+  return r;
+}
+
+function ok(c: { ok: true; value: MatchUpdate } | { ok: false; reason: string; detail?: string }): MatchUpdate {
+  if (!c.ok) throw new Error(`${c.reason} ${c.detail ?? ''}`);
+  return c.value;
+}
+const reason = (c: { ok: boolean; reason?: string }) => (c.ok ? 'ok' : c.reason);
+const act = (r: MatchRecord, user: string, action: Action, seq = r.seq) => playMatch(r, user, { op: 'act', match: r.id, seq, action });
+const undo = (r: MatchRecord, user: string) => playMatch(r, user, { op: 'undo', match: r.id, seq: r.seq });
+const END: Action = { type: 'endTurn' };
+
+describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
+  const move: Action = { type: 'move', unit: 1, path: [[1, 1]], then: { type: 'wait' } };
+  it('accepts well-formed requests', () => {
+    expect(reason(checkMatchRequest({ op: 'create', map: duel(), settings: SETTINGS, co: 'aw2:andy' }))).toBe('ok');
+    expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: { ...SETTINGS, turnHours: null }, co: null, tagCo: null }))).toBe('ok');
+    expect(reason(checkMatchRequest({ op: 'join', token: 'A'.repeat(21) + '_', co: null }))).toBe('ok');
+    expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 3, action: move }))).toBe('ok');
+    for (const op of ['undo', 'resign', 'rematch']) expect(reason(checkMatchRequest({ op, match: MATCH, seq: 0 }))).toBe('ok');
+  });
+
+  it('refuses each malformed field with its reason', () => {
+    const create = { op: 'create', map: duel(), settings: SETTINGS, co: null };
+    expect(reason(checkMatchRequest(null))).toBe('request');
+    expect(reason(checkMatchRequest({ op: 'delete' }))).toBe('op');
+    expect(reason(checkMatchRequest({ ...create, mapId: MATCH }))).toBe('map');
+    expect(reason(checkMatchRequest({ ...create, map: undefined }))).toBe('map');
+    expect(reason(checkMatchRequest({ ...create, map: undefined, mapId: 'not-a-uuid' }))).toBe('map');
+    for (const settings of [{ ...SETTINGS, fog: 'yes' }, { ...SETTINGS, funds: -1 }, { ...SETTINGS, funds: 1e7 }, { ...SETTINGS, turnHours: 48 }, null])
+      expect(reason(checkMatchRequest({ ...create, settings }))).toBe('settings');
+    expect(reason(checkMatchRequest({ ...create, co: 'x'.repeat(65) }))).toBe('co');
+    expect(reason(checkMatchRequest({ ...create, tagCo: 5 }))).toBe('co');
+    expect(reason(checkMatchRequest({ op: 'join', token: 'short', co: null }))).toBe('token');
+    expect(reason(checkMatchRequest({ op: 'act', match: 'x', seq: 0, action: move }))).toBe('match');
+    expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: -1, action: move }))).toBe('seq');
+    expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 0.5, action: move }))).toBe('seq');
+    // The device's clock decides `timeUp` and `laser`; resigning has its own request.
+    for (const type of ['timeUp', 'laser', 'resign', 'teleport']) expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 0, action: { type } }))).toBe('action');
+    const long = { ...move, path: Array.from({ length: 1000 }, (_, i) => [i, i]) };
+    expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 0, action: long }))).toBe('action');
+  });
+
+  it('refuses maps a battle cannot be played on', () => {
+    expect(reason(checkMatchMap(duel()))).toBe('ok');
+    expect(reason(checkMatchMap({ ...duel(), name: '' }))).toBe('noName');
+    expect(reason(checkMatchMap({ ...duel(), objectives: [{ type: 'timeLimit', player: 0, timed: 1, seconds: 600 }] }))).toBe('clock');
+    expect(reason(checkMatchMap({ ...duel(), rules: { base: 'awds' }, satellite: { owner: 1, hp: 3, charge: 600 } }))).toBe('clock');
+    expect(reason(checkMatchMap({ ...duel(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', ai: true }] }))).toBe('computer');
+  });
+
+  it('plays the map with the settings: fog and the same funds for every army', () => {
+    const map = { ...duel(), players: [{ army: 'orangeStar', funds: 9000 }, { army: 'blueMoon' }] };
+    const setup = matchSetup('m', map, { fog: true, funds: 3000, turnHours: 24 }, [{ co: 'aw2:andy', tagCo: null }, { co: null, tagCo: null }], 4);
+    expect(setup.map.fog).toBe(true);
+    expect(setup.map.startingFunds).toBe(3000);
+    expect(setup.map.players.every((p) => !('funds' in p))).toBe(true);
+    expect(setup.cos).toEqual(['aw2:andy', null]);
+  });
+});
+
+describe('battle seats (createMatch, joinMatch)', () => {
+  it('fills the seats, starts with the last one and tells the others', () => {
+    const map = plains(6, 6, [['infantry', 0, 1, 1], ['infantry', 1, 4, 4], ['infantry', 2, 4, 1]], 3);
+    const made = createMatch({ id: MATCH, seed: 1, inviteHash: 'h' }, 'ann', { mapId: null, map }, SETTINGS, 'aw2:nobody', null);
+    expect(reason(made)).toBe('co');
+    let r = (createMatch({ id: MATCH, seed: 1, inviteHash: 'h' }, 'ann', { mapId: null, map }, SETTINGS, 'aw2:andy', null) as { value: MatchRecord }).value;
+    expect(matchStatus(r)).toBe('open');
+    expect(reason(joinMatch(r, 'ann', null, null))).toBe('joined');
+    const second = ok(joinMatch(r, 'bob', 'aw2:max', null));
+    expect(second.notify).toEqual([{ seat: 0, kind: 'joined' }]);
+    expect(reason(playMatch(second.record, 'ann', { op: 'act', match: MATCH, seq: 0, action: END }))).toBe('notStarted');
+    const third = ok(joinMatch(second.record, 'cat', null, null));
+    r = third.record;
+    expect(matchStatus(r)).toBe('active');
+    expect(third.notify).toEqual([{ seat: 0, kind: 'joined' }, { seat: 1, kind: 'joined' }, { seat: 0, kind: 'turn' }]);
+    expect(r.state!.players.map((p) => p.co?.id ?? null)).toEqual(['andy', 'max', null]);
+    expect(reason(joinMatch(r, 'dan', null, null))).toBe('started');
+  });
+});
+
+describe('battle orders (playMatch)', () => {
+  it('checks who may act, and when', () => {
+    const r = started(duel());
+    expect(reason(act(r, 'eve', END))).toBe('notParticipant');
+    expect(reason(act(r, 'bob', END))).toBe('notYourTurn');
+    expect(reason(act(r, 'ann', END, r.seq + 1))).toBe('stale');
+    expect(reason(act(r, 'ann', { type: 'move', unit: 3, path: [[3, 2]], then: { type: 'wait' } }))).toBe('action');
+    expect(reason(act(r, 'ann', { type: 'move', unit: 1 } as Action))).toBe('action');
+  });
+
+  it('plays an order, answers a retry with the same step and hands the turn over', () => {
+    const r = started(duel());
+    const move: Action = { type: 'move', unit: 1, path: [[2, 2]], then: { type: 'wait' } };
+    const u = ok(act(r, 'ann', move));
+    expect(u.record.seq).toBe(1);
+    expect(u.record.log).toEqual([{ seat: 0, action: move }]);
+    expect(u.steps.map((s) => [s.seat, s.seq])).toEqual([[0, 1], [1, 1]]);
+    expect(u.reply).toBe(u.steps[0]);
+    expect(u.notify).toEqual([]);
+    const retry = ok(act(u.record, 'ann', move, 0));
+    expect(retry.record).toBe(u.record);
+    expect(retry.reply).toBe(u.reply);
+    expect(retry.steps).toEqual([]);
+    const ended = ok(act(u.record, 'ann', END));
+    expect(ended.notify).toEqual([{ seat: 1, kind: 'turn' }]);
+    expect(ended.record.state!.current).toBe(1);
+    // The turn passed: a retry of the End turn still gets its answer, not "not your turn".
+    expect(ok(act(ended.record, 'ann', END, 1)).reply).toBe(ended.reply);
+  });
+
+  it('takes back a quiet order once, never luck, a sight or another turn', () => {
+    const r = started(duel());
+    const moved = ok(act(r, 'ann', { type: 'move', unit: 1, path: [[2, 2]], then: { type: 'wait' } })).record;
+    const back = ok(undo(moved, 'ann'));
+    expect(JSON.stringify(back.record.state)).toBe(JSON.stringify(r.state));
+    expect(back.record.seq).toBe(2);
+    expect(back.record.log).toEqual([]);
+    expect(back.reply?.cause).toBe('undo');
+    expect(reason(undo(back.record, 'ann'))).toBe('undo.once');
+    const fought = ok(act(r, 'ann', { type: 'move', unit: 2, path: [[2, 3], [3, 3], [4, 3]], then: { type: 'attack', x: 4, y: 2 } })).record;
+    expect(reason(undo(fought, 'ann'))).toBe('undo.luck');
+    const handed = ok(act(r, 'ann', END)).record;
+    expect(reason(undo(handed, 'bob'))).toBe('undo.none');
+    const foggy = started(plains(9, 3, [['infantry', 0, 0, 1], ['infantry', 1, 5, 1]]), { ...SETTINGS, fog: true });
+    const scouted = ok(act(foggy, 'ann', { type: 'move', unit: 1, path: [[1, 1], [2, 1], [3, 1]], then: { type: 'wait' } })).record;
+    expect(reason(undo(scouted, 'ann'))).toBe('undo.revealed');
+  });
+
+  it('resigns on its turn, out of turn when that ends the battle, else when its turn comes', () => {
+    const r = started(duel());
+    const own = ok(playMatch(r, 'ann', { op: 'resign', match: MATCH }));
+    expect(own.record.state!.winnerTeam).toBe(1);
+    expect(own.notify).toEqual([{ seat: 1, kind: 'ended' }]);
+    const other = ok(playMatch(r, 'bob', { op: 'resign', match: MATCH }));
+    expect(other.record.state!.winnerTeam).toBe(0);
+    expect(other.record.state!.current).toBe(0);
+    expect(other.reply?.cause).toBe('resign');
+    expect(reason(act(other.record, 'ann', END))).toBe('ended');
+
+    let three = started(plains(6, 6, [['infantry', 0, 1, 1], ['infantry', 1, 4, 4], ['infantry', 2, 4, 1]], 3));
+    const later = ok(playMatch(three, 'cat', { op: 'resign', match: MATCH }));
+    expect(later.steps).toEqual([]);
+    expect(later.record.seats[2]!.resigned).toBe(true);
+    three = ok(act(later.record, 'ann', END)).record;
+    const passed = ok(act(three, 'bob', END));
+    expect(passed.steps.filter((s) => s.cause === 'resign').length).toBe(3);
+    expect(passed.record.state!.players[2]!.defeated).toBe(true);
+    expect(passed.record.state!.current).toBe(0);
+    expect(passed.notify).toEqual([{ seat: 0, kind: 'turn' }]);
+  });
+});
+
+describe('battle clock (timeoutMatch)', () => {
+  it('ends an absent army turn, resigns it after two in a row, and forgets a turn played', () => {
+    const r = started(duel());
+    expect(reason(timeoutMatch(started(duel(), { ...SETTINGS, turnHours: null })))).toBe('noLimit');
+    const first = ok(timeoutMatch(r));
+    expect(first.record.state!.current).toBe(1);
+    expect(first.record.seats[0]!.missed).toBe(1);
+    expect(first.steps.every((s) => s.cause === 'timeout')).toBe(true);
+    expect(first.notify).toEqual([{ seat: 1, kind: 'turn' }]);
+    const back = ok(act(first.record, 'bob', END)).record;
+    const played = ok(act(back, 'ann', { type: 'move', unit: 1, path: [[2, 2]], then: { type: 'wait' } })).record;
+    expect(played.seats[0]!.missed).toBe(0);
+    // Its next turn runs out too: two in a row.
+    const out = ok(timeoutMatch(back));
+    expect(out.record.state!.winnerTeam).toBe(1);
+    expect(out.notify).toEqual([{ seat: 0, kind: 'ended' }, { seat: 1, kind: 'ended' }]);
+    expect(reason(timeoutMatch(out.record))).toBe('ended');
+  });
+});

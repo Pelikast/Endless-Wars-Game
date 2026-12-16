@@ -37,6 +37,9 @@ export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string; d
 /** A JSON object (not an array, not null): what every checked payload is made of. */
 export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
+/** An integer from `min` to `max`. */
+export const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+
 /** What a refusal's `detail` says of an exception (the engine's ActionError and MapFileError carry their reason as the message). */
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 

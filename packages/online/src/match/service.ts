@@ -1,0 +1,63 @@
+import type { Action, GameId, MapDef } from '@awm/engine';
+import type { MatchOutcome, MatchSettings, MatchStatus, MatchStep, MatchView, Seat } from './types.js';
+
+/**
+ * Online battles as the client sees them, whatever the backend (docs/MATCHES.md § 4.6): the
+ * server's `match` function (lot 2) or `LocalMatches` (tests, e2e, offline development). Both
+ * play through the same `playMatch`. Refusals throw `OnlineError` with the reason code.
+ */
+
+/** One army of a battle as listed. `name` null: a free seat, or a deleted account. */
+export interface MatchSeatSummary {
+  seat: Seat;
+  army: string;
+  name: string | null;
+  co: string | null;
+  you: boolean;
+}
+
+/** A battle as the Battles tab lists it. */
+export interface MatchSummary {
+  id: string;
+  mapName: string;
+  base: GameId;
+  settings: MatchSettings;
+  status: MatchStatus;
+  seats: MatchSeatSummary[];
+  /** Whose turn it is (null while open). */
+  current: Seat | null;
+  day: number;
+  seq: number;
+  yourTurn: boolean;
+  ended: MatchOutcome | null;
+}
+
+/** What the creator sends: a published map (`mapId`) or their own (`map`). */
+export interface NewMatchRequest {
+  mapId?: string;
+  map?: MapDef;
+  settings: MatchSettings;
+  co: string | null;
+  tagCo?: string | null;
+}
+
+export interface MatchService {
+  /** Makes a battle with the player in its first seat; the link invites the others. */
+  create(req: NewMatchRequest): Promise<{ match: MatchSummary; inviteUrl: string }>;
+  join(token: string, co: string | null, tagCo?: string | null): Promise<MatchSummary>;
+  /** The player's battles: their turn first, then waiting, then finished. */
+  list(): Promise<MatchSummary[]>;
+  /** The player's head view, and its steps after `sinceSeq` (none when they are no longer kept: use the view). */
+  view(match: string, sinceSeq?: number): Promise<{ view: MatchView; steps: MatchStep[] }>;
+  act(match: string, seq: number, action: Action): Promise<MatchStep>;
+  undo(match: string, seq: number): Promise<MatchStep>;
+  resign(match: string): Promise<void>;
+  /** The same map and settings again, the player in the first seat, the others invited anew. */
+  rematch(match: string): Promise<{ match: MatchSummary; inviteUrl: string }>;
+}
+
+/** Battles in the order the Battles tab shows them: the player's turn, then waiting (open or active), then finished. */
+export function sortMatches(list: MatchSummary[]): MatchSummary[] {
+  const rank = (m: MatchSummary) => (m.yourTurn ? 0 : m.status === 'ended' ? 2 : 1);
+  return [...list].sort((a, b) => rank(a) - rank(b));
+}
