@@ -20,3 +20,8 @@ export function dropLink(): void {
   for (const k of ['join', 'game', 'match']) url.searchParams.delete(k);
   history.replaceState(history.state, '', url);
 }
+
+/** A battle to open that did not come with the page's address (a notification tapped while the game was open). */
+export function followLink(link: DeepLink): void {
+  pending = link;
+}

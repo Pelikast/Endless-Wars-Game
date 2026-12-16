@@ -14,7 +14,8 @@ export const MAX_PAYLOAD_BYTES = 200;
 /** A notice waits a day for an offline phone. */
 const TTL_SECONDS = 86_400;
 
-export type NoticeKind = 'turn' | 'ended' | 'joined' | 'reminder';
+/** `test`: the notice Options sends to check the device (no battle: `m` and `map` are empty). */
+export type NoticeKind = 'turn' | 'ended' | 'joined' | 'reminder' | 'test';
 
 /** k: kind, m: battle id, map: map name, by: the opponent's name (none for a reminder), lang: the player's language. */
 export interface PushNotice {
@@ -49,8 +50,8 @@ export interface PushRequest {
 
 /**
  * The request delivering `notice` to a checked subscription. `Topic` (the battle id without its
- * dashes: 32 characters of the base64url alphabet, RFC 8030 § 5.4) lets a newer notice of a battle
- * replace one still waiting.
+ * dashes: 32 characters of the base64url alphabet, RFC 8030 § 5.4; a test's kind) lets a newer
+ * notice of a battle replace one still waiting.
  */
 export async function pushRequest(sub: CheckedSubscription, notice: PushNotice, vapid: VapidKeys, subject: string, nowSeconds: number): Promise<PushRequest> {
   const p256dh = fromBase64Url(sub.p256dh);
@@ -64,7 +65,7 @@ export async function pushRequest(sub: CheckedSubscription, notice: PushNotice, 
       'Content-Type': 'application/octet-stream',
       TTL: String(TTL_SECONDS),
       Urgency: 'normal',
-      Topic: notice.m.replace(/-/g, '').slice(0, 32),
+      Topic: (notice.m || notice.k).replace(/-/g, '').slice(0, 32),
     },
     body: await encryptPush(noticePayload(notice), { p256dh, auth }),
   };

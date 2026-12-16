@@ -1,7 +1,8 @@
 // The one writer of online battles (docs/MATCHES.md § 6): create, join, act, undo, resign, rematch.
 // Every field goes through `checkMatchRequest`, every order through the engine (`playMatch`); the
 // full game, its seed and its log stay in `match_private`, each seat gets its own view.
-// Notifications (`update.notify`) are decided by the pure core; sending them is lot 4 (push).
+// The seats a change concerns (`update.notify`, decided by the pure core) are notified after the
+// answer (_shared/notify.ts).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { admin, caller, fail, json, serve } from '../_shared/http.ts';
 import { checkMatchMap, checkMatchRequest, createMatch, joinMatch, playMatch, seatsOf, sha256Hex, toBase64Url } from '../_shared/awm.js';
@@ -49,7 +50,7 @@ async function create(db: SupabaseClient, me: string, source: { mapId: string | 
 async function join(db: SupabaseClient, me: string, req: { token: string; co: string | null; tagCo?: string | null }): Promise<Response> {
   const refused = await refusal(db, me, false);
   if (refused) return refused;
-  return changeMatch(db, { inviteHash: await sha256Hex(req.token) }, (l) => {
+  return changeMatch(db, { inviteHash: await sha256Hex(req.token) }, me, (l) => {
     if (!l.record.state && Date.parse(l.inviteExpires) <= Date.now()) return fail('invalid', 'expired');
     const u = joinMatch(l.record, me, req.co, req.tagCo ?? null);
     if (!u.ok) return fail('invalid', u.reason);
@@ -76,7 +77,7 @@ async function rematch(db: SupabaseClient, me: string, match: string): Promise<R
 
 /** An order, an undo or a resignation: the caller's own step back (nothing for a resignation). */
 function order(db: SupabaseClient, me: string, req: { op: 'act' | 'undo' | 'resign'; match: string }): Promise<Response> {
-  return changeMatch(db, { match: req.match }, (l) => {
+  return changeMatch(db, { match: req.match }, me, (l) => {
     const u = playMatch(l.record, me, req);
     if (!u.ok) return fail('invalid', u.reason);
     // A retry of the last order after a lost answer: the same answer, nothing played twice.

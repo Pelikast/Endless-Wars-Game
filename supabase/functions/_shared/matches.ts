@@ -5,6 +5,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { matchCommit, matchRow, matchSummary, recordOf, seatRows } from './awm.js';
 import { CHECK_VIOLATION, fail, TOO_MANY } from './http.ts';
+import { later, sendNotices, type Notice } from './notify.ts';
 
 /** Tries of a change whose write lost the race to another one (each reloads the battle and decides again). */
 const ATTEMPTS = 3;
@@ -13,7 +14,7 @@ const ATTEMPTS = 3;
 export interface RecordFields {
   id: string;
   mapId: string | null;
-  setup: { map: unknown; settings: unknown };
+  setup: { map: { name: string }; settings: unknown };
   seats: ({ co: string | null; tagCo: string | null } | null)[];
   state: unknown;
 }
@@ -53,14 +54,21 @@ export async function createInDb(db: SupabaseClient, creator: string, record: { 
 }
 
 /** What a request makes of the battle it read: an answer at once (a refusal, a retry), or a change to write, then its answer. */
-export type Decision = Response | { update: { record: unknown; steps: unknown[]; reply: unknown }; answer: () => Response | Promise<Response> };
+export type Decision = Response | { update: { record: unknown; steps: unknown[]; reply: unknown; notify: Notice[] }; answer: () => Response | Promise<Response> };
 
 /**
  * Reads the battle, lets `decide` play the request on it, and writes the change on top of the
  * version read; when another write came first, the battle is read again and the request decided
  * anew (the pure core then refuses what no longer holds: `stale`, `started`, or answers a retry).
+ * Once written, the seats the change concerns are notified after the answer; `actor`: the player
+ * whose request it is (named in the notices), null for the clock.
  */
-export async function changeMatch(db: SupabaseClient, by: { match?: string; inviteHash?: string }, decide: (l: Loaded) => Decision | Promise<Decision>): Promise<Response> {
+export async function changeMatch(
+  db: SupabaseClient,
+  by: { match?: string; inviteHash?: string },
+  actor: string | null,
+  decide: (l: Loaded) => Decision | Promise<Decision>,
+): Promise<Response> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const loaded = await loadMatch(db, by);
     if (!loaded) return fail('notFound', undefined, 404);
@@ -73,7 +81,10 @@ export async function changeMatch(db: SupabaseClient, by: { match?: string; invi
       if (refused) return refused;
       throw error;
     }
-    if (data === true) return d.answer();
+    if (data === true) {
+      later(sendNotices(db, { id: loaded.record.id, mapName: loaded.record.setup.map.name }, d.update.notify, actor));
+      return d.answer();
+    }
   }
   return fail('invalid', 'busy', 409);
 }

@@ -1026,6 +1026,32 @@ export const en = {
     yes: 'Yes, start',
     no: 'No',
   },
+  notify: {
+    push: {
+      turn: { title: "Your turn", body: "{by} has played on {map}: your turn.", anon: "Your turn on {map}." },
+      ended: { title: "Battle over", body: "The battle on {map} is over." },
+      joined: { title: "A player joined", body: "{by} joined the battle on {map}.", anon: "A player joined the battle on {map}." },
+      reminder: { title: "Your turn is running out", body: "12 hours left to play your turn on {map}." },
+      test: { title: "Notifications work", body: "You will be told here when it is your turn." },
+    },
+    ask: "Be told when it is your turn?",
+    askHint: "A notification on this device when an opponent has played. Your browser asks for permission next.",
+    yes: "Notify me",
+    no: "Not now",
+    install: "To be told when it is your turn on an iPhone or iPad, add the game to the Home Screen first (Share, then Add to Home Screen), and open it from there.",
+    ok: "OK",
+    setting: "Battle notifications",
+    settingHint: "A notification on this device when it is your turn in an online battle, or when a battle ends.",
+    test: "Send a test notification",
+    on: "On",
+    off: "Off",
+    blocked: "Blocked",
+    unsupported: "Not available",
+    blockedHint: "Notifications are blocked for this site: allow them in the browser's settings.",
+    unsupportedHint: "This browser cannot show notifications from the game, or you are not signed in.",
+    testSent: "Test notification sent: it should show in a few seconds.",
+    failed: "Notifications could not be set up: try again later.",
+  },
 };
 
 type Widen<T> = T extends string ? string : T extends readonly (infer U)[] ? Widen<U>[] : { [K in keyof T]: Widen<T[K]> };

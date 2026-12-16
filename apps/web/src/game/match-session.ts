@@ -69,6 +69,8 @@ export class MatchSession implements GameSession {
   /** Orders of the seat's turn on screen, and whether one was taken back already (undo goes one step back). */
   private turnOrders = 0;
   private undone = false;
+  /** Turns this device's seat ended since the battle was opened (the notifications' question follows the first). */
+  turnsEnded = 0;
 
   constructor(
     readonly id: string,
@@ -140,6 +142,7 @@ export class MatchSession implements GameSession {
   async act(a: Action): Promise<PlayedStep> {
     const step = await this.service.act(this.id, this.seq, a);
     const played = await this.take(step);
+    if (a.type === 'endTurn') this.turnsEnded++;
     if (step.events.some((e) => e.type === 'turn')) {
       this.turnOrders = 0;
       this.undone = false;

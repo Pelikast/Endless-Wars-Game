@@ -39,12 +39,13 @@ import { applySettings } from './apply-settings.js';
 import { gameSaved, gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
-import { dropLink, pendingLink } from './deep-links.js';
+import { dropLink, followLink, pendingLink } from './deep-links.js';
 import { GameScreen, type GameScreenHooks, type ResumedGame } from './game-screen.js';
 import { loadBattle, watchBattle } from './match-screen.js';
 import { battleMaps } from './battle-maps.js';
 import { enter, followingHistory, type HistoryFollower } from './history.js';
 import { hideMenuBanner, showMenuBanner, welcomed, welcomeNext, welcoming } from './menu-notes.js';
+import { closeNotifyCard, notifyOptions, offerNotify, onWorkerMessage, renewNotify, setBattleBadge } from './notifications.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
 
 /** The Pixi application, which `boot` creates before any screen with a board opens. */
@@ -155,16 +156,39 @@ async function showBattles(): Promise<BattlesScreen | null> {
   return screen;
 }
 
+/**
+ * Battle notices (`?dev=matches` until 0.2.0): the browser's subscription renewed at start; a notice
+ * tapped while the game is open leads to its battle, unless a game is on screen (the Battles tab lists it).
+ */
+export function followNotices(): void {
+  if (!devMatches(location.search)) return;
+  renewNotify();
+  onWorkerMessage((m) => {
+    if (m.type !== 'awm-open' || app.screens.game) return;
+    followLink({ kind: 'match', id: m.match });
+    void showBattles();
+  });
+}
+
 /** An online battle on the game screen: no save, rank or restart (its server holds it); leaving goes back to the Battles screen. */
 async function openBattle(id: string, base: GameId): Promise<void> {
   const nav = app.nav;
   const session = await loadBattle(id, base);
   if (nav !== app.nav) return;
   let stop = () => {};
+  let ended = 0;
   const game = showGame(session, null, Date.now(), {
     ...gameHooks('none'),
     leave: () => void showBattles(),
-    closed: () => stop(),
+    // The seat ended a turn: the notifications' question, once ever.
+    keep: () => {
+      if (session.turnsEnded > ended) offerNotify();
+      ended = session.turnsEnded;
+    },
+    closed: () => {
+      stop();
+      closeNotifyCard();
+    },
   });
   stop = watchBattle(game.ctrl);
 }
@@ -284,8 +308,9 @@ export async function showHome(): Promise<void> {
 async function markBattles(menu: MainMenu): Promise<void> {
   if (!devMatches(location.search) || !online().user()) return;
   try {
-    const list = await matches().list();
-    menu.setBadge('online', list.filter((m) => m.yourTurn).length);
+    const waiting = (await matches().list()).filter((m) => m.yourTurn).length;
+    menu.setBadge('online', waiting);
+    setBattleBadge(waiting);
   } catch {
     // Offline or the server busy: the menu goes without its number.
   }
@@ -379,6 +404,7 @@ async function showOptions(): Promise<void> {
     romCommand: (cmd: string, game: GameId) => void romCommand(cmd, game, showImport),
     addRoms: (files: File[]) => void addRoms(files),
     ...saveOptions(),
+    ...(devMatches(location.search) ? { notify: notifyOptions } : {}),
   });
   music.playSong('menu');
 }

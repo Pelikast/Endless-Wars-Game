@@ -24,3 +24,5 @@ export * from './push/encrypt.js';
 export * from './push/vapid.js';
 export * from './push/endpoint.js';
 export * from './push/payload.js';
+export * from './push/request.js';
+export * from './push/client.js';

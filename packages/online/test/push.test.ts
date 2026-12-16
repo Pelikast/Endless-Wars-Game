@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkPushCommand,
   checkPushSubscription,
   encryptPush,
   fromBase64Url,
   isPushEndpoint,
   MAX_PAYLOAD_BYTES,
   noticePayload,
+  PushClient,
   pushRequest,
   toBase64Url,
   vapidAuthorization,
@@ -154,5 +156,45 @@ describe('push subscriptions and notices', () => {
     expect(req.headers).toMatchObject({ 'Content-Encoding': 'aes128gcm', TTL: '86400', Urgency: 'normal', Topic: '00000000000040008000000000000001' });
     expect(req.headers.Authorization).toMatch(/^vapid t=/);
     expect(JSON.parse(new TextDecoder().decode(await decryptAsBrowser(req.body, agent, auth)))).toEqual(notice);
+  });
+});
+
+describe('requests to the push function', () => {
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/x';
+  const subscription = { endpoint, expirationTime: null, keys: { p256dh: RFC8291.uaPublic, auth: RFC8291.auth } };
+
+  it('checks every field', () => {
+    expect(checkPushCommand({ op: 'subscribe', subscription, lang: 'fr' })).toEqual({
+      ok: true,
+      value: { op: 'subscribe', subscription: { endpoint, p256dh: RFC8291.uaPublic, auth: RFC8291.auth }, lang: 'fr' },
+    });
+    expect(checkPushCommand({ op: 'subscribe', subscription, lang: 'xx' })).toMatchObject({ reason: 'lang' });
+    expect(checkPushCommand({ op: 'subscribe', subscription: { ...subscription, endpoint: 'https://evil.example/' }, lang: 'fr' })).toMatchObject({ reason: 'endpoint' });
+    expect(checkPushCommand({ op: 'unsubscribe', endpoint })).toEqual({ ok: true, value: { op: 'unsubscribe', endpoint } });
+    expect(checkPushCommand({ op: 'unsubscribe', endpoint: 'http://fcm.googleapis.com/x' })).toMatchObject({ reason: 'endpoint' });
+    expect(checkPushCommand({ op: 'test', endpoint, lang: 'de' })).toEqual({ ok: true, value: { op: 'test', endpoint, lang: 'de' } });
+    expect(checkPushCommand({ op: 'test', endpoint })).toMatchObject({ reason: 'lang' });
+    expect(checkPushCommand({ op: 'send', endpoint })).toMatchObject({ reason: 'op' });
+    expect(checkPushCommand([])).toMatchObject({ reason: 'request' });
+  });
+
+  it('sends only what the server accepts', async () => {
+    const sent: unknown[] = [];
+    const answer = (body: unknown) => (body && typeof body === 'object' && 'op' in body && body.op === 'test' ? { delivered: true } : { ok: true });
+    const client = new PushClient({ request: async <T>(_m: string, path: string, body?: unknown) => (sent.push([path, body]), answer(body) as T) });
+    await client.subscribe(subscription, 'en');
+    expect(await client.test(endpoint, 'en')).toBe(true);
+    await expect(client.unsubscribe('https://evil.example/')).rejects.toMatchObject({ code: 'invalid', reason: 'endpoint' });
+    expect(sent).toEqual([
+      ['/functions/v1/push', { op: 'subscribe', subscription, lang: 'en' }],
+      ['/functions/v1/push', { op: 'test', endpoint, lang: 'en' }],
+    ]);
+  });
+
+  it('gives a test notice its own topic', async () => {
+    const agent = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const sub = { endpoint, p256dh: toBase64Url(await raw(agent.publicKey)), auth: toBase64Url(new Uint8Array(16)) };
+    const req = await pushRequest(sub, { k: 'test', m: '', map: '', by: null, lang: 'en' }, (await vapidKeys()).keys, 'https://endless-wars.netlify.app', 1_000_000);
+    expect(req.headers.Topic).toBe('test');
   });
 });

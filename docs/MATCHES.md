@@ -212,9 +212,10 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
   posts with `TTL: 86400`, `Urgency: normal`, `Topic: <match id>` (a newer notice replaces an
   undelivered older one), marks `disabled_at` on 404/410, at most one notice per seat per match per
   15 minutes.
-- **Secrets**: VAPID private key as a function secret `VAPID_PRIVATE_KEY`, generated in the container and
-  sent straight to the management API by a script that never prints it (`CLAUDE.md`: no secret in the
-  chat); the public key goes in `apps/web/.env.production` (public by nature).
+- **Secrets**: the VAPID key pair and the cron's secret in Supabase Vault (lot 4 chose Vault over a function
+  secret, § 8g), generated in the container and sent straight to the management API by `scripts/push-secrets.ts`,
+  which never prints them (`CLAUDE.md`: no secret in the chat); the public key goes in `apps/web/.env.production`
+  (public by nature).
 - Redeployment: after every change of `packages/online` that touches matches (`CLAUDE.md`, "Production").
 
 ## 7. Notifications in the client
@@ -494,6 +495,77 @@ The screens of client play, all behind `?dev=matches` (`devMatches` in `ui/boot.
   would allow it); `glimpse` units, the hidden-HP badge, "?" for withheld funds; starting the move's animation before
   the server's answer; Rematch; a "New battle" from a community map's page.
 
+## 8g. Lot 4 results (session 91, 16/12/2026)
+
+Battle notifications are written, tested and checked in a browser through a fake push; **nothing of it is in
+production yet**: the session's safety check refused the three production steps (writing the server's secrets
+to Vault, applying the migration, and so deploying the functions that need it). They wait for the owner's go-ahead
+(below, "To roll out").
+
+- **Server secrets in Vault, not in function secrets.** The plan said "the VAPID private key as a function
+  secret". The management token cannot read function secrets (`edge_functions_secrets_read`), so a deployed key
+  could never be checked, and the cron's secret had to be in Vault anyway (§ 5): both now live in **Supabase Vault**
+  (`vapid_public_key`, `vapid_private_key`, `match_tick_secret`), put there by `scripts/push-secrets.ts` (made in
+  the container with WebCrypto, sent in the body of one SQL request to the management API, never printed; a secret
+  already held is kept, since new VAPID keys would orphan every browser's subscription). The functions read them
+  through `push_vapid_keys()` and `match_tick_secret()`, granted to the service role only. The script writes the
+  public key to `apps/web/.env.production` (`VITE_VAPID_PUBLIC_KEY`).
+- **Migration `20261216150000_push_notify.sql`** (new; none modified): `match_notices.day`; `push_subscribe`
+  (upsert by endpoint: signed in to another account on the same browser, the subscription follows it; at most 10
+  live a player, older ones put aside), `push_unsubscribe`, `push_sent` (`last_success_at`, `disabled_at` on
+  404/410), `match_notice_targets` (records each notice and returns the live subscriptions to post to),
+  `match_tick_due`, `match_expire_invites` (an open battle whose invitation expired ends, `rev` + 1), the two Vault
+  readers; all `security definer`, service role only; and the **cron job** (`pg_cron` + `pg_net`, every 15
+  minutes, the secret read from Vault when the job runs, never written in it), skipped on a database without those
+  extensions (the SQL tests). Tests: `supabase/tests/push.sql` (Vault stubbed in `stub-auth.sql`).
+- **The cap, made precise.** "At most one notice per seat per battle per 15 minutes" taken literally loses notices
+  that matter: in a quick exchange, a player who puts the phone down 5 minutes after their last notice would never
+  hear that it is their turn again. A turn notice can only follow the seat's own End turn, so turns cannot spam; the
+  rule is now **each notice once**: a turn notice and a reminder once per turn of a seat (the battle's day), the end
+  once, a join at most once in 15 minutes per seat. The `Topic` header and the notification's `tag` (the battle id)
+  keep one notice per battle on the phone anyway.
+- **Functions**: `_shared/notify.ts` (`sendNotices`: the targets from the database, the opponent's name, each
+  message encrypted and signed by `packages/online/src/push`, posted with `TTL: 86400`, `Urgency: normal`,
+  `Topic`; `deliver` notes successes and dead endpoints; `later` hands the work to `EdgeRuntime.waitUntil`, after
+  the answer). `changeMatch` notifies after every write it makes (`match`: join, act, undo, resign; `delete-account`
+  without a name; `match-tick`). **`push`** (`subscribe` / `unsubscribe` / `test`, every field through
+  `checkPushCommand` in `packages/online/src/push/request.ts`, endpoints through the allowlist; a test goes only to
+  one of the caller's own live subscriptions, named by its endpoint, and answers whether its push service took it).
+  **`match-tick`** (deployed with `verify_jwt: false`: the cron has no player's token; refuses any call whose
+  `x-tick-secret` differs from Vault's, compared through SHA-256 digests in constant time; ends overdue turns with
+  `timeoutMatch`, up to 50 a call, re-checking the deadline on the battle it read; reminds 12 hours before a deadline,
+  once per turn; ends expired invitations). `scripts/deploy-functions.sh` deploys both. `deno check` gives only the
+  known false positives of the untyped bundle (§ 8d).
+- **Client** (all behind `?dev=matches`): `sw/push.ts`, compiled on its own by `vite.config.ts` into the `sw.js` the
+  build writes, with the `notify.push.*` texts of the six languages taken from `i18n/` at build time: a notice
+  becomes a notification in the payload's language (`tag` = battle, a test its own), the icon gets a mark for a
+  turn or a reminder, open pages are told (`awm-push`: a battle on screen asks its server at once instead of
+  waiting for the next poll); a tap focuses an open page and tells it (`awm-open`: the Battles screen opens the
+  battle unless a game is on screen) or opens `./?match=<id>&dev=matches`. `app/notifications.ts`: the question
+  ("Be told when it is your turn?", a window in the banner style) after the seat's **first End turn** in a battle,
+  once ever; Yes calls the browser's prompt within the click; on an iPhone outside the Home Screen the install tip
+  instead; the answer and the subscription given to the server under **`awm-match-notify`** (`ENGINEERING.md` § 2.2);
+  the subscription renewed at start when the browser changed it or the language changed; Options' main tab ends
+  with **"Battle notifications"** (← → on/off, A: test, or turn off; blocked or impossible here, the preview says
+  why); the app icon's number (Badging API) is set with the main menu's. Pure parts in `ui/notify-ask.ts`; tests in
+  `apps/web/test/notify.test.ts` (states, question once, texts of every language, the worker's handlers on a fake
+  scope) and `packages/online/test/push.test.ts` (request checks, the client).
+- **E2E** `scripts/e2e/push.cjs`, on the regular build (the single-file build has no worker): the DevTools protocol
+  delivers fake pushes to the service worker as a push service would: a French turn notice shows "À toi de jouer /
+  Ann a joué sur River : à toi." and the page is told; an end notice in German replaces it (same battle), a test
+  stands apart, junk shows nothing; no console error. It needs the full Chromium in its new headless mode and a
+  profile on disk (the headless shell refuses notifications; Chrome has no push in a profile not kept).
+  **A real push to a desktop Chromium is not possible from the container**: Chromium registers with Google's push
+  service at `android.clients.google.com`, which the environment's network refuses.
+- **To roll out** (each refused here by the safety check; the owner allows them, or runs them):
+  1. apply `supabase/migrations/20261216150000_push_notify.sql` through the management API and record it in
+     `supabase_migrations.schema_migrations`;
+  2. `SUPABASE_ACCESS_TOKEN=… NODE_USE_ENV_PROXY=1 npx vite-node scripts/push-secrets.ts`, then commit the
+     public key it writes in `apps/web/.env.production`;
+  3. `npm run build:functions && bash scripts/deploy-functions.sh match push match-tick delete-account`;
+  4. the owner's test: open the site with `?dev=matches` on Android Chrome and on a desktop browser, sign in, Options
+     → Battle notifications → On, then A → Send a test notification; then a battle between two accounts.
+
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry
@@ -519,7 +591,7 @@ The screens of client play, all behind `?dev=matches` (`devMatches` in `ui/boot.
 | **1. Pure core** (done 16/12/2026, § 8c) | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
 | **2. Server** (done 16/12/2026 but the game against production, § 8d) | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
 | **3. Client play** (3a and 3b done 16/12/2026, § 8e, § 8f; the run through the real server waits for the service role key) | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
-| **4. Notifications** | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
+| **4. Notifications** (written and tested 16/12/2026, § 8g; production rollout waits for the owner) | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
 | **5. Finish and open** | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
 
 ## 11. Security checklist (each item has a test)
@@ -530,7 +602,7 @@ The screens of client play, all behind `?dev=matches` (`devMatches` in `ui/boot.
 - Invite token: 128 bits, stored hashed, expires, single match.
 - Push endpoints restricted to known push services; payload encrypted (RFC 8291) and minimal.
 - Rate limits on creation and open matches; notices capped per seat.
-- No secret in the repository or the chat; the cron secret lives in Vault, the VAPID key in function secrets.
+- No secret in the repository or the chat; the cron secret and the VAPID keys live in Vault.
 - Account deletion covers every new table; nothing else is ever deleted.
 
 ## 12. Risks

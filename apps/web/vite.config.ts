@@ -1,19 +1,31 @@
 import { readFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
+import { LANGUAGES } from './src/i18n/index.js';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 /** The day this build was made (UTC), shown with the version in the Credits: it tells two builds apart. */
 const built = new Date().toISOString().slice(0, 10);
 
 /**
+ * The battle notices' handlers (src/sw/push.ts), compiled on their own, and installed with the texts
+ * of every language: the worker reads no settings and loads no other file.
+ */
+async function pushHandlers(): Promise<string> {
+  const source = readFileSync(new URL('./src/sw/push.ts', import.meta.url), 'utf8');
+  const { code } = await transformWithEsbuild(source, 'push.ts', { format: 'iife', globalName: 'awmPush', target: 'es2020' });
+  const texts = Object.fromEntries(Object.entries(LANGUAGES).map(([lang, { messages }]) => [lang, messages.notify.push]));
+  return `${code}awmPush.installPush(self, ${JSON.stringify(texts)});\n`;
+}
+
+/**
  * Writes the service worker with the list of every built file, so the game
- * works offline from the first visit.
+ * works offline from the first visit, and the battle notices' handlers.
  */
 function serviceWorker(): Plugin {
   return {
     name: 'awm-service-worker',
     apply: 'build',
-    generateBundle(_, bundle) {
+    async generateBundle(_, bundle) {
       const files = ['./', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', ...Object.keys(bundle).map((f) => `./${f}`)];
       const version = Date.now().toString(36);
       this.emitFile({
@@ -46,7 +58,7 @@ self.addEventListener('fetch', (e) => {
       .then((hit) => hit || fetch(e.request).catch(() => own('./'))),
   );
 });
-`,
+${await pushHandlers()}`,
       });
     },
   };

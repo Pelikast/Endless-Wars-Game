@@ -7,6 +7,13 @@
  * device save brings it back after the reload anyway).
  */
 
+/**
+ * Whether this page has the service worker: the built game served over http(s); not the development
+ * server nor the single-file build, which has none to register.
+ */
+export const workerAvailable = () =>
+  import.meta.env.PROD && import.meta.env.MODE !== 'single' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && location.protocol !== 'file:';
+
 /** What `watchUpdates` needs of `navigator.serviceWorker` (a fake in the tests). */
 export interface WorkerContainer {
   readonly controller: object | null;

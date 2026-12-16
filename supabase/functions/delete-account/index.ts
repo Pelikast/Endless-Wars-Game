@@ -15,7 +15,8 @@ async function resignBattles(db: SupabaseClient, me: string): Promise<void> {
   const { data, error } = await db.from('match_seats').select('match_id, matches!inner(status)').eq('user_id', me).eq('matches.status', 'active');
   if (error) throw error;
   for (const { match_id: match } of data ?? []) {
-    const answer = await changeMatch(db, { match }, (l) => {
+    // The others are told (their turn, or the end) without a name: the account is about to go.
+    const answer = await changeMatch(db, { match }, null, (l) => {
       const u = playMatch(l.record, me, { op: 'resign', match });
       // Already out of it (defeated, or the battle just ended): nothing to play.
       if (!u.ok) return json({ ok: true });

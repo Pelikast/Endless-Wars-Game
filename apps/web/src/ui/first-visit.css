@@ -55,3 +55,4 @@
 .ew-banner .ew-lead + .ew-bannerrow { margin-top: calc(var(--u) * 4); }
 .ew-bannerrow p { flex: 1; }
 .ew-bannerrow .ew-btn { flex: none; }
+.ew-notifybtns { justify-content: flex-end; margin-top: calc(var(--u) * 4); }
