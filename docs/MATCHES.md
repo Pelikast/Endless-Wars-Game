@@ -243,7 +243,7 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
   import and the sign-in (`app/deep-links.ts`, through `ui/boot.ts`'s state machine and history).
 - The local "Continue" save (`awm.save`) is not used by matches: the server is the save.
 
-## 9. Owner's decisions (reasonable defaults taken; the owner may change any of them)
+## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry
    (rather than a sixth main-menu entry).
