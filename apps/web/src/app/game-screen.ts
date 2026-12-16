@@ -7,7 +7,8 @@ import { actionMoments, DialogueDirector, endTurnMoment } from '../game/dialogue
 import { GuideDirector } from '../game/guide.js';
 import { tilesToShow } from '../game/sight.js';
 import { startFocus } from '../game/focus.js';
-import type { GameSetup, Session } from '../game/session.js';
+import type { MatchSession } from '../game/match-session.js';
+import { Session, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { online, type RankedGame } from '../online/client.js';
 import { BoardView } from '../render/board.js';
@@ -46,6 +47,8 @@ export interface GameScreenHooks {
    * when nothing was played): on the device and in the cloud, or nowhere (an editor test-play).
    */
   keep(game: SavedGame | null, action?: Action): void;
+  /** The screen closed (an online battle stops asking its server). */
+  closed?(): void;
 }
 
 /** What a game taken up again had kept besides its actions: its dialogue scenes, guidance step and clock. */
@@ -92,7 +95,7 @@ export class GameScreen {
 
   constructor(
     private pixi: Application,
-    session: Session,
+    session: Session | MatchSession,
     readonly ranked: RankedGame | null,
     private hooks: GameScreenHooks,
     /** When the game began (ms since 1970): the mission record's time. */
@@ -131,14 +134,16 @@ export class GameScreen {
       hd2d: () => this.display.hd2d,
       toggleTop: () => this.display.toggleTop(),
       tileRect: (x, y) => this.display.tileRect(x, y),
-      replay: () => this.restart(),
+      // An online battle is not played again from here: its server holds it.
+      ...(session instanceof Session ? { replay: () => this.restart() } : {}),
       next: () => {
         if (this.next) hooks.next(this.next);
       },
       unitPicture: unitPictures(pixi.renderer, app.theme),
     });
     // The CO's theme on its turns, power themes, the result at the end.
-    const humans = [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))];
+    // An online battle's victory or defeat is the seat's.
+    const humans = session instanceof Session ? [...new Set((session.setup.ai ?? []).flatMap((ai, i) => (ai ? [] : [s.players[i]?.team ?? i])))] : [session.viewerTeam()];
     const tune = () => {
       // The result's music waits for its screen, after the last fight and scenes.
       if (!this.box && (this.ctrl.mode.kind !== 'gameOver' || this.ui.endShown)) music.play(music.forGame(session.state, humans, session.rules.choice.base));
@@ -185,8 +190,9 @@ export class GameScreen {
     const over = events.some((e) => e.type === 'gameOver');
     this.save(over, session.log.at(-1));
     if (over && this.ranked) void this.submit(this.ranked);
-    if (over && !this.ranked) void this.rank();
-    if (over && !this.ranked) void this.offerNext();
+    const local = session instanceof Session ? session : null;
+    if (over && local && !this.ranked) void this.rank(local);
+    if (over && local && !this.ranked) void this.offerNext(local);
   }
 
   /** The game in progress kept (none once it is over), with the scenes it has shown; `action`: the one just played. */
@@ -243,9 +249,9 @@ export class GameScreen {
   }
 
   /** A mission's rank and record at its end (stays on this device). */
-  private async rank(): Promise<void> {
+  private async rank(session: Session): Promise<void> {
     try {
-      this.ui.setMission(await finishMission(this.ctrl.session, this.startedAt, new Date()));
+      this.ui.setMission(await finishMission(session, this.startedAt, new Date()));
     } catch (e) {
       // The victory screen stays without its rank; the game itself is over and saved.
       console.error('mission not ranked', e);
@@ -253,9 +259,9 @@ export class GameScreen {
   }
 
   /** Next mission on the result screen, when this mission was won and its series goes on. */
-  private async offerNext(): Promise<void> {
+  private async offerNext(session: Session): Promise<void> {
     try {
-      this.next = await followingMission(this.ctrl.session);
+      this.next = await followingMission(session);
       this.ui.setNext(this.next !== null);
     } catch (e) {
       // The result screen keeps Play again and Back.
@@ -371,6 +377,7 @@ export class GameScreen {
   /** The army the camera starts on: the player to move, or the first human one while a computer plays. */
   private get viewer(): number {
     const s = this.ctrl.session;
+    if (!(s instanceof Session)) return s.seat;
     const human = s.state.players.findIndex((p) => !p.ai);
     return s.isAi() && human >= 0 ? human : s.state.current;
   }
@@ -397,6 +404,7 @@ export class GameScreen {
       this.ui.showEnd();
       this.tune();
     }
+    if (this.ctrl.mode.kind === 'remote' && !this.steps.showing && !this.talking) this.watchRemote(dt);
     if (this.ctrl.mode.kind === 'ai' && !this.steps.showing && !this.talking) {
       this.aiWait += dt;
       this.think();
@@ -408,6 +416,16 @@ export class GameScreen {
         this.aiAnswer = null;
         this.ctrl.aiStep(answer.action);
       }
+    }
+  }
+
+  /** An online battle's other seats: their steps are presented at the computer's pace (the same setting). */
+  private watchRemote(dt: number): void {
+    this.aiWait += dt;
+    const pause = AI_SPEEDS[app.settings.aiSpeed];
+    if ((pause === 0 || !this.board.busy) && this.aiWait >= pause) {
+      this.aiWait = 0;
+      this.ctrl.remoteStep();
     }
   }
 
@@ -433,6 +451,7 @@ export class GameScreen {
   }
 
   destroy(): void {
+    this.hooks.closed?.();
     this.clock.destroy();
     this.steps.destroy();
     this.box?.el.remove();

@@ -430,7 +430,7 @@ in Node; **3b** adds the screens, links, polling, texts and the e2e scenario.
   opponent's turn the view rebuilt from steps equals the server's head view by content; undo through the server; a
   second device left behind is refused `stale`, then presents the missed step; a resignation ends the battle for both.
 
-**Lot 3b, next session** (where 3a stopped): `online/matches.ts` (the client's `MatchService`: `SupabaseMatches`
+**Lot 3b** (where 3a stopped; done in session 90, § 8f): `online/matches.ts` (the client's `MatchService`: `SupabaseMatches`
 when the project is configured, else `LocalMatches` kept in `localStorage` under a new key `awm-match-local`, added
 to `ENGINEERING.md` § 2.2; `?dev=norom` local); a **Battles screen of its own** (`ui/online/battles.ts`, a
 `PickScreen` reached from a fourth tab of the Online screen when `?dev=matches`, because `ui/online/screen.ts` is at
@@ -442,6 +442,57 @@ window (CO), the number on the Online menu entry; `app/match-screen.ts` opens a 
 the ROM import and the sign-in (through `ui/boot.ts`); every text in the 6 languages; the e2e scenario plays a 2-seat
 fog battle in one browser through `LocalMatches` (two local profiles), and through production when
 `SUPABASE_SERVICE_ROLE_KEY` is set.
+
+## 8f. Lot 3b results (session 90, 16/12/2026)
+
+The screens of client play, all behind `?dev=matches` (`devMatches` in `ui/boot.ts`) until 0.2.0.
+
+- **`online/matches.ts`**: `matches()` is `SupabaseMatches` when the build has the Supabase project (`online()` is a
+  `SupabaseService`), else `LocalMatches` kept under the new key **`awm-match-local`** (so `?dev=norom` and the
+  single-file build play locally, any local profile taking any seat). The server keeps only an invitation's hash, so
+  the creator's device keeps the link under the new key **`awm-match-invites`** (both added to `ENGINEERING.md` § 2.2);
+  `shareableInvite` adds the battle's game (`&game=`: the joiner chooses a CO of it before the server answers) and,
+  until 0.2.0, the page's `dev` switches.
+- **Battles screen** (`ui/online/battles.ts`, a `PickScreen`; pure windows in `ui/online/battle-windows.ts`): reached
+  from a fourth tab of the online screen (`OnlineHooks.battles`, present only with the flag), screen `battles` one
+  level below `online` in the history. Tabs Your turn (with its count) / Waiting / Finished; New battle (the player's
+  own maps, then the demo maps under their localised name; fog, starting funds 0 to 10 000, 1 / 3 / 7 days or no
+  limit, CO; `checkMatchMap` before sending, its reasons as `online.reasons.*`); the invitation window shows the link
+  in a field, Share (Web Share) where the device has it, else Copy; joining (CO); sign-in in the screen's own window,
+  so a link waits through it. Rows are `.battlecard`; `window.awmBattles` is the screen (test hooks, `ENGINEERING.md`
+  § 2.5). The main menu's Online entry carries the number of battles waiting for the player (`MainMenu.setBadge`).
+  **Community maps** are not offered yet (their page would need a "New battle" button with `mapId`): lot 5.
+- **On the game screen** (`app/match-screen.ts`, wired by `openBattle` in `app/screens.ts`): `loadBattle` makes the
+  seat's `MatchSession`; the `GameScreen` takes a `Session | MatchSession` (no save: slot `none`; no rank, no next
+  mission, no Play again on the result screen, no Restart in Quit's menu: `confirmItems(id, battle)`); Victory or
+  Defeat, the camera's start and the result's music are the seat's. `GameScreen.frame` presents the other seats'
+  steps with `remoteStep` at the computer's pace setting; the `remote` mode shows "<army> is playing…" in the computer's
+  corner (`theirTurnHtml`). `watchBattle` polls through the new `TurnFlow.refresh` (only in `remote` mode with no
+  step waiting, so it never races a step being presented): every 10 s, every 60 s once nothing came for 5 minutes
+  (`pollDelay`), stopped while the page is hidden and at once when it shows again, stopped when the screen closes
+  (`GameScreenHooks.closed`). **While the others play, the game menu holds Options and Quit** (with Resign; `rest()`
+  returns to `remote` when it closes): a wait of days must not lock the player in.
+- **Resigning** goes through `MatchService.resign` (`MatchSession.resign`), not as an order: `resign` is not among the
+  orders the `match` function accepts (`checkMatchRequest`); its step then comes like another seat's. The 3a test had
+  passed only because `LocalMatches` does not run `checkMatchRequest` on orders.
+- **Links** (`app/deep-links.ts`, parsed by `deepLinkOf` in `ui/boot.ts`): `?join=<token>&game=<game>` and
+  `?match=<id>` are kept in memory from the page's opening until answered (joined, opened, or their window closed);
+  `showTitle` and `showHome` lead to the Battles screen while one waits, so it survives the first visit's ROM import
+  and the sign-in; answered, it leaves the address (`history.replaceState`), so a reload does not answer it again.
+- **Refusals** read `match.refused.*` (stale, notYourTurn, ended, action, undo, network, other); every new text is in
+  the 6 languages (`match.*`, `online.reasons.*`).
+- **Tests**: `apps/web/test/battles.test.ts` (links, history level, the New battle draft, windows, a battle's facts
+  escaped, the polling's pace, no Restart), `match-play.test.ts` extended (polling only on the others' turn, the menu
+  while watching, resignation through the service), `first-visit.test.ts` (no Play again after a battle). **E2E**:
+  `scripts/e2e/match.cjs` plays, in one browser with two local profiles, a 2-seat fog battle: sign in, New battle with
+  fog, the invitation link, sign out, open the link (sign-in, then the join window), two full rounds by both seats
+  through the game screen (the "is playing" panel after each End), Ann resigns (Defeat, Back to menu only), Bob sees
+  Victory under Finished; no console error, on both boards (≈ 23 s each).
+- **Not done** (next lots): the battle through the real server with two accounts (needs `SUPABASE_SERVICE_ROLE_KEY`,
+  as `scripts/match-e2e.ts`); replaying the opponents' turn when a battle is opened later (the device keeps no older
+  view: only steps that arrive while the battle is on screen are presented; keeping the last view seen per battle
+  would allow it); `glimpse` units, the hidden-HP badge, "?" for withheld funds; starting the move's animation before
+  the server's answer; Rematch; a "New battle" from a community map's page.
 
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
@@ -467,7 +518,7 @@ fog battle in one browser through `LocalMatches` (two local profiles), and throu
 | **0. Research and measure** (done 16/12/2026, § 8b) | ROM research of § 4.3 (what an opponent's view shows in fog), noted in `docs/research/README.md`; measure: size of `GameState` and of a view on the largest maps (JSON and gzip), time of `playAction` + `viewFor` × 4 in Deno; edge cold/warm start with the bundle | figures in `docs/PLAN.md`; go/no-go on "full view per step" (else steps carry diffs) |
 | **1. Pure core** (done 16/12/2026, § 8c) | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
 | **2. Server** (done 16/12/2026 but the game against production, § 8d) | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
-| **3. Client play** (3a done 16/12/2026, § 8e; 3b next) | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
+| **3. Client play** (3a and 3b done 16/12/2026, § 8e, § 8f; the run through the real server waits for the service role key) | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
 | **4. Notifications** | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
 | **5. Finish and open** | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
 

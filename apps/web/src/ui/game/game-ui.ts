@@ -7,11 +7,12 @@ import type { ScreenRect } from '../../render/camera.js';
 import type { BoardTheme } from '../../render/theme.js';
 import type { Tile } from '@awm/ai';
 import { focusNav, hex, setHtml, Toast } from '../dom.js';
+import { MatchSession } from '../../game/match-session.js';
 import { gameEndHtml, type MissionResult } from '../mission-result.js';
 import { PANEL_PLACES, pickPanelPlace, sheetHeight, type PanelPlace } from '../panel-place.js';
 import { hudHtml } from './hud.js';
 import { gameIconStyle } from './icons.js';
-import { aiTurnHtml, menuHtml, targetHtml } from './menus.js';
+import { aiTurnHtml, menuHtml, targetHtml, theirTurnHtml } from './menus.js';
 import { rulesSheetHtml } from './rules-sheet.js';
 import { infoHtml, objectivesHtml, turnHtml, viewerTeam } from './sheets.js';
 import { gameScale, gameStyle } from './scale.js';
@@ -24,7 +25,8 @@ interface GameUiHooks {
   settingsHtml(): string;
   onSettingsClick(el: HTMLElement): void;
   quit(): void;
-  replay(): void;
+  /** Play again on the result screen; absent, it is not offered (an online battle). */
+  replay?(): void;
   /** Starts the next mission of the series (offered by `setNext`). */
   next(): void;
   /** The HD-2D board is on screen: the top bar has its top view's button. */
@@ -172,6 +174,7 @@ export class GameUI {
     if (m.kind === 'menu') this.setPanel(menuHtml(this.view, m.menu));
     else if (m.kind === 'target') this.setPanel(targetHtml(this.view, m));
     // The computer's turn: one line in the bottom right corner, under the HD-2D camera's orb.
+    else if (m.kind === 'remote') this.setPanel(theirTurnHtml(this.view), 'corner');
     else this.setPanel(m.kind === 'ai' ? aiTurnHtml() : '', m.kind === 'ai' ? 'corner' : null);
   }
 
@@ -222,9 +225,10 @@ export class GameUI {
     if (m.kind === 'turnStart') html = turnHtml(this.view);
     else if (m.kind === 'gameOver' && this.ended) {
       const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
-      // Against the computer, the lone human sees Victory or Defeat.
+      // Against the computer the lone human, in an online battle the seat, sees Victory or Defeat.
       const humans = s.players.filter((p) => !p.ai);
-      const lost = winner && humans.length === 1 && humans[0]?.team !== winner.team;
+      const team = ctrl.session instanceof MatchSession ? ctrl.session.viewerTeam() : humans.length === 1 ? humans[0]?.team : undefined;
+      const lost = winner && team !== undefined && team !== winner.team;
       html = gameEndHtml({
         title: !winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'),
         winner: winner ? t('victory.winner', { army: armyName(winner.army) }) : null,
@@ -234,6 +238,7 @@ export class GameUI {
         status: this.result,
         lost: !!lost,
         next: !lost && this.hasNext,
+        again: !!this.hooks.replay,
       });
     } else if (ctrl.info) html = infoHtml(this.view, ctrl.info[0], ctrl.info[1]);
     if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
@@ -340,7 +345,7 @@ export class GameUI {
         this.closeModal();
         break;
       case 'replay':
-        this.hooks.replay();
+        this.hooks.replay?.();
         break;
       case 'next':
         this.hooks.next();

@@ -51,7 +51,7 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    Before touching `engine`, `ai` or `online`: rerun the golden references (§
    4).
 2. **Player data.** Formats stored on the device: `localStorage` `awm.settings`, `awm.save` (`SavedGame`; optional
-   field `scenes` since 04/12/2026: the dialogue scenes already shown; optional field `guide` since 15/12/2026: AW1 Field Training's guidance step; optional field `clock` since 16/12/2026: the milliseconds a real-time limit's clock has counted; optional field `charge` since 16/12/2026: the milliseconds the battle satellite's laser charge has counted), `awm-online-local`, `awm-online-session`,
+   field `scenes` since 04/12/2026: the dialogue scenes already shown; optional field `guide` since 15/12/2026: AW1 Field Training's guidance step; optional field `clock` since 16/12/2026: the milliseconds a real-time limit's clock has counted; optional field `charge` since 16/12/2026: the milliseconds the battle satellite's laser charge has counted), `awm-online-local`, `awm-online-session`, `awm-match-local` (online battles kept on the device by `LocalMatches` when no server is set up, since 16/12/2026), `awm-match-invites` (the invitation links of the battles made on the device: the server keeps only their hash, since 16/12/2026),
    `awm-published`, `awm.missionRun` (ticket of a ranked mission game in progress), `awm-install-hint` (install tip
    already dismissed); IndexedDB `awm-maps`, `awm-rom` (`roms`, `romBytes`); OPFS; `MapDef`/`.awm.json`
    (`formatVersion`); `GameState` (save and server resume point `runs.checkpoint`); ROM kits (`ArtKit`, `SoundKit`,
@@ -71,8 +71,8 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    side, every value inserted in a PostgREST URL goes through `encodeURIComponent`; all built HTML
    goes through `esc()`. No `innerHTML` with unescaped text.
 5. **Test hooks** (Playwright and tests): `window.awm`, `window.awmEditor`,
-   `window.awmOnline`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
-   `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`. They are not renamed.
+   `window.awmOnline`, `window.awmBattles`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
+   `.battlecard`, `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`, `?dev=matches` (online battles, until 0.2.0). They are not renamed.
 6. **iOS**: no `accept` attribute on file fields (`acceptAttr`).
 7. **Never** any ROM or extracted data (apart from the rules figures `packages/engine/data` and `packages/ai/data`) in a
    working branch, and never anything from the private branches of the original repository in the public repository
@@ -127,7 +127,7 @@ Depending on the scope touched, in addition:
 | `engine`, `ai`, `online` | **replay golden reference** `scripts/golden/replay.ts` (see below) identical to the reference; otherwise it is a regression, or a rules change decided by the owner (then: new reference, note in `docs/PLAN.md`, redeployment of the edge functions) |
 | `rom` | tests with the three ROMs (and, optionally, the three European ones `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds`: the tests that need them skip without them); the ROMs are in no code repository: everyone places their own in `roms/` (ignored by git); **extraction golden reference** `scripts/golden/extract.ts` identical, otherwise reader version incremented |
 | `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
-| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; screenshots in the scratchpad only |
+| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; when online battles are touched, `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards); screenshots in the scratchpad only |
 | end of session | complete `npm test`, `npm run build`, republication of `awm-embed.html` to the artifact (CLAUDE.md) |
 | publication to production | version of `apps/web/package.json` (and its line in `package-lock.json`) incremented: last figure for a fix, as `CLAUDE.md` says; both repositories moved to the same commit |
 

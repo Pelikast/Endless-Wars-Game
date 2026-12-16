@@ -15,6 +15,7 @@ import type { CampaignScreen } from '../ui/setup/campaign.js';
 import type { ImportScreen } from '../ui/import-screen.js';
 import type { MainMenu } from '../ui/main-menu.js';
 import type { OnlineScreen } from '../ui/online/screen.js';
+import type { BattlesScreen } from '../ui/online/battles.js';
 import type { OptionsScreen } from '../ui/options-screen.js';
 import type { PrivacyScreen } from '../ui/privacy.js';
 import type { TitleScreen } from '../ui/title-screen.js';
@@ -44,6 +45,7 @@ export interface OpenScreens {
   game: GameScreen | null;
   editor: EditorScreen | null;
   online: OnlineScreen | null;
+  battles: BattlesScreen | null;
   privacy: PrivacyScreen | null;
 }
 
@@ -83,7 +85,7 @@ export const app: AppState = {
   roms: { records: [], extracted: [], missing: [], status: '' },
   kitsReady: Promise.resolve(),
   menuSource: null,
-  screens: { title: null, menu: null, campaign: null, maps: null, options: null, credits: null, import: null, game: null, editor: null, online: null, privacy: null },
+  screens: { title: null, menu: null, campaign: null, maps: null, options: null, credits: null, import: null, game: null, editor: null, online: null, battles: null, privacy: null },
   nav: 0,
   lastEntry: null,
   onlineReturn: null,
@@ -99,6 +101,7 @@ declare global {
     awm?: GameScreen;
     awmEditor?: EditorScreen;
     awmOnline?: OnlineScreen;
+    awmBattles?: BattlesScreen;
     awmMusic?: Music;
   }
 }

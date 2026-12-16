@@ -99,6 +99,14 @@ export class MainMenu extends ConsoleScreen {
     this.begin();
   }
 
+  /** A number beside an entry (the online battles waiting for the player's turn); 0 removes it. */
+  setBadge(entry: MenuEntry, n: number): void {
+    const item = this.el.querySelector<HTMLElement>(`[data-entry="${entry}"]`);
+    if (!item || this.gone) return;
+    item.querySelector('.ew-badge')?.remove();
+    if (n > 0) item.insertAdjacentHTML('beforeend', ` <b class="ew-badge" aria-label="${esc(t('match.badge', { n }))}">${n}</b>`);
+  }
+
   /** Keyboard and gamepad (shared handlers). */
   key(key: string): boolean {
     const n = this.entries.length;

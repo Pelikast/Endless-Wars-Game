@@ -13,20 +13,23 @@ import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
 import { inProgressOf } from '../game/in-progress.js';
 import { restartOf } from '../game/restart.js';
+import type { MatchSession } from '../game/match-session.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
+import { inviteOf, keepInvite, matches, shareableInvite } from '../online/matches.js';
 import { isMissionRun, missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
 import { mapPicture } from '../render/map-picture.js';
 import type { BoardTheme } from '../render/theme.js';
 import { loadMissions } from '../rom/store.js';
 import { loadGame, saveGame, type SavedGame } from '../settings.js';
-import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
+import { bootScreen, devMatches, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
 import { MapsScreen } from '../ui/setup/maps.js';
 import { ImportScreen } from '../ui/import-screen.js';
 import { MainMenu } from '../ui/main-menu.js';
+import { BattlesScreen } from '../ui/online/battles.js';
 import { OnlineScreen } from '../ui/online/screen.js';
 import { OptionsScreen } from '../ui/options-screen.js';
 import { PrivacyScreen } from '../ui/privacy.js';
@@ -36,7 +39,10 @@ import { applySettings } from './apply-settings.js';
 import { gameSaved, gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
 import { EditorScreen } from './editor-screen.js';
-import { GameScreen, type ResumedGame } from './game-screen.js';
+import { dropLink, pendingLink } from './deep-links.js';
+import { GameScreen, type GameScreenHooks, type ResumedGame } from './game-screen.js';
+import { loadBattle, watchBattle } from './match-screen.js';
+import { battleMaps } from './battle-maps.js';
 import { enter, followingHistory, type HistoryFollower } from './history.js';
 import { hideMenuBanner, showMenuBanner, welcomed, welcomeNext, welcoming } from './menu-notes.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
@@ -119,11 +125,48 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
     privacy: () => void showPrivacy(() => void showOnline()),
+    ...(devMatches(location.search) ? { battles: () => void showBattles() } : {}),
   });
   app.screens.online = screen;
   window.awmOnline = screen;
   if (list) void screen.browse();
   return screen;
+}
+
+/** The player's online battles (the online screen's Battles tab, or a battle link); null when another screen opened meanwhile. */
+async function showBattles(): Promise<BattlesScreen | null> {
+  const scene = await enterPage('battles', true);
+  if (!scene) return null;
+  music.playSong('menu');
+  const screen = new BattlesScreen(dom.home, scene.platform, scene.source, matches(), online(), {
+    ...screenHooks(),
+    back: () => void showOnline(),
+    maps: battleMaps,
+    open: openBattle,
+    link: pendingLink,
+    dropLink,
+    inviteOf,
+    keepInvite,
+    shareable: shareableInvite,
+    privacy: () => void showPrivacy(() => void showBattles()),
+  });
+  app.screens.battles = screen;
+  window.awmBattles = screen;
+  return screen;
+}
+
+/** An online battle on the game screen: no save, rank or restart (its server holds it); leaving goes back to the Battles screen. */
+async function openBattle(id: string, base: GameId): Promise<void> {
+  const nav = app.nav;
+  const session = await loadBattle(id, base);
+  if (nav !== app.nav) return;
+  let stop = () => {};
+  const game = showGame(session, null, Date.now(), {
+    ...gameHooks('none'),
+    leave: () => void showBattles(),
+    closed: () => stop(),
+  });
+  stop = watchBattle(game.ctrl);
 }
 
 /** A ranked game against the computer: the service hands out the seed, the game is sent when it ends. */
@@ -197,6 +240,8 @@ async function mapSource(theme: BoardTheme): Promise<SceneSource> {
 /** The title screen over the menus' map, in the main ROM's screen shape and music; any key, button or touch goes on to the menu. */
 export async function showTitle(): Promise<void> {
   if (bootScreen(romBoot()) === 'import') return showImport();
+  // A battle link waits for the player's first ROM: the Battles screen answers it (signing in first if needed).
+  if (pendingLink()) return void showBattles();
   const scene = await enterPage('title', false);
   if (!scene) return;
   app.screens.title = new TitleScreen(dom.home, scene.platform, scene.source, () => void showHome());
@@ -205,6 +250,7 @@ export async function showTitle(): Promise<void> {
 
 /** The main menu, dressed by the main ROM like the title; B / Escape goes back to the title. */
 export async function showHome(): Promise<void> {
+  if (pendingLink()) return void showBattles();
   const scene = await enterPage('menu', true);
   if (!scene) return;
   app.screens.menu = new MainMenu(
@@ -231,6 +277,18 @@ export async function showHome(): Promise<void> {
   );
   showMenuBanner(app.roms.records.length > 0 || app.roms.extracted.length > 0);
   music.playSong('menu');
+  void markBattles(app.screens.menu);
+}
+
+/** The Online entry carries the number of battles waiting for the player's turn (signed in, `?dev=matches` until 0.2.0). */
+async function markBattles(menu: MainMenu): Promise<void> {
+  if (!devMatches(location.search) || !online().user()) return;
+  try {
+    const list = await matches().list();
+    menu.setBadge('online', list.filter((m) => m.yourTurn).length);
+  } catch {
+    // Offline or the server busy: the menu goes without its number.
+  }
 }
 
 /** Opens the saved game again; false when there is none or it cannot be replayed (a damaged save). */
@@ -380,12 +438,9 @@ async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slo
   await playRanked(m, again.level, again.co);
 }
 
-/** A game on screen, kept in `slot`; `seen` and `guideAt`: the dialogue scenes and guidance step of a game taken up again. */
-function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, resumed?: ResumedGame): void {
-  closeScreens();
-  enter('game');
-  showBoard();
-  const game = new GameScreen(pixi(), session, ranked, {
+/** What a game on screen asks of the app when it is kept in `slot` (`GameScreenHooks`). */
+function gameHooks(slot: Slot): GameScreenHooks {
+  return {
     leave: leaveGame,
     again: (setup, ranked) => startAgain(setup, ranked, slot),
     // The next mission follows a finished game (nothing in progress to ask about), kept as any mission game.
@@ -395,9 +450,22 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
       if (next) applySettings(next);
     },
     keep: keeper(slot),
-  }, startedAt, resumed);
+  };
+}
+
+/** A game on screen, kept in `slot`; `resumed`: what a game taken up again had kept (dialogue scenes, guidance step, clocks). */
+function openSession(session: Session, ranked: RankedGame | null, startedAt: number, slot: Slot, resumed?: ResumedGame): void {
+  showGame(session, ranked, startedAt, gameHooks(slot), resumed);
+}
+
+function showGame(session: Session | MatchSession, ranked: RankedGame | null, startedAt: number, hooks: GameScreenHooks, resumed?: ResumedGame): GameScreen {
+  closeScreens();
+  enter('game');
+  showBoard();
+  const game = new GameScreen(pixi(), session, ranked, hooks, startedAt, resumed);
   app.screens.game = game;
   window.awm = game;
+  return game;
 }
 
 /** The screen of a history entry the browser went back or forward to. */
@@ -405,6 +473,7 @@ function openFromHistory(next: Screen): void {
   if (next === 'title' || next === 'import') void showTitle();
   else if (next === 'game' && resumeGame()) return;
   else if (next === 'online') void showOnline();
+  else if (next === 'battles') void showBattles();
   else if (next === 'campaign') void showCampaign();
   else if (next === 'maps') void showMaps();
   else if (next === 'options') void showOptions();
@@ -420,8 +489,8 @@ function openFromHistory(next: Screen): void {
 export const historyFollower: HistoryFollower = {
   open: openFromHistory,
   stepBack: () => {
-    const { campaign, maps, options, credits, online: onlineScreen } = app.screens;
-    return (campaign ?? maps ?? options ?? credits ?? onlineScreen)?.stepBack() ?? false;
+    const { campaign, maps, options, credits, online: onlineScreen, battles } = app.screens;
+    return (campaign ?? maps ?? options ?? credits ?? onlineScreen ?? battles)?.stepBack() ?? false;
   },
 };
 
@@ -436,8 +505,8 @@ export const keyTarget: KeyTarget = {
   },
   anyButton: () => !!app.screens.title?.key('Enter'),
   modalKey: (key) => {
-    const { title, import: importing, menu, campaign, maps, options, credits, privacy, online: onlineScreen, editor, game } = app.screens;
-    const screen = title ?? importing ?? menu ?? campaign ?? maps ?? options ?? credits ?? privacy ?? onlineScreen;
+    const { title, import: importing, menu, campaign, maps, options, credits, privacy, online: onlineScreen, battles, editor, game } = app.screens;
+    const screen = title ?? importing ?? menu ?? campaign ?? maps ?? options ?? credits ?? privacy ?? onlineScreen ?? battles;
     if (screen) return screen.key(key);
     if (editor) return editor.ui.key(key);
     // A window opened from the top bar takes the keys, even over a dialogue.

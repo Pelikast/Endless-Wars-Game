@@ -158,6 +158,12 @@ export class MatchSession implements GameSession {
     this.undone = true;
   }
 
+  /** Resigns the battle (at any time, `MatchService.resign`); the step that tells it comes like another seat's (`sync`). */
+  async resign(): Promise<void> {
+    await this.service.resign(this.id);
+    await this.sync();
+  }
+
   /** Asks the server what changed since the view (the polling and the opening): queues the steps, or reloads the view when they no longer follow. */
   async sync(): Promise<void> {
     const { view, steps } = await this.service.view(this.id, this.seq + this.queue.length);
@@ -192,4 +198,9 @@ export class MatchSession implements GameSession {
     this.head = view;
     replaceState(this.state, structuredClone(view.state));
   }
+}
+
+/** How long the screen waits before asking the server again (docs/MATCHES.md § 7): 10 s, then 60 s once nothing came for 5 minutes. */
+export function pollDelay(quietMs: number): number {
+  return quietMs >= 5 * 60_000 ? 60_000 : 10_000;
 }

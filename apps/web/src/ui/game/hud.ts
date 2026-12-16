@@ -61,6 +61,6 @@ export function hudHtml(v: GameView, topView: boolean, clock: string | null = nu
     <div class="gm-stats"><span>${esc(t('hud.day', { n: s.day }))}</span><span class="gm-funds">${esc(t('hud.funds', { n: v.num.format(p.funds) }))}</span>${clockHtml(clock)}</div>
     <div class="gm-power">${power}</div>
     <div class="gm-view"><span class="fps" hidden></span>${topView ? topViewHtml() : ''}</div>
-    <div class="gm-cmds"><button class="gm-cmd" data-cmd="menu"${off}>${esc(t('hud.menu'))}</button><button class="gm-cmd primary" data-cmd="endTurn"${off}>${esc(t('hud.endTurn'))}</button></div>
+    <div class="gm-cmds"><button class="gm-cmd" data-cmd="menu"${busy && v.ctrl.mode.kind !== 'remote' ? ' disabled' : ''}>${esc(t('hud.menu'))}</button><button class="gm-cmd primary" data-cmd="endTurn"${off}>${esc(t('hud.endTurn'))}</button></div>
   </div>`;
 }

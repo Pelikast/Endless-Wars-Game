@@ -63,7 +63,7 @@ describe('next mission', () => {
 
 describe('result buttons', () => {
   setLanguage('en');
-  const end: GameEnd = { title: 'Victory!', winner: null, color: '#f00', days: 3, mission: null, status: null, lost: false, next: false };
+  const end: GameEnd = { title: 'Victory!', winner: null, color: '#f00', days: 3, mission: null, status: null, lost: false, next: false, again: true };
   const buttons = (e: GameEnd) => [...gameEndHtml(e).matchAll(/data-cmd="(\w+)">([^<]*)</g)].map((m) => `${m[1]}:${m[2]}`);
   const primary = (e: GameEnd) => /class="ew-btn primary" data-cmd="(\w+)"/.exec(gameEndHtml(e))?.[1];
 
@@ -74,6 +74,11 @@ describe('result buttons', () => {
     expect(primary({ ...end, next: true })).toBe('next');
     expect(buttons({ ...end, lost: true })).toEqual(['replay:Try again', 'quit:Back to menu']);
     expect(primary({ ...end, lost: true })).toBe('replay');
+  });
+
+  it('offers only Back to menu at the end of an online battle', () => {
+    expect(buttons({ ...end, again: false })).toEqual(['quit:Back to menu']);
+    expect(primary({ ...end, again: false })).toBe('quit');
   });
 });
 

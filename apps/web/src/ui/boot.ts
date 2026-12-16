@@ -1,4 +1,4 @@
-import type { GameId } from '@awm/engine';
+import { GAMES, type GameId } from '@awm/engine';
 import type { BoardDisplay } from '../settings.js';
 
 /**
@@ -7,7 +7,7 @@ import type { BoardDisplay } from '../settings.js';
  * maps for the editor, options, credits) and the game, the editor and the
  * community maps (`online`).
  */
-export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'privacy';
+export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'battles' | 'privacy';
 
 /** Where going back (browser button, Escape / B) leads from each screen; null: out of the game. */
 export const SCREEN_PARENT: Record<Screen, Screen | null> = {
@@ -21,6 +21,8 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   game: 'menu',
   editor: 'menu',
   online: 'menu',
+  // The player's online battles, a tab of the online screen (docs/MATCHES.md § 9, decision 1).
+  battles: 'online',
   // Also opened from the online screen, where its back button leads; the browser's goes by the Credits.
   privacy: 'credits',
 };
@@ -99,4 +101,27 @@ export function devBypass(search: string): boolean {
 export function devBoard(search: string): BoardDisplay | null {
   const dev = new URLSearchParams(search).getAll('dev');
   return dev.includes('classic') ? 'classic' : dev.includes('hd2d') ? 'hd2d' : null;
+}
+
+/** Online battles are shown only with `?dev=matches` until version 0.2.0 (docs/MATCHES.md). */
+export function devMatches(search: string): boolean {
+  return new URLSearchParams(search).getAll('dev').includes('matches');
+}
+
+/**
+ * A link into an online battle: `?join=<token>` (an invitation; `game`, the battle's game, gives the
+ * COs to choose from before joining) or `?match=<id>` (a battle to open, from a notification).
+ */
+export type DeepLink = { kind: 'join'; token: string; game: GameId | null } | { kind: 'match'; id: string };
+
+/** The battle link of a page's address, or null (the server checks the token and the id). */
+export function deepLinkOf(search: string): DeepLink | null {
+  const q = new URLSearchParams(search);
+  const token = q.get('join');
+  const id = q.get('match');
+  if (token) {
+    const game = q.get('game');
+    return { kind: 'join', token, game: GAMES.find((g) => g === game) ?? null };
+  }
+  return id ? { kind: 'match', id } : null;
 }

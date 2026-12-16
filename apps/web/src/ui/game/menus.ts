@@ -3,10 +3,10 @@ import { shownHp, unitById, type UnitTypeId } from '@awm/engine';
 import type { Menu, MenuItem, Mode } from '../../game/modes.js';
 import { mainMenuTitle } from '../../game/main-menu.js';
 import { t } from '../../i18n/index.js';
-import { unitName } from '../../names.js';
+import { armyName, unitName } from '../../names.js';
 import { esc } from '../dom.js';
 import { forecastHtml } from './forecast.js';
-import type { GameView } from './view.js';
+import { playerAt, type GameView } from './view.js';
 
 /** What an entry of `menu` reads. */
 function menuLabel(v: GameView, menu: Menu, id: string): string {
@@ -78,3 +78,10 @@ export function targetHtml(v: GameView, m: Extract<Mode, { kind: 'target' }>): s
 
 /** The computer's turn: one line in a corner. */
 export const aiTurnHtml = () => `<div class="gm-plate menu ai" role="status"><p class="gm-hint">${esc(t('hud.aiTurn'))}</p></div>`;
+
+/** An online battle's other seat plays (or its steps are on their way): one line in the same corner, in its army's colour. */
+export function theirTurnHtml(v: GameView): string {
+  const s = v.ctrl.session.state;
+  const army = armyName(playerAt(s, s.current).army);
+  return `<div class="gm-plate menu ai" role="status" style="--army:${v.color(s.current)}"><p class="gm-hint">${esc(t('match.theirTurn', { army }))}</p></div>`;
+}

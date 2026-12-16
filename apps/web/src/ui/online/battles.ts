@@ -1,0 +1,318 @@
+import type { GameId } from '@awm/engine';
+import { checkMatchMap, OnlineError, type MatchService, type MatchSummary, type OnlineService } from '@awm/online';
+import type { SceneSource } from '../../brand/title-scene.js';
+import { t } from '../../i18n/index.js';
+import type { DeepLink } from '../boot.js';
+import { esc } from '../dom.js';
+import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
+import { FormWindow, type FormSpec } from '../widgets/form.js';
+import type { ListRow } from '../widgets/list.js';
+import { battleFactsHtml, battleLine, draftMap, draftSettings, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft, type BattleDraft, type BattleMap } from './battle-windows.js';
+import { onlineErrorText } from './text.js';
+import { signInSpec, stepIn } from './windows.js';
+
+export interface BattlesHooks extends ScreenHooks {
+  /** The maps a battle may be made on: the player's own, then the demo maps. */
+  maps(): Promise<BattleMap[]>;
+  /** Opens a battle on the game screen (rejects when it cannot be read). */
+  open(id: string, base: GameId): Promise<void>;
+  /** The battle link the page was opened with, still to answer; `dropLink` once answered. */
+  link(): DeepLink | null;
+  dropLink(): void;
+  /** The invitation link of a battle made on this device (`keepInvite` keeps it). */
+  inviteOf(id: string): string | null;
+  keepInvite(id: string, url: string | null): void;
+  /** The link to send for a battle just made (`shareableInvite`). */
+  shareable(url: string, game: GameId): string;
+  privacy(): void;
+}
+
+type Tab = 'turn' | 'waiting' | 'finished';
+const TABS: Tab[] = ['turn', 'waiting', 'finished'];
+
+type Entry = { kind: 'new' | 'signIn' | 'none' } | { kind: 'match'; match: MatchSummary };
+
+/** The window over the list; signing in leads on to `then` (a link's window, a new battle). */
+type Win = { kind: 'new'; draft: BattleDraft } | { kind: 'invite'; url: string } | { kind: 'join'; token: string; game: GameId | null; co: string } | { kind: 'signin'; then: Win | null };
+
+const tabOf = (m: MatchSummary): Tab => (m.status === 'ended' ? 'finished' : m.yourTurn ? 'turn' : 'waiting');
+
+/**
+ * The player's online battles (docs/MATCHES.md § 1), a tab of the online screen: those where it is
+ * their turn, those waiting (for players or for the others' turns), and the finished ones; New
+ * battle, the invitation and its link, joining from a link, and signing in when needed (the link
+ * waits through it). A on a battle opens it on the game screen.
+ */
+export class BattlesScreen extends PickScreen {
+  private tab: Tab = 'turn';
+  private battles: MatchSummary[] | null = null;
+  private win: Win | null = null;
+  private form: FormWindow | null = null;
+  private status = '';
+  private busy = false;
+  private email = '';
+  private codeSent = false;
+  private unsubscribe: () => void;
+
+  constructor(
+    root: HTMLElement,
+    platform: 'gba' | 'nds',
+    source: SceneSource,
+    private service: MatchService,
+    private account: OnlineService,
+    private battleHooks: BattlesHooks,
+  ) {
+    super(root, platform, source, 'ew-online ew-battles', battleHooks);
+    this.unsubscribe = account.onUserChange(() => this.render());
+    this.refresh(0);
+    this.begin();
+    void this.load().then(() => this.followLink());
+  }
+
+  override destroy(): void {
+    this.unsubscribe();
+    super.destroy();
+  }
+
+  render(): void {
+    if (this.gone) return;
+    if (this.form) this.form.update(this.spec());
+    else this.refresh(this.list.index);
+  }
+
+  /** Reads the player's battles again (none when signed out). */
+  load(): Promise<void> {
+    return this.run(async () => {
+      this.battles = this.account.user() ? await this.service.list() : null;
+      // A battle that started no longer needs its invitation on this device.
+      for (const m of this.battles ?? []) if (m.status !== 'open') this.battleHooks.keepInvite(m.id, null);
+    });
+  }
+
+  /** The link the page was opened with: an invitation's window, or the battle opened (signing in first). */
+  private followLink(): void {
+    const link = this.battleHooks.link();
+    if (!link || this.gone) return;
+    if (link.kind === 'join') {
+      const join: Win = { kind: 'join', token: link.token, game: link.game, co: '' };
+      return this.show(this.account.user() ? join : { kind: 'signin', then: join });
+    }
+    if (!this.account.user()) return this.show({ kind: 'signin', then: null });
+    this.battleHooks.dropLink();
+    const known = this.battles?.find((m) => m.id === link.id);
+    void this.run(() => this.battleHooks.open(link.id, known?.base ?? 'aw2'));
+  }
+
+  private async run(f: () => Promise<void>): Promise<void> {
+    this.busy = true;
+    this.status = '';
+    this.render();
+    try {
+      await f();
+    } catch (e) {
+      this.status = onlineErrorText(e);
+    }
+    this.busy = false;
+    this.render();
+  }
+
+  private statusText(): string {
+    return this.busy ? t('online.loading') : this.status;
+  }
+
+  // ---- The list.
+
+  private entries(): Entry[] {
+    if (!this.account.user()) return [{ kind: 'signIn' }];
+    const listed = (this.battles ?? []).filter((m) => tabOf(m) === this.tab).map((match): Entry => ({ kind: 'match', match }));
+    const none: Entry[] = this.battles && !listed.length ? [{ kind: 'none' }] : [];
+    return [{ kind: 'new' }, ...listed, ...none];
+  }
+
+  protected tabs() {
+    const count = (tab: Tab) => (this.battles ?? []).filter((m) => tabOf(m) === tab).length;
+    const label = (tab: Tab) => {
+      const n = tab === 'turn' ? count(tab) : 0;
+      return n ? `${t(`match.tabs.${tab}`)} (${n})` : t(`match.tabs.${tab}`);
+    };
+    return { tabs: TABS.map((id) => ({ id, label: label(id) })), current: this.tab };
+  }
+
+  protected pickTab(id: string): void {
+    this.tab = TABS.find((tab) => tab === id) ?? 'turn';
+    this.refresh(0);
+  }
+
+  protected title(): string {
+    return esc(t('match.title'));
+  }
+
+  protected rows(): ListRow[] {
+    return this.entries().map((e): ListRow => {
+      if (e.kind === 'match') return { html: `<span class="ew-name">${esc(e.match.mapName)}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
+      if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('match.none'))}</span>`, cls: 'off' };
+      return { html: `<span class="ew-name ew-action">${esc(t(e.kind === 'new' ? 'match.new' : 'online.signIn'))}</span>`, cmd: e.kind };
+    });
+  }
+
+  protected preview(i: number): string {
+    const e = this.entries()[i];
+    const status = this.statusText();
+    const head = status ? `<p class="ew-ptext ew-status" role="status">${esc(status)}</p>` : '';
+    const local = this.account.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('match.localOnly'))}</p>`;
+    if (e?.kind === 'match') return head + battleFactsHtml(e.match);
+    if (e?.kind === 'signIn') return `${head}<p class="ew-ptext">${esc(t('match.signInHint'))}</p>${local}`;
+    return `${head}<p class="ew-ptext">${esc(t('match.about'))}</p>${local}`;
+  }
+
+  protected open(i: number): void {
+    const e = this.entries()[i];
+    if (!e || e.kind === 'none' || this.busy) return;
+    this.battleHooks.sound('ui:confirm');
+    if (e.kind !== 'match') {
+      if (e.kind === 'signIn') this.show({ kind: 'signin', then: null });
+      else void this.newBattle();
+      return;
+    }
+    const m = e.match;
+    if (m.status !== 'open') return void this.run(() => this.battleHooks.open(m.id, m.base));
+    const url = this.battleHooks.inviteOf(m.id);
+    if (url) this.show({ kind: 'invite', url });
+    else {
+      this.status = t('match.open');
+      this.render();
+    }
+  }
+
+  protected back(): void {
+    this.battleHooks.back();
+  }
+
+  private async newBattle(): Promise<void> {
+    const maps = await this.battleHooks.maps();
+    if (!this.gone) this.show({ kind: 'new', draft: newDraft(maps) });
+  }
+
+  // ---- The windows.
+
+  private spec(): FormSpec {
+    const win = this.win;
+    const status = this.statusText();
+    if (win?.kind === 'new') return newBattleSpec(win.draft, status);
+    if (win?.kind === 'invite') return inviteSpec(win.url, typeof navigator.share === 'function', status);
+    if (win?.kind === 'join') return joinSpec(win.game, win.co, status);
+    return signInSpec({ email: this.email, codeSent: this.codeSent }, this.account.remote, status);
+  }
+
+  private show(win: Win): void {
+    this.win = win;
+    if (this.form) return this.form.update(this.spec());
+    this.openWindow((el) => {
+      this.form = new FormWindow(el, this.spec(), {
+        step: (id, dir) => this.step(id, dir),
+        press: (id, values) => this.press(id, values),
+        close: () => this.closeWindow(),
+        sound: this.battleHooks.sound,
+        changed: () => this.showHints(),
+      });
+      return this.form;
+    });
+  }
+
+  /** B in a window; a battle link answered by none is dropped (it stays in the message it came by, to open again). */
+  private closeWindow(): void {
+    this.battleHooks.sound('ui:close');
+    if ((this.win?.kind === 'join' || this.win?.kind === 'signin') && this.battleHooks.link()) this.battleHooks.dropLink();
+    this.status = '';
+    this.closeSheet();
+  }
+
+  protected override closeSheet(): void {
+    this.form = null;
+    this.win = null;
+    super.closeSheet();
+    this.refresh(this.list.index);
+  }
+
+  private step(id: string, dir: 1 | -1): void {
+    const win = this.win;
+    if (this.busy || !win) return;
+    if (win.kind === 'new') win.draft = stepDraft(win.draft, id, dir);
+    else if (win.kind === 'join' && id === 'co') win.co = stepIn(joinCos(win.game), win.co, dir);
+    this.status = '';
+    this.render();
+  }
+
+  private press(id: string, values: Record<string, string>): void {
+    const win = this.win;
+    if (this.busy || !win) return;
+    if (id === 'privacy') return this.battleHooks.privacy();
+    if (win.kind === 'signin') return this.signIn(id, values, win.then);
+    if (win.kind === 'new' && id === 'create') return this.create(win.draft);
+    if (win.kind === 'join' && id === 'join') return this.join(win);
+    if (win.kind === 'invite') void this.send(id, win.url);
+  }
+
+  private signIn(id: string, values: Record<string, string>, then: Win | null): void {
+    if (id === 'sendCode') {
+      this.email = values.email?.trim() ?? '';
+      void this.run(async () => {
+        await this.account.requestCode(this.email);
+        this.codeSent = true;
+      });
+    } else if (id === 'verify')
+      void this.run(async () => {
+        await this.account.verifyCode(this.email, values.code ?? '');
+        this.codeSent = false;
+        this.battles = await this.service.list();
+        if (then) this.show(then);
+        else this.closeSheet();
+        // A battle link opened before signing in is answered now.
+        if (!then) this.followLink();
+      });
+  }
+
+  /** Checks the map as the server will (`checkMatchMap`) before sending it, then shows the invitation. */
+  private create(d: BattleDraft): void {
+    const map = draftMap(d);
+    if (!map) return;
+    const checked = checkMatchMap(map);
+    if (!checked.ok) {
+      this.status = onlineErrorText(new OnlineError('invalid', checked.reason));
+      return this.render();
+    }
+    void this.run(async () => {
+      const made = await this.service.create({ map: checked.value, settings: draftSettings(d), co: d.co || null });
+      const url = this.battleHooks.shareable(made.inviteUrl, made.match.base);
+      this.battleHooks.keepInvite(made.match.id, url);
+      this.battles = await this.service.list();
+      this.tab = 'waiting';
+      this.show({ kind: 'invite', url });
+    });
+  }
+
+  private join(win: Extract<Win, { kind: 'join' }>): void {
+    void this.run(async () => {
+      const m = await this.service.join(win.token, win.co || null);
+      this.battleHooks.dropLink();
+      this.battles = await this.service.list();
+      this.tab = tabOf(m);
+      this.closeSheet();
+      this.status = t('match.joined');
+    });
+  }
+
+  /** Share (the phone's share sheet) or Copy; a share the player cancelled says nothing. */
+  private async send(id: string, url: string): Promise<void> {
+    try {
+      if (id === 'share') await navigator.share({ title: t('match.inviteTitle'), url });
+      else {
+        await navigator.clipboard.writeText(url);
+        this.status = t('match.copied');
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) this.status = t('match.copyFailed');
+    }
+    this.render();
+  }
+}

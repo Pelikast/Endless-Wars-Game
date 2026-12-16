@@ -30,13 +30,16 @@ export interface GameEnd {
   lost: boolean;
   /** A won mission of a series that goes on: Next mission comes first. */
   next: boolean;
+  /** Play again (or Retry) is offered: not in an online battle. */
+  again: boolean;
 }
 
 /** The buttons, the likeliest choice first (`data-cmd` next / replay / quit). */
 function buttonsHtml(e: GameEnd): string {
   const button = (cmd: string, key: string, primary: boolean) => `<button class="ew-btn${primary ? ' primary' : ''}" data-cmd="${cmd}">${esc(t(key))}</button>`;
   const first = e.next ? button('next', 'victory.next', true) : '';
-  return `${first}${button('replay', e.lost ? 'victory.retry' : 'victory.again', !e.next)}${button('quit', 'victory.home', false)}`;
+  const again = e.again ? button('replay', e.lost ? 'victory.retry' : 'victory.again', !e.next) : '';
+  return `${first}${again}${button('quit', 'victory.home', !e.next && !e.again)}`;
 }
 
 /** Ten cells per score, as a console gauge: whole cells, the number gives the exact value. */

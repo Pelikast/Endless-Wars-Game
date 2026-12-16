@@ -42,10 +42,14 @@ interface OnlineHooks extends ScreenHooks {
   published(localId: string, id: string): void;
   /** Opens the privacy and rules page. */
   privacy(): void;
+  /** Opens the player's online battles (the Battles tab); absent, the tab is not shown (`?dev=matches` until 0.2.0). */
+  battles?(): void;
 }
 
 type Tab = 'maps' | 'mine' | 'account';
 const TABS: Tab[] = ['maps', 'mine', 'account'];
+/** The Battles tab opens a screen of its own (`ui/online/battles.ts`). */
+const BATTLES = 'battles';
 
 type Entry = { kind: 'sort' | 'base' | 'search' | 'signIn' | 'rename' | 'signOut' | 'deleteAccount' | 'privacy' | 'none' } | { kind: 'map'; map: MapSummary };
 
@@ -182,10 +186,12 @@ export class OnlineScreen extends PickScreen {
 
   protected tabs() {
     const label = (tab: Tab) => t(tab === 'mine' ? 'online.mine' : `online.tabs.${tab}`);
-    return { tabs: TABS.map((id) => ({ id, label: label(id) })), current: this.tab };
+    const battles = this.online.battles ? [{ id: BATTLES, label: t('match.tab') }] : [];
+    return { tabs: [...TABS.map((id) => ({ id, label: label(id) })), ...battles], current: this.tab };
   }
 
   protected pickTab(id: string): void {
+    if (id === BATTLES && this.online.battles) return this.online.battles();
     this.tab = TABS.find((tab) => tab === id) ?? 'maps';
     this.refresh(0);
   }

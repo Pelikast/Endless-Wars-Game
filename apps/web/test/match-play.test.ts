@@ -152,13 +152,45 @@ describe('online battle play', () => {
     expect(late.session.state).toEqual(a.session.state);
   });
 
+  it('brings the other seat\'s steps by polling (`refresh`) only while their turn is on', async () => {
+    const { a, b } = await fogBattle();
+    // While the other seat plays, the game menu holds Options and Quit only, and closing it goes back to watching.
+    b.ctrl.openMainMenu();
+    expect(b.ctrl.mode.kind === 'menu' ? b.ctrl.mode.menu.items.map((i) => i.id) : []).toEqual(['settings', 'exit']);
+    b.ctrl.cancel();
+    expect(b.ctrl.mode.kind).toBe('remote');
+    await a.ctrl.refresh();
+    expect(a.ctrl.mode.kind).toBe('idle');
+    expect(await moveOne(a)).toBe(true);
+    await b.ctrl.refresh();
+    expect(b.session.waiting).toBe(true);
+    // While steps wait to be presented, polling asks nothing more.
+    const seq = b.session.seq;
+    await b.ctrl.refresh();
+    expect(b.session.seq).toBe(seq);
+    await endTurn(a);
+    for (let n = 0; n < 50 && b.ctrl.mode.kind === 'remote'; n++) {
+      if (!b.session.waiting) await b.ctrl.refresh();
+      b.ctrl.remoteStep();
+      await b.ctrl.settled();
+    }
+    expect(b.ctrl.mode.kind).toBe('idle');
+    expect(b.session.state).toEqual((await b.service.view(b.session.id)).view.state);
+  });
+
   it('ends the battle for both seats when one resigns', async () => {
     const { a, b } = await fogBattle();
     a.ctrl.openMainMenu();
     a.ctrl.choose('exit');
+    // A battle cannot be restarted from a device: Quit offers Resign and Back to menu only.
+    const quit = a.ctrl.mode.kind === 'menu' ? a.ctrl.mode.menu.items.map((i) => i.id) : [];
+    expect(quit).toEqual(['resign', 'quit', 'cancel']);
     a.ctrl.choose('resign');
     a.ctrl.choose('resignYes');
     await a.ctrl.settled();
+    // The resignation goes through `MatchService.resign`; its step comes back like another seat's.
+    expect(a.ctrl.mode.kind).toBe('remote');
+    await watch(a);
     expect(a.ctrl.mode.kind).toBe('gameOver');
     await watch(b);
     expect(b.ctrl.mode.kind).toBe('gameOver');

@@ -193,6 +193,8 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 }
 .ew-item.on { color: var(--ew-brass); background: #384878; box-shadow: inset 0 var(--k) 0 #405080, inset 0 calc(var(--k) * -1) 0 #303868; }
 .ew-item:focus-visible { outline: none; }
+/* The online battles waiting for the player's turn, beside the menu's Online entry: a brass plate in the console style. */
+.ew-item .ew-badge { display: inline-block; min-width: calc(var(--k) * 9); padding: 0 calc(var(--k) * 2); background: var(--ew-brass); color: #202838; text-align: center; font-weight: inherit; }
 .ew-cursor {
   position: absolute; left: calc(var(--k) * 2); width: calc(var(--k) * 7); height: calc(var(--k) * 8);
   background: var(--ew-cursor) 0 0 / 100% 100%; image-rendering: pixelated; animation: ew-nod 0.5s steps(1, end) infinite;

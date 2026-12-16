@@ -300,6 +300,18 @@ export abstract class TurnFlow {
   /** Sends a person's order: the inputs wait (`pending`) until the server's step comes back. */
   private order(session: MatchSession, a: Action): void {
     this.mode = { kind: 'pending' };
+    if (a.type === 'resign') {
+      // Not an order of the turn: the server ends the battle (or the seat's part in it) and tells every seat by a step.
+      this.inFlight = session.resign().then(
+        () => {
+          this.inFlight = null;
+          this.mode = { kind: 'remote' };
+          this.changed();
+        },
+        (e: unknown) => this.refused(session, e),
+      );
+      return;
+    }
     this.inFlight = session.act(a).then(
       (p) => this.landed(session, p),
       (e: unknown) => this.refused(session, e),
@@ -354,6 +366,23 @@ export abstract class TurnFlow {
       },
       (e: unknown) => this.refused(s, e),
     );
+  }
+
+  /**
+   * Asks the battle's server what the other seats played (the screen's polling) while their turn is on
+   * and nothing waits to be presented; `remoteStep` then presents what came. Rejects when it cannot be reached.
+   */
+  refresh(): Promise<void> {
+    const s = this.session;
+    if (!(s instanceof MatchSession) || this.mode.kind !== 'remote' || this.inFlight || s.waiting) return Promise.resolve();
+    const asked = s.sync().finally(() => {
+      this.inFlight = null;
+      this.changed();
+    });
+    this.inFlight = asked.catch(() => {
+      // The caller (the polling) is told by `asked`; the flow itself goes on as it was.
+    });
+    return asked;
   }
 
   private afterAction(): Mode {

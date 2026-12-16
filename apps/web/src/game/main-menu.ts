@@ -8,7 +8,9 @@ import type { GameSession } from './session.js';
  * carries a help line (`note`): what it does, or why it is not offered now. The map's rules
  * are on the info sheet (`ui/game/sheets.ts`).
  */
-export function mainMenuItems(session: GameSession): MenuItem[] {
+export function mainMenuItems(session: GameSession, watching = false): MenuItem[] {
+  // An online battle's other seats play: nothing of the turn is the player's, only Options and Quit.
+  if (watching) return [{ id: 'settings', enabled: true }, { id: 'exit', enabled: true }];
   const s = session.state;
   const rules = session.rules;
   const p = s.players[s.current];
@@ -46,15 +48,18 @@ const SUBMENUS = new Map<string, MenuItem[]>([
   ['restart', [{ id: 'restartYes', enabled: true, note: 'menu.restartLost' }]],
 ]);
 
-/** The menu `id` opens (Quit's choices, a confirmation), ending with Cancel; null for an entry that acts at once. */
-export function confirmItems(id: string): MenuItem[] | null {
-  const items = SUBMENUS.get(id);
+/**
+ * The menu `id` opens (Quit's choices, a confirmation), ending with Cancel; null for an entry that acts at once.
+ * An online battle (`battle`) has no Restart: the server holds the game, and it goes on without this device.
+ */
+export function confirmItems(id: string, battle = false): MenuItem[] | null {
+  const items = SUBMENUS.get(id)?.filter((it) => !battle || it.id !== 'restart');
   return items ? [...items.map((it) => ({ ...it })), { id: 'cancel', enabled: true }] : null;
 }
 
 /** The message key of a game menu's title: the entry that opened it, or the game menu's own. */
 export function mainMenuTitle(items: readonly MenuItem[]): string {
   const first = items[0]?.id;
-  for (const [id, sub] of SUBMENUS) if (sub[0]?.id === first) return `menu.${id}`;
+  for (const [id, sub] of SUBMENUS) if (sub.some((it) => it.id === first)) return `menu.${id}`;
   return 'menu.title';
 }
