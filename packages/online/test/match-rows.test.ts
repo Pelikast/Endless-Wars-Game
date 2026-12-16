@@ -12,6 +12,7 @@ import {
   matchView,
   matchRules,
   playMatch,
+  publicMap,
   recordOf,
   seatRows,
   stepsSince,
@@ -99,7 +100,7 @@ describe('battle rows', () => {
       deadline = c.match.deadline_at;
     }
     for (const [seat, k] of kept) {
-      expect(k.view).toEqual(matchView(r.state!, matchRules(r), seat, r.seq));
+      expect(k.view).toEqual(matchView(r.state!, matchRules(r), seat, r.seq, publicMap(r.setup.map)));
       expect(k.steps.length).toBeGreaterThan(0);
       expect(JSON.stringify(k.steps.reduce<MatchView | null>((v, s) => v && applyViewDiff(v, s.diff), k.base))).toBe(JSON.stringify(k.view));
     }

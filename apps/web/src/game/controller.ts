@@ -3,7 +3,7 @@ import { destinations, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
 import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cursor.js';
 import { menuInput } from './guide.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
-import { isBrowsing, type Menu, type Mode, type Pending } from './modes.js';
+import { isBrowsing, isWatching, type Menu, type Mode, type Pending } from './modes.js';
 import { actionsMode, dropMode, droppableCargo, orderStep, unloadMode } from './orders.js';
 import { buildMode, rangeMode, structureMode } from './tile-modes.js';
 import { TurnFlow } from './turn-flow.js';
@@ -31,6 +31,8 @@ export class Controller extends TurnFlow {
         break;
       case 'gameOver':
       case 'ai':
+      case 'pending':
+      case 'remote':
         return;
       case 'idle':
         this.tapIdle(x, y);
@@ -122,7 +124,7 @@ export class Controller extends TurnFlow {
 
   /** Pointer moved over a tile (mouse). */
   hover(x: number, y: number): void {
-    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || this.mode.kind === 'ai' || sameTile(this.cursor, x, y)) return;
+    if (this.mode.kind === 'menu' || this.mode.kind === 'turnStart' || isWatching(this.mode) || sameTile(this.cursor, x, y)) return;
     this.cursor = [x, y];
     this.follow = false;
     this.changed();
@@ -138,7 +140,7 @@ export class Controller extends TurnFlow {
     } else if (m.kind === 'target' && m.purpose !== 'launch') {
       this.cycleTarget(m.tiles, dx + dy >= 0 ? 1 : -1);
       this.onSound?.('ui:targetCursor');
-    } else if (m.kind === 'turnStart' || m.kind === 'gameOver' || m.kind === 'ai') {
+    } else if (m.kind === 'turnStart' || m.kind === 'gameOver' || isWatching(m)) {
       return;
     } else {
       const [x, y] = this.cursor;

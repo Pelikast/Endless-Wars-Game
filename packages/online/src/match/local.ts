@@ -6,7 +6,7 @@ import { matchRules, createMatch, joinMatch, seatsOf } from './lobby.js';
 import { KEPT_STEPS, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
 import { checkMatchMap, checkMatchRequest } from './setup.js';
 import { playMatch } from './turn.js';
-import { matchView } from './view.js';
+import { matchView, publicMap } from './view.js';
 import { inviteUrl, sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
 import type { MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
 
@@ -146,7 +146,7 @@ export class LocalMatches implements MatchService {
     const m = this.stored(match);
     const seat = this.seatFor(m.record, user);
     if (!m.record.state) throw new OnlineError('invalid', 'notStarted');
-    const view = matchView(m.record.state, matchRules(m.record), seat, m.record.seq);
+    const view = matchView(m.record.state, matchRules(m.record), seat, m.record.seq, publicMap(m.record.setup.map));
     return { view, steps: stepsSince(m.steps[seat] ?? [], sinceSeq) };
   }
 

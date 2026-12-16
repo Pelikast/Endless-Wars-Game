@@ -1,7 +1,7 @@
 import { isRankedGroup, missionScore, scoringPlayer, wonBy } from '@awm/engine';
 import { tallyBattle } from '@awm/online';
 import { nextMissionSetup } from '../game/next-mission.js';
-import type { GameSetup, Session } from '../game/session.js';
+import type { GameSession, GameSetup } from '../game/session.js';
 import { sendMissionRun } from '../online/mission-runs.js';
 import { recordsSaved } from './cloud-saves.js';
 import { app } from './context.js';
@@ -16,7 +16,7 @@ import type { MissionResult } from '../ui/mission-result.js';
  * the mission's leaderboard when the game was started for it. Null for other
  * maps and for defeats (the games give no rank then).
  */
-export async function finishMission(session: Session, startedAt: number, now: Date): Promise<MissionResult | null> {
+export async function finishMission(session: GameSession, startedAt: number, now: Date): Promise<MissionResult | null> {
   const { setup, state } = session;
   const mission = (await loadMissions()).find((m) => m.id === setup.mapId);
   const rule = mission?.rank;
@@ -42,7 +42,7 @@ export async function finishMission(session: Session, startedAt: number, now: Da
  * mission of its series at the same difficulty; null after a defeat, after the series' last
  * mission, and for maps that are no mission (the editor's, the community's).
  */
-export async function followingMission(session: Session): Promise<GameSetup | null> {
+export async function followingMission(session: GameSession): Promise<GameSetup | null> {
   const { setup, state } = session;
   const missions = await loadMissions();
   const mission = missions.find((m) => m.id === setup.mapId);

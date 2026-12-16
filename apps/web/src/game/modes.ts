@@ -37,6 +37,10 @@ export type Mode =
   | { kind: 'turnStart' }
   /** The computer plays this turn: inputs only move the camera. */
   | { kind: 'ai' }
+  /** A battle's order is with its server (`MatchSession`): inputs wait for its answer. */
+  | { kind: 'pending' }
+  /** A battle's other seats play: their steps are presented as they come, inputs only move the camera. */
+  | { kind: 'remote' }
   | { kind: 'idle' }
   /** A unit of the player to move, with its move range (blue): the games' A on it. */
   | ({ kind: 'selected'; unit: number } & Moves)
@@ -52,6 +56,9 @@ export type Mode =
 
 /** The move a menu or a target pick is about, if any. */
 const pendingOf = (mode: Mode): Pending | undefined => (mode.kind === 'menu' || mode.kind === 'target' ? mode.pending : undefined);
+
+/** Someone else plays (the computer, a battle's other seats) or the server has the order: the inputs only move the camera. */
+export const isWatching = (mode: Mode): boolean => mode.kind === 'ai' || mode.kind === 'pending' || mode.kind === 'remote';
 
 /** Nothing is chosen, only looked at: the modes from which the game menu, a power or the next unit can be called. */
 export const isBrowsing = (mode: Mode): boolean => mode.kind === 'idle' || mode.kind === 'inspect' || mode.kind === 'range' || mode.kind === 'structure';

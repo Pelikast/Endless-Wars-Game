@@ -1,5 +1,5 @@
-import { ActionError, applyAction, canSeeUnit, unitById, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
-import { fogTrap, startGame, type GameSetup } from '@awm/online';
+import { ActionError, applyAction, unitById, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
+import { fogTrap, revealedTo, startGame, type GameSetup } from '@awm/online';
 import type { AiLevel, View } from '@awm/ai';
 
 export { rulesFor, type GameSetup } from '@awm/online';
@@ -7,17 +7,37 @@ export { rulesFor, type GameSetup } from '@awm/online';
 /**
  * Why the last action cannot be taken back: `none`, no action of the player on screen in this
  * turn (nor during the computer's, nor once the game is over); `once`, it was taken back already
- * and the one before stays played; `revealed`, it showed an enemy unit hidden in fog, so taking it
- * back would be scouting; `satellite`, it hit the battle satellite or fired its laser, which reset the
+ * and the one before stays played; `revealed`, it showed something fog hid (an enemy unit, a
+ * property's owner or capture: `revealedTo`, as online battles refuse it), so taking it back would be scouting; `satellite`, it hit the battle satellite or fired its laser, which reset the
  * laser's charge the client counts (`app/mission-clock.ts`).
  */
 export type UndoBlock = 'none' | 'once' | 'revealed' | 'satellite';
 
 /**
+ * What the screen and the turn's flow read of a game, whoever referees it: this device (`Session`)
+ * or a battle's server (`MatchSession`, whose state is the seat's view).
+ */
+export interface GameSession {
+  readonly setup: GameSetup;
+  readonly rules: Ruleset;
+  readonly exactRules: Ruleset;
+  readonly state: GameState;
+  /** The actions shown on this device, oldest first. */
+  readonly log: readonly Action[];
+  readonly orders: ReadonlyMap<UnitTypeId, number>;
+  isAi(player?: number): boolean;
+  aiLevel(player?: number): AiLevel;
+  humans(): number;
+  viewerTeam(): number;
+  view(): View;
+  undoBlock(): UndoBlock | null;
+}
+
+/**
  * One game in progress: engine state plus the action log (a game is its
  * setup and its actions, which is also what a replay or a saved game is).
  */
-export class Session {
+export class Session implements GameSession {
   readonly rules: Ruleset;
   /** The same rules without the map's custom changes, for "rules of this map". */
   readonly exactRules: Ruleset;
@@ -29,7 +49,7 @@ export class Session {
   private turnBegan = 0;
   /** Log length the last undo went back to: undo goes one step back, never two. */
   private undoneAt = -1;
-  /** The last action showed its player's team an enemy unit it did not see (a fog trap too). */
+  /** The last action showed its player's team what fog hid (`revealedTo`; a fog trap too). */
   private revealed = false;
   /** The last action reached the battle satellite or fired its laser: the client's laser charge cannot go back with it. */
   private satellite = false;
@@ -90,15 +110,15 @@ export class Session {
     const { action, trapped } = fogTrap(this.state, this.rules, a);
     const before = structuredClone(this.state);
     try {
-      // A person's action in fog: the enemies in sight before it, to tell whether it showed one.
-      const seen = this.state.fog && !this.isAi() && action.type !== 'endTurn' ? this.enemiesInSight() : null;
+      // A person's action in fog may show what fog hid.
+      const watched = this.state.fog && !this.isAi() && action.type !== 'endTurn';
       // In place: the screen and the tests keep a reference to the state.
       const type = action.type === 'move' ? unitById(this.state, action.unit)?.type : undefined;
       const events = applyAction(this.state, this.rules, action);
       this.log.push(action);
       if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
       if (events.some((e) => e.type === 'turn')) this.turnBegan = this.log.length;
-      this.revealed = trapped || (seen !== null && [...this.enemiesInSight(before.current)].some((id) => !seen.has(id)));
+      this.revealed = trapped || (watched && revealedTo(before, this.state, this.rules, before.current));
       this.satellite = events.some((e) => e.type === 'satellite' || e.type === 'laser');
       return { events, action, trapped };
     } catch (e) {
@@ -131,13 +151,5 @@ export class Session {
     this.satellite = back.satellite;
     this.undoneAt = this.log.length;
     return last;
-  }
-
-  /** Ids of the enemy units the team of `player` sees now. */
-  private enemiesInSight(player = this.state.current): Set<number> {
-    const s = this.state;
-    const team = s.players[player]?.team ?? player;
-    const vis = visibleTiles(s, this.rules, team);
-    return new Set(s.units.filter((u) => s.players[u.owner]?.team !== team && canSeeUnit(s, vis, team, u)).map((u) => u.id));
   }
 }

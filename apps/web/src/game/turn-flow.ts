@@ -2,6 +2,7 @@ import { ActionError, canUsePower, canUseTagPower, unitById, type Action, type G
 import { nextAiAction, type Tile } from '@awm/ai';
 import { homeTile } from './cursor.js';
 import { followed } from './focus.js';
+import { MatchSession, matchRefusalKey, type PlayedStep } from './match-session.js';
 import type { GuideAsk } from './guide.js';
 import { isBrowsing, type Mode, type Pending } from './modes.js';
 import { refusalFallback, refusalKey } from './refusals.js';
@@ -51,7 +52,7 @@ export abstract class TurnFlow {
   private listeners = new Set<() => void>();
 
   constructor(
-    readonly session: Session,
+    readonly session: Session | MatchSession,
     protected hooks: ControllerHooks = {},
   ) {
     this.cursor = homeTile(this.s);
@@ -62,11 +63,13 @@ export abstract class TurnFlow {
   /**
    * Start of a turn: the computer plays at once; between two humans sharing
    * the device, the "day N" screen hides the board (the game screen shows the
-   * day banner otherwise).
+   * day banner otherwise). In a battle, the other seats' turns are presented as their steps come.
    */
   private beginTurn(): void {
     if (this.session.isAi()) {
       this.mode = { kind: 'ai' };
+    } else if (this.session instanceof MatchSession && !this.session.mine()) {
+      this.mode = { kind: 'remote' };
     } else if (this.session.humans() > 1) {
       this.mode = { kind: 'turnStart' };
     } else {
@@ -156,7 +159,24 @@ export abstract class TurnFlow {
    */
   undo(): void {
     if (this.session.undoBlock() || !this.allow('undo', this.cursor)) return;
-    const a = this.session.undo();
+    const s = this.session;
+    if (s instanceof MatchSession) {
+      const a = s.log.at(-1);
+      this.mode = { kind: 'pending' };
+      this.inFlight = s.takeBack().then(
+        () => {
+          this.inFlight = null;
+          if (a) this.undone(a);
+        },
+        (e: unknown) => this.refused(s, e),
+      );
+      this.changed();
+      return;
+    }
+    this.undone(s.undo());
+  }
+
+  private undone(a: Action): void {
     this.mode = { kind: 'idle' };
     this.info = null;
     this.toast = null;
@@ -178,7 +198,6 @@ export abstract class TurnFlow {
     return canUseTagPower(this.s, this.rules, this.s.current);
   }
 
-
   endTurn(confirmed = false): void {
     const held = !confirmed && this.mode.kind !== 'ai' && (!this.allow('end', this.cursor) || this.hooks.beforeEndTurn?.());
     if (held) {
@@ -186,7 +205,7 @@ export abstract class TurnFlow {
       return;
     }
     this.run({ type: 'endTurn' });
-    if (this.mode.kind !== 'gameOver') this.beginTurn();
+    if (this.mode.kind !== 'gameOver' && this.mode.kind !== 'pending') this.beginTurn();
     this.changed();
   }
 
@@ -229,8 +248,12 @@ export abstract class TurnFlow {
     this.cursor = [p.x, p.y];
   }
 
-  /** Plays an action; false when the engine refused it (the state is unchanged). */
-  protected run(a: Parameters<Session['apply']>[0]): boolean {
+  /** Plays an action; false when the engine refused it (the state is unchanged). A battle's order goes to its server. */
+  protected run(a: Action): boolean {
+    if (this.session instanceof MatchSession) {
+      this.order(this.session, a);
+      return true;
+    }
     let r: ReturnType<Session['apply']>;
     try {
       r = this.session.apply(a);
@@ -242,21 +265,95 @@ export abstract class TurnFlow {
       this.mode = this.afterAction();
       return false;
     }
-    if (r.trapped) this.toast = 'hints.trapped';
-    const deployed = r.events.find((e) => e.type === 'deployed');
+    this.shown(r.events, r.trapped);
+    this.mode = this.afterAction();
+    return true;
+  }
+
+  /** An action was played: its toasts, the end of the game, and the screen told. */
+  private shown(events: GameEvent[], trapped: boolean): void {
+    if (trapped) this.toast = 'hints.trapped';
+    const deployed = events.find((e) => e.type === 'deployed');
     if (deployed?.type === 'deployed') {
       this.toast = `events.${deployed.kind}`;
       this.toastPlayer = deployed.player;
     }
-    if (r.events.some((e) => e.type === 'gameOver')) this.over = true;
+    if (events.some((e) => e.type === 'gameOver')) this.over = true;
     try {
-      this.hooks.onAction?.(r.events, r.trapped);
+      this.hooks.onAction?.(events, trapped);
     } catch (e) {
       // The action is played: a screen that failed to show it must not stop the game's flow.
       console.error('action not shown', e);
     }
+  }
+
+  // ---- A battle refereed by its server (docs/MATCHES.md § 8) ----
+
+  /** The battle's request on its way to the server, or the step being taken in (tests await it: `settled`). */
+  private inFlight: Promise<void> | null = null;
+
+  /** Resolves once the battle's server has answered the last request. */
+  async settled(): Promise<void> {
+    while (this.inFlight) await this.inFlight;
+  }
+
+  /** Sends a person's order: the inputs wait (`pending`) until the server's step comes back. */
+  private order(session: MatchSession, a: Action): void {
+    this.mode = { kind: 'pending' };
+    this.inFlight = session.act(a).then(
+      (p) => this.landed(session, p),
+      (e: unknown) => this.refused(session, e),
+    );
+  }
+
+  /** The server played the order (or another seat's step came): it is presented, then the turn goes on or passes. */
+  private landed(session: MatchSession, p: PlayedStep): void {
+    this.inFlight = null;
+    this.shown(p.events, p.trapped);
     this.mode = this.afterAction();
-    return true;
+    if (this.mode.kind !== 'gameOver' && !session.mine()) this.mode = { kind: 'remote' };
+    this.changed();
+  }
+
+  /** The server refused the order or could not be reached: why is shown, and the view is read again (it may have moved on). */
+  private refused(session: MatchSession, e: unknown): Promise<void> {
+    this.toast = matchRefusalKey(e);
+    this.hooks.onError?.(String(e), false);
+    return session
+      .sync()
+      .catch(() => {
+        // Offline: the view stays as it was, and the next poll tries again.
+      })
+      .then(() => {
+        this.inFlight = null;
+        this.mode = this.afterAction();
+        if (this.mode.kind !== 'gameOver') this.beginTurn();
+        this.changed();
+      });
+  }
+
+  /**
+   * Presents the next step of the battle's other seats (the screen calls it at the computer's pace while
+   * the mode is `remote`); when none waits and the turn is the seat's, its turn begins.
+   */
+  remoteStep(): void {
+    const s = this.session;
+    if (!(s instanceof MatchSession) || this.mode.kind !== 'remote' || this.inFlight) return;
+    if (!s.waiting) {
+      if (!s.mine() && !s.ended) return;
+      this.mode = this.afterAction();
+      if (this.mode.kind !== 'gameOver') this.beginTurn();
+      this.changed();
+      return;
+    }
+    this.inFlight = s.next().then(
+      (p) => {
+        if (p?.action) this.followAi(p.action);
+        if (p) this.landed(s, p);
+        else this.inFlight = null;
+      },
+      (e: unknown) => this.refused(s, e),
+    );
   }
 
   private afterAction(): Mode {

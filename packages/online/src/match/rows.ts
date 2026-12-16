@@ -1,7 +1,7 @@
 import type { GameId, GameState } from '@awm/engine';
 import { matchRules, matchStatus } from './lobby.js';
 import type { MatchSummary } from './service.js';
-import { matchView } from './view.js';
+import { matchView, publicMap } from './view.js';
 import type { LastOrder, MatchRecord, MatchSettings, MatchSetup, MatchStatus, MatchStep, MatchUndo, MatchUpdate, MatchView, Seat } from './types.js';
 
 /**
@@ -160,7 +160,7 @@ export function matchCommit(before: { record: MatchRecord; deadline: string | nu
   if (s && (u.steps.length || started)) {
     const rules = matchRules(r);
     r.seats.forEach((seat, i) =>
-      views.push({ seat: i, user_id: seat?.user ?? null, seq: r.seq, view: matchView(s, rules, i, r.seq), steps: u.steps.filter((st) => st.seat === i), reset: u.reply?.seat === i }),
+      views.push({ seat: i, user_id: seat?.user ?? null, seq: r.seq, view: matchView(s, rules, i, r.seq, publicMap(r.setup.map)), steps: u.steps.filter((st) => st.seat === i), reset: u.reply?.seat === i }),
     );
   }
   return { match, seats: seatRows(r), private: { setup: r.setup, state: r.state, log: r.log, undo: r.undo, last: r.last }, views };

@@ -1,6 +1,6 @@
 import { canUsePower, canUseTagPower } from '@awm/engine';
 import type { MenuItem } from './modes.js';
-import type { Session } from './session.js';
+import type { GameSession } from './session.js';
 
 /**
  * The game menu of the player whose turn it is, kept short for a phone: End, the CO's powers
@@ -8,7 +8,7 @@ import type { Session } from './session.js';
  * carries a help line (`note`): what it does, or why it is not offered now. The map's rules
  * are on the info sheet (`ui/game/sheets.ts`).
  */
-export function mainMenuItems(session: Session): MenuItem[] {
+export function mainMenuItems(session: GameSession): MenuItem[] {
   const s = session.state;
   const rules = session.rules;
   const p = s.players[s.current];

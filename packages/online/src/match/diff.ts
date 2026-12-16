@@ -76,5 +76,5 @@ export function applyViewDiff(view: MatchView, diff: ViewDiff): MatchView | null
   Object.assign(s, d.fields);
   const dropped = new Set<string>(d.dropped ?? []);
   const state = Object.fromEntries(Object.entries(s).filter(([k]) => !dropped.has(k))) as GameState;
-  return { seq: d.seq, seat: view.seat, state: sortedKeys(state), counts: d.counts ?? view.counts, ended: d.ended ?? view.ended };
+  return { seq: d.seq, seat: view.seat, state: sortedKeys(state), counts: d.counts ?? view.counts, ended: d.ended ?? view.ended, ...(view.map ? { map: view.map } : {}) };
 }

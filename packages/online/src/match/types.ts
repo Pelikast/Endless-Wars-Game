@@ -1,4 +1,4 @@
-import type { Action, GameEvent, GameState, MapDef, Player, TileState, Unit } from '@awm/engine';
+import type { Action, GameEvent, GameState, Landscape, MapDef, Player, RulesetChoice, TileState, Unit } from '@awm/engine';
 import type { GameSetup } from '../game.js';
 
 /**
@@ -42,6 +42,17 @@ export interface MatchCounts {
   properties: number[] | null;
 }
 
+/**
+ * The map as every seat may know it (`publicMap`): its name, its rules (the client resolves them, and
+ * shows them on "Rules of this map") and its battle backgrounds. Its units, events and scripts stay
+ * on the server: the opening positions of a map under fog are part of what fog hides.
+ */
+export interface MatchMap {
+  name: string;
+  rules: RulesetChoice;
+  landscape?: Landscape;
+}
+
 /** One seat's knowledge of the battle at `seq`: the redacted state (`viewFor`). */
 export interface MatchView {
   seq: number;
@@ -49,6 +60,8 @@ export interface MatchView {
   state: GameState;
   counts: MatchCounts;
   ended: MatchOutcome | null;
+  /** The battle's public map; absent from the views written before it was added (17/12/2026). */
+  map?: MatchMap;
 }
 
 /** The top-level fields of a state, beside its units, tiles and players. */

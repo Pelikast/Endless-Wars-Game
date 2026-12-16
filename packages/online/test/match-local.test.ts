@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextAiAction } from '@awm/ai';
 import type { Profile, PublishedMap } from '../src/index.js';
-import { applyViewDiff, LocalMatches, OnlineError, rulesFor, type LocalMatchData, type MatchView } from '../src/index.js';
+import { applyViewDiff, LocalMatches, publicMap, OnlineError, rulesFor, type LocalMatchData, type MatchView } from '../src/index.js';
 import { DEMO_MAPS } from './match-games.js';
 
 /** `LocalMatches` (docs/MATCHES.md § 4.6): a whole battle on one device, through the same checks as the server. */
@@ -49,6 +49,9 @@ describe('LocalMatches', () => {
         const rebuilt = steps.reduce<MatchView | null>((v, s) => v && applyViewDiff(v, s.diff), known);
         expect(JSON.stringify(rebuilt)).toBe(JSON.stringify(view));
       }
+      // The public map comes with the view: its rules for the client, never its opening units.
+      expect(view.map).toEqual(publicMap(DEMO_MAPS.river!));
+      expect(Object.keys(view.map ?? {}).sort()).toEqual(['name', 'rules']);
       views.set(p.id, view);
       const step = await matches.act(match.id, view.seq, nextAiAction(view.state, rules, 'normal'));
       expect(step.seat).toBe(view.seat);

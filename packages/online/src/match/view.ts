@@ -1,5 +1,6 @@
 import { canSeeUnit, isProperty, playerAt, seedRng, visibleTiles, type GameState, type Ruleset, type TerrainId } from '@awm/engine';
-import type { MatchCounts, MatchView, Seat } from './types.js';
+import type { MapDef } from '@awm/engine';
+import type { MatchCounts, MatchMap, MatchView, Seat } from './types.js';
 
 /**
  * What a seat of an online battle may hold (docs/MATCHES.md § 4.3): the state as its team knows it.
@@ -65,9 +66,15 @@ function publicCounts(s: GameState): MatchCounts {
   return { units, properties };
 }
 
-/** A seat's whole view at `seq`. */
-export function matchView(s: GameState, rules: Ruleset, seat: Seat, seq: number): MatchView {
-  return { seq, seat, state: viewFor(s, rules, seat), counts: publicCounts(s), ended: s.winnerTeam === null ? null : { winnerTeam: s.winnerTeam } };
+/** A seat's whole view at `seq`, with the battle's public map when given (the head views the client reads). */
+export function matchView(s: GameState, rules: Ruleset, seat: Seat, seq: number, map?: MatchMap): MatchView {
+  const ended = s.winnerTeam === null ? null : { winnerTeam: s.winnerTeam };
+  return { seq, seat, state: viewFor(s, rules, seat), counts: publicCounts(s), ended, ...(map ? { map } : {}) };
+}
+
+/** What every seat may know of a battle's map (`MatchMap`). */
+export function publicMap(map: MapDef): MatchMap {
+  return { name: map.name, rules: map.rules, ...(map.landscape ? { landscape: map.landscape } : {}) };
 }
 
 /**

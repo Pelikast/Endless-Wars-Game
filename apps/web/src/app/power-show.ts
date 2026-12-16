@@ -1,7 +1,7 @@
 import type { DialogueLine, GameEvent, Unit } from '@awm/engine';
 import { ARMY_ORDER, DS_COS, type PowerKit } from '@awm/rom';
 import { powerTiles } from '../game/power-targets.js';
-import type { Session } from '../game/session.js';
+import type { GameSession } from '../game/session.js';
 import { powerStrikes, strikes } from '../game/strikes.js';
 import { t } from '../i18n/index.js';
 import type { BoardView } from '../render/board.js';
@@ -27,7 +27,7 @@ const animations = new Map<string, TileAnimation>();
  */
 export function powerShow(
   e: Extract<GameEvent, { type: 'power' }>,
-  session: Session,
+  session: GameSession,
   before: ReadonlyMap<number, Unit>,
   board: BoardView,
   camera: Camera,
@@ -77,7 +77,7 @@ function effectFrames(kit: PowerKit, effect: number, colour: number): TileAnimat
  * What the CO says when the power goes off (`CoQuote_StartRandom`: one of the CO's lines at
  * random), for a CO that Dual Strike's kit has; shown in the dialogue window after the cut-in.
  */
-export function powerQuote(e: Extract<GameEvent, { type: 'power' }>, session: Session): DialogueLine | null {
+export function powerQuote(e: Extract<GameEvent, { type: 'power' }>, session: GameSession): DialogueLine | null {
   const p = session.state.players[e.player];
   if (!p?.co || e.which === 'none') return null;
   const name = p.co.id.split(':').pop() ?? '';

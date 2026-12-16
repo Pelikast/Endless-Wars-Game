@@ -1,6 +1,6 @@
 /** The top plate of a game: army and CO, day, funds, the power meter and the turn's commands. */
 import { powerCost, tagPartnerCost, type GameState, type Player } from '@awm/engine';
-import type { Session } from '../../game/session.js';
+import type { GameSession } from '../../game/session.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coName } from '../../names.js';
 import { esc } from '../dom.js';
@@ -10,7 +10,7 @@ import { orderUnderway, playerAt, type GameView } from './view.js';
 const cellHtml = (fill: number, big: boolean) => `<i class="gm-star${big ? ' big' : ''}" style="--f:${(fill * 100).toFixed(0)}%"></i>`;
 
 /** The CO's meter: a cell per star, filled by the charge. */
-function meterHtml(s: GameState, session: Session, p: Player): string {
+function meterHtml(s: GameState, session: GameSession, p: Player): string {
   const co = p.co;
   if (!co) return '';
   const stars = co.superStars || co.powerStars;
