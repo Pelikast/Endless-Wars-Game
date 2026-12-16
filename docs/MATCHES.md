@@ -1,0 +1,294 @@
+# Online matches (asynchronous multiplayer) — implementation plan for version 0.2.0
+
+Written on 16/12/2026 at the owner's request, after a Reddit comment: *"Would be awesome for an asynchronous
+multiplayer game, where you and your opponents get phone notifications when it's their turn."*
+Version **0.2.0** is published when every lot below is done and the owner has tried it on real phones.
+Until then, each lot that reaches production stays hidden behind a flag and only increments the last
+figure (0.1.11, 0.1.12, …), as `CLAUDE.md` says.
+
+Code name everywhere: **match** (`match`, `matches`, `MatchSession`; the old `versus` name is taken by the
+removed Free Battle screen and by `home.ts`). Visible name: "Online battles" (`t('match.*')`, 6 languages).
+
+## 1. What the player sees (the whole feature in five steps)
+
+1. **Create.** Online screen → new tab **Battles** → "New battle": pick a map (a community map or one of
+   their own), fog on/off, starting funds, time per turn (1 day, **3 days** by default, 7 days, no limit),
+   their CO. One button: "Invite". The phone's share sheet opens (Web Share API; "Copy link" elsewhere) with
+   a link `…/?join=<token>`.
+2. **Join.** The friend opens the link → (imports a ROM if it is their first visit: the join survives it) →
+   signs in with the e-mail code if needed → picks a CO → the battle starts. 3 and 4 player maps fill
+   seat by seat; the battle starts when the last seat is taken.
+3. **Play a turn.** The usual game screen. Each order goes to the server, which answers with its result
+   (the unit starts moving at once, so the round trip hides behind the animation). "End turn" hands over.
+4. **Get notified.** After the first "End turn", one question: "Be told when it is your turn?" → the
+   browser's permission prompt. On an iPhone not yet installed, the existing install tip
+   (`awm-install-hint`) explains "Add to Home Screen" first (iOS only delivers web push to installed apps).
+   The app icon shows the number of battles waiting for the player (Badging API).
+5. **Come back.** Tapping the notification opens that battle directly; the opponents' turn replays (only
+   what the player's army could see), then it is their turn. The Battles tab lists "Your turn" first, then
+   "Waiting", then "Finished"; the main menu's Online entry carries the same number.
+
+Nothing else to learn: no lobby to configure, no friend list, no chat (no moderation burden). Resign,
+rematch ("Play again" with the same players and map) and the turn clock are the only extras.
+
+## 2. Principles (why the design is what it is)
+
+- **The server is the referee.** Damage luck comes from the game's random generator (`state.rng`) and fog
+  hides units: a client that held the full state could foresee every roll or see through fog. So the full
+  `GameState`, its seed and the action log **never leave the server**. The client plays on a **view** of
+  the game (its army's knowledge) and every order is applied by the server with the same engine.
+  This is the only safe design with luck and fog; it also makes every result trusted, with no replay to check.
+- **One source of truth for the rules of a match.** All match logic is pure, in `packages/online/src/match/`,
+  and is used unchanged by the edge function (server) and by `LocalMatches` (tests, e2e, offline dev).
+  The engine and the AI do not change: **no rules change, golden references unchanged**.
+- **Reads are cheap, writes go through one function.** Each seat's view is stored ready to read (one
+  PostgREST `GET`, protected by RLS); every write (create, join, act, resign, undo, subscribe) goes through
+  an edge function that validates every field (`ENGINEERING.md` § 2.4).
+- **No new client dependency, no SDK.** Push is plain Web Push (VAPID) sent with `fetch` and WebCrypto;
+  live updates are polling while the battle is on screen, plus the push itself (no websocket client).
+- **Simplicity first:** humans only (2 to 4), invitations by link, no ranking in 0.2.0 (§ 9).
+
+## 3. Architecture (where each piece goes)
+
+| Layer | New modules | Role |
+| --- | --- | --- |
+| `packages/engine` | none | unchanged (uses `visibleTiles`, `canSeeUnit`, `applyAction`, `outcome`) |
+| `packages/online/src/match/` | `types.ts`, `setup.ts`, `view.ts`, `steps.ts`, `turn.ts`, `service.ts`, `local.ts`, `supabase.ts` | pure match rules, the `MatchService` interface and its two backends |
+| `packages/online/src/push/` | `payload.ts`, `encrypt.ts`, `vapid.ts`, `endpoint.ts` | Web Push message encryption (RFC 8291), VAPID signature (RFC 8292), push service allowlist; WebCrypto only, server side |
+| `supabase/migrations/` | `<ts>_matches.sql`, `<ts>_push.sql`, `<ts>_match_tick.sql` | tables, RLS, limits, cron |
+| `supabase/functions/` | `match/`, `push/`, `match-tick/` | the only writers |
+| `apps/web/src/online/` | `matches.ts` | the client's `MatchService` instance, polling |
+| `apps/web/src/game/` | `match-session.ts`, `remote-steps.ts` | the controller's view of a server-refereed game |
+| `apps/web/src/app/` | `match-screen.ts`, `notifications.ts`, `deep-links.ts` | wiring: open a battle, permission and subscription, `?join=` / `?match=` |
+| `apps/web/src/ui/` | `online/battles.ts`, `setup/match-setup.ts`, `match/invite.ts`, `match/turn-banner.ts` | pure "state → HTML" screens |
+| `apps/web/src/sw/` | `push.ts` | `push` and `notificationclick` handlers, compiled into `sw.js` |
+
+`MatchService` is a **separate interface** from `OnlineService` (already 129 lines and a different
+concern); both share the session token. Rule of `ENGINEERING.md` § 1: `game/controller.ts` (593 lines)
+and `app/game-screen.ts` (595 lines) are at the size limit, so lot 3 **splits them first** and never grows them.
+
+## 4. The pure core: `packages/online/src/match/`
+
+### 4.1 Types (`types.ts`)
+
+```ts
+type Seat = number;                         // index in state.players
+interface MatchSettings { fog: boolean; funds: number; turnHours: 24 | 72 | 168 | null }
+interface MatchSetup extends GameSetup { settings: MatchSettings }   // map snapshot + server seed
+interface MatchView { seq: number; state: GameState /* redacted */; seat: Seat; ended: MatchOutcome | null }
+interface MatchStep { seq: number; seat: Seat; action: Action | null /* as this seat saw it */; events: GameEvent[]; view: MatchView }
+type MatchRequest =
+  | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null }
+  | { op: 'join'; token: string; co: string | null; tagCo?: string | null }
+  | { op: 'act'; match: string; seq: number; action: Action }
+  | { op: 'undo'; match: string; seq: number }
+  | { op: 'resign'; match: string }
+  | { op: 'rematch'; match: string };
+```
+
+### 4.2 Setup check (`setup.ts`): `checkMatchRequest(body): Checked<MatchRequest>`
+
+Every field checked (type, UUID, list length, `MAX_ACTIONS`), the map through **`checkPublish`** (same
+policy as publication, so whatever may be published may be played, and nothing else), plus:
+2 to 4 armies; **refused**: maps whose objectives need the device's clock (real-time limits, the battle
+satellite's charge: `clock` and `charge` of `SavedGame` are client-measured), maps with a computer-only
+army, ROM missions and ROM versus maps (§ 9, decision 2). COs: same check as `RunSubmission`.
+
+### 4.3 The view (`view.ts`): `viewFor(state, rules, seat): GameState`
+
+The redacted state a seat may hold. Built from the engine's own fog (`visibleTiles` for the seat's
+**team**, `canSeeUnit` for dived Subs and hidden Stealths):
+
+- enemy units the team cannot see are **removed** (with their cargo); seen transports keep their cargo
+  hidden (cargo list emptied, count kept only if the games show it);
+- `rng` replaced by a fixed neutral value (`seedRng(0)`): the client never resolves an action with it;
+- what the games show of opponents in fog (funds, power meters, unit counts in Intel, property owners
+  under fog) follows the original games: **to verify in the ROMs before coding** (`docs/research/README.md`,
+  new "Fog: what an opponent's view shows" entry), each rule with its source;
+- without fog, the view is the state minus `rng`.
+
+**Security tests (the heart of the feature):**
+1. *Indistinguishability*: for random states from the demo maps and the AI arena, two states that differ
+   only by what a seat cannot see give the **byte-identical** view for that seat (hidden unit moved,
+   added, damaged, loaded, a different `rng`).
+2. *No leak*: no hidden unit's id, type or position appears anywhere in the view's JSON.
+3. *Faithful*: a view keeps everything the client needs (`mainMenuItems`, action options of `@awm/ai`,
+   ranges, damage forecast) — the same answers as on the full state for the seat's own units.
+
+### 4.4 Steps (`steps.ts`): what each seat is told of an action
+
+`stepsFor(before, after, action, events, rules): MatchStep[]` (one per seat). The acting seat gets the
+action as really played (`fogTrap` included) and all its events. Another seat gets: the action with the
+path clipped to the tiles it saw (null when nothing of it was visible), the events about visible tiles
+or its own units (a hidden attacker hitting its unit shows the damage, not the attacker), and its new view.
+Same two security tests as the view, applied to steps.
+
+### 4.5 Turns (`turn.ts`): `playMatch(record, seat, request): Checked<MatchUpdate>`
+
+The single function the server and `LocalMatches` call. Checks in this order, each with a reason code:
+`notParticipant`, `ended`, `notYourTurn` (`state.current` is the caller's seat), `stale` (`seq` ≠ the
+match's), `action` (the engine refuses it: `ActionError`), then applies through `playAction` and returns the
+new full state, the new log entry and `stepsFor(…)`. When the turn changes hands it also returns
+`notify: { seat, kind: 'turn' | 'ended' }[]`, so notification is decided in pure, tested code.
+
+- **Undo**: allowed once per turn, only when the client's `UndoBlock` rules allow it **and** the action drew
+  no random number (`rng` unchanged) and revealed nothing; the server keeps the previous state for that.
+  Otherwise reason `undo.<block>`.
+- **Timeout** (`timeoutMatch`): the turn is ended for the absent seat (its units simply wait); after **two**
+  timeouts in a row that army resigns (engine `resign`). Games without a limit get reminders only.
+- **Idempotency**: an `act` whose `seq` is the previous one and whose action equals the last logged one
+  from the same seat answers the current step again (a retry after a lost answer is harmless).
+
+### 4.6 `MatchService` (`service.ts`) and its backends
+
+```ts
+interface MatchService {
+  create(req): Promise<{ match: MatchSummary; inviteUrl: string }>;
+  join(token, co, tagCo?): Promise<MatchSummary>;
+  list(): Promise<MatchSummary[]>;               // Your turn / Waiting / Finished
+  view(match, sinceSeq?): Promise<{ view: MatchView; steps: MatchStep[] }>;
+  act(match, seq, action): Promise<MatchStep>;
+  undo(match, seq): Promise<MatchStep>;
+  resign(match): Promise<void>;
+  rematch(match): Promise<{ match: MatchSummary; inviteUrl: string }>;
+}
+```
+
+`SupabaseMatches` (fetch, `encodeURIComponent` on every URL value) and `LocalMatches` (in memory /
+`localStorage`, any signed-in local profile may take any seat, so one browser can play every seat: unit
+tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
+
+## 5. Database (`supabase/migrations/`, new migrations only, `ENGINEERING.md` § 2.3)
+
+| Table | Holds | Who reads | Who writes |
+| --- | --- | --- | --- |
+| `matches` | id, creator, map name and id, base, settings, status (`open`/`active`/`ended`), current seat, day, `seq`, `deadline_at`, outcome, `invite_hash` (SHA-256 of the token: the token itself is never stored), times | participants (`is_match_player(id)`, `security definer`) | `match` function |
+| `match_seats` | match, seat, user (null: deleted account), team, CO, tag CO, joined, missed turns, last seen `seq`, result | participants | `match` function |
+| `match_private` | setup (map snapshot, seed), full state, previous state (undo), action log (bounded like `runs.actions`) | **nobody** (no policy, no grant) | `match` function |
+| `match_views` | match, seat, user, `seq`, view, steps since the seat last played | **the seat's own user only** | `match` function |
+| `push_subscriptions` | user, endpoint (unique), `p256dh`, `auth`, language, created, last success, `disabled_at` | own rows | `push` function |
+| `match_notices` | match, seat, kind, sent at (dedupes reminders, caps sending) | nobody | functions |
+
+- RLS on every verb of every table, explicit `grant`/`revoke`, `security definer` with
+  `set search_path = public`; tests in `supabase/tests/` (a stranger reads nothing; a player never reads
+  another seat's view nor `match_private`; nobody writes through PostgREST).
+- **Limits** (pattern of `publish_refusal`, function + trigger): at most 30 unfinished matches and 20 new
+  matches a day per player; open invitations expire after 14 days.
+- **Never deleted**: ended matches stay (history). A dead push endpoint gets `disabled_at`, not a delete.
+  Account deletion (`delete_account`, `delete-account` function): the player's seats are resigned in
+  unfinished matches **by the function, with the engine, before** the SQL step; seats keep a null user
+  ("deleted player"), their subscriptions go with the account (as cloud saves do today).
+- **Cron** (`<ts>_match_tick.sql`): `pg_cron` every 15 minutes calls `match-tick` through `pg_net`, with a
+  secret read from Supabase Vault (never in the repository).
+
+## 6. Edge functions (`supabase/functions/`)
+
+- **`match`** (one function for all match writes: one cold start, one bundle): `serve()` → `caller()` →
+  `checkMatchRequest` → load the rows → `playMatch` → write `match_private`, `matches`, every seat's
+  `match_views` in **one transaction** (an SQL `security definer` function `match_commit(...)` with a
+  `where seq = $expected` guard: two tabs or devices cannot both win) → answer the caller's step → send
+  the notifications **after** the answer (`EdgeRuntime.waitUntil`), so a slow push service never slows play.
+  Join tokens: 128 random bits (`crypto.getRandomValues`), compared by hash.
+- **`push`**: `subscribe` / `unsubscribe` / `test` (sends "Notifications work" to the caller only).
+  The endpoint is checked by `endpoint.ts`: `https`, at most 1 KiB, host in an **allowlist of push services**
+  (`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`,
+  `*.notify.windows.com`): the function never fetches an address a player chose (no SSRF). Keys checked
+  by length after base64url decoding (65 and 16 bytes).
+- **`match-tick`** (cron only, refuses any call without the Vault secret, constant-time compare): ends
+  overdue turns (`timeoutMatch`), sends one reminder 12 hours before a deadline (once, `match_notices`),
+  expires old invitations.
+- Shared Deno helper `_shared/notify.ts`: reads the seat's active subscriptions, builds the payload,
+  encrypts and signs with `packages/online/src/push/` (bundled in `_shared/awm.js` by `build:functions`),
+  posts with `TTL: 86400`, `Urgency: normal`, `Topic: <match id>` (a newer notice replaces an
+  undelivered older one), marks `disabled_at` on 404/410, at most one notice per seat per match per
+  15 minutes.
+- **Secrets**: VAPID private key as a function secret `VAPID_PRIVATE_KEY`, generated in the container and
+  sent straight to the management API by a script that never prints it (`CLAUDE.md`: no secret in the
+  chat); the public key goes in `apps/web/.env.production` (public by nature).
+- Redeployment: after every change of `packages/online` that touches matches (`CLAUDE.md`, "Production").
+
+## 7. Notifications in the client
+
+- **Payload** (encrypted, ≤ 200 bytes, no personal data beyond what the player already sees):
+  `{ k: 'turn' | 'ended' | 'joined' | 'reminder', m: <match id>, map: <map name>, by: <opponent name>, lang }`.
+- **Service worker** (`apps/web/src/sw/push.ts`, compiled into the `sw.js` the build already writes,
+  `vite.config.ts`): formats the text with a table of the `notify.*` keys **generated from `i18n/` at build
+  time** (one source for the 6 languages; the language comes from the payload, as the SW cannot read
+  `awm.settings`); `tag` = match id (one notification per battle); updates the icon badge; on click focuses
+  an open window and sends it `{ match }` or opens `./?match=<id>`. A window showing that battle refreshes
+  at once on the SW's message.
+- **Permission** (`app/notifications.ts`): asked only after a user gesture, once, after the first "End
+  turn" (never at load); answer remembered under a new key `awm-match-notify` (added to the
+  `ENGINEERING.md` § 2.2 list). Options gets a "Battle notifications" line (on, off, test).
+  iOS outside the Home Screen: install tip instead of the prompt. The subscription is renewed on
+  `pushsubscriptionchange` and at each start when the language changed.
+- **Polling** (when no push): while a battle is on screen and not the player's turn, `view(sinceSeq)` every
+  10 s, slowing to 60 s after 5 minutes, stopped when hidden (`visibilitychange`); the Battles tab
+  refreshes on show. A `GET` with nothing new costs one small row read.
+
+## 8. Playing a server-refereed game in the client
+
+- **Split first** (no behaviour change, its own commit): `game/controller.ts` → the input modes and a new
+  `game/step-player.ts` that **presents** an applied action (camera, animations, battle scene, sounds)
+  from `(before, action, events, after)`; `run(a)` becomes "engine applies" + "present". Same for
+  `app/game-screen.ts`. Proof: existing tests and the e2e scenario unchanged.
+- `MatchSession` (`game/match-session.ts`) offers what the controller reads from `Session` (`state`,
+  `rules`, `view()`, `undoBlock()`, `humans()`), its state being the seat's view.
+- Two new controller modes, modelled on the existing `ai` mode (actions that arrive from outside):
+  `pending` (the player's order is with the server: input locked, the move animation already started) and
+  `remote` (steps of other seats are presented one by one, at the AI's pace setting, skippable).
+  A refused order (`stale`, `action`) reloads the view and says why (`t('match.refused.*')`).
+- Offline: a match cannot be played offline (the server holds the luck); the screen says so and retries.
+- **Opening**: Battles tab, a notification, or `?match=<id>`; `?join=<token>` is kept across the ROM
+  import and the sign-in (`app/deep-links.ts`, through `ui/boot.ts`'s state machine and history).
+- The local "Continue" save (`awm.save`) is not used by matches: the server is the save.
+
+## 9. Owner's decisions (reasonable defaults taken; the owner may change any of them)
+
+1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry
+   (rather than a sixth main-menu entry).
+2. **Maps**: community maps and the player's own maps (checked as for publication). **ROM missions and ROM
+   versus maps are left out of 0.2.0**: the server would have to hold a map extracted from a ROM and hand
+   it to another player.
+3. **Turn time**: 1, **3** (default) or 7 days, or no limit; two missed turns in a row lose the battle.
+4. **Players**: 2 to 4 humans; **computer armies postponed** (an AI turn on the server must stay under the
+   edge functions' CPU limit: needs chunking, as the ranked replay does).
+5. **Finding opponents**: **invitation links only** in 0.2.0. A list of open battles for strangers comes
+   after, if asked (it brings abuse questions: names, spam).
+6. **E-mail when there is no push** (iPhone users who do not install): **postponed**; it needs a
+   transactional mail provider (an account, so the owner's choice; Gmail's SMTP is limited and needs a Deno
+   mail library).
+7. **Ranking between players (Elo), chat, spectators**: after 0.2.0.
+
+## 10. Lots (one or two sessions each; each lot passes `ENGINEERING.md` § 4 before its commit)
+
+| Lot | Content | Done when |
+| --- | --- | --- |
+| **0. Research and measure** | ROM research of § 4.3 (what an opponent's view shows in fog), noted in `docs/research/README.md`; measure: size of `GameState` and of a view on the largest maps (JSON and gzip), time of `playAction` + `viewFor` × 4 in Deno; edge cold/warm start with the bundle | figures in `docs/PLAN.md`; go/no-go on "full view per step" (else steps carry diffs) |
+| **1. Pure core** | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
+| **2. Server** | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
+| **3. Client play** | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
+| **4. Notifications** | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
+| **5. Finish and open** | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
+
+## 11. Security checklist (each item has a test)
+
+- Full state, seed and log never readable by a client (RLS test + indistinguishability tests).
+- Only the seat whose turn it is acts; `seq` guard in the same transaction as the write.
+- Every request field validated in `checkMatchRequest`; reasons, never stack traces.
+- Invite token: 128 bits, stored hashed, expires, single match.
+- Push endpoints restricted to known push services; payload encrypted (RFC 8291) and minimal.
+- Rate limits on creation and open matches; notices capped per seat.
+- No secret in the repository or the chat; the cron secret lives in Vault, the VAPID key in function secrets.
+- Account deletion covers every new table; nothing else is ever deleted.
+
+## 12. Risks
+
+- **Presenting remote steps** (lot 3) is the largest client change: the split of the controller comes first,
+  proven by unchanged tests, before any match code.
+- **Fog fidelity of the view** (lot 0): a wrong guess shows too much or too little; each rule cites the ROM.
+- **Edge function limits** (CPU per request): measured in lot 0; one action is far below them, AI turns
+  are why computer armies are postponed.
+- **iOS**: web push only for installed apps (iOS 16.4+); tested by the owner, as no Safari runs here.
+- **Engine changes during a battle**: the stored state keeps its format (`ENGINEERING.md` § 2.2); a rules
+  change applies to the following actions of running battles, which the owner is told about with it.
