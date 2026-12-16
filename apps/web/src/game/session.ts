@@ -8,9 +8,10 @@ export { rulesFor, type GameSetup } from '@awm/online';
  * Why the last action cannot be taken back: `none`, no action of the player on screen in this
  * turn (nor during the computer's, nor once the game is over); `once`, it was taken back already
  * and the one before stays played; `revealed`, it showed an enemy unit hidden in fog, so taking it
- * back would be scouting.
+ * back would be scouting; `satellite`, it hit the battle satellite or fired its laser, which reset the
+ * laser's charge the client counts (`app/mission-clock.ts`).
  */
-export type UndoBlock = 'none' | 'once' | 'revealed';
+export type UndoBlock = 'none' | 'once' | 'revealed' | 'satellite';
 
 /**
  * One game in progress: engine state plus the action log (a game is its
@@ -30,6 +31,8 @@ export class Session {
   private undoneAt = -1;
   /** The last action showed its player's team an enemy unit it did not see (a fog trap too). */
   private revealed = false;
+  /** The last action reached the battle satellite or fired its laser: the client's laser charge cannot go back with it. */
+  private satellite = false;
 
   constructor(readonly setup: GameSetup) {
     const { rules, exact, state } = startGame(setup);
@@ -96,6 +99,7 @@ export class Session {
       if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
       if (events.some((e) => e.type === 'turn')) this.turnBegan = this.log.length;
       this.revealed = trapped || (seen !== null && [...this.enemiesInSight(before.current)].some((id) => !seen.has(id)));
+      this.satellite = events.some((e) => e.type === 'satellite' || e.type === 'laser');
       return { events, action, trapped };
     } catch (e) {
       this.state = before;
@@ -107,7 +111,7 @@ export class Session {
   undoBlock(): UndoBlock | null {
     if (this.state.winnerTeam !== null || this.isAi() || this.log.length <= this.turnBegan) return 'none';
     if (this.log.length === this.undoneAt) return 'once';
-    return this.revealed ? 'revealed' : null;
+    return this.revealed ? 'revealed' : this.satellite ? 'satellite' : null;
   }
 
   /**
@@ -124,6 +128,7 @@ export class Session {
     for (const [type, n] of back.orders) this.orders.set(type, n);
     this.turnBegan = back.turnBegan;
     this.revealed = back.revealed;
+    this.satellite = back.satellite;
     this.undoneAt = this.log.length;
     return last;
   }

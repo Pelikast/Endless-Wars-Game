@@ -17,7 +17,7 @@ import { followed } from './focus.js';
 import { menuInput, type GuideAsk } from './guide.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
 import { isBrowsing, type Menu, type Mode, type Pending } from './modes.js';
-import { actionsMode, dropMode, droppableCargo, targetMode, unloadMode } from './orders.js';
+import { actionsMode, dropMode, droppableCargo, orderStep, unloadMode } from './orders.js';
 import { refusalFallback, refusalKey } from './refusals.js';
 import type { Session } from './session.js';
 import { buildMode, rangeMode, structureMode } from './tile-modes.js';
@@ -484,19 +484,10 @@ export class Controller {
   private chooseAction(id: ActionId, p: Pending): void {
     const input = menuInput(id);
     if (input && !this.allow(input, [p.x, p.y])) return;
-    switch (id) {
-      case 'attack':
-      case 'repair':
-      case 'launch':
-        this.enter(targetMode(this.session, id, p));
-        if (id === 'attack') this.follow = true;
-        break;
-      case 'unload':
-        this.enter(unloadMode(this.session, p));
-        break;
-      default:
-        this.play(p, { type: id } as Then);
-    }
+    const next = orderStep(this.session, id, p);
+    if (next && 'kind' in next) this.enter(next);
+    else if (next) this.play(p, next);
+    if (id === 'attack') this.follow = true;
   }
 
   /** Enters a unit order's next mode; a target mode puts the cursor on its first tile (a silo's blast follows the cursor). */
@@ -526,9 +517,12 @@ export class Controller {
     this.changed();
   }
 
-  /** The real-time limit's clock ran out on the person's turn (`time-limit.ts`): the game ends there, whatever was open. */
-  timeUp(): void {
-    this.run({ type: 'timeUp' });
+  /**
+   * An action of the mission's clocks on the person's turn (`app/mission-clock.ts`), whatever was open: `timeUp`, the
+   * real-time limit ran out (the game ends there); `laser`, the battle satellite's laser is charged and strikes.
+   */
+  clockAction(type: 'timeUp' | 'laser'): void {
+    this.run({ type });
     this.changed();
   }
 

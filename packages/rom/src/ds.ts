@@ -6,6 +6,8 @@ import { isGrandBoltMap } from './dsgrandbolt.js';
 import { ARMIES, readSizedMap, UNITS } from './gba.js';
 import { readDsScript, type DsCode, type DsScript } from './dsscript.js';
 import { readDsDialogues } from './dsdialogue.js';
+import { readDsSatellite } from './dssatellite.js';
+import { satelliteSetup } from './arm.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { dsModules, dsTexts } from './dsmodules.js';
 import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
@@ -85,6 +87,8 @@ export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: 
   // Map scripts live in their own overlay and call functions there and in the main ARM9.
   const { data: ov, table, scripts } = modules;
   const code: DsCode = { at: (a) => (scripts?.isPtr(a) ? scripts : arm9.isPtr(a) ? arm9 : ov.isPtr(a) ? ov : null) };
+  let setup: { read: ReturnType<typeof satelliteSetup> } | undefined;
+  const satelliteSetupOnce = () => (setup ??= { read: satelliteSetup(arm9) }).read;
 
   const missions: RomMission[] = [];
   for (let id = 0; id < table.count; id++) {
@@ -100,7 +104,7 @@ export function readDs(nds: NdsRom, tileTable: Uint8Array | null, onMap?: (ids: 
       ((mapCase === 0 || mapCase === 7) && second > 0 && second < table.count && isSecondFront(ov.u16(table.start + second * STRIDE + F.mapCase)));
     for (const hard of g === 'campaign' ? [false, true] : [false]) {
       if (hard && ov.u32(e + F.maps + 4) === 0 && ov.u32(e + F.units + 4) === 0) continue;
-      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: isSecondFront(mapCase), onMap, textOf });
+      const m = readEntry(ov, e, { id, group: g, name, hard, tileTable, boltTable, volcano, code, second: isSecondFront(mapCase), onMap, textOf, satelliteSetup: satelliteSetupOnce });
       if (!m) continue;
       if (twoFronts) m.issues.push({ type: 'twoFronts', second: mapCase === 1 });
       missions.push(m);
@@ -122,6 +126,8 @@ interface EntryInfo {
   second: boolean;
   /** A dialogue text by id. */
   textOf: (id: number) => string | null;
+  /** The battle satellite's HP and charge, read from the main ARM9 once (`satelliteSetup`). */
+  satelliteSetup: () => { hp: number; frames: number } | null;
   /** Gets each map's tile codes (to learn how the game draws them). */
   onMap?: (ids: Uint16Array, w: number, h: number) => void;
 }
@@ -291,8 +297,9 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   const propertyGoal = ov.u16(e + F.propertyGoal + (hard ? 2 : 0));
   const scriptAt = ov.u32(e + F.script);
   const scriptOpts = { second: info.second, hard, players };
-  const script = campaign && scriptAt ? readDsScript(info.code, scriptAt, scriptOpts) : null;
-  const talk = scriptAt && info.code.at(scriptAt) ? readDsDialogues(info.code, scriptAt, scriptOpts, { width: w, height: h, players }, info.textOf) : null;
+  const sat = campaign && scriptAt && info.code.at(scriptAt) ? readDsSatellite(info.code, scriptAt, scriptOpts, info.satelliteSetup) : null;
+  const script = campaign && scriptAt ? readDsScript(info.code, scriptAt, scriptOpts, sat?.seizes) : null;
+  const talk = scriptAt && info.code.at(scriptAt) ? readDsDialogues(info.code, scriptAt, scriptOpts, { width: w, height: h, players }, info.textOf, sat?.momentOf) : null;
   pickDialogueCos(players, coChoice, talk?.dialogues ?? []);
   issues.push(...scriptIssues(script, campaign, dayLimit));
   const map: MapDef = {
@@ -313,6 +320,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     ...(script?.objectives.length ? { objectives: script.objectives } : {}),
     ...(script?.events.length ? { events: script.events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
+    ...(sat ? { satellite: sat.satellite } : {}),
     ...mapAi(ov, e),
   };
   // SetupMapRules: in the campaign the computer plays only the map's last slot; the player commands

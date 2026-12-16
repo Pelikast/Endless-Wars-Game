@@ -402,3 +402,48 @@ export function timeUpCheck(img: GbaRom, fn: number): boolean {
   const j = w.indexOf(0xe59d0000, i);
   return j > 0 && w[j + 1] === 0xe3500000 && w[j + 2] === MOVEQ_1 && w[j + 3] === 0x13a00000;
 }
+
+/**
+ * The Black Onyx's scene changes (`func_020f2134`, `func_020f216c`…, main ARM9): `SceneMode_Request(7)`
+ * then `EffectScene_SetMode(m)` (`mov r0, #7; bl; mov r0, #m; bl`). Returns `m`: 3 the laser fires, 2 it
+ * stops to charge (4 a missile hits it, 5 it falls). Null for another function.
+ */
+export function satelliteSceneCall(img: GbaRom, fn: number): number | null {
+  const w = words(img, fn, 0x20);
+  const i = w.findIndex((v) => isMovImm(v, 0) && imm(v) === SCENE_MODE_SATELLITE);
+  if (i < 0 || blTarget(w[i + 1] ?? 0, fn + (i + 1) * 4) === null || !isMovImm(w[i + 2] ?? 0, 0)) return null;
+  return blTarget(w[i + 3] ?? 0, fn + (i + 3) * 4) === null ? null : imm(w[i + 2]!);
+}
+const SCENE_MODE_SATELLITE = 7;
+
+/** `str rd, [rn, #offset]` (word, positive immediate offset), any registers. */
+const isStrAt = (w: number, offset: number) => ((w & 0xfff00fff) >>> 0) === (0xe5800000 | offset) >>> 0;
+/** `ldr rd, [pc, #n]`: the literal's offset in `img`, or null. */
+const pcLiteral = (img: GbaRom, w: number, at: number, rd: number): number | null =>
+  ((w & 0xfffff000) >>> 0) === (0xe59f0000 | (rd << 12)) >>> 0 ? img.off(at) + 8 + (w & 0xfff) : null;
+
+/**
+ * The Black Onyx's set-up (`func_020f3604(hp, frames)`, main ARM9): its HP at +0x14 (and the maximum),
+ * the laser's full charge at +0x38, the charge +0x3C at 0, called from `func_020f368c` for scene kind 2
+ * as `ldr r1, =frames; mov r0, #hp; bl` (either order). Scans the image for that call; returns the HP and
+ * the frames, or null.
+ */
+export function satelliteSetup(img: GbaRom): { hp: number; frames: number } | null {
+  const isSetup = (fn: number) => {
+    const body = words(img, fn, 0x58);
+    const end = body.findIndex(isBxLr);
+    const own = end < 0 ? body : body.slice(0, end);
+    return [0x14, 0x38, 0x3c].every((o) => own.some((v) => isStrAt(v, o)));
+  };
+  for (let o = 8; o + 4 <= img.size; o += 4) {
+    const at = img.base + o;
+    const target = blTarget(img.u32(o), at);
+    if (target === null || !img.isPtr(target)) continue;
+    const [a, b] = [img.u32(o - 8), img.u32(o - 4)];
+    const hp = isMovImm(b, 0) ? imm(b) : isMovImm(a, 0) ? imm(a) : null;
+    const lit = pcLiteral(img, a, at - 8, 1) ?? pcLiteral(img, b, at - 4, 1);
+    if (hp === null || !hp || lit === null || lit + 4 > img.size || !isSetup(target)) continue;
+    return { hp, frames: img.u32(lit) };
+  }
+  return null;
+}

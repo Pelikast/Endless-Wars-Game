@@ -9,6 +9,7 @@ import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost 
 import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
 import { cloneData, type Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
+import { createSatellite, fireLaser, launchAtSatellite } from './satellite.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
 import { inBounds, isProperty, playerAt, tileAt, unitAt, unitById, type GameState, type MapDef, type TileState, type Unit } from './state.js';
@@ -50,7 +51,9 @@ export type Action =
   | { type: 'endTurn' }
   | { type: 'resign' }
   /** The real-time limit's clock ran out on this team's turn (`Objective` `timeLimit`, counted by the client). */
-  | { type: 'timeUp' };
+  | { type: 'timeUp' }
+  /** The battle satellite's laser is charged (`MapDef.satellite`, counted by the client): it strikes the map. */
+  | { type: 'laser' };
 
 /** What happened, for animations and replays' summaries. */
 export type GameEvent =
@@ -70,6 +73,10 @@ export type GameEvent =
   /** A scripted event's missile fell on (x, y) (`MapEvent.strike`): the units it hit and their HP left. */
   | { type: 'strike'; x: number; y: number; hits: { unit: number; hp: number }[] }
   | { type: 'objective'; index: number; player: PlayerIndex; met: boolean }
+  /** A silo's missile reached the battle satellite: `hit` (one HP off), `down` (its last), `seized` (its own team launched: that team wins). */
+  | { type: 'satellite'; what: 'hit' | 'down' | 'seized'; player: PlayerIndex }
+  /** The satellite's laser struck around `at` (null: no site worth it): the units hit and their HP left. */
+  | { type: 'laser'; at: { x: number; y: number } | null; hits: { unit: number; hp: number }[] }
   | StructureEvent;
 
 /** Internal HP of an intact pipe seam. */
@@ -140,6 +147,11 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
   if (map.aiProfileSet !== undefined) s.aiProfileSet = map.aiProfileSet;
   if (map.aiSparesSeams) s.aiSparesSeams = true;
   if (map.scriptedTurns?.length) s.scriptedTurns = cloneData(map.scriptedTurns);
+  const satellite = createSatellite(map.satellite);
+  if (satellite) {
+    if (!s.players[satellite.owner]) fail('satellite owner is not a player');
+    s.satellite = satellite;
+  }
   const placed = map.units.map((p) => {
     const { unit, loaded } = spawnPlacement(s, rules, p);
     if (!loaded) fail('cargo cannot board');
@@ -189,6 +201,9 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       break;
     case 'timeUp':
       timeUp(s, events);
+      break;
+    case 'laser':
+      fireLaser(s, rules, events);
       break;
     default:
       // Actions come from the network too (ranked replays): refuse unknown types rather than skip them.
@@ -355,7 +370,7 @@ function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: Planne
       engulf(s, rules, u, occupant, events);
       break;
     case 'launch':
-      launch(s, rules, u, then.x, then.y);
+      launch(s, rules, u, then.x, then.y, events);
       break;
     default:
       fail('unknown follow-up');
@@ -465,11 +480,15 @@ function explode(s: GameState, rules: Ruleset, u: Unit, events: GameEvent[]): vo
   damageArea(s, u.x, u.y, 3, 50);
 }
 
-/** Missile silo: a foot unit on it fires once at any tile; units within 2 tiles lose 30 internal HP, never below 1. */
-function launch(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): void {
+/**
+ * Missile silo: a foot unit on it fires once at any tile; units within 2 tiles lose 30 internal HP, never below 1.
+ * On a map with a battle satellite the missile flies to it instead, whatever tile is given (satellite.ts).
+ */
+function launch(s: GameState, rules: Ruleset, u: Unit, x: number, y: number, events: GameEvent[]): void {
   const t = tileAt(s, u.x, u.y);
   if (t.terrain !== 'silo' || unitStats(rules, u.type).unitClass !== 'foot') fail('no silo here');
   if (!inBounds(s, x, y)) fail('out of the map');
   t.terrain = 'siloUsed';
-  damageArea(s, x, y, MISSILE_RADIUS, 30);
+  if (s.satellite) launchAtSatellite(s, u.owner, events);
+  else damageArea(s, x, y, MISSILE_RADIUS, 30);
 }

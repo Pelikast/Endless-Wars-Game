@@ -69,6 +69,7 @@ export function withoutRomDialogues(map: MapDef): MapDef {
  * - `cannon`: a Black Cannon or a Minicannon fires at a unit (AW2's event 0x2C, Dual Strike's 44,
  *   raised as a cannon's shot starts).
  * - `blast`: a Black Bomb explodes (Dual Strike's event 45).
+ * - `satellite`: one of the battle satellite's moments (`SATELLITE_MOMENTS`).
  */
 export type DialogueWhen =
   | { type: 'start' }
@@ -92,7 +93,17 @@ export type DialogueWhen =
   | { type: 'orders'; orders: DialogueOrderTest[][]; day?: number; player?: number }
   | { type: 'cannon'; day?: number; player?: number }
   | { type: 'blast'; day?: number; player?: number }
+  | { type: 'satellite'; is: SatelliteMoment; day?: number; player?: number }
   | { type: 'end'; winner?: number };
+
+/**
+ * The battle satellite's moments (Dual Strike's Black Onyx, satellite.ts), `player` being whose turn it
+ * is: `charged`, its laser charged to 90 % or more (list 6, the client's charge); `fired`, the laser's
+ * first shot, unless a `discharged` scene was shown (both groups set the game's flag 13); `discharged`, a missile dispersed a charge of 90 % or more before the laser ever fired;
+ * `down`, its last HP taken; `seized`, its own team launched a silo (event 50: that team wins).
+ */
+export const SATELLITE_MOMENTS = ['charged', 'fired', 'discharged', 'down', 'seized'] as const;
+export type SatelliteMoment = (typeof SATELLITE_MOMENTS)[number];
 
 /**
  * The orders given so far in the game, by anyone, to units of a type: at least `count` (1 when
@@ -171,6 +182,7 @@ export type DialogueMoment =
   | { type: 'capture'; day: number; player: number }
   | { type: 'cannon'; day: number; player: number }
   | { type: 'blast'; day: number; player: number }
+  | { type: 'satellite'; is: SatelliteMoment; day: number; player: number }
   /** `orders`: how many orders units of each type were given so far in the game. */
   | { type: 'endTurn'; day: number; player: number; orders: ReadonlyMap<UnitTypeId, number> }
   /**
@@ -253,10 +265,12 @@ export function dueDialogues(map: MapDef, s: GameState, m: DialogueMoment, playe
   const out: number[] = [];
   const scenes = map.dialogues ?? [];
   const flags = new Set([...played].map((i) => scenes[i]?.flag));
+  const shown = (is: SatelliteMoment) => [...played].some((i) => scenes[i]?.when.type === 'satellite' && scenes[i]?.when.is === is);
   scenes.forEach((d, i) => {
     if (played.has(i) && !d.repeat) return;
     if (d.needs && !d.needs.every((f) => flags.has(f))) return;
     const w = d.when;
+    if (w.type === 'satellite' && w.is === 'fired' && shown('discharged')) return;
     let hit = false;
     if (w.type === 'start') hit = m.type === 'start';
     else if (STATE_MOMENTS.includes(w.type) && w.type !== 'end') {
@@ -269,6 +283,7 @@ export function dueDialogues(map: MapDef, s: GameState, m: DialogueMoment, playe
     } else if (w.type !== 'end' && m.type === w.type && 'day' in m) {
       const unit = 'unit' in w ? w.unit : undefined;
       hit = (w.day === undefined || w.day === m.day) && (w.player === undefined || w.player === m.player) && (unit === undefined || ('unit' in m && unit === m.unit));
+      if (w.type === 'satellite' && m.type === 'satellite') hit &&= w.is === m.is;
       if (w.type === 'endTurn' && w.orders && m.type === 'endTurn') hit &&= w.orders.some((group) => group.every((o) => ordersHold(o, m.orders)));
     } else if (w.type === 'end' && m.type === 'end') {
       hit = w.winner === undefined || (m.winnerTeam !== null && s.players[w.winner]?.team === m.winnerTeam);

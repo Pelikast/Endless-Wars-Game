@@ -1,5 +1,5 @@
 import { isInt, tileOf } from './check.js';
-import { DIALOGUE_LIMITS, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDialogue } from './dialogue.js';
+import { DIALOGUE_LIMITS, SATELLITE_MOMENTS, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDialogue, type SatelliteMoment } from './dialogue.js';
 import { ARMIES, TERRAINS, UNIT_TYPES, type Army, type TerrainId, type UnitTypeId } from './ids.js';
 import { STRUCTURE_TYPES, type StructureType } from './structures.js';
 
@@ -23,7 +23,7 @@ function cleanOrderTests(v: unknown): DialogueOrderTest[][] | undefined {
 /**
  * The moments read from the games' trigger lists (a tile owned, two armies meeting, orders given, a
  * unit type gone, structures lost, a unit in sight, a move's end, a cannon firing, a Black Bomb
- * exploding); null when malformed.
+ * exploding, the battle satellite's moments); null when malformed.
  */
 function cleanListWhen(wh: Record<string, unknown>, nPlayers: number, w: number, h: number): DialogueWhen | null {
   const at = { ...(isInt(wh.day, 1, 999) ? { day: wh.day } : {}), ...(isInt(wh.player, 0, nPlayers - 1) ? { player: wh.player } : {}) };
@@ -35,6 +35,8 @@ function cleanListWhen(wh: Record<string, unknown>, nPlayers: number, w: number,
     case 'cannon':
     case 'blast':
       return { type: wh.type, ...at };
+    case 'satellite':
+      return SATELLITE_MOMENTS.includes(wh.is as SatelliteMoment) ? { type: 'satellite', is: wh.is as SatelliteMoment, ...at } : null;
     case 'allActed':
       return { type: 'allActed', ...state };
     case 'acted':

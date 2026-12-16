@@ -21,3 +21,4 @@ export * from './dialogue.js';
 export * from './guide.js';
 export * from './scripted.js';
 export * from './score.js';
+export * from './satellite.js';

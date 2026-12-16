@@ -35,7 +35,7 @@ describe('real-time limit', () => {
     ctrl.endTurn(true);
     expect(clockRuns(session.state, limit)).toBe(false);
     while (ctrl.mode.kind === 'ai') ctrl.aiStep();
-    ctrl.timeUp();
+    ctrl.clockAction('timeUp');
     expect(ctrl.mode.kind).toBe('gameOver');
     expect(session.state.winnerTeam).toBe(session.state.players[1]!.team);
     expect(session.log.at(-1)).toEqual({ type: 'timeUp' });

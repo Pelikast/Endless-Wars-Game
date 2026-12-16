@@ -1,5 +1,5 @@
-import { unitById, type Unit } from '@awm/engine';
-import { adjacentAllies, attackTargets, availableActions, dropTiles, type Tile } from '@awm/ai';
+import { unitById, type Then, type Unit } from '@awm/engine';
+import { adjacentAllies, attackTargets, availableActions, dropTiles, type ActionId, type Tile } from '@awm/ai';
 import type { Mode, Pending } from './modes.js';
 import type { Session } from './session.js';
 
@@ -20,7 +20,7 @@ export function actionsMode(session: Session, p: Pending): Mode | null {
 }
 
 /** The tiles an order picks from: Fire's targets in sight, Repair's allies next to it, a silo's whole map. */
-export function targetMode(session: Session, purpose: 'attack' | 'repair' | 'launch', p: Pending): TargetMode | null {
+function targetMode(session: Session, purpose: 'attack' | 'repair' | 'launch', p: Pending): TargetMode | null {
   const s = session.state;
   const u = unitById(s, p.unit);
   if (!u) return null;
@@ -42,6 +42,18 @@ export function droppableCargo(session: Session, p: Pending): Unit[] {
     .filter((id) => !p.drops.some((d) => d.unit === id))
     .flatMap((id) => unitById(s, id) ?? [])
     .filter((c) => dropTiles(s, session.rules, u, c, p.x, p.y, view, taken).length > 0);
+}
+
+/**
+ * What an order chosen in the menu does next: Fire, Repair and Launch pick a tile and Unload its drops (a mode);
+ * a silo on a battle satellite's map launches at once, its missile flying to the satellite (engine satellite.ts);
+ * the other orders play as they are (a follow-up).
+ */
+export function orderStep(session: Session, id: ActionId, p: Pending): Mode | Then | null {
+  if (id === 'launch' && session.state.satellite) return { type: 'launch', x: p.x, y: p.y };
+  if (id === 'attack' || id === 'repair' || id === 'launch') return targetMode(session, id, p);
+  if (id === 'unload') return unloadMode(session, p);
+  return { type: id } as Then;
 }
 
 /** Unload: the drop tiles of the only cargo that can go, else the menu of the cargo to pick. */

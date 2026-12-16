@@ -6,6 +6,7 @@ import type { RulesetChoice } from './rules.js';
 import type { RngState } from './rng.js';
 import type { MapEvent, Objective } from './objectives.js';
 import type { MapStructure, StructureState } from './structures.js';
+import type { SatelliteDef, SatelliteState } from './satellite.js';
 import type { GbaAiProfile, GbaUnitAi } from './gbaai.js';
 import type { MapGuide } from './guide.js';
 import type { ScriptedTurn } from './scripted.js';
@@ -93,6 +94,8 @@ export interface MapDef {
   scriptedTurns?: ScriptedTurn[];
   /** AW1 Field Training's step-by-step guidance (guide.ts), read from the player's ROM: presentation only, kept on the device. */
   guide?: MapGuide;
+  /** Dual Strike's battle satellite (satellite.ts: the Black Onyx of Crystal Calamity). */
+  satellite?: SatelliteDef;
 }
 
 /** `aiMode`: the map's GBA AI mode (MapUnitPlacement.aiMode), copied at placement; absent: rolled by the computer (gbaai.ts). */
@@ -193,6 +196,10 @@ export interface GameState {
    * latest. No rule reads it.
    */
   aiRevision?: number;
+  /** The map's battle satellite (satellite.ts); absent: none. */
+  satellite?: SatelliteState;
+  /** The real-time limit no longer counts (Dual Strike's op 90 limit cleared by op 91: the satellite fell). */
+  timeLimitCleared?: boolean;
 }
 
 export function tileIndex(s: { width: number }, x: number, y: number): number {

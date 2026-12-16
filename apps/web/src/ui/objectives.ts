@@ -5,11 +5,11 @@ import { armyName, terrainName, unitName } from '../names.js';
 /**
  * The mission's goals in plain words, as the side `team` sees them: its own
  * objectives ("capture the lab"), then what it must prevent ("win before day
- * 7", "keep them off this tile"), then the scripted arrivals. Rout and HQ
+ * 7", "keep them off this tile"), the battle satellite, then the scripted arrivals. Rout and HQ
  * capture always count and come first.
  */
 export function objectiveLines(
-  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit'> & { units: MapUnitPlacement[] },
+  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit' | 'satellite'> & { units: MapUnitPlacement[] },
   team: number,
 ): string[] {
   const teamOf = (p: number) => map.players[p]?.team ?? p + 1;
@@ -21,6 +21,8 @@ export function objectiveLines(
   const lines = [t('objectives.default')];
   if (map.captureLimit) lines.push(t('objectives.properties', { n: map.captureLimit }));
   for (const o of map.objectives ?? []) lines.push(line(o, teamOf(o.player) === team));
+  const sat = map.satellite;
+  if (sat) lines.push(t(teamOf(sat.owner) === team ? 'objectives.ownSatellite' : 'objectives.satellite', { army: army(sat.owner), hp: sat.hp, n: Math.round(sat.charge / 60) }));
   const factory = new Set((map.events ?? []).filter((e) => e.kind === 'factory').map((e) => e.player ?? 0));
   for (const p of factory) lines.push(t('objectives.factory', { army: army(p) }));
   if ((map.events ?? []).some((e) => e.kind !== 'factory' && e.units?.length)) lines.push(t('objectives.reinforcements'));

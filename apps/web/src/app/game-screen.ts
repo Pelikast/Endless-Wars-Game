@@ -30,7 +30,7 @@ import { app, dom, music } from './context.js';
 import { finishMission, followingMission } from './mission-end.js';
 import { captureShow } from './capture-show.js';
 import { dayShow } from './day-show.js';
-import { LimitClock } from './limit-clock.js';
+import { MissionClock } from './mission-clock.js';
 import { errorLog } from './error-log.js';
 import { canSendReport, reportProblem } from './problem-report.js';
 import { FadedShow } from './fade-show.js';
@@ -61,7 +61,7 @@ export interface GameScreenHooks {
 }
 
 /** What a game taken up again had kept besides its actions: its dialogue scenes, guidance step and clock. */
-export type ResumedGame = Pick<SavedGame, 'scenes' | 'guide' | 'clock'>;
+export type ResumedGame = Pick<SavedGame, 'scenes' | 'guide' | 'clock' | 'charge'>;
 
 /** A game on screen: engine session, controller, camera, board, interface and inputs. */
 export class GameScreen {
@@ -94,8 +94,8 @@ export class GameScreen {
   /** AW1 Field Training's guidance, and its step when the last action was played (kept with the game). */
   private guide: GuideDirector;
   private guideStep: number | null = null;
-  /** The mission's real-time limit, when it has one. */
-  private clock: LimitClock;
+  /** The mission's real-time limit and battle satellite's charge, when it has them. */
+  private clock: MissionClock;
   /** Held until the dialogue closes (the End chosen while a scene was due). */
   private afterTalk: (() => void) | null = null;
   /** The last problem report's news, in the options sheet. */
@@ -185,7 +185,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules, orders: session.orders });
     }
     this.queueDay();
-    this.clock = new LimitClock(this.ctrl, resumed.clock ?? 0, (text) => this.ui.setClock(text), () => this.save(false));
+    this.clock = new MissionClock(this.ctrl, resumed, (text) => this.ui.setClock(text), () => this.save(false), (m) => this.talk.moment(this.ctrl.session.state, m));
     this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
     this.lift = boardLift(this.camera, this.display, this.ui);
     this.ui.render();
@@ -261,7 +261,6 @@ export class GameScreen {
     const ranked = this.ranked;
     const scenes = this.talk.seen();
     const guide = this.guideStep;
-    const clock = this.clock.usedMs;
     const kept = {
       setup,
       log,
@@ -269,7 +268,7 @@ export class GameScreen {
       ...(ranked ? { ranked } : {}),
       ...(scenes.length ? { scenes } : {}),
       ...(guide !== null ? { guide } : {}),
-      ...(clock !== undefined ? { clock: Math.round(clock) } : {}),
+      ...this.clock.saved(),
     };
     this.hooks.keep(over ? null : kept, action);
   }
@@ -347,10 +346,10 @@ export class GameScreen {
     }
   }
 
-  /** The dialogue scenes of an action's events (`actionMoments`). */
+  /** The dialogue scenes of an action's events (`actionMoments`, and the satellite's charge: `MissionClock.acted`). */
   private sceneMoments(events: GameEvent[]): void {
     const session = this.ctrl.session;
-    for (const m of actionMoments(session, events)) this.talk.moment(session.state, m);
+    for (const m of [...actionMoments(session, events), ...this.clock.acted(events)]) this.talk.moment(session.state, m);
   }
 
   /** Battles of an action to show on the battle screen; returns the units they involve. */

@@ -88,6 +88,7 @@ export class TalkPanel {
     const parts = [t(`editor.talk.moments.${w.type}`)];
     if ((w.type === 'select' || w.type === 'build' || w.type === 'fuel' || w.type === 'hurt' || w.type === 'noUnit' || w.type === 'sees' || w.type === 'acted') && w.unit) parts.push(unitName(w.unit));
     if (w.type === 'meter' && w.full !== undefined) parts.push(t(w.full ? 'editor.talk.meterFull' : 'editor.talk.meterCharging'));
+    if (w.type === 'satellite') parts.push(t(`editor.talk.satelliteMoments.${w.is}`));
     if ((w.type === 'meter' || w.type === 'power') && w.of !== undefined) parts.push(`${t('editor.talk.of')} ${armyName(players[w.of]?.army ?? '')}`);
     if (w.type !== 'start' && w.type !== 'end' && w.day !== undefined) parts.push(`${t('editor.day')} ${w.day}`);
     if (w.type !== 'start' && w.type !== 'end' && w.player !== undefined) parts.push(armyName(players[w.player]?.army ?? ''));

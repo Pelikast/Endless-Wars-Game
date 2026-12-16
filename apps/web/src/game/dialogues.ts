@@ -115,7 +115,8 @@ export function endTurnMoment(session: Session): Extract<DialogueMoment, { type:
 
 /**
  * The dialogue moments an action brings, in order: each turn's start (its turn and state scenes), a
- * cannon firing at a unit (AW2's event 0x2C: a Black Cannon's or a Minicannon's shot) and the end,
+ * cannon firing at a unit (AW2's event 0x2C: a Black Cannon's or a Minicannon's shot), the battle
+ * satellite's fall or capture and the end,
  * whoever plays; then, for a person's own action only (the computer's play no scene), a capture,
  * a deployment, and the state scenes looked at after it, with the unit that acted and the orders
  * given so far.
@@ -136,6 +137,8 @@ export function actionMoments(session: Session, events: GameEvent[]): DialogueMo
       const kind = s.structures.find((st) => st.id === e.structure)?.type;
       if (kind === 'blackCannon' || kind === 'minicannon') out.push({ type: 'cannon', day: s.day, player: s.current });
     }
+    // The battle satellite falls (list 3, op 91) or its own team launches a silo (event 50), whoever plays.
+    if (e.type === 'satellite' && e.what !== 'hit') out.push({ type: 'satellite', is: e.what, day: s.day, player: s.current });
     if (!person) continue;
     if (e.type === 'capturing' || e.type === 'captured') out.push({ type: 'capture', day: s.day, player: s.current });
     if (e.type === 'built') {

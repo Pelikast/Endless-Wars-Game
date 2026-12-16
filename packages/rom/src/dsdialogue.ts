@@ -1,8 +1,8 @@
-import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
+import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue, SatelliteMoment } from '@awm/engine';
 import { playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
 import { DS_COS } from './ds.js';
 import { stateTestOf } from './dsmoments.js';
-import { COMMAND_SIZE, condBase, endsScript, K_DAY, K_FLAG_CLEAR, K_FLAG_SET, K_TEST_TRUE, LIST_ACTION, LIST_END_OF_GAME, LIST_TURN, NO_DAY, NO_FLAG, nextCommand, readCommand, readScript, scriptGroups, scriptWinner, type Cond, type DsCode, type ScriptCommand, type ScriptOpts } from './dsscript.js';
+import { COMMAND_SIZE, condBase, endsScript, K_DAY, K_EVENT, K_FLAG_CLEAR, K_FLAG_SET, K_TEST_FALSE, K_TEST_TRUE, LIST_ACTION, LIST_EVENT, LIST_END_OF_GAME, LIST_TURN, NO_DAY, NO_FLAG, nextCommand, readCommand, readScript, scriptGroups, scriptWinner, type Cond, type DsCode, type ScriptCommand, type ScriptGroup, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
 
 /**
@@ -39,9 +39,7 @@ const OP = {
 } as const;
 const LIST_SELECT = 2;
 /** Menu and action events (same codes as AW2): the test's `param` is the event code. */
-const LIST_EVENT = 4;
 const K_UNIT = 3;
-const K_EVENT = 12;
 const EVENT_BUILT = 14;
 const EVENT_CAPTURE = 24;
 const EVENT_END_WITH_IDLE_UNITS = 41;
@@ -54,7 +52,6 @@ const EVENT_BLAST = 45;
  * deleted, so there is nothing to refuse). Their scenes have no moment to play at.
  */
 const EVENTS_WITHOUT_COUNTERPART = new Set([46, 47]);
-const K_TEST_FALSE = 18;
 const CURRENT = 5;
 const SOLDIER_FIRST = 28;
 const BLACK_HOLE = 5;
@@ -282,6 +279,8 @@ export function readDsDialogues(
   opts: ScriptOpts,
   map: Pick<MapDef, 'width' | 'height' | 'players'>,
   textOf: (id: number) => string | null,
+  /** The battle satellite's moment of a group (dssatellite.ts), when the map has one. */
+  satelliteMoment: (g: ScriptGroup) => SatelliteMoment | null = () => null,
 ): DsDialogues {
   const res: DsDialogues = { dialogues: [], unplaced: 0 };
   const seen = new Set<string>();
@@ -293,11 +292,14 @@ export function readDsDialogues(
   // Story flags (trigger tests 6): set by the scenes themselves as they run (their record's flag).
   const flagsSet = new Set(scenes.map((g) => g.rec.param).filter((f) => f !== NO_FLAG));
   const needed = new Set(scenes.flatMap((g) => g.tests.filter((c) => condBase(c) === K_FLAG_SET).map((c) => c.param)));
-  for (const { list, tests, rec, lines } of scenes) {
+  for (const g of scenes) {
+    const { list, tests, rec, lines } = g;
     const s = list === LIST_ACTION ? readScript(code, rec.ptr) : null;
     const winner = s?.win ? scriptWinner(opts.players, s.win) : null;
     const needs = tests.filter((c) => condBase(c) === K_FLAG_SET).map((c) => c.param);
-    const when = needs.every((f) => flagsSet.has(f)) ? momentOf(list, tests, winner, opts.players, stateTest) : null;
+    const satellite = satelliteMoment(g);
+    const moment = satellite ? ({ type: 'satellite', is: satellite } as const) : momentOf(list, tests, winner, opts.players, stateTest);
+    const when = needs.every((f) => flagsSet.has(f)) ? moment : null;
     if (!when) {
       res.unplaced++;
       continue;

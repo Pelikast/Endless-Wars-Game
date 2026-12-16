@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blastTaskEffect, dayMultipleCheck, objectCoveringCheck, tileBlastCall, timeUpCheck, unitAtTileCall, unitSpawnCall } from '../src/arm.js';
+import { blastTaskEffect, dayMultipleCheck, objectCoveringCheck, satelliteSceneCall, satelliteSetup, tileBlastCall, timeUpCheck, unitAtTileCall, unitSpawnCall } from '../src/arm.js';
 import { GbaRom } from '../src/bytes.js';
 
 // The words of the North American Dual Strike's functions (overlay 1 and main ARM9), as capstone
@@ -75,5 +75,31 @@ describe('recognisers of the map scripts’ game effects', () => {
     }
     // A spawn whose two calls get other tiles is not one spawn.
     expect(unitSpawnCall(at(OV, spawn.map((w, i) => (i === 6 ? 0xe3a0000e : w))), OV)).toBeNull();
+  });
+});
+
+describe('recognisers of the Black Onyx (main ARM9, scripts-audit.md § 5.3)', () => {
+  // func_020f2134: SceneMode_Request(7), EffectScene_SetMode(3), the charge back to 0.
+  const fire = [0xe92d4000, 0xe24dd004, 0xe3a00007, 0xeb000944, 0xe3a00003, 0xeb000014, 0xe59f0014, 0xe3a01000, 0xe5900000, 0xe580103c, 0xe28dd004, 0xe8bd4000, 0xe12fff1e, 0x021694c0];
+  // func_020f3604(hp, frames), its literal, then func_020f368c's call `ldr r1, =0x8ca0; mov r0, #9; bl`.
+  const setup = [
+    0xe92d4030, 0xe24dd004, 0xe1a05000, 0xe1a04001, 0xebfffadd, 0xe1a00005, 0xebfffafb, 0xe1a00005, 0xebfffaef, 0xe59f102c, 0xe3a03000,
+    0xe5912000, 0xe3a00005, 0xe582303c, 0xe5912000, 0xe5824038, 0xe5911000, 0xe5815014, 0xeb0004cf, 0xe28dd004, 0xe8bd4030, 0xe12fff1e,
+    0x021694c0, 0xe59f1004, 0xe3a00009, 0xebffffe5, 0x00008ca0,
+  ];
+  const BASE = 0x020f3604;
+
+  it('reads the scene mode a call asks for, and the set-up\'s HP and charge', () => {
+    expect(satelliteSceneCall(at(0x020f2134, fire), 0x020f2134)).toBe(3);
+    expect(satelliteSceneCall(at(0x020f2134, fire.map((w) => (w === 0xe3a00003 ? 0xe3a00002 : w))), 0x020f2134)).toBe(2);
+    expect(satelliteSetup(at(BASE, setup))).toEqual({ hp: 9, frames: 36000 });
+  });
+
+  it('refuses the other shapes', () => {
+    // Another scene than the satellite's (SceneMode_Request(6)).
+    expect(satelliteSceneCall(at(0x020f2134, fire.map((w) => (w === 0xe3a00007 ? 0xe3a00006 : w))), 0x020f2134)).toBeNull();
+    // A set-up that does not store the charge is not the satellite's.
+    expect(satelliteSetup(at(BASE, setup.map((w) => (w === 0xe5824038 ? 0xe5824040 : w))))).toBeNull();
+    expect(satelliteSetup(at(BASE, fire))).toBeNull();
   });
 });

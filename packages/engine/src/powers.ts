@@ -137,13 +137,14 @@ function setWeather(s: GameState, w: GameState['weather']): void {
 /** Creates a unit for the power's owner (Sensei's drops). */
 export type Spawn = (type: UnitTypeId, x: number, y: number) => Unit;
 
-type StrikeMode = 'funds' | 'hp' | 'infantry';
+export type StrikeMode = 'funds' | 'hp' | 'infantry';
 
 /**
- * Strike_FindBestSite: the radius-2 diamond that hurts the enemy most,
- * minus four times what it would do to own units.
+ * Strike_FindBestSite: the radius-2 diamond that hurts the enemy most, minus `ownWeight` times what it
+ * would do to own units (`StrikeSiteScore_OwnTimes4` for the CO powers; `OwnTimes2` for Dual Strike's
+ * Black Onyx laser, satellite.ts).
  */
-function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage: number, mode: StrikeMode): [number, number] | null {
+export function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage: number, mode: StrikeMode, ownWeight = 4): [number, number] | null {
   let best: [number, number] | null = null;
   let bestScore = 0;
   for (let y = 0; y < s.height; y++) {
@@ -154,7 +155,7 @@ function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage
         const lost = Math.min(shownHp(u.hp) - 1, Math.floor(damage / 10));
         let value = mode === 'funds' ? lost * Math.floor(unitStats(rules, u.type).cost / 10) : lost;
         if (mode === 'infantry' && unitStats(rules, u.type).unitClass !== 'foot') value = 0;
-        score += sameTeam(s, u.owner, owner) ? -4 * value : value;
+        score += sameTeam(s, u.owner, owner) ? -ownWeight * value : value;
       }
       if (score > bestScore) {
         bestScore = score;

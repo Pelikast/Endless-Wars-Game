@@ -44,8 +44,8 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     expect(en.missions.filter((m) => m.rank).length).toBe(100);
     // The dialogue scenes and lines are placed in every language as in English (the state tests too).
     for (const language of LANGUAGES) {
-      expect(info(language).missions.flatMap((m) => m.map.dialogues ?? []).length, language).toBe(256);
-      expect(lines(info(language)).length, language).toBe(2119);
+      expect(info(language).missions.flatMap((m) => m.map.dialogues ?? []).length, language).toBe(264);
+      expect(lines(info(language)).length, language).toBe(2145);
     }
   });
 
@@ -54,6 +54,9 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     const events = (i: RomInfo) => i.missions.map((m) => [m.id, m.map.events ?? [], m.map.objectives ?? []]);
     expect(events(info('en'))).toEqual(events(us));
     expect(info('en').missions.find((m) => m.id === 'awds:242')!.map.objectives).toContainEqual({ type: 'timeLimit', player: 3, timed: 0, seconds: 3000 });
+    // The Black Onyx's set-up and scenes, relinked in the European build.
+    const satellite = (i: RomInfo) => i.missions.map((m) => [m.id, m.map.satellite ?? null, (m.map.dialogues ?? []).filter((d) => d.when.type === 'satellite').map((d) => d.when)]);
+    expect(satellite(info('en'))).toEqual(satellite(us));
     expect(info('en').missions.find((m) => m.id === 'awds:232')!.map.events?.[0]?.strike).toEqual({ x: 13, y: 5, damage: 100, spares: 'blackHole' });
   });
 

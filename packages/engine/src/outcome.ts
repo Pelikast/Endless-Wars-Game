@@ -70,9 +70,10 @@ export function runHoldOut(s: GameState, current: PlayerIndex, events: GameEvent
  * The clock of a real-time limit ran out (action `timeUp`): the first `timeLimit` objective that
  * counts the current player's team makes its player's team win. Refused on any other turn: the
  * server replays the action as sent (it cannot prove the time), so only the team the clock counts
- * may give its own game away, as `resign` does.
+ * may give its own game away, as `resign` does. A limit cleared (`timeLimitCleared`) no longer counts.
  */
 export function timeUp(s: GameState, events: GameEvent[]): void {
+  if (s.timeLimitCleared) fail('the time limit was cleared');
   const i = s.objectives.findIndex((o) => o.type === 'timeLimit' && sameTeam(s, o.timed, s.current) && !playerAt(s, o.player).defeated);
   const o = s.objectives[i];
   if (!o) fail('no time limit on this turn');

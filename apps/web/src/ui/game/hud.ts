@@ -35,7 +35,7 @@ function powerStateHtml(v: GameView, p: Player, busy: boolean): string {
 }
 
 /** The time left of a real-time limit (Dual Strike's top screen shows it the same way, minutes then seconds). */
-const clockHtml = (clock: string | null) => (clock === null ? '' : `<span class="gm-clock" role="timer">${esc(t('hud.clock', { time: clock }))}</span>`);
+const clockHtml = (clock: string | null) => (clock === null ? '' : `<span class="gm-clock" role="timer">${esc(clock)}</span>`);
 
 /** The HD-2D board's top view button: a grid seen from above, its name beside it where there is room. */
 function topViewHtml(): string {
@@ -45,8 +45,8 @@ function topViewHtml(): string {
 
 /**
  * The plate: on a phone held upright two rows (who plays and the commands, then the day, funds
- * and power), else one row. `topView`: the HD-2D board is on screen; `clock`: a real-time limit's
- * time left.
+ * and power), else one row. `topView`: the HD-2D board is on screen; `clock`: the mission's clocks
+ * (a real-time limit's time left, the battle satellite's HP and charge).
  */
 export function hudHtml(v: GameView, topView: boolean, clock: string | null = null): string {
   const { session } = v.ctrl;

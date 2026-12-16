@@ -32,7 +32,7 @@ const BOMB_RANGE = 3;
 /**
  * The shots an action shows on the map (Dual Strike's `SiloMissile*`, `BlackBombBlast_*`,
  * `MapObjectFireTask_*`): the action's own launch or explosion, then the scripted missiles (`strike`
- * events) and the structures that fired (`structureFired` events). `s` is the state after the action; `before` the units before it.
+ * events), the battle satellite's laser (`laser`) and the structures that fired (`structureFired` events). `s` is the state after the action; `before` the units before it.
  * Only what the viewer can see: the viewer's own units, or a tile in sight.
  */
 export function mapShots(action: Action | undefined, events: readonly GameEvent[], s: GameState, before: ReadonlyMap<number, Unit>, sight: Sight): Shot[] {
@@ -55,7 +55,10 @@ export function mapShots(action: Action | undefined, events: readonly GameEvent[
     const at: Tile | undefined = action.path.at(-1) ?? (u ? [u.x, u.y] : undefined);
     if (u && at) {
       const visible = own(u.owner) || seen(at);
-      if (action.then.type === 'launch') {
+      if (action.then.type === 'launch' && s.satellite) {
+        // A battle satellite's map: the missile flies up to it (engine satellite.ts), no tile is hit.
+        if (visible) shots.push({ kind: 'silo', from: at, to: null, hits: [] });
+      } else if (action.then.type === 'launch') {
         const to: Tile = [action.then.x, action.then.y];
         const hits = blastHits(to, SILO_RANGE);
         // The fall shows when the target tile is in sight, or one of the viewer's own units is hit there.
@@ -74,9 +77,11 @@ export function mapShots(action: Action | undefined, events: readonly GameEvent[
     return hits;
   };
   for (const e of events) {
-    if (e.type === 'strike') {
-      // A scripted missile (Victory or Death!'s Black Arc) only falls, like Rachel's.
-      const to: Tile = [e.x, e.y];
+    if (e.type === 'strike' || e.type === 'laser') {
+      // A scripted missile (Victory or Death!'s Black Arc) and the satellite's laser only fall, like Rachel's.
+      const at = e.type === 'strike' ? e : e.at;
+      if (!at) continue;
+      const to: Tile = [at.x, at.y];
       const hits = hitsOf(e.hits);
       if (seen(to) || hits.length) shots.push({ kind: 'silo', from: null, to, hits });
       continue;

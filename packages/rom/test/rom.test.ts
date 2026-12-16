@@ -227,6 +227,24 @@ describe('readRom', () => {
     }
   });
 
+  it.skipIf(!ds)("reads Crystal Calamity's Black Onyx and places its scenes (scripts-audit.md § 5.3)", () => {
+    const byId = (id: string) => ds!.missions.find((m) => m.id === id)!;
+    const moments = (id: string) => (byId(id).map.dialogues ?? []).flatMap((d) => (d.when.type === 'satellite' ? [d.when.is] : [])).sort();
+    for (const id of ['awds:242', 'awds:242:hard']) {
+      // func_020f3604(9, 0x8CA0): 9 HP, ten minutes of charge; event 50 makes Black Hole (slot 3) win.
+      expect(byId(id).map.satellite).toEqual({ owner: 3, hp: 9, charge: 600 });
+      // Event 50's win is the satellite's: no objective is left unread.
+      expect(byId(id).issues.some((i) => i.type === 'objectiveUnread')).toBe(false);
+    }
+    expect(moments('awds:242')).toEqual(['charged', 'discharged', 'down', 'fired', 'seized']);
+    // The hard campaign leaves out the normal-only hints (the laser's explanation and the missile's advice).
+    expect(moments('awds:242:hard')).toEqual(['charged', 'down', 'seized']);
+    // "Black Onyx has stopped moving!" needs the 90 % scene (story flag 2) to have been shown.
+    const discharged = byId('awds:242').map.dialogues!.find((d) => d.when.type === 'satellite' && d.when.is === 'discharged')!;
+    expect(discharged.needs).toEqual([2]);
+    expect(ds!.missions.filter((m) => m.map.satellite).map((m) => m.id)).toEqual(['awds:242', 'awds:242:hard']);
+  });
+
   it.skipIf(!ds)("reads the computer player's settings: profile sets, orders and targets (Map_PlacePredeployedUnits)", () => {
     const byId = (id: string) => ds!.missions.find((m) => m.id === id)!.map;
     // Victory or Death!: profile set 10, seven guns told to fire from their own tile (order 8), a Fighter guarding its own (9).

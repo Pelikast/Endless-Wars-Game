@@ -8,6 +8,7 @@ import { DIALOGUE_LIMITS, type MapDialogue } from './dialogue.js';
 import { cleanDialogue } from './dialoguefile.js';
 import { createGame } from './game.js';
 import { readScriptedTurns } from './scripted.js';
+import { SATELLITE_MAX_CHARGE, SATELLITE_MAX_HP, type SatelliteDef } from './satellite.js';
 import type { MapEvent, Objective } from './objectives.js';
 import { cargoFits } from './units.js';
 import type { Ruleset } from './rules.js';
@@ -95,6 +96,14 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
 }
 
 
+/** A battle satellite owned by one of the players, with 1 to 99 HP and a laser charging in 1 s to 999 min; else nothing. */
+function satelliteOf(v: unknown, players: number): SatelliteDef | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  if (!isInt(r.owner, 0, players - 1) || !isInt(r.hp, 1, SATELLITE_MAX_HP) || !isInt(r.charge, 1, SATELLITE_MAX_CHARGE)) return null;
+  return { owner: r.owner, hp: r.hp, charge: r.charge };
+}
+
 /**
  * A placed unit's computer-player settings (Dual Strike's and the GBA mode),
  * checked (null when one is malformed); the target is kept for orders 8-10
@@ -173,6 +182,8 @@ export function parseMapFile(text: string): MapDef {
   if (r.aiSparesSeams === true) map.aiSparesSeams = true;
   const scripted = readScriptedTurns(r.scriptedTurns, b.nPlayers, b.w, b.h);
   if (scripted) map.scriptedTurns = scripted;
+  const satellite = satelliteOf(r.satellite, b.nPlayers);
+  if (satellite) map.satellite = satellite;
   if (Array.isArray(r.dialogues)) {
     const scenes = r.dialogues.slice(0, DIALOGUE_LIMITS.scenes).map((d) => cleanDialogue(d, b.nPlayers, b.w, b.h)).filter((d): d is MapDialogue => d !== null);
     if (scenes.length) map.dialogues = scenes;

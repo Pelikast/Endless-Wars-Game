@@ -41,12 +41,15 @@ const LISTS = 7;
 /** The lists run when a turn starts (0, then 1 a little later). */
 export const LIST_TURN = [0, 1];
 export const LIST_ACTION = 3;
+export const LIST_EVENT = 4;
 export const LIST_END_OF_GAME = 5;
-const LIST_TIMER = 6;
+export const LIST_TIMER = 6;
 export const K_DAY = 0;
 export const K_FLAG_SET = 6;
 export const K_FLAG_CLEAR = 9;
+export const K_EVENT = 12;
 export const K_TEST_TRUE = 15;
+export const K_TEST_FALSE = 18;
 const K_NORMAL = 21;
 const K_HARD = 22;
 const K_RUN = 23;
@@ -63,6 +66,8 @@ const OP_JUMP_IF_TRUE = 30;
 const OP_SET_FLAG = 79;
 const OP_SCROLL_TO = 81;
 const OP_SET_TIME = 90;
+/** Clears the real-time limit (Crystal Calamity: the Black Onyx has fallen). */
+const OP_CLEAR_TIME = 91;
 const WIN_OPS = new Set([65, 66]);
 const LOSE_OPS = new Set([67, 68]);
 const ENDS = new Set([OP_END, 2, 3, 22]);
@@ -139,10 +144,12 @@ interface ScriptInfo {
   time: number;
   /** Game flags the script sets (op 79). */
   flags: number[];
+  /** The script clears the real-time limit (op 91). */
+  clearsTime: boolean;
 }
 
 export function readScript(code: DsCode, start: number): ScriptInfo {
-  const info: ScriptInfo = { win: null, calls: [], time: 0, flags: [] };
+  const info: ScriptInfo = { win: null, calls: [], time: 0, flags: [], clearsTime: false };
   const seen = new Set<number>();
   // Both ways of each conditional jump (30, 63, 64, 78) are followed.
   const todo = [start];
@@ -157,6 +164,7 @@ export function readScript(code: DsCode, start: number): ScriptInfo {
       if (WIN_OPS.has(c.op) || LOSE_OPS.has(c.op)) info.win ??= { op: c.op, slot: c.a };
       if (c.op === OP_CALL && c.ptr) info.calls.push(c.ptr);
       if (c.op === OP_SET_TIME) info.time = c.arg;
+      if (c.op === OP_CLEAR_TIME) info.clearsTime = true;
       if (c.op === OP_SET_FLAG) info.flags.push(c.a);
       if (BRANCHES.has(c.op)) todo.push(c.ptr);
       if (ENDS.has(c.op)) break;
@@ -230,7 +238,8 @@ export function scriptWinner(players: MapDef['players'], w: { op: number; slot: 
   return other >= 0 ? other : null;
 }
 
-export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): DsScript {
+/** `skip`: groups another reader accounts for (the battle satellite's event 50, dssatellite.ts). */
+export function readDsScript(code: DsCode, script: number, opts: ScriptOpts, skip: (g: ScriptGroup) => boolean = () => false): DsScript {
   const res: DsScript = { objectives: [], events: [], unread: 0, effects: 0 };
   const img = code.at(script);
   if (!img) return res;
@@ -243,8 +252,9 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
   // The game flags this map's scripts can set: a "flag clear" test on any other always holds here.
   const flags = new Set(groups.flatMap((g) => [g.rec.param, ...readScript(code, g.rec.ptr).flags]).filter((f) => f !== NO_FLAG));
 
-  for (const { list, tests, normalOnly, rec } of groups) {
-    if (list === LIST_END_OF_GAME) continue;
+  for (const g of groups) {
+    const { list, tests, normalOnly, rec } = g;
+    if (list === LIST_END_OF_GAME || skip(g)) continue;
     const scripted = LIST_TURN.includes(list) ? turnEffects(code, tests, rec.ptr, flags, opts.players.length) : null;
     if (scripted) {
       res.events.push(...scripted);

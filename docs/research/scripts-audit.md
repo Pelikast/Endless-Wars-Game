@@ -18,8 +18,8 @@ committed).
 | AW1 | the 34 campaign maps and the versus / War Room maps | nothing found: their scripts only hold the start and end scenes (ops 0x12, 0x13, 0x22, 0x32, 0x35, 0x39 around them: to identify, but no game effect seen) |
 | AW2 | 12 scenes of 10 missions (the audit's 15 counted per mission and difficulty) | **done on 15/12/2026 (version 0.1.3, § 4)**: a dialogue scene the reader could not place: `aw2:138`, `141`, `143`, `146` and `155` (normal and hard), `164` and `165` (normal and hard), `aw2:174:hard`; `unplaced` is now 0 for every AW2 mission (US and European ROMs) |
 | AW2 | — | no scripted enemy turn: op 0x11 appears twice (`aw2:138`, `aw2:139`), an A press that lets the player's own held Capture go through (§ 4); nothing to play |
-| Dual Strike | 27 missions, 39 scenes | **lot 3a done on 15/12/2026 (version 0.1.4, § 5)**: 26 scenes placed (new moments `allActed`, `acted`, `noUnit`, `structures`, `sees`, `moveEnd`, `blast`, `owns` with `team`, story flags `flag` / `needs`); 5 left out on purpose (Delete and Send, commands Endless Wars does not have); the 8 scenes of 242 Crystal Calamity wait for its Black Onyx (§ 5.3) |
-| Dual Strike | 4 missions (×2 with hard) | issues already reported by the reader, **read on 15/12/2026 (§ 5.2, § 5.3), to reproduce in lot 3b**: real-time clock (`timeLimit`: 227 Reclaim the Skies, 242 Crystal Calamity), `scriptEffects` (232 Victory or Death!: the Black Arc's strike; 248 Means to an End: Oozium every sixth day), `objectiveUnread` (242 Crystal Calamity: Black Hole wins by capturing a missile base) |
+| Dual Strike | 27 missions, 39 scenes | **lot 3a done on 15/12/2026 (version 0.1.4, § 5)**: 26 scenes placed (new moments `allActed`, `acted`, `noUnit`, `structures`, `sees`, `moveEnd`, `blast`, `owns` with `team`, story flags `flag` / `needs`); 5 left out on purpose (Delete and Send, commands Endless Wars does not have); the 8 scenes of 242 Crystal Calamity **placed on 16/12/2026 with its Black Onyx (version 0.1.7, § 5.3)** |
+| Dual Strike | 4 missions (×2 with hard) | issues already reported by the reader, read on 15/12/2026 (§ 5.2, § 5.3), **all reproduced in lot 3b (versions 0.1.5 to 0.1.7, 16/12/2026)**: real-time clock (`timeLimit`: 227 Reclaim the Skies, 242 Crystal Calamity), `scriptEffects` (232 Victory or Death!: the Black Arc's strike; 248 Means to an End: Oozium every sixth day), `objectiveUnread` (242 Crystal Calamity: Black Hole wins by launching a silo, event 50; with the Black Onyx) |
 
 Counts of unplaced scenes come from the `unplaced` field of `readAw2Dialogues` / `readDsDialogues`,
 which the readers compute but do not surface.
@@ -195,7 +195,7 @@ flags), ROM reader version 22:
 | Lash's Test (250) | list 4, event 45, player 1 any day | BlackBombBlast_Start raises 45 (`MapScript_RunList10(45, 0)`; 44 is CannonShotTask_Start, the AW2 0x2C) | `blast` player 1 |
 | The New Black (225, + hard), Black Boats Ahoy! (233, + hard) | list 4, event 47 with a unit type | action 20 (Delete) raises 47 with the unit; when the script answers, `func_020b8230` returns before removing it: Rachel refuses to delete the unit to protect | left out: Endless Wars has no Delete, so there is nothing to refuse |
 | Victory or Death! (232) | list 4, event 46 | UnitMenu_Send raises 46: a unit sent to the other front | left out: the fronts are played apart (no Send) |
-| Crystal Calamity (242, + hard) | lists 3, 4, 6 | the Black Onyx (§ 5.3) | unplaced until lot 3b |
+| Crystal Calamity (242, + hard) | lists 3, 4, 6 | the Black Onyx (§ 5.3): its laser's 90 % test (the group stopping it, effect mode 2), the laser groups (mode 3), op 91, event 50 | `satellite` `charged`, `fired`, `discharged`, `down`, `seized` (5 in normal, 3 in hard: the laser's explanation and the missile's advice are normal-only); placed since session 81 |
 
 Recognisers (`packages/rom/src/arm.ts`): `tileOwnerTests` (the owners each tile accepts; the walk now
 stops at a tail call's `bx ip`, where it ran into the next function before: 0x0235172C), `moveDestCheck`
@@ -234,7 +234,7 @@ carries `flag`. The engine plays a scene with `needs` once the scenes setting th
   scene shows, and keeps the time in the save. Op 91 (Crystal Calamity: the limit cleared when the Black
   Onyx falls) is left for § 5.3.
 
-### 5.3 Crystal Calamity's Black Onyx (objectiveUnread, the clock, 8 scenes)
+### 5.3 Crystal Calamity's Black Onyx (objectiveUnread, the clock, 8 scenes): reproduced (lot 3b, session 81, 16/12/2026)
 
 A mission-specific mechanic the map scripts drive with main ARM9 helpers (state at `*0x021694C0`):
 
@@ -253,10 +253,56 @@ A mission-specific mechanic the map scripts drive with main ARM9 helpers (state 
 - Event 50: the computer's action 22 on this map (`AiShowAction_Step2`, mapId 0xF2: `func_020dd9a0`)
   raises it: Black Hole captured an anti-satellite missile base, "the barrier field will be completed",
   op 65 player 4 (Black Hole wins): the `objectiveUnread` the reader reports.
-- Still to read before reproducing: what the laser hits (`func_020f4658(7)` and the tasks it starts),
-  the Black Onyx's starting HP and the damage of a missile, action 22's condition in the computer's turn,
-  and how the top screen shows it. Then the mechanic becomes map data (a new optional field) and engine
-  rules: a rules change for the owner, leaderboard reset.
+- **Read in session 81 (16/12/2026)**, with capstone and the sturmds C sources (`src/game/main/func_020f*.c`,
+  `effect_scene_update.c`, `copowers/strike_find_best_site.c`, `units/silo_start_launch_at.c`):
+  - **Start**: `Map_InitBattle` calls `func_020f368c`; for scene kind 2 (`func_020f4098` looks the map id up in
+    the table `data_02169ba4`) it calls `func_020f3604(9, 0x8CA0)`: **9 HP** (+0x14 and its maximum +0x18) and a
+    laser that fires after **36,000 frames (10 minutes)** (+0x38), charge +0x3C at 0. Nine HP for the nine silos
+    of the map ("If we can hit Black Onyx with all nine in under fifty minutes, we can destroy it").
+  - **A missile of the player's team**: the unit menu's Launch (`func_020bd358`, campaign map 0xF2, normal and
+    hard) does not pick a target: `func_020dda8c(x, y, 3)` starts the task `data_021693bc`: `SiloMissile_Launch`
+    (the silo becomes used), the missile flies up to the Black Onyx (`func_020f20fc`: effect mode 4, **charge back
+    to 0**), then `func_020f20ec` = `func_020f2224(1)`: **one HP** per missile; at 0 HP `func_020f20b4` (mode 5:
+    it falls). A missile launched once it has fallen is spent for nothing.
+  - **The laser** (list 6 at 100 %, `func_020f2134`: effect mode 3, charge back to 0) runs `data_021698a0`: the
+    charge animation (72 + 30 frames), then `func_020f1f38`: `Strike_FindBestSite(site, 4, 0,
+    STRIKE_MODE_RANDOM_8HP)` (Black Hole's slot; a coin `Rng_Range(0, 1)` picks the funds or the HP score, own
+    units counted twice: `StrikeSiteScore_OwnTimes2`; radius 2, 80 damage) and `MissileStrike_Start(x, y, 2, 80)`,
+    whose `MissileStrike_Explode` does `Units_DamageAroundTile(x, y, 80, 2)`: **8 HP to every unit within two
+    tiles, never below 1** (`Unit_DamageAtTile`), Black Hole's own included. No site, no strike.
+  - **The charge** (`EffectScene_TickProgress`) is called by `Game_TickPlayerTimer`, which `Game_RunStateFrame`
+    runs on **every frame of the map game, whoever's turn it is** (the limit itself counts only the first
+    player's team): it grows while the Black Onyx has HP and a limit is set, up to full. List 6 runs only from the
+    player's free cursor, so a laser charged during the computer's turn fires at the player's next turn.
+  - **The computer's action 22 is the silo launch** (`SiloLaunch_PickTargetStep` sends action 22 in link
+    play). On map 0xF2, `AiShowAction` raises event 50 instead of launching: the scene "We've captured one of the
+    anti-satellite missile bases" and op 65 player 4: **Black Hole wins when it launches a silo**, even once the
+    Black Onyx has fallen.
+  - No other code reads the Black Onyx's HP: the "barrier field" that "shields the black obelisk" is the time
+    limit (Black Hole wins when it runs out); the obelisk can be attacked all along.
+  - **The scenes** (flags as the trigger records set them; op 80 clears a flag): list 6, charge ≥ 90 % (flag 2,
+    once): "Yo! Check out Black Onyx!"; list 6, full (flag 13 clear, the first time only): the laser, 300 frames,
+    then Hawke's explanation ("roughly ten minutes to power up"); the later shots without a scene; list 3, flag 1
+    and 13 clear, flag 2 set, charge under 90 % (a missile dispersed the charge before the first shot): "Black
+    Onyx has stopped moving!"; list 3, HP 0 (flag 1): op 91 (the limit cleared) and "It can't be."; list 4,
+    event 50: the capture scene, then Black Hole wins. The other list-6 groups only re-arm flags (3, 7) and
+    switch the top screen's picture (mode 2: stopped, glowing).
+
+- **Reproduced** (session 81): the map field `satellite` `{ owner, hp, charge }` (seconds), read by
+  `dssatellite.ts` from the scripts (the timer list's groups calling `SceneMode_Request(7)` with effect mode 3,
+  recogniser `satelliteSceneCall`; owner: event 50's winner) and the ARM9 set-up (`satelliteSetup`: the call
+  `ldr r1, =frames; mov r0, #hp; bl` to the function storing +0x14, +0x38 and +0x3C), US and European builds.
+  Engine (`satellite.ts`): a silo launched by another team takes one HP (no blast on the map); its fall sets
+  `timeLimitCleared` (op 91: `timeUp` refused from then on); a silo launched by the satellite's own team gives
+  that team the game; the action `laser` (refused on the owner's team's turns) strikes 80 within two tiles of
+  `bestStrikeSite` for the owner (a coin picks funds or HP, own units counted twice). The client counts the
+  charge on every turn while the satellite stands (`app/mission-clock.ts`, paused when hidden and during
+  dialogue, kept as `SavedGame.charge`), fires at full on the person's free cursor, shows "Satellite 9/9 ·
+  Laser 54%" on the top plate, and raises the `satellite` scene moments; a launch on that map needs no tile.
+  An action that reached the satellite or fired its laser cannot be undone (the charge is the client's).
+  Not reproduced: the top screen's picture of the Black Onyx (the DS draws it on the upper screen).
+  CO powers' strike targeting (`bestStrikeSite`) keeps its simplifications (Oozium and units at 1 HP scored
+  like the others, no centre-tile point, no site when nothing scores above 0): noted for a later lot.
 
 ### 5.4 Victory or Death! and Means to an End (scriptEffects): reproduced (lot 3b, session 79, 16/12/2026)
 
