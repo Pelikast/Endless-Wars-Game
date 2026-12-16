@@ -1,21 +1,15 @@
 import type { Application } from 'pixi.js';
-import type { Action, GameEvent, TileState, Unit, UnitTypeId, Weather } from '@awm/engine';
-import type { BattleKit } from '@awm/rom';
+import type { Action, GameEvent } from '@awm/engine';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
 import { actionMoments, DialogueDirector, endTurnMoment } from '../game/dialogues.js';
 import { GuideDirector } from '../game/guide.js';
-import { unitLabels } from '../game/service.js';
-import { mapShots } from '../game/shots.js';
 import { tilesToShow } from '../game/sight.js';
-import { drops } from '../game/unloads.js';
 import { startFocus } from '../game/focus.js';
 import type { GameSetup, Session } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { online, type RankedGame } from '../online/client.js';
-import { BattleScene, type BattleSpec } from '../render/battle-scene.js';
-import { battleSpecOf } from '../render/battle/spec.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
 import { unitPictures } from '../render/unit-picture.js';
@@ -28,19 +22,13 @@ import { optionsSheetHtml } from '../ui/options-ui.js';
 import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
 import { finishMission, followingMission } from './mission-end.js';
-import { captureShow } from './capture-show.js';
-import { dayShow } from './day-show.js';
 import { MissionClock } from './mission-clock.js';
 import { errorLog } from './error-log.js';
 import { canSendReport, reportProblem } from './problem-report.js';
-import { FadedShow } from './fade-show.js';
-import { playBlasts } from './map-blasts.js';
-import { playLabels } from './map-labels.js';
-import { playShots } from './map-shots.js';
-import { powerQuote, powerShow } from './power-show.js';
+import { powerQuote } from './power-show.js';
 import { SafeSides } from './safe-sides.js';
+import { StepPlayer } from './step-player.js';
 import { boardLift, type SheetLift } from './sheet-lift.js';
-import type { Show } from './show.js';
 import { startZoom } from './zoom-button.js';
 
 /** What a game on screen asks of the rest of the app. */
@@ -83,11 +71,8 @@ export class GameScreen {
   private aiPending: number | null = null;
   private aiAnswer: { id: number; action: Action } | null = null;
   private worker: Worker | null = null;
-  /** Battles waiting for the board to finish moving, with the units they show. */
-  private battles: { spec: BattleSpec; units: number[] }[] = [];
-  /** Power cut-ins and captures to show after the battles, made when their turn comes. */
-  private shows: (() => Show | null)[] = [];
-  private scene: Show | null = null;
+  /** Presents each action played: animations, battle screens, shows and sounds. */
+  readonly steps: StepPlayer;
   /** Mission dialogue: the scenes due, and the window while one shows. */
   private talk: DialogueDirector;
   private box: DialogueBox | null = null;
@@ -102,13 +87,6 @@ export class GameScreen {
   private reportNews: ReportNews = null;
   private selected: number | null = null;
   private tune: () => void = () => {};
-  /** Units before each action: a destroyed unit's sound needs its type, the battle screen its HP and weapon. */
-  private unitTypes = new Map<number, UnitTypeId>();
-  private before = new Map<number, Unit>();
-  /** The weather before each action: a change plays its sound (`WeatherTask_PlaySound`). */
-  private weatherBefore: Weather = 'clear';
-  /** The tiles before each action: a capture shows the points and owner it started from. */
-  private tilesBefore: TileState[] = [];
   /** The following mission of the series, offered once this one is won. */
   private next: GameSetup | null = null;
 
@@ -122,7 +100,6 @@ export class GameScreen {
     /** A game taken up again: what it had kept (`SavedGame`). */
     resumed: ResumedGame = {},
   ) {
-    this.noteUnits(session);
     this.talk = new DialogueDirector(session.setup.map, () => app.settings.dialogue);
     // The guidance teaches the first army when a person plays it and the dialogue shows.
     const guided = app.settings.dialogue && !session.setup.ai?.[0];
@@ -170,7 +147,7 @@ export class GameScreen {
     this.unsubscribe = this.ctrl.subscribe(() => {
       this.ui.render();
       tune();
-      this.noteUnits(session);
+      this.steps.note(session.state);
       this.noteSelection();
     });
     tune();
@@ -184,70 +161,27 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'turn', day: session.state.day, player: session.state.current });
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules, orders: session.orders });
     }
-    this.queueDay();
     this.clock = new MissionClock(this.ctrl, resumed, (text) => this.ui.setClock(text), () => this.save(false), (m) => this.talk.moment(this.ctrl.session.state, m));
     this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
+    this.steps = new StepPlayer(this.ctrl, this.board, this.camera, this.display);
+    this.steps.queueDay();
     this.lift = boardLift(this.camera, this.display, this.ui);
     this.ui.render();
     this.layout();
   }
 
-  private noteUnits(session: Session): void {
-    this.weatherBefore = session.state.weather;
-    this.unitTypes.clear();
-    this.before.clear();
-    for (const u of session.state.units) {
-      this.unitTypes.set(u.id, u.type);
-      this.before.set(u.id, { ...u });
-    }
-    this.tilesBefore = session.state.tiles.map((t) => ({ ...t }));
-  }
-
-  /** An action was played: board, dialogue scenes, battle screens, sounds, the save (and a ranked game sent at the end). */
+  /** An action was played: its presentation, dialogue scenes, the save (and a ranked game sent at the end). */
   private acted(events: GameEvent[]): void {
     const session = this.ctrl.session;
     this.talk.checkpoint();
-    const before = new Map(this.before);
-    const shown = this.queueBattles(events, before);
-    this.board.onEvents(events, before, shown);
+    this.steps.present(session.log.at(-1), events);
     this.sceneMoments(events);
     for (const e of events) if (e.type === 'turn') this.guide.turn(e.player, session.state);
     this.guideStep = this.guide.step;
-    for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, d.wait);
-    const tiles = this.tilesBefore;
     for (const e of events) {
-      if (e.type === 'turn') this.queueDay();
-      if (e.type === 'power') {
-        this.shows.push(() => powerShow(e, session, before, this.board, this.camera, (use) => music.effect(use)));
-        const quote = powerQuote(e, session);
-        if (quote) this.talk.say([quote]);
-      }
-      if (e.type !== 'capturing' && e.type !== 'captured') continue;
-      const tile = tiles[e.y * session.state.width + e.x];
-      if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));
+      const quote = e.type === 'power' ? powerQuote(e, session) : null;
+      if (quote) this.talk.say([quote]);
     }
-    const action = session.log.at(-1);
-    // A Black Bomb going off shows its blast, not the explosion of a destroyed unit.
-    if (action?.type === 'move' && action.then.type === 'explode') shown.add(action.unit);
-    playBlasts(this.board, session, events, before, tiles, shown);
-    // After the battles and the day banner: the board's effects hold the next show back while they play.
-    const shots = mapShots(action, events, session.state, before, session.view());
-    if (shots.length) {
-      this.shows.push(() => {
-        playShots(this.board, this.camera, shots, (use) => music.effect(use));
-        return null;
-      });
-    }
-    if (session.state.weather !== this.weatherBefore) music.effect(`weather:${session.state.weather}`);
-    const labels = unitLabels(events, session.state, before, session.view());
-    if (labels.length)
-      this.shows.push(() => {
-        playLabels(this.board, this.camera, labels, (use) => music.effect(use));
-        return null;
-      });
-    // The battle screen plays the shots and explosions of the battles it shows.
-    const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
-    music.effectsFor(quiet, session.rules, this.unitTypes);
     const over = events.some((e) => e.type === 'gameOver');
     this.save(over, session.log.at(-1));
     if (over && this.ranked) void this.submit(this.ranked);
@@ -279,11 +213,7 @@ export class GameScreen {
    * not told: it is sent at turn ends, and an action taken back was never one.
    */
   private undone(): void {
-    this.scene?.el.remove();
-    this.scene = null;
-    this.battles = [];
-    this.shows = [];
-    this.board.reset();
+    this.steps.reset();
     // An End chosen while a scene was due waited for it: taking the last action back cancels it too.
     this.afterTalk = null;
     // The window stays on a line said before the action (on its page); one the action brought goes.
@@ -309,19 +239,6 @@ export class GameScreen {
       const text = onlineErrorText(e);
       if (this.ctrl.over) this.ui.setResult(text);
       else this.ui.notice(text);
-    });
-  }
-
-  /**
-   * The day banner of the turn that starts (`DayBanner_*`: every player's turn), made when its
-   * turn comes so it shows the new day. Not between two humans sharing the device (their own
-   * screen says the day), nor for the computer when it plays without pause.
-   */
-  private queueDay(): void {
-    this.shows.push(() => {
-      const kind = this.ctrl.mode.kind;
-      if (kind === 'turnStart' || kind === 'gameOver' || (kind === 'ai' && AI_SPEEDS[app.settings.aiSpeed] === 0)) return null;
-      return dayShow(this.ctrl.session);
     });
   }
 
@@ -352,75 +269,10 @@ export class GameScreen {
     for (const m of [...actionMoments(session, events), ...this.clock.acted(events)]) this.talk.moment(session.state, m);
   }
 
-  /** Battles of an action to show on the battle screen; returns the units they involve. */
-  private queueBattles(events: GameEvent[], before: Map<number, Unit>): Set<number> {
-    const shown = new Set<number>();
-    const kit = app.battleKit;
-    if (!kit || !app.settings.battle) return shown;
-    const { state: s, rules } = this.ctrl.session;
-    for (const e of events) {
-      if (e.type !== 'battle') continue;
-      const atk = before.get(e.attacker);
-      const def = before.get(e.defender);
-      if (!atk || !def) continue;
-      // The attacker fires from where it moved to.
-      const moved = events.find((m): m is Extract<GameEvent, { type: 'moved' }> => m.type === 'moved' && m.unit === e.attacker);
-      const [ax, ay] = moved?.path.at(-1) ?? [atk.x, atk.y];
-      // In fog, only fights the player can see (one of the two units in sight or theirs).
-      const { team, vis } = this.ctrl.session.view();
-      const seen = (u: Unit, x: number, y: number) => s.players[u.owner]?.team === team || !!vis[y * s.width + x];
-      if (!seen(atk, ax, ay) && !seen(def, def.x, def.y)) continue;
-      const spec = battleSpecOf(s, rules, this.ctrl.session.setup.map.landscape, e, atk, def, [ax, ay]);
-      if (!BattleScene.canShow(kit, spec)) continue;
-      this.battles.push({ spec, units: [e.attacker, e.defender] });
-      this.board.keepDrawn(atk, [ax, ay]);
-      this.board.keepDrawn(def, [def.x, def.y]);
-      // Rendered while the board finishes the move, so the first shots are on time.
-      for (const sd of spec.sides) {
-        const snd = kit.units[sd.type]?.sounds;
-        if (!snd) continue;
-        for (const id of [snd.move, ...snd.fire, snd.hit, snd.hitLight, snd.destroyed]) if (id !== undefined) void music.prepare(id);
-      }
-      shown.add(e.attacker);
-      shown.add(e.defender);
-    }
-    return shown;
-  }
-
-  /** Starts the next battle screen or power cut-in once the board has stopped moving; plays the one on screen. */
-  private runShows(dt: number): void {
-    if (!this.scene && !this.board.busy) {
-      const kit = app.battleKit;
-      const battle = kit ? this.battles.shift() : undefined;
-      // The fighters' hit points and losses show on the map while the screen is black, before it comes back.
-      this.scene = kit && battle ? new FadedShow(this.battleShow(kit, battle.spec), () => this.board.release(battle.units)) : (this.shows.shift()?.() ?? null);
-      this.scene?.el.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault();
-        this.scene?.skip();
-      });
-      if (this.scene) dom.stage.appendChild(this.scene.el);
-    }
-    if (!this.scene) return;
-    this.scene.update(dt);
-    if (this.scene.done) {
-      this.scene.el.remove();
-      this.scene.ended?.();
-      this.scene = null;
-    }
-  }
-
-  /** A fight's battle screen: the HD-2D one on the HD-2D board, else Dual Strike's. */
-  private battleShow(kit: BattleKit, spec: BattleSpec): Show {
-    const sound = (seq: number) => music.effectSeq(seq, true);
-    return this.display.battle(kit, spec, sound) ?? new BattleScene(kit, spec, sound);
-  }
-
   /** A key while the battle screen shows skips it; the dialogue window takes every key but the game menu's, opened over it. */
   battleKey(key: string): boolean {
     if (this.box && this.ctrl.mode.kind !== 'menu') return this.box.key(key);
-    if (!this.scene) return false;
-    this.scene.skip();
-    return true;
+    return this.steps.skip();
   }
 
   /** A human player's unit just selected: its type's scenes. */
@@ -438,7 +290,7 @@ export class GameScreen {
   /** Shows the dialogue line by line once the board and the battle screen are done. */
   private runDialogue(dt: number): void {
     if (!this.box) {
-      if (!this.talk.active || this.scene || this.battles.length || this.shows.length || this.board.busy) return;
+      if (!this.talk.active || this.steps.showing || this.board.busy) return;
       this.box = new DialogueBox(portraitSource(app.artKits, app.battleKit?.portraits ?? null), {
         next: () => (this.talk.next() ? this.showLine() : this.closeDialogue()),
         skip: () => (this.talk.skip() ? this.showLine() : this.closeDialogue()),
@@ -535,17 +387,17 @@ export class GameScreen {
       this.ctrl.followFrom = null;
     }
     this.board.frame(dt);
-    this.display.frame(dt, !this.scene && !this.box && !this.ui.boardCovered);
+    this.display.frame(dt, !this.steps.onScreen && !this.box && !this.ui.boardCovered);
     this.ui.placePanel();
     this.lift.step(this.ui.sheetHeight, this.ctrl.version, () => tilesToShow(this.ctrl));
-    this.runShows(dt);
+    this.steps.frame(dt);
     this.runDialogue(dt);
     this.clock.frame(dt, this.talking);
-    if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.scene && !this.battles.length && !this.shows.length && !this.board.busy && !this.talking) {
+    if (this.ctrl.mode.kind === 'gameOver' && !this.ui.endShown && !this.steps.showing && !this.board.busy && !this.talking) {
       this.ui.showEnd();
       this.tune();
     }
-    if (this.ctrl.mode.kind === 'ai' && !this.scene && !this.battles.length && !this.shows.length && !this.talking) {
+    if (this.ctrl.mode.kind === 'ai' && !this.steps.showing && !this.talking) {
       this.aiWait += dt;
       this.think();
       const pause = AI_SPEEDS[app.settings.aiSpeed];
@@ -582,7 +434,7 @@ export class GameScreen {
 
   destroy(): void {
     this.clock.destroy();
-    this.scene?.el.remove();
+    this.steps.destroy();
     this.box?.el.remove();
     this.worker?.terminate();
     this.display.destroy();
