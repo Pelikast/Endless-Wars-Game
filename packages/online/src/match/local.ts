@@ -2,11 +2,12 @@ import type { Action, MapDef } from '@awm/engine';
 import { sha256Hex } from '../missions.js';
 import { toBase64Url } from '../push/base64url.js';
 import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../service.js';
-import { matchRules, createMatch, joinMatch, matchStatus, seatsOf } from './lobby.js';
+import { matchRules, createMatch, joinMatch, seatsOf } from './lobby.js';
+import { KEPT_STEPS, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
 import { checkMatchMap, checkMatchRequest } from './setup.js';
 import { playMatch } from './turn.js';
 import { matchView } from './view.js';
-import { sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
+import { inviteUrl, sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
 import type { MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
 
 /**
@@ -14,9 +15,6 @@ import type { MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
  * edge function, kept in memory (or wherever `storage` says). Any signed-in profile may take any
  * seat, so one device can play every army: unit tests, the e2e scenario, `?dev=norom`.
  */
-
-/** Steps kept per seat for `view(match, sinceSeq)`; older ones are dropped (the head view stays). */
-const KEPT_STEPS = 1000;
 
 interface StoredMatch {
   record: MatchRecord;
@@ -70,10 +68,6 @@ export class LocalMatches implements MatchService {
     return { token, hash: await sha256Hex(token) };
   }
 
-  private inviteUrl(token: string) {
-    return `${this.opts.inviteBase ?? './'}?join=${encodeURIComponent(token)}`;
-  }
-
   /** A battle's id in the UUID form the server's ids have (requests are checked against it). */
   private newId(): string {
     const n = (this.d.next++).toString(16).padStart(12, '0');
@@ -81,25 +75,8 @@ export class LocalMatches implements MatchService {
   }
 
   private summary(r: MatchRecord, user: string): MatchSummary {
-    const held = seatsOf(r, user);
-    const status = matchStatus(r);
-    const state = r.state;
-    return {
-      id: r.id,
-      mapName: r.setup.map.name,
-      base: r.setup.base,
-      settings: r.setup.settings,
-      status,
-      seats: r.setup.map.players.map((p, seat) => {
-        const s = r.seats[seat];
-        return { seat, army: p.army, name: s?.user ? this.d.names[s.user] ?? null : null, co: s?.co ?? null, you: held.includes(seat) };
-      }),
-      current: state && status === 'active' ? state.current : null,
-      day: state?.day ?? 0,
-      seq: r.seq,
-      yourTurn: !!state && status === 'active' && held.includes(state.current),
-      ended: state && state.winnerTeam !== null ? { winnerTeam: state.winnerTeam } : null,
-    };
+    const seats = seatRows(r).map((s) => ({ ...s, name: s.user_id ? this.d.names[s.user_id] ?? null : null }));
+    return matchSummary(matchRow(r, null), seats, user);
   }
 
   /** Keeps a change: the record and every seat's new steps. */
@@ -129,7 +106,7 @@ export class LocalMatches implements MatchService {
     const draw = { id: this.newId(), seed: this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31), inviteHash: hash };
     const record = validOrThrow(createMatch(draw, user, source, checked.settings, checked.co, checked.tagCo ?? null));
     this.commit(record.id, { record, steps: [], reply: null, notify: [] });
-    return { match: this.summary(record, user), inviteUrl: this.inviteUrl(token) };
+    return { match: this.summary(record, user), inviteUrl: inviteUrl(this.opts.inviteBase, token) };
   }
 
   create(req: NewMatchRequest) {
@@ -170,10 +147,7 @@ export class LocalMatches implements MatchService {
     const seat = this.seatFor(m.record, user);
     if (!m.record.state) throw new OnlineError('invalid', 'notStarted');
     const view = matchView(m.record.state, matchRules(m.record), seat, m.record.seq);
-    const kept = m.steps[seat] ?? [];
-    const first = kept[0];
-    const complete = sinceSeq !== undefined && !!first && first.seq <= sinceSeq + 1;
-    return { view, steps: complete ? kept.filter((s) => s.seq > sinceSeq) : [] };
+    return { view, steps: stepsSince(m.steps[seat] ?? [], sinceSeq) };
   }
 
   private async order(match: string, req: { op: 'act'; seq: number; action: Action } | { op: 'undo'; seq: number }): Promise<MatchStep> {

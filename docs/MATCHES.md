@@ -196,7 +196,7 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
 - **`match`** (one function for all match writes: one cold start, one bundle): `serve()` → `caller()` →
   `checkMatchRequest` → load the rows → `playMatch` → write `match_private`, `matches`, every seat's
   `match_views` in **one transaction** (an SQL `security definer` function `match_commit(...)` with a
-  `where seq = $expected` guard: two tabs or devices cannot both win) → answer the caller's step → send
+  `where rev = $expected` guard, § 8d: two tabs or devices cannot both win) → answer the caller's step → send
   the notifications **after** the answer (`EdgeRuntime.waitUntil`), so a slow push service never slows play.
   Join tokens: 128 random bits (`crypto.getRandomValues`), compared by hash.
 - **`push`**: `subscribe` / `unsubscribe` / `test` (sends "Notifications work" to the caller only).
@@ -326,6 +326,71 @@ identical). Tests: `match-view`, `match-steps`, `match-turn`, `match-local` and 
 - **Duplicate to remove in lot 3**: `revealedTo` (view.ts) and the client's `Session.enemiesInSight`
   (`apps/web/src/game/session.ts`) both list the enemies a team sees; lot 3 makes the client use the online one.
 
+## 8d. Lot 2 results (session 88, 16/12/2026)
+
+The server is written, tested, **applied to production and deployed**; only the end-to-end game against production
+is left (see the last point).
+
+- **Migrations** (applied through the management API and recorded in `supabase_migrations.schema_migrations`):
+  `20261216120000_matches.sql` (`matches`, `match_seats`, `match_private`, `match_views`, `match_notices`; limits;
+  `is_match_player`, `match_refusal`, `match_load`, `match_create`, `match_commit`, `match_write`) and
+  `20261216120100_push.sql` (`push_subscriptions`, and `delete_account` extended to the new tables). Production's
+  privileges were read back: anon reads nothing; a player may select `matches` (every column but `invite_hash` and
+  `invite_expires_at`), `match_seats`, `match_views` and their own `push_subscriptions`, through RLS; nobody else
+  writes or calls the functions but the service role.
+- **The guard is `rev`, not `seq`**: every write adds one to `matches.rev`, and `match_commit` applies only on top
+  of the version the function read. `seq` alone missed the writes that leave it unchanged (a join, a resignation out
+  of turn): two players joining at once, or an order racing a resignation, could have overwritten each other. When
+  the write loses, the function reads the battle again and decides anew, up to three times (the pure core then
+  answers `stale`, `started` or a retry), else `busy` (409).
+- **Rows** (`packages/online/src/match/rows.ts`, pure, shared by the function, `SupabaseMatches` and `LocalMatches`):
+  `matchCommit` makes every row of a change; each seat's head view is rewritten when the change gave steps or started
+  the battle; the seat whose order it was gets its kept steps **replaced** by its new ones (it knew everything before
+  them), the others append; the latest **500** are kept (`KEPT_STEPS`, `match_kept_steps`). A seat's player is
+  written when the seat is taken and never rewritten by a change (only account deletion nulls it).
+- **Limits**: 30 unfinished battles per player (an open battle whose invitation expired no longer counts) and 20 new
+  battles a day, asked by the function before the engine runs and again by triggers on `matches` and `match_seats`
+  inserts (PT429, the reason `matchesOpen` / `matchesDay`). Invitations expire after 14 days (`expired` on join).
+- **`match` function**: `create` (inline map, or a published one visible to the caller, through `checkMatchMap`;
+  answers the summary and the token, 128 random bits kept only as SHA-256), `join`, `act`, `undo`, `resign`,
+  `rematch`; reasons of the pure core as `invalid` codes; notifications are decided (`MatchUpdate.notify`) but not
+  sent (lot 4). **`delete-account`** resigns the player's running battles with the engine first, then
+  `delete_account` nulls their seats and views, drops the creator and expires the invitations of their battles not
+  started (nobody would join a game with an empty seat). `scripts/deploy-functions.sh` deploys `match` too and sends
+  every `_shared/` file.
+- **`SupabaseMatches`** (`packages/online/src/match/supabase.ts`): the client side of the same service, written now
+  for the end-to-end script and lot 3; `SupabaseService.request` shares the session's token.
+- **Found and fixed: jsonb reorders keys.** Postgres keeps an object's keys shortest first, so an order read back from
+  `match_private.last` no longer matched the same order resent by the client: a retry after a lost answer was refused
+  as `stale`. The retry check now compares by content (`canonicalJson`); test in `match-turn` and in the database play
+  below (both failed before). For lot 3: views and steps read from the database have their keys reordered, so the
+  client compares views by content, never by their bytes (the in-memory "byte for byte" property of lot 1 stays true).
+- **Tests**: `supabase/tests/matches.sql` (a visitor reads nothing; a stranger sees no battle, seat or view; a player
+  reads their battle and seats and only their own view, never `match_private`, `match_notices`, the invitation's hash;
+  nobody writes or calls the functions through PostgREST; `rev` guard; steps appended, replaced, trimmed to 500; the
+  seat's player kept; both limits on every writer; push subscriptions; account deletion), checked by mutation (a
+  `revoke` removed: the test fails). `supabase/tests/match-play.ts` (run by `npm run test:sql`) plays 80 changes of a
+  fog battle through `match_create` / `match_commit` / `match_load` and each seat's view read under RLS, with the same
+  pure code as the function: the kept steps rebuild every head view, a retry read back from jsonb is known, the
+  resignation ends it. `match-rows` and `match-supabase` in `packages/online`.
+- **Timings** (from the cloud container, whose proxy adds most of the time: a plain PostgREST `GET` takes p50 0.67 s
+  there): the deployed `match` function, asked without an account (gateway, Deno, the bundle and one auth-server
+  round trip, refused `signedOut`), answers **p50 0.48 s, p95 0.72 s warm; 1.3 s cold** (first call after deploy).
+  So the function itself adds little to a round trip; the 400 ms target is for a player's own connection and is
+  measured with the script below. Server-side execution times need the `analytics_logs_read` permission, which the
+  token lacks.
+- **Not done: the battle against production.** `scripts/match-e2e.ts` plays one with two throw-away accounts through
+  `SupabaseMatches` (computer orders from each seat's view, rebuild of the views from the steps, RLS reads refused,
+  retry, `stale`, `notYourTurn`, timings of every call, both accounts deleted at the end through `delete-account`,
+  which must resign the running battle). It needs the accounts: the management token cannot read the service role
+  key (`api_gateway_keys_read`), and writing the two accounts straight into `auth.users` with SQL was refused by the
+  session's safety check. The script therefore takes `SUPABASE_SERVICE_ROLE_KEY` from the environment (as
+  `verify:pending` does) and makes the accounts with the auth server's admin API; it runs as soon as the owner adds
+  that key to the cloud environment's secrets (never in the repository or the chat).
+- **Deno type checking**: `deno check` (Deno run from npm in the scratchpad, not a dependency) passes the new
+  functions but for the same false positives as the existing ones: the types it infers from the bundled `awm.js` do
+  not narrow `Checked` on `ok`. A typed bundle (a declaration file for `awm.js`) would remove them; not done.
+
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry
@@ -349,7 +414,7 @@ identical). Tests: `match-view`, `match-steps`, `match-turn`, `match-local` and 
 | --- | --- | --- |
 | **0. Research and measure** (done 16/12/2026, § 8b) | ROM research of § 4.3 (what an opponent's view shows in fog), noted in `docs/research/README.md`; measure: size of `GameState` and of a view on the largest maps (JSON and gzip), time of `playAction` + `viewFor` × 4 in Deno; edge cold/warm start with the bundle | figures in `docs/PLAN.md`; go/no-go on "full view per step" (else steps carry diffs) |
 | **1. Pure core** (done 16/12/2026, § 8c) | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
-| **2. Server** | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
+| **2. Server** (done 16/12/2026 but the game against production, § 8d) | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
 | **3. Client play** | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
 | **4. Notifications** | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
 | **5. Finish and open** | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |

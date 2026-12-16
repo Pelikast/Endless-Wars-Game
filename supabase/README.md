@@ -7,7 +7,8 @@ everything on the device (`LocalService`, same checks).
 ## Contenu
 
 - `migrations/`: tables, access rules (RLS), SQL functions (`start_run`, `leaderboard`, `search_maps`,
-  `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`), and
+  `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`; for online
+  battles `match_load`, `match_create`, `match_commit`, `match_refusal`), and
   the `moderation` schema (owner's functions, called by `scripts/moderate.sh`, never by the app). A migration is
   applied **before** publishing the client that depends on it.
 - `functions/publish-map`, `functions/submit-run`: edge functions (Deno). They run the engine's
@@ -29,12 +30,21 @@ everything on the device (`LocalService`, same checks).
   "Send"; nothing leaves by itself). Logged in or not. The function checks the text (1000 characters at
   most) and the document (a JSON object of 256 KiB at most, `checkProblemReport`), then
   `submit_problem_report` stores it in `problem_reports`, which nobody reads except the owner.
+- `functions/match`: the only writer of online battles (`docs/MATCHES.md` § 6 and § 8d): create, join, act, undo,
+  resign, rematch. Every field through `checkMatchRequest`, every order played by the engine (`playMatch`); the
+  full game, its seed and its log stay in `match_private`, which no client reads; each seat reads only its own view
+  (`match_views`). Writes go through `match_create` / `match_commit` (one transaction, applied only on top of the
+  version read: `matches.rev`); the limits (30 unfinished battles, 20 new a day) are asked first and again by
+  triggers. Invitation tokens: 128 random bits, kept as SHA-256. `functions/_shared/matches.ts` reads and writes a
+  battle for `match` and `delete-account` (which resigns the player's running battles first).
 - `functions/_shared/awm.js`: engine + checks in one file, **generated** by `npm run build:functions` (not
   committed).
 - `tests/`: `npm run test:sql` loads the migrations into a disposable local PostgreSQL and checks the
   access rules (`tests.sql`), account deletion (`account-deletion.sql`), the publication limit and
-  moderation (`moderation.sql`), problem reports (`problem-reports.sql`), then runs each command of
-  `scripts/moderate.sh` on that database (`moderate.sh`); PostgreSQL 16 must be installed.
+  moderation (`moderation.sql`), problem reports (`problem-reports.sql`), online battles and push subscriptions
+  (`matches.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
+  battle through the database's functions with the edge function's own code (`match-play.ts`); PostgreSQL 16 must be
+  installed. `scripts/match-e2e.ts` plays one against the project itself (needs `SUPABASE_SERVICE_ROLE_KEY`).
 
 ## Setup (owner)
 
@@ -63,6 +73,7 @@ everything on the device (`LocalService`, same checks).
    supabase functions deploy submit-mission-run
    supabase functions deploy delete-account
    supabase functions deploy report-problem
+   supabase functions deploy match
    ```
    Simpler for the owner: allow Claude's cloud environment to reach `api.supabase.com` and
    `zzaqfkwehwphuzzwtbhy.supabase.co`, then give a temporary personal access token

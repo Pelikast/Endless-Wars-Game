@@ -9,7 +9,10 @@ cd "$(dirname "$0")/../supabase/functions" || exit 1
 : "${SUPABASE_ACCESS_TOKEN:?SUPABASE_ACCESS_TOKEN is not set}"
 project=zzaqfkwehwphuzzwtbhy
 names=("$@")
-[ ${#names[@]} -eq 0 ] && names=(submit-run publish-map submit-mission-run delete-account report-problem)
+[ ${#names[@]} -eq 0 ] && names=(submit-run publish-map submit-mission-run delete-account report-problem match)
+# Every shared file goes with each function (a function imports only what it needs).
+shared=()
+for f in _shared/*; do shared+=(-F "file=@$f;filename=$f"); done
 status=0
 for name in "${names[@]}"; do
   ok=0
@@ -19,8 +22,7 @@ for name in "${names[@]}"; do
       -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
       -F "metadata={\"entrypoint_path\":\"$name/index.ts\",\"name\":\"$name\",\"verify_jwt\":true};type=application/json" \
       -F "file=@$name/index.ts;filename=$name/index.ts" \
-      -F "file=@_shared/http.ts;filename=_shared/http.ts" \
-      -F "file=@_shared/awm.js;filename=_shared/awm.js")
+      "${shared[@]}")
     if echo "$out" | grep -q '"version"'; then
       echo "$name: deployed version $(echo "$out" | sed -n 's/.*"version":\([0-9]*\).*/\1/p')"
       ok=1

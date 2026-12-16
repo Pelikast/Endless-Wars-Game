@@ -180,6 +180,11 @@ export class SupabaseService implements OnlineService {
     return data as T;
   }
 
+  /** A signed-in request on this session, for the services that share its token (`SupabaseMatches`). */
+  request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return this.call<T>(method, path, body, 'required');
+  }
+
   user(): Profile | null {
     return this.session?.profile ?? null;
   }

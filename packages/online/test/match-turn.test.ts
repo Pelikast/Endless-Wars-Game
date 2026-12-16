@@ -135,6 +135,23 @@ describe('battle orders (playMatch)', () => {
     expect(ok(act(ended.record, 'ann', END, 1)).reply).toBe(ended.reply);
   });
 
+  it('knows a retry once the battle went through the database, whose jsonb reorders keys', () => {
+    // Postgres keeps a jsonb object's keys shortest first, then by bytes: the order the server reads back.
+    const jsonb = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(jsonb);
+      if (!v || typeof v !== 'object') return v;
+      const keys = Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+      return Object.fromEntries(keys.map((k) => [k, jsonb((v as Record<string, unknown>)[k])]));
+    };
+    const move: Action = { type: 'move', unit: 1, path: [[2, 2]], then: { type: 'wait' } };
+    const u = ok(act(started(duel()), 'ann', move));
+    const stored = jsonb(u.record) as MatchRecord;
+    expect(JSON.stringify(stored.last!.action)).not.toBe(JSON.stringify(move));
+    const retry = ok(act(stored, 'ann', move, 0));
+    expect(retry.record).toBe(stored);
+    expect(retry.reply).toEqual(u.reply);
+  });
+
   it('takes back a quiet order once, never luck, a sight or another turn', () => {
     const r = started(duel());
     const moved = ok(act(r, 'ann', { type: 'move', unit: 1, path: [[2, 2]], then: { type: 'wait' } })).record;

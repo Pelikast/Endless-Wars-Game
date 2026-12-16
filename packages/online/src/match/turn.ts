@@ -1,5 +1,6 @@
 import { playerAt, type Action, type GameState, type Ruleset } from '@awm/engine';
 import { playAction } from '../game.js';
+import { canonicalJson } from '../missions.js';
 import { errorText, MAX_ACTIONS, type Checked } from '../validate.js';
 import { matchRules, seatsOf } from './lobby.js';
 import { stepsFor } from './steps.js';
@@ -136,7 +137,8 @@ export function playMatch(r: MatchRecord, user: string, req: Extract<MatchReques
   const held = seatsOf(r, user);
   if (!held.length) return fail('notParticipant');
   const last = r.last;
-  if (req.op === 'act' && last && held.includes(last.seat) && last.seq === req.seq && json(last.action) === json(req.action)) return update(r, [], last.reply, []);
+  // Compared by content: the stored order comes back from the database's jsonb with its keys reordered.
+  if (req.op === 'act' && last && held.includes(last.seat) && last.seq === req.seq && canonicalJson(last.action) === canonicalJson(req.action)) return update(r, [], last.reply, []);
   const state = r.state;
   if (!state) return fail('notStarted');
   if (state.winnerTeam !== null) return fail('ended');

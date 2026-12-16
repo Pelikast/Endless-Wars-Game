@@ -56,6 +56,11 @@ export interface MatchService {
   rematch(match: string): Promise<{ match: MatchSummary; inviteUrl: string }>;
 }
 
+/** The link that invites to a battle (`base`: the app's address; absent, relative to the page). */
+export function inviteUrl(base: string | undefined, token: string): string {
+  return `${base ?? './'}?join=${encodeURIComponent(token)}`;
+}
+
 /** Battles in the order the Battles tab shows them: the player's turn, then waiting (open or active), then finished. */
 export function sortMatches(list: MatchSummary[]): MatchSummary[] {
   const rank = (m: MatchSummary) => (m.yourTurn ? 0 : m.status === 'ended' ? 2 : 1);
