@@ -21,8 +21,26 @@ committed).
 | Dual Strike | 27 missions, 39 scenes | **lot 3a done on 15/12/2026 (version 0.1.4, § 5)**: 26 scenes placed (new moments `allActed`, `acted`, `noUnit`, `structures`, `sees`, `moveEnd`, `blast`, `owns` with `team`, story flags `flag` / `needs`); 5 left out on purpose (Delete and Send, commands Endless Wars does not have); the 8 scenes of 242 Crystal Calamity **placed on 16/12/2026 with its Black Onyx (version 0.1.7, § 5.3)** |
 | Dual Strike | 4 missions (×2 with hard) | issues already reported by the reader, read on 15/12/2026 (§ 5.2, § 5.3), **all reproduced in lot 3b (versions 0.1.5 to 0.1.7, 16/12/2026)**: real-time clock (`timeLimit`: 227 Reclaim the Skies, 242 Crystal Calamity), `scriptEffects` (232 Victory or Death!: the Black Arc's strike; 248 Means to an End: Oozium every sixth day), `objectiveUnread` (242 Crystal Calamity: Black Hole wins by launching a silo, event 50; with the Black Onyx) |
 
-Counts of unplaced scenes come from the `unplaced` field of `readAw2Dialogues` / `readDsDialogues`,
-which the readers compute but do not surface.
+Counts of unplaced scenes come from the `unplaced` field of `readAw2Dialogues`, `readDsDialogues`,
+`readAw1Dialogues` and `readAw1Guidance` (an AW1 event handler with lines that the guidance cannot place).
+**Since lot 4 (16/12/2026, version 0.1.8, ROM reader version 26) the readers surface them**: a mission
+with unplaced scenes carries the issue `{ type: 'scenesUnplaced', count }` (`packages/rom/src/types.ts`,
+`scenesIssues`), which the campaign screen shows under "Good to know before playing" in the 6 languages,
+so that nothing left out stays silent. Dual Strike's scenes answering Delete and Send
+(`EVENTS_WITHOUT_COUNTERPART` in `dsdialogue.ts`) are dropped before counting: they can never play in
+Endless Wars, which has neither command, so they are not an issue.
+
+Measured on 16/12/2026, mission by mission, with the US and European ROMs (every language of each):
+
+| Game | Missions with unplaced scenes | Count | What they are |
+| --- | --- | --- | --- |
+| AW1 (US, EU in en / fr / de / es) | 128 Special Intel only | 8 | the lessons of the map menu (Unit 0x22, Status 0x27, Options 0x15, deployment 0x0E, terrain data 0x0C), the L button (0x10), Yield (0x16: "you can't use the Yield command") and the fog trap (0x0B) in its second event table; their events have no counterpart in the guidance (§ 2). Shown as `scenesUnplaced` 8 |
+| AW1, other missions | none | 0 | the campaign's start and end scenes, the 13 other Field Training maps |
+| AW2 (US, EU in its 5 languages) | none | 0 | every scene placed since lot 2 (§ 4) |
+| Dual Strike (US, EU in its 5 languages) | none | 0 | every scene placed since lots 3a and 3b (§ 5); left out on purpose, not counted: 225 The New Black (+ hard) and 233 Black Boats Ahoy! (+ hard), one Delete scene each; 232 Victory or Death!, one Send scene |
+
+With the reader version kept at 25 for a moment, the only missions whose extraction changed were
+`aw1:128` (US and European, each language); the version then moved to 26.
 
 ## 2. AW1's script engine (what is known)
 
@@ -97,7 +115,8 @@ client walks it as the person acts (`apps/web/src/game/guide.ts`): an input the 
 with a correction is refused, as the game held it. Olaf's recorded turns become `MapDef.scriptedTurns`,
 played by the computer as written (`packages/ai/src/scripted.ts`); the turns the script leaves to the
 computer (0x32, every later day) are the computer's. Known limits: the Yes / No window is answered Yes
-(its first choice; the No branch only says more); Special Intel's map-menu lessons have no counterpart;
+(its first choice; the No branch only says more); Special Intel's map-menu lessons have no counterpart
+(its 8 scenes shown as the mission's `scenesUnplaced` issue since lot 4, § 1);
 the masks of 0x25 are not read (the client refuses B while a tested choice waits, and Undo while the
 guidance leads).
 

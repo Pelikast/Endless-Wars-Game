@@ -146,7 +146,7 @@ export interface Aw1Guidance {
   scriptedTurns: ScriptedTurn[];
   /** The scenes of the end of the battle (the game-over event's handler). */
   dialogues: MapDialogue[];
-  /** Events of the script's tables that the guidance does not place. */
+  /** Scenes of the script's event tables that the guidance does not place (events with no counterpart). */
   unplaced: number;
 }
 
@@ -317,7 +317,8 @@ class GuideBuilder {
       const input = EVENTS[code];
       if (input && rom.isPtr(handler)) on.events.push({ input, next: this.flow(handler, w) });
       else if (code === EVENT_GAME_OVER && rom.isPtr(handler)) this.gameOver(handler);
-      else this.unplaced++;
+      // A lesson with no counterpart here (Special Intel's map menu, L button, Yield...): a scene left out.
+      else if (rom.isPtr(handler) && readGbaDialogue(rom, handler, this.o).length) this.unplaced++;
     }
     return node;
   }

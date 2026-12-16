@@ -454,6 +454,7 @@ export const it: Messages = {
       twoFrontsSecond: 'Secondo fronte di una battaglia su due mappe: nell’originale si combatte insieme al fronte principale; qui si gioca da solo.',
       cargo: '{n} {n:unità inizia|unità iniziano} dentro un trasporto nell’originale; {n:viene omessa|vengono omesse}.',
       objectiveMissing: 'Un esercito nemico non ha unità, quartier generale o struttura da distruggere: solo lo script della missione potrebbe terminarla. Non ancora giocabile.',
+      scenesUnplaced: '{n} {n:scena|scene} di dialogo dello script originale non {n:ha|hanno} ancora un momento qui e non {n:viene mostrata|vengono mostrate}.',
     },
     structures: {
       minicannon: 'Minicannone',

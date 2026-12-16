@@ -454,6 +454,7 @@ export const de: Messages = {
       twoFrontsSecond: 'Zweite Front einer Schlacht auf zwei Karten: Im Original wird sie gleichzeitig mit der Hauptfront geschlagen; hier wird sie einzeln gespielt.',
       cargo: '{n} {n:Einheit beginnt|Einheiten beginnen} im Original in einem Transporter; {n:sie wird|sie werden} weggelassen.',
       objectiveMissing: 'Eine feindliche Armee hat keine Einheit, kein Hauptquartier und keine Anlage zum Zerstören: Nur das Missionsskript könnte das Spiel beenden. Noch nicht spielbar.',
+      scenesUnplaced: '{n} {n:Dialogszene|Dialogszenen} des Originalskripts {n:hat|haben} hier noch keinen Zeitpunkt und {n:wird|werden} nicht gezeigt.',
     },
     structures: {
       minicannon: 'Minikanone',

@@ -6,7 +6,7 @@ import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
 import { hardTest, readAw1Dialogues, type GbaScriptOpts } from './gbadialogue.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { literalAt } from './thumb.js';
-import { RomError, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
+import { RomError, scenesIssues, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
 
 /**
  * Advance Wars 1 map table (0x082873EC in the US ROM, 0x083041E0 in the European one, 0x3C bytes per
@@ -297,12 +297,12 @@ function readPlayers(rom: GbaRom, e: number, F: Fields, playerCount: number, loc
  * The scripts' story parts of entry `e` (dialogue and guidance: kept on the device only, never
  * published). Field Training's setup script is the tutorial: its guidance, its scripted turns, its end lines.
  */
-function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScriptOpts): { dialogues: MapDialogue[]; guidance: Aw1Guidance | null } {
+function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScriptOpts): { dialogues: MapDialogue[]; guidance: Aw1Guidance | null; unplaced: number } {
   const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
   const setup = script(ctx.F.setup);
   const guidance = g === 'training' && setup !== null ? readAw1Guidance(rom, setup, opts, opts.map) : null;
   const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, guidance ? null : setup, script(ctx.F.end), opts) : null;
-  return { dialogues: [...(guidance?.dialogues ?? []), ...(talk?.dialogues ?? [])], guidance };
+  return { dialogues: [...(guidance?.dialogues ?? []), ...(talk?.dialogues ?? [])], guidance, unplaced: (guidance?.unplaced ?? 0) + (talk?.unplaced ?? 0) };
 }
 
 /** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */
@@ -348,7 +348,8 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
     const issues: MissionIssue[] = [];
     if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
     const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language } as const;
-    const { dialogues, guidance } = storyOf(rom, e, g, ctx, opts);
+    const { dialogues, guidance, unplaced } = storyOf(rom, e, g, ctx, opts);
+    issues.push(...scenesIssues(unplaced));
     const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
     return {
       id: `aw1:${i}${hard ? ':hard' : ''}`,

@@ -34,6 +34,7 @@ function issueText(i: MissionIssue): string {
       return t(i.second ? 'rom.issues.twoFrontsSecond' : 'rom.issues.twoFronts');
     case 'cargo':
     case 'objectiveUnread':
+    case 'scenesUnplaced':
       return t(`rom.issues.${i.type}`, { n: i.count });
     default:
       return t(`rom.issues.${i.type}`);

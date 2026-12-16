@@ -48,7 +48,13 @@ export type MissionIssue =
   /** The script does other things that change the game (units spawned, a volcano stopped, weather on a condition...). */
   | { type: 'scriptEffects' }
   /** An enemy army has neither units nor HQ/lab: only the mission's own objective could end the game. */
-  | { type: 'objectiveMissing' };
+  | { type: 'objectiveMissing' }
+  /**
+   * `count` dialogue scenes of the mission's scripts that the readers could not place at a moment of the
+   * game (never shown). The scenes answering a command Endless Wars does not have (Dual Strike's Delete
+   * and Send) are left out on purpose and not counted.
+   */
+  | { type: 'scenesUnplaced'; count: number };
 
 /** `design`: a map the player made in the game's Design Room, read from a save file. */
 export type MissionGroup = RankedGroup | 'versus' | 'design';
@@ -87,11 +93,14 @@ export function withRank(g: MissionGroup, par: number, extra: Omit<RankRule, 'pa
   return isRankedGroup(g) && par > 0 ? { rank: { par, ...extra } } : {};
 }
 
+/** The issue naming a mission's unplaced scenes, when there are any. */
+export const scenesIssues = (count: number): MissionIssue[] => (count > 0 ? [{ type: 'scenesUnplaced', count }] : []);
+
 /**
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 25;
+export const ROM_READER_VERSION = 26;
 
 /** Languages the games' texts (mission names, dialogues) come in; the North American ROMs hold English only. */
 export const ROM_LANGUAGES = ['en', 'fr', 'de', 'es', 'it'] as const;

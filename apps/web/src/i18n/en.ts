@@ -452,6 +452,7 @@ export const en = {
       twoFrontsSecond: 'Second front of a battle on two maps: in the original it is fought at the same time as the main front; it is played on its own here.',
       cargo: '{n} {n:unit starts|units start} inside a transport in the original; {n:it is|they are} left out.',
       objectiveMissing: 'An enemy army has no unit, HQ or structure to destroy: only the mission’s script could end it. Not playable yet.',
+      scenesUnplaced: '{n} dialogue {n:scene|scenes} of the original script {n:has|have} no moment here yet and {n:is|are} not shown.',
     },
     structures: {
       minicannon: 'Minicannon',

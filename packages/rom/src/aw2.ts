@@ -7,7 +7,7 @@ import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { findAw2StateTests } from './gbastate.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
-import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomLanguage, type RomMission, type StructureKind } from './types.js';
+import { RomError, scenesIssues, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomLanguage, type RomMission, type StructureKind } from './types.js';
 
 /**
  * Advance Wars 2 map table (0x085C77A0 in the US ROM, 0x5C bytes per entry,
@@ -204,6 +204,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
   const briefing = rom.u32(e + F.briefing);
   const opts = { game: 'aw2', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language, stateTests: ctx.stateTests } as const;
   const talk = campaign ? readAw2Dialogues(rom, rom.isPtr(briefing) ? briefing : null, rom.ptrAt(e + F.events), opts) : null;
+  issues.push(...scenesIssues(talk?.unplaced ?? 0));
   const map: MapDef = {
     formatVersion: 1,
     name,

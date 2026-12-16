@@ -10,7 +10,7 @@ import { readDsSatellite } from './dssatellite.js';
 import { satelliteSetup } from './arm.js';
 import { lz77File, type NdsRom } from './nds.js';
 import { dsModules, dsTexts } from './dsmodules.js';
-import { RomError, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
+import { RomError, scenesIssues, withRank, type MissionGroup, type MissionIssue, type MissionStructure, type RomMission, type StructureKind } from './types.js';
 
 /**
  * Dual Strike's missions, one per entry of the map header table (`dsheader.ts`): the map decoded
@@ -301,7 +301,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   const script = campaign && scriptAt ? readDsScript(info.code, scriptAt, scriptOpts, sat?.seizes) : null;
   const talk = scriptAt && info.code.at(scriptAt) ? readDsDialogues(info.code, scriptAt, scriptOpts, { width: w, height: h, players }, info.textOf, sat?.momentOf) : null;
   pickDialogueCos(players, coChoice, talk?.dialogues ?? []);
-  issues.push(...scriptIssues(script, campaign, dayLimit));
+  issues.push(...scriptIssues(script, campaign, dayLimit), ...scenesIssues(talk?.unplaced ?? 0));
   const map: MapDef = {
     formatVersion: 1,
     name,

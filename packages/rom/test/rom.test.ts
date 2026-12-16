@@ -470,6 +470,13 @@ describe('readRom', () => {
     expect(aw2!.missions.filter((m) => m.group === 'versus').every((m) => !m.rank)).toBe(true);
   });
 
+  it.skipIf(!aw1 || !aw2 || !ds)('names the scenes the readers could not place (scripts-audit.md § 1)', () => {
+    const unplaced = [aw1, aw2, ds].flatMap((info) => info!.missions.flatMap((m) => m.issues.flatMap((i) => (i.type === 'scenesUnplaced' ? [[m.id, i.count]] : []))));
+    // Special Intel's lessons of the map menu, the L button, the fog trap, deployment and Yield (aw1guide.ts):
+    // no counterpart in Endless Wars. Dual Strike's Delete and Send answers are left out on purpose (dsdialogue.ts).
+    expect(unplaced).toEqual([['aw1:128', 8]]);
+  });
+
   it.skipIf(!ds)('finds the overlay and files through the header when a hack moves them', () => {
     const src = dsBytes!;
     const v = new DataView(src.buffer, src.byteOffset, src.byteLength);
