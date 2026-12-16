@@ -1,4 +1,4 @@
-import { attackRange, battleSides, inBounds, isProperty, playerAt, resolveBattleWith, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit } from '@awm/engine';
+import { attackRange, battleSides, inBounds, isProperty, playerAt, resolveBattleWith, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit, type UnitTypeId } from '@awm/engine';
 import { strayPick } from '../level-options.js';
 import { movedTo } from '../options.js';
 import type { Outcome, Plan } from '../ds/context.js';
@@ -51,27 +51,49 @@ export function standTile(a: Actor, target: number): number {
   return tile;
 }
 
-/** The score multiplier of a target (attack.md § 3 step 2). */
+/**
+ * AW1's class of a unit type (type record byte +0x0F, table 0x08282FCC),
+ * which its attack score weighs targets and losses by; AW2 has no such
+ * weight. The types AW1 lacks take 4, the class of all its air, naval and
+ * heavy land units.
+ */
+type Aw1Class = 1 | 2 | 3 | 4;
+const AW1_CLASS: Partial<Record<UnitTypeId, Aw1Class>> = { infantry: 1, mech: 1, recon: 1, apc: 1, tank: 2, artillery: 2, antiAir: 2, missiles: 3 };
+
+/** AW1's weight of one HP% the attacker would lose, by its class (0x0811A884, whose entries 0 and 5 no type uses); AW2 weighs 6 for every unit. */
+const AW1_LOSS_WEIGHT: Record<Aw1Class, number> = { 1: 31, 2: 34, 3: 37, 4: 41 };
+
+const aw1Class = (type: UnitTypeId): Aw1Class => AW1_CLASS[type] ?? 4;
+
+/** The score multiplier of a target (attack.md § 3 step 2; AW1 0x0805F954-0x0805FA92). */
 function multiplier(a: Actor, e: Unit): number {
-  const { s, rules } = a.t;
+  const { s, rules, game } = a.t;
   const tile = s.tiles[tileIndex(s, e.x, e.y)]!;
+  const direct = attackRange(s, rules, e)[1] === 1;
   let m: number;
   if ((e.type === 'infantry' || e.type === 'mech') && isProperty(tile.terrain) && (tile.owner === null || playerAt(s, tile.owner).team !== playerAt(s, e.owner).team)) {
     m = (CAPTURE_FACTOR[tile.terrain] ?? 1) * (Math.trunc((e.capture + shownHp(e.hp)) / 5) + 1) * 100;
+  } else if (game === 'aw1') {
+    m = 10 * (aw1Class(e.type) + 9) * (direct ? 10 : 15);
   } else {
-    m = attackRange(s, rules, e)[1] === 1 ? 100 : 150;
+    m = direct ? 100 : 150;
   }
-  // AI class 2 (APC, T-Copter): an empty one is worth an eighth (both carry one unit, so the ×2 for a second slot never applies).
-  if (aiClass(rules, e.type) === 'transport' && e.cargo.length === 0) m >>= 3;
+  // AI class 2 (APC, T-Copter): AW2 doubles one whose second cargo slot is used (never: both carry one unit) and takes an
+  // eighth of an empty one; AW1 tests that slot the other way round (×2 when it is free), so it doubles every one of them.
+  if (aiClass(rules, e.type) === 'transport') {
+    if ((e.cargo.length > 1) === (game === 'aw2')) m <<= 1;
+    else if (e.cargo.length === 0) m >>= 3;
+  }
   return m;
 }
 
 /**
- * sub_08058A2C after the forecast sub_08024F20 (luck forced: attacker good
- * and bad, then the defender's, from the unit's stream): `dealt × (m >> 4) −
- * 6 × lost`, 0 when refused; null when the hit deals nothing (no candidate).
- * A level that takes any trade (level-options.ts) counts only the HP dealt,
- * with no cut-off.
+ * sub_08058A2C (AW1 0x0805F914) after the forecast sub_08024F20 (luck
+ * forced: attacker good and bad, then the defender's, from the unit's
+ * stream): `dealt × (m >> 4) − w × lost`, w = 6 in AW2 and the attacker's
+ * class weight in AW1; 0 when refused; null when the hit deals nothing (no
+ * candidate). A level that takes any trade (level-options.ts) counts only
+ * the HP dealt, with no cut-off.
  */
 export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const { s, rules } = a.t;
@@ -85,7 +107,8 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const factor = multiplier(a, e) >> 4;
   if (a.t.options.anyTrade) return dealt * factor;
   if (lost >= a.row.risk) return 0;
-  return Math.max(0, dealt * factor - 6 * lost);
+  const weight = a.t.game === 'aw1' ? AW1_LOSS_WEIGHT[aw1Class(a.u.type)] : 6;
+  return Math.max(0, dealt * factor - weight * lost);
 }
 
 /** sub_08058744: tiles a direct unit can hit after moving (reach and one ring), or an indirect one's fire range from where it stands. */

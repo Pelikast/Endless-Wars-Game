@@ -62,6 +62,19 @@ Hole factory, structure targets.
   modes per unit on its maps.
 - **No silos, no structures**: AW1's capture routine draws no `rand % 3` and its attack scan has
   no terrain-target branch.
+- **Attack score** (`0x0805F914`, read 16/12/2026; AW2 `sub_08058A2C`, `attack.md` § 3): same risk
+  cut-off, capture multiplier and +50 corrections, but two weights AW2 dropped. A target that is
+  not a capturing soldier gets `m = 10 × (class + 9) × 10` when its max range is 1, `× 15`
+  otherwise, and the loss costs `W[class of the attacker] × lost` instead of `6 × lost`. The
+  class is byte `+0x0F` of the type record (`0x08282FCC`, 0x70 bytes, AW1 type id): Infantry,
+  Mech, Recon, APC 1; Tank, Artillery, Anti-Air 2; Missiles 3; every other type 4.
+  `W = [0, 31, 34, 37, 41, 44]` (`0x0811A884`). Against a Tank the AI then needs `68 × dealt >
+  34 × lost` (a Tank attacker accepts losing twice what it deals); against a capturing soldier,
+  outside an HQ or a factory, `m >> 4` stays 6 to 37 as in AW2 while the loss weight grew five-fold: **capturing
+  soldiers rank much lower than in AW2**. The transport test is **the other way round**
+  (`0x0805FA7E`: ×2 when the second cargo slot `+8` is free, else ÷8 when `+7` is empty;
+  `0x08026420` confirms `+7` / `+8` are the two slots), so every APC and T-Copter, empty or
+  loaded, **counts double** (an APC: `187 × dealt`). Ported 16/12/2026 (owner's decision).
 - **Counter purchase**: same role, different code shape (inlined reads) [to compare in stage 4].
 
 ## 3. AW1 campaign: profile of the computer army per mission [data]
@@ -94,7 +107,7 @@ careful chance of that unit type.
 map ids.)
 
 Reading: every Olaf and Kanbei mission is **fully reckless** (careful 1 % of the time, `row[1] = 0 ≥ roll` only for roll 0; no risk cut-off below
-100: it still needs to deal at least what it loses against a direct unit, `attack.md` § 3;
+100: it attacks a direct unit when `dealt × (m >> 4)` beats its class weight × what it loses, § 2;
 indirects fire every time and walk anywhere); Grit's missions keep careful
 indirects; from Sonja on, tanks are careful about one turn in five or ten (21 %, 11 %). That is the difficulty curve
 of the original campaign, and the opposite of what our Dual Strike port plays on "It's War!".

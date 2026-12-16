@@ -1,7 +1,8 @@
 # GBA AI: choosing an attack
 
 AW2 addresses; AW1 runs the same code (`aw1.md`: scan `0x0805F7AC`, best `0x0805F744`, score
-`0x0805F914`, stand tile `0x0805FAD4`). Session 52 read the score; session 53 read the scan, the
+`0x0805F914`, stand tile `0x0805FAD4`) except the score's weights and its transport test
+(`aw1.md` § 2, read 16/12/2026). Session 52 read the score; session 53 read the scan, the
 forecast and the tie-breaks, and **corrected two readings** (the direct / indirect multiplier was
 swapped, and the capture case does not require one of our properties).
 
@@ -61,9 +62,11 @@ flag 4); `sub_08024ED8` keeps the last survivor.
    - AI class 2 targets (APC, T-Copter): ×2 when a second cargo slot is used (`+8 ≠ 0`; both carry
      one unit, so this never happens in AW1/AW2), ÷8 (`>> 3`) when empty (`+7 == 0`), unchanged
      when loaded.
-3. `score = dealt × (m >> 4) − 6 × lost`, refused if negative.
+3. `score = dealt × (m >> 4) − 6 × lost`, refused if negative. **AW1** (`0x0805F914`): `m = 10 × (class + 9) × 10`
+   (direct target) or `× 15`, the loss weighed by the attacker's class (31 to 44, not 6), and the
+   transport test reversed (every APC and T-Copter ×2): `aw1.md` § 2.
 
-So `m >> 4` is 6 against a direct target: **the AI attacks a direct unit only when it deals at
+In AW2, `m >> 4` is 6 against a direct target: **the AI attacks a direct unit only when it deals at
 least as much HP% as it loses** (with the +50 corrections); 9 against an indirect or unarmed one
 (it accepts losing up to 1.5 × what it deals); 1 against an empty APC or T-Copter (practically only
 kills), 9 against a loaded one; 200 × factor against a soldier capturing an HQ. No unit price.
@@ -88,7 +91,7 @@ flood its movement (direct) or range (indirect) and OR its class bit into `map +
 | | GBA (AW1, AW2) | Dual Strike (our Normal today) |
 | --- | --- | --- |
 | attack decision | first thing each unit tries; any target scoring > 0 | many refusal flags (chip, cost value, heavy hit, tank value), safe-tile bonus |
-| value | HP% dealt × 6 (direct target) or × 9 (indirect / unarmed) − 6 × HP% lost; capture and transport factors | `HP × price/10`, ×2 direct, ×3 indirect, ÷4 unarmed, etc. |
+| value | AW2: HP% dealt × 6 (direct target) or × 9 (indirect / unarmed) − 6 × HP% lost; AW1: × 62 to 121 by the target's class − 31 to 44 × HP% lost by the attacker's; capture and transport factors | `HP × price/10`, ×2 direct, ×3 indirect, ÷4 unarmed, etc. |
 | estimate | forecast with a random luck roll | expected damage |
 | risk | refuse when `lost (+50 if killed) ≥ row[0]` (90-100) | danger limits per type and CO, rolled per turn |
 | attack tile | stars × 10 + 100 if unthreatened; later side wins | least danger, repair, stars, cost; coin flip |
