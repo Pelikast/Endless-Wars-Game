@@ -1,6 +1,6 @@
 import { isInt, tileOf } from './check.js';
 import { DIALOGUE_LIMITS, type DialogueLine, type DialogueOrderTest, type DialogueWhen, type MapDialogue } from './dialogue.js';
-import { ARMIES, TERRAINS, UNIT_TYPES, type TerrainId, type UnitTypeId } from './ids.js';
+import { ARMIES, TERRAINS, UNIT_TYPES, type Army, type TerrainId, type UnitTypeId } from './ids.js';
 import { STRUCTURE_TYPES, type StructureType } from './structures.js';
 
 /** The map file reader's part for mission dialogue (`MapDef.dialogues`): every field checked, a malformed scene left out. */
@@ -54,7 +54,7 @@ function cleanListWhen(wh: Record<string, unknown>, nPlayers: number, w: number,
     }
     case 'meet': {
       const [a, b] = Array.isArray(wh.armies) ? wh.armies : [];
-      const army = (v: unknown): v is string => ARMIES.includes(v as (typeof ARMIES)[number]);
+      const army = (v: unknown): v is string => ARMIES.includes(v as Army);
       return army(a) && army(b) ? { type: 'meet', armies: [a, b], ...at } : null;
     }
     case 'owns': {

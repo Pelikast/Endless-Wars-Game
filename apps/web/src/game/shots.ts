@@ -31,8 +31,8 @@ const BOMB_RANGE = 3;
 
 /**
  * The shots an action shows on the map (Dual Strike's `SiloMissile*`, `BlackBombBlast_*`,
- * `MapObjectFireTask_*`): the action's own launch or explosion, then the structures that fired
- * (`structureFired` events). `s` is the state after the action; `before` the units before it.
+ * `MapObjectFireTask_*`): the action's own launch or explosion, then the scripted missiles (`strike`
+ * events) and the structures that fired (`structureFired` events). `s` is the state after the action; `before` the units before it.
  * Only what the viewer can see: the viewer's own units, or a tile in sight.
  */
 export function mapShots(action: Action | undefined, events: readonly GameEvent[], s: GameState, before: ReadonlyMap<number, Unit>, sight: Sight): Shot[] {
@@ -64,16 +64,28 @@ export function mapShots(action: Action | undefined, events: readonly GameEvent[
       } else if (visible) shots.push({ kind: 'bomb', at, hits: blastHits(at, BOMB_RANGE) });
     }
   }
+  // The units an event says it hit, where the viewer sees them.
+  const hitsOf = (list: readonly { unit: number; hp: number }[]): ShotHit[] => {
+    const hits: ShotHit[] = [];
+    for (const h of list) {
+      const u = s.units.find((x) => x.id === h.unit);
+      if (u && (own(u.owner) || seen([u.x, u.y]))) hits.push({ tile: [u.x, u.y], hp: h.hp });
+    }
+    return hits;
+  };
   for (const e of events) {
+    if (e.type === 'strike') {
+      // A scripted missile (Victory or Death!'s Black Arc) only falls, like Rachel's.
+      const to: Tile = [e.x, e.y];
+      const hits = hitsOf(e.hits);
+      if (seen(to) || hits.length) shots.push({ kind: 'silo', from: null, to, hits });
+      continue;
+    }
     if (e.type !== 'structureFired') continue;
     const st = s.structures.find((o) => o.id === e.structure);
     if (!st) continue;
     const at: Tile = [st.x, st.y];
-    const hits: ShotHit[] = [];
-    for (const h of e.hits) {
-      const u = s.units.find((x) => x.id === h.unit);
-      if (u && (own(u.owner) || seen([u.x, u.y]))) hits.push({ tile: [u.x, u.y], hp: h.hp });
-    }
+    const hits = hitsOf(e.hits);
     const core: Tile = [st.x + Math.floor(st.width / 2), st.y + st.height - 1];
     if (st.type === 'minicannon' || st.type === 'blackCannon') {
       const target = hits[0];

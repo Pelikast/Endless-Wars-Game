@@ -1,5 +1,5 @@
-import type { MapDef, MapEvent, Objective, StructureType, Weather } from '@awm/engine';
-import { clearsVolcanoes, constantTailCall, isWeatherChange, noUnitTypeCheck, objectKindsCheck, tileOwnerChecks, twoArgTailCall } from './arm.js';
+import type { MapDef, MapEvent, MapUnitPlacement, Objective, StructureType, Weather } from '@awm/engine';
+import { blastTaskEffect, clearsVolcanoes, constantTailCall, dayMultipleCheck, isWeatherChange, noUnitTypeCheck, objectCoveringCheck, objectKindsCheck, tileBlastCall, tileOwnerChecks, twoArgTailCall, unitAtTileCall, unitSpawnCall } from './arm.js';
 import type { GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 
@@ -23,10 +23,14 @@ import { UNITS } from './gba.js';
 
 const REC = 8;
 const LISTS = 7;
+/** The lists run when a turn starts (0, then 1 a little later). */
+export const LIST_TURN = [0, 1];
 export const LIST_ACTION = 3;
 export const LIST_END_OF_GAME = 5;
 const LIST_TIMER = 6;
 export const K_DAY = 0;
+export const K_FLAG_SET = 6;
+export const K_FLAG_CLEAR = 9;
 export const K_TEST_TRUE = 15;
 const K_NORMAL = 21;
 const K_HARD = 22;
@@ -34,9 +38,15 @@ const K_RUN = 23;
 const K_END = 26;
 /** A day condition's `day` for any day. */
 export const NO_DAY = 0xffff;
+/** A run record's flag when it sets none. */
+export const NO_FLAG = 0xff;
 const OP_CALL = 0;
+const OP_WAIT = 1;
 const OP_END = 4;
 const OP_JUMP = 29;
+const OP_JUMP_IF_TRUE = 30;
+const OP_SET_FLAG = 79;
+const OP_SCROLL_TO = 81;
 const OP_SET_TIME = 90;
 const WIN_OPS = new Set([65, 66]);
 const LOSE_OPS = new Set([67, 68]);
@@ -112,10 +122,12 @@ interface ScriptInfo {
   win: { op: number; slot: number } | null;
   calls: number[];
   time: number;
+  /** Game flags the script sets (op 79). */
+  flags: number[];
 }
 
 export function readScript(code: DsCode, start: number): ScriptInfo {
-  const info: ScriptInfo = { win: null, calls: [], time: 0 };
+  const info: ScriptInfo = { win: null, calls: [], time: 0, flags: [] };
   const seen = new Set<number>();
   // Both ways of each conditional jump (30, 63, 64, 78) are followed.
   const todo = [start];
@@ -130,6 +142,7 @@ export function readScript(code: DsCode, start: number): ScriptInfo {
       if (WIN_OPS.has(c.op) || LOSE_OPS.has(c.op)) info.win ??= { op: c.op, slot: c.a };
       if (c.op === OP_CALL && c.ptr) info.calls.push(c.ptr);
       if (c.op === OP_SET_TIME) info.time = c.arg;
+      if (c.op === OP_SET_FLAG) info.flags.push(c.a);
       if (BRANCHES.has(c.op)) todo.push(c.ptr);
       if (ENDS.has(c.op)) break;
       at = nextCommand(c, at);
@@ -209,9 +222,17 @@ export function readDsScript(code: DsCode, script: number, opts: ScriptOpts): Ds
   const valid = (slot: number) => slot >= 0 && slot < opts.players.length;
   const winnerOf = (w: { op: number; slot: number }) => scriptWinner(opts.players, w);
   let timeLimit = 0;
+  const groups = [...scriptGroups(code, script, opts)];
+  // The game flags this map's scripts can set: a "flag clear" test on any other always holds here.
+  const flags = new Set(groups.flatMap((g) => [g.rec.param, ...readScript(code, g.rec.ptr).flags]).filter((f) => f !== NO_FLAG));
 
-  for (const { list, tests, normalOnly, rec } of scriptGroups(code, script, opts)) {
+  for (const { list, tests, normalOnly, rec } of groups) {
     if (list === LIST_END_OF_GAME) continue;
+    const scripted = LIST_TURN.includes(list) ? turnEffects(code, tests, rec.ptr, flags, opts.players.length) : null;
+    if (scripted) {
+      res.events.push(...scripted);
+      continue;
+    }
     const s = readScript(code, rec.ptr);
     if (s.time) timeLimit = s.time;
     // A player defeated by a call (Muck Amok!: LinkPlayerDefeatTask_Create) after a tile test.
@@ -307,4 +328,92 @@ function objectiveFor(code: DsCode, tests: Cond[], player: number, players: numb
   // Owning (or taking from the enemy) these tiles: the engine's capture by the winner's team.
   if (tiles) return { type: 'capture', player, tiles: tiles.map(({ x, y }) => ({ x, y })) };
   return null;
+}
+
+/** The turn a group runs at: "player p, any day", maybe "the day is a multiple of n", maybe flags no script of the map sets. */
+function effectTurn(code: DsCode, tests: Cond[], flags: ReadonlySet<number>, players: number): { player: number; every: number } | null {
+  let player: number | null = null;
+  let every = 1;
+  for (const c of tests) {
+    const k = condBase(c);
+    if (k === K_FLAG_CLEAR && !flags.has(c.param)) continue;
+    if (k === K_DAY && c.day === NO_DAY && c.param >= 1 && c.param <= players && player === null) {
+      player = c.param - 1;
+      continue;
+    }
+    const img = k === K_TEST_TRUE && every === 1 ? code.at(c.ptr) : null;
+    const n = img && dayMultipleCheck(img, c.ptr);
+    if (!n) return null;
+    every = n;
+  }
+  return player === null ? null : { player, every };
+}
+
+type EffectPart = Pick<MapEvent, 'strike' | 'units' | 'whileStructure' | 'crush'>;
+
+/**
+ * A turn-start group whose script only changes the game in ways the engine's events play (Victory or
+ * Death!'s Black Arc strike, Means to an End's Oozium): its events, or null for any other group.
+ */
+function turnEffects(code: DsCode, tests: Cond[], start: number, flags: ReadonlySet<number>, players: number): MapEvent[] | null {
+  const turn = effectTurn(code, tests, flags, players);
+  const parts = turn && effectParts(code, start, turn.player);
+  if (!turn || !parts?.length) return null;
+  return parts.map((p) => ({ day: turn.every, player: turn.player, every: turn.every, ...p }));
+}
+
+/** Commands that only show (wait, scroll the view). */
+const SHOW_OPS = new Set([OP_WAIT, OP_SCROLL_TO]);
+
+/** The effects of a script made of blast calls and tested spawns (op 30 to a spawn script), or null. */
+function effectParts(code: DsCode, start: number, owner: number): EffectPart[] | null {
+  const parts: EffectPart[] = [];
+  for (let at = start, n = 0; n < 32; n++) {
+    const img = code.at(at);
+    const c = img && readCommand(img, at);
+    if (!c) return null;
+    if (endsScript(c.op)) return parts;
+    const part = c.op === OP_CALL ? strikeOf(code, c.ptr) : c.op === OP_JUMP_IF_TRUE ? spawnOf(code, c.arg, c.ptr, owner) : SHOW_OPS.has(c.op) ? {} : null;
+    if (!part) return null;
+    if (Object.keys(part).length) parts.push(part);
+    at = nextCommand(c, at);
+  }
+  return null;
+}
+
+/** A call that starts the blast task on a tile (`tileBlastCall`, `blastTaskEffect`): effect bit 0 spares Black Hole. */
+function strikeOf(code: DsCode, fn: number): EffectPart | null {
+  const img = code.at(fn);
+  const call = img && tileBlastCall(img, fn);
+  const task = call && code.at(call.target);
+  const effect = call && task ? blastTaskEffect(task, call.target) : null;
+  if (!call || effect === null) return null;
+  return { strike: { x: call.x, y: call.y, damage: call.damage, ...(effect & 1 ? { spares: 'blackHole' as const } : {}) } };
+}
+
+/**
+ * `test` holds while a map object covers a tile (`objectCoveringCheck`); the script it jumps to
+ * scrolls there, takes away the unit on the spawn tile (`unitAtTileCall`), spawns the turn's
+ * player's unit (`unitSpawnCall`) and ends.
+ */
+function spawnOf(code: DsCode, test: number, start: number, owner: number): EffectPart | null {
+  const testImg = code.at(test);
+  const cover = testImg && objectCoveringCheck(testImg, test);
+  if (!cover || !OBJECT_KIND[cover.kind]) return null;
+  let crush = false;
+  let unit: MapUnitPlacement | null = null;
+  for (let at = start, n = 0; n < 16; n++) {
+    const img = code.at(at);
+    const c = img && readCommand(img, at);
+    if (!c) return null;
+    if (endsScript(c.op)) break;
+    const fn = c.op === OP_CALL ? code.at(c.ptr) : null;
+    const spawn = fn && unitSpawnCall(fn, c.ptr);
+    const type = spawn ? UNITS[spawn.type] : null;
+    if (spawn && type && !unit) unit = { type, owner, x: spawn.x, y: spawn.y };
+    else if (fn && !crush && !unit && unitAtTileCall(fn, c.ptr)) crush = true;
+    else if (!SHOW_OPS.has(c.op)) return null;
+    at = nextCommand(c, at);
+  }
+  return unit ? { units: [unit], whileStructure: { x: cover.x, y: cover.y }, ...(crush ? { crush } : {}) } : null;
 }

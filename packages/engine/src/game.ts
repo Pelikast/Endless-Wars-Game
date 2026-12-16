@@ -12,7 +12,7 @@ import { seedRng } from './rng.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
 import { inBounds, isProperty, playerAt, tileAt, unitAt, unitById, type GameState, type MapDef, type TileState, type Unit } from './state.js';
-import { damageArea, dropCapture, isAdjacent, removeUnit, resupply, spawnPlacement, spawnUnit, supplyAdjacent } from './units.js';
+import { damageArea, dropCapture, isAdjacent, MISSILE_RADIUS, removeUnit, resupply, spawnPlacement, spawnUnit, supplyAdjacent } from './units.js';
 
 export { ActionError } from './errors.js';
 export { cargoFits } from './units.js';
@@ -65,6 +65,8 @@ export type GameEvent =
   | { type: 'gameOver'; winnerTeam: number | null }
   /** Units deployed by a scripted event (reinforcements, factory). */
   | { type: 'deployed'; player: PlayerIndex; units: number[]; kind: 'reinforcements' | 'factory' }
+  /** A scripted event's missile fell on (x, y) (`MapEvent.strike`): the units it hit and their HP left. */
+  | { type: 'strike'; x: number; y: number; hits: { unit: number; hp: number }[] }
   | { type: 'objective'; index: number; player: PlayerIndex; met: boolean }
   | StructureEvent;
 
@@ -464,5 +466,5 @@ function launch(s: GameState, rules: Ruleset, u: Unit, x: number, y: number): vo
   if (t.terrain !== 'silo' || unitStats(rules, u.type).unitClass !== 'foot') fail('no silo here');
   if (!inBounds(s, x, y)) fail('out of the map');
   t.terrain = 'siloUsed';
-  damageArea(s, x, y, 2, 30);
+  damageArea(s, x, y, MISSILE_RADIUS, 30);
 }

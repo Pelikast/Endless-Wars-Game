@@ -2,7 +2,7 @@ import type { DialogueCond, DialogueLine, DialogueWhen, MapDef, MapDialogue } fr
 import { playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
 import { DS_COS } from './ds.js';
 import { stateTestOf } from './dsmoments.js';
-import { COMMAND_SIZE, condBase, endsScript, K_DAY, K_TEST_TRUE, LIST_ACTION, LIST_END_OF_GAME, NO_DAY, nextCommand, readCommand, readScript, scriptGroups, scriptWinner, type Cond, type DsCode, type ScriptCommand, type ScriptOpts } from './dsscript.js';
+import { COMMAND_SIZE, condBase, endsScript, K_DAY, K_FLAG_CLEAR, K_FLAG_SET, K_TEST_TRUE, LIST_ACTION, LIST_END_OF_GAME, LIST_TURN, NO_DAY, NO_FLAG, nextCommand, readCommand, readScript, scriptGroups, scriptWinner, type Cond, type DsCode, type ScriptCommand, type ScriptOpts } from './dsscript.js';
 import { ARMIES, UNITS } from './gba.js';
 
 /**
@@ -37,7 +37,6 @@ const OP = {
   ifCos: 78,
   scroll: 81,
 } as const;
-const LIST_TURN = [0, 1];
 const LIST_SELECT = 2;
 /** Menu and action events (same codes as AW2): the test's `param` is the event code. */
 const LIST_EVENT = 4;
@@ -55,10 +54,7 @@ const EVENT_BLAST = 45;
  * deleted, so there is nothing to refuse). Their scenes have no moment to play at.
  */
 const EVENTS_WITHOUT_COUNTERPART = new Set([46, 47]);
-const K_FLAG_SET = 6;
-const K_FLAG_CLEAR = 9;
 const K_TEST_FALSE = 18;
-const NO_FLAG = 0xff;
 const CURRENT = 5;
 const SOLDIER_FIRST = 28;
 const BLACK_HOLE = 5;

@@ -1,13 +1,13 @@
 import { shownHp } from './combat.js';
 import type { GameEvent } from './game.js';
 import type { PlayerIndex } from './ids.js';
-import { eventDue, eventHeld, type MapEvent } from './objectives.js';
-import { runHoldOut } from './outcome.js';
+import { eventDue, eventHeld, eventStructureStands, type MapEvent } from './objectives.js';
+import { defeat, routed, runHoldOut } from './outcome.js';
 import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { inBounds, playerAt, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
-import { removeUnit, resupply, spawnPlacement, supplyAdjacent } from './units.js';
+import { damageArea, MISSILE_RADIUS, removeUnit, resupply, spawnPlacement, supplyAdjacent } from './units.js';
 
 /** Turn changes: the next player's turn start (fuel, income, repairs, structures, scripted events). */
 
@@ -113,9 +113,9 @@ function onRepairTile(s: GameState, rules: Ruleset, u: Unit): boolean {
   return unitStats(rules, u.type).repairOn.includes(t.terrain);
 }
 
-/** Scripted weather, funds and deployments due at the start of this turn. */
+/** Scripted weather, funds, strikes and deployments due at the start of this turn. */
 function runEvents(s: GameState, rules: Ruleset, player: PlayerIndex, events: GameEvent[]): void {
-  for (const e of s.events) if (eventDue(e, s.day, player)) runEvent(s, rules, e, player, events);
+  for (const e of s.events) if (eventDue(e, s.day, player) && eventStructureStands(s, e)) runEvent(s, rules, e, player, events);
 }
 
 /** After an action: the `held` events whose tiles a team now holds run, once (they leave the list). */
@@ -136,14 +136,32 @@ function runEvent(s: GameState, rules: Ruleset, e: MapEvent, player: PlayerIndex
     const to = s.players[f.player];
     if (to) to.funds += f.amount;
   }
+  if (e.strike) strike(s, e.strike, events);
   const deployed: number[] = [];
   let owner: PlayerIndex = player;
   for (const p of e.units ?? []) {
     const to = s.players[p.owner];
-    // As in the games, a unit whose tile is taken is not deployed.
-    if (!to || to.defeated || !inBounds(s, p.x, p.y) || unitAt(s, p.x, p.y)) continue;
+    if (!to || to.defeated || !inBounds(s, p.x, p.y)) continue;
+    // As in the games, a unit whose tile is taken is not deployed, unless the event crushes another army's.
+    const there = unitAt(s, p.x, p.y);
+    if (there && (!e.crush || there.owner === p.owner)) continue;
+    if (there) crush(s, rules, there, p.owner, events);
+    if (s.winnerTeam !== null) return;
     deployed.push(spawnPlacement(s, rules, p).unit.id);
     owner = p.owner;
   }
   if (deployed.length) events.push({ type: 'deployed', player: owner, units: deployed, kind: e.kind ?? 'reinforcements' });
+}
+
+/** A scripted missile (`MapEvent.strike`): the silo's blast, sparing one army's units. */
+function strike(s: GameState, at: NonNullable<MapEvent['strike']>, events: GameEvent[]): void {
+  const spares = at.spares;
+  const hit = damageArea(s, at.x, at.y, MISSILE_RADIUS, at.damage, spares ? (u) => playerAt(s, u.owner).army === spares : undefined);
+  events.push({ type: 'strike', x: at.x, y: at.y, hits: hit.map((u) => ({ unit: u.id, hp: u.hp })) });
+}
+
+/** The unit on a crushing event's tile is destroyed (counted as lost); an army left without units is routed, as after a battle. */
+function crush(s: GameState, rules: Ruleset, u: Unit, by: PlayerIndex, events: GameEvent[]): void {
+  removeUnit(s, rules, u, events, true);
+  if (routed(s, u.owner)) defeat(s, rules, u.owner, by, events);
 }

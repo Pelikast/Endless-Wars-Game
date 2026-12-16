@@ -423,6 +423,26 @@ describe('map transforms and symmetry', () => {
     expect(tiny.events).toBeUndefined();
   });
 
+  it("moves a strike's tile and the tile an event's structure covers, and drops what leaves the map", () => {
+    const scripted = () => {
+      const m = newMap(10, 8);
+      m.events = [
+        { day: 1, player: 1, every: 1, strike: { x: 9, y: 5, damage: 100, spares: 'blackHole' } },
+        { day: 6, player: 1, every: 6, units: [{ type: 'oozium', owner: 1, x: 3, y: 2 }], whileStructure: { x: 3, y: 1 }, crush: true },
+        { day: 6, player: 1, every: 6, units: [{ type: 'oozium', owner: 1, x: 9, y: 7 }], whileStructure: { x: 9, y: 6 }, crush: true },
+      ];
+      return m;
+    };
+    const flipped = scripted();
+    transformMap(flipped, 'flipH');
+    expect(flipped.events!.map((e) => [e.strike, e.whileStructure])).toEqual([[{ x: 0, y: 5, damage: 100, spares: 'blackHole' }, undefined], [undefined, { x: 6, y: 1 }], [undefined, { x: 0, y: 6 }]]);
+    expect(kept(flipped).events).toEqual(flipped.events);
+    // Narrower: the strike's tile and the third structure's go; that event goes (it would run without its structure).
+    const narrow = scripted();
+    resizeMap(narrow, 8, 8);
+    expect(narrow.events).toEqual([{ day: 1, player: 1, every: 1 }, scripted().events![1]]);
+  });
+
   it('moves them with the map (mirror, turns) and back', () => {
     const flipped = mission();
     transformMap(flipped, 'flipH');

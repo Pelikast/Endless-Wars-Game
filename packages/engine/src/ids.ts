@@ -62,6 +62,7 @@ export const TERRAINS = [
 export type TerrainId = (typeof TERRAINS)[number];
 
 export const ARMIES = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'] as const;
+export type Army = (typeof ARMIES)[number];
 
 /** Terrains that can be owned and captured. */
 export const PROPERTY_TERRAINS: ReadonlySet<TerrainId> = new Set([

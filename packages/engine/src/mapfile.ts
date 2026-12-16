@@ -1,4 +1,4 @@
-import { ARMIES, GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type TerrainId, type UnitTypeId } from './ids.js';
+import { ARMIES, GAMES, TERRAINS, UNIT_TYPES, WEATHERS, LANDSCAPES, type Army, type TerrainId, type UnitTypeId } from './ids.js';
 import { AI_ORDER_COUNT, AI_PROFILE_SET_COUNT, aiOrderHasTarget, isProperty, tileAt, type MapDef, type MapUnitPlacement, type UnitAi } from './state.js';
 import { FACINGS, STRUCTURE_SIZE, STRUCTURE_TYPES, type MapStructure, type StructureType } from './structures.js';
 import { cleanGbaAiProfile, GBA_AI_MODE_COUNT, type GbaUnitAi } from './gbaai.js';
@@ -230,7 +230,7 @@ function readRules(rules: MapDef['rules'] | undefined): MapDef['rules'] {
 function readPlayer(p: MapDef['players'][number]): MapDef['players'][number] {
   if (!p || typeof p.army !== 'string') fail('players');
   return {
-    army: ARMIES.includes(p.army as (typeof ARMIES)[number]) ? p.army : ARMIES[0],
+    army: ARMIES.includes(p.army as Army) ? p.army : ARMIES[0],
     ...(isInt(p.team, 0, 9) ? { team: p.team } : {}),
     ...(isInt(p.funds, 0, 999990) ? { funds: p.funds } : {}),
     ...(typeof p.co === 'string' ? { co: p.co } : {}),
@@ -263,6 +263,7 @@ function readStructure(st: MapStructure, b: Bounds): MapStructure {
 /** An event already known to have a valid day: its units are checked as the map's, its other fields kept when well formed. */
 function readEvent(e: MapEvent, b: Bounds): MapEvent {
   const { w, h, nPlayers } = b;
+  const covered = tileOf(e.whileStructure, w, h);
   return {
     day: e.day,
     ...(isInt(e.player, 0, nPlayers - 1) ? { player: e.player } : {}),
@@ -273,7 +274,18 @@ function readEvent(e: MapEvent, b: Bounds): MapEvent {
     ...(e.weather && WEATHERS.includes(e.weather) ? { weather: e.weather } : {}),
     ...heldOf(e.held, nPlayers, w, h),
     ...(e.stopVolcanoes === true ? { stopVolcanoes: true } : {}),
+    ...strikeOf(e.strike, w, h),
+    ...(covered ? { whileStructure: covered } : {}),
+    ...(e.crush === true ? { crush: true } : {}),
   };
+}
+
+/** A strike on a tile of the map with damage of at most 100 internal HP, its spared army only when it is one, else nothing. */
+function strikeOf(v: unknown, w: number, h: number): Pick<MapEvent, 'strike'> {
+  const r = v as { damage?: unknown; spares?: unknown } | null | undefined;
+  const at = tileOf(v, w, h);
+  if (!r || !at || !isInt(r.damage, 1, 100)) return {};
+  return { strike: { ...at, damage: r.damage, ...(ARMIES.includes(r.spares as Army) ? { spares: r.spares as Army } : {}) } };
 }
 
 /** A player's GBA profile when it is well formed; a malformed one is left out (the computer then plays without it). */

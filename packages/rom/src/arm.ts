@@ -50,6 +50,9 @@ const movImm = (w: number, rd: number) => isMovImm(w, rd) && imm(w);
 const isMovImm = (w: number, rd: number) => ((w & 0xfffff000) >>> 0) === ((0xe3a00000 | (rd << 12)) >>> 0);
 /** `cmp rn, #imm`, any register; returns the value or null. */
 const cmpImm = (w: number): number | null => (((w & 0xfff0f000) >>> 0) === 0xe3500000 ? imm(w) : null);
+/** The target of an unconditional `bl` at `at`, or null for another instruction. */
+const blTarget = (w: number, at: number): number | null =>
+  ((w & 0x0f000000) >>> 0) === 0x0b000000 && w >>> 28 === 0xe ? (at + 8 + (((w & 0xffffff) << 8) >> 6)) >>> 0 : null;
 
 /**
  * `MapObjects_HasKind(k)` tests (Ov001_MapLacksObjectKind4, …Kinds11To13):
@@ -62,10 +65,9 @@ export function objectKindsCheck(img: GbaRom, fn: number): number[] | null {
   let target: number | null = null;
   for (let i = 0; i < w.length; i++) {
     const x = w[i]!;
-    if (((x & 0x0f000000) >>> 0) === 0x0b000000 && (x >>> 28) === 0xe) {
+    const to = blTarget(x, fn + i * 4);
+    if (to !== null) {
       // bl: the call must follow `mov r0, #kind` and be followed by `cmp r0, #0`.
-      const at = fn + i * 4;
-      const to = (at + 8 + (((x & 0xffffff) << 8) >> 6)) >>> 0;
       if (!isMovImm(w[i - 1] ?? 0, 0) || w[i + 1] !== 0xe3500000 || (target !== null && to !== target)) return null;
       target = to;
       kinds.push(imm(w[i - 1]!));
@@ -283,11 +285,107 @@ export function clearsVolcanoes(img: GbaRom, fn: number, at: (addr: number) => G
   for (let i = 1; i < w.length; i++) {
     const x = w[i]!;
     if (isBxLr(x)) break;
-    if (((x & 0x0f000000) >>> 0) !== 0x0b000000 || x >>> 28 !== 0xe) continue;
-    if (!w.slice(Math.max(0, i - 4), i).some((v) => cmpImm(v) === VOLCANO_KIND)) continue;
-    const to = (fn + i * 4 + 8 + (((x & 0xffffff) << 8) >> 6)) >>> 0;
+    const to = blTarget(x, fn + i * 4);
+    if (to === null || !w.slice(Math.max(0, i - 4), i).some((v) => cmpImm(v) === VOLCANO_KIND)) continue;
     const callee = at(to);
     if (callee && isClearVariant(words(callee, to, 0x14))) return true;
   }
   return false;
+}
+
+/** `ldr ip, [pc, #n]` (the literal a tail call jumps to) and `bx ip`. */
+const isLdrIp = (w: number) => ((w & 0xfffff000) >>> 0) === 0xe59fc000;
+const BX_IP = 0xe12fff1c;
+
+/**
+ * A tail call with three constant arguments and a null fourth (`ldr ip, [pc, #n]; mov r0, #x;
+ * mov r1, #y; mov r2, #d; mov r3, #0; bx ip`): Victory or Death!'s Black Arc starts the blast
+ * task so (`func_ov001_02350d44`: `func_020eee1c(13, 5, 100, NULL)`, no parent task). Returns the
+ * tile, the damage and the function called.
+ */
+export function tileBlastCall(img: GbaRom, fn: number): { x: number; y: number; damage: number; target: number } | null {
+  const w = words(img, fn, 0x18);
+  if (w.length < 6 || !isLdrIp(w[0]!) || w[4] !== 0xe3a03000 || w[5] !== BX_IP) return null;
+  if (!isMovImm(w[1]!, 0) || !isMovImm(w[2]!, 1) || !isMovImm(w[3]!, 2)) return null;
+  const lit = img.off(fn) + 8 + (w[0]! & 0xfff);
+  if (lit + 4 > img.size) return null;
+  return { x: imm(w[1]!), y: imm(w[2]!), damage: imm(w[3]!), target: img.u32(lit) };
+}
+
+/**
+ * The blast task's starter (`func_020eee1c`, main ARM9): stores the tile at +0x2C and +0x30, the
+ * damage at +0x4A (`strh`) and a constant effect at +0x54 (`mov r1, #e; str r1, [r0, #0x54]`), which
+ * `TileEffectTask_StartMissileFall` hands to `SiloMissile_Explode`: bit 0 spares Black Hole's units.
+ * Returns the effect, or null for another function.
+ */
+export function blastTaskEffect(img: GbaRom, fn: number): number | null {
+  const w = words(img, fn, 0x50);
+  const end = w.findIndex(isBxLr);
+  const body = w.slice(0, Math.max(end, 0));
+  const stores = (op: number, offset: number) => body.some((v) => ((v & 0xffff0fff) >>> 0) === ((op | offset) >>> 0));
+  const STR_R0 = 0xe5800000;
+  if (!stores(STR_R0, 0x2c) || !stores(STR_R0, 0x30) || !body.some((v) => ((v & 0xffff0fff) >>> 0) === 0xe1c004ba)) return null;
+  const k = body.findIndex((v) => ((v & 0xffff0fff) >>> 0) === ((STR_R0 | 0x54) >>> 0));
+  if (k < 1) return null;
+  const rd = (body[k]! >>> 12) & 0xf;
+  const e = movImm(body[k - 1]!, rd);
+  return e === false ? null : e;
+}
+
+/**
+ * "The day is a multiple of n" (`func_ov001_02351cc8`, Means to an End's Oozium): day 0 answers 0
+ * (`cmp r0, #0; moveq r0, #0`), then `mov r1, #n; bl HwMod32; cmp r0, #0; moveq r0, #1; movne r0, #0`.
+ * Returns n.
+ */
+export function dayMultipleCheck(img: GbaRom, fn: number): number | null {
+  const w = words(img, fn, 0x60);
+  for (let i = 1; i + 4 < w.length; i++) {
+    if (isBxLr(w[i]!)) break;
+    const n = movImm(w[i]!, 1);
+    if (n === false || blTarget(w[i + 1]!, fn + (i + 1) * 4) === null) continue;
+    const ok = w[i + 2] === 0xe3500000 && w[i + 3] === MOVEQ_1 && w[i + 4] === 0x13a00000;
+    return ok && n > 1 && w.slice(0, i).includes(0x03a00000) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * `Ov001_CanSpawnOozium…`: `mov r0, #x; mov r1, #y; mov r2, #kind; bl Map_FindObjectOfKindCovering;
+ * cmp r0, #0` first, then the unit on the spawn tile must not be the current player's (its slot
+ * `and #0xc0` compared with the player's unit base). Returns the tile the object must cover and its kind.
+ */
+export function objectCoveringCheck(img: GbaRom, fn: number): { x: number; y: number; kind: number } | null {
+  const w = words(img, fn, 0xb0);
+  const i = w.findIndex((v, k) => k >= 3 && blTarget(v, fn + k * 4) !== null);
+  if (i < 3 || w[i + 1] !== 0xe3500000 || !isMovImm(w[i - 3]!, 0) || !isMovImm(w[i - 2]!, 1) || !isMovImm(w[i - 1]!, 2)) return null;
+  const end = w.findIndex((v) => isBxLr(v));
+  if (!w.slice(i, end < 0 ? w.length : end).some((v) => ((v & 0xfff00fff) >>> 0) === 0xe20000c0)) return null;
+  return { x: imm(w[i - 3]!), y: imm(w[i - 2]!), kind: imm(w[i - 1]!) };
+}
+
+/**
+ * `Ov001_SpawnOozium…`: the same three constants passed twice, to `UnitShowTask_CreateAtTile` and
+ * then to `Unit_Spawn` (`mov r0, #x; mov r1, #y; mov r2, #type; bl`, twice). Returns the tile and the unit type.
+ */
+export function unitSpawnCall(img: GbaRom, fn: number): { x: number; y: number; type: number } | null {
+  const w = words(img, fn, 0x40);
+  const calls = w.flatMap((v, k) => (k >= 3 && blTarget(v, fn + k * 4) !== null ? [k] : []));
+  const args = calls.map((k) => (isMovImm(w[k - 3]!, 0) && isMovImm(w[k - 2]!, 1) && isMovImm(w[k - 1]!, 2) ? w.slice(k - 3, k).join() : null));
+  const [first, second] = calls;
+  if (calls.length !== 2 || first === undefined || second === undefined || args[0] === null || args[0] !== args[1]) return null;
+  return { x: imm(w[second - 3]!), y: imm(w[second - 2]!), type: imm(w[second - 1]!) };
+}
+
+/**
+ * `Ov001_StartUnitTaskAt…`: takes the unit on a tile (`ldrb rX, [rY, #0x508]`, the map's unit
+ * slots), returns when the slot is empty, and hands the unit to one function (`func_020edb84`, the
+ * destroy task a battle also starts) before returning.
+ */
+export function unitAtTileCall(img: GbaRom, fn: number): boolean {
+  const w = words(img, fn, 0x80);
+  const end = w.findIndex(isBxLr);
+  if (end < 0) return false;
+  const body = w.slice(0, end);
+  const calls = body.filter((v, k) => blTarget(v, fn + k * 4) !== null);
+  return calls.length === 1 && body.some((v) => ((v & 0xfff00fff) >>> 0) === 0xe5d00508) && body.includes(BXEQ_LR);
 }

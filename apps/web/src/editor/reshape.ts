@@ -1,4 +1,4 @@
-import { STRUCTURE_SIZE, type Facing, type MapDef, type MapStructure, type Objective, type TerrainId } from '@awm/engine';
+import { STRUCTURE_SIZE, type Facing, type MapDef, type MapEvent, type MapStructure, type Objective, type TerrainId } from '@awm/engine';
 import { clampSize, remapProtected, removeStructure, structureAt } from './doc.js';
 import { moveTarget } from './unit-ai.js';
 
@@ -39,24 +39,21 @@ export function resizeMap(m: MapDef, width: number, height: number): void {
     return [o];
   });
   moveDialogueTiles(m, stays);
-  moveHeldAndTargets(m, stays);
+  moveEventAndTargetTiles(m, stays);
 }
 
 /**
- * Moves (or drops, on null) the tiles an event waits to see held and the tiles a volcano hits, as
- * the units: the map file refuses a whole list with one tile off the map. An event whose tiles all
- * leave goes (without them it would run on its day instead); a volcano's day lists stay, even
- * empty, so its cycle of days does not change.
+ * Moves (or drops, on null) the tiles of the events (those a held event waits for, a strike's, the
+ * structure one needs) and the tiles a volcano hits, as the units: the map file refuses a whole list
+ * with one tile off the map. An event whose held tiles all leave, or whose structure's tile leaves,
+ * goes (without them it would run on its day, or every time); a strike off the map is dropped; a
+ * volcano's day lists stay, even empty, so its cycle of days does not change.
  */
-function moveHeldAndTargets(m: MapDef, at: (x: number, y: number) => [number, number] | null): void {
+function moveEventAndTargetTiles(m: MapDef, at: (x: number, y: number) => [number, number] | null): void {
   if (m.events) {
     m.events = m.events.flatMap((e) => {
-      if (!e.held) return [e];
-      const tiles = e.held.tiles.flatMap((t) => {
-        const p = at(t.x, t.y);
-        return p ? [{ x: p[0], y: p[1] }] : [];
-      });
-      return tiles.length ? [{ ...e, held: { ...e.held, tiles } }] : [];
+      const moved = moveEventTiles(e, at);
+      return moved ? [moved] : [];
     });
     if (!m.events.length) delete m.events;
   }
@@ -70,6 +67,30 @@ function moveHeldAndTargets(m: MapDef, at: (x: number, y: number) => [number, nu
     );
     if (st.targets.every((list) => !list.length)) delete st.targets;
   }
+}
+
+/** An event with its tiles moved, or null when it must go (see `moveEventAndTargetTiles`). */
+function moveEventTiles(e: MapEvent, at: (x: number, y: number) => [number, number] | null): MapEvent | null {
+  const out: MapEvent = { ...e };
+  if (e.held) {
+    const tiles = e.held.tiles.flatMap((t) => {
+      const p = at(t.x, t.y);
+      return p ? [{ x: p[0], y: p[1] }] : [];
+    });
+    if (!tiles.length) return null;
+    out.held = { ...e.held, tiles };
+  }
+  if (e.whileStructure) {
+    const p = at(e.whileStructure.x, e.whileStructure.y);
+    if (!p) return null;
+    out.whileStructure = { x: p[0], y: p[1] };
+  }
+  if (e.strike) {
+    const p = at(e.strike.x, e.strike.y);
+    if (p) out.strike = { ...e.strike, x: p[0], y: p[1] };
+    else delete out.strike;
+  }
+  return out;
 }
 
 /** Moves (or drops, on null) the tiles mission dialogue points at. */
@@ -158,7 +179,7 @@ export function transformMap(m: MapDef, op: MapTransform): void {
     return o;
   });
   moveDialogueTiles(m, at);
-  moveHeldAndTargets(m, at);
+  moveEventAndTargetTiles(m, at);
   m.width = nw;
   m.height = nh;
 }

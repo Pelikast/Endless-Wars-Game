@@ -200,6 +200,24 @@ describe('readRom', () => {
     expect(byId('awds:245').issues.some((i) => i.type === 'scriptEffects')).toBe(false);
   });
 
+  it.skipIf(!ds)("reads Victory or Death!'s Black Arc strike and Means to an End's Oozium as events", () => {
+    const byId = (id: string) => ds!.missions.find((m) => m.id === id)!;
+    // func_ov001_02350d44: func_020eee1c(13, 5, 100, NULL), the blast task with effect 1 (Black Hole spared), every Black Hole turn.
+    for (const id of ['awds:232', 'awds:232:hard']) {
+      expect(byId(id).map.events).toEqual([{ day: 1, player: 1, every: 1, strike: { x: 13, y: 5, damage: 100, spares: 'blackHole' } }]);
+      expect(byId(id).issues.some((i) => i.type === 'scriptEffects')).toBe(false);
+    }
+    // Every sixth day, an Oozium under each Grand Bolt weak point still standing (Ov001_CanSpawnOozium…, …SpawnOozium…).
+    const oozium = (x: number, y: number, cx: number, cy: number) => ({ day: 6, player: 1, every: 6, units: [{ type: 'oozium', owner: 1, x, y }], whileStructure: { x: cx, y: cy }, crush: true });
+    for (const id of ['awds:248', 'awds:248:hard']) {
+      expect(byId(id).map.events).toEqual([oozium(9, 12, 9, 11), oozium(3, 10, 3, 9), oozium(15, 10, 15, 9)]);
+      expect(byId(id).issues.some((i) => i.type === 'scriptEffects')).toBe(false);
+    }
+    // The weak points the spawns need cover those tiles.
+    const points = byId('awds:248').map.structures!.filter((st) => st.type === 'gboltWeakPoint').map((st) => [st.x, st.y]);
+    expect(points).toEqual(expect.arrayContaining([[9, 11], [3, 9], [15, 9]]));
+  });
+
   it.skipIf(!ds)("reads the computer player's settings: profile sets, orders and targets (Map_PlacePredeployedUnits)", () => {
     const byId = (id: string) => ds!.missions.find((m) => m.id === id)!.map;
     // Victory or Death!: profile set 10, seven guns told to fire from their own tile (order 8), a Fighter guarding its own (9).

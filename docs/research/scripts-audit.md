@@ -248,18 +248,34 @@ A mission-specific mechanic the map scripts drive with main ARM9 helpers (state 
   and how the top screen shows it. Then the mechanic becomes map data (a new optional field) and engine
   rules: a rules change for the owner, leaderboard reset.
 
-### 5.4 Victory or Death! and Means to an End (scriptEffects)
+### 5.4 Victory or Death! and Means to an End (scriptEffects): reproduced (lot 3b, session 79, 16/12/2026)
 
 - **Victory or Death!** (232, + hard): list 1, player 2's turns, any day, while flag 2 is clear (set by
-  the second front's victory, never on the main front played alone): `func_ov001_02350d44` =
-  `func_020eee1c(13, 5, 100, NULL)`, the blast task Rachel's Covering Fire also starts
-  (`CoveringFire_StartBlast`: tile, damage 30 = 3 HP); here a 10 HP blast at tile (13, 5) every Black
-  Hole turn, then 150 frames. To read: the blast's area (the task script `data_0216928c`), then an
-  engine event (a strike every turn of a player, at a tile, with damage): rules change.
-- **Means to an End** (248, + hard): list 1, player 2's turns, any day, day % 6 == 0
-  (0x02351CC8): op 30 runs `Ov001_SpawnOoziumAt15_10`, `…At9_12`, `…At3_10` when
-  `Ov001_CanSpawnOozium…` holds: the Grand Bolt weak point above the tile still stands (object kind 13
-  covering (15, 9), 12 covering (9, 11), 11 covering (3, 9)), the tile holds no unit of the current player, and Black
-  Hole has a free unit slot. `Unit_Spawn(x, y, OOZIUM)`. To reproduce as an engine event (conditional on
-  the structure and the tile): rules change.
-
+  the second front's victory, never by a script of the main front played alone): `func_ov001_02350d44` =
+  `func_020eee1c(13, 5, 100, NULL)`, then 150 frames. `func_020eee1c` starts the task `data_0216928c`
+  (`MenuDepth_Push`, `Sound_DimSong`, `func_020eeec8`, the map scroll, `TileEffectTask_StartMissileFall`,
+  `Sound_RestoreSongVolume`) with the tile at +0x2C / +0x30, the damage at +0x4A and **effect 1** at
+  +0x54; Rachel's Covering Fire starts the same task (`CoveringFire_StartBlast`) with damage 30 and effect
+  0. `TileEffectTask_StartMissileFall` hands both to `SiloMissileFall_Start`, and `SiloMissile_Explode`
+  hits every tile of offset list 1 (the silo's radius-2 diamond) with `Unit_DamageAtTile` (never below 1
+  internal HP, carried units and Oozium skipped), less the Missile Guard rank skill (none in Endless
+  Wars), **skipping Black Hole's units when effect bit 0 is set**. So every Black Hole turn leaves every
+  other army's unit within 2 tiles of (13, 5) at 1 internal HP.
+- **Means to an End** (248, + hard): list 1, player 2's turns, any day, `func_ov001_02351cc8` (day ≠ 0 and
+  `HwMod32(day, 6) == 0`): three groups, in this order, each an op 30 on `Ov001_CanSpawnOozium…` to a
+  script: op 81 (scroll to the tile), `Ov001_StartUnitTaskAt…` (the unit on the spawn tile, if any, goes
+  to `func_020edb84`, the destroy task a battle also starts), `Ov001_SpawnOozium…`
+  (`UnitShowTask_CreateAtTile` then `Unit_Spawn(x, y, OOZIUM)`, the current player's), 50 frames. The test
+  holds when the weak point object still covers its tile (kind 12 at (9, 11) for (9, 12), 11 at (3, 9) for
+  (3, 10), 13 at (15, 9) for (15, 10)), the unit on the spawn tile is not the current player's, and
+  Black Hole has a free unit slot (50 per army; the engine has no unit limit). So another army's unit on
+  the tile is destroyed and the Oozium takes its place; a Black Hole unit there stops it.
+- **Reproduced** as `MapEvent` fields (engine `objectives.ts`, `turn.ts`): `strike` (tile, damage, spared
+  army), `whileStructure` (a standing structure covers this tile) and `crush` (destroy another army's
+  unit on the tile, counted as lost, routing its army if it was the last). Read by
+  `dsscript.ts` (`turnEffects`) with the recognisers `tileBlastCall`, `blastTaskEffect`,
+  `dayMultipleCheck`, `objectCoveringCheck`, `unitSpawnCall`, `unitAtTileCall` (`arm.ts`, US and
+  European builds); a "flag clear" test holds when no script of the map sets the flag (run records and
+  op 79). Victory or Death!: `{ day: 1, player: 1, every: 1, strike: { x: 13, y: 5, damage: 100, spares:
+  'blackHole' } }`; Means to an End: three `{ day: 6, player: 1, every: 6, units: [oozium], whileStructure,
+  crush }`. Neither map reports `scriptEffects` any more.

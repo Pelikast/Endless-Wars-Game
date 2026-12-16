@@ -49,6 +49,13 @@ describe.skipIf(!existsSync(EU))('the European Dual Strike', () => {
     }
   });
 
+  it.skipIf(!existsSync(US))("reads the map scripts' events as the North American build (the Black Arc's strike, the Oozium)", () => {
+    const us = readRom(new Uint8Array(readFileSync(US)));
+    const events = (i: RomInfo) => i.missions.map((m) => [m.id, m.map.events ?? []]);
+    expect(events(info('en'))).toEqual(events(us));
+    expect(info('en').missions.find((m) => m.id === 'awds:232')!.map.events?.[0]?.strike).toEqual({ x: 13, y: 5, damage: 100, spares: 'blackHole' });
+  });
+
   it('reads names and dialogue in each language, all different', () => {
     const hashes = LANGUAGES.map((l) => hash([...names(info(l)), ...lines(info(l)), ...powerTexts(info(l))]));
     expect(new Set(hashes).size).toBe(LANGUAGES.length);

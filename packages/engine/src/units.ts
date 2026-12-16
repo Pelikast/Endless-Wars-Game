@@ -118,11 +118,17 @@ export function damageNonLethal(u: Unit, damage: number): void {
   u.hp = u.hp < damage + 1 ? 1 : u.hp - damage;
 }
 
-/** Every unit within `radius` tiles of (x, y) loses `damage` internal HP (CO strikes, Black Bomb, missile silo); returns the units hit. */
-export function damageArea(s: GameState, x: number, y: number, radius: number, damage: number): Unit[] {
+/** Tiles a silo's missile reaches around where it falls (DS `Map_AddTileOffset` list 1: a diamond). */
+export const MISSILE_RADIUS = 2;
+
+/**
+ * Every unit within `radius` tiles of (x, y) loses `damage` internal HP (CO strikes, Black Bomb, missile silo),
+ * but those `spared` says to leave; returns the units hit.
+ */
+export function damageArea(s: GameState, x: number, y: number, radius: number, damage: number, spared?: (u: Unit) => boolean): Unit[] {
   const hit: Unit[] = [];
   for (const u of s.units) {
-    if (!canBeHitByArea(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > radius) continue;
+    if (!canBeHitByArea(u) || Math.abs(u.x - x) + Math.abs(u.y - y) > radius || spared?.(u)) continue;
     damageNonLethal(u, damage);
     hit.push(u);
   }

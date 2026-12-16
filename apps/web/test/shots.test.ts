@@ -31,6 +31,16 @@ describe('shots on the map', () => {
     expect(mapShots(action, [], s, before, blind)).toMatchObject([{ kind: 'silo', from: [u.x + 1, u.y], to: [target.x, target.y], hits: [] }]);
   });
 
+  it("shows a scripted strike (Victory or Death!'s Black Arc) as a missile falling on its tile, when seen or hitting a unit seen", () => {
+    const { s, before, all } = game();
+    const target = s.units.find((x) => x.owner === 0)!;
+    target.hp = 1;
+    const strike: GameEvent = { type: 'strike', x: target.x, y: target.y, hits: [{ unit: target.id, hp: 1 }] };
+    expect(mapShots(undefined, [strike], s, before, all)).toEqual([{ kind: 'silo', from: null, to: [target.x, target.y], hits: [{ tile: [target.x, target.y], hp: 1 }] }]);
+    const blind = { team: 1, vis: all.vis.map(() => false) };
+    expect(mapShots(undefined, [strike], s, before, blind)).toEqual([]);
+  });
+
   it('shows a Black Bomb blast where it stood, and a cannon shot from its corner to the unit it hit', () => {
     const { s, before, all } = game();
     const u = s.units.find((x) => x.owner === 0)!;

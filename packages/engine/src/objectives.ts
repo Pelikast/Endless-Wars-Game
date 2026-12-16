@@ -1,4 +1,4 @@
-import type { PlayerIndex, UnitTypeId, Weather } from './ids.js';
+import type { Army, PlayerIndex, UnitTypeId, Weather } from './ids.js';
 import { sameTeam } from './query.js';
 import { tileIndex, type GameState, type MapUnitPlacement } from './state.js';
 import type { StructureState, StructureType } from './structures.js';
@@ -52,11 +52,30 @@ export interface MapEvent {
   held?: { player: PlayerIndex; tiles: { x: number; y: number }[] };
   /** The volcanoes hit no tile any more (DS MapObject_ClearVariant: variant 0 has no tile list). */
   stopVolcanoes?: boolean;
+  /**
+   * A missile falls on (x, y) (DS `SiloMissile_Explode`, started through `func_020eee1c` by Victory
+   * or Death!'s Black Arc): every unit within 2 tiles loses `damage` internal HP, never below 1,
+   * except those of the `spares` army (the blast task's effect bit 0: Black Hole's units).
+   */
+  strike?: { x: number; y: number; damage: number; spares?: Army };
+  /** Runs only while a structure still standing covers this tile (DS `Map_FindObjectOfKindCovering`: Means to an End's Oozium needs its Grand Bolt weak point). */
+  whileStructure?: { x: number; y: number };
+  /**
+   * Its units first destroy a unit of another army on their tile (DS `Ov001_StartUnitTaskAt…`, then
+   * `Unit_Spawn`); a unit of their own army there still keeps them out (`Ov001_CanSpawnOozium…`).
+   */
+  crush?: boolean;
 }
 
 export function eventDue(e: MapEvent, day: number, player: PlayerIndex): boolean {
   if (e.held || (e.player ?? 0) !== player || day < e.day) return false;
   return e.every ? (day - e.day) % e.every === 0 : day === e.day;
+}
+
+/** False when the event needs a structure on a tile and none still standing covers it. */
+export function eventStructureStands(s: GameState, e: MapEvent): boolean {
+  const at = e.whileStructure;
+  return !at || s.structures.some((st) => !st.destroyed && at.x >= st.x && at.x < st.x + st.width && at.y >= st.y && at.y < st.y + st.height);
 }
 
 /** True when a `held` event's tiles are all owned by its player's team. */

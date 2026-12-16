@@ -21,6 +21,7 @@ function setup(opts: {
   events?: MapEvent[];
   tiles?: Record<string, MapDef['tiles'][number]>;
   funds?: number[];
+  base?: 'aw2' | 'awds';
 }) {
   const w = 9;
   const h = 9;
@@ -47,7 +48,7 @@ function setup(opts: {
     ],
     ...(opts.structures ? { structures: opts.structures } : {}),
     players: [{ army: 'orangeStar', ...(opts.funds ? { funds: opts.funds[0] } : {}) }, { army: 'blackHole', ...(opts.funds ? { funds: opts.funds[1] } : {}) }],
-    rules: { base: 'aw2' },
+    rules: { base: opts.base ?? 'aw2' },
     ...(opts.objectives ? { objectives: opts.objectives } : {}),
     ...(opts.events ? { events: opts.events } : {}),
   };
@@ -276,6 +277,80 @@ describe('scripted events', () => {
     expect(parseMapFile(file({ player: 0, tiles: [{ x: 2, y: 2 }] })).events?.[0]).toEqual({ day: 1, held: { player: 0, tiles: [{ x: 2, y: 2 }] }, stopVolcanoes: true });
     expect(parseMapFile(file({ player: 0, tiles: [{ x: 99, y: 2 }] })).events?.[0]?.held).toBeUndefined();
     expect(parseMapFile(file({ player: 5, tiles: [{ x: 2, y: 2 }] })).events?.[0]?.held).toBeUndefined();
+  });
+
+  it("a strike hits every army but the one it spares, within 2 tiles, never below 1 HP (Victory or Death!'s Black Arc)", () => {
+    const g = setup({
+      units: [
+        { type: 'tank', owner: 0, x: 4, y: 4 },
+        { type: 'infantry', owner: 0, x: 4, y: 6, hp: 50 },
+        { type: 'infantry', owner: 0, x: 4, y: 7 },
+        { type: 'tank', owner: 1, x: 5, y: 4 },
+        { type: 'oozium', owner: 0, x: 3, y: 4 },
+      ],
+      base: 'awds',
+      events: [{ day: 1, player: 1, every: 1, strike: { x: 4, y: 4, damage: 100, spares: 'blackHole' } }],
+    });
+    const hp = () => g.s.units.map((u) => u.hp);
+    expect(hp()).toEqual([100, 50, 100, 100, 100]);
+    const ev = endTurns(g, 1);
+    expect(hp()).toEqual([1, 1, 100, 100, 100]);
+    const [tank, inf] = g.s.units;
+    expect(ev.find((e) => e.type === 'strike')).toEqual({ type: 'strike', x: 4, y: 4, hits: [{ unit: tank!.id, hp: 1 }, { unit: inf!.id, hp: 1 }] });
+    // Not on the other army's turns; again on the next of its own.
+    expect(endTurns(g, 1).some((e) => e.type === 'strike')).toBe(false);
+    expect(endTurns(g, 1).some((e) => e.type === 'strike')).toBe(true);
+  });
+
+  it("deploys while a structure covers its tile and crushes another army's unit there (Means to an End's Oozium)", () => {
+    const weakPoint: MapStructure = { type: 'gboltWeakPoint', x: 4, y: 3, owner: 1 };
+    const g = setup({
+      units: [
+        { type: 'tank', owner: 0, x: 4, y: 4 },
+        { type: 'infantry', owner: 0, x: 1, y: 1 },
+        { type: 'infantry', owner: 1, x: 7, y: 7 },
+      ],
+      structures: [weakPoint],
+      base: 'awds',
+      events: [{ day: 2, player: 1, every: 2, units: [{ type: 'oozium', owner: 1, x: 4, y: 4 }, { type: 'oozium', owner: 1, x: 7, y: 7 }], whileStructure: { x: 4, y: 3 }, crush: true }],
+    });
+    const tank = g.s.units[0]!;
+    endTurns(g, 3); // day 2, player 1
+    expect(g.s.units.some((u) => u.id === tank.id)).toBe(false);
+    expect(g.s.stats.unitsLost[0]).toBe(1);
+    // Its own army's unit keeps the second tile.
+    expect(g.s.units.filter((u) => u.type === 'oozium').map((u) => [u.x, u.y, u.owner])).toEqual([[4, 4, 1]]);
+    // Once the weak point is destroyed, no more Oozium.
+    g.s.units = g.s.units.filter((u) => u.type !== 'oozium');
+    g.s.structures[0]!.destroyed = true;
+    endTurns(g, 4); // day 4, player 1
+    expect(g.s.units.some((u) => u.type === 'oozium')).toBe(false);
+  });
+
+  it('a crushed last unit routs its army', () => {
+    const g = setup({
+      units: [
+        { type: 'tank', owner: 0, x: 4, y: 4 },
+        { type: 'infantry', owner: 1, x: 7, y: 7 },
+      ],
+      base: 'awds',
+      events: [{ day: 1, player: 1, units: [{ type: 'oozium', owner: 1, x: 4, y: 4 }], crush: true }],
+    });
+    const ev = endTurns(g, 1);
+    expect(ev.some((e) => e.type === 'defeated' && e.player === 0)).toBe(true);
+    expect(g.s.winnerTeam).toBe(g.s.players[1]!.team);
+  });
+
+  it('a map file keeps a strike, a structure condition and crush only when well formed', () => {
+    const base = setup({}).s;
+    const file = (event: Record<string, unknown>) =>
+      JSON.stringify({ formatVersion: 1, name: 't', width: base.width, height: base.height, tiles: base.tiles.map((t) => ({ terrain: t.terrain, ...(t.owner !== null ? { owner: t.owner } : {}) })), units: [{ type: 'infantry', owner: 0, x: 1, y: 1 }, { type: 'infantry', owner: 1, x: 7, y: 7 }], players: [{ army: 'orangeStar' }, { army: 'blackHole' }], rules: { base: 'awds' }, events: [{ day: 1, ...event }] });
+    const read = (event: Record<string, unknown>) => parseMapFile(file(event)).events?.[0];
+    expect(read({ strike: { x: 2, y: 3, damage: 100, spares: 'blackHole' }, whileStructure: { x: 1, y: 1 }, crush: true })).toEqual({ day: 1, strike: { x: 2, y: 3, damage: 100, spares: 'blackHole' }, whileStructure: { x: 1, y: 1 }, crush: true });
+    expect(read({ strike: { x: 2, y: 3, damage: 100, spares: 'purple' } })?.strike).toEqual({ x: 2, y: 3, damage: 100 });
+    expect(read({ strike: { x: 20, y: 3, damage: 100 } })?.strike).toBeUndefined();
+    expect(read({ strike: { x: 2, y: 3, damage: 500 } })?.strike).toBeUndefined();
+    expect(read({ whileStructure: { x: -1, y: 0 }, crush: 'yes' })).toEqual({ day: 1 });
   });
 
   it('replays identically', () => {
