@@ -76,7 +76,7 @@ type Seat = number;                         // index in state.players
 interface MatchSettings { fog: boolean; funds: number; turnHours: 24 | 72 | 168 | null }
 interface MatchSetup extends GameSetup { settings: MatchSettings }   // map snapshot + server seed
 interface MatchView { seq: number; state: GameState /* redacted */; seat: Seat; ended: MatchOutcome | null }
-interface MatchStep { seq: number; seat: Seat; action: Action | null /* as this seat saw it */; events: GameEvent[]; view: MatchView }
+interface MatchStep { seq: number; seat: Seat; action: Action | null /* as this seat saw it */; events: GameEvent[]; diff: ViewDiff /* lot 0: diffs, not full views (§ 8b) */ }
 type MatchRequest =
   | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null }
   | { op: 'join'; token: string; co: string | null; tagCo?: string | null }
@@ -100,11 +100,20 @@ The redacted state a seat may hold. Built from the engine's own fog (`visibleTil
 **team**, `canSeeUnit` for dived Subs and hidden Stealths):
 
 - enemy units the team cannot see are **removed** (with their cargo); seen transports keep their cargo
-  hidden (cargo list emptied, count kept only if the games show it);
+  hidden (cargo list emptied, **no count**: the games draw the hidden-cargo badge on every enemy transport,
+  loaded or empty);
 - `rng` replaced by a fixed neutral value (`seedRng(0)`): the client never resolves an action with it;
-- what the games show of opponents in fog (funds, power meters, unit counts in Intel, property owners
-  under fog) follows the original games: **to verify in the ROMs before coding** (`docs/research/README.md`,
-  new "Fog: what an opponent's view shows" entry), each rule with its source;
+- what the games show of opponents in fog, **read in the ROMs in lot 0** (`docs/research/README.md`, "Fog:
+  what an opponent's view shows", each rule with its function): other teams' **funds withheld**; **power
+  meters, COs, units built / lost and each army's live unit count public** (the view carries the counts,
+  since hidden units are removed); property and income totals withheld unless the map has a property goal;
+  the **owner of a property out of sight withheld on AW1 / AW2 rules** (drawn in the fog colour), shown on
+  Dual Strike rules; a tile's `capturePoints` out of sight reset to untouched (our engine keeps capture
+  progress on the tile); HP of seen units shown (except the hidden-HP skill, as the games);
+- the view also hides what the engine keeps beside the games: `nextUnitId` and unit ids may order hidden
+  builds, `stats.damageDealt` totals hidden fights; lot 1 decides each field with the indistinguishability
+  test (a hidden build changes the public "units built" count, so that variant compares states with equal
+  public counters);
 - without fog, the view is the state minus `rng`.
 
 **Security tests (the heart of the feature):**
@@ -120,8 +129,9 @@ The redacted state a seat may hold. Built from the engine's own fog (`visibleTil
 `stepsFor(before, after, action, events, rules): MatchStep[]` (one per seat). The acting seat gets the
 action as really played (`fogTrap` included) and all its events. Another seat gets: the action with the
 path clipped to the tiles it saw (null when nothing of it was visible), the events about visible tiles
-or its own units (a hidden attacker hitting its unit shows the damage, not the attacker), and its new view.
-Same two security tests as the view, applied to steps.
+or its own units (a hidden attacker hitting its unit shows the damage, not the attacker), and the diff from
+its previous view to its new one (§ 8b: diffs, not full views). Same two security tests as the view, applied
+to steps.
 
 ### 4.5 Turns (`turn.ts`): `playMatch(record, seat, request): Checked<MatchUpdate>`
 
@@ -243,6 +253,39 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
   import and the sign-in (`app/deep-links.ts`, through `ui/boot.ts`'s state machine and history).
 - The local "Continue" save (`awm.save`) is not used by matches: the server is the save.
 
+## 8b. Lot 0 results (measured 16/12/2026, session 86)
+
+Scratch script (not committed): AI-vs-AI games at Normal **with fog forced on**, seed 7, to day 16, on the
+three largest maps of each ROM (Traitor River 46×28 4 players, Mial's Hope 45×28 2 players, South Cape
+32×39 4 players, Final Front 33×38 4 players) and the demo maps; Node 22 on the cloud container. The view is a
+prototype of § 4.3 (hidden enemies removed, cargo emptied, funds withheld, neutral `rng`).
+
+| Measure (largest maps, day 1 → 16, up to 95 units) | Figure |
+| --- | --- |
+| Full `GameState` | 75 to 103 KB JSON, **1.8 to 4.3 KB gzip** (tiles are ≈ 70 % of it: 1,248 to 1,288 tiles) |
+| One seat's view | 75 to 101 KB JSON, 1.8 to 4.1 KB gzip |
+| View without static terrain (tiles as `[owner, capturePoints, hp]`) | 22 to 42 KB JSON, 1.5 to 3.0 KB gzip |
+| One step as a diff (action, events, changed units / tiles / players / fields) | **p50 0.3 to 0.45 KB**, p95 2.4 to 8.8 KB, max 11.6 KB (`endTurn`: every unit's `done` and fuel change) |
+| Actions per day (all armies) | 32 to 56 |
+| Server step: parse stored state + `playAction` + views for every seat + serialise | **p50 1.6 to 2.5 ms, p95 2.7 to 4.3 ms, max 12.8 ms** (of which `playAction` p50 0.7 ms, 4 views p50 0.9 ms) |
+| Demo maps (10×8 to 15×10) | state 6 to 12 KB JSON, < 1.1 KB gzip; step p50 0.3 ms |
+| A 50×50 community map (the editor's maximum, extrapolated per tile) | ≈ 190 KB JSON, ≈ 7 KB gzip |
+
+**Decision: no-go on "full view per step"; steps carry diffs.** A full view per step would put ≈ 95 KB
+per action in each seat's pending steps: ≈ 4.5 MB of `jsonb` per seat per round on a 4-player map, and since
+every action rewrites each seat's row with its growing list, about 100 MB written per round. As diffs, a
+round is ≈ 50 KB per seat. So `match_views` holds **one full view per seat** (the head, ≈ 100 KB `jsonb`,
+compressed by Postgres TOAST and gzip on the wire) and `MatchStep` carries the action as that seat saw it,
+its events and a **view diff** (changed or appeared units, removed unit ids, changed tiles, changed players,
+changed top-level fields) instead of `view`; the client applies the diffs in order and checks its `seq`, and
+reloads the head view when a `seq` is missing. Lot 1 writes `diffView(before, after)` / `applyViewDiff` in
+`view.ts` with a property test: applying the diffs of a game step by step gives the byte-identical head view.
+
+**CPU**: an action costs ≈ 2 ms of the edge function's 2 s CPU budget (≈ 0.1 %), even with 4 views: no
+chunking needed for human actions. **Deno cold / warm start** with the `_shared/awm.js` bundle: not measured
+here (installing Deno in the container was refused); measured in lot 2 on the deployed `match` function
+(target p50 < 400 ms warm round trip unchanged).
+
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry
@@ -264,7 +307,7 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
 
 | Lot | Content | Done when |
 | --- | --- | --- |
-| **0. Research and measure** | ROM research of § 4.3 (what an opponent's view shows in fog), noted in `docs/research/README.md`; measure: size of `GameState` and of a view on the largest maps (JSON and gzip), time of `playAction` + `viewFor` × 4 in Deno; edge cold/warm start with the bundle | figures in `docs/PLAN.md`; go/no-go on "full view per step" (else steps carry diffs) |
+| **0. Research and measure** (done 16/12/2026, § 8b) | ROM research of § 4.3 (what an opponent's view shows in fog), noted in `docs/research/README.md`; measure: size of `GameState` and of a view on the largest maps (JSON and gzip), time of `playAction` + `viewFor` × 4 in Deno; edge cold/warm start with the bundle | figures in `docs/PLAN.md`; go/no-go on "full view per step" (else steps carry diffs) |
 | **1. Pure core** | `match/` types, setup, view, steps, turn, `LocalMatches`; security tests of § 4.3 and § 4.4; `push/` encryption checked against **RFC 8291 Appendix A** and VAPID against RFC 8292 | `npm test -w packages/online` green, golden replay identical (engine and AI untouched) |
 | **2. Server** | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
 | **3. Client play** | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
