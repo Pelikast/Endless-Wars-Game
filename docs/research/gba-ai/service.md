@@ -11,8 +11,17 @@ For every unit of the army, with `row` = its type's profile row:
 | 2 | repair | HP (0-100) `< row[3]` (20 in nearly every profile) — checked first | HP `> 91` |
 | 1 | supply | the type has ammo (`+0x0B ≠ 0`) and ammo is 0, or `fuel × 100 / maxFuel < row[2]` | fuel `> maxFuel − 5` (ammo is not re-checked) |
 
-States above 2 are reset to 0 first. The state lives **across turns** in the unit record (the
-port needs a persistent per-unit field, or the approximation of `design.md` § 4). Other bits of
+States above 2 are reset to 0 first, then **one step per turn start**, by the current state
+(AW1 `0x080688B0` calls one of three handlers from `0x0811A8BC`: from 0 the entry tests, from 1
+only the supply exit, from 2 only the repair exit), so a unit leaving repair with no ammo enters
+supply only at the next turn start. The state lives **across turns** in the unit record. **Ported
+16/12/2026** (owner's request: the approximation of `design.md` § 4 kept a hurt artillery on its
+own city from firing): the engine keeps `Unit.aiService` and steps it at the end of a computer
+army's turn start on AW1 / AW2 rules (`stepGbaServiceStates`, after repairs and deployments, as
+the AI's turn begins); the profile's rows give the thresholds, the default profile's (20 / 20)
+without one. A join issued by the pre-step clears the joining unit's state first
+(`0x08065670`); the engine keeps the target's record [inferred: which record the game's join
+keeps was not read], so the merged unit keeps the target's state. Other bits of
 byte 9: 3-5 = transport request (1 APC, 2 T-Copter, 3 lander), 6-7 = cargo count of a transport
 (`foot.md`, `transport.md`).
 
@@ -40,6 +49,9 @@ allowed, `modes.md` § 3-4), then:
 Compare Dual Strike (our current Normal): repair as soon as HP ≤ 90 when nothing better.
 
 ## 3. Guard `sub_0805E5AC` (first step of foot, indirect, direct and air handlers) [code]
+
+AW1 (`0x0806515C`) reads its own class table `0x083B7BC0` by terrain code: 0 for city, HQ,
+**airport** (10) and lab, 1 for port and base, so an AW1 unit also guards its own airport.
 
 A unit on an **own** property whose factory class `gUnknown_085767B8` is 0 (city, HQ, lab) waits
 in place when an **enemy Infantry (type 1 only, not Mech)** is within 3 Infantry movement steps

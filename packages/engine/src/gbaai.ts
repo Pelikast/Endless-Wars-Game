@@ -1,4 +1,7 @@
 import { UNIT_TYPES, type UnitTypeId } from './ids.js';
+import { unitStats } from './query.js';
+import type { Ruleset } from './rules.js';
+import type { GameState, Player } from './state.js';
 
 /**
  * The computer-player settings of Advance Wars 1 and 2 that a map carries
@@ -135,4 +138,35 @@ export function cleanGbaAiProfile(v: unknown): GbaAiProfile | null {
     rows[type as UnitTypeId] = clean;
   }
   return { ...header, record: p.record, ...(p.baseRecord !== undefined ? { baseRecord: p.baseRecord } : {}), co: p.co, rows };
+}
+
+/** The GBA AI's service state of a unit (unit +9 bits 0-2, docs/research/gba-ai/service.md § 1); absent: none. */
+export type GbaAiService = 'supply' | 'repair';
+
+/** The service thresholds of a type the army's profile has no row for: the default profile's, the same for every type (packages/ai gba/defaults.ts). */
+export const GBA_AI_DEFAULT_SERVICE: Pick<GbaAiTypeRow, 'fuel' | 'repairHp'> = { fuel: 20, repairHp: 20 };
+
+/**
+ * sub_08061E98 (AW1 0x080688B0 and its handlers 0x080687E8, 0x0806886C,
+ * 0x08068898) as a computer army's turn starts: one step of each of its
+ * units' service state, which the original keeps in the unit across turns.
+ * From none: repair under the row's HP (checked first), else supply with no
+ * ammo or under the row's fuel %; supply ends over max fuel − 5 (ammo is not
+ * looked at again), repair over 91 HP. No rule reads it, only the GBA AI.
+ */
+export function stepGbaServiceStates(s: GameState, rules: Ruleset, p: Player): void {
+  for (const u of s.units) {
+    if (u.owner !== p.index) continue;
+    const st = unitStats(rules, u.type);
+    if (u.aiService === 'repair') {
+      if (u.hp > 91) delete u.aiService;
+    } else if (u.aiService === 'supply') {
+      if (u.fuel > st.fuel - 5) delete u.aiService;
+    } else {
+      const row = p.gbaAiProfile?.rows[u.type] ?? GBA_AI_DEFAULT_SERVICE;
+      if (u.hp < row.repairHp) u.aiService = 'repair';
+      // `fuel × 100 / max < row` in whole numbers, written without the division.
+      else if ((st.ammo > 0 && u.ammo === 0) || u.fuel * 100 < row.fuel * st.fuel) u.aiService = 'supply';
+    }
+  }
 }

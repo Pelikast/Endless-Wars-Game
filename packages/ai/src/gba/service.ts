@@ -2,7 +2,7 @@ import { isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTyp
 import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
-import { reachCost, searchClass, seenAt, serviceOf, tileOf, visibleEnemies, type Actor } from './context.js';
+import { reachCost, searchClass, seenAt, serviceOf, tileOf, visibleEnemies, type Actor, type GbaGame } from './context.js';
 import { endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
@@ -12,13 +12,19 @@ import { endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './m
  * of own cities against enemy Infantry, and the soldiers' joins.
  */
 
-/** Own properties a unit may always hold and guards (factory class 0, gUnknown_085767B8). */
-const GUARDED: ReadonlySet<TerrainId> = new Set(['city', 'hq', 'lab', 'comTower']);
+/**
+ * Own properties a unit guards (factory class 0: AW2 gUnknown_085767B8, AW1 0x083B7BC0 by terrain code):
+ * city, HQ and lab (a com tower is drawn as a city), and in AW1 the airport too.
+ */
+const GUARDED: Record<GbaGame, ReadonlySet<TerrainId>> = {
+  aw2: new Set(['city', 'hq', 'lab', 'comTower']),
+  aw1: new Set(['city', 'hq', 'lab', 'comTower', 'airport']),
+};
 /** Repair properties by search class (gUnknown_085767F2: city and base 2, airport 4, port 6). */
 const REPAIR: Record<'land' | 'air' | 'sea', readonly TerrainId[]> = { land: ['city', 'base'], air: ['airport'], sea: ['port'] };
 
 /**
- * sub_0805E5AC: a unit on an own city, HQ or lab keeps the tile while an
+ * sub_0805E5AC (AW1 0x0806515C): a unit on an own city, HQ or lab (AW1: or airport) keeps the tile while an
  * enemy Infantry (not a Mech) the army sees is within 3 Infantry steps.
  * Waiting in place is no action: the unit stays available to later phases.
  */
@@ -26,7 +32,7 @@ export function guard(a: Actor): Outcome {
   const { s } = a.t;
   const own = tileOf(a);
   const tile = s.tiles[own]!;
-  if (tile.owner !== a.u.owner || !GUARDED.has(tile.terrain)) return null;
+  if (tile.owner !== a.u.owner || !GUARDED[a.t.game].has(tile.terrain)) return null;
   const steps = fillMoves(a.t, { ...a.u, type: 'infantry' }, own, 3, false);
   const near = visibleEnemies(a.t).some((e) => e.type === 'infantry' && steps[tileIndex(s, e.x, e.y)]! >= 0);
   return near ? STAY : null;
@@ -143,7 +149,7 @@ function supplyPick(a: Actor, plane: (idx: number) => boolean): Unit | null {
   let pick: Unit | null = null;
   for (const o of a.t.s.units) {
     if (o.owner !== a.u.owner || o.carriedBy !== null || o.id === a.u.id || o.type === 'stealth') continue;
-    if (!plane(tileIndex(a.t.s, o.x, o.y)) || serviceOf(a.t, o) !== 'supply') continue;
+    if (!plane(tileIndex(a.t.s, o.x, o.y)) || serviceOf(o) !== 'supply') continue;
     const v = o.fuel + (5 - (SUPPLY_CLASS[o.type] ?? 0)) * 16;
     if (v < best) {
       best = v;

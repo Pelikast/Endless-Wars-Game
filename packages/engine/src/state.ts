@@ -7,7 +7,7 @@ import type { RngState } from './rng.js';
 import type { MapEvent, Objective } from './objectives.js';
 import type { MapStructure, StructureState } from './structures.js';
 import type { SatelliteDef, SatelliteState } from './satellite.js';
-import type { GbaAiProfile, GbaUnitAi } from './gbaai.js';
+import type { GbaAiProfile, GbaAiService, GbaUnitAi } from './gbaai.js';
 import type { MapGuide } from './guide.js';
 import type { ScriptedTurn } from './scripted.js';
 
@@ -118,6 +118,8 @@ export interface Unit extends UnitAi, GbaUnitAi {
   carriedBy: number | null;
   /** Hit by Ex Machina: skips its next turn. */
   paralysed: boolean;
+  /** The GBA AI's service state, stepped as its computer army's turn starts (gbaai.ts `stepGbaServiceStates`); absent: none. */
+  aiService?: GbaAiService;
 }
 
 export interface Player {

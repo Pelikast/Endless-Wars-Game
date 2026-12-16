@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, GAME_RULES, GBA_AI_ARMY_FIELDS, MapFileError, parseMapFile, resolveRuleset, type GbaAiArmyField, type GbaAiProfile, type MapDef } from '../src/index.js';
+import { applyAction, createGame, GAME_RULES, GBA_AI_ARMY_FIELDS, MapFileError, parseMapFile, resolveRuleset, type GbaAiArmyField, type GbaAiProfile, type MapDef } from '../src/index.js';
 
 /** A hand-made profile (made-up numbers): every army-wide byte, two unit rows. */
 function profile(): GbaAiProfile {
@@ -102,5 +102,74 @@ describe('GBA computer-player settings of a map', () => {
     for (const u of game.units) delete u.aiMode;
     delete game.players[1]!.gbaAiProfile;
     expect(game).toEqual(createGame(plain, rules, 7));
+  });
+});
+
+describe("the GBA AI's service state, stepped at a computer army's turn start (service.md § 1, AW1 0x080688B0)", () => {
+  /** The game of `map()` with Blue Moon (Olaf's profile: Tank repair under 15 HP, supply under 25 % fuel) played by the computer. */
+  function game(profiled = true) {
+    const m = map();
+    m.players[1] = { ...m.players[1]!, ai: true, ...(profiled ? {} : { gbaAiProfile: undefined }) };
+    const rules = resolveRuleset(m.rules, GAME_RULES);
+    const s = createGame(m, rules, 7);
+    const tank = s.units.find((u) => u.type === 'tank')!;
+    // Away from the APC, which would resupply it at each turn start.
+    tank.y = 0;
+    /** Ends turns until Blue Moon's next turn starts. */
+    const nextBlueTurn = () => {
+      do applyAction(s, rules, { type: 'endTurn' });
+      while (s.current !== 1);
+    };
+    return { s, tank, nextBlueTurn };
+  }
+
+  it('enters repair under the row’s HP and keeps it until over 91 HP', () => {
+    const { tank, nextBlueTurn } = game();
+    tank.hp = 14;
+    nextBlueTurn();
+    expect(tank.aiService).toBe('repair');
+    tank.hp = 91;
+    nextBlueTurn();
+    expect(tank.aiService).toBe('repair');
+    tank.hp = 92;
+    nextBlueTurn();
+    expect(tank.aiService).toBeUndefined();
+  });
+
+  it('makes one step a turn: a repair left with no ammo becomes supply only at the next turn start', () => {
+    const { tank, nextBlueTurn } = game();
+    tank.hp = 10;
+    nextBlueTurn();
+    tank.hp = 100;
+    tank.ammo = 0;
+    nextBlueTurn();
+    expect(tank.aiService).toBeUndefined();
+    nextBlueTurn();
+    expect(tank.aiService).toBe('supply');
+  });
+
+  it('leaves supply once fuel is over max − 5, even with no ammo', () => {
+    const { tank, nextBlueTurn } = game();
+    tank.fuel = 17; // 24 % of 70
+    nextBlueTurn();
+    expect(tank.aiService).toBe('supply');
+    tank.fuel = 65;
+    nextBlueTurn();
+    expect(tank.aiService).toBe('supply');
+    tank.fuel = 66;
+    tank.ammo = 0;
+    nextBlueTurn();
+    expect(tank.aiService).toBeUndefined();
+  });
+
+  it('takes the default thresholds without a profile and leaves the person’s army alone', () => {
+    const { s, tank, nextBlueTurn } = game(false);
+    const infantry = s.units.find((u) => u.owner === 0)!;
+    infantry.hp = 5;
+    tank.hp = 19;
+    nextBlueTurn();
+    nextBlueTurn();
+    expect(tank.aiService).toBe('repair');
+    expect(infantry.aiService).toBeUndefined();
   });
 });

@@ -123,11 +123,10 @@ server that has no ROM). The AI data a map needs **travels in the `MapDef`**, re
 - Stateless like `ds/turn.ts`: each call replays the turn's phases, skipping units that acted;
   within-turn counters (`gUnknown_03004730`, capture claims) are rebuilt by replaying the decisions
   of units that acted (the `reclaim` technique of `ds/`).
-- **Deviations to accept (owner informed)**: the service states persist in the unit across turns
-  (`service.md` § 1: repair entered under `row[3]`, left over 91 HP; supply entered under `row[2]` %
-  fuel or without ammo, left over max fuel − 5): approximated as "repair while HP < `row[3]`, or
-  while on an own repair property with HP ≤ 91" and "supply while the entry test holds, or while
-  next to an own APC / on an own supply property with fuel ≤ max − 5". Fog: no deviation (the
+- **Service states**: they persist in the unit across turns (`service.md` § 1). Until 16/12/2026
+  the port approximated them ("repair while HP < `row[3]`, or while on an own repair property with
+  HP ≤ 91", which kept hurt units on their cities from attacking); since then the engine keeps
+  them in `Unit.aiService`, stepped at each computer turn start as the original does. Fog: no deviation (the
   original also ignores enemies it cannot see; only the sector grid and the counter purchase read
   every enemy unit, and the port does the same).
 

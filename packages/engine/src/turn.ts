@@ -1,4 +1,5 @@
 import { shownHp } from './combat.js';
+import { stepGbaServiceStates } from './gbaai.js';
 import type { GameEvent } from './game.js';
 import type { PlayerIndex } from './ids.js';
 import { eventDue, eventHeld, eventStructureStands, type MapEvent } from './objectives.js';
@@ -57,6 +58,8 @@ export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): vo
   runStructures(s, rules, p.index, events);
   runEvents(s, rules, p.index, events);
   runHoldOut(s, p.index, events);
+  // The GBA computer steps its units' service states once the day's repairs and deployments are done, as its turn begins.
+  if (p.ai && (rules.base === 'aw1' || rules.base === 'aw2')) stepGbaServiceStates(s, rules, p);
 }
 
 /** Daily fuel (dived units burn more); planes, copters and ships out of fuel are lost unless on a repair tile. */

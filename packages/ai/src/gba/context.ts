@@ -10,6 +10,7 @@ import {
   visibleTiles,
   type GameState,
   type GbaAiProfile,
+  type GbaAiService,
   type GbaAiTypeRow,
   type Ruleset,
   type TerrainId,
@@ -84,7 +85,7 @@ export interface Turn extends FloodTurn {
 }
 
 /** Service state (unit +9 bits 0-2, sub_08061E98): 1 supply, 2 repair. */
-export type Service = 'none' | 'supply' | 'repair';
+export type Service = 'none' | GbaAiService;
 
 export interface Actor {
   t: Turn;
@@ -167,23 +168,8 @@ export function rowOf(t: Turn, type: UnitTypeId): GbaAiTypeRow {
 /** sub_0805DB0C / phase 9: an indirect unit or a soldier fires when `row[0] > roll` or a CO power runs; always at a level with steady fire. */
 export const fires = (a: Actor) => a.t.options.steadyFire === true || a.row.risk > a.roll || playerAt(a.t.s, a.t.me).powerState !== 'none';
 
-/**
- * Service state at this moment. The original keeps it across turns
- * (service.md § 1: repair entered under row[3] HP, left over 91; supply
- * entered under row[2] % fuel or without ammo, left over max fuel − 5); the
- * replay has no memory, so the stay is approximated from where the unit stands
- * (design.md § 4, accepted deviation).
- */
-export function serviceOf(t: Turn, u: Unit, st: UnitStats = unitStats(t.rules, u.type), row: GbaAiTypeRow = rowOf(t, u.type)): Service {
-  const idx = tileIndex(t.s, u.x, u.y);
-  const tile = t.s.tiles[idx]!;
-  const onRepair = tile.owner === u.owner && st.repairOn.includes(tile.terrain);
-  if (u.hp < row.repairHp || (onRepair && u.hp <= 91)) return 'repair';
-  const empty = st.ammo > 0 && u.ammo === 0;
-  if (empty || u.fuel * 100 < row.fuel * st.fuel) return 'supply';
-  const nearApc = t.s.units.some((o) => o.owner === u.owner && o.type === 'apc' && o.carriedBy === null && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) === 1);
-  return (onRepair || nearApc) && u.fuel <= st.fuel - 5 ? 'supply' : 'none';
-}
+/** A unit's service state (service.md § 1), which the engine steps as its computer army's turn starts (engine gbaai.ts `stepGbaServiceStates`). */
+export const serviceOf = (u: Unit): Service => u.aiService ?? 'none';
 
 /** sub_0805D438's setup of a unit taken by phase `phase`: row, roll, service state, reach. */
 export function newActor(t: Turn, u: Unit, phase: number): Actor {
@@ -191,7 +177,7 @@ export function newActor(t: Turn, u: Unit, phase: number): Actor {
   const row = rowOf(t, u.type);
   const rng = unitStream(t.seed, phase, powerIndex(playerAt(t.s, t.me).powerState), u.id);
   return {
-    t, u, st, cls: aiClass(t.rules, u.type), row, rng, roll: rng.below(100), mode: modeOf(t, u), service: serviceOf(t, u, st, row), serviceMove: false,
+    t, u, st, cls: aiClass(t.rules, u.type), row, rng, roll: rng.below(100), mode: modeOf(t, u), service: serviceOf(u), serviceMove: false,
     moves: destinations(t.s, t.rules, u, t.view), threat: null,
   };
 }

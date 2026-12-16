@@ -75,7 +75,9 @@ describe('GBA AI APCs and T-Copters (transport.md § 1)', () => {
 
   it('phase 16: an APC resupplies an adjacent unit low on fuel (sub_0805DA84)', () => {
     const b = game(['. . . . . . H1'], [['apc', 0, 0, 0], ['tank', 0, 3, 0]]);
-    b.s.units.find((u) => u.id === 2)!.fuel = 5;
+    const tank = b.s.units.find((u) => u.id === 2)!;
+    tank.fuel = 5;
+    tank.aiService = 'supply';
     expect(apcRun(actorOf(b, 1))).toMatchObject({ then: { type: 'supply' } });
   });
 

@@ -103,7 +103,7 @@ function census(t: Turn, plane: Int16Array): Census {
     }
     if (soldier) c.soldiers++;
     else if (land && st.ammo > 0) c.armed++;
-    if (u.owner === t.me && land && serviceOf(t, u, st) === 'supply') c.supplying++;
+    if (u.owner === t.me && land && serviceOf(u) === 'supply') c.supplying++;
   }
   plane.forEach((d, idx) => {
     if (d >= 0 && isListed(t.s.tiles[idx]!.terrain) && !teamOwned(t, idx)) c.value += t.s.tiles[idx]!.terrain === 'hq' ? 30 : 1;

@@ -1,4 +1,4 @@
-import { GBA_AI_MODES, UNIT_TYPES, type GbaAiProfile, type GbaAiTypeRow, type UnitTypeId } from '@awm/engine';
+import { GBA_AI_DEFAULT_SERVICE, GBA_AI_MODES, UNIT_TYPES, type GbaAiProfile, type GbaAiTypeRow, type UnitTypeId } from '@awm/engine';
 
 /**
  * The profile of an army whose map carries none (a map made in the editor):
@@ -30,7 +30,7 @@ function row(type: UnitTypeId): GbaAiTypeRow {
   const role = ROLE[type] ?? 'direct';
   const careful = role === 'indirect' ? 100 : role === 'transport' ? 50 : 10;
   const modes = role === 'direct' || role === 'indirect' ? FIVE_MODES : NONE;
-  return { risk: 90, careful, fuel: 20, repairHp: 20, modes: [...modes], buyWeight: WEIGHT[type] ?? 0 };
+  return { risk: 90, careful, ...GBA_AI_DEFAULT_SERVICE, modes: [...modes], buyWeight: WEIGHT[type] ?? 0 };
 }
 
 /** The army-wide fields: soldier quota 5 / 20 % / 20 %, Mech +5 % a day, transport quotas 0-5 %, radius factors 100 / 127. */

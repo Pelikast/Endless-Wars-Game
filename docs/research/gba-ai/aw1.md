@@ -62,6 +62,10 @@ Hole factory, structure targets.
   modes per unit on its maps.
 - **No silos, no structures**: AW1's capture routine draws no `rand % 3` and its attack scan has
   no terrain-target branch.
+- **Guard** (`0x0806515C`, read 16/12/2026): same test as AW2, but its class table `0x083B7BC0`
+  also gives 0 to the airport, so a unit guards its own airport as well (`service.md` § 3).
+- **Service states** (`0x080688B0`, read 16/12/2026): the same three states and tests as AW2,
+  stepped once per turn start (`service.md` § 1).
 - **Attack score** (`0x0805F914`, read 16/12/2026; AW2 `sub_08058A2C`, `attack.md` § 3): same risk
   cut-off, capture multiplier and +50 corrections, but two weights AW2 dropped. A target that is
   not a capturing soldier gets `m = 10 × (class + 9) × 10` when its max range is 1, `× 15`
