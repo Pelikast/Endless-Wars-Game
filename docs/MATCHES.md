@@ -573,6 +573,11 @@ to Vault, applying the migration, and so deploying the functions that need it). 
   `delete-account` v15 (lot 2), **`push` and `match-tick` are not deployed**. Until step 2 and 3 are done, the cron job
   runs every 15 minutes with no secret and no function to call: harmless, but each run fails. Still the owner's:
   recording the migration, step 2, step 3, step 4.
+- **Rolled out on 17/12/2026 (session 93, owner's go-ahead)**: the owner recorded `20261216150000` in
+  `schema_migrations` (checked); `scripts/push-secrets.ts` wrote the three Vault secrets (checked by name, never
+  printed) and `VITE_VAPID_PUBLIC_KEY` in `apps/web/.env.production` (committed); deployed `match` v4, `push` v1,
+  `match-tick` v1 (`verify_jwt: false`, refuses a wrong `x-tick-secret`) and `delete-account` v16. Left: step 4, the
+  owner's tests on phones, once the site carries the client (no publication asked yet).
 
 ## 8h. Lot 5 results, part 1 (session 92, 17/12/2026)
 
