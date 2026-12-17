@@ -176,7 +176,7 @@ function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string
 
 /**
  * The page of a shared map; `mini` is its minimap (html), drawn by the screen for the window's size.
- * `battles`: online battles are offered (`?dev=matches` until 0.2.0), so a signed-in player may start one on it.
+ * `battles`: online battles are offered, so a signed-in player may start one on it.
  */
 export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status: string, battles = false): FormSpec {
   const m = p.map;

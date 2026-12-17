@@ -27,7 +27,7 @@ interface OptionsHooks extends ScreenHooks {
   canSendReport(): boolean;
   /** A save file picked to import: once read and checked, the question to ask before `apply`; null when refused (`saves().message` says why). */
   readSave(file: File): Promise<{ text: string; apply(): void } | null>;
-  /** Battle notifications on this device (`?dev=matches` until 0.2.0): the last line of the main tab. */
+  /** Battle notifications on this device: the last line of the main tab. */
   notify?: NotifyHooks;
 }
 

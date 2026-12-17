@@ -73,8 +73,8 @@ describe("the service worker's notices", () => {
     }
   });
 
-  it('opens the battle (behind the flag until 0.2.0)', () => {
-    expect(battleUrl('https://e.example/game/', id)).toBe(`https://e.example/game/?match=${id}&dev=matches`);
+  it('opens the battle', () => {
+    expect(battleUrl('https://e.example/game/', id)).toBe(`https://e.example/game/?match=${id}`);
     expect(battleUrl('https://e.example/game/', '')).toBe('https://e.example/game/');
   });
 
@@ -105,10 +105,10 @@ describe("the service worker's notices", () => {
   }
 
   it('shows a notice, tells the open pages, and marks the icon', async () => {
-    const sw = fakeScope(['https://e.example/?dev=matches']);
+    const sw = fakeScope(['https://e.example/']);
     await sw.run('push', { data: { json: () => sent(notice()) } });
     expect(sw.shown).toEqual([['À toi de jouer', { body: 'Ann a joué sur River : à toi.', tag: id, renotify: true, icon: './icon-192.png', data: { match: id } }]]);
-    expect(sw.messages).toEqual([['https://e.example/?dev=matches', { type: 'awm-push', match: id }]]);
+    expect(sw.messages).toEqual([['https://e.example/', { type: 'awm-push', match: id }]]);
     expect(sw.badges()).toBe(1);
     await sw.run('push', { data: { json: () => sent(notice({ k: 'ended', by: null })) } });
     expect(sw.badges()).toBe(1);
@@ -118,12 +118,12 @@ describe("the service worker's notices", () => {
   });
 
   it('a tap opens the battle: in the open page, or a new one', async () => {
-    const open = fakeScope(['https://e.example/?dev=matches']);
+    const open = fakeScope(['https://e.example/']);
     await open.run('notificationclick', { notification: { data: { match: id }, close: () => {} } });
-    expect(open.focused).toEqual(['https://e.example/?dev=matches']);
-    expect(open.messages).toEqual([['https://e.example/?dev=matches', { type: 'awm-open', match: id }]]);
+    expect(open.focused).toEqual(['https://e.example/']);
+    expect(open.messages).toEqual([['https://e.example/', { type: 'awm-open', match: id }]]);
     const closed = fakeScope(['https://other.example/']);
     await closed.run('notificationclick', { notification: { data: { match: id }, close: () => {} } });
-    expect(closed.opened).toEqual([`https://e.example/?match=${id}&dev=matches`]);
+    expect(closed.opened).toEqual([`https://e.example/?match=${id}`]);
   });
 });

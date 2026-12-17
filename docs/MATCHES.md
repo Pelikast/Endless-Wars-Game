@@ -675,6 +675,16 @@ container's proxy adds latency); view p50 133 to 135; list 140 to 148.
   macOS blocking Chrome's notifications (System Settings → Notifications → Google Chrome, or a Focus mode) or
   Chrome dropping the message (`chrome://gcm-internals`, "Start recording", then the test: a decryption error would
   show there). To be read by the owner.
+- **The owner's follow-up**: macOS had Chrome's notifications off; allowed, the test still showed nothing, while
+  `chrome://gcm-internals` logged "Data msg received" (497 bytes) with no decryption error: Chrome got and decrypted
+  the message. `scripts/e2e/push.cjs` shows the same test notice through the built worker in Chromium, so the
+  handler is sound; what is left is on the Mac (Chrome relaunched after the macOS change, Chrome's own permission
+  for the site, a Focus mode). On the iPhone the installed app still had no battles with 0.1.12: iOS keeps a
+  home-screen app's storage apart from Safari's, so the flag seen in Safari never reached it.
+- **Version 0.2.0 (owner's request, same day)**: the owner chose to test in production. `?dev=matches` is removed
+  everywhere (the Online screen's Battles tab, the menu's number, Options' notifications line, the battle links,
+  the community map's New battle, `sw/push.ts` `battleUrl`, the e2e scripts); `app/dev-matches.ts` is gone, its key
+  no longer read. Lot 5 is done.
 
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
@@ -702,7 +712,7 @@ container's proxy adds latency); view p50 133 to 135; list 140 to 148.
 | **2. Server** (done 16/12/2026 but the game against production, § 8d) | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
 | **3. Client play** (3a and 3b done 16/12/2026, § 8e, § 8f; the run through the real server waits for the service role key) | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
 | **4. Notifications** (written and tested 16/12/2026, § 8g; production rollout waits for the owner) | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
-| **5. Finish and open** (part 1 done 17/12/2026, § 8h) | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
+| **5. Finish and open** (done 17/12/2026, § 8h to § 8k; 0.2.0 published, the phone tests left to production by the owner) | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
 
 ## 11. Security checklist (each item has a test)
 

@@ -84,10 +84,10 @@ export function noticeText(n: Notice, texts: NoticeTexts): { title: string; body
 
 /**
  * The page a tap opens: the battle (`?match=`, followed by app/deep-links.ts) or, for a test, the
- * game. Until version 0.2.0 battles are shown only with `?dev=matches`.
+ * game.
  */
 export function battleUrl(scope: string, match: string): string {
-  return match ? `${scope}?match=${encodeURIComponent(match)}&dev=matches` : scope;
+  return match ? `${scope}?match=${encodeURIComponent(match)}` : scope;
 }
 
 async function shown(scope: WorkerScope, n: Notice, texts: NoticeTexts): Promise<void> {

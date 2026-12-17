@@ -8,7 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 (async () => {
   const [base, out, mode] = process.argv.slice(2);
-  const dev = `dev=norom&dev=matches${mode === 'classic' ? '&dev=classic' : ''}`;
+  const dev = `dev=norom${mode === 'classic' ? '&dev=classic' : ''}`;
   fs.mkdirSync(out, { recursive: true });
   const errors = [];
   const browser = await chromium.launch();
@@ -113,7 +113,7 @@ const fs = require('node:fs');
   await page.waitForSelector(`${sheet} input[name="link"]`);
   const link = await page.inputValue(`${sheet} input[name="link"]`);
   log(`invite ${link}`); await shot('03-invite');
-  if (!/[?&]join=/.test(link) || !/dev=matches/.test(link)) fail(`bad invitation link ${link}`);
+  if (!/[?&]join=/.test(link)) fail(`bad invitation link ${link}`);
   await page.keyboard.press('Escape');
   await page.waitForSelector(sheet, { state: 'detached' }).catch(() => {});
 

@@ -104,14 +104,6 @@ export function devBoard(search: string): BoardDisplay | null {
 }
 
 /**
- * Online battles are shown only with `?dev=matches` until version 0.2.0 (docs/MATCHES.md), or on a
- * device that has seen it once (`remembered`): an app added to the home screen starts without it.
- */
-export function devMatches(search: string, remembered: boolean): boolean {
-  return remembered || new URLSearchParams(search).getAll('dev').includes('matches');
-}
-
-/**
  * A link into an online battle: `?join=<token>` (an invitation; `game`, the battle's game, gives the
  * COs to choose from before joining) or `?match=<id>` (a battle to open, from a notification).
  */

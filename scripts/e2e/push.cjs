@@ -28,7 +28,7 @@ const path = require('node:path');
   cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => registrations.push(...e.registrations));
   await cdp.send('ServiceWorker.enable');
 
-  await page.goto(`${base}/?dev=norom&dev=matches`);
+  await page.goto(`${base}/?dev=norom`);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   // The page records what the worker tells it (app/notifications.ts listens the same way).
   await page.evaluate(() => {

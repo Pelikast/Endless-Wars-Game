@@ -42,7 +42,7 @@ interface OnlineHooks extends ScreenHooks {
   published(localId: string, id: string): void;
   /** Opens the privacy and rules page. */
   privacy(): void;
-  /** Opens the player's online battles (the Battles tab); absent, the tab is not shown (`?dev=matches` until 0.2.0). */
+  /** Opens the player's online battles (the Battles tab); absent, the tab is not shown. */
   battles?(): void;
   /** Opens the New battle window on a published map (present with `battles`). */
   newBattle?(m: PublishedMap): void;

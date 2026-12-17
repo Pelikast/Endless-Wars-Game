@@ -24,7 +24,6 @@ import type { BoardTheme } from '../render/theme.js';
 import { loadMissions } from '../rom/store.js';
 import { loadGame, saveGame, type SavedGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
-import { battlesShown } from './dev-matches.js';
 import { CreditsScreen } from '../ui/credits.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
 import { MapsScreen } from '../ui/setup/maps.js';
@@ -127,12 +126,8 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
     privacy: () => void showPrivacy(() => void showOnline()),
-    ...(battlesShown
-      ? {
-          battles: () => void showBattles(),
-          newBattle: (m: PublishedMap) => void showBattles().then((s) => s?.newBattle({ label: m.name, map: m.map, mapId: m.id })),
-        }
-      : {}),
+    battles: () => void showBattles(),
+    newBattle: (m: PublishedMap) => void showBattles().then((s) => s?.newBattle({ label: m.name, map: m.map, mapId: m.id })),
   });
   app.screens.online = screen;
   window.awmOnline = screen;
@@ -163,11 +158,10 @@ async function showBattles(): Promise<BattlesScreen | null> {
 }
 
 /**
- * Battle notices (`?dev=matches` until 0.2.0): the browser's subscription renewed at start; a notice
+ * Battle notices: the browser's subscription renewed at start; a notice
  * tapped while the game is open leads to its battle, unless a game is on screen (the Battles tab lists it).
  */
 export function followNotices(): void {
-  if (!battlesShown) return;
   renewNotify();
   onWorkerMessage((m) => {
     if (m.type !== 'awm-open' || app.screens.game) return;
@@ -310,9 +304,9 @@ export async function showHome(): Promise<void> {
   void markBattles(app.screens.menu);
 }
 
-/** The Online entry carries the number of battles waiting for the player's turn (signed in, `?dev=matches` until 0.2.0). */
+/** The Online entry carries the number of battles waiting for the player's turn (signed in). */
 async function markBattles(menu: MainMenu): Promise<void> {
-  if (!battlesShown || !online().user()) return;
+  if (!online().user()) return;
   try {
     const waiting = (await matches().list()).filter((m) => m.yourTurn).length;
     menu.setBadge('online', waiting);
@@ -410,7 +404,7 @@ async function showOptions(): Promise<void> {
     romCommand: (cmd: string, game: GameId) => void romCommand(cmd, game, showImport),
     addRoms: (files: File[]) => void addRoms(files),
     ...saveOptions(),
-    ...(battlesShown ? { notify: notifyOptions } : {}),
+    notify: notifyOptions,
   });
   music.playSong('menu');
 }

@@ -25,7 +25,7 @@ leaderboards.
 - **Two boards**: a classic 2D board, and an “HD-2D” diorama that stands the same pixel art up in 3D.
 - **A map editor** (terrain, units, rules, objectives, dialogues) and **community maps**: publish, search,
   rate, and compete on per-map leaderboards.
-- **Online battles with friends** (from version 0.2.0): 2 to 4 players on a community map or your own,
+- **Online battles with friends** (since version 0.2.0): 2 to 4 players on a community map or your own,
   one turn each whenever you like, invited by a link. The server referees every order, so fog hides
   what it should and luck cannot be rerolled; a phone notification says when it is your turn, and the
   opponents' turn is replayed when you open the battle. Turns can have a time limit of 1, 3 or 7 days.
