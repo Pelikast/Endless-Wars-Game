@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Action, MapDef } from '@awm/engine';
 import { nextAiAction } from '@awm/ai';
-import { applyViewDiff, OnlineError, rulesFor, SupabaseMatches, SupabaseService, type MatchView } from '@awm/online';
+import { applyViewDiff, canonicalJson, OnlineError, rulesFor, SupabaseMatches, SupabaseService, type MatchView } from '@awm/online';
 import river from '../apps/web/src/maps/river.json';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -107,7 +107,8 @@ for (let n = 0; n < orders; n++) {
   const { view, steps } = await timed(times.view, p.matches.view(id, before?.seq));
   if (before && steps.length) {
     const rebuilt = steps.reduce<MatchView | null>((v, s) => v && applyViewDiff(v, s.diff), before);
-    if (JSON.stringify(rebuilt) !== JSON.stringify(view)) check(false, `seat ${current}: the steps lead to the head view at ${view.seq}`);
+    // By content: jsonb reorders an object's keys (§ 8d), so the bytes differ.
+    if (canonicalJson(rebuilt) !== canonicalJson(view)) check(false, `seat ${current}: the steps lead to the head view at ${view.seq}`);
   }
   if (view.ended) break;
   let action = nextAiAction(view.state, rules, 'normal');
@@ -121,7 +122,7 @@ for (let n = 0; n < orders; n++) {
     action = { type: 'endTurn' };
     step = await timed(times.act, p.matches.act(id, view.seq, action));
   }
-  last = { seat: current, seq: view.seq, action, reply: JSON.stringify(step) };
+  last = { seat: current, seq: view.seq, action, reply: canonicalJson(step) };
   const head = applyViewDiff(view, step.diff);
   if (!head) throw new Error('a step does not follow its view');
   known.set(current, head);
@@ -133,7 +134,7 @@ check(refused <= orders / 10, `orders played (${refused} refused by a fact hidde
 // Guards: a retry gets the same answer, a stale or out-of-turn order is refused.
 if (last) {
   const again = await seats[last.seat]!.matches.act(id, last.seq, last.action);
-  check(JSON.stringify(again) === last.reply, 'a retried order gets the same answer, played once');
+  check(canonicalJson(again) === last.reply, 'a retried order gets the same answer, played once');
 }
 const head = (await seats[current]!.matches.view(id)).view;
 if (!head.ended) {

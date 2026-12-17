@@ -649,9 +649,18 @@ Still behind `?dev=matches`; client only (`engine`, `ai`, `online` untouched, go
 - Tests: `hidden-hp.test.ts`, `walk.test.ts` (passers, stop, time left), `match-play.test.ts` (`onSent` before the
   answer, `onRecalled` on a stale order, `glimpse` handed to the screen and never kept). e2e `run.cjs` and `match.cjs`
   green on both boards, no console error; full `npm test` green.
-- **Left for 0.2.0**: the battle through the real server with two accounts and `scripts/match-e2e.ts` (needs
-  `SUPABASE_SERVICE_ROLE_KEY`, added by the owner on 17/12, read by the next session); the owner's tests on phones;
+- **Left for 0.2.0**: `scripts/match-e2e.ts` passed against production (§ 8j); the owner's tests on phones;
   removing `?dev=matches` (and `&dev=matches` in `sw/push.ts` `battleUrl`) and publishing 0.2.0, on the owner's request.
+
+## 8j. The battle against production (session 93, 17/12/2026)
+
+`scripts/match-e2e.ts` run against production with `SUPABASE_SERVICE_ROLE_KEY` (two throwaway accounts, a 60-order
+fog battle on River, then the account deletion): **all checks pass** once the script compares views and the retried
+order's answer **by content** (`canonicalJson`): its byte comparison failed 8 checks because jsonb reorders keys
+(§ 8d), not because of the server. Round trips (ms, from the cloud container): create 1,832 / 2,687 (first call,
+cold); join 715 to 1,978; **act p50 521 to 735, p95 957 to 1,182** (target p50 < 400 not met: the function reads the
+battle, plays, writes every seat's rows and answers; worth measuring from a phone before optimising, the
+container's proxy adds latency); view p50 133 to 135; list 140 to 148.
 
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
