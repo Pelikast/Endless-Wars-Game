@@ -16,7 +16,8 @@ const bob: Profile = { id: 'u-bob', name: 'Bob' };
 
 function server() {
   let user: Profile = ann;
-  const matches = new LocalMatches({ user: () => user, get: async () => null }, { inviteBase: 'https://example.test/', seed: () => 9 });
+  const clock = { now: Date.parse('2026-12-17T12:00:00Z') };
+  const matches = new LocalMatches({ user: () => user, get: async () => null }, { inviteBase: 'https://example.test/', seed: () => 9, now: () => clock.now });
   /** The service as one player's device sees it: every call is theirs. */
   const as = (p: Profile): MatchService =>
     new Proxy(matches, {
@@ -30,7 +31,7 @@ function server() {
           : f;
       },
     });
-  return { as };
+  return { as, clock };
 }
 
 /** A seat's device: its session on the head view, its controller, and what the screen was asked to present. */
@@ -88,12 +89,12 @@ function onlySeen(d: Device): void {
 }
 
 async function fogBattle() {
-  const { as } = server();
+  const { as, clock } = server();
   const created = await as(ann).create({ map: DEMO_MAPS.river, settings: { fog: true, funds: 3000, turnHours: 72 }, co: null });
   await as(bob).join(new URL(created.inviteUrl).searchParams.get('join') ?? '', null);
   const a = await device(as(ann), created.match.id);
   const b = await device(as(bob), created.match.id);
-  return { a, b, as, id: created.match.id };
+  return { a, b, as, clock, id: created.match.id };
 }
 
 describe('online battle play', () => {
@@ -218,6 +219,31 @@ describe('online battle play', () => {
     expect(b.session.fundsWithheld(0)).toBe(true);
     expect(b.session.fundsWithheld(1)).toBe(false);
     expect(funds(b)).toBe('? G');
+  });
+
+  it('ends a turn the clock ran out, says so on the other device, and resigns an army after two in a row', async () => {
+    const { a, b, as, id, clock } = await fogBattle();
+    const HOUR = 3_600_000;
+    // Ann is away: 71 hours change nothing, 73 end her turn (3 days a turn).
+    clock.now += 71 * HOUR;
+    await watch(b);
+    expect(b.ctrl.mode.kind).toBe('remote');
+    clock.now += 2 * HOUR;
+    await watch(b);
+    expect(b.ctrl.mode.kind).toBe('idle');
+    expect(b.ctrl.toast).toBe('match.timeUp');
+    expect(b.ctrl.toastPlayer).toBe(0);
+    await endTurn(b);
+    // Ann's device opens on her turn, then she stays away again: the second missed turn resigns her army.
+    await watch(a);
+    expect(a.ctrl.mode.kind).toBe('idle');
+    clock.now += 73 * HOUR;
+    // Opened again (here, a fresh device), the battle is over: Ann's army resigned.
+    const later = await device(as(ann), id);
+    expect(later.ctrl.mode.kind).toBe('gameOver');
+    await watch(b);
+    expect(b.ctrl.mode.kind).toBe('gameOver');
+    expect(b.session.state.winnerTeam).toBe(b.session.viewerTeam());
   });
 
   it('ends the battle for both seats when one resigns', async () => {

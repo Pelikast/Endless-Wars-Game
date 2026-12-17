@@ -31,6 +31,7 @@ const summary = (over: Partial<MatchSummary> = {}): MatchSummary => ({
   seq: 12,
   yourTurn: false,
   ended: null,
+  deadline: null,
   ...over,
 });
 
@@ -100,12 +101,16 @@ describe('a battle in the list', () => {
     expect(html).toContain('Ann (you)');
     expect(html).toContain('Day 4');
     expect(battleFactsHtml(summary({ status: 'open' }))).toContain('free seat');
+    const now = Date.parse('2026-12-17T12:00:00Z');
+    expect(battleFactsHtml(summary({ deadline: '2026-12-20T11:00:00Z' }), now)).toContain('2 days left');
+    expect(battleFactsHtml(summary({ deadline: '2026-12-17T12:30:00Z' }), now)).toContain('1 hour left');
     expect(battleFactsHtml(summary({ status: 'ended' }))).toContain('deleted player');
   });
 
   it('offers Rematch first on a finished battle, and See the board', () => {
     const spec = endedSpec(summary({ status: 'ended', ended: { winnerTeam: 0 }, current: null }), '');
     expect(spec.title).toBe('<River>');
+    expect(spec.lines.some((l) => l.kind === 'text' && l.html.includes('River'))).toBe(false);
     expect(spec.buttons.map((b) => b.id)).toEqual(['rematch', 'watch']);
     expect(spec.focus).toBe('rematch');
   });

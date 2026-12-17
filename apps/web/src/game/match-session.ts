@@ -17,6 +17,8 @@ export interface PlayedStep {
   events: GameEvent[];
   /** The order was cut short by an enemy hidden in fog (the server played Wait where it stopped). */
   trapped: boolean;
+  /** The army whose turn the clock ended (the server's tick), else null. */
+  timedOut: number | null;
 }
 
 /** The message key of why the server refused an order (`match.refused.*`). */
@@ -204,14 +206,15 @@ export class MatchSession implements GameSession {
     const next = applyViewDiff(this.head, step.diff);
     if (!next) {
       this.reload((await this.service.view(this.id)).view);
-      return { action: null, events: [], trapped: false };
+      return { action: null, events: [], trapped: false, timedOut: null };
     }
     const type = step.action?.type === 'move' ? unitById(this.state, step.action.unit)?.type : undefined;
+    const timedOut = step.cause === 'timeout' ? this.state.current : null;
     this.head = next;
     replaceState(this.state, structuredClone(next.state));
     if (step.action && step.cause !== 'undo') this.log.push(step.action);
     if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
-    return { action: step.action, events: step.events, trapped: false };
+    return { action: step.action, events: step.events, trapped: false, timedOut };
   }
 
   private reload(view: MatchView): void {

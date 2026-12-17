@@ -120,8 +120,19 @@ function seatName(m: MatchSummary, seat: number | null): string {
 /** How a battle ended, as the list knows it (the summary names no team: the game screen shows Victory or Defeat). */
 const outcomeText = (m: MatchSummary) => t(m.ended?.winnerTeam === null ? 'match.draw' : 'match.ended');
 
-/** A battle's facts in the preview: map, game, rules, day, and every seat with its player and CO. */
-export function battleFactsHtml(m: MatchSummary): string {
+const HOUR_MS = 3_600_000;
+
+/** What is left of a turn's time: hours under two days, else whole days. */
+function timeLeftText(deadline: string, now: number): string {
+  const hours = Math.max(0, Math.ceil((Date.parse(deadline) - now) / HOUR_MS));
+  return hours >= 48 ? t('match.daysLeft', { n: Math.floor(hours / 24) }) : t('match.hoursLeft', { n: hours });
+}
+
+/**
+ * A battle's facts in the preview: map, game, rules, day, the turn's time left, and every seat with its
+ * player and CO. `named` false: without the map's name (a window whose title it is).
+ */
+export function battleFactsHtml(m: MatchSummary, now = Date.now(), named = true): string {
   const rules = [t(m.settings.fog ? 'match.fogOn' : 'match.fogOff'), fundsText(m.settings.funds), hoursLabel(m.settings.turnHours)];
   const seats = m.seats
     .map((s) => {
@@ -130,8 +141,10 @@ export function battleFactsHtml(m: MatchSummary): string {
       return `<li>${esc(armyName(s.army))} <b>${esc(name)}</b>${s.co ? ` · ${esc(coLabel(s.co))}` : ''}</li>`;
     })
     .join('');
-  const facts = [t(`games.${m.base}`), ...(m.status === 'open' ? [] : [t('match.day', { n: m.day })])];
-  return `<p class="ew-pname">${esc(m.mapName)}</p>
+  // `deadline` is absent from the summaries of a server deployed before it was added.
+  const left = m.deadline ? [timeLeftText(m.deadline, now)] : [];
+  const facts = [t(`games.${m.base}`), ...(m.status === 'open' ? [] : [t('match.day', { n: m.day })]), ...left];
+  return `${named ? `<p class="ew-pname">${esc(m.mapName)}</p>` : ''}
     <p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <p class="ew-pfacts">${rules.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <ul class="ew-plist">${seats}</ul>
@@ -142,7 +155,7 @@ export function battleFactsHtml(m: MatchSummary): string {
 export function endedSpec(m: MatchSummary, status: string): FormSpec {
   return {
     title: m.mapName,
-    lines: [text(battleFactsHtml(m)), para(t('match.rematchHint'))],
+    lines: [text(battleFactsHtml(m, Date.now(), false)), para(t('match.rematchHint'))],
     buttons: [button('rematch', t('match.rematch'), true), button('watch', t('match.watch'))],
     status,
     focus: 'rematch',

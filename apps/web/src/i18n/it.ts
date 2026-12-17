@@ -856,6 +856,9 @@ export const it: Messages = {
     rematch: "Rivincita",
     rematchHint: "La stessa mappa e le stesse regole, con un nuovo link da inviare ai tuoi avversari.",
     watch: "Vedi la mappa",
+    timeUp: "{army}: tempo scaduto, il turno è finito.",
+    daysLeft: "{n} {n:giorno rimasto|giorni rimasti}",
+    hoursLeft: "{n} {n:ora rimasta|ore rimaste}",
     refused: {
       stale: "Nel frattempo la battaglia è andata avanti: eccola com’è ora.",
       notYourTurn: "Non è più il tuo turno.",

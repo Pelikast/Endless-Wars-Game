@@ -30,6 +30,8 @@ export interface MatchSummary {
   seq: number;
   yourTurn: boolean;
   ended: MatchOutcome | null;
+  /** When the current turn's clock runs out (ISO time; null without a limit or once over). */
+  deadline: string | null;
 }
 
 /** What the creator sends: a published map (`mapId`) or their own (`map`). */

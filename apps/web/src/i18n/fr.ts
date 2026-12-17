@@ -862,6 +862,9 @@ export const fr: Messages = {
     rematch: "Revanche",
     rematchHint: "La même carte et les mêmes règles, avec un nouveau lien à envoyer à tes adversaires.",
     watch: "Voir le terrain",
+    timeUp: "{army} : temps écoulé, le tour est terminé.",
+    daysLeft: "{n} {n:jour restant|jours restants}",
+    hoursLeft: "{n} {n:heure restante|heures restantes}",
     refused: {
       stale: "La bataille a avancé entre-temps : la voici telle qu’elle est.",
       notYourTurn: "Ce n’est plus ton tour.",

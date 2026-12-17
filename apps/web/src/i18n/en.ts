@@ -855,6 +855,9 @@ export const en = {
     rematch: "Rematch",
     rematchHint: "The same map and rules again, with a new link to send to your opponents.",
     watch: "See the board",
+    timeUp: "{army}: time ran out, the turn is over.",
+    daysLeft: "{n} {n:day|days} left",
+    hoursLeft: "{n} {n:hour|hours} left",
     refused: {
       stale: "The battle moved on meanwhile: here it is as it now stands.",
       notYourTurn: "It is not your turn any more.",

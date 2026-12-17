@@ -322,6 +322,10 @@ export abstract class TurnFlow {
   private landed(session: MatchSession, p: PlayedStep): void {
     this.inFlight = null;
     this.shown(p.events, p.trapped);
+    if (p.timedOut !== null) {
+      this.toast = 'match.timeUp';
+      this.toastPlayer = p.timedOut;
+    }
     this.mode = this.afterAction();
     if (this.mode.kind !== 'gameOver' && !session.mine()) this.mode = { kind: 'remote' };
     this.changed();

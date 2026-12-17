@@ -49,6 +49,8 @@ const fs = require('node:fs');
     await page.click(`.ew-tab[data-id="${tab}"]`);
     await page.waitForSelector('.battlecard');
     await page.click('.battlecard');
+    // A finished battle opens its window first (Rematch, See the board).
+    if (tab === 'finished') await page.click('.ew-sheetbar [data-cmd="watch"]');
     await page.waitForFunction(() => !!window.awm && 'seat' in window.awm.ctrl.session, null, { timeout: 20000 });
     await page.waitForTimeout(1500);
   }
@@ -139,8 +141,12 @@ const fs = require('node:fs');
     for (const who of ['ann', 'bob']) {
       await switchTo(`${who}@example.test`);
       await openBattle('turn');
-      const seat = await page.evaluate(() => ({ seat: window.awm.ctrl.session.seat, mode: window.awm.ctrl.mode.kind, fog: window.awm.ctrl.session.state.fog }));
+      // The other seat's turn, replayed from the view this device last showed, ends on the seat's own turn.
+      await page.waitForFunction(() => window.awm.ctrl.mode.kind !== 'remote', null, { timeout: 30000 });
+      const seat = await page.evaluate(() => ({ seat: window.awm.ctrl.session.seat, mode: window.awm.ctrl.mode.kind, fog: window.awm.ctrl.session.state.fog, replayed: window.awm.ctrl.session.log.length }));
       if (seat.mode !== 'idle') fail(`${who} opened the battle in mode ${seat.mode}`);
+      // Opened again, the battle starts from the view this device last showed the seat: the other's turn is replayed.
+      if (round > 0 && !seat.replayed) fail(`${who} did not see the other seat's turn replayed`);
       if (!seat.fog) fail('the battle has no fog');
       if (round === 0 && who === 'ann') { log('game'); await shot('07-game'); }
       const r = await playTurn();
@@ -164,10 +170,23 @@ const fs = require('node:fs');
   await page.click('.ew-endbtns [data-cmd="quit"]');
   await page.waitForSelector('[data-cmd="new"]');
   await switchTo('bob@example.test');
+  // Bob asks for a rematch: its invitation shows, and the new battle waits for players.
+  await page.click('.ew-tab[data-id="finished"]');
+  await page.waitForSelector('.battlecard');
+  await page.click('.battlecard');
+  await page.waitForSelector('.ew-sheetbar [data-cmd="rematch"]');
+  await shot('10-finished');
+  await page.click('.ew-sheetbar [data-cmd="rematch"]');
+  await page.waitForFunction(() => /join=/.test(document.querySelector('.ew-sheetbody input')?.value ?? ''));
+  log('rematch invited');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.ew-tab[data-id="waiting"]');
+  await page.click('.ew-tab[data-id="waiting"]');
+  if (!(await page.$('.battlecard'))) fail('the rematch is not under Waiting');
   await openBattle('finished');
   await page.waitForFunction(() => window.awm.ui.endShown, null, { timeout: 20000 });
   const title = await page.$eval('.ew-endwin h1', (h) => h.textContent);
-  log(`bob sees: ${title}`); await shot('10-victory');
+  log(`bob sees: ${title}`); await shot('11-victory');
   if (title !== 'Victory!' && !/victor/i.test(title)) fail(`Bob's result is ${title}`);
 
   await browser.close();

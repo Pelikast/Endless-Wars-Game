@@ -185,6 +185,7 @@ export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: strin
     seq: m.seq,
     yourTurn: m.status === 'active' && m.current_seat !== null && held.includes(m.current_seat),
     ended: m.status === 'ended' && m.winner_team !== null ? { winnerTeam: m.winner_team } : null,
+    deadline: m.status === 'active' ? m.deadline_at : null,
   };
 }
 

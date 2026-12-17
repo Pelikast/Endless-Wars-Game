@@ -1,6 +1,7 @@
 import type { GameId } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
 import { MatchSession, pollDelay } from '../game/match-session.js';
+import { online } from '../online/client.js';
 import { matches } from '../online/matches.js';
 import { keepSeenView, seenView } from '../online/seen-views.js';
 import { onWorkerMessage } from './notifications.js';
@@ -18,7 +19,8 @@ import { onWorkerMessage } from './notifications.js';
  */
 export async function loadBattle(id: string, base: GameId): Promise<MatchSession> {
   const service = matches();
-  const seen = await seenView(id);
+  const user = online().user()?.id;
+  const seen = user ? await seenView(id, user) : null;
   const { view, steps } = await service.view(id, seen?.seq);
   const game = view.map?.rules.base ?? base;
   if (seen && seen.seat === view.seat && seen.seq < view.seq) {
@@ -36,7 +38,8 @@ export async function loadBattle(id: string, base: GameId): Promise<MatchSession
 
 /** Keeps what the screen presented of the battle, to replay what comes after when it is opened again. */
 function keepPresented(session: MatchSession): void {
-  void keepSeenView(session.id, session.presented);
+  const user = online().user()?.id;
+  if (user) void keepSeenView(session.id, user, session.presented);
 }
 
 /**

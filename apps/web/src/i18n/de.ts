@@ -856,6 +856,9 @@ export const de: Messages = {
     rematch: "Revanche",
     rematchHint: "Dieselbe Karte mit denselben Regeln, mit einem neuen Link für deine Gegner.",
     watch: "Spielfeld ansehen",
+    timeUp: "{army}: Die Zeit ist abgelaufen, der Zug ist vorbei.",
+    daysLeft: "noch {n} {n:Tag|Tage}",
+    hoursLeft: "noch {n} {n:Stunde|Stunden}",
     refused: {
       stale: "Die Schlacht ist inzwischen weitergegangen: So steht sie jetzt.",
       notYourTurn: "Du bist nicht mehr am Zug.",

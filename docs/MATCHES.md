@@ -565,6 +565,60 @@ to Vault, applying the migration, and so deploying the functions that need it). 
   3. `npm run build:functions && bash scripts/deploy-functions.sh match push match-tick delete-account`;
   4. the owner's test: open the site with `?dev=matches` on Android Chrome and on a desktop browser, sign in, Options
      → Battle notifications → On, then A → Send a test notification; then a battle between two accounts.
+- **Rollout state, read on 17/12/2026 (session 92, read-only)**: with the owner's approval, session 91 applied the
+  migration to production at about 21:25 UTC on 16/12 (its 4 checked functions, `match_notices.day` and the cron job
+  `match-tick` exist), but it is **not recorded** in `supabase_migrations.schema_migrations` (last recorded
+  `20261216120100`); **no Vault secret** is written (`vapid_public_key`, `vapid_private_key`, `match_tick_secret`
+  absent), so `VITE_VAPID_PUBLIC_KEY` is not in `apps/web/.env.production`; the deployed functions are `match` v3 and
+  `delete-account` v15 (lot 2), **`push` and `match-tick` are not deployed**. Until step 2 and 3 are done, the cron job
+  runs every 15 minutes with no secret and no function to call: harmless, but each run fails. Still the owner's:
+  recording the migration, step 2, step 3, step 4.
+
+## 8h. Lot 5 results, part 1 (session 92, 17/12/2026)
+
+All behind `?dev=matches` still: removing the flag (and `&dev=matches` in `sw/push.ts` `battleUrl`) and publishing
+0.2.0 are the owner's call, once tested on real phones.
+
+- **The missed turn replayed** (§ 8f "Not done"): the device keeps the last view it presented of each battle, per
+  player, in the new IndexedDB database **`awm-match-seen`** (`online/seen-views.ts`, `ENGINEERING.md` § 2.2; a view
+  is up to ≈ 100 KB, too much for localStorage; the 30 most recently seen are kept). It is written when the battle's
+  screen closes and when the page hides (a phone may not bring it back). `loadBattle` asks the server for the steps
+  since that view (`MatchService.view(id, sinceSeq)`, one request as before) and starts the `MatchSession` from it:
+  `MatchSession.receive` (split out of `sync`) queues the steps that follow, and the game screen presents them at the
+  computer's pace (`remote` mode), as if they had come live. Steps the server no longer keeps (it keeps 500 a seat),
+  a view of another seat, or one that no longer reads: the head view, as before. Keyed by player because two local
+  profiles of one device hold different seats (the e2e scenario found it).
+- **Rematch**: a finished battle (Finished tab) opens a window with its facts, **Rematch** (first) and **See the
+  board**; Rematch calls `MatchService.rematch`, keeps the new link on the device and shows the invitation, the new
+  battle under Waiting.
+- **"New battle" from a community map's page**: the map page has a New battle button (signed in, with the flag);
+  it opens the Battles screen's New battle window on that map first (`BattleMap.mapId`), and the server makes the
+  battle on the published map it holds (`create` with `mapId`).
+- **Withheld funds show "?"**: in fog, the HUD shows "? G" for another team's funds (`MatchSession.fundsWithheld`;
+  the view holds 0 for them, as the ROMs print "?", `docs/research/README.md`).
+- **Timeouts end to end through `LocalMatches`**: it now runs the turn clock as the server's tick does (a deadline
+  per battle set by `matchDeadline`, overdue turns ended by `timeoutMatch` before every `list` and `view`; `now` is
+  injectable). `match-play.test.ts` plays it: 71 hours change nothing, 73 end Ann's turn (Bob's device presents it
+  and says "Orange Star: time ran out, the turn is over.", new text `match.timeUp`), and a second missed turn in a
+  row resigns her army (both devices end on the result). The reminder 12 hours before is the server's alone
+  (`match_tick_due`, tested in `supabase/tests/push.sql`); with no server there is nobody to remind.
+- **Time left** in a battle's facts ("2 days left", "5 hours left"): `MatchSummary.deadline`, read from the row's
+  `deadline_at` (already selected by `SupabaseMatches.list`); absent from what the deployed `match` function answers
+  to `create` / `join` until it is redeployed, which the client tolerates.
+- **Deleted accounts**: a nameless seat in a started battle reads "deleted player", no longer "free seat".
+- **Privacy page**: a new section **Online battles** (what the server keeps of a battle, who sees the player name,
+  the invitation's fingerprint; what battle notifications give the server and what it sends; what the device keeps),
+  and the Deleting and For how long sections say what happens to battles (in progress resigned, kept nameless for
+  the other players, notifications erased). Six languages.
+- **`README.md`**: online battles in the feature list, "from version 0.2.0".
+- **E2E** `scripts/e2e/match.cjs`: each seat's later turns now open on the other seat's turn replayed (checked:
+  the session's log holds its steps), then Bob asks for a rematch (its invitation, the battle under Waiting) and
+  sees the board of the finished battle; both boards green (≈ 32 s each, the replays included).
+- **Not done yet** (next session): `glimpse` units (seen crossing the seat's sight, in neither view); the hidden-HP
+  badge (DS skill, `docs/research/README.md`: whether it applies outside fog is to be read in the ROM; the engine
+  does not use the skill at all, local games included); starting the move's animation before the server answers;
+  the battle through the real server with two accounts and `scripts/match-e2e.ts` (they need
+  `SUPABASE_SERVICE_ROLE_KEY`, still not in the environment).
 
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
@@ -592,7 +646,7 @@ to Vault, applying the migration, and so deploying the functions that need it). 
 | **2. Server** (done 16/12/2026 but the game against production, § 8d) | migrations, RLS, limits, `match_commit`, SQL tests; `match` function; `delete-account` updated; deploy; measure an action's round trip (target p50 < 400 ms warm) | `npm run test:sql` green; a match played end to end against production by a script |
 | **3. Client play** (3a and 3b done 16/12/2026, § 8e, § 8f; the run through the real server waits for the service role key) | controller and game-screen split; `MatchSession`, `pending` and `remote` modes; Battles tab, creation, invitation, join, deep links, polling; all texts in 6 languages; behind `?dev=matches` | e2e scenario: one browser plays a 2-seat match with fog through `LocalMatches`, then through the real server with two accounts |
 | **4. Notifications** (written and tested 16/12/2026, § 8g; production rollout waits for the owner) | VAPID keys and secret; `push` function, `_shared/notify.ts`; SW handlers; permission flow, Options line, install tip, icon badge; `match-tick` and cron | test notification received on Android Chrome and desktop; e2e checks the SW payload handling with a fake push |
-| **5. Finish and open** | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
+| **5. Finish and open** (part 1 done 17/12/2026, § 8h) | timeouts and reminders end to end; rematch; history; resign; privacy page (push endpoint and battles are new personal data: `ui/privacy.ts`, 6 languages); `README.md` feature list; owner's tests on iPhone (installed) and Android; flag removed | **version 0.2.0** published to both repositories (`CLAUDE.md`, "Production"), site checked |
 
 ## 11. Security checklist (each item has a test)
 

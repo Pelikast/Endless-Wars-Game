@@ -3,9 +3,9 @@ import { sha256Hex } from '../missions.js';
 import { toBase64Url } from '../push/base64url.js';
 import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../service.js';
 import { matchRules, createMatch, joinMatch, seatsOf } from './lobby.js';
-import { KEPT_STEPS, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
+import { KEPT_STEPS, matchDeadline, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
 import { checkMatchMap, checkMatchRequest } from './setup.js';
-import { playMatch } from './turn.js';
+import { playMatch, timeoutMatch } from './turn.js';
 import { matchView, publicMap } from './view.js';
 import { inviteUrl, sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
 import type { MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
@@ -20,6 +20,8 @@ interface StoredMatch {
   record: MatchRecord;
   /** Steps per seat, oldest first. */
   steps: MatchStep[][];
+  /** When the turn clock runs out (ISO time; absent from battles kept before it was added). */
+  deadline?: string | null;
 }
 
 /** Everything `LocalMatches` keeps (plain JSON). */
@@ -40,7 +42,7 @@ export class LocalMatches implements MatchService {
 
   constructor(
     private online: Pick<OnlineService, 'user' | 'get'>,
-    private opts: { storage?: LocalMatchStorage; inviteBase?: string; seed?: () => number; random?: (n: number) => Uint8Array } = {},
+    private opts: { storage?: LocalMatchStorage; inviteBase?: string; seed?: () => number; random?: (n: number) => Uint8Array; now?: () => number } = {},
   ) {
     this.d = opts.storage?.load() ?? { matches: {}, names: {}, next: 1 };
   }
@@ -75,13 +77,20 @@ export class LocalMatches implements MatchService {
   }
 
   private summary(r: MatchRecord, user: string): MatchSummary {
+    const deadline = this.d.matches[r.id]?.deadline ?? null;
     const seats = seatRows(r).map((s) => ({ ...s, name: s.user_id ? this.d.names[s.user_id] ?? null : null }));
-    return matchSummary(matchRow(r, null), seats, user);
+    return matchSummary(matchRow(r, deadline), seats, user);
   }
 
-  /** Keeps a change: the record and every seat's new steps. */
+  private now(): number {
+    return this.opts.now?.() ?? Date.now();
+  }
+
+  /** Keeps a change: the record, the turn clock (as `matchCommit` sets the server's) and every seat's new steps. */
   private commit(id: string, u: MatchUpdate) {
-    const m = this.d.matches[id] ?? { record: u.record, steps: u.record.seats.map(() => []) };
+    const before = this.d.matches[id];
+    const m = before ?? { record: u.record, steps: u.record.seats.map(() => []) };
+    m.deadline = matchDeadline(before?.record ?? null, u.record, this.now(), before?.deadline ?? null);
     m.record = u.record;
     for (const step of u.steps) {
       const list = m.steps[step.seat] ?? (m.steps[step.seat] = []);
@@ -124,7 +133,21 @@ export class LocalMatches implements MatchService {
     return this.summary(u.record, user);
   }
 
+  /**
+   * The turn clock, as the server's tick runs it every 15 minutes (docs/MATCHES.md § 5): every
+   * overdue turn ends (`timeoutMatch`), each one once per call, as one tick would. Run before reading.
+   */
+  private runClock(): void {
+    const now = this.now();
+    for (const m of Object.values(this.d.matches)) {
+      if (!m.deadline || Date.parse(m.deadline) > now) continue;
+      const u = timeoutMatch(m.record);
+      if (u.ok) this.commit(m.record.id, u.value);
+    }
+  }
+
   async list(): Promise<MatchSummary[]> {
+    this.runClock();
     const user = this.me();
     return sortMatches(
       Object.values(this.d.matches)
@@ -142,6 +165,7 @@ export class LocalMatches implements MatchService {
   }
 
   async view(match: string, sinceSeq?: number) {
+    this.runClock();
     const user = this.me();
     const m = this.stored(match);
     const seat = this.seatFor(m.record, user);

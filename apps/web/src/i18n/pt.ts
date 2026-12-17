@@ -856,6 +856,9 @@ export const pt: Messages = {
     rematch: "Desforra",
     rematchHint: "O mesmo mapa e as mesmas regras, com um novo link para enviares aos teus adversários.",
     watch: "Ver o mapa",
+    timeUp: "{army}: o tempo acabou, a vez terminou.",
+    daysLeft: "{n} {n:dia restante|dias restantes}",
+    hoursLeft: "{n} {n:hora restante|horas restantes}",
     refused: {
       stale: "Entretanto a batalha avançou: está assim agora.",
       notYourTurn: "Já não é a tua vez.",
