@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canSeeUnit, playerAt, visibleTiles, type GameEvent } from '@awm/engine';
-import { LocalMatches, type MatchService, type Profile } from '@awm/online';
+import { canSeeUnit, playerAt, visibleTiles, type Action, type GameEvent, type Unit } from '@awm/engine';
+import { diffView, LocalMatches, type MatchService, type Profile } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Controller } from '../src/game/controller.js';
 import { MatchSession } from '../src/game/match-session.js';
@@ -40,8 +40,19 @@ async function device(service: MatchService, id: string) {
   const session = new MatchSession(id, view, 'aw2', service);
   const shown: GameEvent[][] = [];
   const undone: number[] = [];
-  const ctrl = new Controller(session, { onAction: (events) => shown.push(events), onUndo: () => undone.push(session.seq) });
-  return { session, ctrl, shown, undone, service };
+  const glimpsed: Unit[] = [];
+  const sent: Action[] = [];
+  let recalled = 0;
+  const ctrl = new Controller(session, {
+    onAction: (events, _trapped, glimpse) => {
+      shown.push(events);
+      glimpsed.push(...glimpse);
+    },
+    onUndo: () => undone.push(session.seq),
+    onSent: (a) => sent.push(a),
+    onRecalled: () => recalled++,
+  });
+  return { session, ctrl, shown, undone, glimpsed, sent, recalled: () => recalled, service };
 }
 type Device = Awaited<ReturnType<typeof device>>;
 
@@ -59,6 +70,8 @@ async function moveOne(d: Device): Promise<boolean> {
     d.ctrl.tap(end % s.width, Math.floor(end / s.width));
     d.ctrl.choose('wait');
     expect(d.ctrl.mode.kind).toBe('pending');
+    // The screen is told as the order leaves, so that the move walks while the server answers.
+    expect(d.sent.at(-1)).toMatchObject({ type: 'move', unit: u.id });
     await d.ctrl.settled();
     return true;
   }
@@ -148,8 +161,12 @@ describe('online battle play', () => {
     expect(end).toBeDefined();
     late.ctrl.tap((end ?? 0) % t.width, Math.floor((end ?? 0) / t.width));
     late.ctrl.choose('wait');
+    expect(late.sent).toHaveLength(1);
     await late.ctrl.settled();
     expect(late.ctrl.toast).toBe('match.refused.stale');
+    // The move that walked ahead of the answer is called back.
+    expect(late.recalled()).toBe(1);
+    expect(a.recalled()).toBe(0);
     // The order it missed comes as a step to present, then the turn is its own again.
     expect(late.ctrl.mode.kind).toBe('remote');
     await watch(late);
@@ -210,6 +227,19 @@ describe('online battle play', () => {
     stale.receive(head.view, head.steps.slice(1));
     expect(stale.waiting).toBe(false);
     expect(stale.state).toEqual(head.view.state);
+  });
+
+  it('hands the screen the units a step shows only crossing the seat\'s sight (`glimpse`)', async () => {
+    const { b } = await fogBattle();
+    const view = b.session.presented;
+    const passing: Unit = { ...structuredClone(view.state.units[0]!), id: 999, x: 3, y: 2 };
+    const step = { seq: view.seq + 1, seat: view.seat, action: null, events: [], diff: diffView(view, { ...view, seq: view.seq + 1 }), glimpse: [passing] };
+    b.session.receive(view, [step]);
+    b.ctrl.remoteStep();
+    await b.ctrl.settled();
+    expect(b.glimpsed).toEqual([passing]);
+    // It is presented, never kept: the view holds no such unit.
+    expect(b.session.state.units.some((u) => u.id === 999)).toBe(false);
   });
 
   it('shows "?" for the funds fog withholds: the other team\'s, never the seat\'s own', async () => {

@@ -1,4 +1,4 @@
-import { ActionError, canUsePower, canUseTagPower, unitById, type Action, type GameEvent, type PowerState, type Then } from '@awm/engine';
+import { ActionError, canUsePower, canUseTagPower, unitById, type Action, type GameEvent, type PowerState, type Then, type Unit } from '@awm/engine';
 import { nextAiAction, type Tile } from '@awm/ai';
 import { homeTile } from './cursor.js';
 import { followed } from './focus.js';
@@ -12,7 +12,12 @@ import type { Session } from './session.js';
 export type UiRequest = 'rules' | 'settings' | 'quit' | 'restart';
 
 export interface ControllerHooks {
-  onAction?: (events: GameEvent[], trapped: boolean) => void;
+  /** An action was played: its events, whether a fog trap stopped it, and the units a battle's step shows only passing by (`PlayedStep.glimpse`). */
+  onAction?: (events: GameEvent[], trapped: boolean, glimpse: readonly Unit[]) => void;
+  /** A person's order went to the battle's server (`pending`): its move may start before the answer. */
+  onSent?: (a: Action) => void;
+  /** The battle's server refused the order sent (or could not be reached): what its sending set going stops. */
+  onRecalled?: () => void;
   /** The last action was taken back (`undo`): what it set going on screen stops. */
   onUndo?: () => void;
   onRequest?: (r: UiRequest) => void;
@@ -271,7 +276,7 @@ export abstract class TurnFlow {
   }
 
   /** An action was played: its toasts, the end of the game, and the screen told. */
-  private shown(events: GameEvent[], trapped: boolean): void {
+  private shown(events: GameEvent[], trapped: boolean, glimpse: readonly Unit[] = []): void {
     if (trapped) this.toast = 'hints.trapped';
     const deployed = events.find((e) => e.type === 'deployed');
     if (deployed?.type === 'deployed') {
@@ -280,7 +285,7 @@ export abstract class TurnFlow {
     }
     if (events.some((e) => e.type === 'gameOver')) this.over = true;
     try {
-      this.hooks.onAction?.(events, trapped);
+      this.hooks.onAction?.(events, trapped, glimpse);
     } catch (e) {
       // The action is played: a screen that failed to show it must not stop the game's flow.
       console.error('action not shown', e);
@@ -316,12 +321,13 @@ export abstract class TurnFlow {
       (p) => this.landed(session, p),
       (e: unknown) => this.refused(session, e),
     );
+    this.hooks.onSent?.(a);
   }
 
   /** The server played the order (or another seat's step came): it is presented, then the turn goes on or passes. */
   private landed(session: MatchSession, p: PlayedStep): void {
     this.inFlight = null;
-    this.shown(p.events, p.trapped);
+    this.shown(p.events, p.trapped, p.glimpse);
     if (p.timedOut !== null) {
       this.toast = 'match.timeUp';
       this.toastPlayer = p.timedOut;
@@ -335,6 +341,7 @@ export abstract class TurnFlow {
   private refused(session: MatchSession, e: unknown): Promise<void> {
     this.toast = matchRefusalKey(e);
     this.hooks.onError?.(String(e), false);
+    this.hooks.onRecalled?.();
     return session
       .sync()
       .catch(() => {

@@ -620,6 +620,34 @@ All behind `?dev=matches` still: removing the flag (and `&dev=matches` in `sw/pu
   the battle through the real server with two accounts and `scripts/match-e2e.ts` (they need
   `SUPABASE_SERVICE_ROLE_KEY`, still not in the environment).
 
+## 8i. Lot 5 results, part 2 (session 93, 17/12/2026)
+
+Still behind `?dev=matches`; client only (`engine`, `ai`, `online` untouched, golden replay not needed).
+
+- **`glimpse` presented**: `PlayedStep.glimpse` reaches the screen (`ControllerHooks.onAction`'s third argument,
+  `StepPlayer.present`), which adds those units to the step's `before`. `BoardView.walkMoved` starts a move from
+  where the unit stood, or from where it was first seen; a unit with no place on the board once moved (crossing the
+  sight, gone out of it, loaded, joined) walks as a **passer** (`UnitWalks.start`'s `passer`: its own drawing in the
+  ghosts layer, which the HD-2D board mirrors, destroyed when the walk ends), cut at the first tile out of sight (a
+  local game's state holds the hidden units and their whole paths). A unit the action destroys does not walk, as before.
+- **`pending` walks at once**: `ControllerHooks.onSent` → `StepPlayer.sent` → `BoardView.walkAhead`; the server's step
+  lets the walk go on when it ends on the same tile (else, a fog trap, the real path is walked), its move sound plays
+  once, at the start, and a transport's cargo steps out when it arrives (`walkLeft`). A refused order calls
+  `onRecalled` → `BoardView.recall` (the unit shows where it stands).
+- **Hidden HP (Sonja's `hiddenHp`)**: read in the sturmds decompilation: **no fog test** anywhere (`UnitIcon_DrawEntries`
+  via `map_view_draw_unit_tile.c` and `map3d_draw_tile_unit.c`: badge for a viewer side without the vision bit, even at
+  full HP; `info_panel_draw.c`: current player's team differs from the owner's). The battle screen does not test the
+  skill (it shows the HP). `game/hidden-hp.ts` (`hpHidden`, `hpText`): the board's badge, the HD-2D figure ("?" glyph),
+  the fight popups, the tile card, the info sheet and the forecast show "?" for another team's units under the skill,
+  **in every game, local ones included** (display only; the rules are untouched; see `PLAN.md` "Decisions taken").
+  AW1 / AW2 not read on this point (assumed as Dual Strike). Structure-shot popups still show figures.
+- Tests: `hidden-hp.test.ts`, `walk.test.ts` (passers, stop, time left), `match-play.test.ts` (`onSent` before the
+  answer, `onRecalled` on a stale order, `glimpse` handed to the screen and never kept). e2e `run.cjs` and `match.cjs`
+  green on both boards, no console error; full `npm test` green.
+- **Left for 0.2.0**: the battle through the real server with two accounts and `scripts/match-e2e.ts` (needs
+  `SUPABASE_SERVICE_ROLE_KEY`, added by the owner on 17/12, read by the next session); the owner's tests on phones;
+  removing `?dev=matches` (and `&dev=matches` in `sw/push.ts` `battleUrl`) and publishing 0.2.0, on the owner's request.
+
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry

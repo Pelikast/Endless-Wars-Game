@@ -1,15 +1,16 @@
 /** The plates at the bottom of a game, as in the games: the tile under the cursor and the unit on it. */
-import { isProperty, shownHp, tileAt, unitStats } from '@awm/engine';
+import { isProperty, tileAt, unitStats } from '@awm/engine';
 import { visibleUnitAt } from '@awm/ai';
 import { t } from '../../i18n/index.js';
 import { terrainName, unitName } from '../../names.js';
+import { hpText } from '../../game/hidden-hp.js';
 import { esc } from '../dom.js';
 import { iconHtml } from './icons.js';
 import type { GameView } from './view.js';
 
 /** A number with its icon, named for screen readers. */
-const statHtml = (icon: 'hp' | 'fuel' | 'ammo' | 'flag', label: string, value: number) =>
-  `<span class="gm-stat" aria-label="${esc(`${label} ${value}`)}">${iconHtml(icon)}${value}</span>`;
+const statHtml = (icon: 'hp' | 'fuel' | 'ammo' | 'flag', label: string, value: number | string) =>
+  `<span class="gm-stat" aria-label="${esc(`${label} ${value}`)}">${iconHtml(icon)}${esc(String(value))}</span>`;
 
 /**
  * The terrain (name, defence stars, capture points) and the unit seen on it (picture, name, HP,
@@ -29,7 +30,7 @@ export function tileCardHtml(v: GameView): string {
   const u = visibleUnitAt(s, ctrl.session.view(), x, y);
   if (u) {
     const st = unitStats(ctrl.session.rules, u.type);
-    html += `<span class="gm-plate gm-unit" style="--army:${v.color(u.owner)}"><img class="gm-pic" src="${v.picture(u.type, u.owner)}" alt=""><span class="gm-unitbody"><b>${esc(unitName(u.type))}</b><span class="gm-line">${statHtml('hp', t('info.hp'), shownHp(u.hp))}${statHtml(
+    html += `<span class="gm-plate gm-unit" style="--army:${v.color(u.owner)}"><img class="gm-pic" src="${v.picture(u.type, u.owner)}" alt=""><span class="gm-unitbody"><b>${esc(unitName(u.type))}</b><span class="gm-line">${statHtml('hp', t('info.hp'), hpText(s, u, ctrl.session.viewerTeam()))}${statHtml(
       'fuel',
       t('info.fuel'),
       u.fuel,

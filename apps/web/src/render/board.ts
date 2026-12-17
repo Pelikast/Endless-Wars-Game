@@ -1,6 +1,8 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { canSeeUnit, shownHp, tileAt, unitById, type GameEvent, type Unit } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
+import { sameTile } from '../game/cursor.js';
+import { hpHidden, hpText } from '../game/hidden-hp.js';
 import { ghostOf } from '../game/modes.js';
 import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
@@ -70,6 +72,8 @@ export class BoardView {
   private overlayVersion = -1;
   private views = new Map<number, Container>();
   private lastPos = new Map<number, Tile>();
+  /** The unit walking ahead of its order's answer (`walkAhead`) and the tile it walks to. */
+  private ahead: { unit: number; end: Tile } | null = null;
   private walks: UnitWalks;
   /** Animations on tiles: a CO's power on the units it touches, explosions. */
   readonly effects = new TileEffects();
@@ -103,8 +107,8 @@ export class BoardView {
   ) {
     this.shade = new Float32Array(ctrl.session.state.tiles.length);
     this.weather = new WeatherLayer(weatherKit);
-    this.walks = new UnitWalks((id, heading, size) => {
-      const unit = unitById(this.ctrl.session.state, id);
+    this.walks = new UnitWalks((id, heading, size, passer) => {
+      const unit = passer ?? unitById(this.ctrl.session.state, id);
       return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
     });
     this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.weather.layer, this.flashG, this.cursorG, this.fxLayer);
@@ -114,12 +118,13 @@ export class BoardView {
    * Called with the engine's events right after an action is played. A fight's units keep the HP
    * they had (`before`) until it is shown: the battle screen's for those in `shown` (released by
    * `release`), the attacker reaching its target for the others, whose numbers pop up then.
+   * Returns the units whose walk was already under way (`walkAhead`) and goes on.
    */
-  onEvents(events: GameEvent[], before: ReadonlyMap<number, Unit>, shown: ReadonlySet<number>): void {
+  onEvents(events: GameEvent[], before: ReadonlyMap<number, Unit>, shown: ReadonlySet<number>): Set<number> {
+    const going = new Set<number>();
     for (const e of events) {
       if (e.type === 'moved' && e.path.length) {
-        const from = this.lastPos.get(e.unit);
-        if (from) this.walks.start(e.unit, [from, ...e.path]);
+        if (this.walkMoved(e, before, events)) going.add(e.unit);
       } else if (e.type === 'battle') {
         const s = this.ctrl.session.state;
         const ids = [e.attacker, e.defender];
@@ -133,10 +138,15 @@ export class BoardView {
         const atk = unitById(s, e.attacker);
         // A destroyed defender is gone from the state: its number shows where it stood.
         const defPos: Tile | undefined = def ? [def.x, def.y] : this.lastPos.get(e.defender);
+        const team = this.ctrl.session.viewerTeam();
+        const hpOf = (id: number, hp: number) => {
+          const u = before.get(id);
+          return u ? hpText(s, { owner: u.owner, hp }, team) : `${shownHp(hp)}`;
+        };
         this.whenStill(() => {
           this.release(ids);
-          if (defPos) this.fx.push({ x: defPos[0], y: defPos[1], text: `${shownHp(e.defenderHp)}`, t: 0, view: null });
-          if (atk && e.countered) this.fx.push({ x: atk.x, y: atk.y, text: `${shownHp(e.attackerHp)}`, t: -250, view: null });
+          if (defPos) this.fx.push({ x: defPos[0], y: defPos[1], text: hpOf(e.defender, e.defenderHp), t: 0, view: null });
+          if (atk && e.countered) this.fx.push({ x: atk.x, y: atk.y, text: hpOf(e.attacker, e.attackerHp), t: -250, view: null });
         });
       } else if (e.type === 'structureHit') {
         const st = this.ctrl.session.state.structures.find((o) => o.id === e.structure);
@@ -144,6 +154,69 @@ export class BoardView {
       }
       // A structure's shots show their numbers when they land (`playShots`).
     }
+    return going;
+  }
+
+  /**
+   * A unit's move: it walks from where it stood, or from where it was first seen (a unit coming out
+   * of the fog, or one only crossing the seat's sight: `MatchStep.glimpse`, in `before`), along the
+   * tiles the path shows. One with no place on the board afterwards walks as a passer while in
+   * sight; one the action destroys does not walk (its explosion shows it). A move already walking ahead (`walkAhead`)
+   * goes on (true), unless the server stopped it elsewhere (a fog trap).
+   */
+  private walkMoved(e: Extract<GameEvent, { type: 'moved' }>, before: ReadonlyMap<number, Unit>, events: readonly GameEvent[]): boolean {
+    const end = e.path[e.path.length - 1];
+    if (this.ahead?.unit === e.unit) {
+      const went = !!end && sameTile(this.ahead.end, end[0], end[1]);
+      this.ahead = null;
+      if (went) return true;
+    }
+    const was = before.get(e.unit);
+    const from: Tile | undefined = this.lastPos.get(e.unit) ?? (was ? [was.x, was.y] : undefined);
+    const first = e.path[0];
+    const points = from && !(first && sameTile(from, first[0], first[1])) ? [from, ...e.path] : e.path;
+    const s = this.ctrl.session.state;
+    const now = unitById(s, e.unit);
+    const view = this.ctrl.session.view();
+    const rests = !!now && now.carriedBy === null && canSeeUnit(s, view.vis, view.team, now);
+    const destroyed = events.some((d) => d.type === 'destroyed' && d.unit === e.unit);
+    if (rests) {
+      this.walks.start(e.unit, points);
+      return false;
+    }
+    if (destroyed || !was || !this.size) return false;
+    // A local game's state holds the units hidden in fog, and their whole paths: a passer shows only until it is out of sight.
+    const hiddenAt = points.findIndex(([x, y]) => !canSeeUnit(s, view.vis, view.team, { ...was, x, y, carriedBy: null }));
+    const walked = hiddenAt < 0 ? points : points.slice(0, hiddenAt);
+    if (walked.length < 2) return false;
+    this.walks.start(e.unit, walked, 0, { unit: was, view: this.ghosts.addChild(this.theme.unit(was, this.lookOf(was), this.size)) });
+    return false;
+  }
+
+  /**
+   * Walks a move whose order is with the battle's server (`pending`) at once, from where the unit
+   * stands (false: it has nowhere to walk): its step then lets it go on (`walkMoved`), a refusal stops it (`recall`).
+   */
+  walkAhead(unit: number, path: Tile[]): boolean {
+    const from = this.lastPos.get(unit);
+    const end = path[path.length - 1];
+    if (!from || !end) return false;
+    this.ahead = { unit, end };
+    this.walks.start(unit, [from, ...path]);
+    return true;
+  }
+
+  /** Tiles' time left of unit `id`'s walk (a transport walking ahead of its answer: its cargo steps out when it arrives). */
+  walkLeft(id: number): number {
+    return this.walks.left(id);
+  }
+
+  /** The order walking ahead was refused: the unit shows where it stands. */
+  recall(): void {
+    if (!this.ahead) return;
+    this.walks.stop(this.ahead.unit);
+    this.ahead = null;
+    this.unitsKey = '';
   }
 
   /**
@@ -172,6 +245,7 @@ export class BoardView {
    */
   reset(): void {
     this.walks.clear();
+    this.ahead = null;
     this.effects.clear();
     this.cues.clear();
     this.afterMoves = [];
@@ -316,6 +390,7 @@ export class BoardView {
     return {
       army: s.players[u.owner]?.army ?? '',
       shownHp: shownHp(this.heldHp.get(u.id) ?? u.hp),
+      hpHidden: hpHidden(s, u.owner, this.ctrl.session.viewerTeam()),
       done: u.done && u.owner === s.current,
       dived: u.dived,
       capturing,

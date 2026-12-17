@@ -1,5 +1,6 @@
 import { Container } from 'pixi.js';
 import type { Tile } from '@awm/ai';
+import type { Unit } from '@awm/engine';
 import type { WalkHeading } from '@awm/rom';
 import { headingOf } from './heading.js';
 
@@ -16,10 +17,20 @@ interface Walker {
   view: Container | null;
 }
 
+/**
+ * A unit with no place on the board once its move is played (gone out of sight, only crossing it,
+ * loaded, joined): it walks as it was, with a drawing of its own made for the walk, then goes.
+ */
+export interface Passer {
+  unit: Unit;
+  view: Container;
+}
+
 interface Walk {
   points: Tile[];
   t: number;
   walker: Walker | null;
+  passer: Passer | null;
 }
 
 /** Position and heading at `t` ms along a path of neighbouring tiles. */
@@ -47,13 +58,30 @@ export class UnitWalks {
   /** The walker shown for each unit walking or marching on the spot, by id (`BoardView.scene`). */
   readonly views = new Map<number, Container>();
 
-  /** `draw` makes the walking drawing of a unit, or null when there is none. */
-  constructor(private draw: (id: number, heading: WalkHeading, size: number) => Container | null) {}
+  /** `draw` makes the walking drawing of a unit (a passer's own, else the board's), or null when there is none. */
+  constructor(private draw: (id: number, heading: WalkHeading, size: number, passer: Unit | null) => Container | null) {}
 
-  /** Walks unit `id` along `points` after `delay` tiles' time, hidden until then (a unit dropped once its transport arrives). */
-  start(id: number, points: Tile[], delay = 0): void {
-    this.drop(this.walks.get(id)?.walker ?? null);
-    this.walks.set(id, { points, t: -walkMs(delay), walker: null });
+  /**
+   * Walks unit `id` along `points` after `delay` tiles' time, hidden until then (a unit dropped once its
+   * transport arrives); a `passer` walks with its own drawing, destroyed when the walk ends.
+   */
+  start(id: number, points: Tile[], delay = 0, passer: Passer | null = null): void {
+    this.stop(id);
+    this.walks.set(id, { points, t: -walkMs(delay), walker: null, passer });
+  }
+
+  /** Stops unit `id`'s walk (the order that set it going was refused): it shows where it rests. */
+  stop(id: number): void {
+    const w = this.walks.get(id);
+    if (!w) return;
+    this.end(w);
+    this.walks.delete(id);
+  }
+
+  /** Tiles' time left of unit `id`'s walk (0 when it is not walking). */
+  left(id: number): number {
+    const w = this.walks.get(id);
+    return w ? Math.max(0, w.points.length - 1 - w.t / walkMs(1)) : 0;
   }
 
   /** True while a unit is on its way. */
@@ -63,7 +91,7 @@ export class UnitWalks {
 
   /** Stops every walk at once (the move was taken back): the units show where they rest. */
   clear(): void {
-    for (const w of this.walks.values()) this.drop(w.walker);
+    for (const w of this.walks.values()) this.end(w);
     this.walks.clear();
   }
 
@@ -74,12 +102,17 @@ export class UnitWalks {
   step(dt: number, size: number, views: ReadonlyMap<number, Container>, selected: { id: number; heading: WalkHeading; at: Tile } | null): void {
     for (const [id, w] of this.walks) {
       w.t += dt;
-      const view = views.get(id);
+      const view = w.passer?.view ?? views.get(id);
       if (w.t < 0) {
         if (view) view.visible = false;
         continue;
       }
       const p = pathPoint(w.points, w.t);
+      if (p.done && w.passer) {
+        this.end(w);
+        this.walks.delete(id);
+        continue;
+      }
       if (p.done || !view) {
         this.drop(w.walker);
         w.walker = null;
@@ -88,7 +121,7 @@ export class UnitWalks {
         if (view) view.position.set(Math.round(p.x * size), Math.round(p.y * size));
         continue;
       }
-      w.walker = this.walker(id, p.heading, size, w.walker);
+      w.walker = this.walker(id, p.heading, size, w.walker, w.passer?.unit ?? null);
       this.place(w.walker, view, p.x * size, p.y * size);
     }
     const march = selected && !this.walks.has(selected.id) ? selected : null;
@@ -104,16 +137,16 @@ export class UnitWalks {
       this.drop(this.marching.walker);
       this.marching = null;
     }
-    const walker = this.walker(march.id, march.heading, size, this.marching?.walker ?? null);
+    const walker = this.walker(march.id, march.heading, size, this.marching?.walker ?? null, null);
     this.marching = { id: march.id, walker };
     this.place(walker, view, march.at[0] * size, march.at[1] * size);
   }
 
   /** The walker for a heading and size, made anew when they changed. */
-  private walker(id: number, heading: WalkHeading, size: number, old: Walker | null): Walker {
+  private walker(id: number, heading: WalkHeading, size: number, old: Walker | null, passer: Unit | null): Walker {
     if (old && old.heading === heading && old.size === size) return old;
     this.drop(old);
-    const view = this.draw(id, heading, size);
+    const view = this.draw(id, heading, size, passer);
     if (view) this.views.set(id, this.layer.addChild(view));
     return { id, heading, size, view };
   }
@@ -127,6 +160,13 @@ export class UnitWalks {
 
   private show(view: Container | undefined): void {
     if (view) view.visible = true;
+  }
+
+  /** A walk's drawings go: its walker, and a passer's own view. */
+  private end(w: Walk): void {
+    this.drop(w.walker);
+    w.walker = null;
+    w.passer?.view.destroy({ children: true });
   }
 
   private drop(walker: Walker | null): void {

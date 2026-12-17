@@ -1,5 +1,5 @@
 import type { Application } from 'pixi.js';
-import type { Action, GameEvent } from '@awm/engine';
+import type { Action, GameEvent, Unit } from '@awm/engine';
 import type { AiRequest } from '../game/ai-worker.js';
 import AiWorker from '../game/ai-worker.ts?worker&inline';
 import { Controller } from '../game/controller.js';
@@ -108,7 +108,9 @@ export class GameScreen {
     const guided = app.settings.dialogue && !session.setup.ai?.[0];
     this.guide = new GuideDirector(guided ? session.setup.map.guide : undefined, (lines) => this.talk.say(lines));
     this.ctrl = new Controller(session, {
-      onAction: (events) => this.acted(events),
+      onAction: (events, _trapped, glimpse) => this.acted(events, glimpse),
+      onSent: (a) => this.steps.sent(a),
+      onRecalled: () => this.steps.recalled(),
       onUndo: () => this.undone(),
       onRequest: (r) => (r === 'quit' ? hooks.leave() : r === 'restart' ? this.restart() : this.ui.openModal(r)),
       // The person reads why (the controller's toast); both are kept for a problem report.
@@ -176,10 +178,10 @@ export class GameScreen {
   }
 
   /** An action was played: its presentation, dialogue scenes, the save (and a ranked game sent at the end). */
-  private acted(events: GameEvent[]): void {
+  private acted(events: GameEvent[], glimpse: readonly Unit[]): void {
     const session = this.ctrl.session;
     this.talk.checkpoint();
-    this.steps.present(session.log.at(-1), events);
+    this.steps.present(session.log.at(-1), events, glimpse);
     this.sceneMoments(events);
     for (const e of events) if (e.type === 'turn') this.guide.turn(e.player, session.state);
     this.guideStep = this.guide.step;

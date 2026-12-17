@@ -9,7 +9,7 @@ import type { BoardView } from '../board.js';
 import type { Camera, ScreenRect } from '../camera.js';
 import { markedPath, tileMarks, type TileMark } from '../overlay-marks.js';
 import { SUPPLY_SIZE, supplyFrame } from '../supply-pictures.js';
-import { cornerMark } from '../theme.js';
+import { cornerMark, hpBadge } from '../theme.js';
 import { setViewport } from './billboard.js';
 import { SceneryCards } from './cards.js';
 import { aroundTile } from './facing.js';
@@ -284,7 +284,8 @@ export class Diorama {
       if (!look) return;
       // The classic board's badges, in the tile's bottom corners as the camera sees them, standing
       // where the unit stands: the HP right, the capture or cargo mark left.
-      if (look.shownHp < 10) m.beside(c, hpFigure(look.shownHp), 0.28, 5 / 16, 7 / 16);
+      const figure = hpBadge(look);
+      if (figure) m.beside(c, hpFigure(figure), 0.28, 5 / 16, 7 / 16);
       const corner = cornerMark(look);
       // A low supply's mark blinks in the tile's top-right corner (AW1, AW2) or in the badge's, taking turns with it (Dual Strike).
       const blink = look.supply;

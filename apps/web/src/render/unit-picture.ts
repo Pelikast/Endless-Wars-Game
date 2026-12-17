@@ -23,7 +23,7 @@ export function unitPictures(renderer: Renderer, theme: BoardTheme): (type: Unit
     const hit = cache.get(key);
     if (hit !== undefined) return hit;
     const root = new Container();
-    root.addChild(theme.unit(restingUnit(type), { army, shownHp: 10, done: false, dived: false, capturing: false, loaded: false, faceRight: false, supply: null }, SIZE));
+    root.addChild(theme.unit(restingUnit(type), { army, shownHp: 10, hpHidden: false, done: false, dived: false, capturing: false, loaded: false, faceRight: false, supply: null }, SIZE));
     for (const a of animatedSprites(root)) a.gotoAndStop(0);
     const canvas = extractCanvas(renderer, root, new Rectangle(0, 0, SIZE, SIZE));
     // The theme's textures are its cache, kept for the board.

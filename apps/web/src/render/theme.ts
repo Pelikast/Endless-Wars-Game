@@ -16,6 +16,8 @@ import { graphicsPen, type TilePen } from './tile-pen.js';
 export interface UnitLook {
   army: string;
   shownHp: number;
+  /** Its HP are hidden from the viewer (`hpHidden`): a "?" in place of the figure, even at full HP. */
+  hpHidden: boolean;
   done: boolean;
   dived: boolean;
   capturing: boolean;
@@ -272,12 +274,18 @@ export function cornerMark(look: Pick<UnitLook, 'capturing' | 'loaded'>): Corner
   return look.capturing ? 'capture' : look.loaded ? 'cargo' : null;
 }
 
+/** The figure of a unit's HP badge: none at full HP, "?" when they are hidden from the viewer. */
+export function hpBadge(look: Pick<UnitLook, 'shownHp' | 'hpHidden'>): string | null {
+  return look.hpHidden ? '?' : look.shownHp < 10 ? String(look.shownHp) : null;
+}
+
 /** HP, capture and cargo marks drawn over a unit, and the blinking marks of its low supplies. */
 export function drawBadges(c: Container, look: UnitLook, size: number): void {
   const u = size / 16;
-  if (look.shownHp < 10) {
+  const figure = hpBadge(look);
+  if (figure) {
     c.addChild(new Graphics().roundRect(9.5 * u, 9.5 * u, 6.5 * u, 6.5 * u, u).fill(0x111111));
-    const hp = label(String(look.shownHp), 5.5 * u, 0xffffff);
+    const hp = label(figure, 5.5 * u, 0xffffff);
     hp.anchor.set(0.5);
     hp.position.set(Math.round(12.75 * u), Math.round(12.9 * u));
     c.addChild(hp);

@@ -3,6 +3,7 @@ import { attackRange, isProperty, shownHp, structureCovers, structureStats, tile
 import { visibleUnitAt } from '@awm/ai';
 import { t } from '../../i18n/index.js';
 import { armyName, terrainName, unitName } from '../../names.js';
+import { hpText } from '../../game/hidden-hp.js';
 import { esc } from '../dom.js';
 import { objectiveLines } from '../objectives.js';
 import { iconHtml } from './icons.js';
@@ -48,7 +49,7 @@ function unitHtml(v: GameView, x: number, y: number): string {
   const [minR, maxR] = attackRange(s, rules, u);
   const cargo = u.cargo.flatMap((id) => unitById(s, id) ?? []).map((c) => unitName(c.type));
   const body =
-    row('info.hp', `${shownHp(u.hp)} / 10`) +
+    row('info.hp', `${hpText(s, u, session.viewerTeam())} / 10`) +
     row('info.fuel', `${u.fuel} / ${st.fuel}`) +
     (st.ammo ? row('info.ammo', `${u.ammo} / ${st.ammo}`) : '') +
     row('info.move', `${st.move} (${t(`moveTypes.${st.moveType}`)})`) +

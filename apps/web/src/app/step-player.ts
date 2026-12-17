@@ -61,13 +61,22 @@ export class StepPlayer {
     this.tilesBefore = s.tiles.map((t) => ({ ...t }));
   }
 
-  /** Shows `action` and its `events`, played since the last `note`, on the game as it now stands. */
-  present(action: Action | undefined, events: GameEvent[]): void {
+  /**
+   * Shows `action` and its `events`, played since the last `note`, on the game as it now stands;
+   * `glimpse`: units a battle's step shows only crossing the seat's sight, as first seen.
+   */
+  present(action: Action | undefined, events: GameEvent[], glimpse: readonly Unit[] = []): void {
     const session = this.ctrl.session;
     const before = new Map(this.before);
+    for (const u of glimpse) {
+      before.set(u.id, u);
+      this.unitTypes.set(u.id, u.type);
+    }
     const shown = this.queueBattles(events, before);
-    this.board.onEvents(events, before, shown);
-    for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, d.wait);
+    const going = this.board.onEvents(events, before, shown);
+    // A transport that walked ahead of its answer is on its way already: its cargo steps out when it arrives.
+    const ahead = action?.type === 'move' && going.has(action.unit) ? this.board.walkLeft(action.unit) : null;
+    for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, ahead ?? d.wait);
     const tiles = this.tilesBefore;
     for (const e of events) {
       if (e.type === 'turn') this.queueDay();
@@ -94,8 +103,10 @@ export class StepPlayer {
         playLabels(this.board, this.camera, labels, (use) => music.effect(use));
         return null;
       });
-    // The battle screen plays the shots and explosions of the battles it shows.
-    const quiet = events.filter((e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit))));
+    // The battle screen plays the shots and explosions of the battles it shows; a move walking ahead of its answer made its sound already.
+    const quiet = events.filter(
+      (e) => !(shown.has(e.type === 'battle' ? e.attacker : -1) || (e.type === 'destroyed' && shown.has(e.unit)) || (e.type === 'moved' && going.has(e.unit))),
+    );
     music.effectsFor(quiet, session.rules, this.unitTypes);
   }
 
@@ -110,6 +121,17 @@ export class StepPlayer {
       if (kind === 'turnStart' || kind === 'gameOver' || (kind === 'ai' && AI_SPEEDS[app.settings.aiSpeed] === 0)) return null;
       return dayShow(this.ctrl.session);
     });
+  }
+
+  /** A battle's order went to its server: its move walks at once, not after the answer (`BoardView.walkAhead`). */
+  sent(a: Action): void {
+    if (a.type !== 'move' || !this.board.walkAhead(a.unit, a.path)) return;
+    music.effectsFor([{ type: 'moved', unit: a.unit, path: a.path, trapped: false }], this.ctrl.session.rules, this.unitTypes);
+  }
+
+  /** The order sent was refused: its move stops, and the unit shows where it stands. */
+  recalled(): void {
+    this.board.recall();
   }
 
   /** The last action was taken back: what it set going stops, and the board draws the game as it was. */

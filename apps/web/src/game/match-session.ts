@@ -1,4 +1,4 @@
-import { unitById, visibleTiles, type Action, type GameEvent, type GameId, type GameState, type MapDef, type Ruleset, type UnitTypeId } from '@awm/engine';
+import { unitById, visibleTiles, type Action, type GameEvent, type GameId, type GameState, type MapDef, type Ruleset, type Unit, type UnitTypeId } from '@awm/engine';
 import type { AiLevel, View } from '@awm/ai';
 import { applyViewDiff, OnlineError, rulesFor, type MatchService, type MatchStep, type MatchView } from '@awm/online';
 import type { GameSession, GameSetup, UndoBlock } from './session.js';
@@ -19,6 +19,8 @@ export interface PlayedStep {
   trapped: boolean;
   /** The army whose turn the clock ended (the server's tick), else null. */
   timedOut: number | null;
+  /** Units the step shows crossing the seat's sight that neither view holds, where it first saw them (`MatchStep.glimpse`). */
+  glimpse: Unit[];
 }
 
 /** The message key of why the server refused an order (`match.refused.*`). */
@@ -206,7 +208,7 @@ export class MatchSession implements GameSession {
     const next = applyViewDiff(this.head, step.diff);
     if (!next) {
       this.reload((await this.service.view(this.id)).view);
-      return { action: null, events: [], trapped: false, timedOut: null };
+      return { action: null, events: [], trapped: false, timedOut: null, glimpse: [] };
     }
     const type = step.action?.type === 'move' ? unitById(this.state, step.action.unit)?.type : undefined;
     const timedOut = step.cause === 'timeout' ? this.state.current : null;
@@ -214,7 +216,7 @@ export class MatchSession implements GameSession {
     replaceState(this.state, structuredClone(next.state));
     if (step.action && step.cause !== 'undo') this.log.push(step.action);
     if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
-    return { action: step.action, events: step.events, trapped: false, timedOut };
+    return { action: step.action, events: step.events, trapped: false, timedOut, glimpse: step.glimpse ?? [] };
   }
 
   private reload(view: MatchView): void {

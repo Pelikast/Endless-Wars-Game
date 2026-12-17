@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Container } from 'pixi.js';
 import { facesRight, headingOf, restingHeading } from '../src/render/heading.js';
-import { pathPoint, walkMs } from '../src/render/unit-walks.js';
+import { pathPoint, UnitWalks, walkMs } from '../src/render/unit-walks.js';
 import { effectKinds } from '../src/audio/effects.js';
 import { impactDelay } from '../src/render/battle/timing.js';
 import type { GameEvent } from '@awm/engine';
@@ -68,5 +69,51 @@ describe('move sounds', () => {
     expect(pathPoint([[0, 0], ...path], walkMs(path.length) - 1).done).toBe(false);
     // Other effects play to their end.
     expect(kinds.get('attack')).toBe(Infinity);
+  });
+});
+
+describe('passers (units with no place on the board once moved)', () => {
+  const unit = { ...new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'awds', cos: [null, null], seed: 1 }).state.units[0]! };
+
+  it('walk with their own drawing, which goes when the walk ends', () => {
+    const drawn: (number | null)[] = [];
+    const walks = new UnitWalks((_id, _heading, _size, passer) => {
+      drawn.push(passer?.id ?? null);
+      return null;
+    });
+    const view = new Container();
+    walks.start(unit.id, [[2, 2], [3, 2], [4, 2]], 0, { unit, view });
+    walks.step(walkMs(1), 16, new Map(), null);
+    // No walking drawing in this theme: its own view slides along the path.
+    expect(drawn).toEqual([unit.id]);
+    expect(view.destroyed).toBe(false);
+    expect(view.position.x).toBe(48);
+    walks.step(walkMs(2), 16, new Map(), null);
+    expect(view.destroyed).toBe(true);
+    expect(walks.busy).toBe(false);
+  });
+
+  it('go at once when their walk is stopped (the order was refused) or cleared', () => {
+    const walks = new UnitWalks(() => null);
+    const a = new Container();
+    const b = new Container();
+    walks.start(unit.id, [[0, 0], [3, 0]], 0, { unit, view: a });
+    walks.stop(unit.id);
+    expect(a.destroyed).toBe(true);
+    walks.start(unit.id, [[0, 0], [3, 0]], 0, { unit, view: b });
+    walks.clear();
+    expect(b.destroyed).toBe(true);
+    expect(walks.busy).toBe(false);
+  });
+});
+
+describe('walks under way', () => {
+  it('tell how long they have left (a cargo steps out when its transport arrives)', () => {
+    const walks = new UnitWalks(() => null);
+    walks.start(4, [[0, 0], [1, 0], [2, 0], [3, 0]]);
+    expect(walks.left(4)).toBe(3);
+    walks.step(walkMs(1), 16, new Map(), null);
+    expect(walks.left(4)).toBe(2);
+    expect(walks.left(5)).toBe(0);
   });
 });

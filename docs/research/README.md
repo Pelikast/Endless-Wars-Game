@@ -270,6 +270,8 @@ Read for `docs/MATCHES.md` § 4.3 (the server sends each seat a redacted view). 
 
 Consequences for the online view (`viewFor`, lot 1 of `docs/MATCHES.md`): another team's funds are withheld; power meters, COs, units built / lost and each army's live unit count are public; property and income totals are withheld unless the map has a property goal (`captureLimit`); a seen transport's cargo is withheld entirely (empty list, no count); on AW1 and AW2 rules the owner of a property out of sight is withheld (the client draws it in the fog colour), on Dual Strike rules it is shown. Not in the games but needed by our state: a tile's `capturePoints` out of sight is reset to untouched (our engine keeps capture progress on the tile, which would reveal a hidden capturing unit). **Found on the way (not changed, a rules question for the owner)**: the engine's fog ignores rain (`GameState.fog` only), whereas Dual Strike treats rain as fog; AW2 not read on this point.
 
+**Hidden HP outside fog (read 17/12/2026, session 93)**: Dual Strike hides Sonja's HP from other teams **whether or not fog is on**: neither `UnitIcon_DrawEntries` (2D map: the badge replaces the digit, even at full HP), `map3d_draw_tile_unit.c` (`UNIT_MARK_HIDDEN_HP`) nor `info_panel_draw.c` (current player's team ≠ owner's) tests the fog; the battle screen never tests the skill. AW1 and AW2 not read on this point (the client assumes the same).
+
 ## Still to verify
 
 - AW1: which of the two Sturms is the versus one; number of stars displayed by the meter (the engine displays cost / 10000 rounded); effect of Sonja's power's +3 vision (value read, not tried in game).

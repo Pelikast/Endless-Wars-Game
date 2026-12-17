@@ -21,6 +21,7 @@ const DIGITS: Record<string, string[]> = {
   '7': ['###', '..#', '.#.', '.#.', '.#.'],
   '8': ['###', '#.#', '###', '#.#', '###'],
   '9': ['###', '#.#', '###', '..#', '###'],
+  '?': ['###', '..#', '.##', '...', '.#.'],
 };
 
 /** Height of a line of figures, outline included (pixels). */
@@ -33,7 +34,7 @@ const STYLES = { hp: ['#f8f8f8', '#181830'], pop: ['#f8f8f8', '#c01010'] } as co
 
 const cache = new Map<string, Texture>();
 
-/** `text` (figures only) in our pixel figures. */
+/** `text` (figures and "?" only) in our pixel figures. */
 export function pixelText(text: string, style: keyof typeof STYLES): Texture {
   const key = `${style}:${text}`;
   const hit = cache.get(key);
@@ -68,12 +69,8 @@ export function paintOutlined(on: Uint8Array, w: number, h: number, fill: string
   return c;
 }
 
-const figures: Texture[] = [];
-
-/** A unit's hit points (1 to 9) as the diorama shows them. */
-export function hpFigure(hp: number): Texture {
-  return (figures[hp] ??= pixelText(String(hp), 'hp'));
-}
+/** A unit's hit points badge (1 to 9, or "?": `hpBadge`) as the diorama shows it. */
+export const hpFigure = (figure: string): Texture => pixelText(figure, 'hp');
 
 /** The corner marks, 7x7 like the classic board's badges: a cross on ink for a loaded transport, a flag on white for a capture. */
 const CORNER_ROWS: Record<CornerMark, string[]> = {
