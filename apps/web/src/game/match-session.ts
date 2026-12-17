@@ -94,6 +94,11 @@ export class MatchSession implements GameSession {
     return this.head.seq;
   }
 
+  /** The view as presented so far (the steps still queued are not in it): what the device keeps to replay the next ones later. */
+  get presented(): MatchView {
+    return this.head;
+  }
+
   /** The battle is over (the view's `ended`). */
   get ended(): boolean {
     return this.head.ended !== null;
@@ -115,6 +120,11 @@ export class MatchSession implements GameSession {
 
   viewerTeam(): number {
     return this.state.players[this.seat]?.team ?? this.seat;
+  }
+
+  /** Another team's funds in fog: the view holds 0 for them (`viewFor`), and the screen shows "?" as the games do. */
+  fundsWithheld(player: number): boolean {
+    return this.state.fog && (this.state.players[player]?.team ?? player) !== this.viewerTeam();
   }
 
   view(): View {
@@ -170,6 +180,14 @@ export class MatchSession implements GameSession {
   /** Asks the server what changed since the view (the polling and the opening): queues the steps, or reloads the view when they no longer follow. */
   async sync(): Promise<void> {
     const { view, steps } = await this.service.view(this.id, this.seq + this.queue.length);
+    this.receive(view, steps);
+  }
+
+  /**
+   * Takes in the server's head view and its steps: those that follow the view (and the steps already
+   * queued) wait to be presented; when they do not follow (the server no longer keeps them), the head view replaces it.
+   */
+  receive(view: MatchView, steps: MatchStep[]): void {
     const fresh = steps.filter((s) => s.seq > this.seq + this.queue.length);
     if (fresh[0]?.seq === this.seq + this.queue.length + 1) this.queue.push(...fresh);
     else if (view.seq > this.seq + this.queue.length) this.reload(view);

@@ -174,8 +174,11 @@ function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string
   return `<ol class="ew-plist ew-board">${rows}</ol>`;
 }
 
-/** The page of a shared map; `mini` is its minimap (html), drawn by the screen for the window's size. */
-export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status: string): FormSpec {
+/**
+ * The page of a shared map; `mini` is its minimap (html), drawn by the screen for the window's size.
+ * `battles`: online battles are offered (`?dev=matches` until 0.2.0), so a signed-in player may start one on it.
+ */
+export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status: string, battles = false): FormSpec {
   const m = p.map;
   const own = !!me && me.id === m.owner?.id;
   const heading = (s: string) => text(`<h3 class="ew-formhead">${esc(s)}</h3>`);
@@ -194,6 +197,7 @@ export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status
   }
   const buttons = [
     me ? button('ranked', t('online.playRanked'), true) : button('signIn', t('online.signIn'), true),
+    ...(me && battles ? [button('battle', t('match.new'))] : []),
     button('free', t('online.playFree')),
     button('edit', t('online.editCopy')),
     ...(me && !own ? [button('sendRating', t('online.sendRating')), button('report', t('online.report'))] : []),

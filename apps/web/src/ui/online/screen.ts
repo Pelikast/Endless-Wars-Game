@@ -44,6 +44,8 @@ interface OnlineHooks extends ScreenHooks {
   privacy(): void;
   /** Opens the player's online battles (the Battles tab); absent, the tab is not shown (`?dev=matches` until 0.2.0). */
   battles?(): void;
+  /** Opens the New battle window on a published map (present with `battles`). */
+  newBattle?(m: PublishedMap): void;
 }
 
 type Tab = 'maps' | 'mine' | 'account';
@@ -283,7 +285,7 @@ export class OnlineScreen extends PickScreen {
     if (win?.kind === 'rename' && me) return renameSpec(me, status);
     if (win?.kind === 'delete' && me) return deleteAccountSpec(me, status);
     if (win?.kind === 'publish' && this.publishing) return publishSpec(this.publishing, this.service.remote, status);
-    if (win?.kind === 'map') return mapPageSpec(win.page, me, this.minimap(win.page.map.map), status);
+    if (win?.kind === 'map') return mapPageSpec(win.page, me, this.minimap(win.page.map.map), status, !!this.online.newBattle);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.service.remote, status);
   }
 
@@ -427,6 +429,7 @@ export class OnlineScreen extends PickScreen {
     if (id === 'ranked') void this.run(() => this.online.playRanked(m, page.level, page.co));
     else if (id === 'signIn') this.show({ kind: 'signin', then: { kind: 'map', page } });
     else if (id === 'free') this.online.playFree(m);
+    else if (id === 'battle') this.online.newBattle?.(m);
     else if (id === 'edit') this.online.edit(m);
     else if (id === 'sendRating')
       void this.run(async () => {

@@ -7,7 +7,7 @@ import { esc } from '../dom.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
-import { battleFactsHtml, battleLine, draftMap, draftSettings, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft, type BattleDraft, type BattleMap } from './battle-windows.js';
+import { battleFactsHtml, battleLine, draftMap, endedSpec, draftSettings, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft, type BattleDraft, type BattleMap } from './battle-windows.js';
 import { onlineErrorText } from './text.js';
 import { signInSpec, stepIn } from './windows.js';
 
@@ -33,7 +33,12 @@ const TABS: Tab[] = ['turn', 'waiting', 'finished'];
 type Entry = { kind: 'new' | 'signIn' | 'none' } | { kind: 'match'; match: MatchSummary };
 
 /** The window over the list; signing in leads on to `then` (a link's window, a new battle). */
-type Win = { kind: 'new'; draft: BattleDraft } | { kind: 'invite'; url: string } | { kind: 'join'; token: string; game: GameId | null; co: string } | { kind: 'signin'; then: Win | null };
+type Win =
+  | { kind: 'new'; draft: BattleDraft }
+  | { kind: 'ended'; match: MatchSummary }
+  | { kind: 'invite'; url: string }
+  | { kind: 'join'; token: string; game: GameId | null; co: string }
+  | { kind: 'signin'; then: Win | null };
 
 const tabOf = (m: MatchSummary): Tab => (m.status === 'ended' ? 'finished' : m.yourTurn ? 'turn' : 'waiting');
 
@@ -175,6 +180,7 @@ export class BattlesScreen extends PickScreen {
       return;
     }
     const m = e.match;
+    if (m.status === 'ended') return this.show({ kind: 'ended', match: m });
     if (m.status !== 'open') return void this.run(() => this.battleHooks.open(m.id, m.base));
     const url = this.battleHooks.inviteOf(m.id);
     if (url) this.show({ kind: 'invite', url });
@@ -188,9 +194,10 @@ export class BattlesScreen extends PickScreen {
     this.battleHooks.back();
   }
 
-  private async newBattle(): Promise<void> {
+  /** The New battle window; `first`: the map it starts on (a community map's page leads here). */
+  async newBattle(first?: BattleMap): Promise<void> {
     const maps = await this.battleHooks.maps();
-    if (!this.gone) this.show({ kind: 'new', draft: newDraft(maps) });
+    if (!this.gone) this.show({ kind: 'new', draft: newDraft(first ? [first, ...maps] : maps) });
   }
 
   // ---- The windows.
@@ -199,6 +206,7 @@ export class BattlesScreen extends PickScreen {
     const win = this.win;
     const status = this.statusText();
     if (win?.kind === 'new') return newBattleSpec(win.draft, status);
+    if (win?.kind === 'ended') return endedSpec(win.match, status);
     if (win?.kind === 'invite') return inviteSpec(win.url, typeof navigator.share === 'function', status);
     if (win?.kind === 'join') return joinSpec(win.game, win.co, status);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.account.remote, status);
@@ -250,6 +258,7 @@ export class BattlesScreen extends PickScreen {
     if (win.kind === 'signin') return this.signIn(id, values, win.then);
     if (win.kind === 'new' && id === 'create') return this.create(win.draft);
     if (win.kind === 'join' && id === 'join') return this.join(win);
+    if (win.kind === 'ended') return this.ended(id, win.match);
     if (win.kind === 'invite') void this.send(id, win.url);
   }
 
@@ -282,13 +291,29 @@ export class BattlesScreen extends PickScreen {
       return this.render();
     }
     void this.run(async () => {
-      const made = await this.service.create({ map: checked.value, settings: draftSettings(d), co: d.co || null });
-      const url = this.battleHooks.shareable(made.inviteUrl, made.match.base);
-      this.battleHooks.keepInvite(made.match.id, url);
-      this.battles = await this.service.list();
-      this.tab = 'waiting';
-      this.show({ kind: 'invite', url });
+      const mapId = d.maps[d.index]?.mapId;
+      const made = await this.service.create({ ...(mapId ? { mapId } : { map: checked.value }), settings: draftSettings(d), co: d.co || null });
+      await this.invited(made.match, made.inviteUrl);
     });
+  }
+
+  /** A finished battle's window: its board as it ended, or a rematch whose invitation then shows. */
+  private ended(id: string, m: MatchSummary): void {
+    if (id === 'watch') return void this.run(() => this.battleHooks.open(m.id, m.base));
+    if (id !== 'rematch') return;
+    void this.run(async () => {
+      const made = await this.service.rematch(m.id);
+      await this.invited(made.match, made.inviteUrl);
+    });
+  }
+
+  /** A battle just made (new or a rematch): its link kept on this device and shown, the battle under Waiting. */
+  private async invited(match: MatchSummary, inviteUrl: string): Promise<void> {
+    const url = this.battleHooks.shareable(inviteUrl, match.base);
+    this.battleHooks.keepInvite(match.id, url);
+    this.battles = await this.service.list();
+    this.tab = 'waiting';
+    this.show({ kind: 'invite', url });
   }
 
   private join(win: Extract<Win, { kind: 'join' }>): void {

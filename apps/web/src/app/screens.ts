@@ -126,7 +126,12 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
     privacy: () => void showPrivacy(() => void showOnline()),
-    ...(devMatches(location.search) ? { battles: () => void showBattles() } : {}),
+    ...(devMatches(location.search)
+      ? {
+          battles: () => void showBattles(),
+          newBattle: (m: PublishedMap) => void showBattles().then((s) => s?.newBattle({ label: m.name, map: m.map, mapId: m.id })),
+        }
+      : {}),
   });
   app.screens.online = screen;
   window.awmOnline = screen;

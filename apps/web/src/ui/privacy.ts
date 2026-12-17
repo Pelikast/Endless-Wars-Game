@@ -15,16 +15,17 @@ import type { ListRow } from './widgets/list.js';
 /** The project's own address, for questions about one's data (docs/RELEASE.md § 3: the owner validates the page). */
 const CONTACT_EMAIL = 'endlesswars.thegame@gmail.com';
 
-const SECTIONS = ['stored', 'device', 'nothing', 'duration', 'delete', 'contact', 'maps', 'fan'] as const;
+const SECTIONS = ['stored', 'battles', 'device', 'nothing', 'duration', 'delete', 'contact', 'maps', 'fan'] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** The paragraphs of each section (i18n keys); the fan-game notice is the Credits' own. */
 const PARAGRAPHS: Record<Section, string[]> = {
   stored: ['privacy.stored', 'privacy.storedWhere'],
+  battles: ['privacy.battles', 'privacy.battlesNotify', 'privacy.battlesDevice'],
   device: ['privacy.device', 'privacy.deviceToo'],
   nothing: ['privacy.nothing', 'privacy.problemReport'],
   duration: ['privacy.duration'],
-  delete: ['privacy.delete', 'privacy.deleteDevice'],
+  delete: ['privacy.delete', 'privacy.deleteBattles', 'privacy.deleteDevice'],
   contact: ['privacy.contact'],
   maps: ['privacy.maps', 'privacy.mapsReport'],
   fan: ['credits.notice', 'credits.trademarks'],

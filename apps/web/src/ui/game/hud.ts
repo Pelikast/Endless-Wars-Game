@@ -1,5 +1,6 @@
 /** The top plate of a game: army and CO, day, funds, the power meter and the turn's commands. */
 import { powerCost, tagPartnerCost, type GameState, type Player } from '@awm/engine';
+import { MatchSession } from '../../game/match-session.js';
 import type { GameSession } from '../../game/session.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coName } from '../../names.js';
@@ -56,9 +57,10 @@ export function hudHtml(v: GameView, topView: boolean, clock: string | null = nu
   const co = (p.co ? coName(p.co.id) : t('home.noCo')) + (p.tag ? ` / ${coName(p.tag.co.id)}` : '');
   const power = p.co && session.rules.general.powers ? meterHtml(s, session, p) + powerStateHtml(v, p, busy) : '';
   const off = busy ? ' disabled' : '';
+  const funds = session instanceof MatchSession && session.fundsWithheld(p.index) ? '?' : v.num.format(p.funds);
   return `<div class="gm-plate gm-hudplate">
     <div class="gm-who" style="--army:${v.color(p.index)}"><b>${esc(armyName(p.army))}</b><span>${esc(co)}</span></div>
-    <div class="gm-stats"><span>${esc(t('hud.day', { n: s.day }))}</span><span class="gm-funds">${esc(t('hud.funds', { n: v.num.format(p.funds) }))}</span>${clockHtml(clock)}</div>
+    <div class="gm-stats"><span>${esc(t('hud.day', { n: s.day }))}</span><span class="gm-funds">${esc(t('hud.funds', { n: funds }))}</span>${clockHtml(clock)}</div>
     <div class="gm-power">${power}</div>
     <div class="gm-view"><span class="fps" hidden></span>${topView ? topViewHtml() : ''}</div>
     <div class="gm-cmds"><button class="gm-cmd" data-cmd="menu"${busy && v.ctrl.mode.kind !== 'remote' ? ' disabled' : ''}>${esc(t('hud.menu'))}</button><button class="gm-cmd primary" data-cmd="endTurn"${off}>${esc(t('hud.endTurn'))}</button></div>

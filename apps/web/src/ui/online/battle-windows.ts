@@ -14,10 +14,12 @@ import { stepIn } from './windows.js';
 /** Starting funds offered for a new battle. */
 const MATCH_FUNDS: readonly number[] = [0, 1000, 2000, 3000, 5000, 10000];
 
-/** A map a battle may be made on: one of the player's own (saved on this device) or a demo map. */
+/** A map a battle may be made on: one of the player's own (saved on this device), a demo map, or a published one (`mapId`). */
 export interface BattleMap {
   label: string;
   map: MapDef;
+  /** The published map's id: the server makes the battle on the map it holds. */
+  mapId?: string;
 }
 
 /** The New battle window as the player fills it. */
@@ -123,7 +125,8 @@ export function battleFactsHtml(m: MatchSummary): string {
   const rules = [t(m.settings.fog ? 'match.fogOn' : 'match.fogOff'), fundsText(m.settings.funds), hoursLabel(m.settings.turnHours)];
   const seats = m.seats
     .map((s) => {
-      const name = s.name === null ? t('match.freeSeat') : s.you ? t('match.you', { name: s.name }) : s.name;
+      // A seat without a name is free while the battle waits for players, else its player deleted their account.
+      const name = s.name === null ? t(m.status === 'open' ? 'match.freeSeat' : 'account.deletedPlayer') : s.you ? t('match.you', { name: s.name }) : s.name;
       return `<li>${esc(armyName(s.army))} <b>${esc(name)}</b>${s.co ? ` · ${esc(coLabel(s.co))}` : ''}</li>`;
     })
     .join('');
@@ -133,4 +136,15 @@ export function battleFactsHtml(m: MatchSummary): string {
     <p class="ew-pfacts">${rules.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <ul class="ew-plist">${seats}</ul>
     <p class="ew-ptext ew-status">${esc(battleLine(m))}</p>`;
+}
+
+/** A finished battle: its facts, See the board (the game screen on its last view) and Rematch (the same map and rules, a new link). */
+export function endedSpec(m: MatchSummary, status: string): FormSpec {
+  return {
+    title: m.mapName,
+    lines: [text(battleFactsHtml(m)), para(t('match.rematchHint'))],
+    buttons: [button('rematch', t('match.rematch'), true), button('watch', t('match.watch'))],
+    status,
+    focus: 'rematch',
+  };
 }

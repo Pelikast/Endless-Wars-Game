@@ -4,6 +4,10 @@ import { LocalMatches, type MatchService, type Profile } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Controller } from '../src/game/controller.js';
 import { MatchSession } from '../src/game/match-session.js';
+import { setLanguage } from '../src/i18n/index.js';
+import { hudHtml } from '../src/ui/game/hud.js';
+
+setLanguage('en');
 
 /** A battle refereed by its server (`LocalMatches`, the same `playMatch` as the edge function), played through the controller from each seat's view. */
 
@@ -176,6 +180,44 @@ describe('online battle play', () => {
     }
     expect(b.ctrl.mode.kind).toBe('idle');
     expect(b.session.state).toEqual((await b.service.view(b.session.id)).view.state);
+  });
+
+  it('opened later from the view it last presented, a seat watches the turn it missed step by step', async () => {
+    const { a, b, as, id } = await fogBattle();
+    // Bob's device closes on its view before Ann's turn; Ann plays her whole turn meanwhile.
+    const kept = structuredClone(b.session.presented);
+    while (await moveOne(a)) onlySeen(a);
+    await endTurn(a);
+    const head = await as(bob).view(id, kept.seq);
+    expect(head.steps.length).toBeGreaterThan(1);
+
+    const later = new MatchSession(id, kept, 'aw2', as(bob));
+    later.receive(head.view, head.steps);
+    const shown: GameEvent[][] = [];
+    const ctrl = new Controller(later, { onAction: (events) => shown.push(events) });
+    expect(ctrl.mode.kind).toBe('remote');
+    for (let n = 0; n < 200 && ctrl.mode.kind === 'remote'; n++) {
+      ctrl.remoteStep();
+      await ctrl.settled();
+    }
+    expect(shown).toHaveLength(head.steps.length);
+    expect(ctrl.mode.kind).toBe('idle');
+    expect(later.state).toEqual(head.view.state);
+
+    // Steps that no longer follow the kept view (the server dropped older ones): the head view, nothing to present.
+    const stale = new MatchSession(id, kept, 'aw2', as(bob));
+    stale.receive(head.view, head.steps.slice(1));
+    expect(stale.waiting).toBe(false);
+    expect(stale.state).toEqual(head.view.state);
+  });
+
+  it('shows "?" for the funds fog withholds: the other team\'s, never the seat\'s own', async () => {
+    const { a, b } = await fogBattle();
+    const funds = (d: Device) => hudHtml({ ctrl: d.ctrl, color: () => '#000', num: new Intl.NumberFormat('en'), picture: () => '' }, false).match(/gm-funds">([^<]*)</)?.[1];
+    expect(funds(a)).toMatch(/^[\d,]+ G$/);
+    expect(b.session.fundsWithheld(0)).toBe(true);
+    expect(b.session.fundsWithheld(1)).toBe(false);
+    expect(funds(b)).toBe('? G');
   });
 
   it('ends the battle for both seats when one resigns', async () => {

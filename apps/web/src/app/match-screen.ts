@@ -2,6 +2,7 @@ import type { GameId } from '@awm/engine';
 import type { Controller } from '../game/controller.js';
 import { MatchSession, pollDelay } from '../game/match-session.js';
 import { matches } from '../online/matches.js';
+import { keepSeenView, seenView } from '../online/seen-views.js';
 import { onWorkerMessage } from './notifications.js';
 
 /**
@@ -10,17 +11,38 @@ import { onWorkerMessage } from './notifications.js';
  * battle reaches the service worker. The game screen presents them at the computer's pace (`remoteStep`).
  */
 
-/** The battle's session for this device's seat (`OnlineError` when it cannot be read). */
+/**
+ * The battle's session for this device's seat (`OnlineError` when it cannot be read). It starts from
+ * the view this device last presented when it has one, so the steps since (the opponents' turn) are
+ * presented as they would have been live; else from the head view.
+ */
 export async function loadBattle(id: string, base: GameId): Promise<MatchSession> {
   const service = matches();
-  const { view } = await service.view(id);
-  return new MatchSession(id, view, view.map?.rules.base ?? base, service);
+  const seen = await seenView(id);
+  const { view, steps } = await service.view(id, seen?.seq);
+  const game = view.map?.rules.base ?? base;
+  if (seen && seen.seat === view.seat && seen.seq < view.seq) {
+    try {
+      const session = new MatchSession(id, { ...seen, map: view.map }, game, service);
+      session.receive(view, steps);
+      return session;
+    } catch (e) {
+      // A view this device kept that no longer reads (an older format): the head view, as without one.
+      console.warn('Seen battle view not used', e);
+    }
+  }
+  return new MatchSession(id, view, game, service);
+}
+
+/** Keeps what the screen presented of the battle, to replay what comes after when it is opened again. */
+function keepPresented(session: MatchSession): void {
+  void keepSeenView(session.id, session.presented);
 }
 
 /**
  * Asks the server what the other seats played, every 10 s and every 60 s once nothing came for 5
  * minutes, only while the page shows (at once when it shows again, or when a notice of this battle
- * came). Returns what stops it.
+ * came). What the screen presented is kept when the page hides and when it stops. Returns what stops it.
  */
 export function watchBattle(ctrl: Controller): () => void {
   const session = ctrl.session;
@@ -47,7 +69,11 @@ export function watchBattle(ctrl: Controller): () => void {
     schedule();
   };
   const visible = () => {
-    if (document.hidden) return clearTimeout(timer);
+    if (document.hidden) {
+      // The page may not come back (a phone closes it): what was presented is kept now.
+      if (session instanceof MatchSession) keepPresented(session);
+      return clearTimeout(timer);
+    }
     news = Date.now();
     void poll();
   };
@@ -59,6 +85,7 @@ export function watchBattle(ctrl: Controller): () => void {
   });
   schedule();
   return () => {
+    if (session instanceof MatchSession) keepPresented(session);
     stopped = true;
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', visible);

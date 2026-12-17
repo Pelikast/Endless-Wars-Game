@@ -5,7 +5,7 @@ import { pollDelay } from '../src/game/match-session.js';
 import { confirmItems } from '../src/game/main-menu.js';
 import { setLanguage } from '../src/i18n/index.js';
 import { deepLinkOf, devMatches, historyStep } from '../src/ui/boot.js';
-import { battleFactsHtml, battleLine, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft } from '../src/ui/online/battle-windows.js';
+import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft } from '../src/ui/online/battle-windows.js';
 
 /** The Battles screen's pure parts: links, the New battle draft, the windows, a battle's facts, the polling's pace. */
 
@@ -98,8 +98,16 @@ describe('a battle in the list', () => {
     const html = battleFactsHtml(summary());
     expect(html).toContain('&#60;River&#62;');
     expect(html).toContain('Ann (you)');
-    expect(html).toContain('free seat');
     expect(html).toContain('Day 4');
+    expect(battleFactsHtml(summary({ status: 'open' }))).toContain('free seat');
+    expect(battleFactsHtml(summary({ status: 'ended' }))).toContain('deleted player');
+  });
+
+  it('offers Rematch first on a finished battle, and See the board', () => {
+    const spec = endedSpec(summary({ status: 'ended', ended: { winnerTeam: 0 }, current: null }), '');
+    expect(spec.title).toBe('<River>');
+    expect(spec.buttons.map((b) => b.id)).toEqual(['rematch', 'watch']);
+    expect(spec.focus).toBe('rematch');
   });
 });
 
