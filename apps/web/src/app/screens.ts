@@ -23,7 +23,8 @@ import { mapPicture } from '../render/map-picture.js';
 import type { BoardTheme } from '../render/theme.js';
 import { loadMissions } from '../rom/store.js';
 import { loadGame, saveGame, type SavedGame } from '../settings.js';
-import { bootScreen, devMatches, menuEntries, type Screen } from '../ui/boot.js';
+import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
+import { battlesShown } from './dev-matches.js';
 import { CreditsScreen } from '../ui/credits.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
 import { MapsScreen } from '../ui/setup/maps.js';
@@ -126,7 +127,7 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
     privacy: () => void showPrivacy(() => void showOnline()),
-    ...(devMatches(location.search)
+    ...(battlesShown
       ? {
           battles: () => void showBattles(),
           newBattle: (m: PublishedMap) => void showBattles().then((s) => s?.newBattle({ label: m.name, map: m.map, mapId: m.id })),
@@ -166,7 +167,7 @@ async function showBattles(): Promise<BattlesScreen | null> {
  * tapped while the game is open leads to its battle, unless a game is on screen (the Battles tab lists it).
  */
 export function followNotices(): void {
-  if (!devMatches(location.search)) return;
+  if (!battlesShown) return;
   renewNotify();
   onWorkerMessage((m) => {
     if (m.type !== 'awm-open' || app.screens.game) return;
@@ -311,7 +312,7 @@ export async function showHome(): Promise<void> {
 
 /** The Online entry carries the number of battles waiting for the player's turn (signed in, `?dev=matches` until 0.2.0). */
 async function markBattles(menu: MainMenu): Promise<void> {
-  if (!devMatches(location.search) || !online().user()) return;
+  if (!battlesShown || !online().user()) return;
   try {
     const waiting = (await matches().list()).filter((m) => m.yourTurn).length;
     menu.setBadge('online', waiting);
@@ -409,7 +410,7 @@ async function showOptions(): Promise<void> {
     romCommand: (cmd: string, game: GameId) => void romCommand(cmd, game, showImport),
     addRoms: (files: File[]) => void addRoms(files),
     ...saveOptions(),
-    ...(devMatches(location.search) ? { notify: notifyOptions } : {}),
+    ...(battlesShown ? { notify: notifyOptions } : {}),
   });
   music.playSong('menu');
 }

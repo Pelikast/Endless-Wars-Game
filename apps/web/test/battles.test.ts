@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MatchSummary } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { pollDelay } from '../src/game/match-session.js';
@@ -41,8 +41,31 @@ describe('battle links', () => {
     expect(deepLinkOf('?join=abc&game=zz')).toEqual({ kind: 'join', token: 'abc', game: null });
     expect(deepLinkOf('?match=42')).toEqual({ kind: 'match', id: '42' });
     expect(deepLinkOf('?dev=norom')).toBeNull();
-    expect(devMatches('?dev=norom&dev=matches')).toBe(true);
-    expect(devMatches('?dev=norom')).toBe(false);
+    expect(devMatches('?dev=norom&dev=matches', false)).toBe(true);
+    expect(devMatches('?dev=norom', false)).toBe(false);
+    expect(devMatches('', true)).toBe(true);
+  });
+
+  it('remembers ?dev=matches on the device, for the app started from the home screen without it', async () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => void stored.set(k, v),
+      removeItem: (k: string) => void stored.delete(k),
+    });
+    const shown = async (search: string): Promise<boolean> => {
+      vi.stubGlobal('location', { search });
+      vi.resetModules();
+      return (await import('../src/app/dev-matches.js')).battlesShown;
+    };
+    try {
+      expect(await shown('')).toBe(false);
+      expect(stored.has('awm-dev-matches')).toBe(false);
+      expect(await shown('?dev=matches')).toBe(true);
+      expect(await shown('')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('puts the Battles screen one level below the online screen', () => {

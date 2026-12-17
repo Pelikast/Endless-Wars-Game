@@ -103,9 +103,12 @@ export function devBoard(search: string): BoardDisplay | null {
   return dev.includes('classic') ? 'classic' : dev.includes('hd2d') ? 'hd2d' : null;
 }
 
-/** Online battles are shown only with `?dev=matches` until version 0.2.0 (docs/MATCHES.md). */
-export function devMatches(search: string): boolean {
-  return new URLSearchParams(search).getAll('dev').includes('matches');
+/**
+ * Online battles are shown only with `?dev=matches` until version 0.2.0 (docs/MATCHES.md), or on a
+ * device that has seen it once (`remembered`): an app added to the home screen starts without it.
+ */
+export function devMatches(search: string, remembered: boolean): boolean {
+  return remembered || new URLSearchParams(search).getAll('dev').includes('matches');
 }
 
 /**

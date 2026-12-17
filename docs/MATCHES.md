@@ -662,6 +662,20 @@ cold); join 715 to 1,978; **act p50 521 to 735, p95 957 to 1,182** (target p50 <
 battle, plays, writes every seat's rows and answers; worth measuring from a phone before optimising, the
 container's proxy adds latency); view p50 133 to 135; list 140 to 148.
 
+## 8k. The owner's phone tests (session 94, 17/12/2026, version 0.1.12)
+
+- **The installed app had no battles**: an app added to the iPhone's home screen starts at the manifest's address,
+  without `?dev=matches`. The flag, once seen, is now kept on the device (`app/dev-matches.ts`, localStorage
+  `awm-dev-matches`, `ENGINEERING.md` § 2.2; test in `battles.test.ts`), and an invitation link always carries
+  `dev=matches` until 0.2.0 (the installed app's address has no `dev` switch to copy). The key goes with the flag.
+- **The test notification on Mac Chrome did not show.** Read-only check of the server: Vault holds the three
+  secrets; the owner's live subscription (FCM) has `last_success_at` 17/12 10:45:59 UTC (FCM answered 2xx to the
+  test), an older one was disabled by FCM at once (404/410, replaced). The production `sw.js` has its `push` and
+  `notificationclick` handlers. So the push left the server and reached Google: what remains is on the Mac, either
+  macOS blocking Chrome's notifications (System Settings → Notifications → Google Chrome, or a Focus mode) or
+  Chrome dropping the message (`chrome://gcm-internals`, "Start recording", then the test: a decryption error would
+  show there). To be read by the owner.
+
 ## 9. Owner's decisions (all seven confirmed by the owner on 16/12/2026)
 
 1. **Entry point**: a **Battles tab on the Online screen** + a number on the Online menu entry

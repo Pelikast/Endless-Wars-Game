@@ -1,12 +1,13 @@
-import { deepLinkOf, devMatches, type DeepLink } from '../ui/boot.js';
+import { deepLinkOf, type DeepLink } from '../ui/boot.js';
+import { battlesShown } from './dev-matches.js';
 
 /**
  * The battle link the page was opened with (`?join=` / `?match=`, docs/MATCHES.md § 8), kept until it
  * is answered: through the first visit's ROM import and the sign-in, the title leads to the Battles
- * screen with it instead of the menu. Only with `?dev=matches` until version 0.2.0.
+ * screen with it instead of the menu. Only with `?dev=matches` (or remembered, `app/dev-matches.ts`) until version 0.2.0.
  */
 
-let pending: DeepLink | null = devMatches(location.search) ? deepLinkOf(location.search) : null;
+let pending: DeepLink | null = battlesShown ? deepLinkOf(location.search) : null;
 
 /** The link still to answer, if any. */
 export function pendingLink(): DeepLink | null {

@@ -46,12 +46,12 @@ export function keepInvite(match: string, url: string | null): void {
 
 /**
  * The link the creator sends: the server's invitation, the battle's game (the joiner picks a CO of it
- * before the server answers) and, until version 0.2.0, this page's `dev` switches (`?dev=matches`
- * shows the battles at all).
+ * before the server answers) and, until version 0.2.0, this page's `dev` switches with `matches`
+ * (it shows the battles at all; the installed app remembers it without carrying it in its address).
  */
 export function shareableInvite(url: string, game: GameId): string {
   const u = new URL(url, location.href);
   u.searchParams.set('game', game);
-  for (const d of new URLSearchParams(location.search).getAll('dev')) u.searchParams.append('dev', d);
+  for (const d of new Set([...new URLSearchParams(location.search).getAll('dev'), 'matches'])) u.searchParams.append('dev', d);
   return u.href;
 }
