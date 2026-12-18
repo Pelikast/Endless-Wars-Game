@@ -27,7 +27,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 
 ## 2. Lots
 
-### Lot A: menus and quick client fixes (version + 1)
+### Lot A: menus and quick client fixes (version + 1) — done, published as 0.2.1 (18/12/2026, session 96)
 - [x] A1. Campaign screen (`ui/setup/campaign.ts`): open on the series list (campaign, training, War Room,
   versus…), the cursor on the last played series, not on its missions (today War Rooms are reached only
   through Back; probably why a Reddit player thought AW2's War Room and versus maps were missing).
