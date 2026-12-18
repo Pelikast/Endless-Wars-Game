@@ -69,7 +69,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - [ ] C1. Soldier phase: AW1 attacks when `row[0] < roll` (§ 1), AW2 unchanged.
 - [ ] C2. Lander purchase: AW1 uses `profile[0x07]` unhalved; check and fix AW2's land count (soldiers).
 - [ ] C3. Attack score wraps to 16 bits unsigned in AW1 (and AW2 if its code does the same).
-- [ ] C4. `aw1.md` § 3 mission names from the ROM.
+- [x] C4. `aw1.md` § 3 mission names from the ROM.
 - [ ] C5. (Owner, 18/12/2026, found in lot B) A on a Minicannon / Black Cannon / other structure shows its fire
   zone with every input (mouse, keyboard, pad), not only a tap that moves the cursor: `game/controller.ts`
   `tapIdle` (`!again`) opens the game menu instead. Test first, client only.

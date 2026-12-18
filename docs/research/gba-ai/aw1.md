@@ -92,14 +92,14 @@ careful chance of that unit type.
 
 | maps | missions | CO | record | Tank | Artillery | Infantry |
 | --- | --- | --- | --- | --- | --- | --- |
-| aw1:129, 138 | **It's War!**, History Lesson! | Olaf | 20 | 100/0 | 100/0 | 100/0 |
+| aw1:129, 138 | **It's War!**, Blizzard Battle! | Olaf | 20 | 100/0 | 100/0 | 100/0 |
 | aw1:132, 134-136 | Max Strikes!, Olaf's Navy, Olaf's Sea Strike!, Max Strikes! | Olaf | 22 | 100/0 | 100/0 | 100/0 |
-| aw1:130, 133, 137, 139 | Gunfighter!, Max's Folly?, Sniper!, Sami's Debut! | Grit | 24-26 | 100/0 | 90/100 | 90/10 |
+| aw1:130, 133, 137, 139 | Gunfighter!, Max's Folly?, Sniper!, History Lesson! | Grit | 24-26 | 100/0 | 90/100 | 90/10 |
 | aw1:131 | Air Ace! | Eagle | 77 | 100/40 | 100/100 | 90/0 |
-| aw1:140, 153-155 | Kanbei Arrives!, Wings of Victory! ×3 | Eagle | 29 | 100/40 | 90/100 | 90/10 |
-| aw1:141-143 | Mighty Kanbei!, Kanbei's Error?, Divide & Conquer! | Kanbei | 37 | 100/0 | 100/0 | 100/0 |
-| aw1:144-146 | Sami Marches On!, Sonja's Goal!, Captain Drake! | Sonja | 41-43 | 90/20 | 90/100 | 90/10 |
-| aw1:147-152, 156-157 | Captain Drake! ×2, Naval Clash! ×3, Battle Mystery! ×2 | Drake | 34 | 90/10 | 90/100 | 90/10 |
+| aw1:140, 153-155 | Sami's Debut!, Wings of Victory! ×3 | Eagle | 29 | 100/40 | 90/100 | 90/10 |
+| aw1:141-143 | Kanbei Arrives!, Mighty Kanbei!, Kanbei's Error? | Kanbei | 37 | 100/0 | 100/0 | 100/0 |
+| aw1:144-146 | Divide & Conquer!, Sami Marches On!, Sonja's Goal! | Sonja | 41-43 | 90/20 | 90/100 | 90/10 |
+| aw1:147-152, 156-157 | Captain Drake! ×3, Naval Clash! ×3, Battle Mystery! ×2 | Drake | 34 | 90/10 | 90/100 | 90/10 |
 | aw1:158 | Battle Mystery! (3rd) | Drake | 88 | 100/20 | 90/100 | 90/10 |
 | aw1:159 | Andy Times Two! | Eagle, Andy | 31, 7 | 100/10, 90/10 | 90/100 | 90/10 |
 | aw1:160 | Enigma | Sturm | 85 | 90/10 | 90/100 | 90/10 |
@@ -107,7 +107,7 @@ careful chance of that unit type.
 | aw1:162 | Rivals! | Eagle | 87 | 100/40 | 90/100 | 90/10 |
 | aw1:119-122 | Field Training (first four) | Olaf | 20-21 | 100/0 | 100/0 | 100/0 |
 
-(Mission names from `docs/research/ranks.md`; the branch order of the repeated names follows the
+(Mission names read from the ROM's own map entries, through `packages/rom` (US AW1, campaign group, `aw1:129`-`162`); the branch order of the repeated names follows the
 map ids.)
 
 Reading: every Olaf and Kanbei mission is **fully reckless** (careful 1 % of the time, `row[1] = 0 ≥ roll` only for roll 0; no risk cut-off below
