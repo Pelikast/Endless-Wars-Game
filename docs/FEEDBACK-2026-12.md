@@ -82,7 +82,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - [ ] G2. Seats: the host chooses which human plays which army and which armies the computer plays, allied
   or enemy (maps whose army is "computer" become playable); computer turns computed by the server in
   chunks, as the ranked replay does (`docs/MATCHES.md` § 9 decision 4 reversed by the owner).
-- [ ] G3. No more links: the invitation is a code only; a "Rejoindre" entry asks for it (the installed
+- [x] G3. No more links: the invitation is a code only; a "Rejoindre" entry asks for it (the installed
   web app cannot open links). Old links: show the code instead.
 - Owner's wishes (18/12/2026): every map playable online, ROM maps included, **without the server keeping
   a map extracted from a ROM** (both players must own the same game), and the computer armies' turns
