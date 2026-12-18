@@ -2,13 +2,15 @@
  * What the Battles screen shows (pure: state → HTML, or the lines and buttons of a `FormWindow`): a
  * battle's facts, the New battle window, the invitation with its code, and joining with a code.
  */
-import { formatCode, OnlineError, TURN_HOURS, type MatchPreview, type MatchSettings, type MatchSummary, type TurnHours } from '@awm/online';
+import { formatCode, OnlineError, TURN_HOURS, type MatchPreview, type SeatPlan, type MatchSettings, type MatchSummary, type TurnHours } from '@awm/online';
 import type { GameId, MapDef } from '@awm/engine';
 import { coChoices } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { esc } from '../dom.js';
 import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
+import type { JoinCheck } from './join-check.js';
+import { defaultSeats, isDevicesBattle, issueLines, seatsIssue, seatsSummary, type SeatsDraft } from './seats-window.js';
 import { onlineErrorText } from './text.js';
 import { stepIn } from './windows.js';
 
@@ -42,18 +44,20 @@ export interface BattleDraft {
   hours: TurnHours;
   /** The player's CO ('' = the map's own). */
   co: string;
+  /** Who plays each army, and on which team. */
+  seats: SeatsDraft;
 }
 
 /** A first draft: the map, its fog, 1000 G, 3 days a turn (the owner's default), the map's CO. */
 export function newDraft(map: BattleMap | null): BattleDraft {
-  return { map, fog: !!map?.map.fog, funds: 1000, hours: 72, co: '' };
+  return { map, fog: !!map?.map.fog, funds: 1000, hours: 72, co: '', seats: defaultSeats(map?.map ?? null) };
 }
 
 /** The map a draft makes a battle on. */
 export const draftMap = (d: BattleDraft): MapDef | null => d.map?.map ?? null;
 
-/** The draft on another map: it takes the map's own fog, and the CO goes back to the map's. */
-export const chooseMap = (d: BattleDraft, map: BattleMap): BattleDraft => ({ ...d, map, fog: !!map.map.fog, co: '' });
+/** The draft on another map: it takes the map's own fog, teams and armies, and the CO goes back to the map's. */
+export const chooseMap = (d: BattleDraft, map: BattleMap): BattleDraft => ({ ...d, map, fog: !!map.map.fog, co: '', seats: defaultSeats(map.map) });
 
 /** A value of the New battle window moved to its next (`dir` 1) or previous one (the map is chosen in its own window: `chooseMap`). */
 export function stepDraft(d: BattleDraft, id: string, dir: 1 | -1): BattleDraft {
@@ -88,14 +92,15 @@ export function newBattleSpec(d: BattleDraft, status: string): FormSpec {
   else
     lines.push(
       { kind: 'pick', id: 'map', label: t('match.map'), value: `${d.map?.label ?? ''} · ${t('match.armies', { n: map.players.length })}`, opens: true },
+      { kind: 'pick', id: 'seats', label: t('match.seats.label'), value: seatsSummary(d.seats), opens: true },
       { kind: 'pick', id: 'fog', label: t('match.fog'), value: t(d.fog ? 'match.on' : 'match.off') },
       { kind: 'pick', id: 'funds', label: t('match.funds'), value: fundsText(d.funds) },
       { kind: 'pick', id: 'hours', label: t('match.turnTime'), value: hoursLabel(d.hours) },
       { kind: 'pick', id: 'co', label: t('online.yourCo'), value: coText(d.co || null) },
     );
-  // A ROM's map cannot make a battle yet: the server never holds a map extracted from a ROM.
-  if (d.map?.rom) lines.push(para(t('match.romMapsSoon'), 'ew-ptext ew-dim'));
-  return { title: t('match.new'), lines, buttons: map && !d.map?.rom ? [button('create', t('match.invite'), true)] : [], status };
+  if (map) lines.push(...issueLines(d.seats));
+  if (map && isDevicesBattle(d.seats, !!d.map?.rom)) lines.push(para(t('match.limits'), 'ew-ptext ew-dim'));
+  return { title: t('match.new'), lines, buttons: map && !seatsIssue(d.seats) ? [button('create', t('match.invite'), true)] : [], status };
 }
 
 /** The invitation: the code in large type (a text to select by hand), Share where the device has it, Copy. */
@@ -117,12 +122,30 @@ export interface JoinDraft {
   code: string;
   preview: MatchPreview | null;
   co: string;
+  /** What this device owns of the battle's map, checked once the battle is found (a ROM map needs the same mission). */
+  check?: JoinCheck;
+}
+
+/** A battle's map name: a ROM battle keeps none on the server, so the game's is shown (`name`: the mission's, when this device has it). */
+export const battleName = (mapName: string, base: GameId, name?: string): string => mapName || name || t('match.gameMap', { game: t(`games.${base}`) });
+
+/** A device battle's plan as an invitation shows it: who plays each army and its team (army names when this device knows the map). */
+function planHtml(plan: SeatPlan, armies: readonly string[] | undefined): string {
+  const rows = plan.map((s, i) => {
+    const army = armies?.[i];
+    const who = t(s.by === 'computer' ? 'match.seats.who.computer' : 'match.seats.who.human');
+    return `<li>${esc(army ? armyName(army) : t('match.seats.armyN', { n: i + 1 }))} <b>${esc(who)}</b> · ${esc(t('match.seats.teamN', { n: s.team + 1 }))}</li>`;
+  });
+  return `<ul class="ew-plist">${rows.join('')}</ul>`;
 }
 
 /** A battle's map, game, creator and seats, as an invitation shows them before it is taken. */
-export function previewHtml(p: MatchPreview): string {
-  const facts = [t(`games.${p.base}`), t('match.createdBy', { name: p.creator ?? t('account.deletedPlayer') }), t('match.seatsTaken', { taken: p.taken, n: p.seats })];
-  return `<p class="ew-pname">${esc(p.mapName)}</p><p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>`;
+export function previewHtml(p: MatchPreview, check?: JoinCheck): string {
+  // Computer armies are never free: only the people's seats are counted.
+  const seats = p.plan ? p.plan.filter((s) => s.by === 'human').length : p.seats;
+  const facts = [t(`games.${p.base}`), t('match.createdBy', { name: p.creator ?? t('account.deletedPlayer') }), t('match.seatsTaken', { taken: p.taken, n: seats })];
+  const plan = p.plan ? planHtml(p.plan, check?.mission?.map.players.map((a) => a.army)) : '';
+  return `<p class="ew-pname">${esc(battleName(p.mapName, p.base, check?.mission?.name))}</p><p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>${plan}`;
 }
 
 /** Joining: the code to type, then (once the battle is found) its facts and the CO to choose from its game. */
@@ -136,9 +159,13 @@ export function joinSpec(d: JoinDraft, status: string): FormSpec {
       buttons: [button('lookup', t('match.lookup'), true)],
       status,
     };
+  const head = text(previewHtml(preview, d.check));
+  // This device cannot play the battle: say why, and offer no Join.
+  if (d.check?.blocked) return { title, lines: [head, para(t(d.check.blocked))], buttons: [], status };
+  const limits = preview.kind === 'devices' ? [para(t('match.limits'), 'ew-ptext ew-dim')] : [];
   return {
     title,
-    lines: [text(previewHtml(preview)), para(t('match.joinPickHint')), { kind: 'pick', id: 'co', label: t('online.yourCo'), value: coText(d.co || null) }],
+    lines: [head, ...limits, para(t('match.joinPickHint')), { kind: 'pick', id: 'co', label: t('online.yourCo'), value: coText(d.co || null) }],
     buttons: [button('join', t('match.join'), true)],
     status,
     focus: 'join',
@@ -188,7 +215,7 @@ export function battleFactsHtml(m: MatchSummary, now = Date.now(), named = true)
   // `deadline` is absent from the summaries of a server deployed before it was added.
   const left = m.deadline ? [timeLeftText(m.deadline, now)] : [];
   const facts = [t(`games.${m.base}`), ...(m.status === 'open' ? [] : [t('match.day', { n: m.day })]), ...left];
-  return `${named ? `<p class="ew-pname">${esc(m.mapName)}</p>` : ''}
+  return `${named ? `<p class="ew-pname">${esc(battleName(m.mapName, m.base))}</p>` : ''}
     <p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <p class="ew-pfacts">${rules.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <ul class="ew-plist">${seats}</ul>
@@ -198,7 +225,7 @@ export function battleFactsHtml(m: MatchSummary, now = Date.now(), named = true)
 /** A finished battle: its facts, See the board (the game screen on its last view) and Rematch (the same map and rules, a new link). */
 export function endedSpec(m: MatchSummary, status: string): FormSpec {
   return {
-    title: m.mapName,
+    title: battleName(m.mapName, m.base),
     lines: [text(battleFactsHtml(m, Date.now(), false)), para(t('match.rematchHint'))],
     buttons: [button('rematch', t('match.rematch'), true), button('watch', t('match.watch'))],
     status,

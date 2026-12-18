@@ -7,6 +7,7 @@ import { actionMoments, DialogueDirector, endTurnMoment } from '../game/dialogue
 import { GuideDirector } from '../game/guide.js';
 import { tilesToShow } from '../game/sight.js';
 import { startFocus } from '../game/focus.js';
+import { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
 import { Session, type GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
@@ -89,13 +90,15 @@ export class GameScreen {
   /** The last problem report's news, in the options sheet. */
   private reportNews: ReportNews = null;
   private selected: number | null = null;
+  /** The broken battle's reason was logged. */
+  private brokenNoted = false;
   private tune: () => void = () => {};
   /** The following mission of the series, offered once this one is won. */
   private next: GameSetup | null = null;
 
   constructor(
     private pixi: Application,
-    session: Session | MatchSession,
+    session: Session | MatchSession | DeviceSession,
     readonly ranked: RankedGame | null,
     private hooks: GameScreenHooks,
     /** When the game began (ms since 1970): the mission record's time. */
@@ -156,6 +159,7 @@ export class GameScreen {
       tune();
       this.steps.note(session.state);
       this.noteSelection();
+      this.noteBroken();
     });
     tune();
     // The briefing and the first turn's scenes; a game taken up again does not show them twice.
@@ -174,6 +178,7 @@ export class GameScreen {
     this.steps.queueDay();
     this.lift = boardLift(this.camera, this.display, this.ui);
     this.ui.render();
+    this.noteBroken();
     this.layout();
   }
 
@@ -284,6 +289,14 @@ export class GameScreen {
   }
 
   /** A human player's unit just selected: its type's scenes. */
+  /** A battle between devices that fails the checks: the player is told on screen, the reason is for whoever debugs it. */
+  private noteBroken(): void {
+    const { session } = this.ctrl;
+    if (this.brokenNoted || !(session instanceof DeviceSession) || !session.broken) return;
+    this.brokenNoted = true;
+    console.warn(`Battle ${session.id} cannot go on (log entry ${session.broken.seq}): ${session.broken.reason}`, session.broken.detail ?? '');
+  }
+
   private noteSelection(): void {
     const m = this.ctrl.mode;
     const id = m.kind === 'selected' ? m.unit : null;

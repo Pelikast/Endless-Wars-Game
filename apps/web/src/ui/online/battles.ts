@@ -1,5 +1,4 @@
-import type { GameId } from '@awm/engine';
-import { checkMatchMap, formatCode, OnlineError, type MatchService, type MatchSummary, type OnlineService } from '@awm/online';
+import { formatCode, OnlineError, type MatchService, type MatchSummary, type OnlineService } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { t } from '../../i18n/index.js';
@@ -10,19 +9,22 @@ import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { battleFactsHtml, battleLine, chooseMap, draftMap, endedSpec, draftSettings, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
+import { battleFactsHtml, battleLine, battleName, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
+import { battleRequest, makeBattle } from './battle-request.js';
+import { checkJoin } from './join-check.js';
 import { MapChooser, type ChooserSources } from './map-chooser.js';
+import { seatsSpec, stepSeats } from './seats-window.js';
 import { onlineErrorText } from './text.js';
 import { signInSpec, stepIn } from './windows.js';
 
 export interface BattlesHooks extends ScreenHooks {
   /** The maps of this device a battle may be made on: the player's own, and the demo maps. */
   maps(): Promise<BattleMapSources>;
-  /** The missions of the ROMs the player imported (their maps can be chosen, not yet played online). */
+  /** The missions of the ROMs the player imported (their maps can be chosen, and played online). */
   missions(): Promise<RomMission[]>;
   armyColor(army: string): number;
-  /** Opens a battle on the game screen (rejects when it cannot be read). */
-  open(id: string, base: GameId): Promise<void>;
+  /** Opens a battle on the game screen (rejects when it cannot be read, or this device cannot play it); `known`: the battle as listed (its kind). */
+  open(id: string, known?: MatchSummary): Promise<void>;
   /** The battle link the page was opened with, still to answer; `dropLink` once answered. */
   link(): DeepLink | null;
   dropLink(): void;
@@ -40,6 +42,8 @@ type Entry = { kind: 'new' | 'joinCode' | 'signIn' | 'none' } | { kind: 'match';
 /** The window over the list; signing in leads on to `then` (a link's window, a new battle). */
 type Win =
   | { kind: 'new'; draft: BattleDraft }
+  /** The Armies window over a New battle's draft. */
+  | { kind: 'seats'; draft: BattleDraft; map: BattleMap }
   | { kind: 'ended'; match: MatchSummary }
   | { kind: 'invite'; code: string }
   | { kind: 'join'; draft: JoinDraft }
@@ -116,7 +120,7 @@ export class BattlesScreen extends PickScreen {
     if (!this.account.user()) return this.show({ kind: 'signin', then: null });
     this.battleHooks.dropLink();
     const known = this.battles?.find((m) => m.id === link.id);
-    void this.run(() => this.battleHooks.open(link.id, known?.base ?? 'aw2'));
+    void this.run(() => this.battleHooks.open(link.id, known));
   }
 
   private async run(f: () => Promise<void>, errorText: (e: unknown) => string = onlineErrorText): Promise<void> {
@@ -169,7 +173,7 @@ export class BattlesScreen extends PickScreen {
   protected rows(): ListRow[] {
     if (this.chooser) return this.chooser.rows();
     return this.entries().map((e): ListRow => {
-      if (e.kind === 'match') return { html: `<span class="ew-name">${esc(e.match.mapName)}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
+      if (e.kind === 'match') return { html: `<span class="ew-name">${esc(battleName(e.match.mapName, e.match.base))}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
       if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('match.none'))}</span>`, cls: 'off' };
       const label = { new: 'match.new', joinCode: 'match.joinTitle', signIn: 'online.signIn' }[e.kind];
       return { html: `<span class="ew-name ew-action">${esc(t(label))}</span>`, cmd: e.kind };
@@ -201,7 +205,7 @@ export class BattlesScreen extends PickScreen {
     }
     const m = e.match;
     if (m.status === 'ended') return this.show({ kind: 'ended', match: m });
-    if (m.status !== 'open') return void this.run(() => this.battleHooks.open(m.id, m.base));
+    if (m.status !== 'open') return void this.run(() => this.battleHooks.open(m.id, m));
     const code = this.battleHooks.inviteOf(m.id);
     if (code) this.show({ kind: 'invite', code });
     else {
@@ -285,6 +289,7 @@ export class BattlesScreen extends PickScreen {
     const win = this.win;
     const status = this.statusText();
     if (win?.kind === 'new') return newBattleSpec(win.draft, status);
+    if (win?.kind === 'seats') return seatsSpec(win.draft.seats, win.map.map, this.battleHooks.armyColor, status);
     if (win?.kind === 'ended') return endedSpec(win.match, status);
     if (win?.kind === 'invite') return inviteSpec(win.code, typeof navigator.share === 'function', status);
     if (win?.kind === 'join') return joinSpec(win.draft, status);
@@ -309,6 +314,8 @@ export class BattlesScreen extends PickScreen {
   /** B in a window; a battle link answered by none is dropped (it stays in the message it came by, to open again). */
   private closeWindow(): void {
     this.battleHooks.sound('ui:close');
+    // B in the Armies window goes back to the New battle window it came from.
+    if (this.win?.kind === 'seats') return this.show({ kind: 'new', draft: this.win.draft });
     if ((this.win?.kind === 'join' || this.win?.kind === 'signin') && this.battleHooks.link()) this.battleHooks.dropLink();
     this.status = '';
     this.closeSheet();
@@ -326,6 +333,8 @@ export class BattlesScreen extends PickScreen {
     if (this.busy || !win) return;
     // The map line opens the chooser (← → A and a tap alike).
     if (win.kind === 'new' && id === 'map') return this.openChooser(win.draft);
+    if (win.kind === 'new' && id === 'seats' && win.draft.map) return this.show({ kind: 'seats', draft: win.draft, map: win.draft.map });
+    if (win.kind === 'seats') win.draft = { ...win.draft, seats: stepSeats(win.draft.seats, id, dir, win.map.map) };
     if (win.kind === 'new') win.draft = stepDraft(win.draft, id, dir);
     else if (win.kind === 'join' && win.draft.preview && id === 'co') win.draft.co = stepIn(joinCos(win.draft.preview.base), win.draft.co, dir);
     this.status = '';
@@ -338,6 +347,7 @@ export class BattlesScreen extends PickScreen {
     if (id === 'privacy') return this.battleHooks.privacy();
     if (win.kind === 'signin') return this.signIn(id, values, win.then);
     if (win.kind === 'new' && id === 'create') return this.create(win.draft);
+    if (win.kind === 'seats') return this.show({ kind: 'new', draft: win.draft });
     if (win.kind === 'join' && id === 'lookup') return this.lookup(win.draft, values.code ?? '');
     if (win.kind === 'join' && id === 'join') return this.join(win.draft);
     if (win.kind === 'ended') return this.ended(id, win.match);
@@ -363,26 +373,19 @@ export class BattlesScreen extends PickScreen {
       });
   }
 
-  /** Checks the map as the server will (`checkMatchMap`) before sending it, then shows the invitation. */
+  /** Builds the request as the server will check it (`battleRequest`: its kind follows the seats and the map), then shows the invitation. */
   private create(d: BattleDraft): void {
-    const map = draftMap(d);
-    // A ROM's map never goes to the server.
-    if (!map || d.map?.rom) return;
-    const checked = checkMatchMap(map);
-    if (!checked.ok) {
-      this.status = onlineErrorText(new OnlineError('invalid', checked.reason));
-      return this.render();
-    }
     void this.run(async () => {
-      const mapId = d.map?.mapId;
-      const made = await this.service.create({ ...(mapId ? { mapId } : { map: checked.value }), settings: draftSettings(d), co: d.co || null });
+      const request = await battleRequest(d, await this.battleHooks.missions());
+      if (!request.ok) throw new OnlineError('invalid', request.reason);
+      const made = await makeBattle(this.service, request);
       await this.invited(made.match, made.code);
     });
   }
 
   /** A finished battle's window: its board as it ended, or a rematch whose invitation then shows. */
   private ended(id: string, m: MatchSummary): void {
-    if (id === 'watch') return void this.run(() => this.battleHooks.open(m.id, m.base));
+    if (id === 'watch') return void this.run(() => this.battleHooks.open(m.id, m));
     if (id !== 'rematch') return;
     void this.run(async () => {
       const made = await this.service.rematch(m.id);
@@ -409,13 +412,14 @@ export class BattlesScreen extends PickScreen {
     d.code = typed;
     void this.run(async () => {
       d.preview = await this.service.peek(typed);
+      d.check = await checkJoin(d.preview, await this.battleHooks.missions());
       d.co = '';
     }, joinErrorText);
   }
 
   private join(d: JoinDraft): void {
     void this.run(async () => {
-      const m = await this.service.join(d.code, d.co || null);
+      const m = await this.service.join(d.code, d.co || null, null, d.check?.fingerprint);
       this.battleHooks.dropLink();
       this.battles = await this.service.list();
       this.tab = tabOf(m);

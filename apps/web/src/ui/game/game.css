@@ -142,6 +142,9 @@
 .gm .menu.target { min-width: calc(var(--u) * 168); }
 .gm .menu.ai { min-width: 0; padding: 0 calc(var(--u) * 2); filter: drop-shadow(var(--u) var(--u) 0 #10102880); }
 .gm .menu.ai .gm-hint { white-space: nowrap; animation: gm-dim 1.6s steps(1, end) infinite; }
+/* A battle that cannot go on: a sentence that wraps, not a blinking line. */
+.gm .menu.ai.broken { max-width: calc(var(--u) * 110); padding: calc(var(--u) * 2) calc(var(--u) * 3); }
+.gm .menu.ai.broken .gm-hint { white-space: normal; animation: none; }
 @keyframes gm-dim { 62.5% { color: var(--ew-dim); } }
 
 /* ---- Damage forecast: the two sides as ink panels topped by their army's colour, the damage in brass. */

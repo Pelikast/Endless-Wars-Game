@@ -5,7 +5,7 @@
  */
 import type { AiLevel } from '@awm/ai';
 import type { Action, GameId, MapDef } from '@awm/engine';
-import { computerArmies, isMissionId, OnlineError, rankedSetup, type PublishedMap } from '@awm/online';
+import { computerArmies, isMissionId, OnlineError, rankedSetup, type MatchSummary, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
@@ -13,6 +13,7 @@ import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
 import { inProgressOf } from '../game/in-progress.js';
 import { restartOf } from '../game/restart.js';
+import type { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
@@ -173,9 +174,9 @@ export function followNotices(): void {
 }
 
 /** An online battle on the game screen: no save, rank or restart (its server holds it); leaving goes back to the Battles screen. */
-async function openBattle(id: string, base: GameId): Promise<void> {
+async function openBattle(id: string, known?: MatchSummary): Promise<void> {
   const nav = app.nav;
-  const session = await loadBattle(id, base);
+  const session = await loadBattle(id, known?.base ?? 'aw2', known);
   if (nav !== app.nav) return;
   let stop = () => {};
   let ended = 0;
@@ -487,7 +488,7 @@ function openSession(session: Session, ranked: RankedGame | null, startedAt: num
   showGame(session, ranked, startedAt, gameHooks(slot), resumed);
 }
 
-function showGame(session: Session | MatchSession, ranked: RankedGame | null, startedAt: number, hooks: GameScreenHooks, resumed?: ResumedGame): GameScreen {
+function showGame(session: Session | MatchSession | DeviceSession, ranked: RankedGame | null, startedAt: number, hooks: GameScreenHooks, resumed?: ResumedGame): GameScreen {
   closeScreens();
   enter('game');
   showBoard();

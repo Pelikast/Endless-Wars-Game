@@ -1,5 +1,6 @@
 /** The windows of a player's orders: the action, unload, build and game menus, the target hint, the computer's line. */
 import { shownHp, unitById, type UnitTypeId } from '@awm/engine';
+import { DeviceSession } from '../../game/device-session.js';
 import type { Menu, MenuItem, Mode } from '../../game/modes.js';
 import { mainMenuTitle } from '../../game/main-menu.js';
 import { t } from '../../i18n/index.js';
@@ -79,9 +80,16 @@ export function targetHtml(v: GameView, m: Extract<Mode, { kind: 'target' }>): s
 /** The computer's turn: one line in a corner. */
 export const aiTurnHtml = () => `<div class="gm-plate menu ai" role="status"><p class="gm-hint">${esc(t('hud.aiTurn'))}</p></div>`;
 
+/** A battle between devices whose record fails the checks here: why nothing can be played, and that resigning is left. */
+function brokenHtml(seq: number): string {
+  return `<div class="gm-plate menu ai broken" role="alert"><p class="gm-hint">${esc(t('match.device.broken', { n: seq }))}</p></div>`;
+}
+
 /** An online battle's other seat plays (or its steps are on their way): one line in the same corner, in its army's colour. */
 export function theirTurnHtml(v: GameView): string {
-  const s = v.ctrl.session.state;
+  const { session } = v.ctrl;
+  if (session instanceof DeviceSession && session.broken) return brokenHtml(session.broken.seq);
+  const s = session.state;
   const army = armyName(playerAt(s, s.current).army);
   return `<div class="gm-plate menu ai" role="status" style="--army:${v.color(s.current)}"><p class="gm-hint">${esc(t('match.theirTurn', { army }))}</p></div>`;
 }

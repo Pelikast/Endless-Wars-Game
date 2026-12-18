@@ -73,12 +73,13 @@ describe('new battle', () => {
     expect(newBattleSpec(newDraft(null), '').buttons).toEqual([]);
   });
 
-  it('says a ROM map has no battle yet, with no Invite', () => {
+  it('offers Invite on a ROM map too, with the limits of a battle between devices told', () => {
     const rom: BattleMap = { label: 'Orange Star', map: DEMO_MAPS.river, rom: { missionId: 'aw2:1', game: 'aw2' } };
     const spec = newBattleSpec(newDraft(rom), '');
-    expect(spec.buttons).toEqual([]);
-    expect(JSON.stringify(spec.lines)).toContain(esc(t('match.romMapsSoon')));
-    expect(JSON.stringify(newBattleSpec(newDraft(maps[0] ?? null), '').lines)).not.toContain(esc(t('match.romMapsSoon')));
+    expect(spec.buttons.map((b) => b.id)).toEqual(['create']);
+    expect(JSON.stringify(spec.lines)).toContain(esc(t('match.limits')));
+    // A battle the server referees says nothing of it.
+    expect(JSON.stringify(newBattleSpec(newDraft(maps[0] ?? null), '').lines)).not.toContain(esc(t('match.limits')));
   });
 });
 

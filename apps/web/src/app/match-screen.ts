@@ -1,12 +1,15 @@
-import type { GameId } from '@awm/engine';
-import type { DeviceCheckpoint } from '@awm/online';
+import type { GameId, MapDef } from '@awm/engine';
+import type { DeviceCheckpoint, DevicesLog, MatchService, MatchSummary } from '@awm/online';
 import type { Controller } from '../game/controller.js';
+import { BattleRefusal, deviceMapFor, refusalFor } from '../game/device-map.js';
 import { DeviceSession } from '../game/device-session.js';
 import { MatchSession, pollDelay } from '../game/match-session.js';
 import { isOnlineBattle } from '../game/online-battle.js';
 import { online } from '../online/client.js';
+import { keepCheckpoint, keptCheckpoint } from '../online/device-checkpoints.js';
 import { matches } from '../online/matches.js';
 import { keepSeenView, seenView } from '../online/seen-views.js';
+import { loadMissions } from '../rom/store.js';
 import { onWorkerMessage } from './notifications.js';
 
 /**
@@ -15,12 +18,20 @@ import { onWorkerMessage } from './notifications.js';
  * battle reaches the service worker. The game screen presents them at the computer's pace (`remoteStep`).
  */
 
+/** The session of an online battle on the game screen, by who referees it. */
+export type BattleSession = MatchSession | DeviceSession;
+
 /**
- * The battle's session for this device's seat (`OnlineError` when it cannot be read). It starts from
- * the view this device last presented when it has one, so the steps since (the opponents' turn) are
- * presented as they would have been live; else from the head view.
+ * The battle's session for this device's seat (`OnlineError` when it cannot be read, `BattleRefusal`
+ * when this device cannot play it). `known` is the battle as the Battles list shows it: a battle between
+ * devices is told by its kind. It starts from the view (or checkpoint) this device last presented when it
+ * has one, so the steps since (the opponents' turn) are presented as they would have been live; else from the head.
  */
-export async function loadBattle(id: string, base: GameId): Promise<MatchSession> {
+export async function loadBattle(id: string, base: GameId, known?: MatchSummary): Promise<BattleSession> {
+  return known?.kind === 'devices' ? loadDeviceBattle(id) : loadRefereedBattle(id, base);
+}
+
+async function loadRefereedBattle(id: string, base: GameId): Promise<MatchSession> {
   const service = matches();
   const user = online().user()?.id;
   const seen = user ? await seenView(id, user) : null;
@@ -39,6 +50,51 @@ export async function loadBattle(id: string, base: GameId): Promise<MatchSession
   return new MatchSession(id, view, game, service);
 }
 
+/**
+ * A battle between devices (docs/MATCHES.md § 13): the log, replayed on the map this device rebuilds
+ * for it. A checkpoint kept here for the same seat only shortens the replay: one the game cannot
+ * start from, or after which the log no longer checks (another format), is dropped for the whole log.
+ */
+async function loadDeviceBattle(id: string): Promise<DeviceSession> {
+  const service = matches();
+  const user = online().user()?.id;
+  const kept = user ? await keptCheckpoint(id, user) : null;
+  const log = await service.devicesLog(id, kept?.checkpoint.seq);
+  if (!log.progress) throw new BattleRefusal('match.device.notStarted');
+  const seat = log.seats.findIndex((s) => !!user && s?.user === user);
+  if (seat < 0) throw new BattleRefusal('match.device.cannot');
+  const found = await deviceMapFor(log.setup, 'rom' in log.setup.source ? await loadMissions() : []);
+  if ('reason' in found) {
+    // For debugging only: the player is told what to do about it (`BattleRefusal`).
+    console.warn(`Battle ${id} cannot be played on this device: ${found.reason}`);
+    throw refusalFor(log.setup, found.reason);
+  }
+  const from = kept && kept.seat === seat && kept.checkpoint.seq <= log.seq ? kept.checkpoint : undefined;
+  if (from) {
+    const session = startFrom(id, log, found.map, seat, service, from);
+    if (session && !session.broken) return session;
+    console.warn('Kept battle checkpoint not used');
+  }
+  // The whole log: what was asked for was only the entries after the checkpoint.
+  return new DeviceSession(id, kept ? await service.devicesLog(id) : log, found.map, seat, service);
+}
+
+/** The session from a kept checkpoint, or null when the game cannot start from it. */
+function startFrom(id: string, log: DevicesLog, map: MapDef, seat: number, service: MatchService, from: DeviceCheckpoint): DeviceSession | null {
+  try {
+    return new DeviceSession(id, log, map, seat, service, from);
+  } catch {
+    // A checkpoint of an older format: the whole log decides.
+    return null;
+  }
+}
+
+/** Keeps the position a battle between devices presented whole, to replay only what comes after when it is opened again. */
+function keepPosition(session: DeviceSession): void {
+  const user = online().user()?.id;
+  if (user) void keepCheckpoint(session.id, user, session.seat, session.checkpoint());
+}
+
 /** Keeps what the screen presented of the battle, to replay what comes after when it is opened again. */
 function keepPresented(session: MatchSession): void {
   const user = online().user()?.id;
@@ -49,9 +105,9 @@ function keepPresented(session: MatchSession): void {
  * Asks the server what the other seats played, every 10 s and every 60 s once nothing came for 5
  * minutes, only while the page shows (at once when it shows again, or when a notice of this battle
  * came). What the screen presented is kept when the page hides and when it stops (a server battle's
- * view here; a battle between devices hands its checkpoint to `onKeep`, the caller's storage). Returns what stops it.
+ * view here; a battle between devices its checkpoint). Returns what stops it.
  */
-export function watchBattle(ctrl: Controller, onKeep?: (checkpoint: DeviceCheckpoint) => void): () => void {
+export function watchBattle(ctrl: Controller): () => void {
   const session = ctrl.session;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let news = Date.now();
@@ -64,7 +120,7 @@ export function watchBattle(ctrl: Controller, onKeep?: (checkpoint: DeviceCheckp
   };
   const keep = () => {
     if (session instanceof MatchSession) keepPresented(session);
-    else if (session instanceof DeviceSession) onKeep?.(session.checkpoint());
+    else if (session instanceof DeviceSession) keepPosition(session);
   };
   const poll = async () => {
     if (asking) return;
