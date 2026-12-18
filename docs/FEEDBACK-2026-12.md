@@ -39,14 +39,31 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - [x] A4. Gamepad (iPhone Safari): the focused entry of a list or menu is not always scrolled into view;
   scroll the focused item into view on gamepad moves (find the shared list/cursor widget in `ui/widgets`).
 
-### Lot B: visible bugs on ROM maps
-- [ ] B1. AW2: the HQ is drawn as a laser tile (Cleanup, the next mission, probably most maps): renderer
-  tile mapping (`render/rom-theme.ts`); check AW1 and DS HQs too.
-- [ ] B2. AW2 hard campaign: Orange Star's missions are listed 27-34, they come first (01-08) in the
-  game; order the hard campaign as the game plays it, not as the ROM table stores it.
+### Lot B: visible bugs on ROM maps — done, published as 0.2.2 (18/12/2026, session 97)
+- [x] B1. AW2: the HQ is drawn as a laser tile (Cleanup, the next mission, probably most maps): renderer
+  tile mapping (`render/rom-theme.ts`); check AW1 and DS HQs too. **Done:** the reader took every AW2
+  property from the map tileset's tiles 0x280.. (the HQs were the laser's and minicannons' tiles, the lab the
+  HQ's lower half, the others lacked their upper half); the game draws them as 16x32 OBJ sprites (func
+  0x0803F990 / 0x0803F908), clear or snowy (func 0x0803F5E4's weather argument), in the OBJ rows of
+  0x080D3EE4. Now read from there (`gbastructures.ts` `readAw2Objects`, `ART_VERSION` 9: kits re-read on the
+  next import); the flat building path is gone. AW1 and DS HQs checked, right. Not done: the owned base's
+  animated smoke (0x080D20C4, func 0x0803F8E0; AW1 has it too) and the neutral HQ's shape (the game takes
+  slot 1's model; we draw Orange Star's).
+- [x] B2. AW2 hard campaign: Orange Star's missions are listed 27-34, they come first (01-08) in the
+  game; order the hard campaign as the game plays it, not as the ROM table stores it. **Done:**
+  `game/campaign-list.ts` sorts the hard missions by the normal campaign's army order (ids, hence saved
+  progress, unchanged). AW1's and DS's hard lists were already in order.
 - [ ] B3. Playing a campaign map on Black Hole's side (AW2), the player cannot move into a Minicannon's or
   Black Cannon's fire zone. Reproduce first (the engine blocks nothing; suspect the client's zone display
-  taking the tap), then fix with a test.
+  taking the tap), then fix with a test. **Not reproduced (session 97), waiting for the owner's details:**
+  every AW2 map with a Minicannon or Black Cannon, each army as human (Black Hole included), every zone tile
+  in reach is a move end and the move succeeds (controller logic); real mouse clicks on Foul Play and
+  Nature Walk with Black Hole human, classic and HD-2D boards (HD-2D picks checked tile by tile, tilted and
+  zoomed too): the unit moves into the zone. Needed: which mission, input (touch, mouse, keyboard, pad),
+  board, unit, and what fails (no blue tile, the tap does nothing, Wait leaves the unit). **Related defect
+  found, not changed (owner's call):** `game/controller.ts` `tapIdle` shows a structure's fire zone only on
+  a tap that moves the cursor (`!again`): with a mouse (hover moved it) or A on a keyboard or pad, a
+  structure opens the game menu instead of its zone.
 
 ### Lot C: AW1 AI, confirmed defects (golden replay reference changes; redeploy the edge functions)
 - [ ] C1. Soldier phase: AW1 attacks when `row[0] < roll` (§ 1), AW2 unchanged.
