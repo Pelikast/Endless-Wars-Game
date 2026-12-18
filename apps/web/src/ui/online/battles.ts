@@ -9,7 +9,7 @@ import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { battleFactsHtml, battleLine, battleName, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
+import { battleFactsHtml, battleLine, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
 import { battleRequest, makeBattle } from './battle-request.js';
 import { checkJoin } from './join-check.js';
 import { MapChooser, type ChooserSources } from './map-chooser.js';
@@ -60,6 +60,8 @@ const tabOf = (m: MatchSummary): Tab => (m.status === 'ended' ? 'finished' : m.y
 export class BattlesScreen extends PickScreen {
   private tab: Tab = 'turn';
   private battles: MatchSummary[] | null = null;
+  /** The names of this device's ROM missions, for the ROM battles listed (the server keeps no ROM text); empty until a ROM battle is listed. */
+  private missionNames: ReadonlyMap<string, string> = new Map();
   private win: Win | null = null;
   /** The "Choose the map" step: it takes the list over while the New battle window waits (`win` keeps its draft). */
   private chooser: MapChooser | null = null;
@@ -106,7 +108,16 @@ export class BattlesScreen extends PickScreen {
       this.battles = this.account.user() ? await this.service.list() : null;
       // A battle that started no longer needs its invitation on this device.
       for (const m of this.battles ?? []) if (m.status !== 'open') this.battleHooks.keepInvite(m.id, null);
+      this.missionNames = await this.loadMissionNames();
     });
+  }
+
+  /** The names of the missions the listed battles are played on, as far as this device's ROMs have them. */
+  private async loadMissionNames(): Promise<ReadonlyMap<string, string>> {
+    if (!this.battles?.some((m) => m.mission !== undefined)) return new Map();
+    // A name is a nicety: a ROM that cannot be read leaves the game's name in the list.
+    const missions = await this.battleHooks.missions().catch((): RomMission[] => []);
+    return new Map(missions.map((m) => [m.id, m.name]));
   }
 
   /** The link the page was opened with: the Join window with its code (looked up at once), or the battle opened (signing in first). */
@@ -173,7 +184,7 @@ export class BattlesScreen extends PickScreen {
   protected rows(): ListRow[] {
     if (this.chooser) return this.chooser.rows();
     return this.entries().map((e): ListRow => {
-      if (e.kind === 'match') return { html: `<span class="ew-name">${esc(battleName(e.match.mapName, e.match.base))}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
+      if (e.kind === 'match') return { html: `<span class="ew-name">${esc(matchTitle(e.match, this.missionNames))}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
       if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('match.none'))}</span>`, cls: 'off' };
       const label = { new: 'match.new', joinCode: 'match.joinTitle', signIn: 'online.signIn' }[e.kind];
       return { html: `<span class="ew-name ew-action">${esc(t(label))}</span>`, cmd: e.kind };
@@ -186,7 +197,7 @@ export class BattlesScreen extends PickScreen {
     const status = this.statusText();
     const head = status ? `<p class="ew-ptext ew-status" role="status">${esc(status)}</p>` : '';
     const local = this.account.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('match.localOnly'))}</p>`;
-    if (e?.kind === 'match') return head + battleFactsHtml(e.match);
+    if (e?.kind === 'match') return head + battleFactsHtml(e.match, this.missionNames);
     if (e?.kind === 'signIn') return `${head}<p class="ew-ptext">${esc(t('match.signInHint'))}</p>${local}`;
     if (e?.kind === 'joinCode') return `${head}<p class="ew-ptext">${esc(t('match.joinAbout'))}</p>${local}`;
     return `${head}<p class="ew-ptext">${esc(t('match.about'))}</p>${local}`;
@@ -290,7 +301,7 @@ export class BattlesScreen extends PickScreen {
     const status = this.statusText();
     if (win?.kind === 'new') return newBattleSpec(win.draft, status);
     if (win?.kind === 'seats') return seatsSpec(win.draft.seats, win.map.map, this.battleHooks.armyColor, status);
-    if (win?.kind === 'ended') return endedSpec(win.match, status);
+    if (win?.kind === 'ended') return endedSpec(win.match, this.missionNames, status);
     if (win?.kind === 'invite') return inviteSpec(win.code, typeof navigator.share === 'function', status);
     if (win?.kind === 'join') return joinSpec(win.draft, status);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.account.remote, status);

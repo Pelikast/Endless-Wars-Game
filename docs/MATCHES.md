@@ -810,7 +810,8 @@ it came), whose `seq` is not the battle's, or whose sender is not `current`.
   `checkDevicesMap` (`checkMatchMap` without the "no computer army" rule; maps that need the device's clock
   stay refused); COs against the rules of `base` (with the map's rules when the server has the map). The
   seed is drawn by the server; `map_name` is the map's name, empty for a ROM source (the device names it from
-  its ROM, the server keeps no ROM text).
+  its ROM, the server keeps no ROM text). The summaries of the Battles list carry the fingerprint's `mission` id for a ROM source (`MatchSummary.mission`;
+  absent for every other battle and from a server that predates it), so the list names the mission from the device's own ROM.
 - **Peek** tells the kind, the fingerprint and the plan, so a joiner's device checks it owns the same map
   before choosing a CO.
 - **Join** carries the device's `fingerprint` for a ROM source: missing or different, refused (`fingerprint`).

@@ -133,6 +133,8 @@ export class DeviceSession extends LocalGame implements OnlineBattle {
   private held: Held | null = null;
   /** The battle's end was presented (its `gameOver` event, or the end step a resignation needs). */
   private finished = false;
+  /** The end the server reports for a log this device cannot replay (`broken`): the position shown stops at the last good entry, but the battle is over all the same. */
+  private reported: MatchOutcome | null = null;
 
   /**
    * `log` is the battle as the server holds it (`MatchService.devicesLog`, only the entries after `kept`
@@ -155,6 +157,7 @@ export class DeviceSession extends LocalGame implements OnlineBattle {
     const replayed = this.replayed(entries, kept);
     this.truth = replayed.cp;
     this.broken = replayed.broken ?? (log.progress ? null : { seq: 0, reason: 'notStarted' });
+    this.report(log);
     if (kept) {
       replaceState(this.state, structuredClone(kept.state));
       this.queue = queuedEntries(this.plan, kept.progress, replayed.good);
@@ -181,7 +184,7 @@ export class DeviceSession extends LocalGame implements OnlineBattle {
 
   /** The battle is over and the screen has presented it. */
   get ended(): boolean {
-    return this.truth.progress.ended !== null && !this.waiting;
+    return this.outcome !== null && !this.waiting;
   }
 
   /** The seat may give orders: its turn has begun (the turns before it presented), nothing waits, the log is sound. */
@@ -311,19 +314,34 @@ export class DeviceSession extends LocalGame implements OnlineBattle {
 
   /** The battle ended without the engine's `gameOver` (a resignation): the end the server walked is shown as the engine shows its own. */
   private conclude(): PlayedStep {
-    const winnerTeam = this.truth.progress.ended?.winnerTeam ?? null;
+    const winnerTeam = this.outcome?.winnerTeam ?? null;
     this.state.winnerTeam = winnerTeam;
     this.finished = true;
     return { action: null, events: [{ type: 'gameOver', winnerTeam }], trapped: false, timedOut: null, glimpse: [] };
   }
 
-  private get closing(): boolean {
-    return this.truth.progress.ended !== null && !this.finished && this.state.winnerTeam === null;
+  /** How the battle ended, as the replayed log says, or as the server does when the log does not replay. */
+  private get outcome(): MatchOutcome | null {
+    return this.truth.progress.ended ?? this.reported;
   }
 
-  /** Resigns the battle (at any time, `MatchService.resign`); what it changes comes with the log (`sync`). */
+  private get closing(): boolean {
+    return this.outcome !== null && !this.finished && this.state.winnerTeam === null;
+  }
+
+  /** A broken battle's end comes from the server's progress, as nothing here replays it. */
+  private report(log: DevicesLog): void {
+    if (this.broken && log.progress?.ended) this.reported = log.progress.ended;
+  }
+
+  /**
+   * Resigns the battle (at any time, `MatchService.resign`); what it changes comes with the log (`sync`).
+   * A battle that fails the checks cannot be replayed to see what the resignation did, so it is over for this seat
+   * once the server took it (no winner when the battle goes on without the seat), and the screen ends as for any battle.
+   */
   async resign(): Promise<void> {
     await this.service.resign(this.id);
+    if (this.broken) this.reported ??= { winnerTeam: null };
     await this.sync();
   }
 
@@ -345,6 +363,7 @@ export class DeviceSession extends LocalGame implements OnlineBattle {
 
   /** Takes in the log's new entries: queues their actions, or, when they are not the turn this device was playing, starts again from what they say. */
   private take(log: DevicesLog): void {
+    this.report(log);
     const entries = log.entries.filter((e) => e.seq > this.truth.seq);
     if (this.broken || !entries.length) return;
     const replayed = this.replayed(entries, this.truth);

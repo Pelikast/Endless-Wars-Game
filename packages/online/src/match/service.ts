@@ -37,6 +37,8 @@ export interface MatchSummary {
   deadline: string | null;
   /** Set to `'devices'` for a battle between devices only (absent: server-refereed). */
   kind?: MatchKind;
+  /** The ROM mission id (`isMissionId`) of a battle between devices played on a ROM map; absent for every other battle (and from a server that predates it). */
+  mission?: string;
 }
 
 /** What the creator sends: a published map (`mapId`) or their own (`map`). */

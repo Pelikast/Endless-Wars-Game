@@ -3,7 +3,7 @@ import { matchRules, matchStatus } from './lobby.js';
 import type { MatchSummary } from './service.js';
 import { matchView, publicMap } from './view.js';
 import type { LastOrder, MatchRecord, MatchSettings, MatchSetup, MatchStatus, MatchStep, MatchUndo, MatchUpdate, MatchView, Seat } from './types.js';
-import type { MatchKind } from './devices/types.js';
+import type { MapFingerprint, MatchKind } from './devices/types.js';
 
 /**
  * A battle as the database keeps it (supabase/migrations/20261216120000_matches.sql): the rows of
@@ -33,6 +33,8 @@ export interface MatchRow {
   deadline_at: string | null;
   /** Absent from the rows of a server-refereed battle (the database's default is `'referee'`). */
   kind?: MatchKind;
+  /** The ROM map a battle between devices is played on; absent or null for every other battle. */
+  fingerprint?: MapFingerprint | null;
 }
 
 /** A taken seat (`user_id` null: the account was deleted). */
@@ -195,6 +197,8 @@ export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: strin
     ended: m.status === 'ended' && m.winner_team !== null ? { winnerTeam: m.winner_team } : null,
     deadline: m.status === 'active' ? m.deadline_at : null,
     ...(m.kind === 'devices' ? { kind: m.kind } : {}),
+    // The server keeps no ROM text: the list names the mission from the device's own ROM.
+    ...(m.fingerprint ? { mission: m.fingerprint.mission } : {}),
   };
 }
 

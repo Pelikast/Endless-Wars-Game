@@ -129,6 +129,10 @@ export interface JoinDraft {
 /** A battle's map name: a ROM battle keeps none on the server, so the game's is shown (`name`: the mission's, when this device has it). */
 export const battleName = (mapName: string, base: GameId, name?: string): string => mapName || name || t('match.gameMap', { game: t(`games.${base}`) });
 
+/** A listed battle's name: a ROM battle's mission is named from this device's ROM (`missionNames`: mission id → name), the game's when it is not there or the server did not say. */
+export const matchTitle = (m: Pick<MatchSummary, 'mapName' | 'base' | 'mission'>, missionNames: ReadonlyMap<string, string>): string =>
+  battleName(m.mapName, m.base, m.mission === undefined ? undefined : missionNames.get(m.mission));
+
 /** A device battle's plan as an invitation shows it: who plays each army and its team (army names when this device knows the map). */
 function planHtml(plan: SeatPlan, armies: readonly string[] | undefined): string {
   const rows = plan.map((s, i) => {
@@ -203,7 +207,7 @@ function timeLeftText(deadline: string, now: number): string {
  * A battle's facts in the preview: map, game, rules, day, the turn's time left, and every seat with its
  * player and CO. `named` false: without the map's name (a window whose title it is).
  */
-export function battleFactsHtml(m: MatchSummary, now = Date.now(), named = true): string {
+export function battleFactsHtml(m: MatchSummary, missionNames: ReadonlyMap<string, string>, now = Date.now(), named = true): string {
   const rules = [t(m.settings.fog ? 'match.fogOn' : 'match.fogOff'), fundsText(m.settings.funds), hoursLabel(m.settings.turnHours)];
   const seats = m.seats
     .map((s) => {
@@ -215,7 +219,7 @@ export function battleFactsHtml(m: MatchSummary, now = Date.now(), named = true)
   // `deadline` is absent from the summaries of a server deployed before it was added.
   const left = m.deadline ? [timeLeftText(m.deadline, now)] : [];
   const facts = [t(`games.${m.base}`), ...(m.status === 'open' ? [] : [t('match.day', { n: m.day })]), ...left];
-  return `${named ? `<p class="ew-pname">${esc(battleName(m.mapName, m.base))}</p>` : ''}
+  return `${named ? `<p class="ew-pname">${esc(matchTitle(m, missionNames))}</p>` : ''}
     <p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <p class="ew-pfacts">${rules.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <ul class="ew-plist">${seats}</ul>
@@ -223,10 +227,10 @@ export function battleFactsHtml(m: MatchSummary, now = Date.now(), named = true)
 }
 
 /** A finished battle: its facts, See the board (the game screen on its last view) and Rematch (the same map and rules, a new link). */
-export function endedSpec(m: MatchSummary, status: string): FormSpec {
+export function endedSpec(m: MatchSummary, missionNames: ReadonlyMap<string, string>, status: string): FormSpec {
   return {
-    title: battleName(m.mapName, m.base),
-    lines: [text(battleFactsHtml(m, Date.now(), false)), para(t('match.rematchHint'))],
+    title: matchTitle(m, missionNames),
+    lines: [text(battleFactsHtml(m, missionNames, Date.now(), false)), para(t('match.rematchHint'))],
     buttons: [button('rematch', t('match.rematch'), true), button('watch', t('match.watch'))],
     status,
     focus: 'rematch',

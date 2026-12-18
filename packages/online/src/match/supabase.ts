@@ -16,7 +16,7 @@ import type { MatchOutcome, MatchPreview, MatchStep, MatchView } from './types.j
 
 /** The `matches` columns a participant may read (`MatchRow`), with each seat's player embedded. */
 const LIST =
-  'id,map_id,map_name,base,armies,settings,status,current_seat,day,seq,winner_team,deadline_at,kind,match_seats(seat,user_id,co,computer,profile:profiles(name))';
+  'id,map_id,map_name,base,armies,settings,status,current_seat,day,seq,winner_team,deadline_at,kind,fingerprint,match_seats(seat,user_id,co,computer,profile:profiles(name))';
 
 /** Battles listed at most (the server keeps at most 30 unfinished per player; the rest are finished ones). */
 const LISTED = 100;

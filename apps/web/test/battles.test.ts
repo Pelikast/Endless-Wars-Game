@@ -7,7 +7,7 @@ import { setLanguage, t } from '../src/i18n/index.js';
 import { inviteOf, keepInvite, storedInvite } from '../src/online/invites.js';
 import { esc } from '../src/ui/dom.js';
 import { deepLinkOf, historyStep } from '../src/ui/boot.js';
-import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
+import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
 
 /** The Battles screen's pure parts: links, the New battle draft, the windows, a battle's facts, the polling's pace. */
 
@@ -84,6 +84,7 @@ describe('new battle', () => {
 });
 
 const PREVIEW: MatchPreview = { mapName: '<River>', base: 'aw2', creator: 'Ann', taken: 1, seats: 2 };
+const NAMES: ReadonlyMap<string, string> = new Map([['aw2:147:hard', 'Sea Ball']]);
 const joinDraft = (over: Partial<JoinDraft> = {}): JoinDraft => ({ code: '', preview: null, co: '', ...over });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -160,19 +161,31 @@ describe('a battle in the list', () => {
     expect(battleLine(summary({ yourTurn: true, current: 0 }))).toBe('Your turn');
     expect(battleLine(summary({ status: 'open', current: null }))).toBe('Waiting for players');
     expect(battleLine(summary({ status: 'ended', ended: { winnerTeam: null } }))).toBe('Draw');
-    const html = battleFactsHtml(summary());
+    const html = battleFactsHtml(summary(), NAMES);
     expect(html).toContain('&#60;River&#62;');
     expect(html).toContain('Ann (you)');
     expect(html).toContain('Day 4');
-    expect(battleFactsHtml(summary({ status: 'open' }))).toContain('free seat');
+    expect(battleFactsHtml(summary({ status: 'open' }), NAMES)).toContain('free seat');
     const now = Date.parse('2026-12-17T12:00:00Z');
-    expect(battleFactsHtml(summary({ deadline: '2026-12-20T11:00:00Z' }), now)).toContain('2 days left');
-    expect(battleFactsHtml(summary({ deadline: '2026-12-17T12:30:00Z' }), now)).toContain('1 hour left');
-    expect(battleFactsHtml(summary({ status: 'ended' }))).toContain('deleted player');
+    expect(battleFactsHtml(summary({ deadline: '2026-12-20T11:00:00Z' }), NAMES, now)).toContain('2 days left');
+    expect(battleFactsHtml(summary({ deadline: '2026-12-17T12:30:00Z' }), NAMES, now)).toContain('1 hour left');
+    expect(battleFactsHtml(summary({ status: 'ended' }), NAMES)).toContain('deleted player');
+  });
+
+  it('names a ROM battle from this device\'s missions, and falls back to the game\'s name', () => {
+    const rom = summary({ mapName: '', kind: 'devices', mission: 'aw2:147:hard' });
+    expect(matchTitle(rom, NAMES)).toBe('Sea Ball');
+    expect(battleFactsHtml(rom, NAMES)).toContain('Sea Ball');
+    expect(endedSpec({ ...rom, status: 'ended', ended: { winnerTeam: 0 }, current: null }, NAMES, '').title).toBe('Sea Ball');
+    const gameMap = t('match.gameMap', { game: t('games.aw2') });
+    expect(matchTitle(rom, new Map())).toBe(gameMap);
+    // A server that predates `mission` sends none.
+    expect(matchTitle(summary({ mapName: '', kind: 'devices' }), NAMES)).toBe(gameMap);
+    expect(matchTitle(summary(), NAMES)).toBe('<River>');
   });
 
   it('offers Rematch first on a finished battle, and See the board', () => {
-    const spec = endedSpec(summary({ status: 'ended', ended: { winnerTeam: 0 }, current: null }), '');
+    const spec = endedSpec(summary({ status: 'ended', ended: { winnerTeam: 0 }, current: null }), NAMES, '');
     expect(spec.title).toBe('<River>');
     expect(spec.lines.some((l) => l.kind === 'text' && l.html.includes('River'))).toBe(false);
     expect(spec.buttons.map((b) => b.id)).toEqual(['rematch', 'watch']);

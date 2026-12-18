@@ -92,7 +92,7 @@ describe('LocalMatches, a battle between devices', () => {
     const { matches, as } = service();
     const map = islandWith(3, { dayLimit: 3 });
     const { match, code } = await matches.createDevices(romBattle());
-    expect(match).toMatchObject({ kind: 'devices', status: 'open', mapName: '', base: 'aw2', current: null, seq: 0 });
+    expect(match).toMatchObject({ kind: 'devices', status: 'open', mapName: '', base: 'aw2', current: null, seq: 0, mission: FINGERPRINT.mission });
     expect(match.seats.map((s) => [s.computer ?? false, s.you, s.name])).toEqual([[true, false, null], [false, true, 'Ann'], [false, false, null]]);
 
     // The invitation shows what the joiner's device must own before it chooses a CO.
@@ -177,6 +177,7 @@ describe('LocalMatches, a battle between devices', () => {
     const list = await matches.list();
     expect(list.map((m) => m.kind)).toEqual(expect.arrayContaining(['devices', undefined]));
     expect(list.find((m) => m.id === referee.match.id)).not.toHaveProperty('kind');
+    expect(list.find((m) => m.id === referee.match.id)).not.toHaveProperty('mission');
   });
 
   it('keeps a battle on a shared map without a fingerprint, and times out a turn through its clock, then resigns', async () => {

@@ -109,14 +109,15 @@ describe('SupabaseMatches', () => {
     const computer = { seat: 0, user_id: null, co: 'aw2:andy', computer: true, profile: null };
     const { service } = fake({
       '/rest/v1/matches': [
-        { ...row('m-dev', 'active', 1, [computer, ann, { seat: 2, user_id: 'u-bob', co: null, computer: false, profile: { name: 'Bob' } }]), kind: 'devices', armies: ['orangeStar', 'blueMoon', 'greenEarth'] },
-        { ...row('m-ref', 'active', 1, [ann]), kind: 'referee' },
+        { ...row('m-dev', 'active', 1, [computer, ann, { seat: 2, user_id: 'u-bob', co: null, computer: false, profile: { name: 'Bob' } }]), kind: 'devices', fingerprint: { game: 'aw2', mission: 'aw2:147:hard', reader: 1, hash: 'a'.repeat(64) }, armies: ['orangeStar', 'blueMoon', 'greenEarth'] },
+        { ...row('m-ref', 'active', 1, [ann]), kind: 'referee', fingerprint: null },
       ],
     });
     const [dev, ref] = await service.list();
-    expect(dev).toMatchObject({ id: 'm-dev', kind: 'devices', yourTurn: true });
+    expect(dev).toMatchObject({ id: 'm-dev', kind: 'devices', yourTurn: true, mission: 'aw2:147:hard' });
     expect(dev!.seats.map((x) => [x.name, x.computer ?? false, x.you])).toEqual([[null, true, false], ['Ann', false, true], ['Bob', false, false]]);
     expect(ref).not.toHaveProperty('kind');
+    expect(ref).not.toHaveProperty('mission');
     expect(ref!.seats.every((x) => !('computer' in x))).toBe(true);
   });
 
