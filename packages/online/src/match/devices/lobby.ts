@@ -85,6 +85,12 @@ export function devicesPreview(r: DeviceRecord, creator: string | null): MatchPr
 /** The first human seat still free, in seat order. */
 const freeSeat = (r: DeviceRecord): number => r.setup.plan.findIndex((s, i) => s.by === 'human' && r.seats[i] === null);
 
+/** Why a player cannot take a seat of the battle now: it `started` (or every human seat is taken), or they are `joined` already. */
+export function devicesJoinRefusal(r: DeviceRecord, user: string, opts: { multiSeat?: boolean } = {}): 'started' | 'joined' | null {
+  if (r.progress || freeSeat(r) < 0) return 'started';
+  return !opts.multiSeat && seatsOf(r, user).length ? 'joined' : null;
+}
+
 /**
  * A player takes the first free human seat. Reasons: `started` (or every human seat is taken),
  * `joined` when they hold one already (unless `multiSeat`), `fingerprint` (a ROM map: missing or
@@ -99,9 +105,9 @@ export function joinDevicesMatch(
   fingerprint: MapFingerprint | null | undefined,
   opts: { multiSeat?: boolean } = {},
 ): Checked<DeviceUpdate> {
+  const refused = devicesJoinRefusal(r, user, opts);
+  if (refused) return { ok: false, reason: refused };
   const free = freeSeat(r);
-  if (r.progress || free < 0) return { ok: false, reason: 'started' };
-  if (!opts.multiSeat && seatsOf(r, user).length) return { ok: false, reason: 'joined' };
   const { source, base, plan } = r.setup;
   if ('rom' in source && !(fingerprint && sameFingerprint(fingerprint, source.rom))) return { ok: false, reason: 'fingerprint' };
   if (checkKnownCos(cosOf(source, base), co, tagCo)) return { ok: false, reason: 'co' };

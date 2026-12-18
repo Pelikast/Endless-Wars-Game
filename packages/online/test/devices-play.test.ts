@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameId, MapDef } from '@awm/engine';
 import { AI_REVISION } from '@awm/ai';
 import type { DeviceRecord, DeviceRecordSource, DeviceTurn, DeviceUpdate } from '../src/index.js';
-import { createDevicesMatch, devicesPreview, joinDevicesMatch, resignDevices, submitDevicesTurn, timeoutDevices } from '../src/server.js';
+import { createDevicesMatch, devicesJoinRefusal, devicesPreview, joinDevicesMatch, resignDevices, submitDevicesTurn, timeoutDevices } from '../src/server.js';
 import { DEMO_MAPS } from './match-games.js';
 import { DEVICE_MATCH, END, FINGERPRINT, SETTINGS, ok, planOf, reason, startedDevices, turn, userAt } from './devices-games.js';
 
@@ -91,6 +91,14 @@ describe('joinDevicesMatch', () => {
     expect(reason(joinDevicesMatch(r, 'bob', null, null, { ...FINGERPRINT, hash: 'b'.repeat(64) }))).toBe('fingerprint');
     expect(reason(joinDevicesMatch(r, 'bob', 'aw2:nobody', null, FINGERPRINT))).toBe('co');
     expect(reason(joinDevicesMatch(startedDevices(plan), 'dan', null, null, FINGERPRINT))).toBe('started');
+  });
+
+  it('says why a seat cannot be taken, as peek asks before the CO is chosen', () => {
+    const r = open();
+    expect(devicesJoinRefusal(r, 'bob')).toBeNull();
+    expect(devicesJoinRefusal(r, 'ann')).toBe('joined');
+    expect(devicesJoinRefusal(r, 'ann', { multiSeat: true })).toBeNull();
+    expect(devicesJoinRefusal(startedDevices(plan), 'dan')).toBe('started');
   });
 
   it('lets one device hold several seats when asked, and does not ask a shared map for a fingerprint', () => {

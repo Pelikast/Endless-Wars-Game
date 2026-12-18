@@ -1,4 +1,5 @@
 import type { Action, GameId, MapDef } from '@awm/engine';
+import type { MatchKind } from './devices/types.js';
 import type { MatchOutcome, MatchPreview, MatchSettings, MatchStatus, MatchStep, MatchView, Seat } from './types.js';
 
 /**
@@ -14,6 +15,8 @@ export interface MatchSeatSummary {
   name: string | null;
   co: string | null;
   you: boolean;
+  /** A computer army of a battle between devices (no player, never free). */
+  computer?: boolean;
 }
 
 /** A battle as the Battles tab lists it. */
@@ -32,6 +35,8 @@ export interface MatchSummary {
   ended: MatchOutcome | null;
   /** When the current turn's clock runs out (ISO time; null without a limit or once over). */
   deadline: string | null;
+  /** Set to `'devices'` for a battle between devices only (absent: server-refereed). */
+  kind?: MatchKind;
 }
 
 /** What the creator sends: a published map (`mapId`) or their own (`map`). */

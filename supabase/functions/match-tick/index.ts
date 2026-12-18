@@ -1,9 +1,10 @@
 // The turn clock of online battles (docs/MATCHES.md § 6), called every 15 minutes by pg_cron through
 // pg_net (migration 20261216150000) with the secret kept in Vault, which nothing else knows: a turn
-// whose clock ran out ends (`timeoutMatch`: two in a row lose the battle), a seat is reminded 12 hours
-// before its deadline, and invitations nobody answered in 14 days end their battle.
+// whose clock ran out ends (`timeoutMatch`, or `timeoutDevices` for a battle between devices: two in a
+// row lose the battle), a seat is reminded 12 hours before its deadline, and invitations nobody
+// answered in 14 days end their battle.
 import { admin, fail, json, serve } from '../_shared/http.ts';
-import { timeoutMatch } from '../_shared/awm.js';
+import { timeoutDevices, timeoutMatch } from '../_shared/awm.js';
 import { changeMatch } from '../_shared/matches.ts';
 import { sendNotices } from '../_shared/notify.ts';
 
@@ -44,7 +45,7 @@ serve(async (_body, req) => {
       played = false;
       // The turn changed hands meanwhile (a new clock), or the battle ended.
       if (!l.deadline || Date.parse(l.deadline) > Date.now()) return json({ ok: true });
-      const u = timeoutMatch(l.record);
+      const u = l.kind === 'devices' ? timeoutDevices(l.record) : timeoutMatch(l.record);
       if (!u.ok) return json({ ok: true });
       played = true;
       return { update: u.value, answer: () => json({ ok: true }) };

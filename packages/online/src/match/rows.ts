@@ -3,6 +3,7 @@ import { matchRules, matchStatus } from './lobby.js';
 import type { MatchSummary } from './service.js';
 import { matchView, publicMap } from './view.js';
 import type { LastOrder, MatchRecord, MatchSettings, MatchSetup, MatchStatus, MatchStep, MatchUndo, MatchUpdate, MatchView, Seat } from './types.js';
+import type { MatchKind } from './devices/types.js';
 
 /**
  * A battle as the database keeps it (supabase/migrations/20261216120000_matches.sql): the rows of
@@ -30,6 +31,8 @@ export interface MatchRow {
   winner_team: number | null;
   /** When the turn clock runs out (ISO time); null: no limit, or no turn running. */
   deadline_at: string | null;
+  /** Absent from the rows of a server-refereed battle (the database's default is `'referee'`). */
+  kind?: MatchKind;
 }
 
 /** A taken seat (`user_id` null: the account was deleted). */
@@ -78,9 +81,14 @@ export interface MatchSeatNameRow {
   user_id: string | null;
   co: string | null;
   name: string | null;
+  /** Only a battle between devices has computer seats. */
+  computer?: boolean;
 }
 
 const HOUR_MS = 3_600_000;
+
+/** When a turn clock of `hours` started at `now` runs out (ISO time). */
+export const turnDeadline = (now: number, hours: number): string => new Date(now + hours * HOUR_MS).toISOString();
 
 const teamOf = (r: MatchRecord, seat: Seat) => r.setup.map.players[seat]?.team ?? seat;
 
@@ -95,7 +103,7 @@ export function matchDeadline(before: MatchRecord | null, after: MatchRecord, no
   if (!s || s.winnerTeam !== null || hours === null) return null;
   const b = before?.state;
   const handed = !b || b.current !== s.current || b.day !== s.day;
-  return handed ? new Date(now + hours * HOUR_MS).toISOString() : previous;
+  return handed ? turnDeadline(now, hours) : previous;
 }
 
 export function matchRow(r: MatchRecord, deadline: string | null): MatchRow {
@@ -178,7 +186,7 @@ export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: strin
     status: m.status,
     seats: m.armies.map((army, seat) => {
       const s = taken.get(seat);
-      return { seat, army, name: s?.user_id ? s.name : null, co: s?.co ?? null, you: held.includes(seat) };
+      return { seat, army, name: s?.user_id ? s.name : null, co: s?.co ?? null, you: held.includes(seat), ...(s?.computer ? { computer: true } : {}) };
     }),
     current: m.current_seat,
     day: m.day,
@@ -186,6 +194,7 @@ export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: strin
     yourTurn: m.status === 'active' && m.current_seat !== null && held.includes(m.current_seat),
     ended: m.status === 'ended' && m.winner_team !== null ? { winnerTeam: m.winner_team } : null,
     deadline: m.status === 'active' ? m.deadline_at : null,
+    ...(m.kind === 'devices' ? { kind: m.kind } : {}),
   };
 }
 
