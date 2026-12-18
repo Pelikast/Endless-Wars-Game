@@ -385,3 +385,30 @@ describe('playing the computer', () => {
     expect(ctrl.mode.kind).toBe('gameOver');
   });
 });
+
+describe('structure zones', () => {
+  function withCannon() {
+    const { session, ctrl } = start();
+    // A tile on the map's edge, away from every unit.
+    session.state.structures.push({ id: 7, type: 'blackCannon', x: 0, y: 0, width: 1, height: 1, facing: 'down', owner: null, hp: 99, maxHp: 99, destroyed: false, countdown: 0, interval: 1, targets: [] });
+    return ctrl;
+  }
+
+  it('shows the fire zone on every tap, even with the cursor already on the structure', () => {
+    const ctrl = withCannon();
+    ctrl.hover(0, 0); // a mouse moves the cursor there before it clicks
+    ctrl.tap(0, 0);
+    expect(ctrl.mode.kind).toBe('structure');
+    ctrl.cancel();
+    ctrl.tap(0, 0); // keyboard or gamepad A: the cursor has not moved
+    expect(ctrl.mode.kind).toBe('structure');
+  });
+
+  it('opens the game menu on a second tap while the zone is shown', () => {
+    const ctrl = withCannon();
+    ctrl.tap(0, 0);
+    expect(ctrl.mode.kind).toBe('structure');
+    ctrl.tap(0, 0);
+    expect(ctrl.mode.kind).toBe('menu');
+  });
+});

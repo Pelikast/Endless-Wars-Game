@@ -40,9 +40,12 @@ export class Controller extends TurnFlow {
         break;
       case 'inspect':
       case 'range':
-      case 'structure':
         this.mode = { kind: 'idle' };
         this.tapIdle(x, y);
+        break;
+      case 'structure':
+        this.mode = { kind: 'idle' };
+        this.tapIdle(x, y, true);
         break;
       case 'selected':
         this.tapSelected(m, x, y);
@@ -57,7 +60,8 @@ export class Controller extends TurnFlow {
     this.changed();
   }
 
-  private tapIdle(x: number, y: number): void {
+  /** `zoneShown`: a structure's zone was open, so a tap on it again reads as on open ground (the game menu). */
+  private tapIdle(x: number, y: number, zoneShown = false): void {
     const view = this.session.view();
     const u = visibleUnitAt(this.s, view, x, y);
     const again = sameTile(this.cursor, x, y);
@@ -68,8 +72,9 @@ export class Controller extends TurnFlow {
       this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...destinations(this.s, this.rules, u, view) };
       return;
     }
-    // A second tap on a structure's tile acts as on open ground: a factory's build menu, else the game menu.
-    const opened = (!again && structureMode(this.s, this.rules, x, y)) || buildMode(this.s, this.rules, x, y);
+    // A structure shows its zone whether or not the cursor was already there (a mouse hover or the A button
+    // moves nothing); a tap on it while the zone is shown acts as on open ground: a factory's build menu, else the game menu.
+    const opened = (!(again && zoneShown) && structureMode(this.s, this.rules, x, y)) || buildMode(this.s, this.rules, x, y);
     if (opened) this.mode = opened;
     else if (again) this.openMainMenu();
   }
