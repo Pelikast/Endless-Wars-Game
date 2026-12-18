@@ -4,6 +4,7 @@
  */
 import { formatCode, OnlineError, TURN_HOURS, type MatchPreview, type SeatPlan, type MatchSettings, type MatchSummary, type TurnHours } from '@awm/online';
 import type { GameId, MapDef } from '@awm/engine';
+import type { RomMission } from '@awm/rom';
 import { coChoices } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
@@ -133,6 +134,16 @@ export const battleName = (mapName: string, base: GameId, name?: string): string
 export const matchTitle = (m: Pick<MatchSummary, 'mapName' | 'base' | 'mission'>, missionNames: ReadonlyMap<string, string>): string =>
   battleName(m.mapName, m.base, m.mission === undefined ? undefined : missionNames.get(m.mission));
 
+/**
+ * The mission names for the listed battles: `known` as it is while every listed ROM mission is in it, else read again
+ * from the device's ROMs (slow, so only then). A name is a nicety: a ROM that cannot be read leaves the game's name.
+ */
+export async function namedMissions(battles: readonly MatchSummary[], known: ReadonlyMap<string, string>, missions: () => Promise<RomMission[]>): Promise<ReadonlyMap<string, string>> {
+  if (!battles.some((m) => m.mission !== undefined && !known.has(m.mission))) return known;
+  const list = await missions().catch((): RomMission[] => []);
+  return new Map(list.map((m) => [m.id, m.name]));
+}
+
 /** A device battle's plan as an invitation shows it: who plays each army and its team (army names when this device knows the map). */
 function planHtml(plan: SeatPlan, armies: readonly string[] | undefined): string {
   const rows = plan.map((s, i) => {
@@ -211,8 +222,8 @@ export function battleFactsHtml(m: MatchSummary, missionNames: ReadonlyMap<strin
   const rules = [t(m.settings.fog ? 'match.fogOn' : 'match.fogOff'), fundsText(m.settings.funds), hoursLabel(m.settings.turnHours)];
   const seats = m.seats
     .map((s) => {
-      // A seat without a name is free while the battle waits for players, else its player deleted their account.
-      const name = s.name === null ? t(m.status === 'open' ? 'match.freeSeat' : 'account.deletedPlayer') : s.you ? t('match.you', { name: s.name }) : s.name;
+      // A computer army has no player; else a seat without a name is free while the battle waits for players, or its player deleted their account.
+      const name = s.computer ? t('match.seats.who.computer') : s.name === null ? t(m.status === 'open' ? 'match.freeSeat' : 'account.deletedPlayer') : s.you ? t('match.you', { name: s.name }) : s.name;
       return `<li>${esc(armyName(s.army))} <b>${esc(name)}</b>${s.co ? ` · ${esc(coLabel(s.co))}` : ''}</li>`;
     })
     .join('');

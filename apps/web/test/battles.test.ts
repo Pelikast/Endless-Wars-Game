@@ -7,7 +7,7 @@ import { setLanguage, t } from '../src/i18n/index.js';
 import { inviteOf, keepInvite, storedInvite } from '../src/online/invites.js';
 import { esc } from '../src/ui/dom.js';
 import { deepLinkOf, historyStep } from '../src/ui/boot.js';
-import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
+import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, namedMissions, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
 
 /** The Battles screen's pure parts: links, the New battle draft, the windows, a battle's facts, the polling's pace. */
 
@@ -170,6 +170,33 @@ describe('a battle in the list', () => {
     expect(battleFactsHtml(summary({ deadline: '2026-12-20T11:00:00Z' }), NAMES, now)).toContain('2 days left');
     expect(battleFactsHtml(summary({ deadline: '2026-12-17T12:30:00Z' }), NAMES, now)).toContain('1 hour left');
     expect(battleFactsHtml(summary({ status: 'ended' }), NAMES)).toContain('deleted player');
+  });
+
+  it('names a computer army as the computer, not as a deleted player', () => {
+    const seats = [
+      { seat: 0, army: 'orangeStar', name: 'Ann', co: null, you: true },
+      { seat: 1, army: 'blueMoon', name: null, co: null, you: false, computer: true },
+    ];
+    for (const status of ['open', 'active'] as const) {
+      const html = battleFactsHtml(summary({ status, seats }), NAMES);
+      expect(html).toContain('<b>Computer</b>');
+      expect(html).not.toContain('deleted player');
+      expect(html).not.toContain('free seat');
+    }
+  });
+
+  it('reads the ROM missions only when a listed battle\'s mission has no name yet', async () => {
+    const missions = vi.fn(async () => [{ id: 'aw2:147:hard', name: 'Sea Ball' }] as never);
+    const rom = summary({ mapName: '', kind: 'devices', mission: 'aw2:147:hard' });
+    const names = await namedMissions([rom], new Map(), missions);
+    expect(matchTitle(rom, names)).toBe('Sea Ball');
+    expect(await namedMissions([rom, summary()], names, missions)).toBe(names);
+    expect(missions).toHaveBeenCalledTimes(1);
+    expect((await namedMissions([summary()], new Map(), missions)).size).toBe(0);
+    expect(missions).toHaveBeenCalledTimes(1);
+    // A ROM that cannot be read leaves the game's name.
+    const failing = await namedMissions([rom], new Map(), async () => Promise.reject(new Error('rom')));
+    expect(matchTitle(rom, failing)).toBe('AW2 map');
   });
 
   it('names a ROM battle from this device\'s missions, and falls back to the game\'s name', () => {

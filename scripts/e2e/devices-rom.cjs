@@ -94,6 +94,8 @@ const TEAM = [1, 3, 5];
     await page.click(`${sheet} [data-cmd="join"]`);
     await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
     await page.waitForSelector('.battlecard');
+    const card = await page.textContent('.battlecard');
+    if (!card.includes(MAP_NAME)) fail(`the battle just joined is listed as ${card}`);
     log('joined');
   }
 
@@ -126,7 +128,9 @@ const TEAM = [1, 3, 5];
   await page.waitForSelector('[data-cmd="new"]');
   const code = await makeBattle();
   await page.waitForSelector('.battlecard');
-  log(`list right after creating: ${await page.textContent('.battlecard')}`);
+  const created = await page.textContent('.battlecard');
+  log(`list right after creating: ${created}`);
+  if (!created.includes(MAP_NAME)) fail(`the battle just created is listed as ${created}`);
   await joinBattle(code);
 
   // Rounds: Ann (army 1), then Bob (army 2) followed by the computer (army 3) on his screen; each opens the battle on their turn.

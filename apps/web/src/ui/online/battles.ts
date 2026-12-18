@@ -9,7 +9,7 @@ import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { battleFactsHtml, battleLine, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
+import { battleFactsHtml, battleLine, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, namedMissions, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
 import { battleRequest, makeBattle } from './battle-request.js';
 import { checkJoin } from './join-check.js';
 import { MapChooser, type ChooserSources } from './map-chooser.js';
@@ -72,6 +72,8 @@ export class BattlesScreen extends PickScreen {
   private form: FormWindow | null = null;
   private status = '';
   private busy = false;
+  /** A battle tapped while the list was reading: opened once the read ends. */
+  private queued: string | null = null;
   private email = '';
   private codeSent = false;
   private unsubscribe: () => void;
@@ -105,19 +107,18 @@ export class BattlesScreen extends PickScreen {
   /** Reads the player's battles again (none when signed out). */
   load(): Promise<void> {
     return this.run(async () => {
-      this.battles = this.account.user() ? await this.service.list() : null;
+      if (this.account.user()) await this.listBattles();
+      else this.battles = null;
       // A battle that started no longer needs its invitation on this device.
       for (const m of this.battles ?? []) if (m.status !== 'open') this.battleHooks.keepInvite(m.id, null);
-      this.missionNames = await this.loadMissionNames();
     });
   }
 
-  /** The names of the missions the listed battles are played on, as far as this device's ROMs have them. */
-  private async loadMissionNames(): Promise<ReadonlyMap<string, string>> {
-    if (!this.battles?.some((m) => m.mission !== undefined)) return new Map();
-    // A name is a nicety: a ROM that cannot be read leaves the game's name in the list.
-    const missions = await this.battleHooks.missions().catch((): RomMission[] => []);
-    return new Map(missions.map((m) => [m.id, m.name]));
+  /** Reads the battles and keeps the mission names in step: the ROMs are read only when a listed battle's mission has no name yet. */
+  private async listBattles(): Promise<void> {
+    const battles = await this.service.list();
+    this.missionNames = await namedMissions(battles, this.missionNames, () => this.battleHooks.missions());
+    this.battles = battles;
   }
 
   /** The link the page was opened with: the Join window with its code (looked up at once), or the battle opened (signing in first). */
@@ -145,6 +146,10 @@ export class BattlesScreen extends PickScreen {
     }
     this.busy = false;
     this.render();
+    const queued = this.queued;
+    this.queued = null;
+    const at = queued === null || this.gone ? -1 : this.entries().findIndex((e) => e.kind === 'match' && e.match.id === queued);
+    if (at >= 0 && !this.win && !this.chooser) this.open(at);
   }
 
   private statusText(): string {
@@ -206,7 +211,11 @@ export class BattlesScreen extends PickScreen {
   protected open(i: number): void {
     if (this.chooser) return this.chooser.open(i);
     const e = this.entries()[i];
-    if (!e || e.kind === 'none' || this.busy) return;
+    if (!e || e.kind === 'none') return;
+    if (this.busy) {
+      if (e.kind === 'match') this.queued = e.match.id;
+      return;
+    }
     this.battleHooks.sound('ui:confirm');
     if (e.kind !== 'match') {
       if (e.kind === 'signIn') this.show({ kind: 'signin', then: null });
@@ -376,7 +385,7 @@ export class BattlesScreen extends PickScreen {
       void this.run(async () => {
         await this.account.verifyCode(this.email, values.code ?? '');
         this.codeSent = false;
-        this.battles = await this.service.list();
+        await this.listBattles();
         if (then) this.enter(then);
         else this.closeSheet();
         // A battle link opened before signing in is answered now.
@@ -407,7 +416,7 @@ export class BattlesScreen extends PickScreen {
   /** A battle just made (new or a rematch): its code kept on this device and shown, the battle under Waiting. */
   private async invited(match: MatchSummary, code: string): Promise<void> {
     this.battleHooks.keepInvite(match.id, code);
-    this.battles = await this.service.list();
+    await this.listBattles();
     this.tab = 'waiting';
     this.show({ kind: 'invite', code });
   }
@@ -432,7 +441,7 @@ export class BattlesScreen extends PickScreen {
     void this.run(async () => {
       const m = await this.service.join(d.code, d.co || null, null, d.check?.fingerprint);
       this.battleHooks.dropLink();
-      this.battles = await this.service.list();
+      await this.listBattles();
       this.tab = tabOf(m);
       this.closeSheet();
       this.status = t('match.joined');
