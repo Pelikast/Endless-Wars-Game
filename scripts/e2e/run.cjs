@@ -37,7 +37,10 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   await page.waitForTimeout(800);
   log('menu'); await shot('04-menu');
   await page.click('[data-entry="campaign"]');
-  // Campaign: it opens on the first series' missions (.mapcard rows), the cursor on the next one; A opens its setup window.
+  // Campaign: it opens on the series list, the cursor on the first series; A shows its missions (.mapcard rows), the cursor on the next one to win; A opens its setup window.
+  await page.waitForSelector('.ew-item.on', { timeout: 20000 });
+  await page.waitForTimeout(400);
+  await page.click('.ew-item.on');
   await page.waitForSelector('.mapcard.on', { timeout: 20000 });
   await page.waitForTimeout(800);
   log('campaign'); await shot('05-campaign');

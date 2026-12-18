@@ -33,3 +33,26 @@ export function seriesOf(missions: RomMission[], game: GameId): Series[] {
     return list.length ? [{ group, count: missionsOf(list, game, group, false).length, hard: bothLevels(list) }] : [];
   });
 }
+
+/** A series of a game, with the difficulty it was last played at. */
+export interface Place {
+  game: GameId;
+  group: MissionGroup;
+  hard: boolean;
+}
+
+/**
+ * Where the campaign screen opens: the series list of the game last played (else the first game),
+ * the cursor on the series last played (else the first). Opening on the series rather than inside
+ * one keeps the War Room and versus maps in sight of a player who only plays the campaign.
+ */
+export function openingOn(missions: RomMission[], last: Place | null): { game: GameId | null; group: MissionGroup; hard: boolean; cursor: number } {
+  const games = campaignGames(missions);
+  const place = last && games.includes(last.game) ? last : null;
+  const game = place?.game ?? games[0] ?? null;
+  const series = game ? seriesOf(missions, game) : [];
+  const found = series.findIndex((s) => s.group === place?.group);
+  const cursor = Math.max(0, found);
+  const chosen = series[cursor];
+  return { game, group: chosen?.group ?? 'campaign', hard: !!(found >= 0 && chosen?.hard && place?.hard), cursor };
+}

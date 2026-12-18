@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapDef } from '@awm/engine';
 import type { RomMission } from '@awm/rom';
 import { DEMO_MAPS } from '../src/maps/index.js';
-import { campaignGames, missionsOf, seriesOf } from '../src/game/campaign-list.js';
+import { campaignGames, missionsOf, openingOn, seriesOf } from '../src/game/campaign-list.js';
 import { Controller } from '../src/game/controller.js';
 import { Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
@@ -55,6 +55,15 @@ describe('campaign list', () => {
   it('switches the series with a hard version, keeps the others whole', () => {
     expect(missionsOf(list, 'aw2', 'campaign', true).map((m) => m.id)).toEqual(['aw2:1:hard']);
     expect(missionsOf(list, 'aw2', 'warRoom', true)).toHaveLength(1);
+  });
+
+  it('opens on the series list, the cursor on the series last played (else the first)', () => {
+    expect(openingOn(list, { game: 'aw2', group: 'warRoom', hard: false })).toEqual({ game: 'aw2', group: 'warRoom', hard: false, cursor: 1 });
+    expect(openingOn(list, { game: 'aw2', group: 'campaign', hard: true })).toMatchObject({ group: 'campaign', hard: true, cursor: 0 });
+    expect(openingOn(list, null)).toEqual({ game: 'aw1', group: 'training', hard: false, cursor: 0 });
+    // A game whose ROM was removed since is forgotten.
+    expect(openingOn([mission('aw2', 'campaign', 1)], { game: 'aw1', group: 'training', hard: false })).toMatchObject({ game: 'aw2', cursor: 0 });
+    expect(openingOn([], null)).toEqual({ game: null, group: 'campaign', hard: false, cursor: 0 });
   });
 });
 

@@ -132,7 +132,11 @@ const BOARDS = [
       // The install hint shows once over the menu of a touch browser tab.
       if (await page.$(SEL.installHint)) await tap(SEL.installHint);
       await tap(SEL.campaign);
-      // The campaign page opens on the missions of the first game.
+      // The campaign page opens on the series of the first game: a tap picks the first, the next opens its missions.
+      await page.waitForSelector('.ew-item', { timeout: 20000 });
+      await page.waitForTimeout(400);
+      await tap('.ew-item >> nth=0');
+      if (!(await page.$(SEL.mission))) await tap('.ew-item >> nth=0');
       await page.waitForSelector(SEL.mission, { timeout: 20000 });
       await page.waitForTimeout(400);
       // A mission's first tap picks it, the next opens its setup (or it is open already).

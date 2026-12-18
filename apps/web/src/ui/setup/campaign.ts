@@ -3,7 +3,7 @@ import { isRankedGroup, type GameId } from '@awm/engine';
 import { missionContentOf, missionRunLevel, type MissionContent } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
-import { campaignGames, missionsOf, seriesOf, type Series } from '../../game/campaign-list.js';
+import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
 import { draftFor, gameSetup, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName } from '../../names.js';
@@ -54,7 +54,7 @@ const notesHtml = (title: string | null, lines: string[]) =>
 const warns = (m: RomMission) => m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
 
 /** Where the player last opened a mission, during this visit: the campaigns open there again. */
-let lastPlace: { game: GameId; group: MissionGroup; hard: boolean } | null = null;
+let lastPlace: Place | null = null;
 
 /**
  * The campaign: the missions of the player's ROMs, sorted as the games do.
@@ -101,28 +101,25 @@ export class CampaignScreen extends PickScreen {
   }
 
   /**
-   * The first time, the screen opens on the missions of the series last played (else the first
-   * game's first series), the cursor on the next mission to win: Campaign, the mission, Play.
+   * The first time, the screen opens on the series list of the game last played (else the first
+   * game), the cursor on the series last played: the War Room and versus maps show up at once.
    */
   private setMissions(list: RomMission[]): void {
     this.missions = list;
-    const games = campaignGames(list);
-    const fresh = !this.game || !games.includes(this.game);
+    const fresh = !this.game || !campaignGames(list).includes(this.game);
+    const opening = openingOn(list, lastPlace);
     if (fresh) {
-      const last = lastPlace && games.includes(lastPlace.game) ? lastPlace : null;
-      this.game = last?.game ?? games[0] ?? null;
-      const series = this.series().find((s) => s.group === last?.group) ?? this.series()[0];
-      this.level = series ? 'missions' : 'series';
-      if (series) this.group = series.group;
-      this.hard = !!(last && series?.group === last.group && series.hard && last.hard);
+      this.game = opening.game;
+      this.group = opening.group;
+      this.hard = opening.hard;
+      this.level = 'series';
     }
     if (this.sheet) return;
-    this.refresh(fresh ? this.nextMission() : this.level === 'series' ? 0 : this.list.index);
+    this.refresh(fresh ? opening.cursor : this.level === 'series' ? 0 : this.list.index);
   }
 
-  /** The first mission of the list without a record on this device (the first when all are won). */
+  /** The first mission of the series without a record on this device (the first when all are won). */
   private nextMission(): number {
-    if (this.level !== 'missions') return 0;
     return Math.max(0, this.shown().findIndex((m) => m.playable && !this.records[m.id]));
   }
 
@@ -216,7 +213,7 @@ export class CampaignScreen extends PickScreen {
       }
       this.group = s.group;
       this.level = 'missions';
-      this.refresh(0);
+      this.refresh(this.nextMission());
       return;
     }
     const m = this.shown()[i];
