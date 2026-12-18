@@ -9,6 +9,7 @@ export * from './problems.js';
 export * from './missions.js';
 export * from './mission-runs.js';
 export * from './match/types.js';
+export * from './match/code.js';
 export * from './match/setup.js';
 export * from './match/view.js';
 export * from './match/diff.js';

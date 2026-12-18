@@ -1,4 +1,4 @@
-import type { Action, GameEvent, GameState, Landscape, MapDef, Player, RulesetChoice, TileState, Unit } from '@awm/engine';
+import type { Action, GameEvent, GameId, GameState, Landscape, MapDef, Player, RulesetChoice, TileState, Unit } from '@awm/engine';
 import type { GameSetup } from '../game.js';
 
 /**
@@ -140,7 +140,7 @@ export interface MatchRecord {
   setup: MatchSetup;
   /** One per army; null while the seat is free. */
   seats: (MatchSeat | null)[];
-  /** SHA-256 of the invitation token (the token itself is never kept). */
+  /** SHA-256 of the invitation code (the code itself is never kept). */
   inviteHash: string;
   /** Number of changes so far: every action, undo or timeout adds one. */
   seq: number;
@@ -167,10 +167,22 @@ export interface MatchUpdate {
   notify: MatchNotice[];
 }
 
+/** What an invitation shows before it is taken (`peek`): the battle's map and game, who made it, how many seats are taken. */
+export interface MatchPreview {
+  mapName: string;
+  base: GameId;
+  /** The creator's name (null: their account was deleted). */
+  creator: string | null;
+  taken: number;
+  seats: number;
+}
+
 /** What a player asks of the server. */
 export type MatchRequest =
   | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null }
-  | { op: 'join'; token: string; co: string | null; tagCo?: string | null }
+  /** `code`: an invitation code as `inviteKey` reads it (a legacy token stays as it is). */
+  | { op: 'peek'; code: string }
+  | { op: 'join'; code: string; co: string | null; tagCo?: string | null }
   | { op: 'act'; match: string; seq: number; action: Action }
   | { op: 'undo'; match: string; seq: number }
   | { op: 'resign'; match: string }

@@ -51,7 +51,7 @@ async function player(label: string) {
   const online = new SupabaseService({ url: url!, anonKey: anonKey! });
   await online.verifyCode(email, code);
   await online.rename(`E2E ${label}`);
-  return { online, matches: new SupabaseMatches(online, { inviteBase: 'https://endless-wars.netlify.app/' }) };
+  return { online, matches: new SupabaseMatches(online) };
 }
 
 const reasonOf = (e: unknown) => (e instanceof OnlineError ? `${e.code}:${e.reason ?? ''}` : String(e));
@@ -77,12 +77,15 @@ const rules = rulesFor(map, map.rules.base).rules;
 const times = { create: [] as number[], join: [] as number[], act: [] as number[], view: [] as number[], list: [] as number[] };
 
 const made = await timed(times.create, ann.matches.create({ map, settings: { fog: true, funds: 1000, turnHours: 24 }, co: null }));
-const token = new URL(made.inviteUrl).searchParams.get('join') ?? '';
-check(made.match.status === 'open' && /^[A-Za-z0-9_-]{22}$/.test(token), 'created, with a 128-bit invitation');
-check((await refusal(bob.matches.join('A'.repeat(22), null))) === 'notFound:', 'an unknown invitation is refused');
-const joined = await timed(times.join, bob.matches.join(token, 'aw2:max'));
+const { code } = made;
+check(made.match.status === 'open' && /^[23456789A-HJ-NP-Z]{8}$/.test(code), 'created, with an 8-symbol invitation code');
+check((await refusal(bob.matches.join('ZZZZ-ZZZZ', null))) === 'notFound:', 'an unknown invitation is refused');
+const seen = await bob.matches.peek(`${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase());
+check(seen.mapName === map.name && seen.creator === 'E2E ann' && seen.taken === 1 && seen.seats === 2, 'the code shows the battle before it is taken, typed in lower case with a dash');
+const joined = await timed(times.join, bob.matches.join(code, 'aw2:max'));
 check(joined.status === 'active' && joined.seats.map((s) => s.name).join() === 'E2E ann,E2E bob', 'joined: the battle starts, players named');
-check((await refusal(bob.matches.join(token, null))) === 'invalid:started', 'a started battle takes nobody else');
+check((await refusal(bob.matches.join(code, null))) === 'invalid:started', 'a started battle takes nobody else');
+check((await refusal(bob.matches.peek(code))) === 'invalid:started', 'and shows nothing of itself');
 const id = made.match.id;
 
 // What each player may read through PostgREST: their battle, their own view, nothing else.

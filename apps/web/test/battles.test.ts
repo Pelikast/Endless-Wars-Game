@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import type { MatchSummary } from '@awm/online';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OnlineError, type MatchPreview, type MatchSummary } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { pollDelay } from '../src/game/match-session.js';
 import { confirmItems } from '../src/game/main-menu.js';
 import { setLanguage } from '../src/i18n/index.js';
+import { inviteOf, keepInvite, storedInvite } from '../src/online/invites.js';
 import { deepLinkOf, historyStep } from '../src/ui/boot.js';
-import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft } from '../src/ui/online/battle-windows.js';
+import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type JoinDraft } from '../src/ui/online/battle-windows.js';
 
 /** The Battles screen's pure parts: links, the New battle draft, the windows, a battle's facts, the polling's pace. */
 
@@ -36,9 +37,9 @@ const summary = (over: Partial<MatchSummary> = {}): MatchSummary => ({
 });
 
 describe('battle links', () => {
-  it('reads an invitation (with its game) or a battle to open', () => {
-    expect(deepLinkOf('?join=abc&game=awds')).toEqual({ kind: 'join', token: 'abc', game: 'awds' });
-    expect(deepLinkOf('?join=abc&game=zz')).toEqual({ kind: 'join', token: 'abc', game: null });
+  it('reads an old invitation link (its game is no longer needed: the code shows it) or a battle to open', () => {
+    expect(deepLinkOf('?join=abc&game=awds')).toEqual({ kind: 'join', code: 'abc' });
+    expect(deepLinkOf('?join=ABCD-EFGH')).toEqual({ kind: 'join', code: 'ABCD-EFGH' });
     expect(deepLinkOf('?match=42')).toEqual({ kind: 'match', id: '42' });
     expect(deepLinkOf('?dev=norom')).toBeNull();
   });
@@ -71,20 +72,74 @@ describe('new battle', () => {
   });
 });
 
+const PREVIEW: MatchPreview = { mapName: '<River>', base: 'aw2', creator: 'Ann', taken: 1, seats: 2 };
+const joinDraft = (over: Partial<JoinDraft> = {}): JoinDraft => ({ code: '', preview: null, co: '', ...over });
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe('invitation and joining', () => {
-  it('shows the link, with Share first where the device has it, else Copy', () => {
-    const url = 'https://example.test/?join=abc';
-    const share = inviteSpec(url, true, '');
+  it('shows the code in large type as ABCD-EFGH, with Share first where the device has it, else Copy', () => {
+    const share = inviteSpec('ABCDEFGH', true, '');
     expect(share.buttons.map((b) => [b.id, !!b.primary])).toEqual([['share', true], ['copy', false]]);
-    expect(share.lines.some((l) => l.kind === 'field' && l.value === url)).toBe(true);
-    expect(inviteSpec(url, false, '').buttons.map((b) => b.id)).toEqual(['copy']);
+    expect(share.lines.some((l) => l.kind === 'text' && l.html.includes('class="ew-invitecode">ABCD-EFGH<'))).toBe(true);
+    expect(inviteSpec('ABCDEFGH', false, '').buttons.map((b) => b.id)).toEqual(['copy']);
+    // A battle made while invitations were links shows its token as it is.
+    expect(inviteSpec('Ab-_Ab-_Ab-_Ab-_Ab-_Ab', false, '').lines.some((l) => l.kind === 'text' && l.html.includes('>Ab-_Ab-_Ab-_Ab-_Ab-_Ab<'))).toBe(true);
   });
 
-  it('offers the COs of the link\'s game, or the map\'s own only', () => {
-    expect(joinCos(null)).toEqual(['']);
+  it('shares the code and the site\'s address as plain text, never a link to open', () => {
+    expect(shareText('ABCDEFGH')).toBe('Join my battle on Endless Wars with the code ABCD-EFGH at https://endless-wars.netlify.app');
+    expect(shareText('ABCDEFGH')).not.toContain('?join');
+  });
+
+  it('asks for the code first: a code field the phone does not capitalise or suggest on, Enter looks it up', () => {
+    const spec = joinSpec(joinDraft({ code: 'ab' }), '');
+    expect(spec.lines.find((l) => l.kind === 'field')).toMatchObject({ id: 'code', value: 'ab', type: 'invite', submit: 'lookup' });
+    expect(spec.buttons.map((b) => b.id)).toEqual(['lookup']);
+    expect(spec.lines.some((l) => l.kind === 'pick')).toBe(false);
+  });
+
+  it('then shows the battle found and offers the COs of its game', () => {
+    const spec = joinSpec(joinDraft({ code: 'ABCDEFGH', preview: PREVIEW }), '');
+    expect(spec.lines.some((l) => l.kind === 'field')).toBe(false);
+    expect(spec.lines.some((l) => l.kind === 'pick' && l.id === 'co')).toBe(true);
+    expect(spec.buttons.map((b) => b.id)).toEqual(['join']);
+    const html = previewHtml({ ...PREVIEW, creator: null });
+    expect(html).toContain('&#60;River&#62;');
+    expect(html).toContain('1 of 2 seats taken');
+    expect(html).toContain('deleted player');
+    expect(previewHtml(PREVIEW)).toContain('By Ann');
     expect(joinCos('aw2').length).toBeGreaterThan(5);
-    expect(joinSpec(null, '', '').lines.some((l) => l.kind === 'pick')).toBe(false);
-    expect(joinSpec('aw2', '', '').lines.some((l) => l.kind === 'pick')).toBe(true);
+  });
+
+  it('says why a code was refused: nobody holds it, too many tries, started, expired', () => {
+    expect(joinErrorText(new OnlineError('notFound'))).toBe('No battle has this code: check it and try again.');
+    expect(joinErrorText(new OnlineError('invalid', 'rate'))).toBe('Too many wrong codes: try again in an hour.');
+    expect(joinErrorText(new OnlineError('invalid', 'code'))).toContain('8 letters and digits');
+    expect(joinErrorText(new OnlineError('invalid', 'started'))).toContain('already started');
+    expect(joinErrorText(new OnlineError('invalid', 'expired'))).toContain('expired');
+  });
+
+  it('reads a stored invitation: the code, or the token of a link kept before codes', () => {
+    expect(storedInvite('ABCD2345')).toBe('ABCD2345');
+    expect(storedInvite('https://endless-wars.netlify.app/?join=Ab-_Ab-_Ab-_Ab-_Ab-_Ab&game=aw2')).toBe('Ab-_Ab-_Ab-_Ab-_Ab-_Ab');
+    expect(storedInvite('./?join=Ab-_Ab-_Ab-_Ab-_Ab-_Ab')).toBe('Ab-_Ab-_Ab-_Ab-_Ab-_Ab');
+    expect(storedInvite('')).toBeNull();
+    expect(storedInvite(42)).toBeNull();
+    expect(storedInvite(undefined)).toBeNull();
+  });
+
+  it('keeps a battle\'s code on the device, reads an entry stored as a link, and forgets it once the battle starts', () => {
+    const items: Record<string, string> = { 'awm-match-invites': JSON.stringify({ old: 'https://endless-wars.netlify.app/?join=Ab-_Ab-_Ab-_Ab-_Ab-_Ab&game=aw2', odd: 7 }) };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => void (items[k] = v), removeItem: (k: string) => void delete items[k] });
+    expect(inviteOf('old')).toBe('Ab-_Ab-_Ab-_Ab-_Ab-_Ab');
+    expect(inviteOf('odd')).toBeNull();
+    keepInvite('new', 'ABCD2345');
+    expect(inviteOf('new')).toBe('ABCD2345');
+    // Entries already kept are not touched.
+    expect(JSON.parse(items['awm-match-invites']!)).toMatchObject({ new: 'ABCD2345', old: expect.stringContaining('join=') });
+    keepInvite('new', null);
+    expect(inviteOf('new')).toBeNull();
   });
 });
 

@@ -2,9 +2,9 @@ import type { Action } from '@awm/engine';
 import { OnlineError, signedIn, validOrThrow } from '../service.js';
 import type { SupabaseService } from '../supabase.js';
 import { matchSummary, stepsSince, type MatchRow, type MatchSeatNameRow } from './rows.js';
-import { inviteUrl, sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
+import { sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
 import { checkMatchRequest } from './setup.js';
-import type { MatchStep, MatchView } from './types.js';
+import type { MatchPreview, MatchStep, MatchView } from './types.js';
 
 /**
  * Online battles on the Supabase project (docs/MATCHES.md § 4.6): every write through the `match`
@@ -21,34 +21,30 @@ const LISTED = 100;
 
 type ListRow = MatchRow & { match_seats: (Omit<MatchSeatNameRow, 'name'> & { profile: { name: string } | null })[] };
 
-/** What `create` and `rematch` answer: the battle, and the invitation's token (only the creator ever gets it). */
+/** What `create` and `rematch` answer: the battle, and the invitation's code (only the creator ever gets it). */
 interface Created {
   match: MatchSummary;
-  token: string;
+  code: string;
 }
 
 export class SupabaseMatches implements MatchService {
-  constructor(
-    private online: Pick<SupabaseService, 'request' | 'user'>,
-    private opts: { inviteBase?: string } = {},
-  ) {}
+  constructor(private online: Pick<SupabaseService, 'request' | 'user'>) {}
 
-  /** A request to the `match` function, checked as the server checks it to explain a refusal without a round trip. */
+  /** A request to the `match` function, checked as the server checks it (to explain a refusal without a round trip); what is sent is what passed. */
   private async send<T>(body: Record<string, unknown>): Promise<T> {
-    validOrThrow(checkMatchRequest(body));
-    return this.online.request<T>('POST', '/functions/v1/match', body);
+    return this.online.request<T>('POST', '/functions/v1/match', validOrThrow(checkMatchRequest(body)));
   }
 
-  private invited(c: Created) {
-    return { match: c.match, inviteUrl: inviteUrl(this.opts.inviteBase, c.token) };
+  create(req: NewMatchRequest): Promise<Created> {
+    return this.send({ op: 'create', ...req });
   }
 
-  async create(req: NewMatchRequest) {
-    return this.invited(await this.send<Created>({ op: 'create', ...req }));
+  peek(code: string): Promise<MatchPreview> {
+    return this.send({ op: 'peek', code });
   }
 
-  join(token: string, co: string | null, tagCo?: string | null): Promise<MatchSummary> {
-    return this.send({ op: 'join', token, co, ...(tagCo !== undefined ? { tagCo } : {}) });
+  join(code: string, co: string | null, tagCo?: string | null): Promise<MatchSummary> {
+    return this.send({ op: 'join', code, co, ...(tagCo !== undefined ? { tagCo } : {}) });
   }
 
   async list(): Promise<MatchSummary[]> {
@@ -77,7 +73,7 @@ export class SupabaseMatches implements MatchService {
     await this.send({ op: 'resign', match });
   }
 
-  async rematch(match: string) {
-    return this.invited(await this.send<Created>({ op: 'rematch', match }));
+  rematch(match: string): Promise<Created> {
+    return this.send({ op: 'rematch', match });
   }
 }

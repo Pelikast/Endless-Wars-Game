@@ -17,7 +17,8 @@ import type { MatchSession } from '../game/match-session.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
-import { inviteOf, keepInvite, matches, shareableInvite } from '../online/matches.js';
+import { inviteOf, keepInvite } from '../online/invites.js';
+import { matches } from '../online/matches.js';
 import { isMissionRun, missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
 import { mapPicture } from '../render/map-picture.js';
 import type { BoardTheme } from '../render/theme.js';
@@ -149,7 +150,6 @@ async function showBattles(): Promise<BattlesScreen | null> {
     dropLink,
     inviteOf,
     keepInvite,
-    shareable: shareableInvite,
     privacy: () => void showPrivacy(() => void showBattles()),
   });
   app.screens.battles = screen;

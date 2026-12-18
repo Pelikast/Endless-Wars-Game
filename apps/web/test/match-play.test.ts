@@ -17,7 +17,7 @@ const bob: Profile = { id: 'u-bob', name: 'Bob' };
 function server() {
   let user: Profile = ann;
   const clock = { now: Date.parse('2026-12-17T12:00:00Z') };
-  const matches = new LocalMatches({ user: () => user, get: async () => null }, { inviteBase: 'https://example.test/', seed: () => 9, now: () => clock.now });
+  const matches = new LocalMatches({ user: () => user, get: async () => null }, { seed: () => 9, now: () => clock.now });
   /** The service as one player's device sees it: every call is theirs. */
   const as = (p: Profile): MatchService =>
     new Proxy(matches, {
@@ -104,7 +104,7 @@ function onlySeen(d: Device): void {
 async function fogBattle() {
   const { as, clock } = server();
   const created = await as(ann).create({ map: DEMO_MAPS.river, settings: { fog: true, funds: 3000, turnHours: 72 }, co: null });
-  await as(bob).join(new URL(created.inviteUrl).searchParams.get('join') ?? '', null);
+  await as(bob).join(created.code, null);
   const a = await device(as(ann), created.match.id);
   const b = await device(as(bob), created.match.id);
   return { a, b, as, clock, id: created.match.id };

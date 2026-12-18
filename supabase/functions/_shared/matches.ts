@@ -4,7 +4,7 @@
 // as the client's (packages/online/src/match/rows.ts, bundled in awm.js).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { matchCommit, matchRow, matchSummary, recordOf, seatRows } from './awm.js';
-import { CHECK_VIOLATION, fail, TOO_MANY } from './http.ts';
+import { CHECK_VIOLATION, fail, TOO_MANY, UNIQUE_VIOLATION } from './http.ts';
 import { later, sendNotices, type Notice } from './notify.ts';
 
 /** Tries of a change whose write lost the race to another one (each reloads the battle and decides again). */
@@ -15,7 +15,7 @@ export interface RecordFields {
   id: string;
   mapId: string | null;
   setup: { map: { name: string }; settings: unknown };
-  seats: ({ co: string | null; tagCo: string | null } | null)[];
+  seats: ({ user: string | null; co: string | null; tagCo: string | null } | null)[];
   state: unknown;
 }
 
@@ -43,11 +43,15 @@ function refusedWrite(error: { code?: string; message: string }): Response | nul
   return null;
 }
 
-/** A new battle (`createMatch`'s record, with the hash of its invitation). */
-export async function createInDb(db: SupabaseClient, creator: string, record: { id: string; inviteHash: string }): Promise<Response | null> {
+/**
+ * A new battle (`createMatch`'s record, with the hash of its invitation): null once written, a
+ * refusal to answer, or 'taken' when another battle holds the same invitation (the caller draws a new code).
+ */
+export async function createInDb(db: SupabaseClient, creator: string, record: { id: string; inviteHash: string }): Promise<Response | 'taken' | null> {
   const commit = matchCommit(null, { record, steps: [], reply: null }, Date.now());
   const { error } = await db.rpc('match_create', { p_match: record.id, p_creator: creator, p_invite_hash: record.inviteHash, p_commit: commit });
   if (!error) return null;
+  if (error.code === UNIQUE_VIOLATION && error.message.includes('invite_hash')) return 'taken';
   const refused = refusedWrite(error);
   if (refused) return refused;
   throw error;
@@ -87,6 +91,15 @@ export async function changeMatch(
     }
   }
   return fail('invalid', 'busy', 409);
+}
+
+/** The name of the player in a battle's first seat (its creator), null once their account is deleted. */
+export async function creatorName(db: SupabaseClient, record: RecordFields): Promise<string | null> {
+  const creator = record.seats[0]?.user;
+  if (!creator) return null;
+  const { data, error } = await db.from('profiles').select('name').eq('id', creator).maybeSingle();
+  if (error) throw error;
+  return data?.name ?? null;
 }
 
 /** The battle as the Battles tab lists it for `user`, the seats named from their profiles. */

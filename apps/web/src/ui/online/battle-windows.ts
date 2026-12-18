@@ -1,15 +1,19 @@
 /**
  * What the Battles screen shows (pure: state → HTML, or the lines and buttons of a `FormWindow`): a
- * battle's facts, the New battle window, the invitation with its link, and joining from a link.
+ * battle's facts, the New battle window, the invitation with its code, and joining with a code.
  */
-import { TURN_HOURS, type MatchSettings, type MatchSummary, type TurnHours } from '@awm/online';
+import { formatCode, OnlineError, TURN_HOURS, type MatchPreview, type MatchSettings, type MatchSummary, type TurnHours } from '@awm/online';
 import type { GameId, MapDef } from '@awm/engine';
 import { coChoices } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { esc } from '../dom.js';
 import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
+import { onlineErrorText } from './text.js';
 import { stepIn } from './windows.js';
+
+/** The site's address, said in the message that carries a code (not a link: the installed app cannot open links). */
+const SITE_URL = 'https://endless-wars.netlify.app';
 
 /** Starting funds offered for a new battle. */
 const MATCH_FUNDS: readonly number[] = [0, 1000, 2000, 3000, 5000, 10000];
@@ -86,26 +90,58 @@ export function newBattleSpec(d: BattleDraft, status: string): FormSpec {
   return { title: t('match.new'), lines, buttons: map ? [button('create', t('match.invite'), true)] : [], status };
 }
 
-/** The invitation: the link shown (a field, so it can be selected by hand), Share where the device has it, Copy. */
-export function inviteSpec(url: string, canShare: boolean, status: string): FormSpec {
+/** The invitation: the code in large type (a text to select by hand), Share where the device has it, Copy. */
+export function inviteSpec(code: string, canShare: boolean, status: string): FormSpec {
   return {
     title: t('match.inviteTitle'),
-    lines: [para(t('match.inviteHint')), { kind: 'field', id: 'link', label: t('match.link'), value: url, max: 2048, submit: canShare ? 'share' : 'copy' }],
+    lines: [para(t('match.inviteHint')), text(`<p class="ew-invitecode">${esc(formatCode(code))}</p>`)],
     buttons: [...(canShare ? [button('share', t('match.share'), true)] : []), button('copy', t('match.copy'), !canShare)],
     status,
     focus: canShare ? 'share' : 'copy',
   };
 }
 
-/** Joining from an invitation: the CO, from the battle's game when the link names it. */
-export function joinSpec(game: GameId | null, co: string, status: string): FormSpec {
-  const lines: FormLine[] = [para(t('match.joinHint'))];
-  if (game) lines.push({ kind: 'pick', id: 'co', label: t('online.yourCo'), value: coText(co || null) });
-  return { title: t('match.joinTitle'), lines, buttons: [button('join', t('match.join'), true)], status };
+/** The message Share sends: the code, and where to use it. */
+export const shareText = (code: string): string => t('match.shareText', { code: formatCode(code), site: SITE_URL });
+
+/** The Join window as the player fills it: the code typed, the battle it opens once looked up, the CO chosen ('' = the map's own). */
+export interface JoinDraft {
+  code: string;
+  preview: MatchPreview | null;
+  co: string;
 }
 
-/** The COs a joiner may pick ('' = the map's own). */
-export const joinCos = (game: GameId | null): string[] => ['', ...(game ? coChoices(game) : [])];
+/** A battle's map, game, creator and seats, as an invitation shows them before it is taken. */
+export function previewHtml(p: MatchPreview): string {
+  const facts = [t(`games.${p.base}`), t('match.createdBy', { name: p.creator ?? t('account.deletedPlayer') }), t('match.seatsTaken', { taken: p.taken, n: p.seats })];
+  return `<p class="ew-pname">${esc(p.mapName)}</p><p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>`;
+}
+
+/** Joining: the code to type, then (once the battle is found) its facts and the CO to choose from its game. */
+export function joinSpec(d: JoinDraft, status: string): FormSpec {
+  const title = t('match.joinTitle');
+  const { preview } = d;
+  if (!preview)
+    return {
+      title,
+      lines: [para(t('match.joinHint')), { kind: 'field', id: 'code', label: t('match.code'), value: d.code, max: 32, type: 'invite', placeholder: 'ABCD-EFGH', submit: 'lookup' }],
+      buttons: [button('lookup', t('match.lookup'), true)],
+      status,
+    };
+  return {
+    title,
+    lines: [text(previewHtml(preview)), para(t('match.joinPickHint')), { kind: 'pick', id: 'co', label: t('online.yourCo'), value: coText(d.co || null) }],
+    buttons: [button('join', t('match.join'), true)],
+    status,
+    focus: 'join',
+  };
+}
+
+/** The COs a joiner may pick in a battle's game ('' = the map's own). */
+export const joinCos = (game: GameId): string[] => ['', ...coChoices(game)];
+
+/** Why a lookup or a join failed: a code nobody holds says so, the rest as any online refusal. */
+export const joinErrorText = (e: unknown): string => (e instanceof OnlineError && e.code === 'notFound' ? t('match.codeUnknown') : onlineErrorText(e));
 
 /** One line of the list: the map, then what the player is waiting for. */
 export function battleLine(m: MatchSummary): string {

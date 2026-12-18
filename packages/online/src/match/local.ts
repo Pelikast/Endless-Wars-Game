@@ -1,14 +1,14 @@
 import type { Action, MapDef } from '@awm/engine';
 import { sha256Hex } from '../missions.js';
-import { toBase64Url } from '../push/base64url.js';
 import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../service.js';
-import { matchRules, createMatch, joinMatch, seatsOf } from './lobby.js';
+import { drawCode } from './code.js';
+import { matchRules, createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './lobby.js';
 import { KEPT_STEPS, matchDeadline, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
 import { checkMatchMap, checkMatchRequest } from './setup.js';
 import { playMatch, timeoutMatch } from './turn.js';
 import { matchView, publicMap } from './view.js';
-import { inviteUrl, sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
-import type { MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
+import { sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';
+import type { MatchPreview, MatchRecord, MatchStep, MatchUpdate, Seat } from './types.js';
 
 /**
  * Online battles without a server (docs/MATCHES.md § 4.6): the same `playMatch` as the `match`
@@ -42,7 +42,7 @@ export class LocalMatches implements MatchService {
 
   constructor(
     private online: Pick<OnlineService, 'user' | 'get'>,
-    private opts: { storage?: LocalMatchStorage; inviteBase?: string; seed?: () => number; random?: (n: number) => Uint8Array; now?: () => number } = {},
+    private opts: { storage?: LocalMatchStorage; seed?: () => number; random?: (n: number) => Uint8Array; now?: () => number } = {},
   ) {
     this.d = opts.storage?.load() ?? { matches: {}, names: {}, next: 1 };
   }
@@ -63,11 +63,23 @@ export class LocalMatches implements MatchService {
     return m;
   }
 
-  /** A fresh invitation: the token goes in the link, only its hash is kept. */
-  private async invite(): Promise<{ token: string; hash: string }> {
-    const bytes = this.opts.random?.(16) ?? globalThis.crypto.getRandomValues(new Uint8Array(16));
-    const token = toBase64Url(bytes);
-    return { token, hash: await sha256Hex(token) };
+  /** A fresh invitation: the code goes to the creator, only its hash is kept (a code in use is drawn again, as the server does once). */
+  private async invite(): Promise<{ code: string; hash: string }> {
+    const used = new Set(Object.values(this.d.matches).map((m) => m.record.inviteHash));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const code = drawCode(this.opts.random);
+      const hash = await sha256Hex(code);
+      if (!used.has(hash)) return { code, hash };
+    }
+    throw new OnlineError('invalid', 'busy');
+  }
+
+  /** The battle an invitation (a code as `checkMatchRequest` returns it) opens. */
+  private async byInvite(code: string): Promise<StoredMatch> {
+    const hash = await sha256Hex(code);
+    const m = Object.values(this.d.matches).find((x) => x.record.inviteHash === hash);
+    if (!m) throw new OnlineError('notFound');
+    return m;
   }
 
   /** A battle's id in the UUID form the server's ids have (requests are checked against it). */
@@ -101,7 +113,7 @@ export class LocalMatches implements MatchService {
     this.save();
   }
 
-  private async open(req: NewMatchRequest, user: string): Promise<{ match: MatchSummary; inviteUrl: string }> {
+  private async open(req: NewMatchRequest, user: string): Promise<{ match: MatchSummary; code: string }> {
     const checked = validOrThrow(checkMatchRequest({ op: 'create', ...req }));
     if (checked.op !== 'create') throw new OnlineError('invalid', 'op');
     let source: { mapId: string | null; map: MapDef } | null = checked.map ? { mapId: null, map: checked.map } : null;
@@ -111,23 +123,33 @@ export class LocalMatches implements MatchService {
       source = { mapId: checked.mapId, map: validOrThrow(checkMatchMap(published.map)) };
     }
     if (!source) throw new OnlineError('invalid', 'map');
-    const { token, hash } = await this.invite();
+    const { code, hash } = await this.invite();
     const draw = { id: this.newId(), seed: this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31), inviteHash: hash };
     const record = validOrThrow(createMatch(draw, user, source, checked.settings, checked.co, checked.tagCo ?? null));
     this.commit(record.id, { record, steps: [], reply: null, notify: [] });
-    return { match: this.summary(record, user), inviteUrl: inviteUrl(this.opts.inviteBase, token) };
+    return { match: this.summary(record, user), code };
   }
 
   create(req: NewMatchRequest) {
     return this.open(req, this.me());
   }
 
-  async join(token: string, co: string | null, tagCo?: string | null): Promise<MatchSummary> {
+  async peek(code: string): Promise<MatchPreview> {
     const user = this.me();
-    validOrThrow(checkMatchRequest({ op: 'join', token, co, ...(tagCo !== undefined ? { tagCo } : {}) }));
-    const hash = await sha256Hex(token);
-    const m = Object.values(this.d.matches).find((x) => x.record.inviteHash === hash);
-    if (!m) throw new OnlineError('notFound');
+    const checked = validOrThrow(checkMatchRequest({ op: 'peek', code }));
+    if (checked.op !== 'peek') throw new OnlineError('invalid', 'op');
+    const { record } = await this.byInvite(checked.code);
+    const refused = joinRefusal(record, user, { multiSeat: true });
+    if (refused) throw new OnlineError('invalid', refused);
+    const creator = record.seats[0]?.user;
+    return matchPreview(record, creator ? this.d.names[creator] ?? null : null);
+  }
+
+  async join(code: string, co: string | null, tagCo?: string | null): Promise<MatchSummary> {
+    const user = this.me();
+    const checked = validOrThrow(checkMatchRequest({ op: 'join', code, co, ...(tagCo !== undefined ? { tagCo } : {}) }));
+    if (checked.op !== 'join') throw new OnlineError('invalid', 'op');
+    const m = await this.byInvite(checked.code);
     const u = validOrThrow(joinMatch(m.record, user, co, tagCo ?? null, { multiSeat: true }));
     this.commit(m.record.id, u);
     return this.summary(u.record, user);

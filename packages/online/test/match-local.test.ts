@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { nextAiAction } from '@awm/ai';
 import type { Profile, PublishedMap } from '../src/index.js';
-import { applyViewDiff, LocalMatches, publicMap, OnlineError, rulesFor, type LocalMatchData, type MatchView } from '../src/index.js';
+import { applyViewDiff, formatCode, LocalMatches, publicMap, OnlineError, rulesFor, type LocalMatchData, type MatchView } from '../src/index.js';
+import { sha256Hex } from '../src/index.js';
 import { DEMO_MAPS } from './match-games.js';
 
 /** `LocalMatches` (docs/MATCHES.md § 4.6): a whole battle on one device, through the same checks as the server. */
@@ -15,23 +16,21 @@ function service(published: Record<string, PublishedMap> = {}) {
   let n = 0;
   const matches = new LocalMatches(
     { user: () => user, get: async (id) => published[id] ?? null },
-    { inviteBase: 'https://example.test/', seed: () => 42, random: (k) => new Uint8Array(k).fill(++n), storage: { load: () => saved, save: (d) => (saved = structuredClone(d)) } },
+    { seed: () => 42, random: (k) => new Uint8Array(k).fill(++n), storage: { load: () => saved, save: (d) => (saved = structuredClone(d)) } },
   );
   return { matches, as: (p: Profile | null) => (user = p), saved: () => saved };
 }
 
-const tokenOf = (url: string) => new URL(url).searchParams.get('join')!;
-
 describe('LocalMatches', () => {
   it('invites, starts, plays a fog battle from each seat view and lists it', async () => {
     const { matches, as, saved } = service();
-    const { match, inviteUrl } = await matches.create({ map: DEMO_MAPS.river!, settings: { fog: true, funds: 2000, turnHours: 72 }, co: null });
+    const { match, code } = await matches.create({ map: DEMO_MAPS.river!, settings: { fog: true, funds: 2000, turnHours: 72 }, co: null });
     expect(match.status).toBe('open');
-    expect(inviteUrl).toMatch(/^https:\/\/example\.test\/\?join=[A-Za-z0-9_-]{22}$/);
-    expect(JSON.stringify(saved())).not.toContain(tokenOf(inviteUrl));
+    expect(code).toMatch(/^[23456789A-HJ-NP-Z]{8}$/);
+    expect(JSON.stringify(saved())).not.toContain(code);
     await expect(matches.join('A'.repeat(22), null)).rejects.toThrow(OnlineError);
     as(bob);
-    const joined = await matches.join(tokenOf(inviteUrl), null);
+    const joined = await matches.join(code, null);
     expect(joined.status).toBe('active');
     expect(joined.seats.map((s) => [s.name, s.you])).toEqual([['Ann', false], ['Bob', true]]);
     expect((await matches.list())[0]!.yourTurn).toBe(false);
@@ -68,14 +67,54 @@ describe('LocalMatches', () => {
     expect((await matches.list()).map((m) => m.status)).toEqual(['open', 'ended']);
   });
 
+  it('shows an invitation before it is taken, and takes it by the code as typed (lower case, with the dash, spaces)', async () => {
+    const { matches, as } = service();
+    const { match, code } = await matches.create({ map: DEMO_MAPS.river!, settings: { fog: false, funds: 1000, turnHours: 72 }, co: null });
+    as(bob);
+    expect(await matches.peek(formatCode(code))).toEqual({ mapName: DEMO_MAPS.river!.name, base: 'aw2', creator: 'Ann', taken: 1, seats: 2 });
+    // Peeking takes no seat.
+    expect((await matches.list()).length).toBe(0);
+    const typed = ` ${formatCode(code).toLowerCase()} `;
+    expect((await matches.join(typed, null)).id).toBe(match.id);
+    await expect(matches.peek(code)).rejects.toMatchObject({ code: 'invalid', reason: 'started' });
+    await expect(matches.join(code, null)).rejects.toMatchObject({ code: 'invalid', reason: 'started' });
+  });
+
+  it('refuses a code nobody holds, and what is not a code', async () => {
+    const { matches, as } = service();
+    await matches.create({ map: DEMO_MAPS.river!, settings: { fog: false, funds: 1000, turnHours: 72 }, co: null });
+    as(bob);
+    await expect(matches.peek('ZZZZ-ZZZZ')).rejects.toMatchObject({ code: 'notFound' });
+    await expect(matches.join('ZZZZZZZZ', null)).rejects.toMatchObject({ code: 'notFound' });
+    for (const typed of ['', 'ABCD', 'ABCD-EFG0', 'ABCD-EFGHJ', 'ABCD EFG!']) {
+      await expect(matches.peek(typed)).rejects.toMatchObject({ code: 'invalid', reason: 'code' });
+      await expect(matches.join(typed, null)).rejects.toMatchObject({ code: 'invalid', reason: 'code' });
+    }
+  });
+
+  it('still joins a battle by the token of its old invitation link, as it is', async () => {
+    const token = 'Ab-_Ab-_Ab-_Ab-_Ab-_Ab';
+    const { matches, as, saved } = service();
+    const { match } = await matches.create({ map: DEMO_MAPS.river!, settings: { fog: false, funds: 1000, turnHours: 72 }, co: null });
+    // A battle made before codes: its invitation is the token's hash.
+    const data = saved()!;
+    data.matches[match.id]!.record.inviteHash = await sha256Hex(token);
+    const legacy = new LocalMatches({ user: () => bob, get: async () => null }, { storage: { load: () => data, save: () => undefined } });
+    expect(await legacy.peek(token)).toMatchObject({ creator: 'Ann', taken: 1 });
+    // Case matters in a token: it is not normalised.
+    await expect(legacy.join(token.toUpperCase(), null)).rejects.toMatchObject({ code: 'notFound' });
+    expect((await legacy.join(token, null)).status).toBe('active');
+    as(ann);
+  });
+
   it('lets one device hold every seat, and takes a quiet order back', async () => {
     const island = '00000000-0000-4000-8000-0000000000aa';
     const { matches, as } = service({ [island]: { map: DEMO_MAPS.island! } as PublishedMap });
     const settings = { fog: false, funds: 0, turnHours: null };
     await expect(matches.create({ mapId: '00000000-0000-4000-8000-00000000000f', settings, co: null })).rejects.toMatchObject({ code: 'notFound' });
-    const { match, inviteUrl } = await matches.create({ mapId: island, settings, co: 'awds:andy' });
+    const { match, code } = await matches.create({ mapId: island, settings, co: 'awds:andy' });
     expect(match.mapName).toBe(DEMO_MAPS.island!.name);
-    await matches.join(tokenOf(inviteUrl), 'awds:max');
+    await matches.join(code, 'awds:max');
     const { view } = await matches.view(match.id);
     const unit = view.state.units.find((u) => u.owner === view.seat)!;
     const step = await matches.act(match.id, view.seq, { type: 'move', unit: unit.id, path: [], then: { type: 'wait' } });

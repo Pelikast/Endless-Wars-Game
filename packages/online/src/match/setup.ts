@@ -1,6 +1,7 @@
 import type { Action, MapDef } from '@awm/engine';
 import { rulesFor } from '../game.js';
 import { checkPublish, isInt, isKnownCo, isObject, type Checked } from '../validate.js';
+import { inviteKey } from './code.js';
 import { TURN_HOURS, type MatchRequest, type MatchSettings, type MatchSetup } from './types.js';
 
 /**
@@ -16,8 +17,6 @@ const MAX_FUNDS = 999_990;
 const MAX_CO_ID = 64;
 /** Longest order, in characters of JSON: a long path with a full unload fits many times over. */
 const MAX_ACTION_CHARS = 4096;
-/** An invitation token: 128 random bits in base64url, without padding. */
-const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -83,7 +82,8 @@ function checkCreate(b: Record<string, unknown>): Checked<MatchRequest> {
 
 /**
  * A request as sent (`body` of the `match` function): every field checked for type and size,
- * an inline map through `checkMatchMap`. A published map (`mapId`) is checked once loaded.
+ * an inline map through `checkMatchMap`, an invitation code as `inviteKey` reads it (the value
+ * carries it normalised). A published map (`mapId`) is checked once loaded.
  */
 export function checkMatchRequest(body: unknown): Checked<MatchRequest> {
   if (!isObject(body)) return { ok: false, reason: 'request' };
@@ -91,10 +91,16 @@ export function checkMatchRequest(body: unknown): Checked<MatchRequest> {
   switch (b.op) {
     case 'create':
       return checkCreate(b);
-    case 'join':
-      if (typeof b.token !== 'string' || !TOKEN.test(b.token)) return { ok: false, reason: 'token' };
+    case 'peek':
+    case 'join': {
+      // Clients before 0.3.0 send their invitation as `token` (a link's 22 symbols, or a code read from one).
+      const typed = b.code ?? (b.op === 'join' ? b.token : undefined);
+      const code = typeof typed === 'string' ? inviteKey(typed) : null;
+      if (code === null) return { ok: false, reason: 'code' };
+      if (b.op === 'peek') return { ok: true, value: { op: 'peek', code } };
       if (!isCoId(b.co) || (b.tagCo !== undefined && !isCoId(b.tagCo))) return { ok: false, reason: 'co' };
-      return { ok: true, value: { op: 'join', token: b.token, co: b.co, ...(b.tagCo !== undefined ? { tagCo: b.tagCo } : {}) } };
+      return { ok: true, value: { op: 'join', code, co: b.co, ...(b.tagCo !== undefined ? { tagCo: b.tagCo } : {}) } };
+    }
     case 'act':
     case 'undo':
       if (!isUuid(b.match)) return { ok: false, reason: 'match' };

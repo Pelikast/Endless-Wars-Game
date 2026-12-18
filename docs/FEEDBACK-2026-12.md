@@ -96,6 +96,24 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   Limits to state to the players: fog and luck are not protected against a modified app (every device holds
   the whole state and the seed); fine for friendly, unranked battles. Human-only battles on community or own
   maps keep today's server referee (fog protected). The computer's level online: Normal (recommended).
+  **Confirmed by the owner on 18/12/2026 (session 99)**, as written above. So G2's "computer turns computed by
+  the server" is replaced: any battle with a ROM map or a computer army is a battle "between devices".
+- **Split into sessions (session 99)**; nothing is published before the last one (0.3.0):
+  1. Session 99: G3 (codes, a `peek` request, a guard of 20 failed lookups an hour), then G1 (the chooser; ROM
+     maps can be picked but are refused at creation until session 101 enables them).
+  2. Session 100: G2a, the core and the server of "between devices" battles: pure module in `packages/online`
+     (map fingerprint, seat plan with humans, computer armies and teams, the record: seed and action log, the
+     checks a device runs when it replays: each action legal, each computer action the AI's own choice,
+     whose device plays which computer seats); new migration (battle kind, fingerprint, the log readable by
+     participants only, RLS on every verb, SQL tests); `match` function ops (create, join with the
+     fingerprint, submit a turn: seat, `seq` and shape checked, rules checked by the devices), notifications
+     reused; the server-refereed battles unchanged.
+  3. Session 101: G2b, the client: the seats window (the host gives each army to a human or the computer,
+     allied or enemy, for both kinds), a device battle session (rebuild the map from the ROM, replay and
+     check the log, play the computer seats at Normal and send them, refuse a different fingerprint), ROM
+     maps enabled in the chooser, the limits told to the players; e2e scenario of a device battle.
+  4. Session 102: finish: `docs/MATCHES.md` section, full checks, functions redeployed, publication 0.3.0,
+     then the session of lot D.
 
 ### Lot D: tools (instead of a full decompilation, too costly)
 - [ ] D1. AW1 ↔ AW2 function diff: for every pair matched in `aw1.md` § 1, normalised disassembly

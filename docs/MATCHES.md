@@ -13,10 +13,12 @@ removed Free Battle screen and by `home.ts`). Visible name: "Online battles" (`t
 
 1. **Create.** Online screen → new tab **Battles** → "New battle": pick a map (a community map or one of
    their own), fog on/off, starting funds, time per turn (1 day, **3 days** by default, 7 days, no limit),
-   their CO. One button: "Invite". The phone's share sheet opens (Web Share API; "Copy link" elsewhere) with
-   a link `…/?join=<token>`.
-2. **Join.** The friend opens the link → (imports a ROM if it is their first visit: the join survives it) →
-   signs in with the e-mail code if needed → picks a CO → the battle starts. 3 and 4 player maps fill
+   their CO. One button: "Invite". The window shows a **code** in large type (`ABCD-EFGH`), with the phone's
+   share sheet (Web Share API: a short text with the code and the site's address) or "Copy the code" elsewhere.
+   Not a link: the installed web app (iPhone home screen) cannot open links (decision of 18/12/2026, lot G).
+2. **Join.** The friend opens the Battles tab → "Join a battle" → types the code (any case, dash optional;
+   signs in with the e-mail code first if needed) → sees the map, game, creator and seats taken (`peek`) → picks a
+   CO → the battle starts. An old link `…/?join=<token>` still opens the same window with it filled in. 3 and 4 player maps fill
    seat by seat; the battle starts when the last seat is taken.
 3. **Play a turn.** The usual game screen. Each order goes to the server, which answers with its result
    (the unit starts moving at once, so the round trip hides behind the animation). "End turn" hands over.
@@ -79,7 +81,8 @@ interface MatchView { seq: number; state: GameState /* redacted */; seat: Seat; 
 interface MatchStep { seq: number; seat: Seat; action: Action | null /* as this seat saw it */; events: GameEvent[]; diff: ViewDiff /* lot 0: diffs, not full views (§ 8b) */ }
 type MatchRequest =
   | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null }
-  | { op: 'join'; token: string; co: string | null; tagCo?: string | null }
+  | { op: 'peek'; code: string }                  // what an invitation shows before it is taken (`MatchPreview`)
+  | { op: 'join'; code: string; co: string | null; tagCo?: string | null }
   | { op: 'act'; match: string; seq: number; action: Action }
   | { op: 'undo'; match: string; seq: number }
   | { op: 'resign'; match: string }
@@ -153,14 +156,15 @@ new full state, the new log entry and `stepsFor(…)`. When the turn changes han
 
 ```ts
 interface MatchService {
-  create(req): Promise<{ match: MatchSummary; inviteUrl: string }>;
-  join(token, co, tagCo?): Promise<MatchSummary>;
+  create(req): Promise<{ match: MatchSummary; code: string }>;
+  peek(code): Promise<MatchPreview>;             // map, game, creator, seats taken; refusals as join
+  join(code, co, tagCo?): Promise<MatchSummary>;
   list(): Promise<MatchSummary[]>;               // Your turn / Waiting / Finished
   view(match, sinceSeq?): Promise<{ view: MatchView; steps: MatchStep[] }>;
   act(match, seq, action): Promise<MatchStep>;
   undo(match, seq): Promise<MatchStep>;
   resign(match): Promise<void>;
-  rematch(match): Promise<{ match: MatchSummary; inviteUrl: string }>;
+  rematch(match): Promise<{ match: MatchSummary; code: string }>;
 }
 ```
 
@@ -172,7 +176,7 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
 
 | Table | Holds | Who reads | Who writes |
 | --- | --- | --- | --- |
-| `matches` | id, creator, map name and id, base, settings, status (`open`/`active`/`ended`), current seat, day, `seq`, `deadline_at`, outcome, `invite_hash` (SHA-256 of the token: the token itself is never stored), times | participants (`is_match_player(id)`, `security definer`) | `match` function |
+| `matches` | id, creator, map name and id, base, settings, status (`open`/`active`/`ended`), current seat, day, `seq`, `deadline_at`, outcome, `invite_hash` (SHA-256 of the invitation code: the code itself is never stored), times | participants (`is_match_player(id)`, `security definer`) | `match` function |
 | `match_seats` | match, seat, user (null: deleted account), team, CO, tag CO, joined, missed turns, last seen `seq`, result | participants | `match` function |
 | `match_private` | setup (map snapshot, seed), full state, previous state (undo), action log (bounded like `runs.actions`) | **nobody** (no policy, no grant) | `match` function |
 | `match_views` | match, seat, user, `seq`, view, steps since the seat last played | **the seat's own user only** | `match` function |
@@ -198,7 +202,12 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
   `match_views` in **one transaction** (an SQL `security definer` function `match_commit(...)` with a
   `where rev = $expected` guard, § 8d: two tabs or devices cannot both win) → answer the caller's step → send
   the notifications **after** the answer (`EdgeRuntime.waitUntil`), so a slow push service never slows play.
-  Join tokens: 128 random bits (`crypto.getRandomValues`), compared by hash.
+  Invitation codes (`match/code.ts`): 8 symbols of `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (40 random bits from
+  `crypto.getRandomValues`, shown `ABCD-EFGH`), normalised on entry (case, spaces, dashes), compared by hash; a
+  collision on the unique hash draws a new code once. The 22-character tokens of invitations made before codes
+  (128 bits) are still accepted as they are. Guessing is limited: a signed-in player may make 20 `peek`/`join`
+  lookups an hour that find no battle (`match_join_failures`, migration `20261218120000`, no policy, only the
+  `match_join_blocked` / `match_join_failed` security definer functions); beyond that they answer `rate`.
 - **`push`**: `subscribe` / `unsubscribe` / `test` (sends "Notifications work" to the caller only).
   The endpoint is checked by `endpoint.ts`: `https`, at most 1 KiB, host in an **allowlist of push services**
   (`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`,
@@ -250,7 +259,7 @@ tests, e2e, `?dev=norom`). Both call the same `turn.ts`.
   `remote` (steps of other seats are presented one by one, at the AI's pace setting, skippable).
   A refused order (`stale`, `action`) reloads the view and says why (`t('match.refused.*')`).
 - Offline: a match cannot be played offline (the server holds the luck); the screen says so and retries.
-- **Opening**: Battles tab, a notification, or `?match=<id>`; `?join=<token>` is kept across the ROM
+- **Opening**: Battles tab, a notification, or `?match=<id>`; an old invitation link `?join=<token>` is kept across the ROM
   import and the sign-in (`app/deep-links.ts`, through `ui/boot.ts`'s state machine and history).
 - The local "Continue" save (`awm.save`) is not used by matches: the server is the save.
 
@@ -353,7 +362,7 @@ is left (see the last point).
   battles a day, asked by the function before the engine runs and again by triggers on `matches` and `match_seats`
   inserts (PT429, the reason `matchesOpen` / `matchesDay`). Invitations expire after 14 days (`expired` on join).
 - **`match` function**: `create` (inline map, or a published one visible to the caller, through `checkMatchMap`;
-  answers the summary and the token, 128 random bits kept only as SHA-256), `join`, `act`, `undo`, `resign`,
+  answers the summary and the code, kept only as SHA-256), `peek`, `join`, `act`, `undo`, `resign`,
   `rematch`; reasons of the pure core as `invalid` codes; notifications are decided (`MatchUpdate.notify`) but not
   sent (lot 4). **`delete-account`** resigns the player's running battles with the engine first, then
   `delete_account` nulls their seats and views, drops the creator and expires the invitations of their battles not

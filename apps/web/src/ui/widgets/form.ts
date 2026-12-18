@@ -20,7 +20,7 @@ export type FormLine =
       label: string;
       value: string;
       max: number;
-      type?: 'text' | 'email' | 'search' | 'code';
+      type?: 'text' | 'email' | 'search' | 'code' | 'invite';
       /** A text area of this many lines. */
       lines?: number;
       placeholder?: string;
@@ -58,14 +58,23 @@ interface FormHooks {
 /** The lines and buttons the cursor stops on, in order. */
 type Item = { kind: 'pick' | 'field' | 'button'; id: string };
 
-const FIELD_TYPES = { text: 'text', email: 'email', search: 'search', code: 'text' } as const;
+const FIELD_TYPES = { text: 'text', email: 'email', search: 'search', code: 'text', invite: 'text' } as const;
+
+/** What each kind of field tells the phone's keyboard (an invitation code: capitals, no suggestions, no saved values). */
+const FIELD_ATTRS = {
+  text: '',
+  email: ' autocomplete="email"',
+  search: '',
+  code: ' inputmode="numeric" autocomplete="one-time-code"',
+  invite: ' autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"',
+} as const;
 
 function fieldHtml(line: Extract<FormLine, { kind: 'field' }>, k: number): string {
   const common = `class="ew-input" name="${esc(line.id)}" maxlength="${line.max}" aria-label="${esc(line.label)}"${line.placeholder ? ` placeholder="${esc(line.placeholder)}"` : ''}`;
   const type = line.type ?? 'text';
   const control = line.lines
     ? `<textarea ${common} rows="${line.lines}">${esc(line.value)}</textarea>`
-    : `<input ${common} type="${FIELD_TYPES[type]}" value="${esc(line.value)}"${type === 'code' ? ' inputmode="numeric" autocomplete="one-time-code"' : type === 'email' ? ' autocomplete="email"' : ''}>`;
+    : `<input ${common} type="${FIELD_TYPES[type]}" value="${esc(line.value)}"${FIELD_ATTRS[type]}>`;
   return `<label class="ew-field" data-item="${k}"><span class="ew-picklabel">${esc(line.label)}</span>${control}</label>`;
 }
 

@@ -41,7 +41,13 @@ describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
   it('accepts well-formed requests', () => {
     expect(reason(checkMatchRequest({ op: 'create', map: duel(), settings: SETTINGS, co: 'aw2:andy' }))).toBe('ok');
     expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: { ...SETTINGS, turnHours: null }, co: null, tagCo: null }))).toBe('ok');
-    expect(reason(checkMatchRequest({ op: 'join', token: 'A'.repeat(21) + '_', co: null }))).toBe('ok');
+    expect(reason(checkMatchRequest({ op: 'join', code: 'abcd-efgh', co: null }))).toBe('ok');
+    // A client before 0.3.0 joins with `token`: the code read from its link, or an old link's token.
+    expect(checkMatchRequest({ op: 'join', token: 'abcd-efgh', co: null })).toEqual({ ok: true, value: { op: 'join', code: 'ABCDEFGH', co: null } });
+    expect(reason(checkMatchRequest({ op: 'peek', token: 'abcd-efgh' }))).toBe('code');
+    expect(reason(checkMatchRequest({ op: 'join', code: 'A'.repeat(21) + '_', co: null }))).toBe('ok');
+    expect(reason(checkMatchRequest({ op: 'peek', code: 'ABCDEFGH' }))).toBe('ok');
+    expect(checkMatchRequest({ op: 'peek', code: ' abcd efgh ' })).toEqual({ ok: true, value: { op: 'peek', code: 'ABCDEFGH' } });
     expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 3, action: move }))).toBe('ok');
     for (const op of ['undo', 'resign', 'rematch']) expect(reason(checkMatchRequest({ op, match: MATCH, seq: 0 }))).toBe('ok');
   });
@@ -57,7 +63,11 @@ describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
       expect(reason(checkMatchRequest({ ...create, settings }))).toBe('settings');
     expect(reason(checkMatchRequest({ ...create, co: 'x'.repeat(65) }))).toBe('co');
     expect(reason(checkMatchRequest({ ...create, tagCo: 5 }))).toBe('co');
-    expect(reason(checkMatchRequest({ op: 'join', token: 'short', co: null }))).toBe('token');
+    for (const code of ['short', 'ABCD-EFG0', 'ABCDEFGHJ', 5, undefined, null]) {
+      expect(reason(checkMatchRequest({ op: 'join', code, co: null }))).toBe('code');
+      expect(reason(checkMatchRequest({ op: 'peek', code }))).toBe('code');
+    }
+    expect(reason(checkMatchRequest({ op: 'join', code: 'ABCDEFGH', co: 5 }))).toBe('co');
     expect(reason(checkMatchRequest({ op: 'act', match: 'x', seq: 0, action: move }))).toBe('match');
     expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: -1, action: move }))).toBe('seq');
     expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 0.5, action: move }))).toBe('seq');

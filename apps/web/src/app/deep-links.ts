@@ -13,7 +13,7 @@ export function pendingLink(): DeepLink | null {
   return pending;
 }
 
-/** The link was answered (joined, opened or dismissed): it leaves the address too, so a reload does not answer it again. */
+/** The link was answered (joined, opened or dismissed): it leaves the address too, so a reload does not answer it again (`game`: old invitation links carried the battle's game). */
 export function dropLink(): void {
   pending = null;
   const url = new URL(location.href);

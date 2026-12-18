@@ -1,5 +1,5 @@
 import type { Action, GameId, MapDef } from '@awm/engine';
-import type { MatchOutcome, MatchSettings, MatchStatus, MatchStep, MatchView, Seat } from './types.js';
+import type { MatchOutcome, MatchPreview, MatchSettings, MatchStatus, MatchStep, MatchView, Seat } from './types.js';
 
 /**
  * Online battles as the client sees them, whatever the backend (docs/MATCHES.md § 4.6): the
@@ -44,9 +44,11 @@ export interface NewMatchRequest {
 }
 
 export interface MatchService {
-  /** Makes a battle with the player in its first seat; the link invites the others. */
-  create(req: NewMatchRequest): Promise<{ match: MatchSummary; inviteUrl: string }>;
-  join(token: string, co: string | null, tagCo?: string | null): Promise<MatchSummary>;
+  /** Makes a battle with the player in its first seat; `code` (bare, as `formatCode` shows it) invites the others. */
+  create(req: NewMatchRequest): Promise<{ match: MatchSummary; code: string }>;
+  /** What an invitation shows before it is taken (a typed code is read as `inviteKey` reads it). */
+  peek(code: string): Promise<MatchPreview>;
+  join(code: string, co: string | null, tagCo?: string | null): Promise<MatchSummary>;
   /** The player's battles: their turn first, then waiting, then finished. */
   list(): Promise<MatchSummary[]>;
   /** The player's head view, and its steps after `sinceSeq` (none when they are no longer kept: use the view). */
@@ -55,12 +57,7 @@ export interface MatchService {
   undo(match: string, seq: number): Promise<MatchStep>;
   resign(match: string): Promise<void>;
   /** The same map and settings again, the player in the first seat, the others invited anew. */
-  rematch(match: string): Promise<{ match: MatchSummary; inviteUrl: string }>;
-}
-
-/** The link that invites to a battle (`base`: the app's address; absent, relative to the page). */
-export function inviteUrl(base: string | undefined, token: string): string {
-  return `${base ?? './'}?join=${encodeURIComponent(token)}`;
+  rematch(match: string): Promise<{ match: MatchSummary; code: string }>;
 }
 
 /** Battles in the order the Battles tab shows them: the player's turn, then waiting (open or active), then finished. */

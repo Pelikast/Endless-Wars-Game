@@ -17,7 +17,6 @@ function fake(answers: Record<string, unknown>) {
         return answers[key] as T;
       },
     },
-    { inviteBase: 'https://endless-wars.netlify.app/' },
   );
   return { service, calls };
 }
@@ -65,9 +64,9 @@ describe('SupabaseMatches', () => {
   });
 
   it('sends every write to the match function, checked first', async () => {
-    const { service, calls } = fake({ '/functions/v1/match': { match: { id: MATCH }, token: 'T'.repeat(22) } });
+    const { service, calls } = fake({ '/functions/v1/match': { match: { id: MATCH }, code: 'ABCD2345' } });
     const made = await service.create({ mapId: MATCH, settings: { fog: false, funds: 0, turnHours: null }, co: null });
-    expect(made.inviteUrl).toBe(`https://endless-wars.netlify.app/?join=${'T'.repeat(22)}`);
+    expect(made.code).toBe('ABCD2345');
     await service.act(MATCH, 3, { type: 'endTurn' });
     await service.resign(MATCH);
     expect(calls.map((c) => c.body)).toEqual([
@@ -76,7 +75,20 @@ describe('SupabaseMatches', () => {
       { op: 'resign', match: MATCH },
     ]);
     await expect(service.act('not-a-battle', 3, { type: 'endTurn' })).rejects.toMatchObject({ code: 'invalid', reason: 'match' });
-    await expect(service.join('short', null)).rejects.toMatchObject({ code: 'invalid', reason: 'token' });
+    await expect(service.join('short', null)).rejects.toMatchObject({ code: 'invalid', reason: 'code' });
+    await expect(service.peek('ABCD')).rejects.toMatchObject({ code: 'invalid', reason: 'code' });
     expect(calls).toHaveLength(3);
+  });
+
+  it('sends a typed code as the server reads it, and a legacy token as it is', async () => {
+    const { service, calls } = fake({ '/functions/v1/match': {} });
+    await service.peek(' abcd-ef23 ');
+    await service.join('abcd ef23', 'aw2:andy');
+    await service.join('Ab-_Ab-_Ab-_Ab-_Ab-_Ab', null, 'aw2:max');
+    expect(calls.map((c) => c.body)).toEqual([
+      { op: 'peek', code: 'ABCDEF23' },
+      { op: 'join', code: 'ABCDEF23', co: 'aw2:andy' },
+      { op: 'join', code: 'Ab-_Ab-_Ab-_Ab-_Ab-_Ab', co: null, tagCo: 'aw2:max' },
+    ]);
   });
 });

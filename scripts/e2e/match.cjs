@@ -1,6 +1,7 @@
 // Online battle play-through of the single-file build (docs/MATCHES.md, lot 3): one browser, two local
 // profiles (LocalMatches, kept in localStorage), a 2-seat fog battle made from the Battles screen, joined
-// through its invitation link, played turn by turn by both seats, then resigned. Fails on any console error.
+// by typing its invitation code under Join, played turn by turn by both seats, then resigned; a rematch's
+// code is then taken through an old invitation link (?join=). Fails on any console error.
 // Usage: npm run build:single -w apps/web; (cd apps/web/dist-single && python3 -m http.server 8765 &)
 //        node scripts/e2e/match.cjs http://127.0.0.1:8765 /tmp/e2e-match [classic]   (screenshots go there, never in the repo)
 const { chromium } = require('playwright');
@@ -29,6 +30,13 @@ const fs = require('node:fs');
     await page.waitForSelector(`${sheet} input[name="code"]`);
     await page.fill(`${sheet} input[name="code"]`, '12345678');
     await page.click(`${sheet} [data-cmd="verify"]`);
+  }
+  /** The code the invitation window shows (ABCD-EFGH). */
+  async function shownCode() {
+    await page.waitForSelector(`${sheet} .ew-invitecode`);
+    const code = (await page.textContent(`${sheet} .ew-invitecode`)).trim();
+    if (!/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code)) fail(`bad invitation code ${code}`);
+    return code;
   }
   /** Online screen → Account tab → Sign out, then Sign in as `email`, then the Battles tab. */
   async function switchTo(email) {
@@ -110,30 +118,32 @@ const fs = require('node:fs');
   if ((await fogOn()) !== 'On') await page.click(`${sheet} [data-cmd="step"][data-id="1"][data-step="1"]`);
   log('new battle'); await shot('02-new-battle');
   await page.click(`${sheet} [data-cmd="create"]`);
-  await page.waitForSelector(`${sheet} input[name="link"]`);
-  const link = await page.inputValue(`${sheet} input[name="link"]`);
-  log(`invite ${link}`); await shot('03-invite');
-  if (!/[?&]join=/.test(link)) fail(`bad invitation link ${link}`);
+  const code = await shownCode();
+  log(`invite ${code}`); await shot('03-invite');
+  if (await page.$(`${sheet} input[name="link"]`)) fail('the invitation still offers a link');
   await page.keyboard.press('Escape');
   await page.waitForSelector(sheet, { state: 'detached' }).catch(() => {});
 
-  // Sign out, open the link as a visitor: sign-in first, then the join window (the link waits through it).
-  await page.click('.ew-back');
-  await page.waitForSelector('.ew-tab[data-id="account"]');
-  await page.click('.ew-tab[data-id="account"]');
-  await page.click('[data-cmd="signOut"]');
-  await page.waitForSelector('[data-cmd="signIn"]');
-  await page.goto(link);
-  await page.waitForSelector(`${sheet} input[name="email"]`, { timeout: 30000 });
-  log('link opened: sign-in'); await shot('04-link-signin');
-  await signInWindow('bob@example.test');
+  // Another player: sign in, then Join with the code typed in lower case (a wrong one is refused first).
+  await switchTo('bob@example.test');
+  await page.click('[data-cmd="joinCode"]');
+  await page.waitForSelector(`${sheet} input[name="code"]`);
+  const field = await page.$eval(`${sheet} input[name="code"]`, (i) => ({ caps: i.getAttribute('autocapitalize'), auto: i.getAttribute('autocomplete'), accept: i.hasAttribute('accept') }));
+  if (field.caps !== 'characters' || field.auto !== 'off' || field.accept) fail(`code field attributes ${JSON.stringify(field)}`);
+  await page.fill(`${sheet} input[name="code"]`, 'ZZZZ-ZZZZ');
+  await page.click(`${sheet} [data-cmd="lookup"]`);
+  await page.waitForFunction(() => /No battle has this code/.test(document.querySelector('.ew-setup:not([hidden])')?.textContent ?? ''));
+  log('wrong code refused'); await shot('04-wrong-code');
+  await page.fill(`${sheet} input[name="code"]`, code.toLowerCase());
+  await page.click(`${sheet} [data-cmd="lookup"]`);
   await page.waitForSelector(`${sheet} [data-cmd="join"]`);
+  const found = await page.textContent(`${sheet} .ew-sheetbody`);
+  if (!/ann/i.test(found) || !/1 of 2 seats taken/.test(found)) fail(`the battle found shows ${found}`);
   await page.click(`${sheet} [data-cmd="step"][data-id="0"][data-step="1"]`);
   log('join window'); await shot('05-join');
   await page.click(`${sheet} [data-cmd="join"]`);
   await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
   await page.waitForSelector('.battlecard');
-  if (new URL(page.url()).searchParams.get('join')) fail('the join link stayed in the address');
   log('joined'); await shot('06-joined');
 
   // Two rounds: Ann (seat 0) then Bob, each on their turn; the other seat's panel shows after End.
@@ -177,8 +187,8 @@ const fs = require('node:fs');
   await page.waitForSelector('.ew-sheetbar [data-cmd="rematch"]');
   await shot('10-finished');
   await page.click('.ew-sheetbar [data-cmd="rematch"]');
-  await page.waitForFunction(() => /join=/.test(document.querySelector('.ew-sheetbody input')?.value ?? ''));
-  log('rematch invited');
+  const rematchCode = await shownCode();
+  log(`rematch invited ${rematchCode}`);
   await page.keyboard.press('Escape');
   await page.waitForSelector('.ew-tab[data-id="waiting"]');
   await page.click('.ew-tab[data-id="waiting"]');
@@ -188,6 +198,15 @@ const fs = require('node:fs');
   const title = await page.$eval('.ew-endwin h1', (h) => h.textContent);
   log(`bob sees: ${title}`); await shot('11-victory');
   if (title !== 'Victory!' && !/victor/i.test(title)) fail(`Bob's result is ${title}`);
+
+  // An invitation link shared before codes (?join=): the page opens on Join with the code looked up already.
+  await page.goto(`${base}/awm.html?${dev}&join=${rematchCode}&game=aw2`);
+  await page.waitForSelector(`${sheet} [data-cmd="join"]`, { timeout: 30000 });
+  if (!/1 of 2 seats taken/.test(await page.textContent(`${sheet} .ew-sheetbody`))) fail('the old link did not look its code up');
+  await page.click(`${sheet} [data-cmd="join"]`);
+  await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
+  if (new URL(page.url()).searchParams.get('join')) fail('the join link stayed in the address');
+  log('old link joined'); await shot('12-old-link');
 
   await browser.close();
   // Headless Chromium reports GPU stalls as warnings: not ours.

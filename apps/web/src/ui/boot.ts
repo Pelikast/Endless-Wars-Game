@@ -1,4 +1,4 @@
-import { GAMES, type GameId } from '@awm/engine';
+import type { GameId } from '@awm/engine';
 import type { BoardDisplay } from '../settings.js';
 
 /**
@@ -105,19 +105,16 @@ export function devBoard(search: string): BoardDisplay | null {
 }
 
 /**
- * A link into an online battle: `?join=<token>` (an invitation; `game`, the battle's game, gives the
- * COs to choose from before joining) or `?match=<id>` (a battle to open, from a notification).
+ * A link into an online battle: `?join=<code>` (an invitation link shared before invitations were
+ * codes: the Join window opens with it filled in) or `?match=<id>` (a battle to open, from a notification).
  */
-export type DeepLink = { kind: 'join'; token: string; game: GameId | null } | { kind: 'match'; id: string };
+export type DeepLink = { kind: 'join'; code: string } | { kind: 'match'; id: string };
 
-/** The battle link of a page's address, or null (the server checks the token and the id). */
+/** The battle link of a page's address, or null (the server checks the code and the id). */
 export function deepLinkOf(search: string): DeepLink | null {
   const q = new URLSearchParams(search);
-  const token = q.get('join');
+  const code = q.get('join');
   const id = q.get('match');
-  if (token) {
-    const game = q.get('game');
-    return { kind: 'join', token, game: GAMES.find((g) => g === game) ?? null };
-  }
+  if (code) return { kind: 'join', code };
   return id ? { kind: 'match', id } : null;
 }

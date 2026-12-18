@@ -190,6 +190,48 @@ set role service_role;
 select pg_temp.check(match_refusal(:zed, false) is null, 'an expired invitation no longer counts');
 reset role;
 
+-- Guessing invitation codes (migration 20261218120000): the failures log is reached by the two
+-- security definer functions only; the 21st failed lookup of an hour is refused, and an hour later it passes.
+set role service_role;
+select pg_temp.check(not match_join_blocked(:eve), 'a player with no failed lookup is not blocked');
+select match_join_failed(:eve) from generate_series(1, 19);
+select pg_temp.check(not match_join_blocked(:eve), 'nineteen failed lookups: not blocked');
+select match_join_failed(:eve);
+select pg_temp.check(match_join_blocked(:eve), 'twenty failed lookups an hour: the next one is refused');
+select pg_temp.check(not match_join_blocked(:ann), 'the limit is per player');
+reset role;
+update match_join_failures set created_at = now() - interval '61 minutes' where user_id = :eve;
+set role service_role;
+select pg_temp.check(not match_join_blocked(:eve), 'failures older than an hour no longer count');
+select pg_temp.check((select count(*) from match_join_failures where user_id = :eve) = 20, 'and none is deleted');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :eve, false);
+do $$ begin
+  perform count(*) from public.match_join_failures;
+  raise exception 'FAILED: a player reads the failures';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  insert into public.match_join_failures (user_id) values ('00000000-0000-0000-0000-00000000e001');
+  raise exception 'FAILED: a player writes a failure';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform public.match_join_failed('00000000-0000-0000-0000-00000000e001');
+  raise exception 'FAILED: a player records a failure through the function';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform public.match_join_blocked('00000000-0000-0000-0000-00000000e001');
+  raise exception 'FAILED: a player asks the limit through the function';
+exception when insufficient_privilege then null; end $$;
+reset role;
+set role anon;
+do $$ begin
+  perform count(*) from public.match_join_failures;
+  raise exception 'FAILED: a visitor reads the failures';
+exception when insufficient_privilege then null; end $$;
+reset role;
+select pg_temp.check((select relrowsecurity and not exists (select 1 from pg_policies where tablename = 'match_join_failures') from pg_class where oid = 'public.match_join_failures'::regclass), 'row level security on, with no policy');
+
 -- Push subscriptions: each player reads their own.
 set role service_role;
 insert into push_subscriptions (user_id, endpoint, p256dh, auth, lang) values

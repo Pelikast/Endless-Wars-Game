@@ -1,5 +1,5 @@
 import type { GameId } from '@awm/engine';
-import { checkMatchMap, OnlineError, type MatchService, type MatchSummary, type OnlineService } from '@awm/online';
+import { checkMatchMap, formatCode, OnlineError, type MatchService, type MatchSummary, type OnlineService } from '@awm/online';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { t } from '../../i18n/index.js';
 import type { DeepLink } from '../boot.js';
@@ -7,7 +7,7 @@ import { esc } from '../dom.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
-import { battleFactsHtml, battleLine, draftMap, endedSpec, draftSettings, inviteSpec, joinCos, joinSpec, newBattleSpec, newDraft, stepDraft, type BattleDraft, type BattleMap } from './battle-windows.js';
+import { battleFactsHtml, battleLine, draftMap, endedSpec, draftSettings, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type JoinDraft } from './battle-windows.js';
 import { onlineErrorText } from './text.js';
 import { signInSpec, stepIn } from './windows.js';
 
@@ -19,25 +19,23 @@ export interface BattlesHooks extends ScreenHooks {
   /** The battle link the page was opened with, still to answer; `dropLink` once answered. */
   link(): DeepLink | null;
   dropLink(): void;
-  /** The invitation link of a battle made on this device (`keepInvite` keeps it). */
+  /** The invitation code of a battle made on this device (`keepInvite` keeps it). */
   inviteOf(id: string): string | null;
-  keepInvite(id: string, url: string | null): void;
-  /** The link to send for a battle just made (`shareableInvite`). */
-  shareable(url: string, game: GameId): string;
+  keepInvite(id: string, code: string | null): void;
   privacy(): void;
 }
 
 type Tab = 'turn' | 'waiting' | 'finished';
 const TABS: Tab[] = ['turn', 'waiting', 'finished'];
 
-type Entry = { kind: 'new' | 'signIn' | 'none' } | { kind: 'match'; match: MatchSummary };
+type Entry = { kind: 'new' | 'joinCode' | 'signIn' | 'none' } | { kind: 'match'; match: MatchSummary };
 
 /** The window over the list; signing in leads on to `then` (a link's window, a new battle). */
 type Win =
   | { kind: 'new'; draft: BattleDraft }
   | { kind: 'ended'; match: MatchSummary }
-  | { kind: 'invite'; url: string }
-  | { kind: 'join'; token: string; game: GameId | null; co: string }
+  | { kind: 'invite'; code: string }
+  | { kind: 'join'; draft: JoinDraft }
   | { kind: 'signin'; then: Win | null };
 
 const tabOf = (m: MatchSummary): Tab => (m.status === 'ended' ? 'finished' : m.yourTurn ? 'turn' : 'waiting');
@@ -45,8 +43,8 @@ const tabOf = (m: MatchSummary): Tab => (m.status === 'ended' ? 'finished' : m.y
 /**
  * The player's online battles (docs/MATCHES.md § 1), a tab of the online screen: those where it is
  * their turn, those waiting (for players or for the others' turns), and the finished ones; New
- * battle, the invitation and its link, joining from a link, and signing in when needed (the link
- * waits through it). A on a battle opens it on the game screen.
+ * battle, the invitation and its code, Join (the code typed, an old invitation link opens it filled
+ * in), and signing in when needed (the link waits through it). A on a battle opens it on the game screen.
  */
 export class BattlesScreen extends PickScreen {
   private tab: Tab = 'turn';
@@ -94,13 +92,13 @@ export class BattlesScreen extends PickScreen {
     });
   }
 
-  /** The link the page was opened with: an invitation's window, or the battle opened (signing in first). */
+  /** The link the page was opened with: the Join window with its code (looked up at once), or the battle opened (signing in first). */
   private followLink(): void {
     const link = this.battleHooks.link();
     if (!link || this.gone) return;
     if (link.kind === 'join') {
-      const join: Win = { kind: 'join', token: link.token, game: link.game, co: '' };
-      return this.show(this.account.user() ? join : { kind: 'signin', then: join });
+      const join: Win = { kind: 'join', draft: { code: link.code, preview: null, co: '' } };
+      return this.account.user() ? this.enter(join) : this.show({ kind: 'signin', then: join });
     }
     if (!this.account.user()) return this.show({ kind: 'signin', then: null });
     this.battleHooks.dropLink();
@@ -108,14 +106,14 @@ export class BattlesScreen extends PickScreen {
     void this.run(() => this.battleHooks.open(link.id, known?.base ?? 'aw2'));
   }
 
-  private async run(f: () => Promise<void>): Promise<void> {
+  private async run(f: () => Promise<void>, errorText: (e: unknown) => string = onlineErrorText): Promise<void> {
     this.busy = true;
     this.status = '';
     this.render();
     try {
       await f();
     } catch (e) {
-      this.status = onlineErrorText(e);
+      this.status = errorText(e);
     }
     this.busy = false;
     this.render();
@@ -131,7 +129,7 @@ export class BattlesScreen extends PickScreen {
     if (!this.account.user()) return [{ kind: 'signIn' }];
     const listed = (this.battles ?? []).filter((m) => tabOf(m) === this.tab).map((match): Entry => ({ kind: 'match', match }));
     const none: Entry[] = this.battles && !listed.length ? [{ kind: 'none' }] : [];
-    return [{ kind: 'new' }, ...listed, ...none];
+    return [{ kind: 'new' }, { kind: 'joinCode' }, ...listed, ...none];
   }
 
   protected tabs() {
@@ -156,7 +154,8 @@ export class BattlesScreen extends PickScreen {
     return this.entries().map((e): ListRow => {
       if (e.kind === 'match') return { html: `<span class="ew-name">${esc(e.match.mapName)}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
       if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('match.none'))}</span>`, cls: 'off' };
-      return { html: `<span class="ew-name ew-action">${esc(t(e.kind === 'new' ? 'match.new' : 'online.signIn'))}</span>`, cmd: e.kind };
+      const label = { new: 'match.new', joinCode: 'match.joinTitle', signIn: 'online.signIn' }[e.kind];
+      return { html: `<span class="ew-name ew-action">${esc(t(label))}</span>`, cmd: e.kind };
     });
   }
 
@@ -167,6 +166,7 @@ export class BattlesScreen extends PickScreen {
     const local = this.account.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('match.localOnly'))}</p>`;
     if (e?.kind === 'match') return head + battleFactsHtml(e.match);
     if (e?.kind === 'signIn') return `${head}<p class="ew-ptext">${esc(t('match.signInHint'))}</p>${local}`;
+    if (e?.kind === 'joinCode') return `${head}<p class="ew-ptext">${esc(t('match.joinAbout'))}</p>${local}`;
     return `${head}<p class="ew-ptext">${esc(t('match.about'))}</p>${local}`;
   }
 
@@ -176,14 +176,15 @@ export class BattlesScreen extends PickScreen {
     this.battleHooks.sound('ui:confirm');
     if (e.kind !== 'match') {
       if (e.kind === 'signIn') this.show({ kind: 'signin', then: null });
+      else if (e.kind === 'joinCode') this.show({ kind: 'join', draft: { code: '', preview: null, co: '' } });
       else void this.newBattle();
       return;
     }
     const m = e.match;
     if (m.status === 'ended') return this.show({ kind: 'ended', match: m });
     if (m.status !== 'open') return void this.run(() => this.battleHooks.open(m.id, m.base));
-    const url = this.battleHooks.inviteOf(m.id);
-    if (url) this.show({ kind: 'invite', url });
+    const code = this.battleHooks.inviteOf(m.id);
+    if (code) this.show({ kind: 'invite', code });
     else {
       this.status = t('match.open');
       this.render();
@@ -207,8 +208,8 @@ export class BattlesScreen extends PickScreen {
     const status = this.statusText();
     if (win?.kind === 'new') return newBattleSpec(win.draft, status);
     if (win?.kind === 'ended') return endedSpec(win.match, status);
-    if (win?.kind === 'invite') return inviteSpec(win.url, typeof navigator.share === 'function', status);
-    if (win?.kind === 'join') return joinSpec(win.game, win.co, status);
+    if (win?.kind === 'invite') return inviteSpec(win.code, typeof navigator.share === 'function', status);
+    if (win?.kind === 'join') return joinSpec(win.draft, status);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.account.remote, status);
   }
 
@@ -246,7 +247,7 @@ export class BattlesScreen extends PickScreen {
     const win = this.win;
     if (this.busy || !win) return;
     if (win.kind === 'new') win.draft = stepDraft(win.draft, id, dir);
-    else if (win.kind === 'join' && id === 'co') win.co = stepIn(joinCos(win.game), win.co, dir);
+    else if (win.kind === 'join' && win.draft.preview && id === 'co') win.draft.co = stepIn(joinCos(win.draft.preview.base), win.draft.co, dir);
     this.status = '';
     this.render();
   }
@@ -257,9 +258,10 @@ export class BattlesScreen extends PickScreen {
     if (id === 'privacy') return this.battleHooks.privacy();
     if (win.kind === 'signin') return this.signIn(id, values, win.then);
     if (win.kind === 'new' && id === 'create') return this.create(win.draft);
-    if (win.kind === 'join' && id === 'join') return this.join(win);
+    if (win.kind === 'join' && id === 'lookup') return this.lookup(win.draft, values.code ?? '');
+    if (win.kind === 'join' && id === 'join') return this.join(win.draft);
     if (win.kind === 'ended') return this.ended(id, win.match);
-    if (win.kind === 'invite') void this.send(id, win.url);
+    if (win.kind === 'invite') void this.send(id, win.code);
   }
 
   private signIn(id: string, values: Record<string, string>, then: Win | null): void {
@@ -274,7 +276,7 @@ export class BattlesScreen extends PickScreen {
         await this.account.verifyCode(this.email, values.code ?? '');
         this.codeSent = false;
         this.battles = await this.service.list();
-        if (then) this.show(then);
+        if (then) this.enter(then);
         else this.closeSheet();
         // A battle link opened before signing in is answered now.
         if (!then) this.followLink();
@@ -293,7 +295,7 @@ export class BattlesScreen extends PickScreen {
     void this.run(async () => {
       const mapId = d.maps[d.index]?.mapId;
       const made = await this.service.create({ ...(mapId ? { mapId } : { map: checked.value }), settings: draftSettings(d), co: d.co || null });
-      await this.invited(made.match, made.inviteUrl);
+      await this.invited(made.match, made.code);
     });
   }
 
@@ -303,36 +305,50 @@ export class BattlesScreen extends PickScreen {
     if (id !== 'rematch') return;
     void this.run(async () => {
       const made = await this.service.rematch(m.id);
-      await this.invited(made.match, made.inviteUrl);
+      await this.invited(made.match, made.code);
     });
   }
 
-  /** A battle just made (new or a rematch): its link kept on this device and shown, the battle under Waiting. */
-  private async invited(match: MatchSummary, inviteUrl: string): Promise<void> {
-    const url = this.battleHooks.shareable(inviteUrl, match.base);
-    this.battleHooks.keepInvite(match.id, url);
+  /** A battle just made (new or a rematch): its code kept on this device and shown, the battle under Waiting. */
+  private async invited(match: MatchSummary, code: string): Promise<void> {
+    this.battleHooks.keepInvite(match.id, code);
     this.battles = await this.service.list();
     this.tab = 'waiting';
-    this.show({ kind: 'invite', url });
+    this.show({ kind: 'invite', code });
   }
 
-  private join(win: Extract<Win, { kind: 'join' }>): void {
+  /** A window shown for good: the Join window of a link starts by looking its code up. */
+  private enter(win: Win): void {
+    this.show(win);
+    if (win.kind === 'join' && win.draft.code) this.lookup(win.draft, win.draft.code);
+  }
+
+  /** Looks the typed code up: the battle's map, game and creator, then the CO to choose. */
+  private lookup(d: JoinDraft, typed: string): void {
+    d.code = typed;
     void this.run(async () => {
-      const m = await this.service.join(win.token, win.co || null);
+      d.preview = await this.service.peek(typed);
+      d.co = '';
+    }, joinErrorText);
+  }
+
+  private join(d: JoinDraft): void {
+    void this.run(async () => {
+      const m = await this.service.join(d.code, d.co || null);
       this.battleHooks.dropLink();
       this.battles = await this.service.list();
       this.tab = tabOf(m);
       this.closeSheet();
       this.status = t('match.joined');
-    });
+    }, joinErrorText);
   }
 
-  /** Share (the phone's share sheet) or Copy; a share the player cancelled says nothing. */
-  private async send(id: string, url: string): Promise<void> {
+  /** Share (the phone's share sheet, with the code and the site's address) or Copy (the code); a share the player cancelled says nothing. */
+  private async send(id: string, code: string): Promise<void> {
     try {
-      if (id === 'share') await navigator.share({ title: t('match.inviteTitle'), url });
+      if (id === 'share') await navigator.share({ title: t('match.inviteTitle'), text: shareText(code) });
       else {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(formatCode(code));
         this.status = t('match.copied');
       }
     } catch (e) {

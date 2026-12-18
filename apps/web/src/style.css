@@ -317,6 +317,8 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-army { display: inline-flex; align-items: center; gap: calc(var(--k) * 2); color: var(--ew-text); }
 .ew-army::before { content: ''; width: calc(var(--k) * 5); height: calc(var(--k) * 5); background: var(--army); box-shadow: 0 0 0 var(--k) var(--ew-ink); }
 .ew-ptext { color: var(--ew-paper); line-height: calc(var(--k) * 12); overflow-y: auto; }
+/* An invitation code, large and selectable in one go. */
+.ew-invitecode { margin: calc(var(--k) * 6) 0; text-align: center; color: var(--ew-brass); font-size: calc(var(--k) * 14); line-height: calc(var(--k) * 18); letter-spacing: calc(var(--k) * 2); user-select: all; -webkit-user-select: all; }
 .ew-setup { z-index: 2; display: flex; flex-direction: column; }
 .ew-setup[hidden] { display: none; }
 .ew-sheetbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; position: relative; line-height: calc(var(--k) * 12); }
