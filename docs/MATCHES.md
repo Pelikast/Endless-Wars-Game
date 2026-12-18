@@ -865,3 +865,53 @@ the forced and computer turns pending before its own turn, its own turn, then th
   `match_commit`; RLS on every verb, no write grant; `match_private` and `match_views` stay unused by
   device battles. SQL tests: a stranger reads nothing, a participant reads the shared setup and the log,
   nobody writes through PostgREST.
+
+### 13.6 Results of G2b (the client, session 101)
+
+What the client work of battles between devices delivered (four commits, `e3fe301` to `8f5651e`; nothing applied
+or deployed in that session).
+
+- **`DeviceSession`** (`apps/web/src/game/device-session.ts`): replays the log with `replayDevices`, presents the
+  other seats' and the computer's turns step by step, plays the person's own turn locally with undo from the
+  turn's start, then sends one request per turn (the chunk). A broken record (a failed check of § 13.4) shows a
+  red line and offers Resign.
+- **`OnlineBattle`** (`apps/web/src/game/online-battle.ts`): the interface the turn flow (`game/turn-flow.ts`)
+  plays for both kinds; `MatchSession` (server-refereed) and `DeviceSession` implement it.
+- **Opening on the device** (`apps/web/src/app/match-screen.ts`, `apps/web/src/game/device-map.ts`): the map is
+  rebuilt from the device's own ROM (`deviceMapFor`), its fingerprint checked against the battle's, and the
+  reason told when the device is refused (`BattleRefusal`).
+- **Replay checkpoint** (`apps/web/src/online/device-checkpoints.ts`): the last position presented whole, kept per
+  battle and player in IndexedDB (20 battles); the server then sends only the entries after it. A lost
+  checkpoint only means replaying the whole log.
+- **Armies (seats) window** (`apps/web/src/ui/online/seats-window.ts`), for both kinds: each army to the host
+  ("You"), another player or the computer, allied or enemy, with teams 0 to 3 and the computer's CO.
+  Defaults: the creator is "You" on army 1; an army the map flags as computer starts as Computer while two
+  humans remain; teams default to the map's.
+- **Kind chosen by the owner's rule** (`isDevicesBattle`, `apps/web/src/ui/online/battle-request.ts`): a ROM map
+  or any computer army gives a battle between devices, else a server-refereed one.
+- **Teams for server-refereed battles**: an optional `teams` field of `create` (one team per army, at least two
+  teams, reason `teams` otherwise), applied to the battle's map snapshot (`packages/online/src/match/lobby.ts`,
+  `maps.ts`); rematches keep the snapshot's teams.
+- **Joiner's check** (`apps/web/src/ui/online/join-check.ts`): the mission and the fingerprint are checked
+  against the device's own ROM before the CO choice; no Join when they differ.
+- **ROM battle names**: summaries carry the ROM mission id (`MatchSummary.mission`), so the list names the
+  battle from the device's own ROM; against an old server it reads "<game> map".
+- **ROM maps enabled** in the chooser; the limits and the new refusal reasons are told in the six languages
+  (`apps/web/src/i18n/`).
+- **Tests**: e2e `scripts/e2e/devices.cjs` (shared helpers moved to `scripts/e2e/match-helpers.cjs`): through
+  `LocalMatches`, a map of three armies is saved from the map editor, a battle (a person, a second person, the
+  computer) is made with the Armies window and joined with its code, played for three rounds by both seats in
+  turn with the computer's turns presented, both screens compared at each hand-over; then one person resigns,
+  which ends the battle for the other. Unit tests: `apps/web/test/device-session.test.ts`,
+  `device-play.test.ts`, `device-broken.test.ts`, `device-checkpoints.test.ts`, `device-map.test.ts`,
+  `battle-seats.test.ts`, `battles.test.ts`; in `packages/online/test/`: `match-local.test.ts`,
+  `match-turn.test.ts`, `match-supabase.test.ts`, `match-local-devices.test.ts` (teams, summaries).
+- **Known limits**:
+  - the computer turns after a person's own turn are computed on the main thread when they end their turn (a
+    short freeze on large maps; a worker could take it later);
+  - a person who resigns a broken battle that goes on without them sees "Draw" (the device cannot replay who
+    won);
+  - a ROM battle on a device whose ROM gives another map cannot be opened there (told plainly);
+  - fog and luck are not protected against a modified app (§ 13 intro).
+
+Published in 0.3.0 (session 102): migrations `20261218120000_match_join_guard.sql` and `20261219120000_match_devices.sql` applied to production, functions `match`, `match-tick` and `delete-account` redeployed.
