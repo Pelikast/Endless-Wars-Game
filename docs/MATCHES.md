@@ -564,7 +564,8 @@ to Vault, applying the migration, and so deploying the functions that need it). 
      public key it writes in `apps/web/.env.production`;
   3. `npm run build:functions && bash scripts/deploy-functions.sh match push match-tick delete-account`;
   4. the owner's test: open the site with `?dev=matches` on Android Chrome and on a desktop browser, sign in, Options
-     → Battle notifications → On, then A → Send a test notification; then a battle between two accounts.
+     → Battle notifications → On; then a battle between two accounts (the Options' "Send a test notification" was removed in
+     0.2.1, players' feedback; the `push` function's `op: 'test'` stays for developers).
 - **Rollout state, read on 17/12/2026 (session 92, read-only)**: with the owner's approval, session 91 applied the
   migration to production at about 21:25 UTC on 16/12 (its 4 checked functions, `match_notices.day` and the cron job
   `match-tick` exist), but it is **not recorded** in `supabase_migrations.schema_migrations` (last recorded

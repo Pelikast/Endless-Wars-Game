@@ -98,20 +98,10 @@ async function disableNotify(): Promise<void> {
   }
 }
 
-/** Asks the server for a test notice to this browser; true once its push service took it. */
-async function testNotify(): Promise<boolean> {
-  const server = client();
-  if (!server) return false;
-  await register(false);
-  const sub = await subscription();
-  return server.test(sub.endpoint, noticeLang());
-}
-
 /** Options' line of the notifications. */
 export const notifyOptions: NotifyHooks = {
   status: currentNotifyStatus,
   set: (on) => (on ? enableNotify() : disableNotify().then(currentNotifyStatus)),
-  test: testNotify,
 };
 
 /**

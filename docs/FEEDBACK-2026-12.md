@@ -34,7 +34,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - [x] A2. Main menu: new entry **"Batailles en ligne"** (key `online battles`, 6 languages) below
   "Cartes communautaires", opening the Battles tab directly (`ui/boot.ts` entry list, `app/screens.ts`);
   keep the badge on it. Hooks: `data-entry` stays.
-- [ ] A3. Options: remove the test notification button (`ui/options-screen.ts`, `app/notifications.ts`
+- [x] A3. Options: remove the test notification button (`ui/options-screen.ts`, `app/notifications.ts`
   `testNotify`, its texts, the e2e step if any).
 - [ ] A4. Gamepad (iPhone Safari): the focused entry of a list or menu is not always scrolled into view;
   scroll the focused item into view on gamepad moves (find the shared list/cursor widget in `ui/widgets`).

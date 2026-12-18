@@ -36,8 +36,6 @@ export interface NotifyHooks {
   status(): NotifyStatus;
   /** Turns them on (the browser's prompt: called within the player's gesture) or off; resolves with the status reached. */
   set(on: boolean): Promise<NotifyStatus>;
-  /** A test notice to this device; true once sent. */
-  test(): Promise<boolean>;
 }
 
 type Tab = OptionGroup | 'saves' | 'roms';
@@ -184,19 +182,17 @@ export class OptionsScreen extends PickScreen {
     });
   }
 
-  /** A on the notifications' line: turn them on or off, or send a test notice when on. */
+  /** A on the notifications' line: turn them on or off. */
   private openNotify(notify: NotifyHooks): void {
     const status = notify.status();
     if (status !== 'on' && status !== 'off') return;
     this.options.sound('ui:confirm');
     const choices = [
-      status === 'on' ? { id: 'test', label: t('notify.test'), primary: true } : { id: 'on', label: t('notify.yes'), primary: true },
-      ...(status === 'on' ? [{ id: 'off', label: t('notify.off') }] : []),
+      status === 'on' ? { id: 'off', label: t('notify.off'), primary: true } : { id: 'on', label: t('notify.yes'), primary: true },
       { id: 'cancel', label: t('menu.cancel') },
     ];
     this.ask({ title: t('notify.setting'), text: notifyAbout(status), choices }, (id) => {
-      if (id === 'test') this.settle(notify.test().then((sent) => (sent ? 'notify.testSent' : 'notify.failed')));
-      else if (id === 'on' || id === 'off') this.settle(notify.set(id === 'on').then(() => null));
+      if (id === 'on' || id === 'off') this.settle(notify.set(id === 'on').then(() => null));
     });
   }
 
