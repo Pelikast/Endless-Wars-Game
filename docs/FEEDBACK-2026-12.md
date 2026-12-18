@@ -79,7 +79,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 ### Lot G: online battles, second version (version 0.3.0; 3 to 4 sessions)
 - [x] G1. "Choose the map" window instead of ← →: ROM maps by game and series (campaigns, War Rooms,
   versus…), my maps, community maps; reuse the campaign / maps screens' lists and previews.
-- [ ] G2. Seats: the host chooses which human plays which army and which armies the computer plays, allied
+- [ ] G2. (G2a, core and server, done in session 100; G2b, the client, next) Seats: the host chooses which human plays which army and which armies the computer plays, allied
   or enemy (maps whose army is "computer" become playable); computer turns computed by the server in
   chunks, as the ranked replay does (`docs/MATCHES.md` § 9 decision 4 reversed by the owner).
 - [x] G3. No more links: the invitation is a code only; a "Rejoindre" entry asks for it (the installed
@@ -101,7 +101,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - **Split into sessions (session 99)**; nothing is published before the last one (0.3.0):
   1. Session 99: G3 (codes, a `peek` request, a guard of 20 failed lookups an hour), then G1 (the chooser; ROM
      maps can be picked but are refused at creation until session 101 enables them).
-  2. Session 100: G2a, the core and the server of "between devices" battles: pure module in `packages/online`
+  2. ~~Session 100: G2a~~ **done (session 100, design in `docs/MATCHES.md` § 13)**: G2a, the core and the server of "between devices" battles: pure module in `packages/online`
      (map fingerprint, seat plan with humans, computer armies and teams, the record: seed and action log, the
      checks a device runs when it replays: each action legal, each computer action the AI's own choice,
      whose device plays which computer seats); new migration (battle kind, fingerprint, the log readable by
