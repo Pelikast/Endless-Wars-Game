@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { OnlineError, SupabaseMatches, type MatchStep } from '../src/index.js';
+import { deviceLogRow, deviceSeatRows, OnlineError, SupabaseMatches, type DeviceEntry, type MatchStep } from '../src/index.js';
+import { submitDevicesTurn } from '../src/server.js';
+import { FINGERPRINT, SETTINGS, ok, planOf, startedDevices, turn, userAt } from './devices-games.js';
 
 /** `SupabaseMatches`: what it asks of the project and how it reads the answers (the server itself: supabase/tests and scripts/match-e2e.ts). */
 
@@ -14,14 +16,15 @@ function fake(answers: Record<string, unknown>) {
         calls.push({ method, path, ...(body !== undefined ? { body } : {}) });
         const key = Object.keys(answers).find((k) => path.startsWith(k));
         if (!key) throw new OnlineError('notFound');
-        return answers[key] as T;
+        const answer = answers[key];
+        return (typeof answer === 'function' ? answer(path) : answer) as T;
       },
     },
   );
   return { service, calls };
 }
 
-const row = (id: string, status: string, current: number | null, seats: { seat: number; user_id: string | null; co: string | null; profile: { name: string } | null }[]) => ({
+const row = (id: string, status: string, current: number | null, seats: { seat: number; user_id: string | null; co: string | null; computer?: boolean; profile: { name: string } | null }[]) => ({
   id,
   map_id: null,
   map_name: 'River',
@@ -51,7 +54,7 @@ describe('SupabaseMatches', () => {
     expect(list.map((m) => [m.id, m.yourTurn, m.status])).toEqual([['m-turn', true, 'active'], ['m-wait', false, 'active'], ['m-ended', false, 'ended']]);
     expect(list[2]!.seats.map((s) => s.name)).toEqual(['Ann', null]);
     expect(list[2]!.ended).toEqual({ winnerTeam: 1 });
-    expect(calls[0]!.path).toMatch(/^\/rest\/v1\/matches\?select=id,.*match_seats\(seat,user_id,co,profile:profiles\(name\)\)/);
+    expect(calls[0]!.path).toMatch(/^\/rest\/v1\/matches\?select=id,.*match_seats\(seat,user_id,co,computer,profile:profiles\(name\)\)/);
   });
 
   it('reads the player\'s own view and the steps after a seq', async () => {
@@ -90,5 +93,95 @@ describe('SupabaseMatches', () => {
       { op: 'join', code: 'ABCDEF23', co: 'aw2:andy' },
       { op: 'join', code: 'Ab-_Ab-_Ab-_Ab-_Ab-_Ab', co: null, tagCo: 'aw2:max' },
     ]);
+  });
+
+  it('lists battles between devices with their kind and computer seats, server-refereed ones as before', async () => {
+    const ann = { seat: 1, user_id: 'u-ann', co: null, profile: { name: 'Ann' } };
+    const computer = { seat: 0, user_id: null, co: 'aw2:andy', computer: true, profile: null };
+    const { service } = fake({
+      '/rest/v1/matches': [
+        { ...row('m-dev', 'active', 1, [computer, ann, { seat: 2, user_id: 'u-bob', co: null, computer: false, profile: { name: 'Bob' } }]), kind: 'devices', armies: ['orangeStar', 'blueMoon', 'greenEarth'] },
+        { ...row('m-ref', 'active', 1, [ann]), kind: 'referee' },
+      ],
+    });
+    const [dev, ref] = await service.list();
+    expect(dev).toMatchObject({ id: 'm-dev', kind: 'devices', yourTurn: true });
+    expect(dev!.seats.map((x) => [x.name, x.computer ?? false, x.you])).toEqual([[null, true, false], ['Ann', false, true], ['Bob', false, false]]);
+    expect(ref).not.toHaveProperty('kind');
+    expect(ref!.seats.every((x) => !('computer' in x))).toBe(true);
+  });
+
+  describe('a battle between devices', () => {
+    const plan = planOf('C0', 'H1', 'H2');
+    const started = startedDevices(plan);
+    const sent = ok(submitDevicesTurn(started, userAt(1), { op: 'turn', match: started.id, seq: 0, turns: [turn(0), turn(1)], ended: null }));
+    const after = ok(submitDevicesTurn(sent.record, userAt(2), { op: 'turn', match: started.id, seq: 1, turns: [turn(2), turn(0)], ended: null }));
+    const entries: DeviceEntry[] = [sent.entry!, after.entry!];
+    const r = after.record;
+    const snapshot = [{ id: r.id, map_id: null, seq: r.seq, match_shared: { setup: r.setup, progress: r.progress }, match_seats: deviceSeatRows(r) }];
+
+    it('reads the setup, the seats and the log from the project, ids encoded, and turns the rows back', async () => {
+      const { service, calls } = fake({ '/rest/v1/matches?id=eq.': snapshot, '/rest/v1/match_turns': entries.map(deviceLogRow) });
+      const log = await service.devicesLog('a b&c');
+      expect(log).toEqual({ setup: r.setup, seats: r.seats, progress: r.progress, seq: 2, entries });
+      expect(calls.map((c) => c.path)).toEqual([
+        '/rest/v1/matches?id=eq.a%20b%26c&select=id,map_id,seq,match_shared(setup,progress),match_seats(seat,user_id,team,co,tag_co,missed,resigned,result,computer)',
+        '/rest/v1/match_turns?match_id=eq.a%20b%26c&seq=gt.0&seq=lte.2&order=seq&limit=500&select=seq,seat,kind,body',
+      ]);
+      // The computer seat is no taken seat; the human ones hold their player.
+      expect(log.seats.map((x) => x?.user ?? null)).toEqual([null, userAt(1), userAt(2)]);
+    });
+
+    it('asks only for the entries after a seq, up to the snapshot\'s, and none when it already has them all', async () => {
+      const { service, calls } = fake({ '/rest/v1/matches?id=eq.': snapshot, '/rest/v1/match_turns': [deviceLogRow(entries[1]!)] });
+      expect((await service.devicesLog(r.id, 1)).entries).toEqual([entries[1]]);
+      expect(calls[1]!.path).toContain(`match_id=eq.${r.id}&seq=gt.1&seq=lte.2&order=seq`);
+      const none = fake({ '/rest/v1/matches?id=eq.': snapshot });
+      expect((await none.service.devicesLog(r.id, 2)).entries).toEqual([]);
+      expect(none.calls).toHaveLength(1);
+    });
+
+    it('reads a long log page by page, and reads the shared row as a list of one too', async () => {
+      const row = { seq: 1, seat: 1, kind: 'resign', body: {} };
+      const long = [{ ...snapshot[0]!, seq: 600, match_shared: [snapshot[0]!.match_shared] }];
+      const paths: string[] = [];
+      const { service } = fake({
+        '/rest/v1/matches?id=eq.': long,
+        '/rest/v1/match_turns': (path: string) => {
+          paths.push(path);
+          const after = Number(/seq=gt\.(\d+)/.exec(path)?.[1]);
+          return Array.from({ length: Math.min(500, 600 - after) }, (_, i) => ({ ...row, seq: after + i + 1 }));
+        },
+      });
+      const log = await service.devicesLog(r.id);
+      expect(log.entries).toHaveLength(600);
+      expect(log.entries.map((e) => e.seq)).toEqual(Array.from({ length: 600 }, (_, i) => i + 1));
+      expect(paths.map((x) => /seq=gt\.(\d+)/.exec(x)?.[1])).toEqual(['0', '500']);
+    });
+
+    it('refuses with notFound when nothing is readable: not a player, not a battle between devices', async () => {
+      await expect(fake({ '/rest/v1/matches?id=eq.': [] }).service.devicesLog(r.id)).rejects.toMatchObject({ code: 'notFound' });
+      await expect(fake({ '/rest/v1/matches?id=eq.': [{ ...snapshot[0], match_shared: null }] }).service.devicesLog(r.id)).rejects.toMatchObject({ code: 'notFound' });
+    });
+
+    it('sends the creation, the join with the fingerprint and the chunks to the match function, checked first', async () => {
+      const reply = { seq: 1, progress: r.progress };
+      const { service, calls } = fake({ '/functions/v1/match': reply });
+      const request = { source: { rom: FINGERPRINT }, plan, seat: 1, settings: SETTINGS, base: 'aw2' as const, armies: ['orangeStar', 'blueMoon', 'greenEarth'], co: null };
+      await service.createDevices(request);
+      await service.join('abcd-ef23', 'aw2:andy', undefined, FINGERPRINT);
+      await service.join('abcdef23', null, null);
+      expect(await service.sendTurn(r.id, 0, [turn(0), turn(1)], null)).toEqual(reply);
+      expect(calls.map((c) => c.body)).toEqual([
+        { op: 'createDevices', ...request },
+        { op: 'join', code: 'ABCDEF23', co: 'aw2:andy', fingerprint: FINGERPRINT },
+        { op: 'join', code: 'ABCDEF23', co: null, tagCo: null },
+        { op: 'turn', match: r.id, seq: 0, turns: [turn(0), turn(1)], ended: null },
+      ]);
+      await expect(service.sendTurn('nope', 0, [turn(0)], null)).rejects.toMatchObject({ code: 'invalid', reason: 'match' });
+      await expect(service.createDevices({ ...request, seat: 0 })).rejects.toMatchObject({ code: 'invalid', reason: 'seat' });
+      await expect(service.join('abcdef23', null, undefined, { ...FINGERPRINT, hash: 'x' })).rejects.toMatchObject({ code: 'invalid', reason: 'fingerprint' });
+      expect(calls).toHaveLength(4);
+    });
   });
 });

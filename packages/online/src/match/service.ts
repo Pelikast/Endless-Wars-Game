@@ -1,6 +1,6 @@
 import type { Action, GameId, MapDef } from '@awm/engine';
-import type { MatchKind } from './devices/types.js';
-import type { MatchOutcome, MatchPreview, MatchSettings, MatchStatus, MatchStep, MatchView, Seat } from './types.js';
+import type { DeviceEntry, DeviceProgress, DeviceReply, DeviceSetup, DeviceSource, DeviceTurn, MapFingerprint, MatchKind, SeatPlan } from './devices/types.js';
+import type { MatchOutcome, MatchPreview, MatchSeat, MatchSettings, MatchStatus, MatchStep, MatchView, Seat } from './types.js';
 
 /**
  * Online battles as the client sees them, whatever the backend (docs/MATCHES.md § 4.6): the
@@ -48,20 +48,56 @@ export interface NewMatchRequest {
   tagCo?: string | null;
 }
 
+/** What the creator of a battle between devices sends (docs/MATCHES.md § 13.3): `armies` only with a ROM source, one `ARMIES` id per seat. */
+export interface NewDevicesMatchRequest {
+  source: DeviceSource;
+  plan: SeatPlan;
+  /** The human seat the creator takes. */
+  seat: Seat;
+  settings: MatchSettings;
+  base: GameId;
+  armies?: string[];
+  co: string | null;
+  tagCo?: string | null;
+}
+
+/** A battle between devices as a device needs it to replay it: how it was set up, who holds the seats, where it stands and the log's entries it lacks. */
+export interface DevicesLog {
+  setup: DeviceSetup;
+  /** One per army: a taken human seat; null while it is free and for a computer seat. */
+  seats: (MatchSeat | null)[];
+  /** null until the last human seat is taken. */
+  progress: DeviceProgress | null;
+  /** The battle's `seq`: the last entry's, however many entries are returned. */
+  seq: number;
+  /** The entries after `sinceSeq`, in `seq` order. */
+  entries: DeviceEntry[];
+}
+
 export interface MatchService {
   /** Makes a battle with the player in its first seat; `code` (bare, as `formatCode` shows it) invites the others. */
   create(req: NewMatchRequest): Promise<{ match: MatchSummary; code: string }>;
   /** What an invitation shows before it is taken (a typed code is read as `inviteKey` reads it). */
   peek(code: string): Promise<MatchPreview>;
-  join(code: string, co: string | null, tagCo?: string | null): Promise<MatchSummary>;
+  /** Takes the first free seat; `fingerprint`: the device's own copy of a ROM map of a battle between devices (refused with `fingerprint` unless it is the battle's). */
+  join(code: string, co: string | null, tagCo?: string | null, fingerprint?: MapFingerprint): Promise<MatchSummary>;
+  /** Makes a battle between devices (a ROM's map or computer armies) with the player in the human seat they chose; `code` as for `create`. */
+  createDevices(req: NewDevicesMatchRequest): Promise<{ match: MatchSummary; code: string }>;
   /** The player's battles: their turn first, then waiting, then finished. */
   list(): Promise<MatchSummary[]>;
   /** The player's head view, and its steps after `sinceSeq` (none when they are no longer kept: use the view). */
   view(match: string, sinceSeq?: number): Promise<{ view: MatchView; steps: MatchStep[] }>;
+  /** Refused with `kind` on a battle between devices. */
   act(match: string, seq: number, action: Action): Promise<MatchStep>;
+  /** Refused with `kind` on a battle between devices. */
   undo(match: string, seq: number): Promise<MatchStep>;
+  /** A battle between devices as a device replays it, with only the log's entries after `sinceSeq` (`notFound` when the player cannot read it). */
+  devicesLog(match: string, sinceSeq?: number): Promise<DevicesLog>;
+  /** Sends the chunk of army turns the device whose turn it is built at the battle's `seq`; refused with `kind` on a server-refereed battle. */
+  sendTurn(match: string, seq: number, turns: DeviceTurn[], ended: MatchOutcome | null): Promise<DeviceReply>;
+  /** Leaves the battle, of either kind. */
   resign(match: string): Promise<void>;
-  /** The same map and settings again, the player in the first seat, the others invited anew. */
+  /** The same map and settings again (a battle between devices: its plan too, the player in the seat they held), the others invited anew. */
   rematch(match: string): Promise<{ match: MatchSummary; code: string }>;
 }
 
