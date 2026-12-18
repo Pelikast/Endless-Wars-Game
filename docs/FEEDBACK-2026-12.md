@@ -31,7 +31,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - [x] A1. Campaign screen (`ui/setup/campaign.ts`): open on the series list (campaign, training, War Room,
   versus…), the cursor on the last played series, not on its missions (today War Rooms are reached only
   through Back; probably why a Reddit player thought AW2's War Room and versus maps were missing).
-- [ ] A2. Main menu: new entry **"Batailles en ligne"** (key `online battles`, 6 languages) below
+- [x] A2. Main menu: new entry **"Batailles en ligne"** (key `online battles`, 6 languages) below
   "Cartes communautaires", opening the Battles tab directly (`ui/boot.ts` entry list, `app/screens.ts`);
   keep the badge on it. Hooks: `data-entry` stays.
 - [ ] A3. Options: remove the test notification button (`ui/options-screen.ts`, `app/notifications.ts`

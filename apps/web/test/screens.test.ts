@@ -18,8 +18,8 @@ describe('screen machine', () => {
     expect(historyStep('maps', 'editor')).toBe('replace');
   });
 
-  it('lists the five main menu entries (no free battle), Continue only with a saved game', () => {
-    expect(menuEntries(false)).toEqual(['campaign', 'online', 'editor', 'options', 'credits']);
+  it('lists the main menu entries (no free battle; online battles right after the community maps), Continue only with a saved game', () => {
+    expect(menuEntries(false)).toEqual(['campaign', 'online', 'battles', 'editor', 'options', 'credits']);
     expect(menuEntries(true)).toEqual(['continue', ...menuEntries(false)]);
   });
 

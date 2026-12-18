@@ -30,13 +30,14 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
 /**
  * The main menu's entries, in order (owner's decision, 04/11/2026: the
  * games' campaigns, the community maps, the editor, options, credits; no
- * free battle, the campaigns give enough freedom); `continue` comes first,
+ * free battle, the campaigns give enough freedom; the online battles below the
+ * community maps since the players' feedback of 18/12/2026); `continue` comes first,
  * only when a game is saved (it also resumes a ranked game).
  */
-export type MenuEntry = 'continue' | 'campaign' | 'online' | 'editor' | 'options' | 'credits';
+export type MenuEntry = 'continue' | 'campaign' | 'online' | 'battles' | 'editor' | 'options' | 'credits';
 
 export function menuEntries(hasSave: boolean): MenuEntry[] {
-  return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'online', 'editor', 'options', 'credits'];
+  return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'online', 'battles', 'editor', 'options', 'credits'];
 }
 
 /**

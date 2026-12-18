@@ -290,6 +290,7 @@ export async function showHome(): Promise<void> {
         else if (e === 'campaign') void showCampaign();
         else if (e === 'editor') void showMaps();
         else if (e === 'online') void showOnline();
+        else if (e === 'battles') void showBattles();
         else if (e === 'options') void showOptions();
         else void showCredits();
       },
@@ -304,12 +305,12 @@ export async function showHome(): Promise<void> {
   void markBattles(app.screens.menu);
 }
 
-/** The Online entry carries the number of battles waiting for the player's turn (signed in). */
+/** The Online battles entry carries the number of battles waiting for the player's turn (signed in). */
 async function markBattles(menu: MainMenu): Promise<void> {
   if (!online().user()) return;
   try {
     const waiting = (await matches().list()).filter((m) => m.yourTurn).length;
-    menu.setBadge('online', waiting);
+    menu.setBadge('battles', waiting);
     setBattleBadge(waiting);
   } catch {
     // Offline or the server busy: the menu goes without its number.
