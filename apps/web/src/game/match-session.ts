@@ -1,7 +1,8 @@
-import { unitById, visibleTiles, type Action, type GameEvent, type GameId, type GameState, type MapDef, type Ruleset, type Unit, type UnitTypeId } from '@awm/engine';
+import { unitById, visibleTiles, type Action, type GameId, type GameState, type MapDef, type Ruleset, type UnitTypeId } from '@awm/engine';
 import type { AiLevel, View } from '@awm/ai';
-import { applyViewDiff, OnlineError, rulesFor, type MatchService, type MatchStep, type MatchView } from '@awm/online';
-import type { GameSession, GameSetup, UndoBlock } from './session.js';
+import { applyViewDiff, rulesFor, type MatchKind, type MatchService, type MatchStep, type MatchView } from '@awm/online';
+import { seatTeam, withholdsFunds, type OnlineBattle, type PlayedStep } from './online-battle.js';
+import { replaceState, type GameSetup, type UndoBlock } from './session.js';
 
 /**
  * A battle refereed by the server (docs/MATCHES.md § 8): the game a seat plays on, which is its
@@ -10,28 +11,6 @@ import type { GameSession, GameSetup, UndoBlock } from './session.js';
  * seats' steps wait in a queue until the screen presents them, one by one. Views and steps read
  * from the database have their keys reordered (jsonb), so nothing here compares them by their bytes.
  */
-
-/** A step to present: the action as the seat saw it (null: it saw nothing of it) and its events. */
-export interface PlayedStep {
-  action: Action | null;
-  events: GameEvent[];
-  /** The order was cut short by an enemy hidden in fog (the server played Wait where it stopped). */
-  trapped: boolean;
-  /** The army whose turn the clock ended (the server's tick), else null. */
-  timedOut: number | null;
-  /** Units the step shows crossing the seat's sight that neither view holds, where it first saw them (`MatchStep.glimpse`). */
-  glimpse: Unit[];
-}
-
-/** The message key of why the server refused an order (`match.refused.*`). */
-export function matchRefusalKey(e: unknown): string {
-  if (!(e instanceof OnlineError)) return 'match.refused.network';
-  if (e.code === 'network' || e.code === 'server') return 'match.refused.network';
-  const reason = e.reason ?? '';
-  if (reason === 'stale' || reason === 'notYourTurn' || reason === 'ended' || reason === 'action') return `match.refused.${reason}`;
-  if (reason.startsWith('undo.')) return 'match.refused.undo';
-  return 'match.refused.other';
-}
 
 /**
  * The setup the screen reads of a battle: its public map (name, rules, battle backgrounds) over the
@@ -53,14 +32,8 @@ function publicSetup(id: string, view: MatchView, base: GameId): GameSetup {
   return { mapId: id, map, base, cos: s.players.map((p) => p.co?.id ?? null), tagCos: s.players.map((p) => p.tag?.co.id ?? null), seed: 0 };
 }
 
-/** Puts `next` in place of `target`'s content, keeping the object: the board and the inputs hold it. */
-function replaceState(target: GameState, next: GameState): void {
-  const loose: Partial<Record<keyof GameState, unknown>> = target;
-  for (const k of Object.keys(target) as (keyof GameState)[]) if (!(k in next)) delete loose[k];
-  Object.assign(target, next);
-}
-
-export class MatchSession implements GameSession {
+export class MatchSession implements OnlineBattle {
+  readonly kind: MatchKind = 'referee';
   readonly setup: GameSetup;
   readonly rules: Ruleset;
   readonly exactRules: Ruleset;
@@ -123,12 +96,12 @@ export class MatchSession implements GameSession {
   }
 
   viewerTeam(): number {
-    return this.state.players[this.seat]?.team ?? this.seat;
+    return seatTeam(this.state, this.seat);
   }
 
   /** Another team's funds in fog: the view holds 0 for them (`viewFor`), and the screen shows "?" as the games do. */
   fundsWithheld(player: number): boolean {
-    return this.state.fog && (this.state.players[player]?.team ?? player) !== this.viewerTeam();
+    return withholdsFunds(this.state, this.seat, player);
   }
 
   view(): View {

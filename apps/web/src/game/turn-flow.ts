@@ -2,7 +2,9 @@ import { ActionError, canUsePower, canUseTagPower, unitById, type Action, type G
 import { nextAiAction, type Tile } from '@awm/ai';
 import { homeTile } from './cursor.js';
 import { followed } from './focus.js';
-import { MatchSession, matchRefusalKey, type PlayedStep } from './match-session.js';
+import { DeviceSession } from './device-session.js';
+import { MatchSession } from './match-session.js';
+import { isOnlineBattle, matchRefusalKey, type OnlineBattle, type PlayedStep } from './online-battle.js';
 import type { GuideAsk } from './guide.js';
 import { isBrowsing, type Mode, type Pending } from './modes.js';
 import { refusalFallback, refusalKey } from './refusals.js';
@@ -57,7 +59,7 @@ export abstract class TurnFlow {
   private listeners = new Set<() => void>();
 
   constructor(
-    readonly session: Session | MatchSession,
+    readonly session: Session | MatchSession | DeviceSession,
     protected hooks: ControllerHooks = {},
   ) {
     this.cursor = homeTile(this.s);
@@ -73,7 +75,7 @@ export abstract class TurnFlow {
   private beginTurn(): void {
     if (this.session.isAi()) {
       this.mode = { kind: 'ai' };
-    } else if (this.session instanceof MatchSession && !this.session.mine()) {
+    } else if (isOnlineBattle(this.session) && !this.session.mine()) {
       this.mode = { kind: 'remote' };
     } else if (this.session.humans() > 1) {
       this.mode = { kind: 'turnStart' };
@@ -255,16 +257,21 @@ export abstract class TurnFlow {
 
   /** Plays an action; false when the engine refused it (the state is unchanged). A battle's order goes to its server. */
   protected run(a: Action): boolean {
-    if (this.session instanceof MatchSession) {
-      this.order(this.session, a);
+    const s = this.session;
+    if (s instanceof MatchSession) {
+      this.order(s, a);
+      return true;
+    }
+    if (s instanceof DeviceSession && a.type === 'resign') {
+      this.resign(s);
       return true;
     }
     let r: ReturnType<Session['apply']>;
     try {
-      r = this.session.apply(a);
+      r = s.apply(a);
     } catch (e) {
       const message = e instanceof ActionError ? e.message : String(e);
-      const computer = this.session.isAi();
+      const computer = s.isAi();
       if (!computer) this.toast = refusalKey(message);
       this.hooks.onError?.(message, computer);
       this.mode = this.afterAction();
@@ -272,6 +279,7 @@ export abstract class TurnFlow {
     }
     this.shown(r.events, r.trapped);
     this.mode = this.afterAction();
+    if (s instanceof DeviceSession && s.sendable) this.deliver(s);
     return true;
   }
 
@@ -302,21 +310,23 @@ export abstract class TurnFlow {
     while (this.inFlight) await this.inFlight;
   }
 
+  /** Resigns the battle: not an order of the turn, the server ends it (or the seat's part in it) and tells every seat by a step or the log. */
+  private resign(session: OnlineBattle): void {
+    this.mode = { kind: 'pending' };
+    this.inFlight = session.resign().then(
+      () => {
+        this.inFlight = null;
+        this.mode = { kind: 'remote' };
+        this.changed();
+      },
+      (e: unknown) => this.refused(session, e),
+    );
+  }
+
   /** Sends a person's order: the inputs wait (`pending`) until the server's step comes back. */
   private order(session: MatchSession, a: Action): void {
+    if (a.type === 'resign') return this.resign(session);
     this.mode = { kind: 'pending' };
-    if (a.type === 'resign') {
-      // Not an order of the turn: the server ends the battle (or the seat's part in it) and tells every seat by a step.
-      this.inFlight = session.resign().then(
-        () => {
-          this.inFlight = null;
-          this.mode = { kind: 'remote' };
-          this.changed();
-        },
-        (e: unknown) => this.refused(session, e),
-      );
-      return;
-    }
     this.inFlight = session.act(a).then(
       (p) => this.landed(session, p),
       (e: unknown) => this.refused(session, e),
@@ -324,8 +334,23 @@ export abstract class TurnFlow {
     this.hooks.onSent?.(a);
   }
 
+  /** A battle between devices: the turn's chunk goes to the server (`pending`) and, once it took it, the computer turns after it are presented (`remote`). */
+  private deliver(session: DeviceSession): void {
+    this.mode = { kind: 'pending' };
+    this.inFlight = session.send().then(
+      () => {
+        this.inFlight = null;
+        this.mode = this.afterAction();
+        if (this.mode.kind !== 'gameOver') this.beginTurn();
+        this.changed();
+      },
+      (e: unknown) => this.refused(session, e),
+    );
+    this.changed();
+  }
+
   /** The server played the order (or another seat's step came): it is presented, then the turn goes on or passes. */
-  private landed(session: MatchSession, p: PlayedStep): void {
+  private landed(session: OnlineBattle, p: PlayedStep): void {
     this.inFlight = null;
     this.shown(p.events, p.trapped, p.glimpse);
     if (p.timedOut !== null) {
@@ -338,7 +363,7 @@ export abstract class TurnFlow {
   }
 
   /** The server refused the order or could not be reached: why is shown, and the view is read again (it may have moved on). */
-  private refused(session: MatchSession, e: unknown): Promise<void> {
+  private refused(session: OnlineBattle, e: unknown): Promise<void> {
     this.toast = matchRefusalKey(e);
     this.hooks.onError?.(String(e), false);
     this.hooks.onRecalled?.();
@@ -361,7 +386,8 @@ export abstract class TurnFlow {
    */
   remoteStep(): void {
     const s = this.session;
-    if (!(s instanceof MatchSession) || this.mode.kind !== 'remote' || this.inFlight) return;
+    if (!isOnlineBattle(s) || this.mode.kind !== 'remote' || this.inFlight) return;
+    if (s instanceof DeviceSession && s.sendable) return this.deliver(s);
     if (!s.waiting) {
       if (!s.mine() && !s.ended) return;
       this.mode = this.afterAction();
@@ -385,7 +411,7 @@ export abstract class TurnFlow {
    */
   refresh(): Promise<void> {
     const s = this.session;
-    if (!(s instanceof MatchSession) || this.mode.kind !== 'remote' || this.inFlight || s.waiting) return Promise.resolve();
+    if (!isOnlineBattle(s) || this.mode.kind !== 'remote' || this.inFlight || s.waiting) return Promise.resolve();
     const asked = s.sync().finally(() => {
       this.inFlight = null;
       this.changed();
@@ -397,6 +423,9 @@ export abstract class TurnFlow {
   }
 
   private afterAction(): Mode {
-    return this.over || this.s.winnerTeam !== null ? { kind: 'gameOver' } : { kind: 'idle' };
+    const s = this.session;
+    // A battle between devices is not over for the server until it took the chunk that ended it: the polling sends it again.
+    if (s instanceof DeviceSession && s.unsent) return { kind: 'remote' };
+    return this.over || this.s.winnerTeam !== null || (isOnlineBattle(s) && s.ended) ? { kind: 'gameOver' } : { kind: 'idle' };
   }
 }

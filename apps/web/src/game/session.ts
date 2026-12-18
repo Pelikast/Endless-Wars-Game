@@ -33,15 +33,24 @@ export interface GameSession {
   undoBlock(): UndoBlock | null;
 }
 
+/** Puts `next` in place of `target`'s content, keeping the object: the board and the inputs hold it. */
+export function replaceState(target: GameState, next: GameState): void {
+  const loose: Partial<Record<keyof GameState, unknown>> = target;
+  for (const k of Object.keys(target) as (keyof GameState)[]) if (!(k in next)) delete loose[k];
+  Object.assign(target, next);
+}
+
 /**
- * One game in progress: engine state plus the action log (a game is its
- * setup and its actions, which is also what a replay or a saved game is).
+ * A game whose actions this device resolves with the engine, one at a time (what `Session` and a
+ * battle between devices share): the state, the log of the actions shown, a fog-trapped `apply`
+ * and the undo of the turn's last action. Who plays each army, and how a game is rebuilt without
+ * its last action, is the subclass's.
  */
-export class Session implements GameSession {
+export abstract class LocalGame implements GameSession {
   readonly rules: Ruleset;
   /** The same rules without the map's custom changes, for "rules of this map". */
   readonly exactRules: Ruleset;
-  state: GameState;
+  readonly state: GameState;
   readonly log: Action[] = [];
   /** Orders given so far, by anyone, by unit type (AW2's tutorial End scenes test them: `DialogueOrderTest`). */
   readonly orders = new Map<UnitTypeId, number>();
@@ -61,8 +70,80 @@ export class Session implements GameSession {
     this.state = state;
   }
 
+  abstract isAi(player?: number): boolean;
+  abstract aiLevel(player?: number): AiLevel;
+  abstract humans(): number;
+  abstract viewerTeam(): number;
+
+  /** What the screen shows of the board (see viewerTeam). */
+  view(): View {
+    const team = this.viewerTeam();
+    return { team, vis: visibleTiles(this.state, this.rules, team) };
+  }
+
+  /**
+   * Plays an action. A move whose path runs into an enemy hidden in fog is
+   * turned into a Wait, as in the games. The state is left untouched when
+   * the engine refuses the action.
+   */
+  apply(a: Action): { events: GameEvent[]; action: Action; trapped: boolean } {
+    const { action, trapped } = fogTrap(this.state, this.rules, a);
+    const before = structuredClone(this.state);
+    try {
+      // A person's action in fog may show what fog hid.
+      const watched = this.state.fog && !this.isAi() && action.type !== 'endTurn';
+      // In place: the screen and the tests keep a reference to the state.
+      const type = action.type === 'move' ? unitById(this.state, action.unit)?.type : undefined;
+      const events = applyAction(this.state, this.rules, action);
+      this.log.push(action);
+      if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
+      if (events.some((e) => e.type === 'turn')) this.turnBegan = this.log.length;
+      this.revealed = trapped || (watched && revealedTo(before, this.state, this.rules, before.current));
+      this.satellite = events.some((e) => e.type === 'satellite' || e.type === 'laser');
+      return { events, action, trapped };
+    } catch (e) {
+      replaceState(this.state, before);
+      throw e instanceof ActionError ? e : new ActionError(String(e));
+    }
+  }
+
+  /** Why the last action cannot be taken back (`UndoBlock`), or null when it can. */
+  undoBlock(): UndoBlock | null {
+    if (this.state.winnerTeam !== null || this.isAi() || this.log.length <= this.turnBegan) return 'none';
+    if (this.log.length === this.undoneAt) return 'once';
+    return this.revealed ? 'revealed' : this.satellite ? 'satellite' : null;
+  }
+
+  /** The game as it stood before its last action, played again: `log` is the shown log without it. */
+  protected abstract rebuild(log: readonly Action[]): LocalGame;
+
+  /**
+   * Takes back the last action: the game is played again without it (`rebuild`), so it is
+   * exactly the game as it was (the random stream too: the same attack again rolls the same luck).
+   */
+  undo(): Action {
+    const last = this.log.at(-1);
+    if (!last || this.undoBlock()) throw new ActionError('nothing to undo');
+    const back = this.rebuild(this.log.slice(0, -1));
+    replaceState(this.state, back.state);
+    this.log.pop();
+    this.orders.clear();
+    for (const [type, n] of back.orders) this.orders.set(type, n);
+    this.turnBegan = back.turnBegan;
+    this.revealed = back.revealed;
+    this.satellite = back.satellite;
+    this.undoneAt = this.log.length;
+    return last;
+  }
+}
+
+/**
+ * One game in progress on this device: engine state plus the action log (a game is its
+ * setup and its actions, which is also what a replay or a saved game is).
+ */
+export class Session extends LocalGame {
   /** Rebuilds a game from its setup and action log. */
-  static replay(setup: GameSetup, log: Action[]): Session {
+  static replay(setup: GameSetup, log: readonly Action[]): Session {
     const s = new Session(setup);
     for (const a of log) s.apply(a);
     return s;
@@ -95,61 +176,7 @@ export class Session implements GameSession {
     return s.players[s.current]?.team ?? 0;
   }
 
-  /** What the screen shows of the board (see viewerTeam). */
-  view(): View {
-    const team = this.viewerTeam();
-    return { team, vis: visibleTiles(this.state, this.rules, team) };
-  }
-
-  /**
-   * Plays an action. A move whose path runs into an enemy hidden in fog is
-   * turned into a Wait, as in the games. The state is left untouched when
-   * the engine refuses the action.
-   */
-  apply(a: Action): { events: GameEvent[]; action: Action; trapped: boolean } {
-    const { action, trapped } = fogTrap(this.state, this.rules, a);
-    const before = structuredClone(this.state);
-    try {
-      // A person's action in fog may show what fog hid.
-      const watched = this.state.fog && !this.isAi() && action.type !== 'endTurn';
-      // In place: the screen and the tests keep a reference to the state.
-      const type = action.type === 'move' ? unitById(this.state, action.unit)?.type : undefined;
-      const events = applyAction(this.state, this.rules, action);
-      this.log.push(action);
-      if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
-      if (events.some((e) => e.type === 'turn')) this.turnBegan = this.log.length;
-      this.revealed = trapped || (watched && revealedTo(before, this.state, this.rules, before.current));
-      this.satellite = events.some((e) => e.type === 'satellite' || e.type === 'laser');
-      return { events, action, trapped };
-    } catch (e) {
-      this.state = before;
-      throw e instanceof ActionError ? e : new ActionError(String(e));
-    }
-  }
-
-  /** Why the last action cannot be taken back (`UndoBlock`), or null when it can. */
-  undoBlock(): UndoBlock | null {
-    if (this.state.winnerTeam !== null || this.isAi() || this.log.length <= this.turnBegan) return 'none';
-    if (this.log.length === this.undoneAt) return 'once';
-    return this.revealed ? 'revealed' : this.satellite ? 'satellite' : null;
-  }
-
-  /**
-   * Takes back the last action: the game is played again from its setup without it, so it is
-   * exactly the game as it was (the random stream too: the same attack again rolls the same luck).
-   */
-  undo(): Action {
-    const last = this.log.at(-1);
-    if (!last || this.undoBlock()) throw new ActionError('nothing to undo');
-    const back = Session.replay(this.setup, this.log.slice(0, -1));
-    this.state = back.state;
-    this.log.pop();
-    this.orders.clear();
-    for (const [type, n] of back.orders) this.orders.set(type, n);
-    this.turnBegan = back.turnBegan;
-    this.revealed = back.revealed;
-    this.satellite = back.satellite;
-    this.undoneAt = this.log.length;
-    return last;
+  protected rebuild(log: readonly Action[]): Session {
+    return Session.replay(this.setup, log);
   }
 }

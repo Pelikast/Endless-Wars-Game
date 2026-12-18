@@ -3,7 +3,7 @@ import { destinations, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
 import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cursor.js';
 import { menuInput } from './guide.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
-import { MatchSession } from './match-session.js';
+import { isOnlineBattle } from './online-battle.js';
 import { isBrowsing, isWatching, type Menu, type Mode, type Pending } from './modes.js';
 import { actionsMode, dropMode, droppableCargo, orderStep, unloadMode } from './orders.js';
 import { buildMode, rangeMode, structureMode } from './tile-modes.js';
@@ -296,7 +296,7 @@ export class Controller extends TurnFlow {
         break;
       case 'main': {
         this.mode = this.rest();
-        const confirm = confirmItems(id, this.session instanceof MatchSession);
+        const confirm = confirmItems(id, isOnlineBattle(this.session));
         if (id === 'endTurn') this.endTurn();
         // Resigning and restarting ask again: the same menu with only the confirmation and Cancel.
         else if (confirm) this.openMenu({ kind: 'main', index: 0, items: confirm }, undefined);
@@ -338,7 +338,7 @@ export class Controller extends TurnFlow {
   /** Where closing the game menu leads: the turn, or an online battle's other seats still playing. */
   private rest(): Mode {
     const s = this.session;
-    return s instanceof MatchSession && !s.mine() && !this.over ? { kind: 'remote' } : { kind: 'idle' };
+    return isOnlineBattle(s) && !s.mine() && !this.over ? { kind: 'remote' } : { kind: 'idle' };
   }
 
   private openMenu(menu: Menu, pending: Pending | undefined): void {

@@ -7,7 +7,7 @@ import type { ScreenRect } from '../../render/camera.js';
 import type { BoardTheme } from '../../render/theme.js';
 import type { Tile } from '@awm/ai';
 import { focusNav, hex, setHtml, Toast } from '../dom.js';
-import { MatchSession } from '../../game/match-session.js';
+import { isOnlineBattle } from '../../game/online-battle.js';
 import { gameEndHtml, type MissionResult } from '../mission-result.js';
 import { PANEL_PLACES, pickPanelPlace, sheetHeight, type PanelPlace } from '../panel-place.js';
 import { hudHtml } from './hud.js';
@@ -227,7 +227,7 @@ export class GameUI {
       const winner = s.players.find((p) => s.winnerTeam !== null && p.team === s.winnerTeam);
       // Against the computer the lone human, in an online battle the seat, sees Victory or Defeat.
       const humans = s.players.filter((p) => !p.ai);
-      const team = ctrl.session instanceof MatchSession ? ctrl.session.viewerTeam() : humans.length === 1 ? humans[0]?.team : undefined;
+      const team = isOnlineBattle(ctrl.session) ? ctrl.session.viewerTeam() : humans.length === 1 ? humans[0]?.team : undefined;
       const lost = winner && team !== undefined && team !== winner.team;
       html = gameEndHtml({
         title: !winner ? t('victory.draw') : lost ? t('victory.defeat') : t('victory.title'),

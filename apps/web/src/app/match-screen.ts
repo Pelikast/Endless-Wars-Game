@@ -1,6 +1,9 @@
 import type { GameId } from '@awm/engine';
+import type { DeviceCheckpoint } from '@awm/online';
 import type { Controller } from '../game/controller.js';
+import { DeviceSession } from '../game/device-session.js';
 import { MatchSession, pollDelay } from '../game/match-session.js';
+import { isOnlineBattle } from '../game/online-battle.js';
 import { online } from '../online/client.js';
 import { matches } from '../online/matches.js';
 import { keepSeenView, seenView } from '../online/seen-views.js';
@@ -45,9 +48,10 @@ function keepPresented(session: MatchSession): void {
 /**
  * Asks the server what the other seats played, every 10 s and every 60 s once nothing came for 5
  * minutes, only while the page shows (at once when it shows again, or when a notice of this battle
- * came). What the screen presented is kept when the page hides and when it stops. Returns what stops it.
+ * came). What the screen presented is kept when the page hides and when it stops (a server battle's
+ * view here; a battle between devices hands its checkpoint to `onKeep`, the caller's storage). Returns what stops it.
  */
-export function watchBattle(ctrl: Controller): () => void {
+export function watchBattle(ctrl: Controller, onKeep?: (checkpoint: DeviceCheckpoint) => void): () => void {
   const session = ctrl.session;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let news = Date.now();
@@ -58,13 +62,17 @@ export function watchBattle(ctrl: Controller): () => void {
     clearTimeout(timer);
     if (!stopped && !document.hidden) timer = setTimeout(() => void poll(), pollDelay(Date.now() - news));
   };
+  const keep = () => {
+    if (session instanceof MatchSession) keepPresented(session);
+    else if (session instanceof DeviceSession) onKeep?.(session.checkpoint());
+  };
   const poll = async () => {
     if (asking) return;
     asking = true;
-    const before = session instanceof MatchSession ? session.seq : 0;
+    const before = isOnlineBattle(session) ? session.seq : 0;
     try {
       await ctrl.refresh();
-      if (session instanceof MatchSession && (session.waiting || session.seq !== before)) news = Date.now();
+      if (isOnlineBattle(session) && (session.waiting || session.seq !== before)) news = Date.now();
     } catch {
       // Offline or the server busy: the view stays as it is, and the next poll asks again.
     }
@@ -74,7 +82,7 @@ export function watchBattle(ctrl: Controller): () => void {
   const visible = () => {
     if (document.hidden) {
       // The page may not come back (a phone closes it): what was presented is kept now.
-      if (session instanceof MatchSession) keepPresented(session);
+      keep();
       return clearTimeout(timer);
     }
     news = Date.now();
@@ -82,13 +90,13 @@ export function watchBattle(ctrl: Controller): () => void {
   };
   document.addEventListener('visibilitychange', visible);
   const unlisten = onWorkerMessage((m) => {
-    if (m.type !== 'awm-push' || !(session instanceof MatchSession) || m.match !== session.id) return;
+    if (m.type !== 'awm-push' || !isOnlineBattle(session) || m.match !== session.id) return;
     news = Date.now();
     void poll();
   });
   schedule();
   return () => {
-    if (session instanceof MatchSession) keepPresented(session);
+    keep();
     stopped = true;
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', visible);
