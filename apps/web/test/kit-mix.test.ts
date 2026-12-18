@@ -23,9 +23,9 @@ const kit = (over: Partial<ArtKit>): ArtKit => ({
 /** The three games' kits as their ROMs give them: what each has a drawing of. */
 const aw1 = kit({ game: 'aw1', tallSnow: 100, tallBuildings: { 'hq:orangeStar': [10, 0], city: [20, 1], 'base:neutral': [30, 1], base: [32, 1] } });
 const aw2 = kit({
-  buildings: { city: 3, lab: 4, silo: 5, siloUsed: 6 },
-  // Its HQs alone stand up (16x32 sprites, one per army), the other properties are flat.
-  tallBuildings: { 'hq:orangeStar': [100, 8], 'hq:blueMoon': [108, 8], 'hq:blackHole': [132, 8] },
+  // Every property stands up (16x32 sprites, one HQ per army), clear then snowy.
+  tallBuildings: { 'hq:orangeStar': [100, 8], 'hq:blueMoon': [108, 8], 'hq:blackHole': [132, 8], city: [140, 8], lab: [148, 8], silo: [156, 8], siloUsed: [164, 8] },
+  tallSnow: 100,
   autotile: { '1': 0, '15': 7, '16': 8, '9': 9 },
   structures: { laser: [0, 0, 16, 32], 'minicannon:down': [8, 0, 16, 32], 'blackCannon:up': [16, 0, 48, 48], deathray: [52, 0, 48, 48], factory: [88, 0, 48, 64], destroyed: [136, 0, 48, 48] },
   // Colour 11 of the first two rows: the sprites' painted shadow.
@@ -39,27 +39,29 @@ const awds = kit({
 
 describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () => {
   it('draws a property in its owner\'s colours, neutral without one', () => {
-    expect(buildingArt(aw2, 'city', 'blueMoon', false)).toEqual({ flat: 3, army: 1 });
-    expect(buildingArt(aw2, 'city', undefined, false)).toEqual({ flat: 3, army: -1 });
     // Standing drawings: the neutral row, then one row per army.
-    expect(buildingArt(awds, 'city', undefined, false)).toEqual({ tall: [42, 2] });
-    expect(buildingArt(awds, 'city', 'greenEarth', false)).toEqual({ tall: [42, 5] });
-    expect(buildingArt(aw1, 'base', undefined, false)).toEqual({ tall: [30, 1] });
-    expect(buildingArt(aw1, 'base', 'orangeStar', false)).toEqual({ tall: [32, 2] });
+    expect(buildingArt(awds, 'city', undefined, false)).toEqual([42, 2]);
+    expect(buildingArt(awds, 'city', 'greenEarth', false)).toEqual([42, 5]);
+    expect(buildingArt(aw1, 'base', undefined, false)).toEqual([30, 1]);
+    expect(buildingArt(aw1, 'base', 'orangeStar', false)).toEqual([32, 2]);
   });
 
   it('keeps silos in the neutral colours and gives AW1 its snowy drawings', () => {
-    expect(buildingArt(aw2, 'silo', 'blueMoon', false)).toEqual({ flat: 5, army: -1 });
-    expect(buildingArt(aw1, 'city', 'orangeStar', true)).toEqual({ tall: [120, 2] });
-    expect(buildingArt(awds, 'city', 'orangeStar', true)).toEqual({ tall: [42, 3] });
+    expect(buildingArt(aw2, 'silo', 'blueMoon', false)).toEqual([156, 8]);
+    expect(buildingArt(aw2, 'siloUsed', 'greenEarth', false)).toEqual([164, 8]);
+    expect(buildingArt(aw1, 'city', 'orangeStar', true)).toEqual([120, 2]);
+    expect(buildingArt(awds, 'city', 'orangeStar', true)).toEqual([42, 3]);
   });
 
-  it('stands the HQ of AW2 up, one drawing per army in its owner\'s colours, while its other properties stay flat', () => {
-    expect(buildingArt(aw2, 'hq', 'blueMoon', false)).toEqual({ tall: [108, 10] });
-    expect(buildingArt(aw2, 'hq', 'blackHole', false)).toEqual({ tall: [132, 13] });
+  it('stands AW2\'s properties up, the HQ one drawing per army in its owner\'s colours, and takes the snowy ones in snow', () => {
+    expect(buildingArt(aw2, 'hq', 'blueMoon', false)).toEqual([108, 10]);
+    expect(buildingArt(aw2, 'hq', 'blackHole', false)).toEqual([132, 13]);
     // An HQ no army owns: Orange Star's drawing in the neutral colours.
-    expect(buildingArt(aw2, 'hq', undefined, false)).toEqual({ tall: [100, 8] });
-    expect(buildingArt(aw2, 'city', 'blueMoon', false)).toEqual({ flat: 3, army: 1 });
+    expect(buildingArt(aw2, 'hq', undefined, false)).toEqual([100, 8]);
+    expect(buildingArt(aw2, 'city', 'blueMoon', false)).toEqual([140, 10]);
+    expect(buildingArt(aw2, 'lab', undefined, false)).toEqual([148, 8]);
+    expect(buildingArt(aw2, 'lab', 'orangeStar', true)).toEqual([248, 9]);
+    expect(buildingArt(aw2, 'hq', 'blueMoon', true)).toEqual([208, 10]);
   });
 
   it('has no drawing of what its game does not have', () => {
@@ -109,9 +111,9 @@ describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () =>
     // AW1 graphics, with AW2 then Dual Strike to borrow from: a Dual Strike crystal used to be a labelled block.
     const crystal = { type: 'blackCrystal', facing: 'down', destroyed: false, width: 1 } as const;
     expect(firstDrawing([aw1, aw2, awds], (k) => structureArt(k, crystal))).toEqual([awds, [70, 3, 16, 32]]);
-    expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([aw2, { flat: 4, army: -1 }]);
-    expect(firstDrawing([aw1, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([awds, { tall: [44, 2] }]);
-    expect(firstDrawing([aw2, awds, aw1], (k) => buildingArt(k, 'comTower', 'blueMoon', false))).toEqual([awds, { tall: [40, 4] }]);
+    expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([aw2, [148, 8]]);
+    expect(firstDrawing([aw1, awds], (k) => buildingArt(k, 'lab', undefined, false))).toEqual([awds, [44, 2]]);
+    expect(firstDrawing([aw2, awds, aw1], (k) => buildingArt(k, 'comTower', 'blueMoon', false))).toEqual([awds, [40, 4]]);
     // The chosen graphics first, and the built-in drawing when no ROM has it.
     expect(firstDrawing([aw1, aw2, awds], (k) => buildingArt(k, 'city', undefined, false))?.[0]).toBe(aw1);
     expect(firstDrawing([aw1, aw2], (k) => structureArt(k, crystal))).toBeNull();

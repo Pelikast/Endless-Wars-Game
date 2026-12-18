@@ -2,7 +2,6 @@ import { AnimatedSprite, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   armyPalette,
   blockPixels,
-  buildingPixels,
   spritePixels,
   tallPixels,
   terrainBlocks,
@@ -76,19 +75,16 @@ class KitArt {
     return t;
   }
 
-  /** Standing drawings (Dual Strike's, AW1's buildings) on a tile and reaching into the one above. */
+  /** Standing drawings (Dual Strike's, AW1's and AW2's buildings) on a tile and reaching into the one above. */
   tall([first, palette]: [number, number], look: ThemeLook): Texture {
     return this.texture(`h:${first}:${palette}:${look.key}`, () => tallPixels(this.kit, first, palette, 16, 32, look), 16, 32);
   }
 
   /** A property in its owner's colours (neutral without an army); null when the kit has no drawing of it. */
   building(terrain: TerrainId, army: string | undefined, look: ThemeLook): Texture | null {
-    const kit = this.kit;
-    // AW1 has snowy drawings.
-    const b = buildingArt(kit, terrain, army, look.weather === 'snow');
-    if (!b) return null;
-    if ('tall' in b) return this.tall(b.tall, look);
-    return this.texture(`b:${b.flat}:${b.army}`, () => buildingPixels(kit, b.flat, armyPalette(kit, b.army)));
+    // AW1 and AW2 have snowy drawings.
+    const b = buildingArt(this.kit, terrain, army, look.weather === 'snow');
+    return b && this.tall(b, look);
   }
 
   /**

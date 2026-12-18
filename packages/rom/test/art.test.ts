@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARMY_ORDER, blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, undrawnTerrains, walkPixels } from '../src/index.js';
+import { ARMY_ORDER, blockPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, undrawnTerrains, walkPixels } from '../src/index.js';
 import { decodeDsTiles, readDs } from '../src/ds.js';
 import { isGrandBoltMap } from '../src/dsgrandbolt.js';
 import { lz77File, NdsRom } from '../src/nds.js';
@@ -33,7 +33,7 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     expect(opaque(blockPixels(a, 1))).toBe(256);
     expect(undrawnTerrains(a).size).toBe(0);
     expect(opaque(spritePixels(a, a.units.tank![0]!, armyPalette(a, 0)))).toBeGreaterThan(60);
-    expect(opaque(buildingPixels(a, a.buildings.city!, armyPalette(a, -1)))).toBeGreaterThan(60);
+    expect(opaque(tallPixels(a, a.tallBuildings!.city![0], a.tallBuildings!.city![1]))).toBeGreaterThan(60);
   });
 
   it('reads the structures, which the game draws as sprites over plain ground', () => {
@@ -55,30 +55,52 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     expect(undrawnTerrains(a).has('structure')).toBe(false);
   });
 
-  it('draws each army\'s HQ from the 16x32 HQ sprites, not from the structure drawings the map tileset repeats at 0x28C..', () => {
+  it('draws the HQs and every other property from the 16x32 sprites the game lays over plain ground, not from the map tileset\'s tiles 0x280..', () => {
     const a = art!;
-    // Tiles 0x28C.. of the map tileset are the laser's and the minicannons' sprites: the HQ is not drawn from there.
-    expect(Object.keys(a.buildings).filter((k) => k.startsWith('hq'))).toEqual([]);
+    // Tiles 0x280.. of the map tileset are neither the properties' drawings nor the HQs': the lab read from there was the HQ's lower half, the HQs the laser's.
+    expect(a.buildings).toEqual({});
+    const kinds = ['airport', 'base', 'city', 'lab', 'port', 'silo', 'siloUsed', ...ARMY_ORDER.map((army) => `hq:${army}`)];
+    expect(Object.keys(a.tallBuildings ?? {}).sort()).toEqual(kinds.sort());
     const tile = (n: number) => a.bgTiles.subarray(n * 32, n * 32 + 32).join();
     const structureTiles = new Set<string>();
     for (let t = 0; t < a.structureSheet!.tiles.length; t += 32) structureTiles.add(a.structureSheet!.tiles.subarray(t, t + 32).join());
+    const opaque = (px: Uint8ClampedArray) => px.filter((_, i) => i % 4 === 3 && px[i] === 255).length;
     const seen = new Set<string>();
-    for (const army of ARMY_ORDER) {
-      const entry = a.tallBuildings?.[`hq:${army}`];
-      expect(entry, army).toBeDefined();
-      const [first, row] = entry!;
+    for (const [kind, [first, row]] of Object.entries(a.tallBuildings!)) {
       const drawing = Array.from({ length: 8 }, (_, k) => tile(first + k));
-      // A 16x32 drawing: eight tiles in rows, none of them a structure's, and one drawing per army.
-      for (const t of drawing) expect(structureTiles.has(t), army).toBe(false);
+      // No drawing tile (a 16x32 drawing, in rows of two; the empty ones apart) is a structure's, and no two kinds share a drawing.
+      for (const t of drawing) expect(structureTiles.has(t) && t.split(',').some((v) => v !== '0'), kind).toBe(false);
       seen.add(drawing.join('|'));
-      for (let owner = -1; owner < 5; owner++) {
-        const px = tallPixels(a, first, row + owner + 1);
-        expect(px.filter((_, i) => i % 4 === 3 && px[i] === 255).length, `${army} owned by ${owner}`).toBeGreaterThan(150);
-      }
+      // Palette rows: neutral, then the five armies (owner -1 .. 4).
+      for (let owner = -1; owner < 5; owner++) expect(opaque(tallPixels(a, first, row + owner + 1)), `${kind} owned by ${owner}`).toBeGreaterThan(150);
     }
-    expect(seen.size).toBe(5);
-    // The palette rows of the drawings: neutral, then the five armies.
+    expect(seen.size).toBe(kinds.length);
+    // The lab is its own drawing, reaching into the cell above: not the lower half of the HQ it used to copy.
+    const [lab] = a.tallBuildings!.lab!;
+    const hqLower = new Set(ARMY_ORDER.flatMap((army) => Array.from({ length: 4 }, (_, k) => tile(a.tallBuildings![`hq:${army}`]![0] + 4 + k))));
+    for (let k = 4; k < 8; k++) expect(hqLower.has(tile(lab + k)), `lab tile ${k}`).toBe(false);
+    expect(opaque(tallPixels(a, lab, 1).subarray(0, 16 * 16 * 4))).toBeGreaterThan(20);
+    // The palette rows of the drawings, after the terrain's: neutral, then the five armies.
     expect(a.bgPalettes.map((p) => p.length)).toEqual([224, 224, 224]);
+  });
+
+  it('reads the clear sprites and the snowy ones the game swaps in on snow maps (func 0x0803F5E4, US addresses)', () => {
+    const a = art!;
+    const at = (offset: number) => Array.from(bytes.subarray(offset, offset + 32 * 8)).join();
+    const drawing = (first: number) => Array.from(a.bgTiles.subarray(first * 32, (first + 8) * 32)).join();
+    // Tile 72 of the first object set (0x080CFFC4) is the lab's sprite (template 0x0849F9A8), tile 8 the airport's; the HQs follow the second set.
+    expect(drawing(a.tallBuildings!.lab![0])).toBe(at(0xcffc4 + 72 * 32));
+    expect(drawing(a.tallBuildings!.airport![0])).toBe(at(0xcffc4 + 8 * 32));
+    expect(drawing(a.tallBuildings!['hq:orangeStar']![0])).toBe(at(0xd16c4));
+    expect(drawing(a.tallBuildings!['hq:blackHole']![0])).toBe(at(0xd16c4 + 4 * 0x100));
+    // The second set (0x080D0B44) and its HQs (0x080D1BC4) are the snowy ones, a fixed number of tiles after each clear drawing.
+    expect(a.tallSnow).toBeGreaterThan(0);
+    expect(drawing(a.tallBuildings!.lab![0] + a.tallSnow!)).toBe(at(0xd0b44 + 72 * 32));
+    expect(drawing(a.tallBuildings!['hq:orangeStar']![0] + a.tallSnow!)).toBe(at(0xd1bc4));
+    expect(drawing(a.tallBuildings!.city![0] + a.tallSnow!)).not.toBe(drawing(a.tallBuildings!.city![0]));
+    // OBJ palettes 8.. come from the table at 0x080D3EE4 by army (func 0x0803F80C): neutral, then Orange Star .. Black Hole, shared by every weather.
+    const rows = Array.from({ length: 96 }, (_, i) => bytes[0xd3ee4 + i * 2]! | (bytes[0xd3ee4 + i * 2 + 1]! << 8));
+    for (const p of a.bgPalettes) expect(Array.from(p.subarray(128, 224))).toEqual(rows);
   });
 
   it('draws each map terrain with blocks of the same terrain', () => {

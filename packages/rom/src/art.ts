@@ -16,10 +16,10 @@ import type { MeteorKit } from './gbameteor.js';
  * - each map tile id (the u16 of the maps) is a 16x16 block of four tilemap entries
  *   (tile, flips, palette), 0x400 blocks right before the tile id -> terrain table;
  * - the three weather palettes (clear, rain, snow: 8 BG palettes each) come right before the blocks;
- * - cities, bases, airports, ports, labs and silos are drawn over the block from tiles 0x280..
- *   of the same set, coloured by the army palettes (Orange Star, Blue Moon, Green Earth, Yellow
- *   Comet, Black Hole, then the same five dimmed); the HQs are not among them (those tiles
- *   repeat the laser's and the minicannons'): they are 16x32 sprites (`tallBuildings`);
+ * - the properties (HQs, bases, cities, airports, ports, labs, silos) are not background tiles
+ *   (the tiles 0x280.. of the set repeat bits of them and of the structures): the game lays 16x32
+ *   sprites over plain blocks, clear or snowy, in the OBJ palettes of their owner's army
+ *   (`tallBuildings`, `tallSnow`; `readAw2Objects`, `gbastructures.ts`);
  * - units are 16x16 sprites (four tiles each, three animation frames) indexed by
  *   army and unit type (sub_080261A4), coloured by the same army palettes;
  * - the structures are sprites over plain blocks (`readAw2Structures`, `gbastructures.ts`).
@@ -48,7 +48,7 @@ export interface ArtKit {
   bgPalettes: Uint16Array[];
   /** 16-colour palettes: the five armies, then the same five dimmed (units that have moved). */
   armyPalettes: Uint16Array;
-  /** Building sprites: first `bgTiles` tile of a 16x16 block laid out 32 tiles wide. Keys: kind, or `hq:army`. */
+  /** Kept for the kit format and unused: every reader sets `{}` (the buildings are `tallBuildings`). It once held 16x16 drawings, first `bgTiles` tile by kind. */
   buildings: Record<string, number>;
   /** 4bpp unit sprite sheet: sprite n is tiles 4n..4n+3. */
   unitTiles: Uint8Array;
@@ -64,12 +64,11 @@ export interface ArtKit {
    */
   tall?: Record<number, [number, number]>;
   /**
-   * Dual Strike and AW1: 16x32 building drawings, keys kind, `hq:army` or `kind:neutral` (AW2: only
-   * `hq:army`, its other properties being `buildings`):
+   * Dual Strike, AW1 and AW2: 16x32 building drawings, keys kind, `hq:army` or `kind:neutral`:
    * [first tile, palette of the neutral one]; an army's is that palette + its index + 1.
    */
   tallBuildings?: Record<string, [number, number]>;
-  /** AW1: tiles from a building drawing to its snowy one (`tallBuildings`). */
+  /** AW1 and AW2: tiles from a building drawing to its snowy one (`tallBuildings`). */
   tallSnow?: number;
   /** Unit sprite size in pixels (16; Dual Strike 32, drawn at tile size). */
   unitSize?: number;
@@ -243,7 +242,7 @@ function terrainCode(kit: ArtKit, t: TerrainId): number {
  */
 export function undrawnTerrains(kit: ArtKit): Set<TerrainId> {
   const codes = new Set(Object.keys(kit.autotile).map((k) => k.split(/[:|]/)[0]));
-  const building = (t: TerrainId) => kit.buildings[t] !== undefined || !!kit.tallBuildings?.[t] || !!kit.tallBuildings?.[`${t}:neutral`];
+  const building = (t: TerrainId) => !!kit.tallBuildings?.[t] || !!kit.tallBuildings?.[`${t}:neutral`];
   return new Set(TERRAINS.filter((t) => !codes.has(String(terrainCode(kit, t))) && !building(t)));
 }
 
@@ -304,7 +303,7 @@ export function blockPixels(kit: ArtKit, id: number, look: MapLook = clearLook(k
 }
 
 /** Neutral buildings' palette: Orange Star's (the first of `armyPalettes`) shades turned grey (the game recolours them the same way). */
-export function neutralPalette(armyPalettes: Uint16Array): Uint16Array {
+function neutralPalette(armyPalettes: Uint16Array): Uint16Array {
   return armyPalettes.slice(0, 16).map((c, i) => {
     if (i < 2 || i > 7) return c;
     const [r, g, b] = rgb555(c);
@@ -317,13 +316,6 @@ export function neutralPalette(armyPalettes: Uint16Array): Uint16Array {
 export function armyPalette(kit: ArtKit, army: number, dim = false): Uint16Array {
   if (army >= 0) return kit.armyPalettes.subarray((army + (dim ? 5 : 0)) * 16, (army + (dim ? 5 : 0)) * 16 + 16);
   return neutralPalette(kit.armyPalettes);
-}
-
-/** RGBA pixels (16x16) of a building sprite (colour 0 transparent). */
-export function buildingPixels(kit: ArtKit, first: number, pal: ArrayLike<number>): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(16 * 16 * 4);
-  [first, first + 1, first + 32, first + 33].forEach((t, q) => putTile(out, kit.bgTiles, t, pal, 0, (q & 1) * 8, (q >> 1) * 8, false, false, true));
-  return out;
 }
 
 /** RGBA pixels (`kit.unitSize` square, 16 by default) of unit sprite `n` (colour 0 transparent). */

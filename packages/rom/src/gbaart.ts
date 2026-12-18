@@ -1,8 +1,8 @@
 import { isProperty, type TerrainId, type UnitTypeId } from '@awm/engine';
-import { ART_VERSION, ARMY_ORDER, AutotileLearner, neutralPalette, type ArtKit } from './art.js';
+import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
 import { lz77, u16le, u16s, type GbaRom } from './bytes.js';
 import { TERRAIN_CODE_OF, UNITS } from './gba.js';
-import { readAw2Objects } from './gbastructures.js';
+import { readAw2Objects, type Aw2Objects } from './gbastructures.js';
 
 /** AW1 and AW2 map graphics (formats in `art.ts` and docs/research/README.md, "Map graphics"). */
 
@@ -96,32 +96,20 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
   const frames = [0, count, count * 2];
   const unitTiles = rom.bytes.slice(sprites.sheet, sprites.sheet + frames.length * count * 4 * 32);
 
-  // Property sprites (0x280..): one 16x16 drawing per column pair, a second one below it.
-  const b = (col: number, low = false) => 0x280 + col * 2 + (low ? 64 : 0);
-  const buildings: Record<string, number> = {
-    lab: b(0),
-    base: b(1),
-    city: b(2),
-    airport: b(3),
-    port: b(4),
-    silo: b(5),
-    siloUsed: b(5, true),
-  };
-
   const learner = new AutotileLearner(table);
   for (const [ids, w, h] of maps) learner.add(ids, w, h);
   const armyPalettes = pal(armies, 160);
   const objects = readAw2Objects(rom);
-  const { tiles, palettes, tallBuildings } = withHeadquarters(bgTiles, bgPalettes, armyPalettes, objects?.headquarters ?? []);
+  const built = objects && withProperties(bgTiles, bgPalettes, objects);
   return {
     game: 'aw2',
     version: ART_VERSION,
-    bgTiles: tiles,
+    bgTiles: built?.tiles ?? bgTiles,
     blocks,
-    bgPalettes: palettes,
+    bgPalettes: built?.palettes ?? bgPalettes,
     armyPalettes,
-    buildings,
-    ...(tallBuildings ? { tallBuildings } : {}),
+    buildings: {},
+    ...(built ? { tallBuildings: built.tallBuildings, tallSnow: built.tallSnow } : {}),
     unitTiles,
     units,
     frames,
@@ -131,25 +119,29 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
 }
 
 /**
- * AW2 draws each HQ as a 16x32 OBJ sprite of its army over plain ground, in the owner's army colours
- * (the HQ tiles of the map tileset, 0x28C.., are the laser's and the minicannons'). The kit lays them
- * out like AW1's buildings: the sprites after the map tiles, their palette rows (neutral, then the
- * five armies) after the terrain's, `tallBuildings` pointing at them. Without the sprites, the tileset and palettes stay as they are.
+ * AW2 draws every property (HQs, bases, cities, airports, ports, labs, silos) as a 16x32 OBJ sprite
+ * over plain ground, in its owner's colours (the tiles 0x280.. of the map tileset are not what the
+ * game draws: the lab read from there was the HQ's lower half). The kit lays them out like AW1's
+ * buildings: the sprites after the map tiles (clear, then the snowy ones the game takes on snow
+ * maps, `tallSnow` apart), their palette rows (neutral, then the five armies) after the terrain's,
+ * `tallBuildings` pointing at them. Without the sprites, the tileset and palettes stay as they are.
  */
-function withHeadquarters(bgTiles: Uint8Array, bgPalettes: Uint16Array[], armyPalettes: Uint16Array, sprites: Uint8Array[]): { tiles: Uint8Array; palettes: Uint16Array[]; tallBuildings?: Record<string, [number, number]> } {
-  if (sprites.length !== ARMY_ORDER.length) return { tiles: bgTiles, palettes: bgPalettes };
-  const tiles = new Uint8Array(bgTiles.length + sprites.reduce((n, s) => n + s.length, 0));
+function withProperties(bgTiles: Uint8Array, bgPalettes: Uint16Array[], objects: Aw2Objects): { tiles: Uint8Array; palettes: Uint16Array[]; tallBuildings: Record<string, [number, number]>; tallSnow: number } {
+  const { clear, snow } = objects.properties;
+  const sprites = [...clear, ...snow].map(([, sprite]) => sprite);
+  const tiles = new Uint8Array(bgTiles.length + sprites.reduce((n, sprite) => n + sprite.length, 0));
   tiles.set(bgTiles);
   const tallBuildings: Record<string, [number, number]> = {};
   let at = bgTiles.length;
-  sprites.forEach((sprite, a) => {
+  for (const [kind, sprite] of [...clear, ...snow]) {
     tiles.set(sprite, at);
-    tallBuildings[`hq:${ARMY_ORDER[a]}`] = [at >> 5, 8];
+    // The snowy ones repeat the clear ones' kinds: only the first of each is a key.
+    tallBuildings[kind] ??= [at >> 5, 8];
     at += sprite.length;
-  });
-  const rows = [neutralPalette(armyPalettes), ...ARMY_ORDER.map((_, a) => armyPalettes.slice(a * 16, a * 16 + 16))];
-  const palettes = bgPalettes.map((p) => Uint16Array.from([...p, ...rows.flatMap((r) => [...r])]));
-  return { tiles, palettes, tallBuildings };
+  }
+  const tallSnow = (at - bgTiles.length) >> 6;
+  const palettes = bgPalettes.map((p) => Uint16Array.from([...p, ...objects.propertyPalettes]));
+  return { tiles, palettes, tallBuildings, tallSnow };
 }
 
 /** AW1 unit sprite rows, unit types 3..24: the same for every army (only infantry and mech differ). */

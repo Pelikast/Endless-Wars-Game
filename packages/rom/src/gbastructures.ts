@@ -1,24 +1,31 @@
-import type { ArtKit } from './art.js';
+import { ARMY_ORDER, type ArtKit } from './art.js';
 import { lz77, u16s, u32le, type GbaRom } from './bytes.js';
 
 /**
- * AW2's map structures (minicannons, laser, Black Cannons, Death Ray, factory, volcano). Their map
- * cells are plain blocks: the game lays sprites over the ground. US addresses:
+ * AW2's map structures (minicannons, laser, Black Cannons, Death Ray, factory, volcano) and
+ * properties (HQ, base, city, airport, port, lab, silos). Their map cells are plain blocks: the game
+ * lays sprites over the ground. US addresses:
  * - func 0x0803F990 draws the 16x32 ones by terrain code (21-24 minicannon down, up, left, right;
  *   25 laser) from the map object tiles (0x080CFFC4, the properties' sprites first; copied to OBJ
- *   tile 0x48 by func 0x0803F5E4), sprite models 0x0849F9C0-0x0849F9E0;
+ *   tile 0x48 by func 0x0803F5E4), sprite models 0x0849F9C0-0x0849F9E0. The same function draws
+ *   the properties (6 city, 8 HQ, 10 airport, 11 port, 14 base, 17 silo, 18 used silo, 20 lab) as
+ *   OBJ sprites too, through func 0x0803F908 (OBJ palette 8 + owner slot), models 0x0849F980-0x0849F9B8
+ *   and 0x0849F9E8-0x0849FA00 (HQs): the tiles 0x280.. of the map tileset repeat only some of them;
  * - func 0x0803FC28 draws the big ones of the object list (0x02028360): the 48x48 Black Cannon
  *   (model 0x0849FA22 facing down, 0x0849FA08 up) and its wreck (0x0849FA3C), the Death Ray in a
  *   cannon's tiles, the 48x64 factory (0x0849FA9A), the 64x64 volcano (0x0849FA56);
  * - func 0x0803F5E4 copies the map object tiles to OBJ VRAM and, for each player slot, the 16x32 HQ
- *   sprite of that slot's army (8 tiles, `(army - 1) * 0x100` bytes into the 5-sprite sheet that
- *   follows the second set; func 0x0803F6BC copies the same sprite for the terrain panel);
+ *   sprite of that slot's army (8 tiles, `(army - 1) * 0x100` bytes into a 5-sprite sheet; func
+ *   0x0803F6BC copies the same sprite for the terrain panel). Its argument is the weather: 1 (snow)
+ *   takes the second set (0x080D0B44) and the HQs after it (0x080D1BC4), every other weather the first
+ *   set (0x080CFFC4) and the HQs 0x080D16C4, which follow the second set;
  * - func 0x0803FD80 unpacks their tiles (LZ77: wreck and cannons 0x080D24E0, Death Ray
  *   0x080D2AE8, factory 0x080D22C4, volcano 0x080D3268) behind the small ones.
- * Colours (func 0x0803F908): OBJ palette 8 + the player Black Hole is (sub_08027198), a row of the
- * table by army at 0x080D3EE4; the next row, 13, when Black Hole does not play; the row after
- * (0x080D3FC4, copied to palette 12) for the volcano. Everything is reached through the literal
- * pools of those loaders, in either build.
+ * Colours (func 0x0803F80C loads OBJ palettes 8..12 with the row of each slot's army, 13 with the grey
+ * one): the table by army at 0x080D3EE4 holds neutral, then Orange Star .. Black Hole, a grey row, and
+ * the volcano's (0x080D3FC4, copied to palette 12). A structure takes OBJ palette 8 + the player Black Hole is
+ * (sub_08027198), 13 when Black Hole does not play. Everything is reached through the literal pools
+ * of those loaders, in either build.
  */
 
 /** A sprite model's piece: where it goes in the drawing and its size, in tiles (its tiles follow each other in rows). */
@@ -42,11 +49,28 @@ const VOLCANO: Piece[] = [[0, 0, 8, 8]];
 
 /** The 16x32 drawings in the map object tiles: first tile by structure key. */
 const SMALL: Record<string, number> = { laser: 0x18, 'minicannon:left': 0x28, 'minicannon:right': 0x30, 'minicannon:down': 0x38, 'minicannon:up': 0x40 };
-/** The map object tiles: two sets one after the other (the second for func 0x0803F5E4's other mode), then the HQs of each. */
+/** The map object tiles: two sets one after the other (the second is the snow weather's), then the HQs of each. */
 const SMALL_BYTES = 0xb80;
 const HQ_BYTES = 0x500;
-/** One HQ sprite per army, `ARMY_ORDER` order: 16x32, so eight tiles. */
+/** One HQ sprite per army, `ARMY_ORDER` order: 16x32, so eight tiles; every property is drawn in a box of as many. */
 const HQ_TILES = 8;
+/**
+ * The properties' sprites in a set: [first tile, tiles], from the models 0x0849F980.. (tile = the model's
+ * attr2 tile, the set being copied to OBJ tile 0x48). A 16x32 model reaches into the cell above; the
+ * 16x16 ones (the used silo) stand on the cell alone. The owned base's first tile is a smoke puff the
+ * game animates from 0x080D20C4 (func 0x0803F8E0); the neutral base is its lower half.
+ */
+const PROPERTY_SPRITES: Record<string, [number, number]> = {
+  city: [0x20, 8],
+  airport: [0x08, 8],
+  port: [0x10, 8],
+  lab: [0x48, 8],
+  base: [0x00, 8],
+  silo: [0x50, 8],
+  siloUsed: [0x58, 4],
+};
+/** Colour rows of the table by army (0x080D3EE4): neutral, then `ARMY_ORDER`, 16 colours each; the volcano's row is the eighth. */
+const ARMY_ROWS = 6;
 /** Tiles of a 48x48 drawing, and of the factory's and the volcano's. */
 const SQUARE_TILES = 36;
 const FACTORY_TILES = 48;
@@ -65,8 +89,11 @@ function tilesAt(rom: GbaRom, pool: number, tiles: number): Uint8Array | null {
 
 interface Sources {
   small: Uint8Array;
-  /** The five armies' HQ sprites, one after the other. */
+  /** The second set of map object tiles, which the game uses when it snows. */
+  snow: Uint8Array;
+  /** The five armies' HQ sprites, one after the other, and the snowy ones. */
   hqs: Uint8Array;
+  snowHqs: Uint8Array;
   /** The wreck, the Black Cannon facing down, then up. */
   cannons: Uint8Array;
   deathray: Uint8Array;
@@ -74,17 +101,22 @@ interface Sources {
   volcano: Uint8Array;
   /** Rows of 16 colours: Black Hole's, without Black Hole, the volcano's. */
   palette: Uint16Array;
+  /** The rows of 16 colours of the properties: neutral, then the five armies. */
+  armies: Uint16Array;
 }
 
 function findSources(rom: GbaRom): Sources | null {
   const found: Partial<Sources> = {};
   for (const at of rom.findAll(OBJ_POOL)) {
     if (at % 4 || at < 12) continue;
-    // func 0x0803F5E4's pool: the second set and its HQs; the first set, the default, is right before.
-    const [second, hqs] = [rom.ptrAt(at - 8), rom.ptrAt(at - 4)];
-    if (second !== null && hqs !== null && hqs - second === SMALL_BYTES + HQ_BYTES && second >= SMALL_BYTES) {
+    // func 0x0803F5E4's pool: the snowy set and its HQs; the first set is right before the second, its HQs between the sets' ends.
+    const [second, snowHqs] = [rom.ptrAt(at - 8), rom.ptrAt(at - 4)];
+    if (second !== null && snowHqs !== null && snowHqs - second === SMALL_BYTES + HQ_BYTES && second >= SMALL_BYTES) {
+      const hqs = snowHqs - HQ_BYTES;
       found.small = rom.bytes.subarray(second - SMALL_BYTES, second);
-      found.hqs = rom.bytes.subarray(hqs, hqs + HQ_BYTES);
+      found.snow = rom.bytes.subarray(second, second + SMALL_BYTES);
+      found.hqs = rom.bytes.subarray(hqs, snowHqs);
+      found.snowHqs = rom.bytes.subarray(snowHqs, snowHqs + HQ_BYTES);
     }
     // func 0x0803FD80's pools: cannons, mask, base, Death Ray; then factory, volcano, its palette, mask, base.
     const cannons = tilesAt(rom, at - 4, SQUARE_TILES * 3);
@@ -94,10 +126,13 @@ function findSources(rom: GbaRom): Sources | null {
     const volcano = tilesAt(rom, at - 8, VOLCANO_TILES);
     const colours = rom.ptrAt(at - 4);
     // The volcano's row follows Black Hole's and the one without Black Hole in the table by army.
-    if (factory && volcano && colours !== null && colours >= 64) Object.assign(found, { factory, volcano, palette: u16s(rom.bytes, colours - 64, 48).map((c) => c & 0x7fff) });
+    if (factory && volcano && colours !== null && colours >= (ARMY_ROWS + 1) * 32) {
+      const rows = (first: number, count: number) => u16s(rom.bytes, colours - first * 32, count * 16).map((c) => c & 0x7fff);
+      Object.assign(found, { factory, volcano, palette: rows(2, 3), armies: rows(ARMY_ROWS + 1, ARMY_ROWS) });
+    }
   }
-  const { small, hqs, cannons, deathray, factory, volcano, palette } = found;
-  return small && hqs && cannons && deathray && factory && volcano && palette ? { small, hqs, cannons, deathray, factory, volcano, palette } : null;
+  const { small, snow, hqs, snowHqs, cannons, deathray, factory, volcano, palette, armies } = found;
+  return small && snow && hqs && snowHqs && cannons && deathray && factory && volcano && palette && armies ? { small, snow, hqs, snowHqs, cannons, deathray, factory, volcano, palette, armies } : null;
 }
 
 /** The structure drawings laid out as the kit keeps them: each one's tiles in rows, one drawing after the other. */
@@ -132,11 +167,30 @@ class Sheet {
 
 /** What AW2 draws as sprites over its plain ground. */
 export interface Aw2Objects extends Pick<ArtKit, 'structures' | 'structureSheet'> {
-  /** The HQ sprite of each army (`ARMY_ORDER`): `HQ_TILES` 4bpp tiles in rows of two, to be drawn in the owner's army colours. */
-  headquarters: Uint8Array[];
+  /**
+   * The properties' 16x32 sprites (`HQ_TILES` 4bpp tiles in rows of two) by `tallBuildings` key
+   * (`hq:army`, `city`, ...), in clear weather and in snow (the same keys in the same order), to be
+   * drawn in their owner's colours.
+   */
+  properties: { clear: [string, Uint8Array][]; snow: [string, Uint8Array][] };
+  /** The owners' colours: 16 per row, neutral then `ARMY_ORDER`. */
+  propertyPalettes: Uint16Array;
 }
 
-/** AW2's structure and HQ drawings (`ArtKit.structures`, `structureSheet`, `tallBuildings`); null when a loader is not found (another game, a hack). */
+/** The sprites of the properties in one weather's object tiles and HQs, each in a box of `HQ_TILES` tiles. */
+function propertySprites(set: Uint8Array, hqs: Uint8Array): [string, Uint8Array][] {
+  const box = HQ_TILES * 32;
+  const heads = ARMY_ORDER.map((army, a): [string, Uint8Array] => [`hq:${army}`, hqs.slice(a * box, (a + 1) * box)]);
+  const others = Object.entries(PROPERTY_SPRITES).map(([kind, [first, tiles]]): [string, Uint8Array] => {
+    // A 16x16 sprite stands on its cell: the top of its box stays empty.
+    const sprite = new Uint8Array(box);
+    sprite.set(set.subarray(first * 32, (first + tiles) * 32), box - tiles * 32);
+    return [kind, sprite];
+  });
+  return [...heads, ...others];
+}
+
+/** AW2's structure and property drawings (`ArtKit.structures`, `structureSheet`, `tallBuildings`); null when a loader is not found (another game, a hack). */
 export function readAw2Objects(rom: GbaRom): Aw2Objects | null {
   const src = findSources(rom);
   if (!src) return null;
@@ -148,6 +202,6 @@ export function readAw2Objects(rom: GbaRom): Aw2Objects | null {
   sheet.add('deathray', src.deathray, 0, SQUARE, 0);
   sheet.add('factory', src.factory, 0, FACTORY, 0);
   sheet.add('volcano', src.volcano, 0, VOLCANO, 2);
-  const headquarters = Array.from({ length: HQ_BYTES / (HQ_TILES * 32) }, (_, a) => src.hqs.slice(a * HQ_TILES * 32, (a + 1) * HQ_TILES * 32));
-  return { structures: sheet.structures, structureSheet: { tiles: sheet.tiles(), palette: src.palette }, headquarters };
+  const properties = { clear: propertySprites(src.small, src.hqs), snow: propertySprites(src.snow, src.snowHqs) };
+  return { structures: sheet.structures, structureSheet: { tiles: sheet.tiles(), palette: src.palette }, properties, propertyPalettes: src.armies };
 }

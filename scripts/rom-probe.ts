@@ -96,7 +96,7 @@ async function probeGba(bytes: Uint8Array, game: 'aw1' | 'aw2', code: string, li
     (ms) => `${ms.length} missions, ${maps.length} maps`,
   );
   if (missions) await reportMissions(missions, listMissions);
-  stage('art', () => (tiles ? (game === 'aw2' ? readAw2Art : readAw1Art)(rom, tiles, maps) : null), (a) => `${a.bgTiles.length >> 5} map tiles, ${Object.keys(a.units).length} unit types, ${Object.keys(a.buildings).length} buildings`);
+  stage('art', () => (tiles ? (game === 'aw2' ? readAw2Art : readAw1Art)(rom, tiles, maps) : null), (a) => `${a.bgTiles.length >> 5} map tiles, ${Object.keys(a.units).length} unit types, ${Object.keys(a.tallBuildings ?? {}).length} buildings`);
   stage('dialogue portraits', () => readGbaPortraits(rom, game), (p) => `${Object.keys(p).length} faces`);
   stage('meteor', () => readGbaMeteor(rom), () => 'found');
   stage('sound', () => readGbaSound(bytes, game), (s) => `${Object.keys(s.themes).length} CO themes, ${Object.keys(s.m4aSongs).length} songs, ${s.segments.length} segments, mix rate ${s.driver.mixRate}`);
@@ -134,7 +134,7 @@ async function probeDs(bytes: Uint8Array, listMissions: boolean, listFiles: bool
   const maps: Maps = [];
   const missions = stage('missions', () => readDs(nds, tiles, (ids, w, h) => void maps.push([ids, w, h]), lane).map(checkPlayable), (ms) => `${ms.length} missions, ${maps.length} maps`);
   if (missions) await reportMissions(missions, listMissions);
-  stage('art', () => (tiles ? readDsArt(nds, tiles, maps) : null), (a) => `${a.bgTiles.length >> 5} map tiles, ${Object.keys(a.units).length} unit types, ${Object.keys(a.buildings).length} buildings`);
+  stage('art', () => (tiles ? readDsArt(nds, tiles, maps) : null), (a) => `${a.bgTiles.length >> 5} map tiles, ${Object.keys(a.units).length} unit types, ${Object.keys(a.tallBuildings ?? {}).length} buildings`);
   stage('unit walk', () => readDsWalk(nds), () => 'found');
   stage('sound', () => readDsSound(nds), (s) => `sdat ${s.sdat.length} bytes, ${Object.keys(s.themes).length} CO themes, ${Object.keys(s.songs).length} songs, ${Object.keys(s.effects).length} effects`);
   const battle = stage('battle', () => readDsBattle(nds, lane), (b) => `${b.textures.length} textures, ${Object.keys(b.units).length} unit types, ${b.sprites.length} sprites`);
