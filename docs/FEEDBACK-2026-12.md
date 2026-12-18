@@ -79,7 +79,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 ### Lot G: online battles, second version (version 0.3.0; 3 to 4 sessions)
 - [x] G1. "Choose the map" window instead of ← →: ROM maps by game and series (campaigns, War Rooms,
   versus…), my maps, community maps; reuse the campaign / maps screens' lists and previews.
-- [ ] G2. (G2a, core and server, done in session 100; G2b, the client, next) Seats: the host chooses which human plays which army and which armies the computer plays, allied
+- [x] G2. (G2a, core and server, done in session 100; G2b, the client, done in session 101) Seats: the host chooses which human plays which army and which armies the computer plays, allied
   or enemy (maps whose army is "computer" become playable); computer turns computed by the server in
   chunks, as the ranked replay does (`docs/MATCHES.md` § 9 decision 4 reversed by the owner).
 - [x] G3. No more links: the invitation is a code only; a "Rejoindre" entry asks for it (the installed
@@ -108,7 +108,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
      participants only, RLS on every verb, SQL tests); `match` function ops (create, join with the
      fingerprint, submit a turn: seat, `seq` and shape checked, rules checked by the devices), notifications
      reused; the server-refereed battles unchanged.
-  3. Session 101: G2b, the client: the seats window (the host gives each army to a human or the computer,
+  3. ~~Session 101: G2b~~ **done (session 101)**, the client: the seats window (the host gives each army to a human or the computer,
      allied or enemy, for both kinds), a device battle session (rebuild the map from the ROM, replay and
      check the log, play the computer seats at Normal and send them, refuse a different fingerprint), ROM
      maps enabled in the chooser, the limits told to the players; e2e scenario of a device battle.
