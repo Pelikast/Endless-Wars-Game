@@ -30,7 +30,7 @@ export function nextArmy(army: Seat, day: number, armies: number, out: readonly 
 /** Whether an army still takes part: not out of the battle and no resignation queued. */
 export const inPlay = (p: DeviceProgress, seat: Seat): boolean => !p.out.includes(seat) && !p.forced[seat]?.includes('resign');
 
-const humansInPlay = (plan: SeatPlan, p: DeviceProgress): Seat[] => plan.flatMap((s, i) => (s.by === 'human' && inPlay(p, i) ? [i] : []));
+export const humansInPlay = (plan: SeatPlan, p: DeviceProgress): Seat[] => plan.flatMap((s, i) => (s.by === 'human' && inPlay(p, i) ? [i] : []));
 
 /** The distinct teams that still have an army in play. */
 const teamsInPlay = (plan: SeatPlan, p: DeviceProgress): number[] => [...new Set(plan.flatMap((s, i) => (inPlay(p, i) ? [s.team] : [])))];
@@ -70,6 +70,19 @@ function checkOut(out: readonly Seat[], armies: number, already: readonly Seat[]
   return out.every((s, i) => Number.isInteger(s) && s >= 0 && s < armies && !already.includes(s) && out.indexOf(s) === i);
 }
 
+/**
+ * The progress once `turn` is in the log: its actions counted, the armies it defeated out (a
+ * resignation puts its army out whether or not the turn lists it), its forced action taken off the
+ * queue. The next army is not chosen here: the walk does it after the turn, the chunk builders too.
+ */
+export function settleTurn(p: DeviceProgress, turn: DeviceTurn): DeviceProgress {
+  const seat = turn.seat;
+  const forced = p.forced[seat]?.[0];
+  const out = forced === 'resign' && !turn.out.includes(seat) ? [...p.out, ...turn.out, seat] : [...p.out, ...turn.out];
+  const queues = p.forced.map((q, i) => (i === seat && forced ? q.slice(1) : q));
+  return { ...p, out, forced: queues, actions: p.actions + turn.actions.length };
+}
+
 /** What walking one army turn needs besides the progress: who sends the chunk and whether its own turn was met. */
 interface Walk {
   p: DeviceProgress;
@@ -94,12 +107,8 @@ function walkTurn(plan: SeatPlan, w: Walk, sender: Seat, turn: DeviceTurn): Chec
   }
   if (!turn.actions.length) return fail('empty');
   if (!checkOut(turn.out, plan.length, p.out)) return fail('out');
-  const actions = p.actions + turn.actions.length;
-  if (actions > MAX_ACTIONS) return fail('log');
-  // A resignation puts its army out whether or not the turn lists it.
-  const out = forced === 'resign' && !turn.out.includes(seat) ? [...p.out, ...turn.out, seat] : [...p.out, ...turn.out];
-  const queues = p.forced.map((q, i) => (i === seat && forced ? q.slice(1) : q));
-  return { ok: true, value: { p: { ...p, out, forced: queues, actions }, own } };
+  if (p.actions + turn.actions.length > MAX_ACTIONS) return fail('log');
+  return { ok: true, value: { p: settleTurn(p, turn), own } };
 }
 
 /** Whether the chunk may stop before `p.army`: a human whose turn is not forced (the next chunk's sender). */
@@ -108,7 +117,7 @@ const stopsAt = (plan: SeatPlan, p: DeviceProgress): boolean => plan[p.army]?.by
 /**
  * A chunk walked from `progress`: the new progress, or the reason it breaks the walk (`size`,
  * `order` a turn out of its place, `human` another active human, `forced`, `empty`, `out`, `log`,
- * `ended` a battle's end missing or claimed too early, `own` the sender's own turn missing,
+ * `ended` a battle's end missing or claimed too early, `own` the sender's own turn missing (unless it was defeated before it came),
  * `incomplete` it stops before the next human). A claimed end (`ended`) stops the chunk at its last
  * turn, and is required there when only one team or no human is left in play.
  */
@@ -123,11 +132,12 @@ export function walkChunk(plan: SeatPlan, progress: DeviceProgress, sender: Seat
     w = walked.value;
     const over = new Set(plan.flatMap((s, seat) => (w.p.out.includes(seat) ? [] : [s.team]))).size < 2 || !humansInPlay(plan, w.p).length;
     const last = i === turns.length - 1;
-    if (ended && !last) return fail('ended');
-    if (over && !ended) return fail('ended');
-    if (ended) return { ok: true, value: { ...w.p, current: null, ended } };
+    // The walk sees only the ends it can (one team or no human left): it must stop there and the chunk must claim it; any other end is the devices' to check.
+    if (over && !(last && ended)) return fail('ended');
+    if (ended && last) return { ok: true, value: { ...w.p, current: null, ended } };
     w = { ...w, p: { ...w.p, ...nextArmy(turn.seat, w.p.day, plan.length, w.p.out) } };
   }
-  if (!w.own) return fail('own');
+  // A sender defeated by a turn before its own has none to play: the walk skipped it like any army out.
+  if (!w.own && !w.p.out.includes(sender)) return fail('own');
   return stopsAt(plan, w.p) ? { ok: true, value: { ...w.p, current: w.p.army } } : fail('incomplete');
 }

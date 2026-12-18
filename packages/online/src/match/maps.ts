@@ -10,14 +10,16 @@ import { checkPublish, isKnownCo, type Checked } from '../validate.js';
 export const MIN_ARMIES = 2;
 export const MAX_ARMIES = 4;
 
+/** Whether the map has a real-time limit or a battle satellite: their clock is counted by one device, which the others cannot replay. */
+export const needsClock = (m: MapDef): boolean => !!m.satellite || !!m.objectives?.some((o) => o.type === 'timeLimit');
+
 /** A map the server may keep: whatever may be published, with 2 to 4 armies and no objective that needs the device's clock. */
 function checkSharedMap(map: unknown): Checked<MapDef> {
   const checked = checkPublish(map);
   if (!checked.ok) return checked;
   const m = checked.value;
   if (m.players.length < MIN_ARMIES || m.players.length > MAX_ARMIES) return { ok: false, reason: 'armies' };
-  // The real-time limit and the battle satellite's charge are counted by a device's clock, which the others cannot replay.
-  if (m.satellite || m.objectives?.some((o) => o.type === 'timeLimit')) return { ok: false, reason: 'clock' };
+  if (needsClock(m)) return { ok: false, reason: 'clock' };
   return checked;
 }
 

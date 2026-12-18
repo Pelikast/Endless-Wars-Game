@@ -29,6 +29,27 @@ describe('startProgress', () => {
 describe('walkChunk', () => {
   const walk = (plan: ReturnType<typeof planOf>, p: DeviceProgress, sender: number, turns: ReturnType<typeof turn>[], ended = null as { winnerTeam: number | null } | null) => walkChunk(plan, p, sender, turns, ended);
 
+  it('does not require the sender\'s own turn when a turn before it defeated the sender: the walk skips it and goes on to the next human', () => {
+    const plan = planOf('C0', 'H1', 'H2');
+    const p = startProgress(plan);
+    expect(ok(walk(plan, p, 1, [turn(0, [1])]))).toMatchObject({ army: 2, day: 1, current: 2, out: [1] });
+    expect(reason(walk(plan, p, 1, [turn(0, [2])]))).toBe('own');
+    expect(reason(walk(plan, p, 1, [turn(0, [1]), turn(2)]))).toBe('human');
+    expect(reason(walk(plan, p, 1, [turn(0, [1]), turn(2), turn(0)]))).toBe('human');
+    expect(reason(walk(planOf('C0', 'H1', 'C2', 'H3'), startProgress(planOf('C0', 'H1', 'C2', 'H3')), 1, [turn(0, [1])]))).toBe('incomplete');
+  });
+
+  it('accepts a claimed end on the last turn of a chunk of several, and refuses a turn after the one that ended it', () => {
+    const plan = planOf('C0', 'H1', 'H2');
+    const p = startProgress(plan);
+    const first = ok(walk(plan, p, 1, [turn(0), turn(1)]));
+    expect(ok(walk(plan, first, 2, [turn(2), turn(0)], { winnerTeam: 0 }))).toMatchObject({ current: null, ended: { winnerTeam: 0 } });
+    const down = { ...first, out: [1] };
+    expect(ok(walk(plan, down, 2, [turn(2), turn(0, [2])], { winnerTeam: 0 }))).toMatchObject({ ended: { winnerTeam: 0 } });
+    expect(reason(walk(plan, down, 2, [turn(2, [0]), turn(0)], { winnerTeam: 2 }))).toBe('ended');
+    expect(reason(walk(plan, down, 2, [turn(2), turn(0, [2])]))).toBe('ended');
+  });
+
   it('starts a chunk with the computer armies before the first human, whatever their order', () => {
     const plan = planOf('C1', 'H0', 'H1');
     const p = startProgress(plan);

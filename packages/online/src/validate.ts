@@ -30,7 +30,8 @@ const MAX_TAGS = 5;
 const MAX_TAG_LENGTH = 20;
 /** Bounds on a submitted game, so replaying it stays cheap. */
 export const MAX_ACTIONS = 20000;
-const MAX_DAYS = 99;
+/** A battle past this many days is refused (a replay stays bounded). */
+export const MAX_DAYS = 99;
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string; detail?: string };
 
@@ -138,7 +139,8 @@ export function rankedSetup(
   };
 }
 
-const same = (a: Action, b: Action) => JSON.stringify(a) === JSON.stringify(b);
+/** Whether two actions are the same (the computer's expected action against the one recorded). */
+export const sameAction = (a: Action, b: Action): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** Where a replay stopped on its deadline: the next action's index and the game before it (plain JSON, kept by the server). */
 export interface RunCheckpoint {
@@ -196,7 +198,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
       } catch {
         return { ok: false, reason: 'ai', detail: String(i) };
       }
-      if (!same(expected, a)) return { ok: false, reason: 'aiMismatch', detail: String(i) };
+      if (!sameAction(expected, a)) return { ok: false, reason: 'aiMismatch', detail: String(i) };
     } else {
       let trapped: boolean;
       try {

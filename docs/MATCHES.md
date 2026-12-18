@@ -797,8 +797,10 @@ of `defeated`. Walking a chunk from `progress.army`, for each army met (skipping
 After each army turn its `out` joins `progress.out` (a `resign` forced turn puts its army out too). A chunk
 that claims `ended` (the engine's `winnerTeam`, or `null` when no human is left in play) must stop right after
 the turn that ended it. If after a turn no human is left in play (all out or with a `resign` queued) and the
-chunk claims no end, it is refused. The server refuses a chunk whose seats break this walk, that lacks the
-sender's own turn, whose `seq` is not the battle's, or whose sender is not `current`.
+chunk claims no end, it is refused. A sender defeated by a turn before its own has no turn to play: the walk
+skips it like any army out and the chunk goes on to the next human who must play (or the end). The server
+refuses a chunk whose seats break this walk, that lacks the sender's own turn (unless it was defeated before
+it came), whose `seq` is not the battle's, or whose sender is not `current`.
 
 ### 13.3 Server-side changes (no engine run): `createDevices`, `join`, `turn`, `resign`, the clock
 
