@@ -334,6 +334,8 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-pickval { display: flex; align-items: center; flex: none; margin-left: auto; }
 .ew-pickval output { min-width: calc(var(--k) * 56); text-align: center; color: var(--ew-brass); white-space: nowrap; }
 .ew-pick .ew-step { width: calc(var(--k) * 12); height: calc(var(--k) * 16); padding: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+/* A line that opens a window of its own: no "previous" arrow, the right one leads in. */
+.ew-pick.opens .ew-step:first-child { visibility: hidden; }
 .ew-player { margin-top: calc(var(--k) * 4); border-left: calc(var(--k) * 3) solid var(--army); }
 .ew-armyline .ew-picklabel { color: var(--ew-paper); }
 .ew-notes { margin-bottom: calc(var(--k) * 4); }

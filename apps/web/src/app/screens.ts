@@ -145,6 +145,8 @@ async function showBattles(): Promise<BattlesScreen | null> {
     ...screenHooks(),
     back: () => void showOnline(),
     maps: battleMaps,
+    missions: loadMissions,
+    armyColor: (army) => app.theme.armyColor(army),
     open: openBattle,
     link: pendingLink,
     dropLink,

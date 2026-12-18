@@ -6,7 +6,6 @@ import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
 import { draftFor, gameSetup, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
-import { armyName } from '../../names.js';
 import type { MissionBoards } from '../../online/mission-runs.js';
 import { loadRecords } from '../../records.js';
 import { loadKits, loadMissions, saveMissions } from '../../rom/store.js';
@@ -19,6 +18,7 @@ import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
 import { MissionBoardWindow, stateNote } from './mission-board.js';
 import { PickScreen, type PickHooks } from './pick-screen.js';
+import { missionPreviewText, missionRow, missionsTitleHtml, seriesPreviewText, seriesRows } from './mission-rows.js';
 import { mapPreviewHtml } from './preview.js';
 
 
@@ -49,9 +49,6 @@ export interface CampaignHooks extends PickHooks {
 /** A list of notes under its title (none: the window's title names it). */
 const notesHtml = (title: string | null, lines: string[]) =>
   lines.length ? `<div class="ew-notes">${title === null ? '' : `<p>${esc(title)}</p>`}<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>` : '';
-
-/** A warning the player should see in the list: parts of the mission that do not play as in the game. */
-const warns = (m: RomMission) => m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
 
 /** Where the player last opened a mission, during this visit: the campaigns open there again. */
 let lastPlace: Place | null = null;
@@ -147,27 +144,17 @@ export class CampaignScreen extends PickScreen {
 
   protected title(): string {
     if (this.level === 'series') return esc(t('setup.series'));
-    const name = esc(t(`rom.groups.${this.group}`));
-    if (!this.hasHard()) return name;
-    const mode = esc(t(this.hard ? 'rom.hard' : 'setup.normal'));
-    return `${name}<button class="ew-toggle${this.hard ? ' on' : ''}" data-cmd="toggle" aria-label="${esc(t('setup.difficulty'))}"><i class="ew-arr l"></i>${mode}<i class="ew-arr"></i></button>`;
+    return missionsTitleHtml(this.group, this.hasHard(), this.hard);
   }
 
   protected rows(): ListRow[] {
     if (this.level === 'missions') {
       return this.shown().map((m, i) => {
         const rec = this.records[m.id];
-        const flag = warns(m) || !m.playable ? '<span class="ew-flag">!</span>' : '';
-        return {
-          html: `<span class="ew-num">${String(i + 1).padStart(2, '0')}</span><span class="ew-name">${esc(m.name)}</span>${flag}${rec ? rankHtml(rec.rank) : ''}`,
-          cls: `mapcard${m.playable ? '' : ' off'}`,
-        };
+        return missionRow(m, i, rec ? rankHtml(rec.rank) : '');
       });
     }
-    const series = this.series().map((s) => ({
-      html: `<span class="ew-name">${esc(t(`rom.groups.${s.group}`))}</span><span class="ew-count">${s.count}</span>`,
-    }));
-    return [...series, { html: `<span class="ew-name">${esc(t('rom.loadSave'))}</span>`, cls: 'ew-action' }];
+    return [...seriesRows(this.series()), { html: `<span class="ew-name">${esc(t('rom.loadSave'))}</span>`, cls: 'ew-action' }];
   }
 
   protected preview(i: number, box: Box): string {
@@ -175,10 +162,8 @@ export class CampaignScreen extends PickScreen {
     if (this.level === 'missions') {
       const m = this.shown()[i];
       if (!m) return '';
-      const marks = [m.hard ? t('rom.hard') : '', m.map.fog ? t('home.fog') : '', m.playable ? '' : t('rom.notPlayable')].filter(Boolean);
       const rec = this.records[m.id];
-      const lines = rec ? recordLines(rec) : parLines(m);
-      return mapPreviewHtml(m.map, { name: m.name, sub: m.chapter ? armyName(m.chapter) : undefined, marks, lines }, box, color);
+      return mapPreviewHtml(m.map, { ...missionPreviewText(m), lines: rec ? recordLines(rec) : parLines(m) }, box, color);
     }
     const s = this.series()[i];
     const first = s && this.game ? missionsOf(this.missions, this.game, s.group, false)[0] : undefined;
@@ -186,8 +171,7 @@ export class CampaignScreen extends PickScreen {
       const text = this.status || t(this.missions.length ? 'rom.hint' : 'rom.none');
       return `<p class="ew-ptext" role="status">${esc(text)}</p>`;
     }
-    const marks = s.hard ? [t('setup.hardToo')] : [];
-    return mapPreviewHtml(first.map, { name: t(`rom.groups.${s.group}`), sub: t('setup.count', { n: s.count }), marks }, box, color);
+    return mapPreviewHtml(first.map, seriesPreviewText(s), box, color);
   }
 
   protected override hints(): Hint[] {

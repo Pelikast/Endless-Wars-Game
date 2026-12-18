@@ -77,7 +77,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   bench is not re-run unless the owner asks.
 
 ### Lot G: online battles, second version (version 0.3.0; 3 to 4 sessions)
-- [ ] G1. "Choose the map" window instead of ← →: ROM maps by game and series (campaigns, War Rooms,
+- [x] G1. "Choose the map" window instead of ← →: ROM maps by game and series (campaigns, War Rooms,
   versus…), my maps, community maps; reuse the campaign / maps screens' lists and previews.
 - [ ] G2. Seats: the host chooses which human plays which army and which armies the computer plays, allied
   or enemy (maps whose army is "computer" become playable); computer turns computed by the server in

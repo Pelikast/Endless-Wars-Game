@@ -1,19 +1,26 @@
 import type { GameId } from '@awm/engine';
 import { checkMatchMap, formatCode, OnlineError, type MatchService, type MatchSummary, type OnlineService } from '@awm/online';
+import type { RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { t } from '../../i18n/index.js';
 import type { DeepLink } from '../boot.js';
 import { esc } from '../dom.js';
+import type { Hint } from '../page.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
-import { battleFactsHtml, battleLine, draftMap, endedSpec, draftSettings, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type JoinDraft } from './battle-windows.js';
+import type { Box } from '../widgets/parts.js';
+import { battleFactsHtml, battleLine, chooseMap, draftMap, endedSpec, draftSettings, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
+import { MapChooser, type ChooserSources } from './map-chooser.js';
 import { onlineErrorText } from './text.js';
 import { signInSpec, stepIn } from './windows.js';
 
 export interface BattlesHooks extends ScreenHooks {
-  /** The maps a battle may be made on: the player's own, then the demo maps. */
-  maps(): Promise<BattleMap[]>;
+  /** The maps of this device a battle may be made on: the player's own, and the demo maps. */
+  maps(): Promise<BattleMapSources>;
+  /** The missions of the ROMs the player imported (their maps can be chosen, not yet played online). */
+  missions(): Promise<RomMission[]>;
+  armyColor(army: string): number;
   /** Opens a battle on the game screen (rejects when it cannot be read). */
   open(id: string, base: GameId): Promise<void>;
   /** The battle link the page was opened with, still to answer; `dropLink` once answered. */
@@ -50,6 +57,12 @@ export class BattlesScreen extends PickScreen {
   private tab: Tab = 'turn';
   private battles: MatchSummary[] | null = null;
   private win: Win | null = null;
+  /** The "Choose the map" step: it takes the list over while the New battle window waits (`win` keeps its draft). */
+  private chooser: MapChooser | null = null;
+  /** What the chooser reads, loaded with the New battle window. */
+  private sources: ChooserSources | null = null;
+  /** The list's cursor before the chooser took it over. */
+  private parkedIndex = 0;
   private form: FormWindow | null = null;
   private status = '';
   private busy = false;
@@ -133,6 +146,7 @@ export class BattlesScreen extends PickScreen {
   }
 
   protected tabs() {
+    if (this.chooser) return this.chooser.tabs();
     const count = (tab: Tab) => (this.battles ?? []).filter((m) => tabOf(m) === tab).length;
     const label = (tab: Tab) => {
       const n = tab === 'turn' ? count(tab) : 0;
@@ -142,15 +156,18 @@ export class BattlesScreen extends PickScreen {
   }
 
   protected pickTab(id: string): void {
+    if (this.chooser) return this.chooser.pickTab(id);
     this.tab = TABS.find((tab) => tab === id) ?? 'turn';
     this.refresh(0);
   }
 
   protected title(): string {
+    if (this.chooser) return this.chooser.title();
     return esc(t('match.title'));
   }
 
   protected rows(): ListRow[] {
+    if (this.chooser) return this.chooser.rows();
     return this.entries().map((e): ListRow => {
       if (e.kind === 'match') return { html: `<span class="ew-name">${esc(e.match.mapName)}</span><span class="ew-count">${esc(battleLine(e.match))}</span>`, cls: 'battlecard' };
       if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('match.none'))}</span>`, cls: 'off' };
@@ -159,7 +176,8 @@ export class BattlesScreen extends PickScreen {
     });
   }
 
-  protected preview(i: number): string {
+  protected preview(i: number, box: Box): string {
+    if (this.chooser) return this.chooser.preview(i, box);
     const e = this.entries()[i];
     const status = this.statusText();
     const head = status ? `<p class="ew-ptext ew-status" role="status">${esc(status)}</p>` : '';
@@ -171,6 +189,7 @@ export class BattlesScreen extends PickScreen {
   }
 
   protected open(i: number): void {
+    if (this.chooser) return this.chooser.open(i);
     const e = this.entries()[i];
     if (!e || e.kind === 'none' || this.busy) return;
     this.battleHooks.sound('ui:confirm');
@@ -192,13 +211,72 @@ export class BattlesScreen extends PickScreen {
   }
 
   protected back(): void {
-    this.battleHooks.back();
+    if (this.chooser) this.chooser.back();
+    else this.battleHooks.back();
+  }
+
+  protected override hints(): Hint[] {
+    return this.chooser?.hints() ?? super.hints();
+  }
+
+  protected override side(dir: 1 | -1): void {
+    if (!this.chooser?.side(this.list.index)) super.side(dir);
+  }
+
+  protected override command(cmd: string): void {
+    if (cmd === 'toggle') this.chooser?.toggleHard(this.list.index);
+  }
+
+  /** Back (the browser's too) leaves the chooser before the screen. */
+  protected override deeper(): boolean {
+    return !!this.chooser;
   }
 
   /** The New battle window; `first`: the map it starts on (a community map's page leads here). */
   async newBattle(first?: BattleMap): Promise<void> {
-    const maps = await this.battleHooks.maps();
-    if (!this.gone) this.show({ kind: 'new', draft: newDraft(first ? [first, ...maps] : maps) });
+    const [maps, missions] = await Promise.all([this.battleHooks.maps(), this.battleHooks.missions()]);
+    if (this.gone) return;
+    this.sources = {
+      ...maps,
+      missions,
+      community: () => this.account.search({ sort: 'top' }),
+      fetch: (id) => this.account.get(id),
+    };
+    this.show({ kind: 'new', draft: newDraft(first ?? maps.own[0] ?? maps.demo[0] ?? null) });
+  }
+
+  // ---- Choosing the map.
+
+  /** The New battle window steps aside and the list becomes the map chooser; A on a map brings the window back on it. */
+  private openChooser(draft: BattleDraft): void {
+    const sources = this.sources;
+    if (!sources) return;
+    const chooser: MapChooser = new MapChooser(
+      sources,
+      {
+        sound: this.battleHooks.sound,
+        armyColor: this.battleHooks.armyColor,
+        choose: (map) => this.closeChooser(chooseMap(draft, map)),
+        cancel: () => this.closeChooser(draft),
+        redraw: (index) => {
+          if (this.chooser === chooser && !this.gone) this.refresh(index ?? this.list.index);
+        },
+      },
+      draft.map?.rom?.game,
+    );
+    this.parkedIndex = this.list.index;
+    // The window is hidden, not closed: `win` keeps the draft.
+    this.form = null;
+    super.closeSheet();
+    this.chooser = chooser;
+    this.refresh(0);
+  }
+
+  private closeChooser(draft: BattleDraft): void {
+    this.chooser = null;
+    this.status = '';
+    this.refresh(this.parkedIndex);
+    this.show({ kind: 'new', draft });
   }
 
   // ---- The windows.
@@ -246,6 +324,8 @@ export class BattlesScreen extends PickScreen {
   private step(id: string, dir: 1 | -1): void {
     const win = this.win;
     if (this.busy || !win) return;
+    // The map line opens the chooser (← → A and a tap alike).
+    if (win.kind === 'new' && id === 'map') return this.openChooser(win.draft);
     if (win.kind === 'new') win.draft = stepDraft(win.draft, id, dir);
     else if (win.kind === 'join' && win.draft.preview && id === 'co') win.draft.co = stepIn(joinCos(win.draft.preview.base), win.draft.co, dir);
     this.status = '';
@@ -286,14 +366,15 @@ export class BattlesScreen extends PickScreen {
   /** Checks the map as the server will (`checkMatchMap`) before sending it, then shows the invitation. */
   private create(d: BattleDraft): void {
     const map = draftMap(d);
-    if (!map) return;
+    // A ROM's map never goes to the server.
+    if (!map || d.map?.rom) return;
     const checked = checkMatchMap(map);
     if (!checked.ok) {
       this.status = onlineErrorText(new OnlineError('invalid', checked.reason));
       return this.render();
     }
     void this.run(async () => {
-      const mapId = d.maps[d.index]?.mapId;
+      const mapId = d.map?.mapId;
       const made = await this.service.create({ ...(mapId ? { mapId } : { map: checked.value }), settings: draftSettings(d), co: d.co || null });
       await this.invited(made.match, made.code);
     });

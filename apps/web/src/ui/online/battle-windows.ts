@@ -18,18 +18,25 @@ const SITE_URL = 'https://endless-wars.netlify.app';
 /** Starting funds offered for a new battle. */
 const MATCH_FUNDS: readonly number[] = [0, 1000, 2000, 3000, 5000, 10000];
 
-/** A map a battle may be made on: one of the player's own (saved on this device), a demo map, or a published one (`mapId`). */
+/** A map a battle may be made on: one of the player's own (saved on this device), a demo map, a published one (`mapId`) or one of a ROM (`rom`). */
 export interface BattleMap {
   label: string;
   map: MapDef;
   /** The published map's id: the server makes the battle on the map it holds. */
   mapId?: string;
+  /** A map extracted from the player's ROM: it never leaves the device (a battle between devices will rebuild it from each ROM). */
+  rom?: { missionId: string; game: GameId };
+}
+
+/** The maps kept on this device that a battle may be made on. */
+export interface BattleMapSources {
+  own: BattleMap[];
+  demo: BattleMap[];
 }
 
 /** The New battle window as the player fills it. */
 export interface BattleDraft {
-  maps: BattleMap[];
-  index: number;
+  map: BattleMap | null;
   fog: boolean;
   funds: number;
   hours: TurnHours;
@@ -37,20 +44,19 @@ export interface BattleDraft {
   co: string;
 }
 
-/** A first draft: the first map, its fog, 1000 G, 3 days a turn (the owner's default), the map's CO. */
-export function newDraft(maps: BattleMap[]): BattleDraft {
-  return { maps, index: 0, fog: !!maps[0]?.map.fog, funds: 1000, hours: 72, co: '' };
+/** A first draft: the map, its fog, 1000 G, 3 days a turn (the owner's default), the map's CO. */
+export function newDraft(map: BattleMap | null): BattleDraft {
+  return { map, fog: !!map?.map.fog, funds: 1000, hours: 72, co: '' };
 }
 
 /** The map a draft makes a battle on. */
-export const draftMap = (d: BattleDraft): MapDef | null => d.maps[d.index]?.map ?? null;
+export const draftMap = (d: BattleDraft): MapDef | null => d.map?.map ?? null;
 
-/** A value of the New battle window moved to its next (`dir` 1) or previous one; a new map takes its own fog, and the CO goes back to the map's. */
+/** The draft on another map: it takes the map's own fog, and the CO goes back to the map's. */
+export const chooseMap = (d: BattleDraft, map: BattleMap): BattleDraft => ({ ...d, map, fog: !!map.map.fog, co: '' });
+
+/** A value of the New battle window moved to its next (`dir` 1) or previous one (the map is chosen in its own window: `chooseMap`). */
 export function stepDraft(d: BattleDraft, id: string, dir: 1 | -1): BattleDraft {
-  if (id === 'map' && d.maps.length) {
-    const index = (d.index + dir + d.maps.length) % d.maps.length;
-    return { ...d, index, fog: !!d.maps[index]?.map.fog, co: '' };
-  }
   if (id === 'fog') return { ...d, fog: !d.fog };
   if (id === 'funds') return { ...d, funds: stepIn(MATCH_FUNDS, d.funds, dir) };
   if (id === 'hours') {
@@ -81,13 +87,15 @@ export function newBattleSpec(d: BattleDraft, status: string): FormSpec {
   if (!map) lines.push(para(t('match.noMaps')));
   else
     lines.push(
-      { kind: 'pick', id: 'map', label: t('match.map'), value: `${d.maps[d.index]?.label ?? ''} · ${t('match.armies', { n: map.players.length })}` },
+      { kind: 'pick', id: 'map', label: t('match.map'), value: `${d.map?.label ?? ''} · ${t('match.armies', { n: map.players.length })}`, opens: true },
       { kind: 'pick', id: 'fog', label: t('match.fog'), value: t(d.fog ? 'match.on' : 'match.off') },
       { kind: 'pick', id: 'funds', label: t('match.funds'), value: fundsText(d.funds) },
       { kind: 'pick', id: 'hours', label: t('match.turnTime'), value: hoursLabel(d.hours) },
       { kind: 'pick', id: 'co', label: t('online.yourCo'), value: coText(d.co || null) },
     );
-  return { title: t('match.new'), lines, buttons: map ? [button('create', t('match.invite'), true)] : [], status };
+  // A ROM's map cannot make a battle yet: the server never holds a map extracted from a ROM.
+  if (d.map?.rom) lines.push(para(t('match.romMapsSoon'), 'ew-ptext ew-dim'));
+  return { title: t('match.new'), lines, buttons: map && !d.map?.rom ? [button('create', t('match.invite'), true)] : [], status };
 }
 
 /** The invitation: the code in large type (a text to select by hand), Share where the device has it, Copy. */

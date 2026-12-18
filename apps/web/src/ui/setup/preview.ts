@@ -9,7 +9,7 @@ import { minimapTile } from './layout.js';
 /** Room under the minimap for the name, the facts and the armies (two lines each at most). */
 const TEXT_ROWS = 56;
 
-interface PreviewText {
+export interface PreviewText {
   name: string;
   /** Line under the name (chapter, base game...). */
   sub?: string;

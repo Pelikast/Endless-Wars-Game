@@ -13,7 +13,8 @@ import { pickerHtml } from './parts.js';
 export type FormLine =
   /** Already escaped. */
   | { kind: 'text'; html: string }
-  | { kind: 'pick'; id: string; label: string; value: string }
+  /** `opens`: A or a click opens a window of its own (only the right arrow is drawn, as a way in). */
+  | { kind: 'pick'; id: string; label: string; value: string; opens?: boolean }
   | {
       kind: 'field';
       id: string;
@@ -168,7 +169,7 @@ export class FormWindow {
       .map((line) => {
         if (line.kind === 'text') return line.html;
         const k = add(line.kind, line.id);
-        return line.kind === 'pick' ? pickerHtml(String(k), line.label, line.value, false) : fieldHtml(line, k);
+        return line.kind === 'pick' ? pickerHtml(String(k), line.label, line.value, false, line.opens ? 'opens' : '') : fieldHtml(line, k);
       })
       .join('');
     const status = spec.status ? `<p class="ew-ptext ew-status" role="status">${esc(spec.status)}</p>` : '';

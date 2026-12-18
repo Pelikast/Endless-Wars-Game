@@ -818,6 +818,8 @@ export const en = {
     newHint: "Pick a map and its rules, then send the code to your opponents.",
     noMaps: "No map can be used: make one in the editor.",
     map: "Map",
+    chooseMap: "Choose the map",
+    romMapsSoon: "Battles on the games' maps arrive with the next version.",
     armies: "{n} {n:army|armies}",
     fog: "Fog of war",
     on: "On",

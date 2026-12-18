@@ -3,10 +3,11 @@ import { OnlineError, type MatchPreview, type MatchSummary } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { pollDelay } from '../src/game/match-session.js';
 import { confirmItems } from '../src/game/main-menu.js';
-import { setLanguage } from '../src/i18n/index.js';
+import { setLanguage, t } from '../src/i18n/index.js';
 import { inviteOf, keepInvite, storedInvite } from '../src/online/invites.js';
+import { esc } from '../src/ui/dom.js';
 import { deepLinkOf, historyStep } from '../src/ui/boot.js';
-import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type JoinDraft } from '../src/ui/online/battle-windows.js';
+import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
 
 /** The Battles screen's pure parts: links, the New battle draft, the windows, a battle's facts, the polling's pace. */
 
@@ -51,15 +52,16 @@ describe('battle links', () => {
 });
 
 describe('new battle', () => {
-  it('starts on the first map with its fog, 1000 G and 3 days, and steps through every value', () => {
-    let d = newDraft(maps);
-    expect([d.index, d.fog, d.funds, d.hours, d.co]).toEqual([0, true, 1000, 72, '']);
+  it('starts on the map with its fog, 1000 G and 3 days, and steps through every value', () => {
+    let d = newDraft(maps[0] ?? null);
+    expect([d.map?.label, d.fog, d.funds, d.hours, d.co]).toEqual(['Mine', true, 1000, 72, '']);
     d = stepDraft(d, 'co', 1);
     expect(d.co).not.toBe('');
-    d = stepDraft(d, 'map', 1);
     // Another map: its own fog, and the CO back to the map's.
-    expect([d.index, d.fog, d.co]).toEqual([1, false, '']);
-    expect(stepDraft(d, 'map', 1).index).toBe(0);
+    d = chooseMap(d, maps[1] as BattleMap);
+    expect([d.map?.label, d.fog, d.co]).toEqual(['Island', false, '']);
+    // The map is no longer stepped: its own window chooses it.
+    expect(stepDraft(d, 'map', 1)).toBe(d);
     expect(stepDraft(d, 'hours', 1).hours).toBe(168);
     expect(stepDraft(stepDraft(d, 'hours', 1), 'hours', 1).hours).toBeNull();
     expect(stepDraft(d, 'funds', -1).funds).toBe(0);
@@ -67,8 +69,16 @@ describe('new battle', () => {
   });
 
   it('offers Invite only with a map to play', () => {
-    expect(newBattleSpec(newDraft(maps), '').buttons.map((b) => b.id)).toEqual(['create']);
-    expect(newBattleSpec(newDraft([]), '').buttons).toEqual([]);
+    expect(newBattleSpec(newDraft(maps[0] ?? null), '').buttons.map((b) => b.id)).toEqual(['create']);
+    expect(newBattleSpec(newDraft(null), '').buttons).toEqual([]);
+  });
+
+  it('says a ROM map has no battle yet, with no Invite', () => {
+    const rom: BattleMap = { label: 'Orange Star', map: DEMO_MAPS.river, rom: { missionId: 'aw2:1', game: 'aw2' } };
+    const spec = newBattleSpec(newDraft(rom), '');
+    expect(spec.buttons).toEqual([]);
+    expect(JSON.stringify(spec.lines)).toContain(esc(t('match.romMapsSoon')));
+    expect(JSON.stringify(newBattleSpec(newDraft(maps[0] ?? null), '').lines)).not.toContain(esc(t('match.romMapsSoon')));
   });
 });
 

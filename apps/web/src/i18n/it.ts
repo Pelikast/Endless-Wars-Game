@@ -819,6 +819,8 @@ export const it: Messages = {
     newHint: "Scegli una mappa e le sue regole, poi invia il codice ai tuoi avversari.",
     noMaps: "Nessuna mappa utilizzabile: creane una nell’editor.",
     map: "Mappa",
+    chooseMap: "Scegli la mappa",
+    romMapsSoon: "Le battaglie sulle mappe dei giochi arrivano con la prossima versione.",
     armies: "{n} {n:esercito|eserciti}",
     fog: "Nebbia di guerra",
     on: "Sì",

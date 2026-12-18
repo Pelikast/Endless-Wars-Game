@@ -825,6 +825,8 @@ export const fr: Messages = {
     newHint: "Choisis une carte et ses règles, puis envoie le code à tes adversaires.",
     noMaps: "Aucune carte n’est utilisable : crée-en une dans l’éditeur.",
     map: "Carte",
+    chooseMap: "Choisir la carte",
+    romMapsSoon: "Les batailles sur les cartes des jeux arrivent avec la prochaine version.",
     armies: "{n} {n:armée|armées}",
     fog: "Brouillard de guerre",
     on: "Oui",
