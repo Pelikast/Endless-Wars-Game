@@ -21,10 +21,27 @@ export const campaignGames = (missions: RomMission[]): GameId[] => GAMES.filter(
 
 const bothLevels = (list: RomMission[]) => list.some((m) => m.hard) && list.some((m) => !m.hard);
 
-/** The missions of one series in table order; `hard` picks the difficulty when the series has both. */
+/**
+ * The hard campaign in the order the game plays it. AW2 stores its Orange Star replacement missions
+ * (the Advance Campaign's) after the last chapter, but the game plays them first: each army's missions
+ * take the place of the same army in the normal campaign, whose order is the table's. Ids keep the
+ * table index, so saved progress is unaffected.
+ */
+function inPlayOrder(list: RomMission[], normal: RomMission[]): RomMission[] {
+  const armies: string[] = [];
+  for (const m of normal) if (m.chapter && !armies.includes(m.chapter)) armies.push(m.chapter);
+  const place = (m: RomMission) => (m.chapter ? armies.indexOf(m.chapter) : -1);
+  // An army the normal campaign lacks, or a mission without one, keeps the table order.
+  if (list.some((m) => place(m) < 0)) return list;
+  return [...list].sort((a, b) => place(a) - place(b) || a.index - b.index);
+}
+
+/** The missions of one series in table order (the hard campaign in play order); `hard` picks the difficulty when the series has both. */
 export function missionsOf(missions: RomMission[], game: GameId, group: MissionGroup, hard: boolean): RomMission[] {
   const list = missions.filter((m) => m.game === game && m.group === group).sort((a, b) => a.index - b.index);
-  return bothLevels(list) ? list.filter((m) => m.hard === hard) : list;
+  if (!bothLevels(list)) return list;
+  const normal = list.filter((m) => !m.hard);
+  return hard ? inPlayOrder(list.filter((m) => m.hard), normal) : normal;
 }
 
 export function seriesOf(missions: RomMission[], game: GameId): Series[] {

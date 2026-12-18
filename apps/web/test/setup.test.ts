@@ -57,6 +57,20 @@ describe('campaign list', () => {
     expect(missionsOf(list, 'aw2', 'warRoom', true)).toHaveLength(1);
   });
 
+  it('plays the AW2 hard campaign as the game does: the Orange Star missions the table stores last come first', () => {
+    const at = (index: number, chapter: string, hard: boolean): RomMission => ({ ...mission('aw2', 'campaign', index, hard), chapter });
+    const table = [
+      ...[1, 2].map((i) => at(i, 'orangeStar', false)),
+      ...[3, 4].map((i) => at(i, 'blueMoon', false)),
+      at(5, 'blackHole', false),
+      ...[3, 4].map((i) => at(i, 'blueMoon', true)),
+      at(5, 'blackHole', true),
+      ...[6, 7].map((i) => at(i, 'orangeStar', true)),
+    ];
+    expect(missionsOf(table, 'aw2', 'campaign', true).map((m) => m.index)).toEqual([6, 7, 3, 4, 5]);
+    expect(missionsOf(table, 'aw2', 'campaign', false).map((m) => m.index)).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it('opens on the series list, the cursor on the series last played (else the first)', () => {
     expect(openingOn(list, { game: 'aw2', group: 'warRoom', hard: false })).toEqual({ game: 'aw2', group: 'warRoom', hard: false, cursor: 1 });
     expect(openingOn(list, { game: 'aw2', group: 'campaign', hard: true })).toMatchObject({ group: 'campaign', hard: true, cursor: 0 });
