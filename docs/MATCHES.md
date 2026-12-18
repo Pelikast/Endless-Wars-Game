@@ -745,3 +745,120 @@ container's proxy adds latency); view p50 133 to 135; list 140 to 148.
 - **iOS**: web push only for installed apps (iOS 16.4+); tested by the owner, as no Safari runs here.
 - **Engine changes during a battle**: the stored state keeps its format (`ENGINEERING.md` § 2.2); a rules
   change applies to the following actions of running battles, which the owner is told about with it.
+
+## 13. Battles between devices (lot G2 of `docs/FEEDBACK-2026-12.md`, design written in session 100)
+
+The second kind of online battle, **confirmed by the owner on 18/12/2026**: used when the map comes from a ROM
+or the battle has computer armies (every other battle stays **server-refereed**, §§ 4 to 6, unchanged). The
+server never holds a map extracted from a ROM and never runs the engine for it: it keeps the map's
+**fingerprint**, the **seat plan**, the **seed** and the **log**, relays turns and sends the notices. Every
+device rebuilds the map (from its own ROM, or from the shared map when it is a community or own map), replays
+the whole log with the engine and checks it. Fog and luck are not protected against a modified app (each device
+holds the whole state and the seed): friendly, unranked battles, told to the players (G2b).
+
+### 13.1 Words
+
+- **Kind**: `'referee'` (today's battles) or `'devices'`. Old rows are `'referee'`.
+- **Fingerprint** (`MapFingerprint`): `{ game, mission, reader, hash }`: the ROM's game (`aw1`, `aw2`, `awds`),
+  the ROM mission id (`isMissionId`: `aw2:147:hard`), the `ROM_READER_VERSION` that extracted it, and
+  `sha256Hex(canonicalJson(romFreeMap(map)))` of the map as extracted (dialogues and name left out, as
+  `missionHash` does). Two fingerprints are the same only when all four fields are equal.
+- **Source**: `{ rom: MapFingerprint }` (each device's own ROM), or a published map (`mapId`) or the creator's
+  own map (`map`), which the server keeps (not ROM data) and every participant reads.
+- **Seat plan** (`SeatPlan`): one `PlannedSeat` per army of the map, `{ by: 'human' | 'computer', team, co?,
+  tagCo? }`. Teams are 0 to 3 and override the map's; at least 2 humans and at least 2 teams; a computer
+  seat's CO and tag partner are chosen by the host (null: none), a human seat's by the person who takes it.
+  The creator takes a human seat of their choice (`seat`), joiners the first free human seat. Computer seats
+  play at **Normal**, with the `AI_REVISION` recorded at creation.
+- **Army turn** (`DeviceTurn`): `{ seat, actions, out }`: every action of one army's turn, the last one an
+  `endTurn` unless the battle ended during the turn, and `out`, the armies the turn defeated (any kind).
+- **Chunk**: what a human's device sends at the end of their turn (`op: 'turn'`): the army turns from the next
+  army to play up to the next human who must play, in turn order: first the **forced turns** and computer
+  turns still pending before the sender, then the sender's own turn, then the computer turns and forced turns
+  after it (the owner's rule: "the device of the human playing before computer armies plays their turns
+  before sending"). A chunk never includes another active human's turn.
+- **Forced turn**: a human army's turn that its player did not play and that the next chunk must include as a
+  lone action: `endTurn` after a turn whose clock ran out, `resign` after a resignation (in or out of turn) or
+  a second missed turn in a row. The server keeps, per seat, the queue of forced actions still to be played.
+- **Progress** (`DeviceProgress`, kept by the server, readable by participants): `army` (the next army to
+  play in the log), `day`, `current` (the human seat whose device must send the next chunk; null once ended),
+  `out` (armies out of the battle), `forced` (per seat, the forced actions not yet in the log), `actions`
+  (actions so far, bounded by `MAX_ACTIONS`), `ended`.
+
+### 13.2 Turn order, as the server follows it without the engine
+
+The engine passes the turn to the next army not defeated, a new day each time the index wraps to 0
+(`engine/turn.ts` `endTurn`, even when army 0 is out). The server walks the same order with `out` instead
+of `defeated`. Walking a chunk from `progress.army`, for each army met (skipping armies already out):
+1. a seat with a queued forced action: the army turn must be that lone action (popped);
+2. a computer seat: any actions (the devices check them);
+3. the sender's seat, its own turn not yet in the chunk: any actions (the devices check them);
+4. any other human seat (or the sender's a second time): the chunk must stop here; that seat becomes `current`.
+After each army turn its `out` joins `progress.out` (a `resign` forced turn puts its army out too). A chunk
+that claims `ended` (the engine's `winnerTeam`, or `null` when no human is left in play) must stop right after
+the turn that ended it. If after a turn no human is left in play (all out or with a `resign` queued) and the
+chunk claims no end, it is refused. The server refuses a chunk whose seats break this walk, that lacks the
+sender's own turn, whose `seq` is not the battle's, or whose sender is not `current`.
+
+### 13.3 Server-side changes (no engine run): `createDevices`, `join`, `turn`, `resign`, the clock
+
+- **Create** (`op: 'createDevices'`): source, plan, creator's `seat`, settings (fog, funds, turn limit, as
+  today), `base` (for a ROM source, the fingerprint's game), the armies (for a ROM source, sent by the device:
+  `ARMIES` ids, one per seat; else read from the map), the creator's CO. A shared map is checked by
+  `checkDevicesMap` (`checkMatchMap` without the "no computer army" rule; maps that need the device's clock
+  stay refused); COs against the rules of `base` (with the map's rules when the server has the map). The
+  seed is drawn by the server; `map_name` is the map's name, empty for a ROM source (the device names it from
+  its ROM, the server keeps no ROM text).
+- **Peek** tells the kind, the fingerprint and the plan, so a joiner's device checks it owns the same map
+  before choosing a CO.
+- **Join** carries the device's `fingerprint` for a ROM source: missing or different, refused (`fingerprint`).
+  The battle starts when the last human seat is taken (computer seats are never free): progress at army 0,
+  day 1; `current` is the first human in turn order (computer armies before them are their chunk's first
+  turns).
+- **Turn** (`op: 'turn'`): `match`, `seq`, `turns`, `ended`; shapes and sizes checked (`checkDeviceAction`:
+  the played actions plus the computer's own `timeUp`, `laser`, `resign`), then the walk of § 13.2. Written as
+  one log entry, `seq` + 1; a retry of the last chunk after a lost answer (same sender, same content by
+  `canonicalJson`) gets the same answer.
+- **Resign**: in turn (`current`) or out of turn, a `resign` forced action is queued for the seat; if no two
+  teams are left in play the battle ends at once (`winnerTeam` the one team left, else null); if the seat was
+  `current`, the next human in turn order becomes `current`. One log entry (`kind: 'resign'`), `seq` + 1.
+- **Clock** (`match-tick`): a human whose turn ran out gets a forced `endTurn` (the second in a row: `resign`)
+  and `current` passes on as for a resignation; one log entry (`kind: 'timeout'`), `seq` + 1. The deadline
+  restarts whenever `current` or `day` changes, as for server-refereed battles.
+- **Account deletion** resigns the player's device battles the same way (no engine run).
+- **Notices** (reused): `turn` to the new `current`, `ended` to every human seat, `joined` to the seats
+  already taken.
+
+### 13.4 What every device checks when it replays the log (`replayDevices`)
+
+From the setup the server keeps and the map rebuilt on the device (its fingerprint equal to the battle's),
+`deviceGameSetup` gives the `GameSetup` every device starts from (settings applied as `matchSetup` does, the
+plan's teams, the seats' COs, computer seats `ai` at Normal, the seed, the recorded `AI_REVISION`). Then for
+each chunk, each army turn in order:
+- the turn's `seat` is the engine's current army;
+- a computer army's every action is exactly `fogTrap(nextAiAction(state, rules, 'normal'))`'s (as
+  `replayRanked` checks a ranked game);
+- a human army's actions are legal (`fogTrap` not trapped, `applyAction` does not throw), and a forced turn is
+  exactly its forced action;
+- the turn ends with the army's turn passed (or the battle ended in its last action), its `out` is exactly
+  the armies it defeated, and the chunk's `ended` is the engine's;
+- the chunk's sender plays its own turn and the walk matches § 13.2.
+A `resign` or `timeout` entry changes nothing in the game by itself: its forced action is played by the
+next chunk. A failed check stops the replay with the entry's `seq` and a reason (G2b shows the battle as
+broken and offers to resign). The device of the next human builds its chunk with the same functions:
+the forced and computer turns pending before its own turn, its own turn, then those after it.
+
+### 13.5 Database (migration `20261219120000_match_devices.sql`)
+
+- `matches.kind` (`'referee'` default, `'devices'`) and `matches.fingerprint` (jsonb, null for a server-refereed
+  battle or a shared map), both readable by participants.
+- `match_seats.computer` (false by default): a computer seat has a row, no user.
+- `match_shared`: the setup of a device battle (source with the shared map if any, plan, settings, base,
+  seed, `aiRevision`) and its progress; read by participants (`is_match_player`), written by the function.
+- `match_turns`: the log, one row per entry (`seq`, `seat`, `kind` `turn` / `resign` / `timeout`, its body),
+  read by participants from any `seq` (a device fetches only what it lacks), written by the function. Never
+  deleted.
+- Writes through `security definer` functions for the service role only, with the `rev` guard of
+  `match_commit`; RLS on every verb, no write grant; `match_private` and `match_views` stay unused by
+  device battles. SQL tests: a stranger reads nothing, a participant reads the shared setup and the log,
+  nobody writes through PostgREST.
