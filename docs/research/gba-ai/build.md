@@ -21,7 +21,7 @@ step 2 where later sub-steps overwrite earlier ones:
    previous**: T-Copter (airport on the map, an airport factory, `T-Copters × 100 / soldiers <
    [0x04]`), APC (a base, `APCs × 100 / soldiers < [0x05]` with an airport on the map, else
    `[0x06]`), Lander (port on the map, a port, more land units than `[0x22]`,
-   `landers × 100 / land units < [0x07] / 2`). Effective priority: Lander > APC > T-Copter.
+   `landers × 100 / land units < [0x07] / 2`; land units = type move bits `& 7`, soldiers included; **AW1 `0x080670FC` does not halve**: `< [0x07]`, same land count via `0x0805F01C(7)` on `+0x14`, same `mix & 2` gate at `0x0806702A`). Effective priority: Lander > APC > T-Copter.
 3. **Counter purchase** `sub_08060AB0` (only if nothing yet), § 2.
 4. **Sub** `sub_08060A7C` (only if nothing yet): the enemies' Battleships (type 0x15) outnumber own
    Subs and a port exists.

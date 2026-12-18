@@ -67,10 +67,16 @@ function soldier(m: Market, mech: number, rng: DsRng): UnitTypeId | null {
 const ratio = (n: number, of: number) => (of === 0 ? 100 : Math.trunc((n * 100) / of));
 
 /**
- * sub_08060930, each sub-step overwriting the previous: T-Copter (an airport
- * on the map), APC, Lander (a port on the map, more land units than
- * `[0x22]`), each under its quota of the soldiers (landers: of half the
- * land units' quota).
+ * The Lander ratio's ceiling: `profile[0x07]` halved in AW2 (sub_08060A20: `ldrb [0x07]; lsrs #1; cmp`), whole in
+ * AW1 (0x080670FC: `ldrb [0x07]; cmp`, no shift).
+ */
+const landerQuota = (t: Turn) => (t.game === 'aw1' ? t.profile.landerQuota : t.profile.landerQuota >> 1);
+
+/**
+ * sub_08060930 (AW1 0x0806700C), each sub-step overwriting the previous:
+ * T-Copter (an airport on the map), APC, Lander (a port on the map, more land
+ * units than `[0x22]`), each under its quota of the soldiers (landers: of the
+ * land units, see `landerQuota`).
  */
 function transport(m: Market): UnitTypeId | null {
   const { profile, mix } = m.t;
@@ -79,8 +85,11 @@ function transport(m: Market): UnitTypeId | null {
   if (mix & 1 && hasFactory(m, 'airport') && ratio(countOf(m, 'tCopter'), soldiers) < profile.tCopterQuota) pick = 'tCopter';
   if (hasFactory(m, 'base') && ratio(countOf(m, 'apc'), soldiers) < (mix & 1 ? profile.apcQuotaAirport : profile.apcQuota)) pick = 'apc';
   if (mix & 2 && hasFactory(m, 'port')) {
+    // The land units are every unit whose move-class bits & 7 are set (foot, tires, treads), soldiers included, in both
+    // games: AW2 sub_08057F54(7) tests `gUnknown_085D5ABC[type]+0x1A`, AW1 0x0805F01C(7) `+0x14` of its 0x70-byte rows
+    // (0x08282FCC); both are exactly what `searchClass` calls 'land'. The `mix & 2` gate is the same in both (AW1 0x0806702A).
     const land = m.own.filter((u) => searchClass(unitStats(m.t.rules, u.type)) === 'land').length;
-    if (land > profile.landerMinLandUnits && ratio(countOf(m, 'lander'), land) < profile.landerQuota >> 1) pick = 'lander';
+    if (land > profile.landerMinLandUnits && ratio(countOf(m, 'lander'), land) < landerQuota(m.t)) pick = 'lander';
   }
   return pick;
 }

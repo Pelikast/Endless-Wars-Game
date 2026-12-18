@@ -35,6 +35,32 @@ describe('GBA AI purchases (sub_080606D0, AW1 0x08066E70)', () => {
     expect(gbaPurchase(b.t)).toMatchObject({ unitType: 'lander', x: 3, y: 0 });
   });
 
+  describe('Lander purchase quota (AW2 sub_08060A20, AW1 0x080670FC)', () => {
+    // Port on the map, five Infantry (the soldier quotas keep the soldier step quiet), `tanks` Tanks and one Lander.
+    const rows = ['H0 b0 P0 ~ ~ ~ . . . H1', '. . . . . ~ . . . .'];
+    const lander = (base: 'aw1' | 'aw2', tanks: number, quota: number) => {
+      const units: Placed[] = [...infantry(5), ...Array.from({ length: tanks }, (_, i): Placed => ['tank', 0, 6 + i, 1]), ['lander', 0, 4, 0]];
+      const profile = profileWith({}, { tCopterQuota: 0, apcQuota: 0, apcQuotaAirport: 0, landerQuota: quota, landerMinLandUnits: 2 });
+      return gbaPurchase(game(rows, units, profile, 50000, { rules: { base } }).t);
+    };
+
+    it('AW2 halves the quota: 1 Lander of 7 land units (14 %) is not under 20 / 2 but is under 30 / 2 (sub_08060A20)', () => {
+      expect(lander('aw2', 2, 20)).not.toMatchObject({ unitType: 'lander' });
+      expect(lander('aw2', 2, 30)).toMatchObject({ unitType: 'lander', x: 2, y: 0 });
+    });
+
+    it('AW1 does not halve it: the same 14 % is under 20 (0x080670FC)', () => {
+      expect(lander('aw1', 2, 20)).toMatchObject({ unitType: 'lander', x: 2, y: 0 });
+      expect(lander('aw1', 2, 14)).not.toMatchObject({ unitType: 'lander' });
+    });
+
+    it('both games count soldiers among the land units: five Infantry alone pass the minimum of 2 (move bits 1 | 2 | 4, sub_08057F54(7) / 0x0805F01C(7))', () => {
+      // 1 Lander × 100 / 5 = 20 %: under 30 in AW1, under 50 / 2 in AW2.
+      expect(lander('aw1', 0, 30)).toMatchObject({ unitType: 'lander' });
+      expect(lander('aw2', 0, 50)).toMatchObject({ unitType: 'lander' });
+    });
+  });
+
   it('buys a Sub when enemy Battleships outnumber its Subs (sub_08060A7C)', () => {
     const rows = ['H0 b0 P0 ~ ~ ~ ~ . . H1', '. . . . . ~ ~ . . .'];
     const b = game(rows, [...infantry(5), ['battleship', 1, 5, 0]], profileWith({}, { ...NO_TRANSPORT, counterMoneyMax: 0 }));

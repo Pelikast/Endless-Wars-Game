@@ -67,7 +67,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 
 ### Lot C: AW1 AI, confirmed defects (golden replay reference changes; redeploy the edge functions)
 - [x] C1. Soldier phase: AW1 attacks when `row[0] < roll` (§ 1), AW2 unchanged.
-- [ ] C2. Lander purchase: AW1 uses `profile[0x07]` unhalved; check and fix AW2's land count (soldiers).
+- [x] C2. Lander purchase: AW1 uses `profile[0x07]` unhalved; check and fix AW2's land count (soldiers). **Done:** AW1 no longer halves the quota. AW2 checked, unchanged: `sub_08060A20` halves (`lsrs #1` at `0x08060A60`) and its land count `sub_08057F54(7)` includes the soldiers (`+0x1A & 7`, Infantry and Mech = 1), contrary to the researcher's memory.
 - [ ] C3. Attack score wraps to 16 bits unsigned in AW1 (and AW2 if its code does the same).
 - [x] C4. `aw1.md` § 3 mission names from the ROM.
 - [x] C5. (Owner, 18/12/2026, found in lot B) A on a Minicannon / Black Cannon / other structure shows its fire
