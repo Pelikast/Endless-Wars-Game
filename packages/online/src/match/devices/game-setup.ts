@@ -1,5 +1,6 @@
 import type { MapDef } from '@awm/engine';
 import type { GameSetup } from '../../game.js';
+import { applyTeams } from '../maps.js';
 import { matchSetup } from '../setup.js';
 import type { MatchSeat } from '../types.js';
 import { DEVICE_AI_LEVEL } from './turns.js';
@@ -19,9 +20,8 @@ const mapIdOf = (source: DeviceSetup['source']): string => ('rom' in source ? so
  */
 export function deviceGameSetup(setup: DeviceSetup, map: MapDef, seats: readonly (MatchSeat | null)[]): GameSetup {
   const { plan } = setup;
-  const teamed: MapDef = { ...map, players: map.players.map((p, i) => ({ ...p, team: plan[i]?.team ?? p.team })) };
   const cos = plan.map((s, i) => (s.by === 'computer' ? { co: s.co ?? null, tagCo: s.tagCo ?? null } : { co: seats[i]?.co ?? null, tagCo: seats[i]?.tagCo ?? null }));
-  const { settings: _settings, ...game } = matchSetup(mapIdOf(setup.source), teamed, setup.settings, cos, setup.seed);
+  const { settings: _settings, ...game } = matchSetup(mapIdOf(setup.source), applyTeams(map, plan.map((s) => s.team)), setup.settings, cos, setup.seed);
   return {
     ...game,
     base: setup.base,

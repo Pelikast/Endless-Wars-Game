@@ -1,6 +1,6 @@
 import type { MapDef, Ruleset } from '@awm/engine';
 import { rulesFor } from '../game.js';
-import { checkPublish, isKnownCo, type Checked } from '../validate.js';
+import { checkPublish, isInt, isKnownCo, type Checked } from '../validate.js';
 
 /**
  * The maps a battle may be played on and the COs a seat may take (docs/MATCHES.md § 4.2, § 13.3).
@@ -9,6 +9,29 @@ import { checkPublish, isKnownCo, type Checked } from '../validate.js';
 
 export const MIN_ARMIES = 2;
 export const MAX_ARMIES = 4;
+/** The highest team a host may give an army (teams 0 to 3, as many as armies). */
+export const MAX_TEAM = 3;
+
+/** Whether `v` is a team a host may give an army. */
+export const isTeam = (v: unknown): v is number => isInt(v, 0, MAX_TEAM);
+
+/** Whether armies on these teams have an enemy: a battle needs two teams. */
+export const hasTwoTeams = (teams: readonly number[]): boolean => new Set(teams).size >= 2;
+
+/**
+ * The teams a host chose, one per army (`armies`, or from 2 to 4 while the map is not loaded yet),
+ * on at least two teams; null otherwise.
+ */
+export function checkTeams(raw: unknown, armies: number | null): number[] | null {
+  if (!Array.isArray(raw) || !(armies === null ? isInt(raw.length, MIN_ARMIES, MAX_ARMIES) : raw.length === armies)) return null;
+  return raw.every(isTeam) && hasTwoTeams(raw) ? raw : null;
+}
+
+/** The map with each army on the team `teams` gives it (an army without one keeps its own). */
+export const applyTeams = (map: MapDef, teams: readonly number[]): MapDef => ({ ...map, players: map.players.map((p, i) => ({ ...p, team: teams[i] ?? p.team })) });
+
+/** The team of each army of the map (an army with none is on its own, as the engine plays it). */
+export const teamsOf = (map: MapDef): number[] => map.players.map((p, i) => p.team ?? i);
 
 /** Whether the map has a real-time limit or a battle satellite: their clock is counted by one device, which the others cannot replay. */
 export const needsClock = (m: MapDef): boolean => !!m.satellite || !!m.objectives?.some((o) => o.type === 'timeLimit');

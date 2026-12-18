@@ -46,6 +46,8 @@ export interface NewMatchRequest {
   settings: MatchSettings;
   co: string | null;
   tagCo?: string | null;
+  /** One team (0 to 3) per army, overriding the map's (absent: the map's own). */
+  teams?: number[];
 }
 
 /** What the creator of a battle between devices sends (docs/MATCHES.md § 13.3): `armies` only with a ROM source, one `ARMIES` id per seat. */

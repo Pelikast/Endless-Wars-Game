@@ -1,7 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { rulesFor, startGame } from '../game.js';
 import type { Checked } from '../validate.js';
-import { checkSeatCos } from './maps.js';
+import { applyTeams, checkSeatCos, hasTwoTeams } from './maps.js';
 import { matchSetup } from './setup.js';
 import type { MatchNotice, MatchPreview, MatchRecord, MatchSeat, MatchSettings, MatchStatus, MatchUpdate, Seat } from './types.js';
 
@@ -34,7 +34,11 @@ export interface MatchDraw {
   inviteHash: string;
 }
 
-/** A new battle on a map already checked by `checkMatchMap`, its creator in seat 0. */
+/**
+ * A new battle on a map already checked by `checkMatchMap`, its creator in seat 0. `teams` (the
+ * host's, one per army: reason `teams` when they do not fit the map or leave one team) are put on
+ * the map's snapshot here, before the view, the steps, the end and a rematch read it.
+ */
 export function createMatch(
   draw: MatchDraw,
   user: string,
@@ -42,17 +46,20 @@ export function createMatch(
   settings: MatchSettings,
   co: string | null,
   tagCo: string | null,
+  teams?: readonly number[],
 ): Checked<MatchRecord> {
   const bad = checkSeatCos(source.map, co, tagCo);
   if (bad) return { ok: false, reason: bad };
-  const free = source.map.players.map(() => ({ co: null, tagCo: null }));
+  if (teams && (teams.length !== source.map.players.length || !hasTwoTeams(teams))) return { ok: false, reason: 'teams' };
+  const map = teams ? applyTeams(source.map, teams) : source.map;
+  const free = map.players.map(() => ({ co: null, tagCo: null }));
   return {
     ok: true,
     value: {
       id: draw.id,
       mapId: source.mapId,
-      setup: matchSetup(source.mapId, source.map, settings, free, draw.seed),
-      seats: source.map.players.map((_, i) => (i === 0 ? newSeat(user, co, tagCo) : null)),
+      setup: matchSetup(source.mapId, map, settings, free, draw.seed),
+      seats: map.players.map((_, i) => (i === 0 ? newSeat(user, co, tagCo) : null)),
       inviteHash: draw.inviteHash,
       seq: 0,
       state: null,

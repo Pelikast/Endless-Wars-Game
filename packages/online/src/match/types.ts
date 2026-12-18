@@ -185,7 +185,8 @@ export interface MatchPreview {
 
 /** What a player asks of the server. */
 export type MatchRequest =
-  | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null }
+  /** `teams`: the host's teams (0 to 3), one per army, which override the map's (absent: the map's own; docs/MATCHES.md § 4.2). */
+  | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null; teams?: number[] }
   /** `code`: an invitation code as `inviteKey` reads it (a legacy token stays as it is). */
   | { op: 'peek'; code: string }
   | { op: 'join'; code: string; co: string | null; tagCo?: string | null; fingerprint?: MapFingerprint }

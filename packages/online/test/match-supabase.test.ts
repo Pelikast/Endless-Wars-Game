@@ -83,6 +83,15 @@ describe('SupabaseMatches', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('sends the host\'s teams to the match function, and refuses bad ones before sending', async () => {
+    const { service, calls } = fake({ '/functions/v1/match': { match: { id: MATCH }, code: 'ABCD2345' } });
+    const settings = { fog: false, funds: 0, turnHours: null };
+    await service.create({ mapId: MATCH, settings, co: null, teams: [0, 0, 1, 1] });
+    expect(calls.map((c) => c.body)).toEqual([{ op: 'create', mapId: MATCH, settings, co: null, teams: [0, 0, 1, 1] }]);
+    await expect(service.create({ mapId: MATCH, settings, co: null, teams: [0, 0, 1, 4] })).rejects.toMatchObject({ code: 'invalid', reason: 'teams' });
+    expect(calls).toHaveLength(1);
+  });
+
   it('sends a typed code as the server reads it, and a legacy token as it is', async () => {
     const { service, calls } = fake({ '/functions/v1/match': {} });
     await service.peek(' abcd-ef23 ');

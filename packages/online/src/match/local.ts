@@ -4,7 +4,7 @@ import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../serv
 import { drawCode } from './code.js';
 import { matchRules, createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './lobby.js';
 import { KEPT_STEPS, matchDeadline, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
-import { checkDevicesMap, checkMatchMap } from './maps.js';
+import { checkDevicesMap, checkMatchMap, teamsOf } from './maps.js';
 import { checkMatchRequest } from './setup.js';
 import { playMatch, timeoutMatch } from './turn.js';
 import { matchView, publicMap } from './view.js';
@@ -146,7 +146,8 @@ export class LocalMatches implements MatchService {
     this.save();
   }
 
-  private async open(req: NewMatchRequest, user: string): Promise<{ match: MatchSummary; code: string }> {
+  /** `kept`: the teams a rematch takes from the battle it repeats, which the request's own `teams` (absent then) would give. */
+  private async open(req: NewMatchRequest, user: string, kept?: number[]): Promise<{ match: MatchSummary; code: string }> {
     const checked = validOrThrow(checkMatchRequest({ op: 'create', ...req }));
     if (checked.op !== 'create') throw new OnlineError('invalid', 'op');
     let source: { mapId: string | null; map: MapDef } | null = checked.map ? { mapId: null, map: checked.map } : null;
@@ -158,7 +159,7 @@ export class LocalMatches implements MatchService {
     if (!source) throw new OnlineError('invalid', 'map');
     const { code, hash } = await this.invite();
     const draw = { id: this.newId(), seed: this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31), inviteHash: hash };
-    const record = validOrThrow(createMatch(draw, user, source, checked.settings, checked.co, checked.tagCo ?? null));
+    const record = validOrThrow(createMatch(draw, user, source, checked.settings, checked.co, checked.tagCo ?? null, checked.teams ?? kept));
     this.commit(record.id, { record, steps: [], reply: null, notify: [] });
     return { match: this.summary(record, user), code };
   }
@@ -287,7 +288,7 @@ export class LocalMatches implements MatchService {
     const { mapId, setup } = r;
     const seat = r.seats[this.seatFor(r, user)];
     const req = { settings: setup.settings, co: seat?.co ?? null, tagCo: seat?.tagCo ?? null };
-    return this.open(mapId ? { ...req, mapId } : { ...req, map: setup.map }, user);
+    return this.open(mapId ? { ...req, mapId } : { ...req, map: setup.map }, user, teamsOf(setup.map));
   }
 
   private deviceSummary(d: StoredDevices, user: string): MatchSummary {

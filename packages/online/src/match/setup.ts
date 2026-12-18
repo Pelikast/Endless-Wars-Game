@@ -4,7 +4,7 @@ import { checkFingerprint } from './devices/fingerprint.js';
 import { checkDeviceRequest } from './devices/requests.js';
 import { inviteKey } from './code.js';
 import { checkAction, checkSettings, isCoId, isUuid } from './fields.js';
-import { checkMatchMap } from './maps.js';
+import { checkMatchMap, checkTeams } from './maps.js';
 import type { MatchRequest, MatchSettings, MatchSetup } from './types.js';
 
 /**
@@ -13,15 +13,25 @@ import type { MatchRequest, MatchSettings, MatchSetup } from './types.js';
  * function and `LocalMatches` refuse the same things.
  */
 
+/** What a `create` plays on: a published map's id (the map is checked once loaded) or the map itself. */
+function checkSource(b: Record<string, unknown>): Checked<{ mapId: string } | { map: MapDef }> {
+  if ((b.mapId === undefined) === (b.map === undefined)) return { ok: false, reason: 'map' };
+  if (b.mapId !== undefined) return isUuid(b.mapId) ? { ok: true, value: { mapId: b.mapId } } : { ok: false, reason: 'map' };
+  const map = checkMatchMap(b.map);
+  return map.ok ? { ok: true, value: { map: map.value } } : map;
+}
+
 function checkCreate(b: Record<string, unknown>): Checked<MatchRequest> {
   const settings = checkSettings(b.settings);
   if (!settings) return { ok: false, reason: 'settings' };
   if (!isCoId(b.co) || (b.tagCo !== undefined && !isCoId(b.tagCo))) return { ok: false, reason: 'co' };
-  const seatCos = { co: b.co, ...(b.tagCo !== undefined ? { tagCo: b.tagCo } : {}) };
-  if ((b.mapId === undefined) === (b.map === undefined)) return { ok: false, reason: 'map' };
-  if (b.mapId !== undefined) return isUuid(b.mapId) ? { ok: true, value: { op: 'create', mapId: b.mapId, settings, ...seatCos } } : { ok: false, reason: 'map' };
-  const map = checkMatchMap(b.map);
-  return map.ok ? { ok: true, value: { op: 'create', map: map.value, settings, ...seatCos } } : map;
+  const source = checkSource(b);
+  if (!source.ok) return source;
+  // With only a `mapId` the teams' count is checked against the loaded map (`createMatch`).
+  const teams = b.teams === undefined ? undefined : checkTeams(b.teams, 'map' in source.value ? source.value.map.players.length : null);
+  if (teams === null) return { ok: false, reason: 'teams' };
+  const seatCos = { co: b.co, ...(b.tagCo !== undefined ? { tagCo: b.tagCo } : {}), ...(teams ? { teams } : {}) };
+  return { ok: true, value: { op: 'create', ...source.value, settings, ...seatCos } };
 }
 
 /**

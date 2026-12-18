@@ -1,16 +1,14 @@
 import type { Ruleset } from '@awm/engine';
 import { isInt, isObject } from '../../validate.js';
 import { isCoId } from '../fields.js';
-import { checkKnownCos, MAX_ARMIES, MIN_ARMIES } from '../maps.js';
+import { checkKnownCos, hasTwoTeams, isTeam, MAX_ARMIES, MIN_ARMIES } from '../maps.js';
 import type { PlannedSeat, SeatPlan } from './types.js';
 
 /** The seat plan of a battle between devices (docs/MATCHES.md § 13.1): who plays each army, and on which team. */
 
-const MAX_TEAM = 3;
-
 /** One planned seat: a human's CO is chosen by the person who takes it, so only a computer seat carries one. */
 function checkPlannedSeat(raw: unknown): PlannedSeat | null {
-  if (!isObject(raw) || (raw.by !== 'human' && raw.by !== 'computer') || !isInt(raw.team, 0, MAX_TEAM)) return null;
+  if (!isObject(raw) || (raw.by !== 'human' && raw.by !== 'computer') || !isTeam(raw.team)) return null;
   const { by, team } = raw;
   if (by === 'human') return raw.co === undefined && raw.tagCo === undefined ? { by, team } : null;
   if ((raw.co !== undefined && !isCoId(raw.co)) || (raw.tagCo !== undefined && !isCoId(raw.tagCo))) return null;
@@ -28,7 +26,7 @@ export function checkSeatPlan(raw: unknown, armies: number): SeatPlan | null {
   const seats = plan.flatMap((s) => (s ? [s] : []));
   if (seats.length !== armies) return null;
   const humans = seats.filter((s) => s.by === 'human').length;
-  return humans >= 2 && new Set(seats.map((s) => s.team)).size >= 2 ? seats : null;
+  return humans >= 2 && hasTwoTeams(seats.map((s) => s.team)) ? seats : null;
 }
 
 /** The computer seats' COs and tag partners against a ruleset's: null when all are known. */

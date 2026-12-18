@@ -25,6 +25,7 @@ import {
   seatsOf,
   sha256Hex,
   submitDevicesTurn,
+  teamsOf,
 } from '../_shared/awm.js';
 import { changeMatch, createInDb, creatorName, loadMatch, summaryOf, type DeviceFields, type Loaded, type RecordFields } from '../_shared/matches.ts';
 
@@ -35,6 +36,8 @@ interface Seats {
   settings: unknown;
   co: string | null;
   tagCo: string | null;
+  /** The host's teams (absent: the map's own). */
+  teams?: number[];
 }
 
 /** Asks the database's limits before the engine runs (they are asked again on the write itself). */
@@ -81,7 +84,7 @@ async function open(db: SupabaseClient, me: string, kind: Loaded['kind'], make: 
 
 /** A new server-refereed battle, the caller in seat 0. */
 function create(db: SupabaseClient, me: string, source: { mapId: string | null; map: unknown }, seats: Seats): Promise<Response> {
-  return open(db, me, 'referee', (draw) => createMatch(draw, me, source, seats.settings, seats.co, seats.tagCo));
+  return open(db, me, 'referee', (draw) => createMatch(draw, me, source, seats.settings, seats.co, seats.tagCo, seats.teams));
 }
 
 /** What `createDevicesMatch` is made from, as a request or a rematch says it. */
@@ -154,7 +157,8 @@ async function join(db: SupabaseClient, me: string, req: { code: string; co: str
 /** The same map and settings again, the caller in seat 0 with their CO, the others invited anew. */
 async function rematchReferee(db: SupabaseClient, me: string, r: RecordFields, seat: number): Promise<Response> {
   const mine = r.seats[seat];
-  const seats = { settings: r.setup.settings, co: mine?.co ?? null, tagCo: mine?.tagCo ?? null };
+  // The snapshot's teams (the host's, or the map's own) go with the published map loaded again.
+  const seats = { settings: r.setup.settings, co: mine?.co ?? null, tagCo: mine?.tagCo ?? null, teams: teamsOf(r.setup.map) };
   if (!r.mapId) {
     const map = checkMatchMap(r.setup.map);
     return map.ok ? create(db, me, { mapId: null, map: map.value }, seats) : fail('invalid', map.reason);
@@ -237,7 +241,7 @@ serve(async (body, req) => {
   const r = checked.value;
   switch (r.op) {
     case 'create': {
-      const seats = { settings: r.settings, co: r.co, tagCo: r.tagCo ?? null };
+      const seats = { settings: r.settings, co: r.co, tagCo: r.tagCo ?? null, teams: r.teams };
       if (!r.mapId) return create(db, me, { mapId: null, map: r.map }, seats);
       const published = await publishedMap(db, me, r.mapId);
       return published.ok ? create(db, me, { mapId: r.mapId, map: published.map }, seats) : published.answer;

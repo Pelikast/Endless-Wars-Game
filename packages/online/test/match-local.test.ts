@@ -107,6 +107,38 @@ describe('LocalMatches', () => {
     as(ann);
   });
 
+  it('plays the host\'s teams, from a published map or an own one, and keeps them for the rematch', async () => {
+    const island = '00000000-0000-4000-8000-0000000000aa';
+    const { matches, as } = service({ [island]: { map: DEMO_MAPS.island! } as PublishedMap });
+    const settings = { fog: false, funds: 0, turnHours: null };
+    const teamsIn = async (id: string) => (await matches.view(id)).view.state.players.map((p) => p.team);
+    // The length is checked once the published map is loaded; a map sent with the request is checked at once.
+    await expect(matches.create({ mapId: island, settings, co: null, teams: [0, 1, 0] })).rejects.toMatchObject({ code: 'invalid', reason: 'teams' });
+    await expect(matches.create({ map: DEMO_MAPS.island!, settings, co: null, teams: [0, 1, 0] })).rejects.toMatchObject({ code: 'invalid', reason: 'teams' });
+    await expect(matches.create({ mapId: island, settings, co: null, teams: [2, 2] })).rejects.toMatchObject({ code: 'invalid', reason: 'teams' });
+    // The map's own teams are 0 and 1: the host swaps them.
+    const first = await matches.create({ mapId: island, settings, co: null, teams: [3, 2] });
+    as(bob);
+    await matches.join(first.code, null);
+    as(ann);
+    expect(await teamsIn(first.match.id)).toEqual([3, 2]);
+    const again = await matches.rematch(first.match.id);
+    as(bob);
+    await matches.join(again.code, null);
+    as(ann);
+    expect(await teamsIn(again.match.id)).toEqual([3, 2]);
+    const own = await matches.create({ map: DEMO_MAPS.island!, settings, co: null, teams: [1, 0] });
+    as(bob);
+    await matches.join(own.code, null);
+    as(ann);
+    expect(await teamsIn(own.match.id)).toEqual([1, 0]);
+    const plain = await matches.create({ mapId: island, settings, co: null });
+    as(bob);
+    await matches.join(plain.code, null);
+    as(ann);
+    expect(await teamsIn(plain.match.id)).toEqual([0, 1]);
+  });
+
   it('lets one device hold every seat, and takes a quiet order back', async () => {
     const island = '00000000-0000-4000-8000-0000000000aa';
     const { matches, as } = service({ [island]: { map: DEMO_MAPS.island! } as PublishedMap });

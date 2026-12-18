@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, MapDef, TerrainId, UnitTypeId } from '@awm/engine';
-import { checkMatchMap, checkMatchRequest, createMatch, joinMatch, matchSetup, matchStatus, playMatch, timeoutMatch, type MatchRecord, type MatchSettings, type MatchUpdate } from '../src/index.js';
+import { checkMatchMap, checkMatchRequest, createMatch, joinMatch, matchRules, matchSetup, matchStatus, playMatch, teamsOf, timeoutMatch, viewFor, type MatchRecord, type MatchSettings, type MatchUpdate } from '../src/index.js';
 
 /** Battles from creation to the end (docs/MATCHES.md § 4.2, § 4.5): checks, seats, orders, undo, resign, clock, retries. */
 
@@ -17,10 +17,11 @@ function plains(w: number, h: number, units: [UnitTypeId, number, number, number
 }
 
 const duel = () => plains(6, 5, [['infantry', 0, 1, 2], ['tank', 0, 1, 3], ['infantry', 1, 4, 2]]);
+const quad = () => plains(6, 6, [['infantry', 0, 1, 1], ['infantry', 1, 4, 4], ['infantry', 2, 4, 1], ['infantry', 3, 1, 4]], 4);
 
-/** A started battle: `users[i]` in seat i. */
-function started(map: MapDef, settings = SETTINGS, users = ['ann', 'bob', 'cat'].slice(0, map.players.length)): MatchRecord {
-  const made = createMatch({ id: MATCH, seed: 9, inviteHash: 'h' }, users[0]!, { mapId: null, map }, settings, null, null);
+/** A started battle: `users[i]` in seat i; `teams` as the host chose them. */
+function started(map: MapDef, settings = SETTINGS, users = ['ann', 'bob', 'cat', 'dan'].slice(0, map.players.length), teams?: number[]): MatchRecord {
+  const made = createMatch({ id: MATCH, seed: 9, inviteHash: 'h' }, users[0]!, { mapId: null, map }, settings, null, null, teams);
   if (!made.ok) throw new Error(made.reason);
   let r = made.value;
   for (const u of users.slice(1)) r = ok(joinMatch(r, u, null, null)).record;
@@ -29,6 +30,10 @@ function started(map: MapDef, settings = SETTINGS, users = ['ann', 'bob', 'cat']
 
 function ok(c: { ok: true; value: MatchUpdate } | { ok: false; reason: string; detail?: string }): MatchUpdate {
   if (!c.ok) throw new Error(`${c.reason} ${c.detail ?? ''}`);
+  return c.value;
+}
+function created(c: { ok: true; value: MatchRecord } | { ok: false; reason: string }): MatchRecord {
+  if (!c.ok) throw new Error(c.reason);
   return c.value;
 }
 const reason = (c: { ok: boolean; reason?: string }) => (c.ok ? 'ok' : c.reason);
@@ -77,6 +82,19 @@ describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
     expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 0, action: long }))).toBe('action');
   });
 
+  it('reads the host\'s teams: one per army, 0 to 3, on two teams at least, counted against the map once it is known', () => {
+    const create = { op: 'create', map: quad(), settings: SETTINGS, co: null };
+    expect(checkMatchRequest({ ...create, teams: [0, 0, 1, 1] })).toMatchObject({ ok: true, value: { op: 'create', teams: [0, 0, 1, 1] } });
+    expect(checkMatchRequest(create)).not.toHaveProperty('value.teams');
+    // A published map is loaded later: only the shape is checked now.
+    expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: SETTINGS, co: null, teams: [2, 3] }))).toBe('ok');
+    for (const teams of [[0, 1], [0, 0, 1, 1, 1], [0, 0, 0, 0], [0, 0, 1, 4], [0, 0, 1, -1], [0, 0, 1, 1.5], [0, 0, 1, '1'], 'ff', {}, null, []])
+      expect(reason(checkMatchRequest({ ...create, teams }))).toBe('teams');
+    for (const teams of [[0], [0, 0], [0, 1, 0, 1, 0], [1, 1, 1]]) expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: SETTINGS, co: null, teams }))).toBe('teams');
+    // The map's own refusal comes first.
+    expect(reason(checkMatchRequest({ ...create, map: { ...quad(), name: '' }, teams: [0, 0, 0, 0] }))).toBe('noName');
+  });
+
   it('refuses maps a battle cannot be played on', () => {
     expect(reason(checkMatchMap(duel()))).toBe('ok');
     expect(reason(checkMatchMap({ ...duel(), name: '' }))).toBe('noName');
@@ -112,6 +130,48 @@ describe('battle seats (createMatch, joinMatch)', () => {
     expect(third.notify).toEqual([{ seat: 0, kind: 'joined' }, { seat: 1, kind: 'joined' }, { seat: 0, kind: 'turn' }]);
     expect(r.state!.players.map((p) => p.co?.id ?? null)).toEqual(['andy', 'max', null]);
     expect(reason(joinMatch(r, 'dan', null, null))).toBe('started');
+  });
+});
+
+describe('battle teams (createMatch)', () => {
+  const draw = { id: MATCH, seed: 1, inviteHash: 'h' };
+  const make = (teams?: number[]) => createMatch(draw, 'ann', { mapId: null, map: quad() }, SETTINGS, null, null, teams);
+
+  it('puts the host\'s teams on the map\'s snapshot (not on the map it came from), which the game and the view follow', () => {
+    const map = quad();
+    const made = created(createMatch(draw, 'ann', { mapId: null, map }, SETTINGS, null, null, [0, 1, 0, 1]));
+    expect(made.setup.map.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
+    expect(map.players.every((p) => p.team === undefined)).toBe(true);
+    expect(teamsOf(made.setup.map)).toEqual([0, 1, 0, 1]);
+    const r = started(quad(), SETTINGS, undefined, [0, 1, 0, 1]);
+    expect(viewFor(r.state!, matchRules(r), 1).players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
+    expect(r.state!.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
+  });
+
+  it('keeps the map\'s own teams when there are none', () => {
+    expect(created(make()).setup.map.players.map((p) => p.team)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(teamsOf(created(make()).setup.map)).toEqual([0, 1, 2, 3]);
+    const own = { ...quad(), players: quad().players.map((p, i) => ({ ...p, team: i % 2 })) };
+    expect(started(own).state!.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
+  });
+
+  it('refuses teams that do not fit the map or leave a single team', () => {
+    expect(reason(make([0, 1]))).toBe('teams');
+    expect(reason(make([0, 1, 0, 1, 0]))).toBe('teams');
+    expect(reason(make([2, 2, 2, 2]))).toBe('teams');
+    expect(reason(make([0, 0, 0, 1]))).toBe('ok');
+  });
+
+  it('ends the battle when one team is left: allies are not enemies', () => {
+    let r = started(quad(), SETTINGS, undefined, [0, 1, 0, 1]);
+    for (const [user, ended] of [['ann', false], ['bob', false], ['cat', true]] as const) {
+      r = ok(playMatch(r, user, { op: 'resign', match: MATCH })).record;
+      expect(r.state!.winnerTeam).toBe(ended ? 1 : null);
+    }
+    // Without teams, the same three resignations leave the last army alone against nobody: it wins as itself.
+    let alone = started(quad());
+    for (const user of ['ann', 'bob', 'cat']) alone = ok(playMatch(alone, user, { op: 'resign', match: MATCH })).record;
+    expect(alone.state!.winnerTeam).toBe(3);
   });
 });
 

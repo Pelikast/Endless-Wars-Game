@@ -5,7 +5,7 @@ export { checkMissionContent, missionHash, sha256Hex } from './missions.js';
 export { verifyMissionRun } from './mission-runs.js';
 export { checkProblemReport } from './problems.js';
 export { AI_LEVELS } from '@awm/ai';
-export { checkDevicesMap, checkMatchMap } from './match/maps.js';
+export { checkDevicesMap, checkMatchMap, teamsOf } from './match/maps.js';
 export { checkMatchRequest } from './match/setup.js';
 export { createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './match/lobby.js';
 export { drawCode } from './match/code.js';
