@@ -3,7 +3,7 @@
 Written on 18/12/2026 (session 95) from the owner's summary of the Reddit comments (r/decomps), the owner's
 own tests of 0.2.0 and a long exchange with an AW1 AI researcher of the Advance Wars community
 ("FidelWars"). Order of the lots **decided by the owner on 18/12/2026: A, B, C, G, D, E, F, then H later.**
-Each lot is one orchestrated session (`CLAUDE.md`, « Orchestration »); tick the lot and its tasks here as
+Each lot is **published to production when done, with version + 1** (owner, 18/12/2026; the online design of lot G confirmed the same day). Each lot is one orchestrated session (`CLAUDE.md`, « Orchestration »); tick the lot and its tasks here as
 they land, so the next session starts from this file and `docs/PLAN.md` alone.
 
 ## 1. Findings already read in AW1's ROM (US `AWRE`, capstone, 18/12/2026)
