@@ -165,8 +165,20 @@ export function rowOf(t: Turn, type: UnitTypeId): GbaAiTypeRow {
   return row;
 }
 
-/** sub_0805DB0C / phase 9: an indirect unit or a soldier fires when `row[0] > roll` or a CO power runs; always at a level with steady fire. */
-export const fires = (a: Actor) => a.t.options.steadyFire === true || a.row.risk > a.roll || playerAt(a.t.s, a.t.me).powerState !== 'none';
+/** Overrides of the risk test, both games: a level with steady fire, or a CO power running. */
+const firesAnyway = (a: Actor) => a.t.options.steadyFire === true || playerAt(a.t.s, a.t.me).powerState !== 'none';
+
+/** sub_0805DB0C and AW1 0x08064874 (both `bhi`): an indirect unit fires when `row[0] > roll`, or a CO power runs; always at a level with steady fire. */
+export const fires = (a: Actor) => firesAnyway(a) || a.row.risk > a.roll;
+
+/**
+ * Phase 9's soldiers. AW2 (sub_0805DFF4) keeps `row[0] > roll`. AW1's step
+ * (0x08064C44) has the comparison reversed: 0x08064C66 compares `row[0]` with
+ * the roll and takes `blo` to the attack, so it fires when `row[0] < roll`
+ * (row[0] = 100 never fires, 90 fires on rolls 91-99). A sign error of the
+ * original game, reproduced as is.
+ */
+export const soldierFires = (a: Actor) => firesAnyway(a) || (a.t.game === 'aw1' ? a.row.risk < a.roll : a.row.risk > a.roll);
 
 /** A unit's service state (service.md § 1), which the engine steps as its computer army's turn starts (engine gbaai.ts `stepGbaServiceStates`). */
 export const serviceOf = (u: Unit): Service => u.aiService ?? 'none';

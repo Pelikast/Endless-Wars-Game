@@ -37,7 +37,7 @@ weight `[11] = 0` (soldiers are bought by the soldier step only).
 
 | byte | meaning | readers |
 | --- | --- | --- |
-| 0 | risk tolerance / fire chance: attack refused when `lost (+50 if destroyed) ≥ row[0]`; indirect units and soldiers fire only when `row[0] > roll` | `sub_08058A2C`, `sub_0805DB0C`, `sub_0805DFF4`, `sub_08059760` |
+| 0 | risk tolerance / fire chance: attack refused when `lost (+50 if destroyed) ≥ row[0]`; indirect units and soldiers fire only when `row[0] > roll` (AW1 soldiers: `row[0] < roll`, foot.md § 3) | `sub_08058A2C`, `sub_0805DB0C`, `sub_0805DFF4`, `sub_08059760` |
 | 1 | careful chance: careful when `row[1] ≥ roll`; 100 also lifts the "no farther from the goal" bound; escape when `row[1] > roll` | `sub_080591E4`, `sub_08059464`, transports |
 | 2 | supply threshold, % of max fuel | `sub_08061DCC` |
 | 3 | repair threshold, HP 0-100 | `sub_08061DCC` |

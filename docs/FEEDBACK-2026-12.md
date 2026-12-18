@@ -66,7 +66,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   structure opens the game menu instead of its zone.
 
 ### Lot C: AW1 AI, confirmed defects (golden replay reference changes; redeploy the edge functions)
-- [ ] C1. Soldier phase: AW1 attacks when `row[0] < roll` (§ 1), AW2 unchanged.
+- [x] C1. Soldier phase: AW1 attacks when `row[0] < roll` (§ 1), AW2 unchanged.
 - [ ] C2. Lander purchase: AW1 uses `profile[0x07]` unhalved; check and fix AW2's land count (soldiers).
 - [ ] C3. Attack score wraps to 16 bits unsigned in AW1 (and AW2 if its code does the same).
 - [x] C4. `aw1.md` § 3 mission names from the ROM.

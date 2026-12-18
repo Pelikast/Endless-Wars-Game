@@ -38,7 +38,7 @@ is the centre's slot (0 = none). Port: `gba/silo.ts`.
 In order (each step may end the evaluation by acting):
 1. foot join (`service.md` § 4);
 2. the capture routine of § 1 again (another silo draw);
-3. attack when `row[0] > roll` or a CO power is on (`sub_0804415C`): `attack.md`;
+3. attack when `row[0] > roll` or a CO power is on (`sub_0804415C`; AW1 reversed, `row[0] < roll`: `blo` at 0x08064C66, a sign error of the game kept as is): `attack.md`;
 4. goal: search flood; list `sub_0804151C` = capturable properties in the flood
    (`sub_0804236C`), distance = flood cost, plus `sub_08058058` = missile silos with distance
    `max(0, cost − 5)` (AW2); `q = own soldiers / profile[0x09]` (0 → `profile[0x00]`);

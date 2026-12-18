@@ -2,7 +2,7 @@ import { isProperty, sameTeam, tileIndex, type TerrainId } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves } from '../ds/range.js';
 import { pickAttack } from './attack.js';
-import { fires, seenAt, tileOf, unownedTarget, type Actor } from './context.js';
+import { seenAt, soldierFires, tileOf, unownedTarget, type Actor } from './context.js';
 import { fallback, waitsForLander } from './fallback.js';
 import { searchFlood, wake } from './modes.js';
 import { endStep, moveToward, SEARCH_RADIUS } from './move.js';
@@ -132,9 +132,9 @@ export function noGoalRequest(a: Actor): number | null {
   return copterMap ? COPTER_RIDE : null;
 }
 
-/** Phase 9: join, the capture routine again, attack when `row[0] > roll` (or a power runs), then walk to a property (step 6 without one, unless the level wakes it). */
+/** Phase 9: join, the capture routine again, attack when the game's soldier fire test passes (AW2 `row[0] > roll`, AW1 `row[0] < roll`, see `soldierFires`; or a power runs), then walk to a property (step 6 without one, unless the level wakes it). */
 export function soldierStep(a: Actor): Outcome {
-  const fire = fires(a);
+  const fire = soldierFires(a);
   return firstOf([
     () => footJoin(a),
     () => captureRoutine(a),
