@@ -1,8 +1,8 @@
 import { isProperty, type TerrainId, type UnitTypeId } from '@awm/engine';
-import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
+import { ART_VERSION, ARMY_ORDER, AutotileLearner, neutralPalette, type ArtKit } from './art.js';
 import { lz77, u16le, u16s, type GbaRom } from './bytes.js';
 import { TERRAIN_CODE_OF, UNITS } from './gba.js';
-import { readAw2Structures } from './gbastructures.js';
+import { readAw2Objects } from './gbastructures.js';
 
 /** AW1 and AW2 map graphics (formats in `art.ts` and docs/research/README.md, "Map graphics"). */
 
@@ -106,29 +106,50 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     port: b(4),
     silo: b(5),
     siloUsed: b(5, true),
-    'hq:orangeStar': b(6),
-    'hq:blueMoon': b(6, true),
-    'hq:greenEarth': b(7),
-    'hq:yellowComet': b(7, true),
-    'hq:blackHole': b(8),
   };
 
   const learner = new AutotileLearner(table);
   for (const [ids, w, h] of maps) learner.add(ids, w, h);
+  const armyPalettes = pal(armies, 160);
+  const objects = readAw2Objects(rom);
+  const { tiles, palettes, tallBuildings } = withHeadquarters(bgTiles, bgPalettes, armyPalettes, objects?.headquarters ?? []);
   return {
     game: 'aw2',
     version: ART_VERSION,
-    bgTiles,
+    bgTiles: tiles,
     blocks,
-    bgPalettes,
-    armyPalettes: pal(armies, 160),
+    bgPalettes: palettes,
+    armyPalettes,
     buildings,
+    ...(tallBuildings ? { tallBuildings } : {}),
     unitTiles,
     units,
     frames,
     autotile: learner.result(),
-    ...readAw2Structures(rom),
+    ...(objects ? { structures: objects.structures, structureSheet: objects.structureSheet } : {}),
   };
+}
+
+/**
+ * AW2 draws each HQ as a 16x32 OBJ sprite of its army over plain ground, in the owner's army colours
+ * (the HQ tiles of the map tileset, 0x28C.., are the laser's and the minicannons'). The kit lays them
+ * out like AW1's buildings: the sprites after the map tiles, their palette rows (neutral, then the
+ * five armies) after the terrain's, `tallBuildings` pointing at them. Without the sprites, the tileset and palettes stay as they are.
+ */
+function withHeadquarters(bgTiles: Uint8Array, bgPalettes: Uint16Array[], armyPalettes: Uint16Array, sprites: Uint8Array[]): { tiles: Uint8Array; palettes: Uint16Array[]; tallBuildings?: Record<string, [number, number]> } {
+  if (sprites.length !== ARMY_ORDER.length) return { tiles: bgTiles, palettes: bgPalettes };
+  const tiles = new Uint8Array(bgTiles.length + sprites.reduce((n, s) => n + s.length, 0));
+  tiles.set(bgTiles);
+  const tallBuildings: Record<string, [number, number]> = {};
+  let at = bgTiles.length;
+  sprites.forEach((sprite, a) => {
+    tiles.set(sprite, at);
+    tallBuildings[`hq:${ARMY_ORDER[a]}`] = [at >> 5, 8];
+    at += sprite.length;
+  });
+  const rows = [neutralPalette(armyPalettes), ...ARMY_ORDER.map((_, a) => armyPalettes.slice(a * 16, a * 16 + 16))];
+  const palettes = bgPalettes.map((p) => Uint16Array.from([...p, ...rows.flatMap((r) => [...r])]));
+  return { tiles, palettes, tallBuildings };
 }
 
 /** AW1 unit sprite rows, unit types 3..24: the same for every army (only infantry and mech differ). */

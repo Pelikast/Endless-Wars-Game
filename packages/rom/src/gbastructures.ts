@@ -10,6 +10,9 @@ import { lz77, u16s, u32le, type GbaRom } from './bytes.js';
  * - func 0x0803FC28 draws the big ones of the object list (0x02028360): the 48x48 Black Cannon
  *   (model 0x0849FA22 facing down, 0x0849FA08 up) and its wreck (0x0849FA3C), the Death Ray in a
  *   cannon's tiles, the 48x64 factory (0x0849FA9A), the 64x64 volcano (0x0849FA56);
+ * - func 0x0803F5E4 copies the map object tiles to OBJ VRAM and, for each player slot, the 16x32 HQ
+ *   sprite of that slot's army (8 tiles, `(army - 1) * 0x100` bytes into the 5-sprite sheet that
+ *   follows the second set; func 0x0803F6BC copies the same sprite for the terrain panel);
  * - func 0x0803FD80 unpacks their tiles (LZ77: wreck and cannons 0x080D24E0, Death Ray
  *   0x080D2AE8, factory 0x080D22C4, volcano 0x080D3268) behind the small ones.
  * Colours (func 0x0803F908): OBJ palette 8 + the player Black Hole is (sub_08027198), a row of the
@@ -42,6 +45,8 @@ const SMALL: Record<string, number> = { laser: 0x18, 'minicannon:left': 0x28, 'm
 /** The map object tiles: two sets one after the other (the second for func 0x0803F5E4's other mode), then the HQs of each. */
 const SMALL_BYTES = 0xb80;
 const HQ_BYTES = 0x500;
+/** One HQ sprite per army, `ARMY_ORDER` order: 16x32, so eight tiles. */
+const HQ_TILES = 8;
 /** Tiles of a 48x48 drawing, and of the factory's and the volcano's. */
 const SQUARE_TILES = 36;
 const FACTORY_TILES = 48;
@@ -60,6 +65,8 @@ function tilesAt(rom: GbaRom, pool: number, tiles: number): Uint8Array | null {
 
 interface Sources {
   small: Uint8Array;
+  /** The five armies' HQ sprites, one after the other. */
+  hqs: Uint8Array;
   /** The wreck, the Black Cannon facing down, then up. */
   cannons: Uint8Array;
   deathray: Uint8Array;
@@ -77,6 +84,7 @@ function findSources(rom: GbaRom): Sources | null {
     const [second, hqs] = [rom.ptrAt(at - 8), rom.ptrAt(at - 4)];
     if (second !== null && hqs !== null && hqs - second === SMALL_BYTES + HQ_BYTES && second >= SMALL_BYTES) {
       found.small = rom.bytes.subarray(second - SMALL_BYTES, second);
+      found.hqs = rom.bytes.subarray(hqs, hqs + HQ_BYTES);
     }
     // func 0x0803FD80's pools: cannons, mask, base, Death Ray; then factory, volcano, its palette, mask, base.
     const cannons = tilesAt(rom, at - 4, SQUARE_TILES * 3);
@@ -88,8 +96,8 @@ function findSources(rom: GbaRom): Sources | null {
     // The volcano's row follows Black Hole's and the one without Black Hole in the table by army.
     if (factory && volcano && colours !== null && colours >= 64) Object.assign(found, { factory, volcano, palette: u16s(rom.bytes, colours - 64, 48).map((c) => c & 0x7fff) });
   }
-  const { small, cannons, deathray, factory, volcano, palette } = found;
-  return small && cannons && deathray && factory && volcano && palette ? { small, cannons, deathray, factory, volcano, palette } : null;
+  const { small, hqs, cannons, deathray, factory, volcano, palette } = found;
+  return small && hqs && cannons && deathray && factory && volcano && palette ? { small, hqs, cannons, deathray, factory, volcano, palette } : null;
 }
 
 /** The structure drawings laid out as the kit keeps them: each one's tiles in rows, one drawing after the other. */
@@ -122,10 +130,16 @@ class Sheet {
   }
 }
 
-/** AW2's structure drawings (`ArtKit.structures`, `structureSheet`); nothing when a loader is not found (another game, a hack). */
-export function readAw2Structures(rom: GbaRom): Pick<ArtKit, 'structures' | 'structureSheet'> {
+/** What AW2 draws as sprites over its plain ground. */
+export interface Aw2Objects extends Pick<ArtKit, 'structures' | 'structureSheet'> {
+  /** The HQ sprite of each army (`ARMY_ORDER`): `HQ_TILES` 4bpp tiles in rows of two, to be drawn in the owner's army colours. */
+  headquarters: Uint8Array[];
+}
+
+/** AW2's structure and HQ drawings (`ArtKit.structures`, `structureSheet`, `tallBuildings`); null when a loader is not found (another game, a hack). */
+export function readAw2Objects(rom: GbaRom): Aw2Objects | null {
   const src = findSources(rom);
-  if (!src) return {};
+  if (!src) return null;
   const sheet = new Sheet();
   for (const [key, first] of Object.entries(SMALL)) sheet.add(key, src.small, first, TALL, 0);
   sheet.add('destroyed', src.cannons, 0, SQUARE, 0);
@@ -134,5 +148,6 @@ export function readAw2Structures(rom: GbaRom): Pick<ArtKit, 'structures' | 'str
   sheet.add('deathray', src.deathray, 0, SQUARE, 0);
   sheet.add('factory', src.factory, 0, FACTORY, 0);
   sheet.add('volcano', src.volcano, 0, VOLCANO, 2);
-  return { structures: sheet.structures, structureSheet: { tiles: sheet.tiles(), palette: src.palette } };
+  const headquarters = Array.from({ length: HQ_BYTES / (HQ_TILES * 32) }, (_, a) => src.hqs.slice(a * HQ_TILES * 32, (a + 1) * HQ_TILES * 32));
+  return { structures: sheet.structures, structureSheet: { tiles: sheet.tiles(), palette: src.palette }, headquarters };
 }

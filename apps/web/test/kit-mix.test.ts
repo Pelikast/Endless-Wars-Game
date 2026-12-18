@@ -23,7 +23,9 @@ const kit = (over: Partial<ArtKit>): ArtKit => ({
 /** The three games' kits as their ROMs give them: what each has a drawing of. */
 const aw1 = kit({ game: 'aw1', tallSnow: 100, tallBuildings: { 'hq:orangeStar': [10, 0], city: [20, 1], 'base:neutral': [30, 1], base: [32, 1] } });
 const aw2 = kit({
-  buildings: { 'hq:orangeStar': 1, 'hq:blueMoon': 2, city: 3, lab: 4, silo: 5, siloUsed: 6 },
+  buildings: { city: 3, lab: 4, silo: 5, siloUsed: 6 },
+  // Its HQs alone stand up (16x32 sprites, one per army), the other properties are flat.
+  tallBuildings: { 'hq:orangeStar': [100, 8], 'hq:blueMoon': [108, 8], 'hq:blackHole': [132, 8] },
   autotile: { '1': 0, '15': 7, '16': 8, '9': 9 },
   structures: { laser: [0, 0, 16, 32], 'minicannon:down': [8, 0, 16, 32], 'blackCannon:up': [16, 0, 48, 48], deathray: [52, 0, 48, 48], factory: [88, 0, 48, 64], destroyed: [136, 0, 48, 48] },
   // Colour 11 of the first two rows: the sprites' painted shadow.
@@ -52,9 +54,12 @@ describe('what each ROM draws, to mix the graphics of the player\'s ROMs', () =>
     expect(buildingArt(awds, 'city', 'orangeStar', true)).toEqual({ tall: [42, 3] });
   });
 
-  it('draws the HQ of an army a flat kit has none for as Orange Star\'s', () => {
-    expect(buildingArt(aw2, 'hq', 'blueMoon', false)).toEqual({ flat: 2, army: 1 });
-    expect(buildingArt(aw2, 'hq', 'blackHole', false)).toEqual({ flat: 1, army: 4 });
+  it('stands the HQ of AW2 up, one drawing per army in its owner\'s colours, while its other properties stay flat', () => {
+    expect(buildingArt(aw2, 'hq', 'blueMoon', false)).toEqual({ tall: [108, 10] });
+    expect(buildingArt(aw2, 'hq', 'blackHole', false)).toEqual({ tall: [132, 13] });
+    // An HQ no army owns: Orange Star's drawing in the neutral colours.
+    expect(buildingArt(aw2, 'hq', undefined, false)).toEqual({ tall: [100, 8] });
+    expect(buildingArt(aw2, 'city', 'blueMoon', false)).toEqual({ flat: 3, army: 1 });
   });
 
   it('has no drawing of what its game does not have', () => {

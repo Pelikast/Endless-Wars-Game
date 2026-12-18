@@ -16,9 +16,10 @@ import type { MeteorKit } from './gbameteor.js';
  * - each map tile id (the u16 of the maps) is a 16x16 block of four tilemap entries
  *   (tile, flips, palette), 0x400 blocks right before the tile id -> terrain table;
  * - the three weather palettes (clear, rain, snow: 8 BG palettes each) come right before the blocks;
- * - properties and silos are drawn over the block from tiles 0x280.. of the same set,
- *   coloured by the army palettes (Orange Star, Blue Moon, Green Earth, Yellow Comet,
- *   Black Hole, then the same five dimmed);
+ * - cities, bases, airports, ports, labs and silos are drawn over the block from tiles 0x280..
+ *   of the same set, coloured by the army palettes (Orange Star, Blue Moon, Green Earth, Yellow
+ *   Comet, Black Hole, then the same five dimmed); the HQs are not among them (those tiles
+ *   repeat the laser's and the minicannons'): they are 16x32 sprites (`tallBuildings`);
  * - units are 16x16 sprites (four tiles each, three animation frames) indexed by
  *   army and unit type (sub_080261A4), coloured by the same army palettes;
  * - the structures are sprites over plain blocks (`readAw2Structures`, `gbastructures.ts`).
@@ -63,7 +64,8 @@ export interface ArtKit {
    */
   tall?: Record<number, [number, number]>;
   /**
-   * Dual Strike and AW1: 16x32 building drawings, keys kind, `hq:army` or `kind:neutral`:
+   * Dual Strike and AW1: 16x32 building drawings, keys kind, `hq:army` or `kind:neutral` (AW2: only
+   * `hq:army`, its other properties being `buildings`):
    * [first tile, palette of the neutral one]; an army's is that palette + its index + 1.
    */
   tallBuildings?: Record<string, [number, number]>;
@@ -152,7 +154,7 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 8;
+export const ART_VERSION = 9;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];
@@ -301,17 +303,20 @@ export function blockPixels(kit: ArtKit, id: number, look: MapLook = clearLook(k
   return out;
 }
 
-/** Palette of an army (index in `ARMY_ORDER`, -1 = neutral), dimmed for units that have moved. */
-export function armyPalette(kit: ArtKit, army: number, dim = false): Uint16Array {
-  if (army >= 0) return kit.armyPalettes.subarray((army + (dim ? 5 : 0)) * 16, (army + (dim ? 5 : 0)) * 16 + 16);
-  // Neutral buildings: Orange Star's shades turned grey (the game recolours them the same way).
-  const os = kit.armyPalettes.subarray(0, 16);
-  return os.map((c, i) => {
+/** Neutral buildings' palette: Orange Star's (the first of `armyPalettes`) shades turned grey (the game recolours them the same way). */
+export function neutralPalette(armyPalettes: Uint16Array): Uint16Array {
+  return armyPalettes.slice(0, 16).map((c, i) => {
     if (i < 2 || i > 7) return c;
     const [r, g, b] = rgb555(c);
     const l = Math.min(31, Math.round(((r * 0.3 + g * 0.59 + b * 0.11) / 255) * 31 * 1.08));
     return l | (l << 5) | (l << 10);
   });
+}
+
+/** Palette of an army (index in `ARMY_ORDER`, -1 = neutral), dimmed for units that have moved. */
+export function armyPalette(kit: ArtKit, army: number, dim = false): Uint16Array {
+  if (army >= 0) return kit.armyPalettes.subarray((army + (dim ? 5 : 0)) * 16, (army + (dim ? 5 : 0)) * 16 + 16);
+  return neutralPalette(kit.armyPalettes);
 }
 
 /** RGBA pixels (16x16) of a building sprite (colour 0 transparent). */

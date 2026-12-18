@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, undrawnTerrains, walkPixels } from '../src/index.js';
+import { ARMY_ORDER, blockPixels, buildingPixels, GbaRom, readRom, spritePixels, tallPixels, terrainBlocks, armyPalette, undrawnTerrains, walkPixels } from '../src/index.js';
 import { decodeDsTiles, readDs } from '../src/ds.js';
 import { isGrandBoltMap } from '../src/dsgrandbolt.js';
 import { lz77File, NdsRom } from '../src/nds.js';
@@ -22,7 +22,8 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     const a = art!;
     expect(a.bgTiles.length).toBeGreaterThanOrEqual(0x300 * 32);
     expect(a.blocks.length).toBe(0x400 * 4);
-    expect(a.bgPalettes.map((p) => p.length)).toEqual([128, 128, 128]);
+    // Terrain palettes, then the HQs' (neutral and the five armies).
+    expect(a.bgPalettes.map((p) => p.length)).toEqual([224, 224, 224]);
     expect(a.armyPalettes.length).toBe(160);
     expect(Object.keys(a.units).length).toBe(19);
     expect(a.meteor?.tiles.length).toBe(2048);
@@ -52,6 +53,32 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     }
     // The map's own cells under them stay plain blocks.
     expect(undrawnTerrains(a).has('structure')).toBe(false);
+  });
+
+  it('draws each army\'s HQ from the 16x32 HQ sprites, not from the structure drawings the map tileset repeats at 0x28C..', () => {
+    const a = art!;
+    // Tiles 0x28C.. of the map tileset are the laser's and the minicannons' sprites: the HQ is not drawn from there.
+    expect(Object.keys(a.buildings).filter((k) => k.startsWith('hq'))).toEqual([]);
+    const tile = (n: number) => a.bgTiles.subarray(n * 32, n * 32 + 32).join();
+    const structureTiles = new Set<string>();
+    for (let t = 0; t < a.structureSheet!.tiles.length; t += 32) structureTiles.add(a.structureSheet!.tiles.subarray(t, t + 32).join());
+    const seen = new Set<string>();
+    for (const army of ARMY_ORDER) {
+      const entry = a.tallBuildings?.[`hq:${army}`];
+      expect(entry, army).toBeDefined();
+      const [first, row] = entry!;
+      const drawing = Array.from({ length: 8 }, (_, k) => tile(first + k));
+      // A 16x32 drawing: eight tiles in rows, none of them a structure's, and one drawing per army.
+      for (const t of drawing) expect(structureTiles.has(t), army).toBe(false);
+      seen.add(drawing.join('|'));
+      for (let owner = -1; owner < 5; owner++) {
+        const px = tallPixels(a, first, row + owner + 1);
+        expect(px.filter((_, i) => i % 4 === 3 && px[i] === 255).length, `${army} owned by ${owner}`).toBeGreaterThan(150);
+      }
+    }
+    expect(seen.size).toBe(5);
+    // The palette rows of the drawings: neutral, then the five armies.
+    expect(a.bgPalettes.map((p) => p.length)).toEqual([224, 224, 224]);
   });
 
   it('draws each map terrain with blocks of the same terrain', () => {

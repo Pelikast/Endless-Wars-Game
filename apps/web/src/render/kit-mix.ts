@@ -21,13 +21,11 @@ export function buildingArt(kit: ArtKit, terrain: TerrainId, army: string | unde
   const a = armyIndex(army);
   // Silos belong to nobody: always in the neutral colours.
   const ownerless = terrain === 'silo' || terrain === 'siloUsed';
-  if (kit.tallBuildings) {
-    const all = kit.tallBuildings;
-    const b = terrain === 'hq' ? all[`hq:${army ?? 'orangeStar'}`] : ((a < 0 ? all[`${terrain}:neutral`] : undefined) ?? all[terrain]);
-    const snow = snowy && kit.tallSnow ? kit.tallSnow : 0;
-    return b ? { tall: [b[0] + snow, b[1] + (ownerless ? 0 : a + 1)] } : null;
-  }
-  const first = terrain === 'hq' ? (kit.buildings[`hq:${army}`] ?? kit.buildings['hq:orangeStar']) : kit.buildings[terrain];
+  const all = kit.tallBuildings;
+  const tall = all && (terrain === 'hq' ? all[`hq:${army ?? 'orangeStar'}`] : ((a < 0 ? all[`${terrain}:neutral`] : undefined) ?? all[terrain]));
+  if (tall) return { tall: [tall[0] + (snowy && kit.tallSnow ? kit.tallSnow : 0), tall[1] + (ownerless ? 0 : a + 1)] };
+  // AW2 stands only its HQs up: its other properties are flat drawings.
+  const first = kit.buildings[terrain];
   return first === undefined ? null : { flat: first, army: ownerless ? -1 : a };
 }
 
