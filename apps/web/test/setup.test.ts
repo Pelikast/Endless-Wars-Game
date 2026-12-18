@@ -7,7 +7,7 @@ import { Controller } from '../src/game/controller.js';
 import { Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
 import { coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
-import { firstInView } from '../src/ui/widgets/list.js';
+import { scrollToReveal } from '../src/ui/widgets/list.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
 import { mosaicMap, pickTitleMap } from '../src/brand/title-maps.js';
@@ -129,12 +129,17 @@ describe('setup draft', () => {
 
 describe('console list and pick screens', () => {
   it('scrolls as little as possible, with a row of context', () => {
-    expect(firstInView(0, 0, 5, 3)).toBe(0);
-    expect(firstInView(4, 0, 5, 20)).toBe(1);
-    expect(firstInView(19, 0, 5, 20)).toBe(15);
-    expect(firstInView(5, 3, 5, 20)).toBe(3);
-    expect(firstInView(3, 3, 5, 20)).toBe(2);
-    expect(firstInView(0, 15, 5, 20)).toBe(0);
+    const row = 38.4; // a phone's scale is rarely whole: no rounding may creep in
+    const view = row * 5;
+    const reveal = (i: number, scroll: number) => scrollToReveal(i * row, (i + 1) * row, scroll, view, row);
+    expect(reveal(0, 0)).toBe(0);
+    expect(reveal(3, 0)).toBe(0);
+    expect(reveal(4, 0)).toBeCloseTo(row, 6);
+    expect(reveal(29, 0)).toBeCloseTo(26 * row, 6);
+    expect(reveal(5, 3 * row)).toBeCloseTo(3 * row, 6);
+    expect(reveal(3, 3 * row)).toBeCloseTo(2 * row, 6);
+    expect(reveal(0, 15 * row)).toBe(0);
+    expect(scrollToReveal(0, 40, 0, 60, 40)).toBe(0); // short view: no context margin
   });
 
   it('lays out the list and the preview upright and wide, whole rows, clear of the safe area', () => {

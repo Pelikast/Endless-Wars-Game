@@ -36,7 +36,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   keep the badge on it. Hooks: `data-entry` stays.
 - [x] A3. Options: remove the test notification button (`ui/options-screen.ts`, `app/notifications.ts`
   `testNotify`, its texts, the e2e step if any).
-- [ ] A4. Gamepad (iPhone Safari): the focused entry of a list or menu is not always scrolled into view;
+- [x] A4. Gamepad (iPhone Safari): the focused entry of a list or menu is not always scrolled into view;
   scroll the focused item into view on gamepad moves (find the shared list/cursor widget in `ui/widgets`).
 
 ### Lot B: visible bugs on ROM maps

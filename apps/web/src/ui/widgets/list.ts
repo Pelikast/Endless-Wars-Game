@@ -5,17 +5,16 @@ import { esc } from '../dom.js';
 export const ROW = 16;
 
 /**
- * The first row in view so that row `index` shows: scrolls as little as
- * possible from `first`, keeping one row of context above and below when
- * the list shows four rows or more.
+ * The scroll offset that shows an item spanning `top`..`bottom` (content
+ * coordinates) in a view `view` tall currently scrolled to `scroll`: as
+ * little movement as possible (none when it already shows), keeping `margin`
+ * of context on both sides when the view is at least four items tall.
  */
-export function firstInView(index: number, first: number, visible: number, count: number): number {
-  if (count <= visible) return 0;
-  const margin = visible >= 4 ? 1 : 0;
-  let f = first;
-  if (index - margin < f) f = index - margin;
-  if (index + margin > f + visible - 1) f = index + margin - visible + 1;
-  return Math.max(0, Math.min(count - visible, f));
+export function scrollToReveal(top: number, bottom: number, scroll: number, view: number, margin: number): number {
+  const m = view >= 4 * (bottom - top) ? margin : 0;
+  if (top - m < scroll) return Math.max(0, top - m);
+  if (bottom + m > scroll + view) return Math.max(0, bottom + m - view);
+  return scroll;
 }
 
 /** Shows the arrows telling there is more above or below a scrolled box (classes on its window). */
@@ -25,11 +24,17 @@ export function markScroll(box: HTMLElement): void {
   win?.classList.toggle('more-down', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
 }
 
-/** Scrolls `box` (never its ancestors) so that `el` shows. */
-export function keepInView(box: HTMLElement, el: HTMLElement): void {
-  const top = el.offsetTop - box.offsetTop;
-  if (top < box.scrollTop) box.scrollTop = top;
-  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight;
+/**
+ * Scrolls `box` (never its ancestors) so that `el` shows, with `margin` of context.
+ * Measured with fractional rects: on phones `--k` is rarely whole, and the
+ * rounded `offsetTop` / `offsetHeight` drift by several pixels over a long list,
+ * leaving the last rows off screen.
+ */
+export function keepInView(box: HTMLElement, el: HTMLElement, margin = 0): void {
+  const b = box.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const top = r.top - b.top + box.scrollTop;
+  box.scrollTop = scrollToReveal(top, top + r.height, box.scrollTop, box.clientHeight, margin);
 }
 
 /** One row: its inner html (already escaped) and extra classes. */
@@ -50,7 +55,6 @@ export interface ListRow {
 export class CursorList {
   index = 0;
   private count = 0;
-  private first = 0;
   private touch = false;
 
   constructor(
@@ -66,7 +70,6 @@ export class CursorList {
   /** New rows; the cursor goes to `index` (kept in range). */
   setRows(rows: ListRow[], index: number): void {
     this.count = rows.length;
-    this.first = 0;
     this.ul.scrollTop = 0;
     this.ul.innerHTML =
       rows.map((r, i) => `<li><button class="ew-item ${r.cls ?? ''}" role="option" data-i="${i}"${r.cmd ? ` data-cmd="${esc(r.cmd)}"` : ''}>${r.html}</button></li>`).join('') +
@@ -106,12 +109,9 @@ export class CursorList {
 
   /** Keeps the chosen row in view (after a new layout too). */
   scrollTo(): void {
-    const row = this.ul.querySelector<HTMLElement>('li')?.offsetHeight ?? 0;
-    if (!row) return;
-    const visible = Math.max(1, Math.floor(this.ul.clientHeight / row));
-    // The finger may have scrolled since: start from what is in view now.
-    this.first = firstInView(this.index, Math.round(this.ul.scrollTop / row), visible, this.count);
-    this.ul.scrollTop = this.first * row;
+    const row = this.ul.querySelectorAll<HTMLElement>('li')[this.index];
+    if (!row?.offsetHeight) return;
+    keepInView(this.ul, row, row.getBoundingClientRect().height);
     this.marks();
   }
 
