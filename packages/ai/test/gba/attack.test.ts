@@ -97,6 +97,65 @@ describe('AW1 attack score (0x0805F914, aw1.md § 3)', () => {
   });
 });
 
+/** The score the ROM reads back: the 32-bit result, 0 when negative, stored with `strh` (AW1 0x0805F8C6, AW2 0x080589E2). */
+const stored = (raw: number) => Math.max(0, raw) & 0xffff;
+
+describe.each(['aw1', 'aw2'] as const)('%s attack score as the candidate list stores it (16-bit)', (game) => {
+  /** A tank at (2, 0) between a nearly dead infantry capturing an HQ (0, 0) and a full-HP one capturing a base (4, 0), both capture 20. */
+  const duel = () => {
+    const b = board(['H0 . . . b0'], [['tank', 0, 2, 0], ['infantry', 1, 0, 0], ['infantry', 1, 4, 0]], { rules: { base: game } });
+    b.s.units[1]!.hp = 30;
+    for (const u of [b.s.units[1]!, b.s.units[2]!]) u.capture = 20;
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    return { b, a };
+  };
+
+  it('wraps a score past 65535 modulo 65536 (strh)', () => {
+    const { b, a } = duel();
+    const [rawDamage, lost] = rolled(b, [1, 0], 0, 0);
+    // HQ: 32 × ((20 + 3) / 5 + 1) × 100 >> 4 = 1000 per HP%; the blow destroys it, so at least 50 count.
+    const raw = Math.max(50, rawDamage) * 1000 - (game === 'aw1' ? 34 : 6) * lost;
+    expect(raw).toBeGreaterThan(0xffff);
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(stored(raw));
+  });
+
+  it('prefers a smaller candidate over one whose score wrapped past 65535', () => {
+    const { b, a } = duel();
+    const wrapped = scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)!;
+    const smaller = scoreAttack(a, idx(b, 3, 0), b.s.units[2]!)!;
+    // Unwrapped, the HQ capturer would win; the first target in row-major order is the HQ one.
+    expect(smaller).toBeGreaterThan(wrapped);
+    expect(pickAttack(a)).toEqual({ dest: idx(b, 3, 0), then: { type: 'attack', x: 4, y: 0 } });
+  });
+});
+
+describe.each(['aw1', 'aw2'] as const)('%s attack score on a kill or a loss (the forecast keeps the raw damage in +0x12)', (game) => {
+  it('counts the damage a killing blow would deal beyond the HP left (at least 50)', () => {
+    const b = board(['. . .'], [['tank', 0, 0, 0], ['infantry', 1, 2, 0]], { rules: { base: game } });
+    b.s.units[1]!.hp = 20;
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    const [raw] = rolled(b, [1, 0], 2, 0);
+    expect(raw).toBeGreaterThan(50);
+    // 100 >> 4 = 6 in AW2; AW1 weighs an infantry (class 1) 10 × 10 × 10 = 1000 >> 4 = 62.
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(raw * (game === 'aw1' ? 62 : 6));
+  });
+
+  it('counts the raw counter damage, plus 50 when it destroys the attacker', () => {
+    const profile = profileWith({ infantry: { risk: 255 } });
+    const b = board(['. . H0'], [['infantry', 0, 1, 0], ['infantry', 1, 2, 0]], { rules: { base: game }, players: [{ army: 'orangeStar', ai: true, gbaAiProfile: profile }, { army: 'blueMoon' }] });
+    b.s.units[0]!.hp = 10;
+    b.s.units[1]!.capture = 20;
+    const a = b.actor(1);
+    a.rng = new NoLuck(0);
+    const [dealt, lost] = rolled(b, [1, 0], 2, 0);
+    expect(lost).toBeGreaterThan(10);
+    const factor = (32 * 7 * 100) >> 4;
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(stored(dealt * factor - (game === 'aw1' ? 31 : 6) * (lost + 50)));
+  });
+});
+
 describe('GBA AI attack choice (sub_080587FC, sub_0805878C, sub_08058BB4)', () => {
   it('strikes from the side with no threat (+100), the later side on ties', () => {
     const b = board(['. . . . .', '. . . . .', '. . . . .'], [['tank', 0, 0, 1], ['infantry', 1, 2, 1]]);

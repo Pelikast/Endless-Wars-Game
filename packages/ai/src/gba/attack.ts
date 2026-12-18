@@ -92,8 +92,13 @@ function multiplier(a: Actor, e: Unit): number {
  * forced: attacker good and bad, then the defender's, from the unit's
  * stream): `dealt × (m >> 4) − w × lost`, w = 6 in AW2 and the attacker's
  * class weight in AW1; 0 when refused; null when the hit deals nothing (no
- * candidate). A level that takes any trade (level-options.ts) counts only
- * the HP dealt, with no cut-off.
+ * candidate). `dealt` and `lost` are the forecast's raw damage (struct field
+ * +0x12, not capped to the HP left), with 50 as the floor of a kill and
+ * added to a loss that destroys the attacker. The scan stores the result
+ * with `strh` (AW1 0x0805F8C6, AW2 0x080589E2) after turning a negative one
+ * into 0, and the pick reads it back with `ldrh`: it wraps modulo 65536.
+ * A level that takes any trade (level-options.ts) is ours, not the ROM's: it
+ * counts only the HP dealt, with no cut-off and no wrap.
  */
 export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const { s, rules } = a.t;
@@ -102,13 +107,13 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   if (!sides) return null;
   const r = resolveBattleWith(rules.base, sides.attacker, sides.defender, sides.canCounter, (range) => a.rng.below(range), sides.defenderFirst);
   if (r.defenderHpLost === 0) return null;
-  const lost = a.u.hp - r.attackerHp + (r.attackerHp === 0 ? 50 : 0);
-  const dealt = r.defenderHp === 0 ? Math.max(50, e.hp) : e.hp - r.defenderHp;
   const factor = multiplier(a, e) >> 4;
-  if (a.t.options.anyTrade) return dealt * factor;
+  if (a.t.options.anyTrade) return (r.defenderHp === 0 ? Math.max(50, e.hp) : e.hp - r.defenderHp) * factor;
+  const lost = r.attackerHpLost + (r.attackerHp === 0 ? 50 : 0);
+  const dealt = r.defenderHp === 0 ? Math.max(50, r.defenderHpLost) : r.defenderHpLost;
   if (lost >= a.row.risk) return 0;
   const weight = a.t.game === 'aw1' ? AW1_LOSS_WEIGHT[aw1Class(a.u.type)] : 6;
-  return Math.max(0, dealt * factor - weight * lost);
+  return Math.max(0, dealt * factor - weight * lost) & 0xffff;
 }
 
 /** sub_08058744: tiles a direct unit can hit after moving (reach and one ring), or an indirect one's fire range from where it stands. */
