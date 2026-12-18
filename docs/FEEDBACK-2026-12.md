@@ -64,9 +64,18 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   chunks, as the ranked replay does (`docs/MATCHES.md` § 9 decision 4 reversed by the owner).
 - [ ] G3. No more links: the invitation is a code only; a "Rejoindre" entry asks for it (the installed
   web app cannot open links). Old links: show the code instead.
-- Owner's decisions still to take before G: ROM maps on the server (the server keeps the host's map
-  extracted from their ROM and hands it to the other player; § 9 decision 2 had refused it); the computer's
-  level online (Normal only recommended).
+- Owner's wishes (18/12/2026): every map playable online, ROM maps included, **without the server keeping
+  a map extracted from a ROM** (both players must own the same game), and the computer armies' turns
+  computed **on a device**, not by Supabase. Design proposed to the owner (to confirm at the start of G):
+  a second kind of battle, **"between devices"**, used when the map comes from a ROM or the battle has
+  computer armies: the server keeps only the map's fingerprint (game, map id, extraction version, hash of
+  the extracted map), the seed and the action log, and relays turns and notifications; each device rebuilds
+  the map from its own ROM (join refused when the fingerprint differs) and replays every action, so an
+  illegal action or a computer move that is not the AI's own choice is caught by the other device. The
+  device of the human playing before computer armies plays their turns (in seat order) before sending.
+  Limits to state to the players: fog and luck are not protected against a modified app (every device holds
+  the whole state and the seed); fine for friendly, unranked battles. Human-only battles on community or own
+  maps keep today's server referee (fog protected). The computer's level online: Normal (recommended).
 
 ### Lot D: tools (instead of a full decompilation, too costly)
 - [ ] D1. AW1 ↔ AW2 function diff: for every pair matched in `aw1.md` § 1, normalised disassembly
@@ -85,7 +94,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 ### Lot F: original rules (after the owner's choice of variants)
 - [ ] F1. Variants: on Normal, AW1/AW2 maps play the original with its bugs by default, with an option
   "fix the original game's bugs" (luck lock, soldier sign, score wrap) and separate leaderboards
-  (owner's decision to take; ranks keep the original conditions, decision of 04/11/2026).
+  (**decided by the owner on 18/12/2026**; the "ghost city" is documented, not reproduced).
 - [ ] F2. Luck lock from the scripts (§ 1), engine rule + mission data (extraction version + 1).
 - [ ] F3. Random weather (Drake, versus).
 
