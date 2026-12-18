@@ -11,7 +11,7 @@ import type { ListRow } from '../widgets/list.js';
 import type { PreviewText } from './preview.js';
 
 /** A warning the player should see in the list: parts of the mission that do not play as in the game. */
-export const warns = (m: RomMission): boolean => m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
+const warns = (m: RomMission): boolean => m.issues.some((i) => i.type === 'structures' || i.type === 'objectiveUnread');
 
 /** One row per series: its name and number of missions. */
 export const seriesRows = (series: Series[]): ListRow[] =>

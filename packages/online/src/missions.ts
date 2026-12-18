@@ -16,7 +16,7 @@ const MISSION_ID = /^(aw1|aw2|awds):\d{1,4}(:hard)?$/;
 export const isMissionId = (v: unknown): v is string => typeof v === 'string' && MISSION_ID.test(v);
 
 /** Highest `ROM_READER_VERSION` accepted (it is only recorded). */
-const MAX_READER = 1000;
+export const MAX_READER = 1000;
 
 /** What a ranked game on a mission needs of it: the parts of the `RomMission` that change the game or its score. */
 export interface MissionContent {

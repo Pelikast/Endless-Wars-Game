@@ -1,5 +1,6 @@
 import type { Action, GameEvent, GameId, GameState, Landscape, MapDef, Player, RulesetChoice, TileState, Unit } from '@awm/engine';
 import type { GameSetup } from '../game.js';
+import type { DeviceSource, DeviceTurn, MapFingerprint, MatchKind, SeatPlan } from './devices/types.js';
 
 /**
  * Shapes of an online battle (docs/MATCHES.md § 4): what the server keeps
@@ -167,7 +168,7 @@ export interface MatchUpdate {
   notify: MatchNotice[];
 }
 
-/** What an invitation shows before it is taken (`peek`): the battle's map and game, who made it, how many seats are taken. */
+/** What an invitation shows before it is taken (`peek`): the battle's map and game, who made it, how many seats are taken (a battle between devices: how many human seats). */
 export interface MatchPreview {
   mapName: string;
   base: GameId;
@@ -175,6 +176,11 @@ export interface MatchPreview {
   creator: string | null;
   taken: number;
   seats: number;
+  /** Only a battle between devices sets the three below (absent: server-refereed). */
+  kind?: MatchKind;
+  /** The ROM map's fingerprint a joiner's device must match (absent: a shared map). */
+  fingerprint?: MapFingerprint;
+  plan?: SeatPlan;
 }
 
 /** What a player asks of the server. */
@@ -182,7 +188,10 @@ export type MatchRequest =
   | { op: 'create'; mapId?: string; map?: MapDef; settings: MatchSettings; co: string | null; tagCo?: string | null }
   /** `code`: an invitation code as `inviteKey` reads it (a legacy token stays as it is). */
   | { op: 'peek'; code: string }
-  | { op: 'join'; code: string; co: string | null; tagCo?: string | null }
+  | { op: 'join'; code: string; co: string | null; tagCo?: string | null; fingerprint?: MapFingerprint }
+  /** A battle between devices (docs/MATCHES.md § 13.3): `armies` only with a ROM source, one `ARMIES` id per seat. */
+  | { op: 'createDevices'; source: DeviceSource; plan: SeatPlan; seat: Seat; settings: MatchSettings; base: GameId; armies?: string[]; co: string | null; tagCo?: string | null }
+  | { op: 'turn'; match: string; seq: number; turns: DeviceTurn[]; ended: MatchOutcome | null }
   | { op: 'act'; match: string; seq: number; action: Action }
   | { op: 'undo'; match: string; seq: number }
   | { op: 'resign'; match: string }

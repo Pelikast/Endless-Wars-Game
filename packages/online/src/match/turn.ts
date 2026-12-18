@@ -14,7 +14,7 @@ import type { MatchNotice, MatchRecord, MatchRequest, MatchStep, MatchUndo, Matc
  */
 
 /** Turns ended by the clock in a row after which the army resigns. */
-const MISSED_TURNS_LIMIT = 2;
+export const MISSED_TURNS_LIMIT = 2;
 
 const json = (v: unknown) => JSON.stringify(v);
 const fail = (reason: string, detail?: string): { ok: false; reason: string; detail?: string } => ({ ok: false, reason, ...(detail ? { detail } : {}) });

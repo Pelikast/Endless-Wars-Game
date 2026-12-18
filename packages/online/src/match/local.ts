@@ -4,7 +4,8 @@ import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../serv
 import { drawCode } from './code.js';
 import { matchRules, createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './lobby.js';
 import { KEPT_STEPS, matchDeadline, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
-import { checkMatchMap, checkMatchRequest } from './setup.js';
+import { checkMatchMap } from './maps.js';
+import { checkMatchRequest } from './setup.js';
 import { playMatch, timeoutMatch } from './turn.js';
 import { matchView, publicMap } from './view.js';
 import { sortMatches, type MatchService, type MatchSummary, type NewMatchRequest } from './service.js';

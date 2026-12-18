@@ -1,7 +1,8 @@
 import type { MapDef } from '@awm/engine';
 import { rulesFor, startGame } from '../game.js';
 import type { Checked } from '../validate.js';
-import { checkSeatCos, matchSetup } from './setup.js';
+import { checkSeatCos } from './maps.js';
+import { matchSetup } from './setup.js';
 import type { MatchNotice, MatchPreview, MatchRecord, MatchSeat, MatchSettings, MatchStatus, MatchUpdate, Seat } from './types.js';
 
 /**
@@ -17,14 +18,14 @@ export function matchStatus(r: MatchRecord): MatchStatus {
 }
 
 /** The seats a player holds (one on the server; `LocalMatches` lets one device hold them all). */
-export function seatsOf(r: MatchRecord, user: string): Seat[] {
+export function seatsOf(r: Pick<MatchRecord, 'seats'>, user: string): Seat[] {
   return r.seats.flatMap((s, i) => (s?.user === user ? [i] : []));
 }
 
 /** The rules a battle plays with (resolved on each request: they are not stored). */
 export const matchRules = (r: MatchRecord) => rulesFor(r.setup.map, r.setup.base).rules;
 
-const newSeat = (user: string, co: string | null, tagCo: string | null): MatchSeat => ({ user, co, tagCo, missed: 0, resigned: false });
+export const newSeat = (user: string, co: string | null, tagCo: string | null): MatchSeat => ({ user, co, tagCo, missed: 0, resigned: false });
 
 /** What the server draws for a new battle. */
 export interface MatchDraw {
