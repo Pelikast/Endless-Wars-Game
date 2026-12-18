@@ -2,7 +2,7 @@
 
 Written on 18/12/2026 (session 95) from the owner's summary of the Reddit comments (r/decomps), the owner's
 own tests of 0.2.0 and a long exchange with an AW1 AI researcher of the Advance Wars community
-("FidelWars"). Order of the lots **decided by the owner on 18/12/2026: A, B, C, G, D, E, F, then H later.**
+("FidelWars"). Order of the lots **decided by the owner on 18/12/2026: A, B, C, G, D, E, F, then H and I later.**
 Each lot is **published to production when done, with version + 1** (owner, 18/12/2026; the online design of lot G confirmed the same day). Each lot is one orchestrated session (`CLAUDE.md`, « Orchestration »); tick the lot and its tasks here as
 they land, so the next session starts from this file and `docs/PLAN.md` alone.
 
@@ -122,6 +122,22 @@ Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` alre
 
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
+
+### Lot I (later, owner's request 18/12/2026): move suggestions and game analysis (4 to 5 sessions)
+Like a chess app's hints and review, as a trainer (no exact "engine": a turn is many unit actions, luck
+and fog make every judgement an estimate).
+- [ ] I1. An explainable evaluation: the score of a position split into named terms (funds, HP × cost,
+  properties and captures, threats and expected losses with luck as an average and a kill chance),
+  built on `packages/ai/src/evaluate.ts`; tests.
+- [ ] I2. "Hint" for the selected unit: every destination and action, the enemy's reply estimated one
+  turn ahead (`search.ts`), on the device; short explanations from the terms that differ, through `t()` in
+  the 6 languages (no external AI, nothing sent).
+- [ ] I3. Post-game review: replay the action log, at each action compare the move played with the best
+  found, an advantage curve, moves marked "inaccuracy" / "mistake", each with its explanation; the review
+  sees only what the player saw (fog).
+- [ ] I4. Tune with the levels arena (hints must make Normal play better).
+- [ ] I5. (Optional) a whole-turn suggestion by approximate search.
+- Never during ranked games or online battles: free games and the review after a game only.
 
 ## 3. Reply to the researcher
 Drafted in French for the owner on 18/12/2026 (session 95), sent by the owner. Their save files (being prepared on
