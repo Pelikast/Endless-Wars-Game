@@ -8,10 +8,11 @@ const fs = require('node:fs');
 
 const SHEET = '.ew-setup:not([hidden])';
 
-/** Opens the browser on the single-file build; `ctx.finish()` closes it and exits on any console error or warning. */
-async function startScenario(argv) {
+/** Opens the browser on the single-file build; `ctx.finish()` closes it and exits on any console error or warning.
+ *  `options.roms`: the scenario imports the ROMs, so `ctx.dev` has no `dev=norom`. */
+async function startScenario(argv, options = {}) {
   const [base, out, mode] = argv;
-  const dev = `dev=norom${mode === 'classic' ? '&dev=classic' : ''}`;
+  const dev = [options.roms ? '' : 'dev=norom', mode === 'classic' ? 'dev=classic' : ''].filter(Boolean).join('&');
   fs.mkdirSync(out, { recursive: true });
   const errors = [];
   const browser = await chromium.launch();
