@@ -65,7 +65,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   a tap that moves the cursor (`!again`): with a mouse (hover moved it) or A on a keyboard or pad, a
   structure opens the game menu instead of its zone.
 
-### Lot C: AW1 AI, confirmed defects (golden replay reference changes; redeploy the edge functions)
+### Lot C: AW1 AI, confirmed defects (golden replay reference changes; redeploy the edge functions) — done, published as 0.2.3 (18/12/2026, session 98)
 - [x] C1. Soldier phase: AW1 attacks when `row[0] < roll` (§ 1), AW2 unchanged.
 - [x] C2. Lander purchase: AW1 uses `profile[0x07]` unhalved; check and fix AW2's land count (soldiers). **Done:** AW1 no longer halves the quota. AW2 checked, unchanged: `sub_08060A20` halves (`lsrs #1` at `0x08060A60`) and its land count `sub_08057F54(7)` includes the soldiers (`+0x1A & 7`, Infantry and Mech = 1), contrary to the researcher's memory.
 - [x] C3. Attack score wraps to 16 bits unsigned in AW1 (and AW2 if its code does the same). **Done:** both games store the score with `strh` after turning a negative one into 0 (AW1 `0x0805F8C6`, AW2 `0x080589E2`) and pick with `ldrh`, strictly above 0. The "to verify" point settled from the code: `dealt` and `lost` are the forecast's raw damage (field `+0x12` = `(100 − def) × base / 100`, AW1 `0x08023474`, AW2 `0x08024E42`), not capped to the HP left; a kill floors `dealt` at 50. Both games fixed; Easy's any-trade score (ours) unchanged.
