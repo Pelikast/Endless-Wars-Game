@@ -103,7 +103,7 @@ Hole factory, structure targets.
   (`0x0805FA7E`: ×2 when the second cargo slot `+8` is free, else ÷8 when `+7` is empty;
   `0x08026420` confirms `+7` / `+8` are the two slots), so every APC and T-Copter, empty or
   loaded, **counts double** (an APC: `187 × dealt`). Ported 16/12/2026 (owner's decision).
-- **Counter purchase**: same role, different code shape (inlined reads) [to compare in stage 4].
+- **Counter purchase** (lot E5, 19/12/2026): same role, different code shape (inlined reads), compared in the emulator on the researcher's two savestates: the threat tables equal the port's to the unit, a 16-bit wrap flips an enemy type from positive to negative when the player hurts one of the computer's units, and the composition buys then (`build.md` § 2.2). Nothing to change.
 
 ### Function diff (lot D1, 19/12/2026)
 

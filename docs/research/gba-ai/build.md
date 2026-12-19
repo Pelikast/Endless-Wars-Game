@@ -72,6 +72,37 @@ step 2 where later sub-steps overwrite earlier ones:
 - Port: `gba/build-counter.ts`; the CO scaling is the engine's firepower of a unit of the type
   (one factor for AW1's two bytes) [approximation].
 
+### 2.2 Lot E5: the researcher's savestates (AW1, 19/12/2026) [code + emulator]
+
+Two states where the purchase depends on which unit the player attacked (Land's End: the Artillery →
+Rockets, the Infantry → Anti-Air; their test map: the Artillery or an Anti-Air left alive → Rockets, an
+Anti-Air destroyed or nothing attacked → Anti-Air). **The port already behaves the same: no rule
+changed.** What the original does:
+
+- The threat routine `0x080696DC` (called by the counter purchase, AW2 `sub_08062C94`) sums the HP of
+  the enemy army's units per type into `0x03005070` (u16 per type) and the team's into a stack array
+  (the army record's byte `+0x28` is the mask of enemy armies: `0x0D` for army 2), then subtracts per
+  own type `HP × ((chart × a / 100) × b / 100)` (`a` the first CO byte, 100 here; `b` the second, § below),
+  **in 32 bits, stored as u16 and read as s16**. A sum under −32768 wraps to a positive value, which
+  the loop at § 2 then treats as a real threat. The emulator's tables equal the port's to the unit in
+  four positions (Land's End, Artillery hit: Infantry −26325, Mech −26193, Md Tank −17822, Tank
+  −24740, Recon −27312, APC −25878; Infantry hit: Infantry +31584, Mech +32177, Recon +31513, the
+  others negative; test map, Artillery hit: −28446 Infantry, −13580 Md Tank, −23700 B Copter, −23900
+  T Copter; Anti-Air destroyed: all four negative too).
+- So an attack moves the sums by `ΔHP × damage` (here a few thousand) and a sum can cross the wrap:
+  the counter purchase names an Anti-Air (the best damage on the wrapped Infantry, Mech or Recon) or
+  nothing. With **no positive threat the composition step buys**: the type with the lowest share
+  (`count × 1000 / units × 10 / weight`, by unit **count**, not HP): with the profile of the map it
+  gives Rockets in these positions, and an Anti-Air when the Anti-Air was destroyed (count 0). Land's End: the Artillery at 22 HP leaves all six threats
+  negative; at 100 HP with the Infantry at 23 HP, Infantry, Mech and Recon are positive.
+- The CO Power of the army is part of the factor `b`: Olaf's Blizzard (army record `+0x1E = 1`) reads
+  110 at `0x08284D9B` (`0x08284980 + 0x2F + 0x80 × state + 0x124 × CO`, no per-type index), which the
+  engine's Olaf block (firepower +10 on power) gives; the test map's Andy reads 100. Tests: `packages/ai/test/gba/counter-saves.test.ts`.
+- The test map has no profile of its own in the port (custom maps take the default profile, `design.md`
+  § "Versus, War Room and custom maps"); the test uses the ROM's versus record of the map's facility
+  mix instead (`addProfiles`), which reproduces both purchases; the port's default profile buys a Tank
+  there. That is the owner's decision on custom maps, not a counter purchase difference.
+
 ## 3. Mode of a new unit `sub_08061178(type − 1)` [code]
 
 `r = rand % 100`; mode = first `i + 1` (i = 0..6) with `row[4 + i] ≠ 0xFF` and `row[4 + i] > r`;

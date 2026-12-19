@@ -252,8 +252,18 @@ call, so the purchases are the new records between two consecutive tables (and a
 add `--units`). Results here: Lands End: **8 hits** (frames 1506, 1524, 1535, 1537-1541), the army-2
 unit count 13, 14, 15, 15 …, so the first two calls bought a unit each (an anti-air in slot 11 and
 a B copter in slot 12 at the end of the turn), the other six bought nothing; test map: 1 hit (frame
-873), one anti-air (slot 14, 4 ammo, 60 fuel, mode 2) bought. Funds are not logged: add
-`--log-words` with the funds address once it is located (not done).
+873), one anti-air (slot 14, 4 ammo, 60 fuel, mode 2) bought. Funds: the army record's first word,
+`0x0201AB34 + 0x68 × army` (army 2: `0x0201AC04`, 18000 and 19000 at the first call; a purchase writes it
+at `pc=0x0802410E`); `--log-words 0x0201AC04,0x0201AC20` also logs the CO (`+0x1D`) and the power state
+(`+0x1E`, 1 = CO Power on: Olaf's Land's End army has it on when it buys, which adds 10 to its firepower).
+
+**Attacking first (lot E5).** The states stop while the player's unit is choosing a target, so
+`inputs/attack-artillery-10.in` and `attack-infantry-10.in` (Land's End: A, or RIGHT then A), and
+`attack-artillery-09.in` and `attack-antiair-09.in` (test map: walk the cursor to the Md Tank, move,
+Fire) attack and then end the turn. Add `--stop-after-hits 1 --units-on-hit` for the table the first
+purchase sees, and `--break 0x080698BC --log-words 0x03005070,0x03005074,…` for the threat table
+(u16 per type, signed). The luck of the attack depends on the frame of the last A (see the header of
+`attack-antiair-09.in`).
 
 ### (c) Comparing with the port
 
