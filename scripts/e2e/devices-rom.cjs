@@ -16,6 +16,8 @@ const GAME_TAB = 'aw2';
 const SERIES = 'Versus';
 const MAP_NAME = 'Delta Heights';
 const ROUNDS = 2;
+/** Opening a seat presents every step played since it left, the other person's and the computer's, with their animations (~35 s on this map); the computer's turn after Bob's is computed and presented as long. */
+const PRESENTED_MS = 90000;
 /** Rows of the New battle window (map, Armies) and of the Armies window (who, team per army; a computer army adds a CO row). */
 const SEATS_ROW = 1;
 const WHO = [0, 2, 4];
@@ -138,7 +140,7 @@ const TEAM = [1, 3, 5];
     for (const who of ['ann', 'bob']) {
       await openSeat(who);
       // What the other seats (and the computer) played is presented before the turn begins.
-      await page.waitForFunction(() => window.awm.ctrl.mode.kind !== 'remote', null, { timeout: 30000 });
+      await page.waitForFunction(() => window.awm.ctrl.mode.kind !== 'remote', null, { timeout: PRESENTED_MS });
       const start = await snapshot();
       const mode = await page.evaluate(() => window.awm.ctrl.mode.kind);
       if (start.broken) fail(`${who}'s battle is broken: ${JSON.stringify(start.broken)}`);
@@ -153,7 +155,7 @@ const TEAM = [1, 3, 5];
       if (who === 'bob') {
         // The computer's turn after his own is presented on his screen, then the battle waits for Ann.
         await page.waitForSelector('.gm-plate.ai', { timeout: 5000 }).catch(() => fail('no "their turn" panel while the computer plays'));
-        await page.waitForFunction(() => { const c = window.awm.ctrl; return c.mode.kind === 'remote' && !c.session.waiting && !c.session.unsent; }, null, { timeout: 30000 });
+        await page.waitForFunction(() => { const c = window.awm.ctrl; return c.mode.kind === 'remote' && !c.session.waiting && !c.session.unsent; }, null, { timeout: PRESENTED_MS });
         if (round === 1) await shot('06-computer-turn');
       }
       left = await snapshot();
@@ -166,7 +168,7 @@ const TEAM = [1, 3, 5];
 
   // Ann resigns on her turn: Defeat for her, and the battle is over for Bob (his army and the computer's are one team).
   await openSeat('ann');
-  await page.waitForFunction(() => window.awm.ctrl.mode.kind !== 'remote', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.awm.ctrl.mode.kind !== 'remote', null, { timeout: PRESENTED_MS });
   same(left, await snapshot(), "at Ann's last turn");
   await page.evaluate(async () => { const c = window.awm.ctrl; c.openMainMenu(); c.choose('exit'); c.choose('resign'); c.choose('resignYes'); await c.settled(); });
   await page.waitForFunction(() => window.awm.ui.endShown, null, { timeout: 20000 });
