@@ -151,12 +151,12 @@ Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` alre
 - [x] E5. Counter purchase (AW1 `0x08067188`): the researcher's savestates `saves/fidel/AW1_Max_strikes-10_Lands-End_counter-build.sgm` (Land's End: attack the Artillery → Rockets, else Anti-Air) and `…-09_test-map_counter-build.sgm` (their test map: attacking some units, AA or Artillery, gives Rockets, the others Anti-Air); titles say Max Strikes only so that they load with the same ROM. **Done (19/12/2026):** the port already matches, no rule changed. The threat table of `0x080696DC` is 16-bit and signed, so hurting one of the computer's units (an Artillery to 22 HP, a damaged Anti-Air) moves a sum across the wrap and the counter step finds no positive threat; the composition then buys Rockets, whereas Infantry hit or nothing hit leaves Infantry, Mech and Recon wrapped positive and the counter names an Anti-Air. Emulator threat tables equal the port's to the unit in four positions; pinned by `counter-saves.test.ts`; `build.md` § 2.2, `emulator.md` § 5b, `aw1.md` § 2.
 - [x] E4. Guard cases: the mountain, mountain, city line (no guard in the original) as a test, then rivers. **Done (19/12/2026):** mountain, river and unit-blocking cases pinned in `service.test.ts` (AW1 and AW2; the flood already matched); the disassembly showed the original tests no visibility, so the guard now counts an enemy Infantry in the fog (`service.ts`, `service.md` § 3).
 
-### Lot F: original rules (after the owner's choice of variants)
-- [ ] F1. Variants: on Normal, AW1/AW2 maps play the original with its bugs by default, with an option
+### Lot F: original rules (after the owner's choice of variants) — done, published as 0.3.4 (19/12/2026, session 105)
+- [x] F1. Variants: on Normal, AW1/AW2 maps play the original with its bugs by default, with an option
   "fix the original game's bugs" (luck lock, soldier sign, score wrap) and separate leaderboards
-  (**decided by the owner on 18/12/2026**; the "ghost city" is documented, not reproduced).
-- [ ] F2. Luck lock from the scripts (§ 1), engine rule + mission data (extraction version + 1).
-- [ ] F3. Random weather (Drake, versus).
+  (**decided by the owner on 18/12/2026**; the "ghost city" is documented, not reproduced). **Done:** `GameState.fixBugs`, offered wherever the GBA AI plays, default Original; separate leaderboards for community maps and ROM missions (migration `20261219180000_fixed_bugs_variant.sql`).
+- [x] F2. Luck lock from the scripts (§ 1), engine rule + mission data (extraction version + 1). **Done:** `MapDef.luckLock` read from the setup scripts' waits (AW1: +5 with no draw, the AI's estimate too; AW2: 14 missions, no luck); Field Training 118-128 left out; `scripts-audit.md` § 2.
+- [x] F3. Random weather (Drake, versus). **Done:** `MapDef.randomWeather` (AW1/AW2 snow then rain, Drake's rain +7; DS one roll with sandstorm), AW1's Captain Drake! missions, the editor's Random weather; `research/README.md`.
 
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
