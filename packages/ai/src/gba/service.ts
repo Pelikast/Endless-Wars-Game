@@ -2,7 +2,7 @@ import { isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTyp
 import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
-import { reachCost, searchClass, seenAt, serviceOf, tileOf, visibleEnemies, type Actor } from './context.js';
+import { isEnemy, reachCost, searchClass, seenAt, serviceOf, tileOf, type Actor } from './context.js';
 import { CLASS_ZERO, endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
@@ -17,7 +17,9 @@ const REPAIR: Record<'land' | 'air' | 'sea', readonly TerrainId[]> = { land: ['c
 
 /**
  * sub_0805E5AC (AW1 0x0806515C): a unit on an own city, HQ or lab (AW1: or airport) keeps the tile while an
- * enemy Infantry (not a Mech) the army sees is within 3 Infantry steps.
+ * enemy Infantry (not a Mech) is within 3 Infantry steps of the unit's tile. The test reads the unit map and the
+ * same-team routine (AW2 sub_08026F9C, AW1 0x08025420) only, never the visibility one: fog hides nothing here.
+ * The flood runs from the city (arguments x, y, 1, 3, 0), so the enemy's own tile costs its entry and the city's does not.
  * Waiting in place is no action: the unit stays available to later phases.
  */
 export function guard(a: Actor): Outcome {
@@ -26,7 +28,7 @@ export function guard(a: Actor): Outcome {
   const tile = s.tiles[own]!;
   if (tile.owner !== a.u.owner || !CLASS_ZERO[a.t.game].has(tile.terrain)) return null;
   const steps = fillMoves(a.t, { ...a.u, type: 'infantry' }, own, 3, false);
-  const near = visibleEnemies(a.t).some((e) => e.type === 'infantry' && steps[tileIndex(s, e.x, e.y)]! >= 0);
+  const near = s.units.some((e) => e.type === 'infantry' && e.carriedBy === null && isEnemy(a.t, e.owner) && steps[tileIndex(s, e.x, e.y)]! >= 0);
   return near ? STAY : null;
 }
 

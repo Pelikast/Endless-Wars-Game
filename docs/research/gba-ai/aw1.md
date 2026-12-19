@@ -75,7 +75,9 @@ Hole factory, structure targets.
 - **No silos, no structures**: AW1's capture routine draws no `rand % 3` and its attack scan has
   no terrain-target branch.
 - **Guard** (`0x0806515C`, read 16/12/2026): same test as AW2, but its class table `0x083B7BC0`
-  also gives 0 to the airport, so a unit guards its own airport as well (`service.md` § 3).
+  also gives 0 to the airport, so a unit guards its own airport as well (`service.md` § 3). Lot E4
+  (19/12/2026): the routine is the same as AW2's, flood from the city included, and it tests no
+  visibility (an Infantry in the fog guards too).
 - **Where a unit may stop** (`0x0806049C`, lot E2, 19/12/2026): the same test as AW2 but its own class
   table `0x083B7BC0` gives the **port 1** (AW2: 6) and the airport 0 (AW2: 4), so **AW1 ships never hold
   their own port** and every unit holds an own airport (`modes.md` § 3). Found on Ring Islands

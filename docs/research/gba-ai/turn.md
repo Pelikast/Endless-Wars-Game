@@ -101,5 +101,6 @@ the attack scan, the threat bitmap, mode 4's enemy list and the silo pickers ski
 unit, for air units, or for a CO with the "sees hidden" flag) and dived subs not adjacent to an
 own unit (`sub_080257C0`). Lists of properties, HQs and own units do not need vision. This matches
 the team-vision rule Endless Wars already uses (decision of session 43): no deviation needed.
-The sector grid (`modes.md` § 8) and the counter purchase (`build.md` § 2) read every enemy unit
-without a visibility test [code]: they see through fog.
+The sector grid (`modes.md` § 8), the counter purchase (`build.md` § 2) and the city guard
+(`service.md` § 3, added 19/12/2026) read every enemy unit without a visibility test [code]: they see
+through fog.

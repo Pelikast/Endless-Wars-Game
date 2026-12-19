@@ -58,6 +58,22 @@ in place when an **enemy Infantry (type 1 only, not Mech)** is within 3 Infantry
 (flood type 1, radius 3, flag 0). Waiting in place is "no action" (`modes.md` § 0): the unit does
 not attack either, and is picked up again by later phases, where the guard repeats.
 
+Read again on 19/12/2026 (lot E4, both ROMs: the code is the same, AW2 `0x0805E5AC`, AW1 `0x0806515C`):
+
+- **The flood runs from the city**, `(x, y, 1, 3, 0)` with the CO and weather of the acting army, so
+  a tile costs what *entering* it costs an Infantry (mountain 2, river 2 in clear weather) and the
+  city's own tile costs nothing. A line city, mountain, mountain with the Infantry on the far
+  mountain is 2 + 2 = 4 > 3: **no guard**, although the Infantry's own walk onto the city
+  (1 + 2 = 3) would fit. One tile closer (2) guards; city, river, river is the same (the Infantry
+  costs 2 per river); city, river, plain is 3 and guards.
+- **Flag 0: units block nothing**, own or enemy; the flood passes through them.
+- **The scan reads the unit map** (`map + 0x12`) tile by tile: a reached tile whose unit id is not the
+  same team as the acting unit (`sub_08026F9C`, AW1 `0x08025420`, a team-byte compare of the two
+  armies) and whose type byte is 1. **No visibility routine is called** (not `sub_08020DBC`): an
+  enemy Infantry in the fog counts. The port filtered by what the army sees until this day, so a
+  unit on a city next to a hidden Infantry now stays (`turn.md` § 6 lists the guard with the other
+  readers that see through fog). A carried Infantry is not on the unit map and does not count.
+
 ## 4. Foot joins `sub_0805E440` (phase 9) [code]
 
 Row-major over reachable tiles: the first own unit of the same type standing on a property **not

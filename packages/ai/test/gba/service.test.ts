@@ -1,3 +1,4 @@
+import { type MapDef, type UnitTypeId } from '@awm/engine';
 import { describe, expect, it } from 'vitest';
 import { STAY } from '../../src/ds/context.js';
 import { gbaNextAction } from '../../src/gba/turn.js';
@@ -17,6 +18,50 @@ describe('GBA AI guard (sub_0805E5AC)', () => {
     const units: ['tank' | 'infantry', number, number, number][] = [['tank', 0, 0, 0], ['infantry', 1, 2, 0]];
     expect(guard(board(['A0 . . .'], units, { rules: { base: 'aw1' } }).actor(1))).toBe(STAY);
     expect(guard(board(['A0 . . .'], units).actor(1))).toBeNull();
+  });
+});
+
+/**
+ * The flood of the guard (0x0806515C / AW2 0x0805E5AC calls it with type 1, radius 3, flag 0) is run from the city, and a
+ * tile costs what entering it costs an Infantry: the enemy's own tile counts, the city's does not. So the Infantry's own
+ * view (its way into the city) can differ from the original's answer.
+ */
+describe.each(['aw1', 'aw2'] as const)('GBA AI guard flood, %s rules', (game) => {
+  const rules = { rules: { base: game } };
+  const holds = (rows: string[], enemy: [number, number], extra: Partial<MapDef> = {}, others: [UnitTypeId, number, number, number][] = []) => {
+    const b = board(rows, [['tank', 0, 0, 0], ['infantry', 1, enemy[0], enemy[1]], ...others], { ...rules, ...extra });
+    return guard(b.actor(1)) === STAY;
+  };
+
+  it('a mountain costs 2 from the city: an Infantry on the second mountain does not draw the guard, one step closer does', () => {
+    // From the city 2 + 2 = 4 > 3, while the Infantry's own walk onto the city (1 + 2 = 3) would fit.
+    expect(holds(['C0 M M .'], [2, 0])).toBe(false);
+    expect(holds(['C0 M M .'], [1, 0])).toBe(true);
+    expect(holds(['C0 M . .'], [2, 0])).toBe(true);
+  });
+
+  it('a river costs an Infantry 2: two rivers away is out of the guard, one river (or a river and a plain) is in', () => {
+    expect(holds(['C0 r r .'], [2, 0])).toBe(false);
+    expect(holds(['C0 r r .'], [1, 0])).toBe(true);
+    expect(holds(['C0 r . .'], [2, 0])).toBe(true);
+    expect(holds(['C0 r . .'], [3, 0])).toBe(false);
+  });
+
+  it('is not stopped by units: the flood passes through own and enemy units on the way', () => {
+    expect(holds(['C0 . . .'], [3, 0], {}, [['tank', 0, 1, 0], ['tank', 1, 2, 0]])).toBe(true);
+  });
+
+  it('sees an enemy Infantry in the fog: the original tests the unit map, not what the army sees', () => {
+    const b = board(['C0 . . . .'], [['tank', 0, 0, 0], ['infantry', 1, 3, 0]], { ...rules, fog: true });
+    b.t.view.vis.fill(0);
+    b.t.view.vis[idx(b, 0, 0)] = 1;
+    expect(guard(b.actor(1))).toBe(STAY);
+  });
+
+  it('ignores a carried Infantry, which is not on the unit map', () => {
+    const b = board(['C0 . . . .'], [['tank', 0, 0, 0], ['apc', 1, 4, 0], ['infantry', 1, 4, 0]], rules);
+    b.s.units[2]!.carriedBy = b.s.units[1]!.id;
+    expect(guard(b.actor(1))).toBeNull();
   });
 });
 
