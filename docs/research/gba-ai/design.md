@@ -61,8 +61,8 @@ server that has no ROM). The AI data a map needs **travels in the `MapDef`**, re
 `packages/engine/src/gbaai.ts`. Every field is optional and no rule or AI reads it yet.
 
 - `MapUnitPlacement.aiMode` / `MapCargo.aiMode` (`GbaUnitAi`, 0-9): AW2 byte 9 of the unit line
-  (raw); AW1 **0 written explicitly** (no AW1 code gives a placed unit a mode), so a missing field
-  means "roll it like a bought unit" (custom maps). A malformed mode refuses the map (`units`).
+  (raw); AW1 byte 10 (`0x08018958`, `aw1.md` § 2; read as 0 until 19/12/2026, which kept whole
+  armies still), so a missing field means "roll it like a bought unit" (custom maps). A malformed mode refuses the map (`units`).
   AW2 lines still map modes 1 and 7 to `aiOrder` 2 for today's Dual Strike AI: the port must read
   `aiMode`, not `aiOrder`, on GBA maps (dropping that mapping changes the extraction: next reader
   version, with the port).

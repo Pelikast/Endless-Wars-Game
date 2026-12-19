@@ -34,10 +34,19 @@ describe('GBA AI profiles and modes', () => {
     expect(aw1!.missions.every((m) => m.map.players.every((p) => p.gbaAiProfile))).toBe(true);
   });
 
-  it.skipIf(!aw1)('gives every placed AW1 unit mode 0 (no AW1 code gives one a mode)', () => {
+  it.skipIf(!aw1)("reads an AW1 placed unit's mode from byte 10 of its line (0x08018958 copies it to +0x0B)", () => {
+    // Max Strikes!, hard campaign (aw1:132:hard, the researcher's emulator state, docs/research/gba-ai/aw1.md § 2):
+    // Olaf's ships, tanks, artillery and mechs are modes 4 and 3, only five of his units are mode 0 and wait for the player.
+    const olaf = aw1!.missions.find((m) => m.id === 'aw1:132:hard')!.map.units.filter((u) => u.owner === 1);
+    const tally = new Map<number | undefined, number>();
+    for (const u of olaf) tally.set(u.aiMode, (tally.get(u.aiMode) ?? 0) + 1);
+    expect([...tally].sort()).toEqual([[0, 5], [3, 2], [4, 11]]);
+    expect(olaf.filter((u) => u.type === 'battleship').map((u) => u.aiMode)).toEqual([4, 4, 4, 4]);
+    // Every placed AW1 unit has a mode the computer knows (the other bytes of the line are 0).
     const units = aw1!.missions.flatMap((m) => m.map.units);
     expect(units.length).toBeGreaterThan(1000);
-    expect(units.every((u) => u.aiMode === 0)).toBe(true);
+    expect(units.every((u) => u.aiMode !== undefined)).toBe(true);
+    expect(new Set(units.map((u) => u.aiMode)).size).toBeGreaterThan(1);
   });
 
   it.skipIf(!aw2)('gives each AW2 campaign mission one record whatever the CO, and reads the modes of its units', () => {

@@ -133,8 +133,8 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 
 ### Lot E: the researcher's cases (needs D2 and their save files; D2 is ready, how to use it: `docs/research/emulator.md`)
 Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` already on `rom-dumps`, and a `.sav`) are on the private `rom-dumps` branch under `saves/fidel/`; copy them into `roms/` (ignored), never commit them elsewhere. Ring Islands needs no save (the Lander behaves the same whatever the player does).
-- [ ] E1. Max Strikes!, day 1: Olaf's ships and the bottom-right units should move (only a Md Tank and a
-  Rockets stay). AW1 placed units are all mode 0 (`aw1.md` § 2): check what actually moves them.
+- [x] E1. Max Strikes!, day 1: Olaf's ships and the bottom-right units should move (only a Md Tank and a
+  Rockets stay). **Done 19/12/2026**: AW1's placed-unit mode is byte 10 of the line (`0x08018958`), not byte 9; the reader (`ROM_READER_VERSION` 27) now gives them (`aw1.md` § 2). The port's day 1 ends on the emulator's tiles.
 - [ ] E2. Ring Islands (War Room, Sonja): the empty Lander's wandering that blocks the port on day 5.
 - [ ] E3. `dealt` raw or capped (§ 1).
 - [ ] E5. Counter purchase (AW1 `0x08067188`): the researcher's savestates `saves/fidel/AW1_Max_strikes-10_Lands-End_counter-build.sgm` (Land's End: attack the Artillery → Rockets, else Anti-Air) and `…-09_test-map_counter-build.sgm` (their test map: attacking some units, AA or Artillery, gives Rockets, the others Anti-Air); titles say Max Strikes only so that they load with the same ROM.

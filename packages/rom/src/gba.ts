@@ -149,12 +149,15 @@ export function decodeTiles(ids: ArrayLike<number>, w: number, table: Uint8Array
 const AI_MODE_ORDERS: Partial<Record<number, number>> = { 1: 2, 7: 2 };
 
 /**
- * A placed unit's GBA AI mode (MapUnitPlacement.aiMode). AW2 copies byte 9 of
- * the line to the unit (sub_080196F4); a romhack's byte past the mode tables is
- * left out. AW1's lists hold 0 there and no AW1 code gives a placed unit a mode
- * (the only caller of its roll 0x08067B78 is the purchase): always 0.
+ * A placed unit's GBA AI mode (MapUnitPlacement.aiMode). Both games copy a byte
+ * of the line to the unit's +0x0B: AW2 byte 9 (sub_080196F4), AW1 byte 10
+ * (0x08018958, the loader of its unit lists; byte 9 is 0 there). A romhack's
+ * byte past the mode tables is left out, so that the computer rolls one.
  */
-const placedMode = (game: 'aw1' | 'aw2', byte: number): number | undefined => (game === 'aw1' ? 0 : byte < GBA_AI_MODE_COUNT ? byte : undefined);
+const placedMode = (game: 'aw1' | 'aw2', line: (offset: number) => number): number | undefined => {
+  const mode = line(game === 'aw1' ? 10 : 9);
+  return mode < GBA_AI_MODE_COUNT ? mode : undefined;
+};
 
 /**
  * Reads a unit list: 12-byte records, `FE slot` starts an army section,
@@ -176,7 +179,7 @@ export function readUnits(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players
     const hp = rom.u8(off + 4);
     if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
     const order = AI_MODE_ORDERS[rom.u8(off + 9)];
-    const mode = placedMode(game, rom.u8(off + 9));
+    const mode = placedMode(game, (at) => rom.u8(off + at));
     units.push({
       type,
       owner: slot - 1,

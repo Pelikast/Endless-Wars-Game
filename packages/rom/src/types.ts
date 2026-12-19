@@ -100,7 +100,7 @@ export const scenesIssues = (count: number): MissionIssue[] => (count > 0 ? [{ t
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 26;
+export const ROM_READER_VERSION = 27;
 
 /** Languages the games' texts (mission names, dialogues) come in; the North American ROMs hold English only. */
 export const ROM_LANGUAGES = ['en', 'fr', 'de', 'es', 'it'] as const;

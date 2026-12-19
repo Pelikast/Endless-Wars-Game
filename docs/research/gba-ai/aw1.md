@@ -57,9 +57,21 @@ Hole factory, structure targets.
   rolls mode 6** (corrects session 52, which called `row[9..10]` unused).
 - **Profile selection**: AW1 by mission (`+0x23` selector, optional `+0x22` base record) **and
   CO**; AW2 by mission number (one record whatever the CO, except Eagle in one row).
-- **Placed units**: every AW1 placed unit is mode 0 (byte 9 always 0, no roll): the whole enemy army
-  of a mission waits for the player except its foot soldiers (captures) and transports. AW2 sets
-  modes per unit on its maps.
+- **Placed units** (corrected 19/12/2026, lot E1, the researcher's Max Strikes! report): AW1's mode
+  is **byte 10** of the 12-byte unit line, not byte 9 (always 0 there): the loader of the unit
+  lists `0x08018958` ends its field copies with `ldrb [line + 0xA]; strb [unit + 0xB]` at
+  `0x08018A00` (AW2's `sub_080196F4` copies byte 9). No roll, but **not all mode 0**: over the 197
+  missions, 276 units are mode 0, 1,052 mode 1 (mostly the player's armies), 231 mode 3, 791 mode
+  4, one each mode 5 and 6 (training). Campaign enemy armies are typically mode 4 (tanks, ships,
+  artillery, rockets, md tanks: the chase of `modes.md` § 5, **they march at the player on day 1**)
+  and mode 3 (the mechs and soldiers: properties), with a few mode 0 units that wait (guard).
+  Checked on Max Strikes! (hard, `aw1:132:hard`): the unit table of the emulator at the start of
+  Olaf's day 1 holds 11 units of mode 4, 2 of mode 3, 5 of mode 0 (two Rockets and three Md Tanks)
+  exactly as the ROM lines say; the 13 others move, the 5 stay, and the port, once it read byte
+  10, ends the turn on the same tiles (ships, tanks, Md Tanks, artillery; `max-strikes.test.ts`).
+  Before, the whole enemy army of every AW1 mission was read as mode 0, so it waited for the
+  player (It's War!: Olaf's 17 units are 4 mode 0, 7 mode 4, 6 mode 3: only the four wait for the player,
+  the others march; `its-war.test.ts` now checks the mode 0 ones only).
 - **No silos, no structures**: AW1's capture routine draws no `rand % 3` and its attack scan has
   no terrain-target branch.
 - **Guard** (`0x0806515C`, read 16/12/2026): same test as AW2, but its class table `0x083B7BC0`

@@ -54,8 +54,10 @@ decision A1 of 29/10), Easy is Dual Strike's "Defense" plus three handicaps.
 
 ## 3. What the original does instead (see `move.md`, `attack.md`, `aw1.md`)
 
-On It's War! (Olaf, profile record 20): every placed unit is **mode 0** and does not move at all
-until an enemy enters its move-and-fire reach; then it attacks whatever scores best in HP% dealt,
+On It's War! (Olaf, profile record 20): **[corrected 19/12/2026, lot E1: this section read the
+placed units' mode from byte 9; AW1 keeps it in byte 10 (`aw1.md` § 2): of Olaf's 17 units only
+4 are mode 0, 7 are mode 4 (they march on the player) and 6 mode 3]** the mode 0 units do not move
+at all until an enemy enters their move-and-fire reach; then they attack whatever scores best in HP% dealt,
 accepting any trade short of suicide (`row[0] = 100`); it is **never careful** (`row[1] = 0`),
 artillery included; units only seek repairs under 20 HP. Foot soldiers still go capture. The
 player meets a static army that charges piecemeal into his fire: the classic, easily lured GBA AI.

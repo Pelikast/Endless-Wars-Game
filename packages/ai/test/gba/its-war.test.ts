@@ -8,19 +8,20 @@ import { aiClass } from '../../src/gba/context.js';
 
 /**
  * AW1 « It's War! » (aw1:129), the owner's complaint of 02/11: the original
- * Olaf army (profile record 20, every placed unit in mode 0, risk 100,
- * careful 0) waits until a player unit comes within its move and fire, then
+ * Olaf army (profile record 20, risk 100, careful 0) keeps its mode 0 units
+ * (byte 10 of their lines, aw1.md § 2: its other units are modes 3 and 4, which
+ * march) still until a player unit comes within their move and fire, then
  * attacks it whatever the trade (docs/research/gba-ai/aw1.md § 3).
  */
 const ROM = fileURLToPath(new URL('../../../../roms/AdvanceWars1.gba', import.meta.url));
 
-/** The computer's turn; its moves of armed units other than soldiers. */
+/** The computer's turn; its moves of armed mode 0 units other than soldiers. */
 function computerTurn(s: GameState, rules: Ruleset): Extract<Action, { type: 'move' }>[] {
   const moves: Extract<Action, { type: 'move' }>[] = [];
   for (let n = 0; n < 100 && s.current === 1 && s.winnerTeam === null; n++) {
     const a = nextAiAction(s, rules, 'normal');
     const u = a.type === 'move' ? s.units.find((o) => o.id === a.unit) : undefined;
-    if (a.type === 'move' && u && ['direct', 'indirect'].includes(aiClass(rules, u.type))) moves.push(a);
+    if (a.type === 'move' && u && u.aiMode === 0 && ['direct', 'indirect'].includes(aiClass(rules, u.type))) moves.push(a);
     applyAction(s, rules, a);
   }
   return moves;
@@ -32,10 +33,10 @@ describe.skipIf(!existsSync(ROM))("AW1 « It's War! » at Normal (the GBA AI)", 
     const rules = resolveRuleset(m.map.rules, GAME_RULES);
     const s = createGame(m.map, rules, 3);
     expect(s.players[1]!.gbaAiProfile?.record).toBe(20);
-    const olaf = () => s.units.filter((u) => u.owner === 1 && ['direct', 'indirect'].includes(aiClass(rules, u.type)));
-    expect(olaf().every((u) => u.aiMode === 0)).toBe(true);
+    const olaf = () => s.units.filter((u) => u.owner === 1 && u.aiMode === 0 && ['direct', 'indirect'].includes(aiClass(rules, u.type)));
+    expect(olaf().length).toBeGreaterThan(0);
     const start = new Map(olaf().map((u) => [u.id, `${u.x},${u.y}`]));
-    // The player waits three days: Olaf's armed units only ever move to attack (his tank at (6, 3) reaches the
+    // The player waits three days: Olaf's armed mode 0 units only ever move to attack (his tank at (6, 3) reaches the
     // player's Anti-Air on day 1), and the others keep their tiles.
     const attackers = new Set<number>();
     for (let day = 0; day < 3; day++) {

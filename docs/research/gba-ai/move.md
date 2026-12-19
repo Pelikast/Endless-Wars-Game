@@ -30,8 +30,10 @@ nothing (the end step only moves a unit off a tile it may not hold).
 
 **Where modes come from.** AW2: byte 9 of each map unit line (`sub_080196F4` copies it to
 `+0x0B`); campaign counts 856 × 0, 100 × 1, 32 × 2, 122 × 3, 496 × 4, 119 × 5, 30 × 6
-(session 44 step 2). AW1: byte 9 is 0 in every list and no AW1 code rolls a mode for a placed unit
-(the only caller of the roll `0x08067B78` is the purchase): every placed AW1 unit is mode 0.
+(session 44 step 2). AW1: **byte 10** of the line (`0x08018958` copies it to `+0x0B`; byte 9 is 0 in every
+list; no AW1 code rolls a mode for a placed unit, the only caller of the roll `0x08067B78` is
+the purchase): 0, 1, 3, 4 on the campaign maps (`aw1.md` § 2, corrected 19/12/2026: this file
+said "every placed AW1 unit is mode 0", which kept whole enemy armies still).
 Bought and factory units roll a mode (`build.md` § 3).
 
 So in both games a **placed direct or indirect unit with mode 0 stays where it is until an enemy
