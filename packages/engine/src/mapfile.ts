@@ -185,6 +185,7 @@ export function parseMapFile(text: string): MapDef {
   if (scripted) map.scriptedTurns = scripted;
   const luckLock = readLuckLock(r.luckLock, b.nPlayers, b.w, b.h);
   if (luckLock) map.luckLock = luckLock;
+  if (r.randomWeather === true) map.randomWeather = true;
   const satellite = satelliteOf(r.satellite, b.nPlayers);
   if (satellite) map.satellite = satellite;
   if (Array.isArray(r.dialogues)) {

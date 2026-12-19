@@ -111,6 +111,8 @@ export interface CoDef {
   powerCharge?: number;
   /** [day-to-day, CO Power, Super CO Power] */
   blocks: [CoBlock, CoBlock, CoBlock];
+  /** Percent added to the random weather's chances while this CO is in the game (AW1/AW2: only Drake's rain, +7). */
+  weatherChance?: { snow?: number; rain?: number };
   /**
    * Dual Strike tag battles, keyed by partner CO id (same game): `stars` (1-3)
    * adds 5 good luck each while that partner is the back CO

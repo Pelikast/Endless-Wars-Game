@@ -76,7 +76,7 @@ function terrainHtml(v: GameView, x: number, y: number): string {
 /** The mission's objectives for `team` (nothing on a map without any, unless `always`). */
 export function objectivesHtml(v: GameView, team: number, always = false): string {
   const map = v.ctrl.session.setup.map;
-  if (!always && !map.objectives?.length && !map.events?.length && !map.captureLimit) return '';
+  if (!always && !map.objectives?.length && !map.events?.length && !map.captureLimit && !map.randomWeather) return '';
   const items = objectiveLines(map, team).map((l) => `<li>${esc(l)}</li>`).join('');
   return `<section class="gm-objectives"><h2 class="gm-title">${esc(t('objectives.title'))}</h2><ul>${items}</ul></section>`;
 }

@@ -20,6 +20,7 @@ export * from './mapfile.js';
 export * from './dialogue.js';
 export * from './guide.js';
 export * from './luck.js';
+export * from './weather.js';
 export * from './scripted.js';
 export * from './score.js';
 export * from './satellite.js';

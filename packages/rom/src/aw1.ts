@@ -5,6 +5,7 @@ import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
 import { hardTest, readAw1Dialogues, type GbaScriptOpts } from './gbadialogue.js';
 import { readAw1LuckLock } from './gbaluck.js';
+import { setsRandomWeather } from './gbaweather.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { literalAt } from './thumb.js';
 import { RomError, scenesIssues, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
@@ -149,6 +150,8 @@ interface SetupScript {
   lockedMeters: number[];
   /** CO powers as the script last set them; null: the mode's default. */
   powers: boolean | null;
+  /** The script puts the weather on random (gbaweather.ts), in either path. */
+  randomWeather: boolean;
 }
 
 const matches = (rom: GbaRom, fn: number, pattern: (number | null)[]) => matchesAt(rom, rom.off(fn & ~1), pattern);
@@ -181,7 +184,7 @@ function coListTables(rom: GbaRom, fn: number): number[][] {
  * the Advance Campaign branch's deployment and fog, fog, property goal, who plays each army, CO powers, locked meters.
  */
 function readSetup(rom: GbaRom, start: number | null): SetupScript {
-  const res: SetupScript = { units: null, hardUnits: null, fog: false, hardFog: false, propertyGoal: 0, humans: [], coLists: [], lockedMeters: [], powers: null };
+  const res: SetupScript = { units: null, hardUnits: null, fog: false, hardFog: false, propertyGoal: 0, humans: [], coLists: [], lockedMeters: [], powers: null, randomWeather: false };
   if (start === null) return res;
   let branch: number | null = null;
   for (let off = start, i = 0; i < 256; off += 16, i++) {
@@ -194,6 +197,7 @@ function readSetup(rom: GbaRom, start: number | null): SetupScript {
       else if (matches(rom, ptr, POWERS_FUNC(true))) res.powers = true;
       else if (matches(rom, ptr, POWERS_FUNC(false))) res.powers = false;
       else if (matches(rom, ptr, GOAL_FUNC)) res.propertyGoal = rom.u8(rom.off(ptr & ~1) + 4);
+      else if (setsRandomWeather(rom, ptr)) res.randomWeather = true;
       else res.coLists.push(...coListTables(rom, ptr));
     } else if (op === OP_BRANCH && rom.isPtr(ptr) && branch === null) branch = rom.off(ptr);
     else if (op === OP_DEPLOY && rom.isPtr(ptr) && res.units === null) res.units = rom.off(ptr);
@@ -373,6 +377,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
         fog: setup.fog || (hard && setup.hardFog),
         // The game's property goal: the first team holding that many properties wins.
         ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
+        ...(setup.randomWeather ? { randomWeather: true } : {}),
         ...(dialogues.length ? { dialogues } : {}),
         ...(guidance?.scriptedTurns.length ? { scriptedTurns: guidance.scriptedTurns } : {}),
         ...(luckLock ? { luckLock } : {}),

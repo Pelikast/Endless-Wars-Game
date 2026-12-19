@@ -664,6 +664,21 @@ describe('editor panels', () => {
     expect(refits).toBe(1);
   });
 
+  it('picks the weather in the conditions page: a fixed one, or the game\'s random weather on a clear map', () => {
+    const ed = new Editor(playable());
+    const ctx = { size: (_: SizeField, current: number) => current, resized: () => {}, open: () => {}, close: () => {}, page: () => {} };
+    const chip = (id: string) => `data-cmd="weather" data-id="${id}" aria-pressed="true"`;
+    expect(mapHtml(ed, 'conditions').body).toContain(chip('clear'));
+    mapCommand(ed, 'weather', 'rain', ctx);
+    expect([ed.map.weather, ed.map.randomWeather]).toEqual(['rain', undefined]);
+    mapCommand(ed, 'weather', 'random', ctx);
+    expect([ed.map.weather, ed.map.randomWeather]).toEqual([undefined, true]);
+    expect(mapHtml(ed, 'conditions').body).toContain(chip('random'));
+    expect(parseMapFile(mapFileText(ed.map)).randomWeather).toBe(true);
+    mapCommand(ed, 'weather', 'snow', ctx);
+    expect([ed.map.weather, ed.map.randomWeather]).toEqual(['snow', undefined]);
+  });
+
   it('never writes an attribute twice on a tag: the parser would drop the second one', () => {
     const ed = new Editor(playable());
     const pages = [mapHtml(ed).body, mapHtml(ed, 'conditions').body, mapHtml(ed, 'victory').body, fileHtml(ed, [], '', null, 'new').body, playersHtml(view(ed)).body, toolsHtml(view(ed))];

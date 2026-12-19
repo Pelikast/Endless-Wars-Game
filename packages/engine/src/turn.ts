@@ -9,6 +9,7 @@ import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './qu
 import type { Ruleset } from './rules.js';
 import { inBounds, playerAt, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
+import { stepWeather } from './weather.js';
 import { damageArea, MISSILE_RADIUS, removeUnit, resupply, spawnPlacement, supplyAdjacent } from './units.js';
 
 /** Turn changes: the next player's turn start (fuel, income, repairs, structures, scripted events). */
@@ -42,7 +43,7 @@ export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): vo
   const p = playerAt(s, s.current);
   endPower(p);
   p.tagHalf = null;
-  if (s.weatherDaysLeft > 0 && --s.weatherDaysLeft === 0) s.weather = s.defaultWeather;
+  stepWeather(s, rules);
   events.push({ type: 'turn', player: p.index, day: s.day });
   // The script's wait lets the lock through as the turn starts, before anything of the turn plays.
   engageTurnLuckLock(s, rules);

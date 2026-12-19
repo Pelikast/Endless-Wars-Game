@@ -10,6 +10,7 @@ import type { SatelliteDef, SatelliteState } from './satellite.js';
 import type { GbaAiProfile, GbaAiService, GbaUnitAi } from './gbaai.js';
 import type { MapGuide } from './guide.js';
 import type { LuckLock } from './luck.js';
+import type { WeatherChances } from './weather.js';
 import type { ScriptedTurn } from './scripted.js';
 
 /** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
@@ -95,6 +96,8 @@ export interface MapDef {
   scriptedTurns?: ScriptedTurn[];
   /** The mission script's luck lock (luck.ts): from this moment on, battles are fought without luck. A rule, unlike the dialogue. */
   luckLock?: LuckLock;
+  /** The map plays the game's random weather (weather.ts): AW1's three "Captain Drake!" missions, the editor's "Random". */
+  randomWeather?: boolean;
   /** AW1 Field Training's step-by-step guidance (guide.ts), read from the player's ROM: presentation only, kept on the device. */
   guide?: MapGuide;
   /** Dual Strike's battle satellite (satellite.ts: the Black Onyx of Crystal Calamity). */
@@ -197,6 +200,8 @@ export interface GameState {
   scriptedTurns?: ScriptedTurn[];
   /** MapDef.luckLock: when the lock engages (luck.ts). */
   luckLock?: LuckLock;
+  /** MapDef.randomWeather, with the chances computed once at the start (weather.ts); absent: no random weather, no draw. */
+  randomWeather?: WeatherChances;
   /** The lock has engaged (luck.ts): battles are fought without luck. Set once, never cleared during a game. */
   luckLocked?: boolean;
   /**

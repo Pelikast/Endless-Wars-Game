@@ -271,7 +271,10 @@
    "game": "aw2",
    "id": "drake",
    "powerStars": 4,
-   "superStars": 7
+   "superStars": 7,
+   "weatherChance": {
+    "rain": 7
+   }
   },
   "eagle": {
    "blocks": [

@@ -13,6 +13,7 @@ import { seedRng } from './rng.js';
 import { createSatellite, fireLaser, launchAtSatellite } from './satellite.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
+import { weatherChances } from './weather.js';
 import { inBounds, isProperty, playerAt, tileAt, unitAt, unitById, type GameState, type MapDef, type TileState, type Unit } from './state.js';
 import { damageArea, dropCapture, isAdjacent, MISSILE_RADIUS, removeUnit, resupply, spawnPlacement, spawnUnit, supplyAdjacent } from './units.js';
 
@@ -164,6 +165,9 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     s.objectiveUnits.push(o.type === 'protectUnit' ? placed[o.unit] ?? fail('protected unit is not on the map') : null);
   }
   startTurn(s, rules, []);
+  // The first turn is not a turn change for the game (its picker, 0x080353A8, is reached from the turn-change
+  // routine only: the emulator's Day 1 shows no call), so the draws start with the next turn start.
+  if (map.randomWeather) s.randomWeather = weatherChances(s, rules);
   return s;
 }
 

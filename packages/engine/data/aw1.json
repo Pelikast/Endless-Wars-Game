@@ -103,7 +103,10 @@
    "id": "drake",
    "powerCharge": 40000,
    "powerStars": 4,
-   "superStars": 0
+   "superStars": 0,
+   "weatherChance": {
+    "rain": 7
+   }
   },
   "eagle": {
    "blocks": [

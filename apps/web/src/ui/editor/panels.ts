@@ -39,7 +39,7 @@ export function mapHtml(ed: Editor, asked?: string): PanelView {
   let body: string;
   if (page === 'conditions') {
     body = `<h3>${esc(t('editor.conditions'))}</h3>${chipsHtml('fog', ['fog'], m.fog ? 'fog' : null, () => t('home.fog'))}
-      <h3>${esc(t('editor.weather'))}</h3>${chipsHtml('weather', WEATHERS, m.weather ?? 'clear', (w) => t(`editor.weathers.${w}`))}
+      <h3>${esc(t('editor.weather'))}</h3>${chipsHtml('weather', [...WEATHERS, 'random'], m.randomWeather ? 'random' : m.weather ?? 'clear', (w) => t(`editor.weathers.${w}`))}
       <h3>${esc(t('editor.landscape'))}</h3>${chipsHtml('landscape', LANDSCAPES, m.landscape ?? 'normal', (l) => t(`editor.landscapes.${l}`))}`;
   } else if (page === 'victory') {
     body = `<h3>${esc(t('editor.funds'))}</h3>

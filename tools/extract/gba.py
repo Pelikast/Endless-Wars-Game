@@ -189,6 +189,10 @@ def aw2(rom):
             blocks.append(block)
         power, super_ = struct.unpack("<ii", rom.at(rec + 0x0C, 8))
         cos[co_id] = {"id": co_id, "game": "aw2", "powerStars": power, "superStars": super_, "blocks": blocks}
+        # Random weather: the CO adds to the chance of snow (+6) and rain (+8) in percent (sub_08042F7C,
+        # sub_08042F5C, read by the chances' set-up 0x08035490); only Drake's rain is not 0.
+        snow, rain = struct.unpack("<hh", rom.at(rec + 6, 4))
+        add_weather_chance(cos[co_id], snow, rain)
 
     return {"game": "aw2", "units": units, "terrains": terrains, "moveCharts": move_charts,
             "weatherChart": {"snow": "snow", "rain": "rain"}, "cos": cos, "structures": aw2_structures(rom)}
@@ -354,6 +358,12 @@ def aw1_rows(rom, block, units):
     raise SystemExit(f"aw1 CO block {block:#x}: rows fit neither roles nor classes")
 
 
+def add_weather_chance(co, snow, rain):
+    chance = {k: v for k, v in (("snow", snow), ("rain", rain)) if v}
+    if chance:
+        co["weatherChance"] = chance
+
+
 def aw1_cos(rom, units):
     cos = {}
     for c, co_id in enumerate(AW1_COS):
@@ -404,6 +414,9 @@ def aw1_cos(rom, units):
         # AW1 has one power: its cost is in funds of damage (0x0801BFEC), not stars.
         cos[co_id] = {"id": co_id, "game": "aw1", "powerStars": round(cost / 10000), "superStars": 0,
                       "powerCharge": cost, "blocks": [blocks[0], blocks[1], blocks[1]]}
+        # Random weather: bytes +4 (snow) and +5 (rain) of the CO record are added to the chances in percent
+        # by the set-up 0x080356C0; only Drake's rain (+7) is not 0.
+        add_weather_chance(cos[co_id], rom.u8(rec + 4), rom.u8(rec + 5))
     return cos
 
 

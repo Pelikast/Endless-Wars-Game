@@ -108,8 +108,11 @@ export function mapCommand(ed: Editor, cmd: string, id: string, ctx: CommandCont
       });
       return 'touch';
     case 'weather':
+      // "Random" starts clear and draws the game's weather at each turn start (engine weather.ts).
       ed.edit((m) => {
-        if (id === 'clear') delete m.weather;
+        if (id === 'random') m.randomWeather = true;
+        else delete m.randomWeather;
+        if (id === 'clear' || id === 'random') delete m.weather;
         else m.weather = id as typeof m.weather;
       });
       return 'touch';
