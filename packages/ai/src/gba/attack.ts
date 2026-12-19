@@ -98,7 +98,8 @@ function multiplier(a: Actor, e: Unit): number {
  * with `strh` (AW1 0x0805F8C6, AW2 0x080589E2) after turning a negative one
  * into 0, and the pick reads it back with `ldrh`: it wraps modulo 65536.
  * A level that takes any trade (level-options.ts) is ours, not the ROM's: it
- * counts only the HP dealt, with no cut-off and no wrap.
+ * counts only the HP dealt, with no cut-off and no wrap. A game that asks for
+ * the original's bugs fixed (`GameState.fixBugs`) keeps the whole score too.
  */
 export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const { s, rules } = a.t;
@@ -113,7 +114,8 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const dealt = r.defenderHp === 0 ? Math.max(50, r.defenderHpLost) : r.defenderHpLost;
   if (lost >= a.row.risk) return 0;
   const weight = a.t.game === 'aw1' ? AW1_LOSS_WEIGHT[aw1Class(a.u.type)] : 6;
-  return Math.max(0, dealt * factor - weight * lost) & 0xffff;
+  const score = Math.max(0, dealt * factor - weight * lost);
+  return s.fixBugs ? score : score & 0xffff;
 }
 
 /** sub_08058744: tiles a direct unit can hit after moving (reach and one ring), or an indirect one's fire range from where it stands. */

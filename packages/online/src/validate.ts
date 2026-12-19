@@ -125,6 +125,7 @@ export function rankedSetup(
   aiRevision: number,
   cos: (string | null)[],
   tagCos?: (string | null)[],
+  fixBugs?: boolean,
 ): GameSetup {
   return {
     mapId,
@@ -136,6 +137,7 @@ export function rankedSetup(
     aiLevel: map.players.map(() => level),
     seed,
     aiRevision,
+    ...(fixBugs ? { fixBugs } : {}),
   };
 }
 
@@ -155,6 +157,11 @@ export interface ReplayOptions {
   deadline?: number;
   now?: () => number;
   from?: RunCheckpoint;
+}
+
+/** The variant a ranked game is played in, as its ticket records it: `fixBugs` fixes the original game's bugs (`GameState.fixBugs`). */
+export interface RunVariant {
+  fixBugs?: boolean;
 }
 
 /** Sees each action the replay plays: unit owners before it, its events, the game after it. */
@@ -182,8 +189,10 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   const { rules } = game;
   const start = opts.from?.index ?? 0;
   const state = opts.from?.state ?? game.state;
-  // A checkpoint written before revisions existed carries none: the run's own revision decides.
+  // A checkpoint written before revisions existed carries none: the run's own revision decides, as its variant does.
   state.aiRevision = aiRevision;
+  if (setup.fixBugs) state.fixBugs = true;
+  else delete state.fixBugs;
   const now = opts.now ?? Date.now;
   for (let i = start; i < actions.length; i++) {
     if (state.winnerTeam !== null) return { ok: false, reason: 'afterEnd' };
@@ -254,11 +263,11 @@ export function verifyRun(
   level: AiLevel,
   aiRevision: number,
   sub: Pick<RunSubmission, 'cos' | 'tagCos' | 'actions'>,
-  opts: ReplayOptions = {},
+  opts: ReplayOptions & RunVariant = {},
 ): RunCheck {
   const bad = checkRunInputs(level, aiRevision, sub);
   if (bad) return { ok: false, reason: bad };
-  const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos);
+  const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos, opts.fixBugs);
   const humanCo = setup.cos[0];
   const humanTag = setup.tagCos?.[0];
   const cos = rulesFor(map, map.rules.base).rules.cos;

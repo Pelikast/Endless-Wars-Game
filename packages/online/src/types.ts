@@ -76,6 +76,8 @@ export interface RunTicket {
   level: AiLevel;
   /** The computer player's revision this game is played and checked with (AI_REVISION of @awm/ai); 0 for runs started before revisions existed. */
   aiRevision: number;
+  /** The game's variant: the original game's bugs fixed, with a leaderboard of its own. Absent: the original (tickets of older servers and clients). */
+  fixBugs?: boolean;
 }
 
 /** A finished ranked game sent for checking. */

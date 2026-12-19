@@ -120,6 +120,23 @@ describe.each(['aw1', 'aw2'] as const)('%s attack score as the candidate list st
     expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(stored(raw));
   });
 
+  it('keeps the whole score once the original game\'s bugs are fixed', () => {
+    const { b, a } = duel();
+    const [rawDamage, lost] = rolled(b, [1, 0], 0, 0);
+    const raw = Math.max(50, rawDamage) * 1000 - (game === 'aw1' ? 34 : 6) * lost;
+    expect(raw).toBeGreaterThan(0xffff);
+    b.s.fixBugs = true;
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(raw);
+    b.s.fixBugs = false;
+    expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(stored(raw));
+  });
+
+  it('with the bugs fixed, picks the candidate whose score used to wrap', () => {
+    const { b, a } = duel();
+    b.s.fixBugs = true;
+    expect(pickAttack(a)).toEqual({ dest: idx(b, 1, 0), then: { type: 'attack', x: 0, y: 0 } });
+  });
+
   it('prefers a smaller candidate over one whose score wrapped past 65535', () => {
     const { b, a } = duel();
     const wrapped = scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)!;

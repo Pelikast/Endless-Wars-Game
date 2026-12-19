@@ -17,6 +17,8 @@ interface PendingRun {
   seed: number;
   /** The computer player's revision of the run (absent before the column existed: 0). */
   ai_revision?: number;
+  /** The variant with the original game's bugs fixed (absent before the column existed: the original). */
+  fixed_bugs?: boolean;
   cos: RunSubmission['cos'] | null;
   tag_cos: RunSubmission['tagCos'] | null;
   actions: RunSubmission['actions'] | null;
@@ -35,7 +37,7 @@ const rest = async (path: string, init: RequestInit = {}): Promise<unknown> => {
   return res.status === 204 ? null : res.json();
 };
 
-const runs = (await rest('runs?status=eq.pending&order=created_at&limit=100&select=id,map_id,map_version,level,seed,ai_revision,cos,tag_cos,actions')) as PendingRun[];
+const runs = (await rest('runs?status=eq.pending&order=created_at&limit=100&select=id,map_id,map_version,level,seed,ai_revision,fixed_bugs,cos,tag_cos,actions')) as PendingRun[];
 let failed = 0;
 for (const run of runs) {
   try {
@@ -44,7 +46,7 @@ for (const run of runs) {
     let fields: Record<string, unknown>;
     if (!map || map.version !== run.map_version) fields = { status: 'rejected', reason: 'version' };
     else {
-      const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] });
+      const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] }, { fixBugs: run.fixed_bugs });
       fields = r.ok
         ? { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt }
         : { status: 'rejected', reason: r.reason };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import type { Action, MapDef } from '@awm/engine';
 import { readFileSync } from 'node:fs';
-import { checkPublish, isCoList, LocalService, MAX_MAP_CHARS, PUBLISH_LIMITS, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
+import { checkPublish, isCoList, replayRanked, LocalService, MAX_MAP_CHARS, PUBLISH_LIMITS, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
 
 const P = { terrain: 'plain' as const };
 /** 6x5 plains, an HQ each; two tanks against an infantry across the map: a ranked game lasts a few days. */
@@ -238,6 +238,47 @@ describe('LocalService', () => {
     const v2 = await again.publish(duel(), { description: 'v2', tags: [] }, pub.id);
     expect(v2.version).toBe(2);
     expect(await again.leaderboard(pub.id, 'normal')).toEqual([]);
+  });
+
+  it('ranks the variant with the original game\'s bugs fixed apart, and keeps the original\'s calls as they were', async () => {
+    const s = new LocalService(store(), { seed: () => 5 });
+    await s.verifyCode('ann@example.com', '1');
+    const pub = await s.publish(duel(), { description: '', tags: [] });
+    await s.verifyCode('bob@example.com', '1');
+    const original = await s.startRun(pub.id, 'normal');
+    expect(original.fixBugs).toBeUndefined();
+    const fixed = await s.startRun(pub.id, 'normal', true);
+    expect(fixed.fixBugs).toBe(true);
+    const play = (seed: number, fixBugs: boolean) => {
+      let { rules, state } = startGame({ ...rankedSetup('m', duel(), seed, 'normal', AI_REVISION, [null], undefined, fixBugs), mapId: 'm' });
+      const actions: Action[] = [];
+      for (let n = 0; n < 2000 && state.winnerTeam === null; n++) {
+        const r = playAction(state, rules, nextAiAction(state, rules, state.current === 0 ? 'hard' : 'normal'));
+        state = r.state;
+        actions.push(r.action);
+      }
+      return actions;
+    };
+    expect(await s.submitRun({ runId: fixed.runId, cos: [null], actions: play(fixed.seed, true), timeMs: 10 })).toMatchObject({ ok: true, rank: 1 });
+    expect(await s.leaderboard(pub.id, 'normal')).toEqual([]);
+    expect(await s.leaderboard(pub.id, 'normal', 50, true)).toHaveLength(1);
+    expect(await s.submitRun({ runId: original.runId, cos: [null], actions: play(original.seed, false), timeMs: 10 })).toMatchObject({ ok: true, rank: 1 });
+    expect(await s.leaderboard(pub.id, 'normal')).toHaveLength(1);
+    expect(await s.leaderboard(pub.id, 'normal', 50, true)).toHaveLength(1);
+  });
+
+  it('starts a game with the variant on its state only when asked, and replays it as asked', () => {
+    const plain = startGame(rankedSetup('m', duel(), 5, 'normal', AI_REVISION, [null]));
+    expect('fixBugs' in plain.state).toBe(false);
+    const fixed = startGame(rankedSetup('m', duel(), 5, 'normal', AI_REVISION, [null], undefined, true));
+    expect(fixed.state.fixBugs).toBe(true);
+    // A checkpoint carries the state of the run it came from; the run's own variant decides on resuming.
+    const resumedFixed = replayRanked(rankedSetup('m', duel(), 5, 'normal', AI_REVISION, [null], undefined, true), 'normal', AI_REVISION, [], { from: { index: 0, state: plain.state } });
+    expect(resumedFixed).toMatchObject({ ok: false, reason: 'unfinished' });
+    expect(plain.state.fixBugs).toBe(true);
+    const resumedPlain = replayRanked(rankedSetup('m', duel(), 5, 'normal', AI_REVISION, [null]), 'normal', AI_REVISION, [], { from: { index: 0, state: fixed.state } });
+    expect(resumedPlain).toMatchObject({ ok: false, reason: 'unfinished' });
+    expect('fixBugs' in fixed.state).toBe(false);
   });
 
   it("deletes an account: the player's own data goes, their maps stay with no author", async () => {

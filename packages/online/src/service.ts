@@ -39,14 +39,15 @@ export interface OnlineService {
   myRating(id: string): Promise<Rating | null>;
   report(id: string, reason: string): Promise<void>;
 
-  /** Starts a ranked game against the computer: the server picks the seed. */
-  startRun(mapId: string, level: AiLevel): Promise<RunTicket>;
+  /** Starts a ranked game against the computer: the server picks the seed. `fixBugs`: the variant with the original game's bugs fixed, which has its own leaderboard. */
+  startRun(mapId: string, level: AiLevel, fixBugs?: boolean): Promise<RunTicket>;
   /** Sends the finished game; the server replays it before ranking it (`onProgress`: actions checked so far, for long replays). */
   submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult>;
-  leaderboard(mapId: string, level: AiLevel, limit?: number): Promise<LeaderboardEntry[]>;
+  /** The best game of each player on a map at a level; `fixBugs`: the leaderboard of the variant with the original's bugs fixed (absent: the original's). */
+  leaderboard(mapId: string, level: AiLevel, limit?: number, fixBugs?: boolean): Promise<LeaderboardEntry[]>;
 
   /** Starts a leaderboard game on a mission of the player's ROM (`aw2:147:hard`): the server picks the seed. */
-  startMissionRun(missionId: string, level: AiLevel): Promise<MissionRunTicket>;
+  startMissionRun(missionId: string, level: AiLevel, fixBugs?: boolean): Promise<MissionRunTicket>;
   /** Sends the won mission game; the server replays and scores it before ranking it (`onProgress` as `submitRun`). */
   submitMissionRun(sub: MissionRunSubmission, onProgress?: (done: number, total: number) => void): Promise<MissionRunResult>;
   /**

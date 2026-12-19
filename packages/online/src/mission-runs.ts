@@ -3,7 +3,7 @@ import type { AiLevel } from '@awm/ai';
 import { fogTrap, startGame, type GameSetup } from './game.js';
 import { checkMissionCos, missionSetup, type MissionContent } from './missions.js';
 import type { Profile } from './types.js';
-import { checkRunInputs, errorText, replayRanked, type Checked, type ReplayOptions, type RunCheckpoint } from './validate.js';
+import { checkRunInputs, errorText, replayRanked, type Checked, type ReplayOptions, type RunCheckpoint, type RunVariant } from './validate.js';
 
 /**
  * Ranked games on the missions of the players' ROMs: the ticket the server
@@ -20,6 +20,8 @@ export interface MissionRunTicket {
   level: AiLevel;
   /** The computer player's revision the game is played and checked with (AI_REVISION of @awm/ai). */
   aiRevision: number;
+  /** The game's variant: the original game's bugs fixed, with a leaderboard of its own. Absent: the original (tickets of older servers and clients). */
+  fixBugs?: boolean;
 }
 
 /** A won mission game sent to its leaderboard. */
@@ -54,6 +56,8 @@ export interface MissionBoardQuery {
    * leaderboard. Absent: the content most players have.
    */
   mapHash?: string;
+  /** true: the leaderboard of the games played with the original's bugs fixed; absent: the original's. */
+  fixBugs?: boolean;
 }
 
 /** One player's best game on a mission at one level. */
@@ -101,11 +105,11 @@ export function verifyMissionRun(
   level: AiLevel,
   aiRevision: number,
   sub: Pick<MissionRunSubmission, 'cos' | 'tagCos' | 'actions'>,
-  opts: Omit<ReplayOptions, 'from'> & { from?: MissionCheckpoint } = {},
+  opts: Omit<ReplayOptions, 'from'> & RunVariant & { from?: MissionCheckpoint } = {},
 ): MissionRunCheck {
   const bad = checkRunInputs(level, aiRevision, sub);
   if (bad) return { ok: false, reason: bad };
-  const setup = missionSetup(c, seed, level, aiRevision, sub.cos, sub.tagCos);
+  const setup = missionSetup(c, seed, level, aiRevision, sub.cos, sub.tagCos, opts.fixBugs);
   if (!checkMissionCos(c, setup)) return { ok: false, reason: 'co' };
   let tally: BattleTally;
   try {

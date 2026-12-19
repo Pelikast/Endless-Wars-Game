@@ -54,8 +54,8 @@ serve(async (body, req) => {
     return json({ ok: false, reason: 'version' });
   }
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
-  // ai_revision: the computer player the run was started against (0 for runs started before the column existed).
-  const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, { deadline, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
+  // ai_revision: the computer player the run was started against (0 for runs started before the column existed); fixed_bugs: the variant it was started in (only the row's own value counts, never the request's).
+  const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, { deadline, fixBugs: run.fixed_bugs === true, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     await write({ checkpoint: r.checkpoint });
     return json({ ok: false, reason: 'pending', done: r.checkpoint.index, total: sub.actions.length });
@@ -68,7 +68,7 @@ serve(async (body, req) => {
   await finish({ status: 'verified', won: s.won, days: s.days, units_lost: s.unitsLost, units_built: s.unitsBuilt, damage_dealt: s.damageDealt });
   let rank: number | null = null;
   if (s.won) {
-    const { data: board } = await db.rpc('leaderboard', { p_map: run.map_id, p_level: run.level, p_limit: 200 });
+    const { data: board } = await db.rpc('leaderboard', { p_map: run.map_id, p_level: run.level, p_limit: 200, p_fixed_bugs: run.fixed_bugs === true });
     rank = (board as { user_id: string; rank: number }[] | null)?.find((e) => e.user_id === me)?.rank ?? null;
   }
   return json({ ok: true, score: s, rank });

@@ -88,6 +88,32 @@ describe('SupabaseService', () => {
     expect(await s.submitMissionRun(sub)).toEqual({ ok: false, reason: 'pending', done: 5, total: 20 });
   });
 
+  it('asks for the variant with the original game\'s bugs fixed only when it wants it, and reads it back from the ticket', async () => {
+    let saved: string | null = JSON.stringify({ access: 'a1', refresh: 'r1', expires: 9e15, profile: { id: 'u1', name: 'ann' } });
+    const store = { get: () => saved, set: (v: string | null) => (saved = v) };
+    const { http, calls } = fake({
+      '/rest/v1/rpc/start_run': (c) => [200, [{ run_id: 'r', map_id: 'm', version: 2, seed: 7, level: 'hard', ai_revision: 1, fixed_bugs: c.body?.p_fixed_bugs === true }]],
+      '/rest/v1/rpc/start_mission_run': (c) => [200, [{ run_id: 'q', mission_id: 'aw2:140', seed: 7, level: 'hard', ai_revision: 1, fixed_bugs: c.body?.p_fixed_bugs === true }]],
+      '/rest/v1/rpc/leaderboard': () => [200, []],
+      '/rest/v1/rpc/mission_leaderboard': () => [200, []],
+    });
+    const s = new SupabaseService(cfg, store, http);
+    // Without it: the calls an older server knows, and a ticket with no variant.
+    expect(await s.startRun('m', 'hard')).toEqual({ runId: 'r', mapId: 'm', version: 2, seed: 7, level: 'hard', aiRevision: 1 });
+    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_ai_revision: AI_REVISION });
+    expect(await s.startRun('m', 'hard', true)).toMatchObject({ runId: 'r', fixBugs: true });
+    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_ai_revision: AI_REVISION, p_fixed_bugs: true });
+    expect(await s.startMissionRun('aw2:140', 'hard', true)).toMatchObject({ runId: 'q', fixBugs: true });
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_fixed_bugs: true });
+    expect((await s.startMissionRun('aw2:140', 'hard')).fixBugs).toBeUndefined();
+    await s.leaderboard('m', 'hard');
+    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_limit: 50 });
+    await s.leaderboard('m', 'hard', 10, true);
+    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_limit: 10, p_fixed_bugs: true });
+    await s.missionLeaderboard('aw2:140', 'hard', { fixBugs: true });
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 20, p_fixed_bugs: true });
+  });
+
   it('maps rows and errors', async () => {
     const row = { id: 'm1', name: 'Duel', tags: ['quick'], base: 'aw2', custom: false, width: 6, height: 5, players: 2, version: 1, created_at: 't', updated_at: 't', plays: 3, ratings: 2, avg_fun: 4.5, avg_balance: null, avg_looks: 3, avg_difficulty: null, owner: { id: 'u2', name: 'Bob' } };
     const { http, calls } = fake({

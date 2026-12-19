@@ -58,7 +58,7 @@ serve(async (body, req) => {
     if (error) throw error;
   };
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
-  const r = verifyMissionRun(mission.value, run.seed, run.level, run.ai_revision, sub, { deadline, ...(from ? { from } : {}) });
+  const r = verifyMissionRun(mission.value, run.seed, run.level, run.ai_revision, sub, { deadline, fixBugs: run.fixed_bugs === true, ...(from ? { from } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     const checkpoint = JSON.stringify(r.checkpoint);
     const next = await sha256Hex(checkpoint);
@@ -77,7 +77,7 @@ serve(async (body, req) => {
   await finish({ status: 'verified', won: s.won, score: s.total, grade: s.rank, days: s.days, units_lost: s.unitsLost });
   let position: number | null = null;
   if (s.won) {
-    const { data: board } = await db.rpc('mission_leaderboard', { p_mission: run.mission_id, p_level: run.level, p_ai_revision: run.ai_revision, p_limit: 100, p_map_hash: hash });
+    const { data: board } = await db.rpc('mission_leaderboard', { p_mission: run.mission_id, p_level: run.level, p_ai_revision: run.ai_revision, p_limit: 100, p_map_hash: hash, p_fixed_bugs: run.fixed_bugs === true });
     position = (board as { user_id: string; place: number }[] | null)?.find((e) => e.user_id === me)?.place ?? null;
   }
   return json({ ok: true, score: s, position });

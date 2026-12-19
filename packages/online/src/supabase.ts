@@ -293,8 +293,10 @@ export class SupabaseService implements OnlineService {
     }
   }
 
-  async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {
-    const rows = await this.call<RunTicketRow[]>('POST', '/rest/v1/rpc/start_run', { p_map: mapId, p_level: level, p_ai_revision: AI_REVISION }, 'required');
+  async startRun(mapId: string, level: AiLevel, fixBugs = false): Promise<RunTicket> {
+    // The variant goes only when asked for: a server that predates `fixed_bugs` keeps answering the original's calls.
+    const args = { p_map: mapId, p_level: level, p_ai_revision: AI_REVISION, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+    const rows = await this.call<RunTicketRow[]>('POST', '/rest/v1/rpc/start_run', args, 'required');
     const r = rows[0];
     if (!r) throw new OnlineError('notFound');
     return runTicket(r);
@@ -311,13 +313,15 @@ export class SupabaseService implements OnlineService {
   submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult> {
     return this.untilReplayed<RunResult>('submit-run', sub, () => ({ runId: sub.runId, resume: true }), onProgress);
   }
-  async leaderboard(mapId: string, level: AiLevel, limit = 50): Promise<LeaderboardEntry[]> {
-    const rows = await this.call<LeaderboardRow[]>('POST', '/rest/v1/rpc/leaderboard', { p_map: mapId, p_level: level, p_limit: limit });
+  async leaderboard(mapId: string, level: AiLevel, limit = 50, fixBugs = false): Promise<LeaderboardEntry[]> {
+    const args = { p_map: mapId, p_level: level, p_limit: limit, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+    const rows = await this.call<LeaderboardRow[]>('POST', '/rest/v1/rpc/leaderboard', args);
     return rows.map(leaderboardEntry);
   }
 
-  async startMissionRun(missionId: string, level: AiLevel): Promise<MissionRunTicket> {
-    const rows = await this.call<MissionRunTicketRow[]>('POST', '/rest/v1/rpc/start_mission_run', { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION }, 'required');
+  async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {
+    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+    const rows = await this.call<MissionRunTicketRow[]>('POST', '/rest/v1/rpc/start_mission_run', args, 'required');
     const r = rows[0];
     if (!r) throw new OnlineError('notFound');
     return missionRunTicket(r);
@@ -329,8 +333,8 @@ export class SupabaseService implements OnlineService {
     const { checkpoint: _checkpoint, ...r } = await this.untilReplayed<Answer>('submit-mission-run', sub, resume, onProgress);
     return r;
   }
-  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
-    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit, ...(mapHash ? { p_map_hash: mapHash } : {}) };
+  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash, fixBugs }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
+    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit, ...(mapHash ? { p_map_hash: mapHash } : {}), ...(fixBugs ? { p_fixed_bugs: true } : {}) };
     const rows = await this.call<MissionLeaderboardRow[]>('POST', '/rest/v1/rpc/mission_leaderboard', args);
     return rows.map(missionLeaderboardEntry);
   }

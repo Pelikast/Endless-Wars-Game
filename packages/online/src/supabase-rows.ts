@@ -72,6 +72,8 @@ export interface RunTicketRow {
   seed: number;
   level: AiLevel;
   ai_revision: number;
+  /** Absent before the `fixed_bugs` migration. */
+  fixed_bugs?: boolean;
 }
 
 export interface MissionRunTicketRow {
@@ -80,6 +82,7 @@ export interface MissionRunTicketRow {
   seed: number;
   level: AiLevel;
   ai_revision: number;
+  fixed_bugs?: boolean;
 }
 
 /** A leaderboard line: `rank` / `place` come as bigint text from row_number(). */
@@ -118,11 +121,11 @@ export function mapSummary(r: MapRow): MapSummary {
 }
 
 export function runTicket(r: RunTicketRow): RunTicket {
-  return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level, aiRevision: r.ai_revision };
+  return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level, aiRevision: r.ai_revision, ...(r.fixed_bugs ? { fixBugs: true } : {}) };
 }
 
 export function missionRunTicket(r: MissionRunTicketRow): MissionRunTicket {
-  return { runId: r.run_id, missionId: r.mission_id, seed: r.seed, level: r.level, aiRevision: r.ai_revision };
+  return { runId: r.run_id, missionId: r.mission_id, seed: r.seed, level: r.level, aiRevision: r.ai_revision, ...(r.fixed_bugs ? { fixBugs: true } : {}) };
 }
 
 export function leaderboardEntry(r: LeaderboardRow): LeaderboardEntry {

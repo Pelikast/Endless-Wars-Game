@@ -112,6 +112,28 @@ do $$ begin
 exception when insufficient_privilege then null; end $$;
 reset role;
 
+-- The variant with the original game's bugs fixed (20261219180000) ranks apart; the old calls are the original's.
+select pg_temp.check((select not fixed_bugs from runs where id = :'run'), 'a run started without the variant is the original''s');
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+-- PostgREST calls by name, and a client that knows nothing of the variant sends no such argument.
+select run_id as runfix from start_run(p_map => '10000000-0000-0000-0000-000000000001', p_level => 'normal', p_ai_revision => 1::smallint, p_fixed_bugs => true) \gset
+select run_id as runold from start_run(p_map => '10000000-0000-0000-0000-000000000001', p_level => 'normal', p_ai_revision => 1::smallint) \gset
+select pg_temp.check((select fixed_bugs from start_run('10000000-0000-0000-0000-000000000001', 'normal', 1::smallint, true))
+  and not (select fixed_bugs from start_run('10000000-0000-0000-0000-000000000001', 'normal', 1::smallint)), 'start_run hands the variant back with the ticket');
+reset role;
+set role service_role;
+select pg_temp.check((select fixed_bugs from runs where id = :'runfix') and not (select fixed_bugs from runs where id = :'runold'), 'start_run stores the variant, false by default');
+update runs set status = 'verified', won = true, days = 2, units_lost = 0, time_ms = 70000, finished_at = now() where id = :'runfix';
+reset role;
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+select pg_temp.check((select string_agg(days::text, ',') from leaderboard('10000000-0000-0000-0000-000000000001', 'normal')) = '3', 'the original board ignores the variant''s games');
+select pg_temp.check((select string_agg(days::text, ',') from leaderboard('10000000-0000-0000-0000-000000000001', 'normal', 50, true)) = '2', 'the variant has its own board');
+select pg_temp.check((select string_agg(days::text, ',') from leaderboard('10000000-0000-0000-0000-000000000001', 'normal', 50, false)) = '3', 'false asks for the original board');
+select pg_temp.check((select count(*) from leaderboard('10000000-0000-0000-0000-000000000001', 'hard', 50, true)) = 0, 'one variant board per level');
+reset role;
+
 -- A new version restarts the leaderboard.
 update maps set version = 2;
 select pg_temp.check((select count(*) from leaderboard('10000000-0000-0000-0000-000000000001', 'normal')) = 0, 'leaderboard per version');
@@ -303,6 +325,25 @@ do $$ begin
   perform start_mission_run('aw1:1', 'easy', 1::smallint);
   raise exception 'FAILED: mission runs are rate-limited';
 exception when sqlstate 'PT429' then null; end $$;
+reset role;
+
+-- Mission leaderboards of the variant with the original game's bugs fixed (20261219180000).
+set role authenticated;
+select set_config('request.jwt.claim.sub', :bob, false);
+select run_id as mfix from start_mission_run('aw2:147:hard', 'normal', 1::smallint, true) \gset
+select pg_temp.check((select fixed_bugs from start_mission_run('aw2:147:hard', 'normal', 1::smallint, true)), 'start_mission_run hands the variant back with the ticket');
+select pg_temp.check(not (select fixed_bugs from start_mission_run('aw2:147:hard', 'normal', 1::smallint)), 'the original is the default');
+reset role;
+set role service_role;
+select pg_temp.check((select fixed_bugs from mission_runs where id = :'mfix') and not (select fixed_bugs from mission_runs where id = :'m1'), 'the variant is stored with the run, false by default');
+update mission_runs set status = 'verified', map_hash = repeat('a', 64), won = true, score = 290, grade = 'S', days = 7, units_lost = 0, time_ms = 400, finished_at = now() where id = :'mfix';
+reset role;
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint)) = 3, 'the original board ignores the variant''s games');
+select pg_temp.check((select string_agg(score::text, ',') from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, null, true)) = '290', 'the variant has its own board');
+select pg_temp.check((select string_agg(score::text, ',') from mission_leaderboard('aw2:147:hard', 'normal', 1::smallint, 20, repeat('a', 64), true)) = '290', 'the variant board of a named content');
+select pg_temp.check((select count(*) from mission_leaderboard('aw2:147:hard', 'hard', 1::smallint, 20, null, true)) = 0, 'one variant board per level');
 reset role;
 
 -- Profiles: nobody lists them all (their default name is the start of the e-mail address); a

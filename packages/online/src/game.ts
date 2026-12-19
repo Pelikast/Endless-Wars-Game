@@ -43,6 +43,8 @@ export interface GameSetup {
   seed: number;
   /** The computer player's revision (AI_REVISION of @awm/ai): a ranked game keeps the one it started with; absent: the latest. */
   aiRevision?: number;
+  /** The owner's "fix the original game's bugs" variant (`GameState.fixBugs`); absent or false: the original, bugs included. */
+  fixBugs?: boolean;
 }
 
 /** Rules a map plays with, once the player picked the base game. */
@@ -72,6 +74,8 @@ export function startGame(setup: GameSetup): { rules: Ruleset; exact: Ruleset; s
   const { rules, exact } = rulesFor(map, setup.base);
   const state = createGame(map, rules, setup.seed);
   if (setup.aiRevision !== undefined) state.aiRevision = setup.aiRevision;
+  // Only when true: the state of a game without the variant stays as it always was.
+  if (setup.fixBugs) state.fixBugs = true;
   return { rules, exact, state };
 }
 

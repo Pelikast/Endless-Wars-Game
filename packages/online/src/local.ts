@@ -261,11 +261,11 @@ export class LocalService implements OnlineService {
     this.save();
   }
 
-  async startRun(mapId: string, level: AiLevel): Promise<RunTicket> {
+  async startRun(mapId: string, level: AiLevel, fixBugs = false): Promise<RunTicket> {
     const me = this.me();
     const m = this.d.maps[mapId];
     if (!m) throw new OnlineError('notFound');
-    const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed: this.newSeed(), level, aiRevision: AI_REVISION, user: me.id, status: 'started' };
+    const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     this.d.runs[run.runId] = run;
     this.save();
     return ticketOf(run);
@@ -278,20 +278,20 @@ export class LocalService implements OnlineService {
     const m = this.d.maps[run.mapId];
     if (!m || m.version !== run.version) return this.reject(run, 'version');
     // Runs stored before AI revisions existed were played against revision 0.
-    const r = verifyRun(run.mapId, m.map, run.seed, run.level, run.aiRevision ?? 0, sub);
+    const r = verifyRun(run.mapId, m.map, run.seed, run.level, run.aiRevision ?? 0, sub, { fixBugs: run.fixBugs });
     if (!r.ok) return this.reject(run, r.reason);
     Object.assign(run, { status: 'verified', score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
-    const board = await this.leaderboard(run.mapId, run.level, 1000);
+    const board = await this.leaderboard(run.mapId, run.level, 1000, run.fixBugs);
     const rank = r.value.won ? board.find((e) => e.player.id === me.id)?.rank ?? null : null;
     return { ok: true, score: r.value, rank };
   }
-  async leaderboard(mapId: string, level: AiLevel, limit = 50): Promise<LeaderboardEntry[]> {
+  async leaderboard(mapId: string, level: AiLevel, limit = 50, fixBugs = false): Promise<LeaderboardEntry[]> {
     const m = this.d.maps[mapId];
     if (!m) return [];
     const best = new Map<string, WonRun>();
     for (const r of Object.values(this.d.runs)) {
-      if (r.mapId !== mapId || r.level !== level || r.version !== m.version || r.status !== 'verified' || !isWon(r)) continue;
+      if (r.mapId !== mapId || r.level !== level || r.version !== m.version || !!r.fixBugs !== fixBugs || r.status !== 'verified' || !isWon(r)) continue;
       const cur = best.get(r.user);
       if (!cur || compareRuns(entry(r), entry(cur)) < 0) best.set(r.user, r);
     }
@@ -301,9 +301,9 @@ export class LocalService implements OnlineService {
       .map((r, i) => ({ rank: i + 1, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, ...entry(r), at: r.at ?? '' }));
   }
 
-  async startMissionRun(missionId: string, level: AiLevel): Promise<MissionRunTicket> {
+  async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {
     const me = this.me();
-    const run: StoredMissionRun = { runId: this.id('q'), missionId, seed: this.newSeed(), level, aiRevision: AI_REVISION, user: me.id, status: 'started' };
+    const run: StoredMissionRun = { runId: this.id('q'), missionId, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     (this.d.missionRuns ??= {})[run.runId] = run;
     this.save();
     return ticketOf(run);
@@ -315,14 +315,14 @@ export class LocalService implements OnlineService {
     if (run.status !== 'started') throw new OnlineError('invalid', 'submitted');
     const mission = checkMissionContent(sub.mission, run.missionId);
     if (!mission.ok) throw new OnlineError('invalid', `mission.${mission.reason}`);
-    const r = verifyMissionRun(mission.value, run.seed, run.level, run.aiRevision, sub);
+    const r = verifyMissionRun(mission.value, run.seed, run.level, run.aiRevision, sub, { fixBugs: run.fixBugs });
     if (!r.ok) return this.reject(run, r.reason);
     Object.assign(run, { status: 'verified', hash: await missionHash(mission.value), score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
-    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, { limit: 100, mapHash: run.hash }) : [];
+    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, { limit: 100, mapHash: run.hash, fixBugs: run.fixBugs }) : [];
     return { ok: true, score: r.value, position: board.find((e) => e.player.id === me.id)?.position ?? null };
   }
-  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
+  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash, fixBugs = false }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
     const done = Object.values(this.d.missionRuns ?? {}).filter((r) => r.missionId === missionId && r.status === 'verified');
     // The asker's own content, else the mission as most players' ROMs give it (as the server's
     // mission_leaderboard): players per hash; equal counts: the content verified first.
@@ -334,10 +334,11 @@ export class LocalService implements OnlineService {
       if ((r.at ?? '') < c.first) c.first = r.at ?? '';
       contents.set(r.hash, c);
     }
+    // As the server's: which content is the common one is counted over every variant's games, the board over one variant's.
     const content = mapHash ?? [...contents].sort(([, a], [, b]) => b.users.size - a.users.size || a.first.localeCompare(b.first))[0]?.[0];
     const best = new Map<string, MissionLeaderboardEntry>();
     for (const r of done) {
-      if (r.hash !== content || r.level !== level || r.aiRevision !== AI_REVISION || !r.score?.won) continue;
+      if (r.hash !== content || r.level !== level || r.aiRevision !== AI_REVISION || !!r.fixBugs !== fixBugs || !r.score?.won) continue;
       const e = { position: 0, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, score: r.score.total, rank: r.score.rank, days: r.score.days, unitsLost: r.score.unitsLost, timeMs: r.timeMs ?? 0, at: r.at ?? '' };
       const cur = best.get(r.user);
       if (!cur || compareMissionResults(e, cur) < 0) best.set(r.user, e);

@@ -157,6 +157,7 @@ export function missionSetup(
   aiRevision: number,
   cos: readonly (string | null)[],
   tagCos?: readonly (string | null)[],
+  fixBugs?: boolean,
 ): GameSetup {
   const { map } = c;
   const ai = computerArmies(map, c.humans);
@@ -171,6 +172,7 @@ export function missionSetup(
     aiLevel: map.players.map(() => level),
     seed,
     aiRevision,
+    ...(fixBugs ? { fixBugs } : {}),
   };
 }
 

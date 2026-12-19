@@ -198,6 +198,13 @@ export interface GameState {
    * latest. No rule reads it.
    */
   aiRevision?: number;
+  /**
+   * The owner's "fix the original game's bugs" variant: the computer plays the GBA AI without AW1's
+   * soldier fire-test sign error and the 16-bit wrap of its attack score (packages/ai), and AW1's
+   * luck lock (mission scripts, engine) is lifted. Absent or false: the original with its bugs.
+   * Ranked games of the variant have their own leaderboards.
+   */
+  fixBugs?: boolean;
   /** The map's battle satellite (satellite.ts); absent: none. */
   satellite?: SatelliteState;
   /** The real-time limit no longer counts (Dual Strike's op 90 limit cleared by op 91: the satellite fell). */

@@ -176,9 +176,10 @@ export const fires = (a: Actor) => firesAnyway(a) || a.row.risk > a.roll;
  * (0x08064C44) has the comparison reversed: 0x08064C66 compares `row[0]` with
  * the roll and takes `blo` to the attack, so it fires when `row[0] < roll`
  * (row[0] = 100 never fires, 90 fires on rolls 91-99). A sign error of the
- * original game, reproduced as is.
+ * original game, reproduced as is unless the game asks for its bugs fixed
+ * (`GameState.fixBugs`): then AW2's test serves both games.
  */
-export const soldierFires = (a: Actor) => firesAnyway(a) || (a.t.game === 'aw1' ? a.row.risk < a.roll : a.row.risk > a.roll);
+export const soldierFires = (a: Actor) => firesAnyway(a) || (a.t.game === 'aw1' && !a.t.s.fixBugs ? a.row.risk < a.roll : a.row.risk > a.roll);
 
 /** A unit's service state (service.md § 1), which the engine steps as its computer army's turn starts (engine gbaai.ts `stepGbaServiceStates`). */
 export const serviceOf = (u: Unit): Service => u.aiService ?? 'none';

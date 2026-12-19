@@ -235,6 +235,24 @@ describe('LocalService mission leaderboards', () => {
     return { load: () => (saved ? structuredClone(saved) : null), save: (d: LocalData) => (saved = structuredClone(d)) };
   };
 
+  it('ranks the variant with the original game\'s bugs fixed on a board of its own', async () => {
+    const s = new LocalService(store(), { seed: () => 5 });
+    await s.verifyCode('ann@example.com', '1');
+    const c = content();
+    const original = await s.startMissionRun('aw2:140', 'normal');
+    const fixed = await s.startMissionRun('aw2:140', 'normal', true);
+    expect(original.fixBugs).toBeUndefined();
+    expect(fixed.fixBugs).toBe(true);
+    const play = (variant: boolean) => playMission(missionSetup(c, 5, 'normal', AI_REVISION, ['aw2:andy'], undefined, variant)).actions;
+    const sent = (runId: string, variant: boolean) => s.submitMissionRun({ runId, mission: c, cos: ['aw2:andy'], actions: play(variant), timeMs: 1 });
+    expect(await sent(fixed.runId, true)).toMatchObject({ ok: true, position: 1 });
+    expect(await s.missionLeaderboard('aw2:140', 'normal')).toEqual([]);
+    expect(await s.missionLeaderboard('aw2:140', 'normal', { fixBugs: true })).toMatchObject([{ position: 1, player: { name: 'ann' } }]);
+    expect(await sent(original.runId, false)).toMatchObject({ ok: true, position: 1 });
+    expect(await s.missionLeaderboard('aw2:140', 'normal')).toHaveLength(1);
+    expect(await s.missionLeaderboard('aw2:140', 'normal', { fixBugs: true })).toHaveLength(1);
+  });
+
   it('hands out a seed, scores the game itself and ranks the mission as most players have it', async () => {
     const s = new LocalService(store(), { seed: () => 5, now: () => new Date(Date.UTC(2026, 10, 4)) });
     await expect(s.startMissionRun('aw2:140', 'normal')).rejects.toMatchObject({ code: 'signedOut' });
