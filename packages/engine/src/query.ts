@@ -1,6 +1,7 @@
 import { NO_CO_BLOCK, powerIndex, type CoBlock, type CombatRole, type CoSkill, type StatRow } from './co.js';
 import type { Combatant } from './combat.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
+import { luckIsLocked } from './luck.js';
 import type { Ruleset, UnitStats } from './rules.js';
 import { playerAt, tileAt, type GameState, type Player, type Unit } from './state.js';
 
@@ -209,6 +210,7 @@ export function combatantFor(s: GameState, rules: Ruleset, unit: Unit, chart: nu
     // Custom luck replaces every CO's luck (luck% bonus at most: roll % (luck + 1)).
     goodLuck: rules.general.luck !== undefined ? rules.general.luck + 1 : block.goodLuck + tagStars(s, unit.owner) * 5,
     badLuck: rules.general.luck !== undefined ? 0 : block.badLuck ?? 0,
+    ...(luckIsLocked(s, rules) ? { luckLocked: true } : {}),
   };
 }
 

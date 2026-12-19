@@ -43,6 +43,7 @@ Internal HP 0–100, displayed HP = rounded up (1–10). All divisions truncate.
 2. hit: ⌊displayed HP × base / 10⌋ then **luck after the HP scaling**: + random mod (10 + good luck of block +0x06) − **fixed** bad luck (block +0x07; Sonja: −15..+9), minimum 0 (no luck if the base is zero);
 3. terrain: ⌊displayed HP of the defender × stars×10 / 10⌋ in %, stars×10 = terrain table + line +0x0B of the CO (Drake: +20 for naval), capped at 50, 0 for aircraft; HP lost = ⌊(100 − terrain) × hit / 100⌋;
 4. **counter-attack without luck**: ⌊remaining internal HP × base / 100⌋, then the same terrain.
+5. **luck lock** (mission scripts, flag `0x03004316`, `docs/research/scripts-audit.md` § 2): while set, the hit is the HP-scaled base **+ 5** (not zero) with no draw, replacing the whole roll (good luck and Sonja's bad luck included). AW2 (flag `0x03003FC0 + 6`, `sub_08024C58`): the bare base, no +5, no draw, real strikes only (the AI's forecast still rolls); set by the day-1 opening scene of 14 campaign missions.
 
 ## Tables found
 

@@ -3,6 +3,7 @@ import { GbaRom, longestRun, lz77, lz77Size } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, readSizedMap, readUnits, validArmies } from './gba.js';
 import { factoryEvents, findFactoryRecords, readAw2Script } from './aw2script.js';
 import { hardTest, readAw2Dialogues, triggerScripts } from './gbadialogue.js';
+import { readAw2LuckLock } from './gbaluck.js';
 import { findTileLists, HANDLED_STRUCTURES, toMapStructures } from './structures.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { findAw2StateTests } from './gbastate.js';
@@ -205,6 +206,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
   const opts = { game: 'aw2', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language, stateTests: ctx.stateTests } as const;
   const talk = campaign ? readAw2Dialogues(rom, rom.isPtr(briefing) ? briefing : null, rom.ptrAt(e + F.events), opts) : null;
   issues.push(...scenesIssues(talk?.unplaced ?? 0));
+  const luckLock = campaign ? readAw2LuckLock(rom, rom.ptrAt(e + F.events), opts) : undefined;
   const map: MapDef = {
     formatVersion: 1,
     name,
@@ -221,6 +223,7 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     ...(objectives.length ? { objectives } : {}),
     ...(events.length ? { events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
+    ...(luckLock ? { luckLock } : {}),
     // Dual Strike flags its campaign maps so that the computer never breaks a pipe seam (MapHeader.unk_42,
     // func_0209dec0); AW2's seams are the campaign's objectives (Liberation, Factory Blues, The Hunt's End,
     // Great Sea Battle), which Black Hole does not break for the player: the same for its campaign.

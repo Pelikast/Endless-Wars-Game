@@ -2,6 +2,7 @@ import { shownHp } from './combat.js';
 import { stepGbaServiceStates } from './gbaai.js';
 import type { GameEvent } from './game.js';
 import type { PlayerIndex } from './ids.js';
+import { engageTurnLuckLock } from './luck.js';
 import { eventDue, eventHeld, eventStructureStands, type MapEvent } from './objectives.js';
 import { defeat, routed, runHoldOut } from './outcome.js';
 import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
@@ -43,6 +44,8 @@ export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): vo
   p.tagHalf = null;
   if (s.weatherDaysLeft > 0 && --s.weatherDaysLeft === 0) s.weather = s.defaultWeather;
   events.push({ type: 'turn', player: p.index, day: s.day });
+  // The script's wait lets the lock through as the turn starts, before anything of the turn plays.
+  engageTurnLuckLock(s, rules);
 
   const own = s.units.filter((u) => u.owner === p.index);
   burnFuel(s, rules, p, own, events);

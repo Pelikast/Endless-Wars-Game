@@ -19,6 +19,7 @@ import type { RomLanguage } from './types.js';
  * - 0x14 moves the view to tile `a & 0xffff, a >> 16`, 0x28 puts an arrow on map pixel
  *   `a & 0xffff, a >> 16` (a tile's corner; off the grid, a window of the game), 0x29 takes it away;
  * - AW2 0x43: the next `b` commands run only when player `a & 0xffff` has CO `a >> 16`;
+ * - AW1 0x35 waits for the start of a turn (`a` = day << 16 | player, 1-based): the scene after it plays then;
  * - 0x1d jumps, 0x1e jumps when function `b` says so (followed only for the hard campaign's
  *   test), 0x3e jumps when story flag `a` is set (flags mark scenes seen: read as clear).
  * Text: "\r" breaks a line, 0x0F waits (a new page), 0x0E pauses, 0x80-0x83 colour words, 0x15
@@ -37,6 +38,7 @@ const OP = {
   arrowsOff: 0x29,
   playerColour: 0x30,
   armyColour: 0x31,
+  waitTurn: 0x35,
   picture1: 0x37,
   picture: 0x38,
   ifFlag: 0x3e,
@@ -119,23 +121,55 @@ export function commandAt(rom: GbaRom, at: number): Command | null {
 /** True for the end op, and for a word past 0xFF: no command, the script ran off its end. */
 export const endsScript = (op: number) => op === OP.end || op > 0xff;
 
-/** The lines of a script (an address), along the path the game takes for that difficulty. */
-export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
-  const lines: DialogueLine[] = [];
+/** One command of a script's path, and its address. */
+export interface Step {
+  c: Command;
+  pc: number;
+}
+
+/**
+ * The commands of a script (an address) along the path the game takes for that difficulty: jumps followed
+ * (op 0x1e only for the hard campaign's test), each command once, up to the end op or past the ROM.
+ */
+export function* walkScript(rom: GbaRom, start: number, o: Pick<GbaScriptOpts, 'hard' | 'hardTest'>): Generator<Step> {
   const seen = new Set<number>();
-  const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
   for (let pc = start, steps = 0; rom.isPtr(pc) && steps < MAX_STEPS && !seen.has(pc); steps++) {
     seen.add(pc);
     const c = commandAt(rom, rom.off(pc));
-    if (!c || endsScript(c.op)) break;
-    w.until = w.until.filter((u) => pc < u.end);
-    if (c.op === OP.text) {
-      const line = sayText(rom, c, w, o);
-      if (line) lines.push(line);
-    } else runCommand(c, pc, w, o);
+    if (!c || endsScript(c.op)) return;
+    yield { c, pc };
     pc = c.op === OP.jump || (c.op === OP.branch && o.hard && c.b === o.hardTest) ? c.ptr : pc + COMMAND_SIZE;
   }
-  return lines;
+}
+
+/** A scene of an AW1 setup script: the lines said after a wait for turn `at` (op 0x35: `day`, `player` 1-based), or before the first one (`at` null). */
+export interface GbaScene {
+  at: { day: number; player: number } | null;
+  lines: DialogueLine[];
+}
+
+/**
+ * The scenes of a script, along the path the game takes: a new one begins at each wait for a turn (op
+ * 0x35, `a` = day << 16 | player, 1-based), which the setup scripts of AW1's campaign use to say lines on
+ * a later turn than the first. The window and its pictures carry over from one scene to the next, as in the game.
+ */
+function readGbaScenes(rom: GbaRom, start: number, o: GbaScriptOpts): GbaScene[] {
+  const scenes: GbaScene[] = [{ at: null, lines: [] }];
+  const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
+  for (const { c, pc } of walkScript(rom, start, o)) {
+    w.until = w.until.filter((u) => pc < u.end);
+    if (c.op === OP.waitTurn) scenes.push({ at: { day: c.a >>> 16, player: c.a & 0xffff }, lines: [] });
+    else if (c.op === OP.text) {
+      const line = sayText(rom, c, w, o);
+      if (line) scenes[scenes.length - 1]!.lines.push(line);
+    } else runCommand(c, pc, w, o);
+  }
+  return scenes;
+}
+
+/** The lines of a script (an address), along the path the game takes for that difficulty. */
+export function readGbaDialogue(rom: GbaRom, start: number, o: GbaScriptOpts): DialogueLine[] {
+  return readGbaScenes(rom, start, o).flatMap((scene) => scene.lines);
 }
 
 /** Op 0x19: the text (by id, or the string at `ptr`) said by the face shown, or null. */
@@ -235,13 +269,13 @@ interface TriggerRec {
 }
 
 /** Tests, then the record (type 7) that runs a script (`ptr`) or, without one, sets script flag `arg`. */
-interface TriggerGroup {
+export interface TriggerGroup {
   conds: TriggerRec[];
   rec: TriggerRec;
 }
 
 /** The groups of trigger list `list` of an AW2 entry (+0x04), in order. */
-function triggerGroups(rom: GbaRom, events: number, list: number): TriggerGroup[] {
+export function triggerGroups(rom: GbaRom, events: number, list: number): TriggerGroup[] {
   const out: TriggerGroup[] = [];
   let at = rom.ptrAt(events + list * 4);
   let conds: TriggerRec[] = [];
@@ -515,15 +549,24 @@ function groupWhen(rom: GbaRom, list: number, g: TriggerGroup, ctx: GroupCtx): D
   return null;
 }
 
-/** AW1: the setup script's scenes before the first turn, the end script's after a victory. */
+/**
+ * AW1: the setup script's scenes (the briefing before the first turn, then those after a wait for a turn: day 1
+ * player 2's, day 2's...), the end script's after a victory. Scenes of one moment are one.
+ */
 export function readAw1Dialogues(rom: GbaRom, setup: number | null, end: number | null, o: GbaScriptOpts): GbaDialogues {
   const res: GbaDialogues = { dialogues: [], unplaced: 0 };
-  for (const [when, s] of [
-    [{ type: 'start' }, setup],
-    [{ type: 'end', winner: 0 }, end],
-  ] as const) {
-    const lines = s === null ? [] : readGbaDialogue(rom, s, o);
-    if (lines.length) res.dialogues.push({ when, lines, rom: true });
+  const players = o.map.players.length;
+  const add = (when: DialogueWhen, lines: DialogueLine[]) => {
+    const same = res.dialogues.find((d) => JSON.stringify(d.when) === JSON.stringify(when));
+    if (same) same.lines.push(...lines);
+    else if (lines.length) res.dialogues.push({ when, lines, rom: true });
+  };
+  let when: DialogueWhen = { type: 'start' };
+  for (const { at, lines } of setup === null ? [] : readGbaScenes(rom, setup, o)) {
+    // A wait that names no turn of this map (no such player) leaves its lines with the scene before.
+    if (at && at.day >= 1 && at.player >= 1 && at.player <= players) when = { type: 'turn', day: at.day, player: at.player - 1 };
+    add(when, lines);
   }
+  add({ type: 'end', winner: 0 }, end === null ? [] : readGbaDialogue(rom, end, o));
   return res;
 }

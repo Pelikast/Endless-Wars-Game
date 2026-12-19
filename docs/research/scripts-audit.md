@@ -71,6 +71,9 @@ Ops read so far ([code] = handler read, [seen] = meaning inferred from the scrip
 | 0x2A | press button `a` then wait `b` frames, variant of 0x11 used for the last press of a scripted unit order [seen] |
 | 0x2C … 0x2F | unit / tile highlights during the guidance [seen] |
 | 0x37 / 0x38 | change the picture [code] |
+| 0x32 | wait for the next turn banner (state 0x0300357C == 0xA): the setup script resumes as the next turn starts; after a scene of day 1 player 2 it is day 2 player 1's [seen, emulator] |
+| 0x35 | wait for the start of turn `a`: day `a >> 16`, player `a & 0xFFFF` (1-based), then run the commands after it (the scene played "at that turn") [seen, emulator] |
+| 0x39 | guidance over: the player plays on alone [seen] |
 | 0x3C | wait for the end of the scripted turn [seen] |
 
 ### Handlers read for the tutorials (session 76, 15/12/2026)
@@ -142,6 +145,65 @@ entry of the menu, Fire when an enemy is adjacent, to confirm). Converting a pre
 actions needs the cursor rules (a move order is the path the cursor drew; the menu's first entry), and
 what the game does on the enemy's other turns (no presses found for day 2 of Troop Orders yet: to read
 in the event sub-scripts, op 0x21/0x27).
+
+### The luck lock (lot F2, 19/12/2026)
+
+Mission scripts of both GBA games can switch luck off for the rest of the battle (flag byte 6 of the
+settings struct: AW1 `0x03004310 + 6` = `0x03004316`, AW2 `0x03003FC0 + 6`). The setter is a four-instruction
+function called with op 0x00 (`ldr r1,=settings; movs r0,#1; strb r0,[r1,#6]; bx lr`): AW1 `0x08018C41`
+(clear `0x08018C35`, the first command after the deployment of each campaign setup script and of Field
+Training maps 118-129), AW2 `0x0801987C` (its clear `0x08019870` is called by nothing). It sticks for the
+rest of the mission. The effect is each game's own:
+
+- **AW1** (the strike `0x0802329C`, branch `0x08023468`): the attacker's damage is the HP-scaled base **+ 5**
+  (when it is not zero), with **no draw**: the whole luck roll is replaced, so a luck bonus and Sonja's
+  bad luck are gone too. Counter-attacks never have luck in AW1 (`0x080234A0`), so only the attacker's hit
+  changes. The computer's own attack estimate (`0x0805F89D`) calls the same routines (`0x08023524`,
+  `0x0802329C`): it takes the locked damage and draws nothing. Emulator check (Lands End, flag poked to 1):
+  the AI's real attack takes the +5 branch, base 0x13 gives 0x18 where the free run gave 0x13 + 7.
+- **AW2** (`sub_08024C58`, `0x08024D46-0x08024D52`): when the flag is set and the call is a real strike
+  (forecast argument 0), the whole luck block is skipped: damage is the **bare base**, no +5, no draw. The
+  computer's forecast (argument 1) is unaffected and still rolls. The forecast `sub_08024F20` calls this routine for the attacker then the defender, so the real
+  battle is taken to call it for both sides with argument 0 (inferred, not isolated in the emulator): the
+  lock is on both strikes, the counter-attack included.
+
+**When it engages**, by the script's clock (`gbaluck.ts` follows it; `op 0x35 a` moves it to turn `a`,
+`op 0x32` to the turn after the current one, starting from day 1 player 1, where the opening scene plays):
+
+| Shape of the setup script | Lock from | AW1 missions (game index) |
+| --- | --- | --- |
+| CLEAR, the opening scene, SET | day 1 player 1, before the first action | 130, 138, 139, 142, 143, 163 |
+| ... a scene at `op 0x35` day 2 player 1, SET | day 2 player 1 | 131, 147, 148, 150 |
+| ... a scene at day 4 player 1, SET | day 4 player 1 | 132 |
+| ... scenes of the computer's turns (day 1 player 2 ...), `op 0x32`, SET | day 2 player 1 (the turn after the last armies') | 133, 135, 136, 137, 140, 141, 144, 145, 146, 149, 153-158, 160 (3 armies), 161, 162 (4 armies) |
+| `op 0x35` (day 6, 10, 15 or 8) then `op 0x39` and a mission-ending call (`0x08018DB9` / `0x08018DC9`: `push {lr}; movs r0,#winner; movs r1,#0x10; bl ...`) before SET | never (the time limit ends the mission first) | 134, 151, 152, 159 |
+
+The hard ("Advance") variants have the same structure. War Room and versus maps have no setup script that
+sets it, and game preparation `0x08034B7C` clears the flag: never locked. AW2: 14 missions set it at the
+end of the day-1 opening scene (the list 0 group "player 1, day 1": 146 Toy Box, 147-152, 154-159, 171
+Final Front); the scripts never clear it, the settings initialisation does (not located). Whether it
+survives into the next mission of a campaign run is **not known** (no clear found, not checked): like AW1's
+"ghost city" it would depend on the player's history, and is not reproduced; every mission starts free.
+
+**Field Training.** Maps 116 and 117 call SET as the first commands of their setup script, with no
+CLEAR: locked from the start. Maps 118-129 have a CLEAR; their SET sits at the end of a guided step
+(immediately before op 0x39), reached by what the player does: Base Capture (Capture event 0x18, the
+cursor on its tile), Unit Repair (Join 0x1F), APC ABCs (the tail of the main script), Tank Ops (Capture 0x18
+with the cursor on tile (12, 8), test `0x08036F68`; without the hints, End 0x29 then the next banner),
+Copter Tactics and Dogfights (End 0x29, then the next banner), Air Assault and Air Defense (target chosen
+0x0F), Naval Forces (Dive 0x1B), Climate Status (End after its scripted turns), Fog of War (Wait 0x21),
+Special Intel (a mission-ending call first: never). Reproduced: **116 and 117 from the start**, and the
+Capture-event shape, read by `aw1guide.ts` (`captureLuckLock`): a Capture handler that tests one tile, then
+sets the lock on the passing path: Tank Ops `{ capture: [12, 8] }` with the hints the guide takes, and Base
+Capture's the same way on its own tile. **Left out**: the other lessons' steps (Join, Dive, Wait, target,
+End...), which would need a `GameState` moment for each event; they play free of the lock.
+
+Endless Wars: `MapDef.luckLock` (`{ day, player }` 0-based, or `{ capture: [x, y] }`) is a plain rule,
+**not** dialogue: it survives `withoutRomDialogues` and the ranked server replay has it (the mission content
+changes, so does its leaderboard). `GameState.luckLocked` is set once, never cleared. The variant
+`GameState.fixBugs` lifts it (the owner's "fix the original game's bugs"). AW1's scenes after an `op 0x35`
+are now turn scenes (`{ type: 'turn', day, player }`), not merged into the briefing: Max Strikes!'
+day-1 player-2 scene plays as the computer's first turn begins.
 
 ## 3. What "faithful" means for each part
 

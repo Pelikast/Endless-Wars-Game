@@ -1,9 +1,10 @@
-import type { MapDef, MapDialogue } from '@awm/engine';
+import type { LuckLock, MapDef, MapDialogue } from '@awm/engine';
 import { longestRun, lz77, lz77Size, matchesAt, u16, type GbaRom } from './bytes.js';
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
 import { hardTest, readAw1Dialogues, type GbaScriptOpts } from './gbadialogue.js';
+import { readAw1LuckLock } from './gbaluck.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
 import { literalAt } from './thumb.js';
 import { RomError, scenesIssues, withRank, type MissionGroup, type MissionIssue, type RomLanguage, type RomMission } from './types.js';
@@ -295,14 +296,16 @@ function readPlayers(rom: GbaRom, e: number, F: Fields, playerCount: number, loc
 
 /**
  * The scripts' story parts of entry `e` (dialogue and guidance: kept on the device only, never
- * published). Field Training's setup script is the tutorial: its guidance, its scripted turns, its end lines.
+ * published) and the luck lock its setup script sets (a rule of the mission, published with it). Field
+ * Training's setup script is the tutorial: its guidance, its scripted turns, its end lines.
  */
-function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScriptOpts): { dialogues: MapDialogue[]; guidance: Aw1Guidance | null; unplaced: number } {
+function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScriptOpts): { dialogues: MapDialogue[]; guidance: Aw1Guidance | null; unplaced: number; luckLock: LuckLock | undefined } {
   const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
   const setup = script(ctx.F.setup);
   const guidance = g === 'training' && setup !== null ? readAw1Guidance(rom, setup, opts, opts.map) : null;
   const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, guidance ? null : setup, script(ctx.F.end), opts) : null;
-  return { dialogues: [...(guidance?.dialogues ?? []), ...(talk?.dialogues ?? [])], guidance, unplaced: (guidance?.unplaced ?? 0) + (talk?.unplaced ?? 0) };
+  const luckLock = g === 'campaign' || g === 'training' ? readAw1LuckLock(rom, setup, opts, opts.map.players.length) ?? guidance?.luckLock : undefined;
+  return { dialogues: [...(guidance?.dialogues ?? []), ...(talk?.dialogues ?? [])], guidance, unplaced: (guidance?.unplaced ?? 0) + (talk?.unplaced ?? 0), luckLock };
 }
 
 /** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */
@@ -348,7 +351,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
     const issues: MissionIssue[] = [];
     if (structures.length) issues.push({ type: 'structures', kinds: [...new Set(structures.map((s) => s.kind))] });
     const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language } as const;
-    const { dialogues, guidance, unplaced } = storyOf(rom, e, g, ctx, opts);
+    const { dialogues, guidance, unplaced, luckLock } = storyOf(rom, e, g, ctx, opts);
     issues.push(...scenesIssues(unplaced));
     const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
     return {
@@ -372,6 +375,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
         ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
         ...(dialogues.length ? { dialogues } : {}),
         ...(guidance?.scriptedTurns.length ? { scriptedTurns: guidance.scriptedTurns } : {}),
+        ...(luckLock ? { luckLock } : {}),
         ...(guidance ? { guide: guidance.guide } : {}),
       },
       coChoice,

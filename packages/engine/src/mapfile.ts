@@ -7,6 +7,7 @@ import { isInt, tileOf } from './check.js';
 import { DIALOGUE_LIMITS, type MapDialogue } from './dialogue.js';
 import { cleanDialogue } from './dialoguefile.js';
 import { createGame } from './game.js';
+import { readLuckLock } from './luck.js';
 import { readScriptedTurns } from './scripted.js';
 import { SATELLITE_MAX_CHARGE, SATELLITE_MAX_HP, type SatelliteDef } from './satellite.js';
 import type { MapEvent, Objective } from './objectives.js';
@@ -182,6 +183,8 @@ export function parseMapFile(text: string): MapDef {
   if (r.aiSparesSeams === true) map.aiSparesSeams = true;
   const scripted = readScriptedTurns(r.scriptedTurns, b.nPlayers, b.w, b.h);
   if (scripted) map.scriptedTurns = scripted;
+  const luckLock = readLuckLock(r.luckLock, b.nPlayers, b.w, b.h);
+  if (luckLock) map.luckLock = luckLock;
   const satellite = satelliteOf(r.satellite, b.nPlayers);
   if (satellite) map.satellite = satellite;
   if (Array.isArray(r.dialogues)) {

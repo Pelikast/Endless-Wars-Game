@@ -2,6 +2,7 @@ import { powerIndex, type PowerState } from './co.js';
 import { shownHp } from './combat.js';
 import { attack } from './attack.js';
 import { fail } from './errors.js';
+import { engageCaptureLuckLock } from './luck.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath, type PathCheck } from './movement.js';
 import { runLimits, defeat, routed, timeUp } from './outcome.js';
@@ -147,6 +148,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
   if (map.aiProfileSet !== undefined) s.aiProfileSet = map.aiProfileSet;
   if (map.aiSparesSeams) s.aiSparesSeams = true;
   if (map.scriptedTurns?.length) s.scriptedTurns = cloneData(map.scriptedTurns);
+  if (map.luckLock) s.luckLock = cloneData(map.luckLock);
   const satellite = createSatellite(map.satellite);
   if (satellite) {
     if (!s.players[satellite.owner]) fail('satellite owner is not a player');
@@ -396,6 +398,7 @@ function capture(s: GameState, rules: Ruleset, u: Unit, events: GameEvent[]): vo
   if (!unitStats(rules, u.type).captures) fail('this unit cannot capture');
   const t = tileAt(s, u.x, u.y);
   if (!isProperty(t.terrain) || (t.owner !== null && sameTeam(s, t.owner, u.owner))) fail('nothing to capture');
+  engageCaptureLuckLock(s, rules, u.x, u.y);
   t.capturePoints -= captureAmount(s, u.owner, shownHp(u.hp));
   // The unit carries its progress, as in the games (DS captureProgress, GBA unit+5): their computer players read it.
   u.capture = rules.general.capturePoints - t.capturePoints;

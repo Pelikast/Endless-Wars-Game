@@ -1,4 +1,4 @@
-import { attackRange, battleSides, inBounds, isProperty, playerAt, resolveBattleWith, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit, type UnitTypeId } from '@awm/engine';
+import { attackRange, battleSides, inBounds, isProperty, playerAt, resolveBattleWith, rollingLuck, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit, type UnitTypeId } from '@awm/engine';
 import { strayPick } from '../level-options.js';
 import { movedTo } from '../options.js';
 import type { Outcome, Plan } from '../ds/context.js';
@@ -106,7 +106,10 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const at = movedTo(a.u, stand % s.width, Math.floor(stand / s.width));
   const sides = battleSides(s, rules, at, e);
   if (!sides) return null;
-  const r = resolveBattleWith(rules.base, sides.attacker, sides.defender, sides.canCounter, (range) => a.rng.below(range), sides.defenderFirst);
+  // The mission's luck lock (engine luck.ts): AW1's estimate (0x0805F89D) calls the same strike routine as a real attack, so it
+  // takes the locked damage and draws nothing; AW2's forecast (argument 1) is not affected by its flag and rolls as ever.
+  const [attacker, defender] = a.t.game === 'aw2' ? [rollingLuck(sides.attacker), rollingLuck(sides.defender)] : [sides.attacker, sides.defender];
+  const r = resolveBattleWith(rules.base, attacker, defender, sides.canCounter, (range) => a.rng.below(range), sides.defenderFirst);
   if (r.defenderHpLost === 0) return null;
   const factor = multiplier(a, e) >> 4;
   if (a.t.options.anyTrade) return (r.defenderHp === 0 ? Math.max(50, e.hp) : e.hp - r.defenderHp) * factor;

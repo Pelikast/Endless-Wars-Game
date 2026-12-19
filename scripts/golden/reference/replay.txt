@@ -38,11 +38,11 @@ aw1:100:Land's End seed=42 impossible: n=120 day=6 winner=null actions=2ce6ccde7
 aw1:100:Land's End seed=3 easy: n=181 day=21 winner=null actions=1e23b6011dc470f5 state=ea9f9d8a04343b80
 aw1:100:Land's End seed=11 extreme: n=120 day=6 winner=null actions=61912901ee1253b5 state=b78db3284c335008
 aw1:100:Land's End seed=5 normal: n=200 day=10 winner=null actions=20a9bd2c3307ab11 state=410cff8591265618
-aw1:150:History Lesson! seed=1 hard: n=108 day=21 winner=null actions=adb98f77dcd26c88 state=8b3151a0df9a6994
-aw1:150:History Lesson! seed=42 impossible: n=120 day=6 winner=null actions=d37217b1d2c09026 state=ac32c5186e505a0e
-aw1:150:History Lesson! seed=3 easy: n=122 day=14 winner=2 actions=ea08a265db203a4f state=ce7708e91edb7706
-aw1:150:History Lesson! seed=11 extreme: n=120 day=6 winner=null actions=a8b6952c3129957a state=7daf7b9b1b62dd17
-aw1:150:History Lesson! seed=5 normal: n=112 day=21 winner=null actions=32a78f3fa4bf87fe state=9a1c99ac41fb8881
+aw1:150:History Lesson! seed=1 hard: n=135 day=21 winner=null actions=09c7a7cc387db77c state=805d439afe23939b
+aw1:150:History Lesson! seed=42 impossible: n=120 day=6 winner=null actions=9f803ee6ddd8611e state=65aa978146147234
+aw1:150:History Lesson! seed=3 easy: n=122 day=14 winner=2 actions=3da626db3167526e state=b2a3266c66d41fa2
+aw1:150:History Lesson! seed=11 extreme: n=120 day=6 winner=null actions=57aa163b3f644722 state=6b8af95b0c9eef89
+aw1:150:History Lesson! seed=5 normal: n=97 day=21 winner=null actions=ff07a7bd6fb9843f state=81bc545f7cfbc6c1
 aw2:2:Triangles seed=1 hard: n=200 day=12 winner=null actions=430399c4f0f66c5f state=bbb132ccc99224a9
 aw2:2:Triangles seed=42 impossible: n=120 day=7 winner=null actions=0f58ae000dfb6826 state=60958ed52ea3a9d9
 aw2:2:Triangles seed=3 easy: n=138 day=21 winner=null actions=d5511301db0ab630 state=00418b63e6d269c9
@@ -103,4 +103,4 @@ awds:140:Duo Falls seed=42 impossible: n=120 day=6 winner=null actions=ced013213
 awds:140:Duo Falls seed=3 easy: n=200 day=8 winner=null actions=f0296b894a2f7ba2 state=018788db0c2f63d5
 awds:140:Duo Falls seed=11 extreme: n=120 day=6 winner=null actions=ef6f659fa360519b state=ae5ea11a4ea32f62
 awds:140:Duo Falls seed=5 normal: n=200 day=8 winner=null actions=06ac0ece2325f659 state=975f56b4abfd58db
-TOTAL actions 16675
+TOTAL actions 16687

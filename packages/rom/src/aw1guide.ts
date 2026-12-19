@@ -1,6 +1,7 @@
-import type { DialogueLine, GuideInput, GuideNode, MapDef, MapDialogue, MapGuide, ScriptedOrder, ScriptedTurn } from '@awm/engine';
+import type { DialogueLine, GuideInput, LuckLock, GuideNode, MapDef, MapDialogue, MapGuide, ScriptedOrder, ScriptedTurn } from '@awm/engine';
 import { matchesAt, type GbaRom } from './bytes.js';
-import { commandAt, COMMAND_SIZE, endsScript, readGbaDialogue, runCommand, sayText, type Command, type GbaScriptOpts, type Walk } from './gbadialogue.js';
+import { commandAt, COMMAND_SIZE, endsScript, readGbaDialogue, runCommand, sayText, walkScript, type Command, type GbaScriptOpts, type Walk } from './gbadialogue.js';
+import { setsLuckLock } from './gbaluck.js';
 import { literalAt } from './thumb.js';
 
 /**
@@ -143,11 +144,31 @@ export function recordedOrders(rec: Recording): ScriptedOrder[] {
 
 export interface Aw1Guidance {
   guide: MapGuide;
+  /** The luck lock the tutorial sets when its Capture event passes (Tank Ops), when it does. */
+  luckLock?: LuckLock;
   scriptedTurns: ScriptedTurn[];
   /** The scenes of the end of the battle (the game-over event's handler). */
   dialogues: MapDialogue[];
   /** Scenes of the script's event tables that the guidance does not place (events with no counterpart). */
   unplaced: number;
+}
+
+/**
+ * The luck lock a Capture event's handler (code 0x18) sets: it tests the cursor's tile (one tile, `testShape`), branches on
+ * the answer (op 0x1E) to the flow that says the lesson's last lines and calls the lock (Tank Ops, 0x082ABD18 -> 0x082ABD88
+ * -> 0x082ABEA8: "the secret capture scene"), so the lock engages when the capture starts on that tile.
+ */
+function captureLuckLock(rom: GbaRom, handler: number, o: GbaScriptOpts): LuckLock | undefined {
+  let test: TestShape | null = null;
+  for (const { c } of walkScript(rom, handler, o)) {
+    if (c.op === OP.call && rom.isPtr(c.ptr)) test = testShape(rom, c.ptr);
+    else if (c.op === OP.branch && rom.isPtr(c.ptr) && rom.isPtr(c.b) && matchesAt(rom, rom.off(c.b & ~1), FLAG_READER)) {
+      const [tile] = test?.kind === 'tiles' && test.tiles.length === 1 ? test.tiles : [];
+      if (tile) for (const step of walkScript(rom, c.ptr, o)) if (step.c.op === OP.call && setsLuckLock(rom, step.c.ptr)) return { capture: [tile.x, tile.y] };
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 type Draft = GuideNode | { type: 'link'; next: number };
@@ -200,6 +221,7 @@ class GuideBuilder {
   /** Enemy nodes and the recorded orders that play there (none: the computer plays). */
   readonly enemies = new Map<number, ScriptedOrder[]>();
   readonly dialogues: MapDialogue[] = [];
+  luckLock: LuckLock | undefined;
   unplaced = 0;
   private steps = 0;
 
@@ -315,7 +337,10 @@ class GuideBuilder {
       const code = rom.u8(at);
       const handler = rom.u32(at + 4);
       const input = EVENTS[code];
-      if (input && rom.isPtr(handler)) on.events.push({ input, next: this.flow(handler, w) });
+      if (input && rom.isPtr(handler)) {
+        on.events.push({ input, next: this.flow(handler, w) });
+        if (input === 'capture') this.luckLock ??= captureLuckLock(rom, handler, this.o);
+      }
       else if (code === EVENT_GAME_OVER && rom.isPtr(handler)) this.gameOver(handler);
       // A lesson with no counterpart here (Special Intel's map menu, L button, Yield...): a scene left out.
       else if (rom.isPtr(handler) && readGbaDialogue(rom, handler, this.o).length) this.unplaced++;
@@ -444,5 +469,5 @@ export function readAw1Guidance(rom: GbaRom, setup: number, o: GbaScriptOpts, ma
     if (orders.length && enemy > 0 && Number.isFinite(day)) scriptedTurns.push({ player: enemy, day, orders });
   }
   scriptedTurns.sort((x, y) => x.day - y.day);
-  return { guide: { nodes }, scriptedTurns, dialogues: b.dialogues, unplaced: b.unplaced };
+  return { guide: { nodes }, scriptedTurns, dialogues: b.dialogues, unplaced: b.unplaced, ...(b.luckLock ? { luckLock: b.luckLock } : {}) };
 }

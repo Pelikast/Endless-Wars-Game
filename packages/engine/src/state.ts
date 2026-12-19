@@ -9,6 +9,7 @@ import type { MapStructure, StructureState } from './structures.js';
 import type { SatelliteDef, SatelliteState } from './satellite.js';
 import type { GbaAiProfile, GbaAiService, GbaUnitAi } from './gbaai.js';
 import type { MapGuide } from './guide.js';
+import type { LuckLock } from './luck.js';
 import type { ScriptedTurn } from './scripted.js';
 
 /** A tile as stored in a map. `owner` is set only on properties; null = neutral. */
@@ -92,6 +93,8 @@ export interface MapDef {
   aiSparesSeams?: boolean;
   /** Turns the mission's script plays for an army (scripted.ts): the computer plays them as written. */
   scriptedTurns?: ScriptedTurn[];
+  /** The mission script's luck lock (luck.ts): from this moment on, battles are fought without luck. A rule, unlike the dialogue. */
+  luckLock?: LuckLock;
   /** AW1 Field Training's step-by-step guidance (guide.ts), read from the player's ROM: presentation only, kept on the device. */
   guide?: MapGuide;
   /** Dual Strike's battle satellite (satellite.ts: the Black Onyx of Crystal Calamity). */
@@ -192,6 +195,10 @@ export interface GameState {
   aiSparesSeams?: boolean;
   /** MapDef.scriptedTurns: the computer plays these as written (packages/ai); no rule reads them. */
   scriptedTurns?: ScriptedTurn[];
+  /** MapDef.luckLock: when the lock engages (luck.ts). */
+  luckLock?: LuckLock;
+  /** The lock has engaged (luck.ts): battles are fought without luck. Set once, never cleared during a game. */
+  luckLocked?: boolean;
   /**
    * The computer player's revision this game plays (`AI_REVISION` of packages/ai): set for ranked
    * games, which the server replays with the revision recorded when the game started; absent: the

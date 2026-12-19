@@ -55,7 +55,22 @@ export interface Combatant {
    */
   globalFirepower?: number;
   globalDefense?: number;
+  /**
+   * The mission's luck lock is on (luck.ts): this side's strike takes no luck and draws none. AW1: base damage +
+   * `AW1_LOCKED_LUCK` (0x0802329C); AW2: base damage, no +5 either (sub_08024C58 skips the luck block).
+   */
+  luckLocked?: boolean;
 }
+
+/** What AW1's strike adds to the HP-scaled base damage, in place of the roll, while the lock is on (0x0802329C, the branch at 0x08023468). */
+const AW1_LOCKED_LUCK = 5;
+
+/**
+ * The same sides for a computer player's estimate in AW2, which still rolls luck while the lock is on: its
+ * forecast calls sub_08024C58 with argument 1 and the flag is read for real strikes only (0x08024D46-0x08024D52).
+ * AW1's estimate goes through the lock like a real strike.
+ */
+export const rollingLuck = (c: Combatant): Combatant => (c.luckLocked ? { ...c, luckLocked: false } : c);
 
 /**
  * HP a pipe seam or map object loses to `attacker`. The target has plain
@@ -102,7 +117,7 @@ function prepare(game: GameId, c: Combatant, isCounter: boolean, luck: LuckDraw 
   }
   if (damage < 0) damage = 0;
   const damageNoLuck = damage;
-  if (damage !== 0 && luck) {
+  if (damage !== 0 && luck && !c.luckLocked) {
     damage += luckRoll(c, luck);
     if (damage < 0) damage = 0;
   }
@@ -139,7 +154,7 @@ const aw1Terrain = (c: Combatant) => Math.trunc((shownHp(c.hp) * c.terrainDefens
 
 function aw1Battle(attacker: Combatant, defender: Combatant, canCounter: boolean, luck: LuckDraw): BattleResult {
   let damage = Math.trunc((shownHp(attacker.hp) * aw1Base(attacker, defender, false)) / 10);
-  if (damage !== 0) damage = Math.max(0, damage + luckRoll(attacker, luck));
+  if (damage !== 0) damage = Math.max(0, damage + (attacker.luckLocked ? AW1_LOCKED_LUCK : luckRoll(attacker, luck)));
   const defenderHpLost = pct(100 - aw1Terrain(defender), damage);
   const defenderHp = Math.max(0, defender.hp - defenderHpLost);
   let attackerHpLost = 0;
