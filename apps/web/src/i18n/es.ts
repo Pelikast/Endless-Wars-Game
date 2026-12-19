@@ -34,7 +34,7 @@ export const es: Messages = {
     demoMaps: 'Mapas de demostración',
     newMapAbout: 'Un mapa vacío de 20×14 casillas para dibujar: terreno, edificios, unidades, ejércitos, reglas y diálogos.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas', fixBugs: 'Corregir los errores del juego original', fixBugsHelp: 'Por defecto, el ordenador juega con los errores del juego original. Corregidos: los soldados de AW1 disparan con normalidad, las elecciones de ataque del ordenador ya no se desbordan y ninguna misión bloquea la suerte. Las partidas clasificatorias tienen su propia clasificación.', on: 'Sí', off: 'No', variant: 'Versión', bugsOriginal: 'Original', bugsFixed: 'Errores corregidos' },
   mainMenu: {
     title: 'Menú principal',
     back: 'Volver',
@@ -252,6 +252,7 @@ export const es: Messages = {
     tooLong: 'La verificación tardó demasiado: esta partida no se clasifica.',
   },
   rules: {
+    bugsFixed: 'Los errores del juego original están corregidos en esta partida (el ordenador juega sin ellos).',
     title: 'Reglas de este mapa',
     exact: 'Este mapa usa las reglas exactas de {game}.',
     custom: 'Este mapa cambia estas reglas de {game}:',

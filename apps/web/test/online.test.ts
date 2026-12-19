@@ -26,7 +26,7 @@ const published: PublishedMap = {
   averages: { fun: null, balance: null, looks: null, difficulty: null },
   map,
 };
-const page: MapPage = { map: published, level: 'normal', co: null, rating: { fun: 3 }, board: [] };
+const page: MapPage = { map: published, level: 'normal', fixBugs: false, co: null, rating: { fun: 3 }, board: [] };
 const ids = (spec: { buttons: { id: string }[] }) => spec.buttons.map((b) => b.id);
 const picks = (spec: ReturnType<typeof mapPageSpec>) => spec.lines.flatMap((l) => (l.kind === 'pick' ? [l.id] : []));
 
@@ -41,10 +41,12 @@ describe('online windows', () => {
   it('offers a map page by who looks at it', () => {
     const out = mapPageSpec(page, null, '', '');
     expect(ids(out)).toEqual(['signIn', 'free', 'edit']);
-    expect(picks(out)).toEqual(['level', 'co']);
+    expect(picks(out)).toEqual(['level', 'variant', 'co']);
+    // Only AW1 and AW2 maps have the original-or-fixed choice.
+    expect(picks(mapPageSpec({ ...page, map: { ...published, base: 'awds' } }, null, '', ''))).toEqual(['level', 'co']);
     const other = mapPageSpec(page, { id: 'u2', name: 'Bo' }, '', '');
     expect(ids(other)).toEqual(['ranked', 'free', 'edit', 'sendRating', 'report']);
-    expect(picks(other)).toEqual(['level', 'co', 'mark-fun', 'mark-balance', 'mark-looks', 'mark-difficulty']);
+    expect(picks(other)).toEqual(['level', 'variant', 'co', 'mark-fun', 'mark-balance', 'mark-looks', 'mark-difficulty']);
     expect(ids(mapPageSpec(page, owner, '', ''))).toEqual(['ranked', 'free', 'edit', 'unpublish']);
     // The map's name is the window's title (escaped by the window), not repeated in the lines.
     expect(other.title).toBe('Isle <b>');

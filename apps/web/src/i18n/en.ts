@@ -32,7 +32,7 @@ export const en = {
     demoMaps: 'Demo maps',
     newMapAbout: 'An empty 20×14 map to draw: terrain, buildings, units, armies, rules and dialogue.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally, the computer\'s attack choices no longer overflow, and no mission locks luck. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
   mainMenu: {
     title: 'Main menu',
     back: 'Back',
@@ -250,6 +250,7 @@ export const en = {
     tooLong: 'The check took too long: this game is not ranked.',
   },
   rules: {
+    bugsFixed: 'The original game\'s bugs are fixed in this game (the computer plays without them).',
     title: 'Rules of this map',
     exact: 'This map uses the exact rules of {game}.',
     custom: 'This map changes these rules of {game}:',

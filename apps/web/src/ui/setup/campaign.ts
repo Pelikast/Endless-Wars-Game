@@ -4,7 +4,7 @@ import { missionContentOf, missionRunLevel, type MissionContent } from '@awm/onl
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
-import { draftFor, gameSetup, type SetupDraft } from '../../game/setup-draft.js';
+import { canFixBugs, draftFor, gameSetup, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards } from '../../online/mission-runs.js';
 import { loadRecords } from '../../records.js';
@@ -230,7 +230,7 @@ export class CampaignScreen extends PickScreen {
   /** The leaderboard window, at the level the draft's computer plays; it goes back to the setup with the same draft. */
   private openBoard(m: RomMission, draft: SetupDraft): void {
     const level: AiLevel = draft.aiLevel.find((_, i) => draft.ai[i]) ?? 'normal';
-    this.openWindow((el) => new MissionBoardWindow(el, m, level, this.campaign.boards, {
+    this.openWindow((el) => new MissionBoardWindow(el, m, level, draft.fixBugs && canFixBugs(draft), this.campaign.boards, {
       back: () => this.openMission(m, draft),
       sound: this.campaign.sound,
       changed: () => this.showHints(),

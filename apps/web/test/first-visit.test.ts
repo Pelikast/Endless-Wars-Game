@@ -56,6 +56,8 @@ describe('next mission', () => {
     const fresh = gameSetup(draftFor('aw2:2', island, { base: 'aw2', levels: island.players.map(() => 'hard') }), 42);
     expect(next).toEqual(fresh);
     expect(nextMissionSetup(list, { ...played, mapId: 'aw2:5' }, 42)).toBeNull();
+    // The game's variant carries over.
+    expect(nextMissionSetup(list, { ...played, fixBugs: true }, 42)).toMatchObject({ fixBugs: true });
     // No computer army: the default difficulty.
     expect(playedLevel({ ...played, ai: island.players.map(() => false) })).toBe('normal');
   });

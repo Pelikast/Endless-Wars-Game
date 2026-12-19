@@ -6,7 +6,7 @@ import { campaignGames, missionsOf, openingOn, seriesOf } from '../src/game/camp
 import { Controller } from '../src/game/controller.js';
 import { Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
-import { coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
+import { canFixBugs, coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { scrollToReveal } from '../src/ui/widgets/list.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
@@ -254,7 +254,7 @@ describe('the enemy of AW1\'s first Field Training', () => {
   it('is a computer army with a level, which a human can still take', () => {
     expect(draft.ai).toEqual([false, true]);
     // AW1 has no tag battles: no partner line.
-    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'level', 'co']);
+    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'level', 'co', 'fixBugs']);
     expect(missionRows(draft)).toEqual([{ kind: 'difficulty', player: 1 }]);
     const who = { kind: 'who', player: 1 } as const;
     expect(rowChoices(draft, who)).toEqual(['human', 'computer']);
@@ -301,5 +301,30 @@ describe('a new game while another is in progress', () => {
     } finally {
       setLanguage('en');
     }
+  });
+});
+
+describe('the fixed-bugs variant of the setup', () => {
+  const draft = draftFor('aw2:1', island, { base: 'aw2' });
+
+  it('is offered on AW1 and AW2 rules with a computer army only, on the long page and not the mission page', () => {
+    expect(canFixBugs(draft)).toBe(true);
+    expect(setupRows(draft).at(-1)).toEqual({ kind: 'fixBugs', player: 0 });
+    expect(missionRows(draft).some((r) => r.kind === 'fixBugs')).toBe(false);
+    expect(canFixBugs({ ...draft, base: 'awds' })).toBe(false);
+    expect(setupRows({ ...draft, base: 'awds' }).some((r) => r.kind === 'fixBugs')).toBe(false);
+    expect(canFixBugs({ ...draft, ai: [false, false] })).toBe(false);
+  });
+
+  it('reaches the setup only when asked, and only where offered', () => {
+    expect(gameSetup(draft, 1)).not.toHaveProperty('fixBugs');
+    const row = { kind: 'fixBugs', player: 0 } as const;
+    expect(rowChoices(draft, row)).toEqual(['original', 'fixed']);
+    const fixed = stepRow(draft, row, 1);
+    expect(rowValue(fixed, row)).toBe('fixed');
+    expect(gameSetup(fixed, 1)).toMatchObject({ fixBugs: true });
+    expect(gameSetup({ ...fixed, base: 'awds' }, 1)).not.toHaveProperty('fixBugs');
+    expect(gameSetup({ ...fixed, ai: [false, false] }, 1)).not.toHaveProperty('fixBugs');
+    expect(rowValue(stepRow(fixed, row, 1), row)).toBe('original');
   });
 });

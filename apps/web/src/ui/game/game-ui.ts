@@ -247,7 +247,7 @@ export class GameUI {
   private renderModal(): void {
     const { session } = this.ctrl;
     let html = '';
-    if (this.modal === 'rules') html = rulesSheetHtml(objectivesHtml(this.view, viewerTeam(session.state), true), session.rules, session.exactRules);
+    if (this.modal === 'rules') html = rulesSheetHtml(objectivesHtml(this.view, viewerTeam(session.state), true), session.rules, session.exactRules, !!session.state.fixBugs);
     else if (this.modal === 'settings') html = `<div class="gm-screen" data-cmd="closeModal"><div class="gm-optsheet">${this.hooks.settingsHtml()}</div></div>`;
     // The button that had the focus keeps it when the sheet is drawn again (a setting changed).
     const buttons = () => [...this.els.modal.querySelectorAll<HTMLElement>('button')];

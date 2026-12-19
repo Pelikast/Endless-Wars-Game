@@ -25,6 +25,8 @@ export interface SetupDraft {
   /** Who plays each army: true for the computer. */
   ai: boolean[];
   aiLevel: AiLevel[];
+  /** The "fix the original game's bugs" variant (`GameSetup.fixBugs`): only offered where `canFixBugs`. */
+  fixBugs: boolean;
 }
 
 /**
@@ -32,9 +34,18 @@ export interface SetupDraft {
  * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
  */
 export interface SetupRow {
-  kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty';
+  kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs';
   player: number;
 }
+
+/**
+ * Whether the variant with the original game's bugs fixed can be asked for: the bugs are those of the
+ * Advance Wars 1 and 2 computer player, so it needs one of those games' rules and a computer army.
+ */
+export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBugVariant(d.base) && d.ai.some(Boolean);
+
+/** Whether a game's rules have the fixed-bugs variant (its leaderboards are switched between the two). */
+export const hasBugVariant = (base: GameId): boolean => base === 'aw1' || base === 'aw2';
 
 const DEFAULT_COS = ['andy', 'olaf', 'eagle', 'kanbei'];
 
@@ -70,7 +81,7 @@ interface DraftOptions {
 export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [] }: DraftOptions = {}): SetupDraft {
   const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
   const ai = computerArmies(map, humans);
-  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [] });
+  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: false });
 }
 
 /** The armies the computer plays. */
@@ -88,6 +99,7 @@ export function setupRows(d: SetupDraft): SetupRow[] {
     rows.push({ kind: 'co', player });
     if (d.base === 'awds') rows.push({ kind: 'tag', player });
   });
+  if (canFixBugs(d)) rows.push({ kind: 'fixBugs', player: 0 });
   return rows;
 }
 
@@ -102,6 +114,8 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
     case 'who':
       return ['human', 'computer'];
+    case 'fixBugs':
+      return ['original', 'fixed'];
     case 'level':
     case 'difficulty':
       return [...AI_LEVELS];
@@ -123,6 +137,8 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
       return d.cos[row.player] ?? '';
     case 'tag':
       return d.tagCos[row.player] ?? '';
+    case 'fixBugs':
+      return d.fixBugs ? 'fixed' : 'original';
   }
 }
 
@@ -142,6 +158,8 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
       return { ...d, cos: at(d.cos, value || null) };
     case 'tag':
       return { ...d, tagCos: at(d.tagCos, value || null) };
+    case 'fixBugs':
+      return { ...d, fixBugs: value === 'fixed' };
   }
 }
 
@@ -161,4 +179,6 @@ export const gameSetup = (d: SetupDraft, seed: number): GameSetup => ({
   ai: d.ai,
   aiLevel: d.aiLevel,
   seed,
+  // Only when asked and offered: a setup without the variant stays what it always was.
+  ...(d.fixBugs && canFixBugs(d) ? { fixBugs: true } : {}),
 });

@@ -7,7 +7,7 @@
 import type { AiLevel } from '@awm/ai';
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
 import { cleanName, RATING_KEYS, type LeaderboardEntry, type MapSort, type MapSummary, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
-import { coChoices } from '../../game/setup-draft.js';
+import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
@@ -146,11 +146,16 @@ export function mapFactsHtml(m: MapSummary, named = true): string {
 export interface MapPage {
   map: PublishedMap;
   level: AiLevel;
+  /** The variant of the ranked game and of the leaderboard shown (the original game's bugs fixed); only AW1 and AW2 maps have the choice. */
+  fixBugs: boolean;
   co: string | null;
   /** The player's own marks, sent with "Send my marks". */
   rating: Rating;
   board: LeaderboardEntry[] | null;
 }
+
+/** The Original / Bugs fixed switch of a leaderboard (the two variants never share one). */
+export const variantLine = (fixBugs: boolean) => ({ kind: 'pick' as const, id: 'variant', label: t('setup.variant'), value: t(fixBugs ? 'setup.bugsFixed' : 'setup.bugsOriginal') });
 
 /** The CO choices for a ranked game on `m` ('' = none). */
 export const rankedCos = (m: PublishedMap) => ['', ...coChoices(m.base)];
@@ -186,6 +191,7 @@ export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status
     heading(t('online.ranked')),
     para(t('online.rankedHint'), 'ew-ptext ew-dim'),
     { kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) },
+    ...(hasBugVariant(m.base) ? [variantLine(p.fixBugs)] : []),
     { kind: 'pick', id: 'co', label: t('online.yourCo'), value: p.co ? coLabel(p.co) : t('home.noCo') },
   ];
   if (!me) lines.push(para(t('online.signInToRank'), 'ew-ptext ew-dim'));

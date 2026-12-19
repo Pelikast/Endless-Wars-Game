@@ -6,18 +6,22 @@
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import type { MissionLeaderboardEntry, Profile } from '@awm/online';
 import type { RomMission } from '@awm/rom';
+import { hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards, MissionRunState } from '../../online/mission-runs.js';
 import { esc } from '../dom.js';
 import { hintsHtml } from '../page.js';
 import { onlineErrorText } from '../online/text.js';
-import { stepIn } from '../online/windows.js';
+import { stepIn, variantLine } from '../online/windows.js';
 import { rankHtml, resultLine } from '../rank.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 
 export interface MissionBoardPage {
   name: string;
   level: AiLevel;
+  /** The variant shown (the original game's bugs fixed or not), and whether the mission offers the choice (AW1 and AW2 only). */
+  fixBugs: boolean;
+  canFix: boolean;
   /** null while it loads. */
   entries: MissionLeaderboardEntry[] | null;
   me: Profile | null;
@@ -50,6 +54,7 @@ export function missionBoardSpec(p: MissionBoardPage): FormSpec {
     title: `${t('missionBoard.open')} · ${p.name}`,
     lines: [
       { kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) },
+      ...(p.canFix ? [variantLine(p.fixBugs)] : []),
       ...(p.entries ? [{ kind: 'text' as const, html: entriesHtml(p.entries, p.me) }] : []),
       para(t('missionBoard.rule')),
       ...(note ? [para(note)] : []),
@@ -79,12 +84,14 @@ export class MissionBoardWindow {
     private readonly el: HTMLElement,
     private readonly mission: RomMission,
     private level: AiLevel,
+    private fixBugs: boolean,
     private readonly boards: MissionBoards,
     hooks: BoardHooks,
   ) {
     this.form = new FormWindow(el, this.spec(), {
-      step: (_id, dir) => {
-        this.level = stepIn(AI_LEVELS, this.level, dir);
+      step: (id, dir) => {
+        if (id === 'variant') this.fixBugs = !this.fixBugs;
+        else this.level = stepIn(AI_LEVELS, this.level, dir);
         void this.load();
       },
       press: () => hooks.back(),
@@ -115,7 +122,7 @@ export class MissionBoardWindow {
 
   private spec(): FormSpec {
     const { boards } = this;
-    return missionBoardSpec({ name: this.mission.name, level: this.level, entries: this.entries, me: boards.me(), state: boards.state(), status: this.status });
+    return missionBoardSpec({ name: this.mission.name, level: this.level, fixBugs: this.fixBugs, canFix: hasBugVariant(this.mission.game), entries: this.entries, me: boards.me(), state: boards.state(), status: this.status });
   }
 
   private async load(): Promise<void> {
@@ -124,7 +131,7 @@ export class MissionBoardWindow {
     this.status = t('online.loading');
     this.form.update(this.spec());
     try {
-      const entries = await this.boards.leaderboard(this.mission, this.level);
+      const entries = await this.boards.leaderboard(this.mission, this.level, this.fixBugs);
       if (this.gone || asked !== this.asked) return;
       this.entries = entries;
       this.status = '';

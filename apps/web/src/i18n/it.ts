@@ -34,7 +34,7 @@ export const it: Messages = {
     demoMaps: 'Mappe dimostrative',
     newMapAbout: 'Una mappa vuota di 20×14 caselle da disegnare: terreno, edifici, unità, eserciti, regole e dialoghi.',
   },
-  setup: { co: 'CO', normal: 'Normale', count: '{n} {n:missione|missioni}', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile', advanced: 'Opzioni avanzate' },
+  setup: { co: 'CO', normal: 'Normale', count: '{n} {n:missione|missioni}', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile', advanced: 'Opzioni avanzate', fixBugs: 'Correggi i bug del gioco originale', fixBugsHelp: 'Per impostazione predefinita il computer gioca con i bug del gioco originale. Corretti: i soldati di AW1 sparano normalmente, le scelte d’attacco del computer non vanno più in overflow e nessuna missione blocca la fortuna. Le partite classificate hanno una classifica a parte.', on: 'Sì', off: 'No', variant: 'Versione', bugsOriginal: 'Originale', bugsFixed: 'Bug corretti' },
   mainMenu: {
     title: 'Menu principale',
     back: 'Indietro',
@@ -252,6 +252,7 @@ export const it: Messages = {
     tooLong: 'La verifica è durata troppo: questa partita non è in classifica.',
   },
   rules: {
+    bugsFixed: 'I bug del gioco originale sono corretti in questa partita (il computer gioca senza).',
     title: 'Regole di questa mappa',
     exact: 'Questa mappa usa le regole originali di {game}.',
     custom: 'Questa mappa cambia queste regole di {game}:',

@@ -15,8 +15,9 @@ export function rulesBodyHtml(rules: RulesArgs[0], exact: RulesArgs[1]): string 
   return html;
 }
 
-/** The rules sheet of a game: the mission's objectives (`objectives`, HTML), the rules, and Close. */
-export function rulesSheetHtml(objectives: string, rules: RulesArgs[0], exact: RulesArgs[1]): string {
-  return `<div class="gm-screen" data-cmd="closeModal"><div class="gm-win gm-sheet gm-rules" role="dialog" aria-label="${esc(t('rules.title'))}"><div class="gm-sheetbody">${objectives}${rulesBodyHtml(rules, exact)}</div>
+/** The rules sheet of a game: the mission's objectives (`objectives`, HTML), a line when its original bugs are fixed, the rules, and Close. */
+export function rulesSheetHtml(objectives: string, rules: RulesArgs[0], exact: RulesArgs[1], fixBugs = false): string {
+  const variant = fixBugs ? `<p class="gm-note">${esc(t('rules.bugsFixed'))}</p>` : '';
+  return `<div class="gm-screen" data-cmd="closeModal"><div class="gm-win gm-sheet gm-rules" role="dialog" aria-label="${esc(t('rules.title'))}"><div class="gm-sheetbody">${objectives}${variant}${rulesBodyHtml(rules, exact)}</div>
     <div class="gm-row"><button class="gm-cmd primary" data-cmd="closeModal">${esc(t('rules.close'))}</button></div></div></div>`;
 }

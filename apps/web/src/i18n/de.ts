@@ -34,7 +34,7 @@ export const de: Messages = {
     demoMaps: 'Demokarten',
     newMapAbout: 'Eine leere Karte mit 20×14 Feldern zum Zeichnen: Gelände, Gebäude, Einheiten, Armeen, Regeln und Dialoge.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen', fixBugs: 'Fehler des Originalspiels beheben', fixBugsHelp: 'Der Computer spielt standardmäßig mit den Fehlern des Originalspiels. Behoben: AW1-Soldaten feuern normal, die Angriffswahl des Computers läuft nicht mehr über und keine Mission sperrt das Glück. Ranglistenspiele haben eine eigene Rangliste.', on: 'An', off: 'Aus', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Fehler behoben' },
   mainMenu: {
     title: 'Hauptmenü',
     back: 'Zurück',
@@ -252,6 +252,7 @@ export const de: Messages = {
     tooLong: 'Die Prüfung dauerte zu lange: Diese Partie wird nicht gewertet.',
   },
   rules: {
+    bugsFixed: 'Die Fehler des Originalspiels sind in dieser Partie behoben (der Computer spielt ohne sie).',
     title: 'Regeln dieser Karte',
     exact: 'Diese Karte nutzt die Originalregeln von {game}.',
     custom: 'Diese Karte ändert folgende Regeln von {game}:',

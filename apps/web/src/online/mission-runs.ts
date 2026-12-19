@@ -36,14 +36,18 @@ function keptTicket(): MissionRunTicket | null {
   const r = v as Record<string, unknown>;
   const level = AI_LEVELS.find((l) => l === r.level);
   const ok = typeof r.runId === 'string' && isMissionId(r.missionId) && Number.isInteger(r.seed) && Number.isInteger(r.aiRevision) && level;
-  return ok ? { runId: r.runId as string, missionId: r.missionId as string, seed: r.seed as number, level, aiRevision: r.aiRevision as number } : null;
+  return ok
+    ? { runId: r.runId as string, missionId: r.missionId as string, seed: r.seed as number, level, aiRevision: r.aiRevision as number, ...(r.fixBugs === true ? { fixBugs: true } : {}) }
+    : null;
 }
 
-/** The kept ticket when `setup` is the game it was handed out for (same mission, seed and revision), else null. */
-function ticketOf(setup: GameSetup): MissionRunTicket | null {
-  const ticket = keptTicket();
-  return ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision ? ticket : null;
+/** The kept ticket when `setup` is the game it was handed out for (same mission, seed, revision and variant), else null. */
+export function ticketMatching(ticket: MissionRunTicket | null, setup: GameSetup): MissionRunTicket | null {
+  const same = ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision && !!ticket.fixBugs === !!setup.fixBugs;
+  return same ? ticket : null;
 }
+
+const ticketOf = (setup: GameSetup): MissionRunTicket | null => ticketMatching(keptTicket(), setup);
 
 /** Whether a game set up as `setup` counts for its mission's leaderboard (its ticket is kept until it ends). */
 export const isMissionRun = (setup: GameSetup): boolean => ticketOf(setup) !== null;
@@ -61,14 +65,14 @@ export async function rankedMissionSetup(setup: GameSetup, mission: RomMission):
   if (!content || !level || missionRunState() !== 'ready') return setup;
   let ticket: MissionRunTicket;
   try {
-    ticket = await Promise.race([online().startMissionRun(content.id, level), timeout(START_TIMEOUT_MS)]);
+    ticket = await Promise.race([online().startMissionRun(content.id, level, setup.fixBugs), timeout(START_TIMEOUT_MS)]);
   } catch {
     // No seed from the server (network, rate limit): the game is played off the leaderboard.
     return setup;
   }
   ticketStore.save(ticket);
   // The device plays the mission's full map (its dialogues too); the server replays the same game without them.
-  return missionSetup({ ...content, map: setup.map }, ticket.seed, ticket.level, ticket.aiRevision, setup.cos, setup.tagCos);
+  return missionSetup({ ...content, map: setup.map }, ticket.seed, ticket.level, ticket.aiRevision, setup.cos, setup.tagCos, ticket.fixBugs);
 }
 
 /**
@@ -95,15 +99,15 @@ export async function sendMissionRun(setup: GameSetup, log: readonly Action[], m
 export interface MissionBoards {
   state(): MissionRunState;
   me(): Profile | null;
-  /** The leaderboard of a mission as the player's ROM gives it (a few maps differ between the versions of a game). */
-  leaderboard(mission: RomMission, level: AiLevel): Promise<MissionLeaderboardEntry[]>;
+  /** The leaderboard of a mission as the player's ROM gives it (a few maps differ between the versions of a game); `fixBugs`: the variant's own. */
+  leaderboard(mission: RomMission, level: AiLevel, fixBugs?: boolean): Promise<MissionLeaderboardEntry[]>;
 }
 
 export const missionBoards = (): MissionBoards => ({
   state: missionRunState,
   me: () => online().user(),
-  leaderboard: async (mission, level) => {
+  leaderboard: async (mission, level, fixBugs = false) => {
     const content = missionContentOf(mission);
-    return online().missionLeaderboard(mission.id, level, content ? { mapHash: await missionHash(content) } : {});
+    return online().missionLeaderboard(mission.id, level, { ...(content ? { mapHash: await missionHash(content) } : {}), ...(fixBugs ? { fixBugs } : {}) });
   },
 });

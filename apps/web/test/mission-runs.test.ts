@@ -8,7 +8,7 @@ import { readRom, type RomMission } from '@awm/rom';
 import { draftFor, gameSetup, stepRow } from '../src/game/setup-draft.js';
 import { t } from '../src/i18n/index.js';
 import { online } from '../src/online/client.js';
-import { missionBoards, rankedMissionSetup, sendMissionRun } from '../src/online/mission-runs.js';
+import { missionBoards, rankedMissionSetup, sendMissionRun, ticketMatching } from '../src/online/mission-runs.js';
 import { esc } from '../src/ui/dom.js';
 import { missionBoardSpec } from '../src/ui/setup/mission-board.js';
 
@@ -99,7 +99,7 @@ describe('the setup window and the leaderboard window', () => {
 
   it('lists the best players, the player’s own place after a gap, and says why a game would not count', () => {
     const entry = (position: number, id: string, name: string): MissionLeaderboardEntry => ({ position, player: { id, name }, score: 280 - position, rank: 'S', days: 8, unitsLost: 1, timeMs: 61000, at: '' });
-    const page = { name: 'Mission', level: 'hard' as const, entries: [entry(1, 'a', 'Ann'), entry(2, 'b', '<b>Bob</b>'), entry(7, 'me', 'Me')], me: { id: 'me', name: 'Me' }, state: 'ready' as const, status: '' };
+    const page = { name: 'Mission', level: 'hard' as const, fixBugs: false, canFix: true, entries: [entry(1, 'a', 'Ann'), entry(2, 'b', '<b>Bob</b>'), entry(7, 'me', 'Me')], me: { id: 'me', name: 'Me' }, state: 'ready' as const, status: '' };
     const spec = missionBoardSpec(page);
     expect(spec.lines[0]).toMatchObject({ kind: 'pick', id: 'level', value: t('aiLevels.hard') });
     const html = spec.lines.map((l) => (l.kind === 'text' ? l.html : '')).join('');
@@ -111,6 +111,26 @@ describe('the setup window and the leaderboard window', () => {
     const out = signedOut.lines.map((l) => (l.kind === 'text' ? l.html : '')).join('');
     expect(out).toContain(t('online.noScores'));
     expect(out).toContain(esc(t('missionBoard.signIn')));
+  });
+});
+
+describe('a kept ticket', () => {
+  const setup = gameSetup(draftFor(m.id, m.map, { base: m.game }), 7);
+  const ticket = { runId: 'r', missionId: m.id, seed: 7, level: 'normal' as const, aiRevision: 3 };
+
+  it('matches its game only in the same variant', () => {
+    const own = { ...setup, aiRevision: 3 };
+    expect(ticketMatching(ticket, own)).toBe(ticket);
+    expect(ticketMatching(ticket, { ...own, fixBugs: true })).toBeNull();
+    expect(ticketMatching({ ...ticket, fixBugs: true }, own)).toBeNull();
+    expect(ticketMatching({ ...ticket, fixBugs: true }, { ...own, fixBugs: true })).toMatchObject({ fixBugs: true });
+    expect(ticketMatching(null, own)).toBeNull();
+  });
+
+  it('shows the variant switch on the board only where the mission offers it', () => {
+    const page = { name: 'M', level: 'normal' as const, fixBugs: true, canFix: true, entries: [], me: null, state: 'ready' as const, status: '' };
+    expect(missionBoardSpec(page).lines[1]).toMatchObject({ kind: 'pick', id: 'variant', value: t('setup.bugsFixed') });
+    expect(missionBoardSpec({ ...page, canFix: false }).lines.some((l) => l.kind === 'pick' && l.id === 'variant')).toBe(false);
   });
 });
 

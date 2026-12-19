@@ -1,3 +1,4 @@
+import { hasBugVariant } from '../../game/setup-draft.js';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import type { MapDef } from '@awm/engine';
 import { OnlineError, type MapSummary, type OnlineService, type PublishedMap } from '@awm/online';
@@ -33,7 +34,7 @@ import {
 
 interface OnlineHooks extends ScreenHooks {
   /** Starts a ranked game on a published map (the service hands out the seed). */
-  playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void>;
+  playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: boolean): Promise<void>;
   /** Plays the map freely (its own setup, not ranked). */
   playFree(m: PublishedMap): void;
   /** Opens a copy in the editor. */
@@ -69,6 +70,7 @@ export class OnlineScreen extends PickScreen {
   private query: Query = { text: '', sort: 'top', base: '' };
   private results: Record<'maps' | 'mine', MapSummary[] | null> = { maps: null, mine: null };
   private level: AiLevel = 'normal';
+  private fixBugs = false;
   private email = '';
   private codeSent = false;
   private publishing: Publishing | null = null;
@@ -109,8 +111,9 @@ export class OnlineScreen extends PickScreen {
   }
 
   /** A map's page (`level`: the leaderboard shown, e.g. the one just played). */
-  openMap(id: string, level?: AiLevel): Promise<void> {
+  openMap(id: string, level?: AiLevel, fixBugs?: boolean): Promise<void> {
     if (level) this.level = level;
+    if (fixBugs !== undefined) this.fixBugs = fixBugs;
     return this.run(() => this.loadMap(id));
   }
 
@@ -146,8 +149,8 @@ export class OnlineScreen extends PickScreen {
     const m = await this.service.get(id);
     if (!m) throw new OnlineError('notFound');
     const before = this.win?.kind === 'map' && this.win.page.map.id === id ? this.win.page : null;
-    const [rating, board] = await Promise.all([this.service.myRating(id), this.service.leaderboard(id, this.level)]);
-    this.show({ kind: 'map', page: { map: m, level: this.level, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: rating ?? {}, board } });
+    const [rating, board] = await Promise.all([this.service.myRating(id), this.service.leaderboard(id, this.level, undefined, hasBugVariant(m.base) && this.fixBugs)]);
+    this.show({ kind: 'map', page: { map: m, level: this.level, fixBugs: hasBugVariant(m.base) && this.fixBugs, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: rating ?? {}, board } });
   }
 
   /** Runs a call to the service: "loading" meanwhile, its error as the status line. */
@@ -336,9 +339,10 @@ export class OnlineScreen extends PickScreen {
         page.rating = n ? { ...rest, [mark]: n } : rest;
       } else if (id === 'co') page.co = stepIn(rankedCos(page.map), page.co ?? '', dir) || null;
       else {
-        this.level = page.level = stepIn(AI_LEVELS, page.level, dir);
+        if (id === 'variant') this.fixBugs = page.fixBugs = !page.fixBugs;
+        else this.level = page.level = stepIn(AI_LEVELS, page.level, dir);
         void this.run(async () => {
-          page.board = await this.service.leaderboard(page.map.id, page.level);
+          page.board = await this.service.leaderboard(page.map.id, page.level, undefined, page.fixBugs);
         });
         return;
       }
@@ -418,7 +422,7 @@ export class OnlineScreen extends PickScreen {
 
   private pressOnMap(id: string, page: MapPage): void {
     const m = page.map;
-    if (id === 'ranked') void this.run(() => this.online.playRanked(m, page.level, page.co));
+    if (id === 'ranked') void this.run(() => this.online.playRanked(m, page.level, page.co, page.fixBugs));
     else if (id === 'signIn') this.show({ kind: 'signin', then: { kind: 'map', page } });
     else if (id === 'free') this.online.playFree(m);
     else if (id === 'edit') this.online.edit(m);

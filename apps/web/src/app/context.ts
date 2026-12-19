@@ -71,7 +71,7 @@ export interface AppState {
   /** The main menu's entry last opened: the cursor comes back to it. */
   lastEntry: MenuEntry | null;
   /** Published map a ranked or free game was started from: leaving the game goes back to its page. */
-  onlineReturn: { id: string; level?: AiLevel } | null;
+  onlineReturn: { id: string; level?: AiLevel; fixBugs?: boolean } | null;
   /** The editor a map is being tested from: leaving the game goes back to it, with its history. */
   editorReturn: { id: string; editor: Editor } | null;
 }

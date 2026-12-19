@@ -101,7 +101,7 @@ function leaveGame(): void {
   const mapPage = app.onlineReturn;
   app.onlineReturn = null;
   if (back) showEditor(back.editor, back.id);
-  else if (mapPage) void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level));
+  else if (mapPage) void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level, mapPage.fixBugs));
   else void showHome();
 }
 
@@ -195,11 +195,11 @@ async function openBattle(id: string, known?: MatchSummary): Promise<void> {
 }
 
 /** A ranked game against the computer: the service hands out the seed, the game is sent when it ends. */
-async function playRanked(m: PublishedMap, level: AiLevel, co: string | null): Promise<void> {
-  const ticket = await online().startRun(m.id, level);
-  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co]);
+async function playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs = false): Promise<void> {
+  const ticket = await online().startRun(m.id, level, fixBugs);
+  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co], undefined, ticket.fixBugs);
   const ranked: RankedGame = { ticket, startedAt: Date.now() };
-  app.onlineReturn = { id: m.id, level };
+  app.onlineReturn = { id: m.id, level, fixBugs: !!ticket.fixBugs };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
   gameStarted();
   openSession(new Session(setup), ranked, ranked.startedAt, 'device');
@@ -463,7 +463,7 @@ async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slo
   if (again.kind === 'local') return startGame(again.setup, slot);
   const m = await online().get(again.mapId);
   if (!m) throw new OnlineError('notFound');
-  await playRanked(m, again.level, again.co);
+  await playRanked(m, again.level, again.co, again.fixBugs);
 }
 
 /** What a game on screen asks of the app when it is kept in `slot` (`GameScreenHooks`). */

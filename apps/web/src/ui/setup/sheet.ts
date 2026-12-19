@@ -77,7 +77,7 @@ export function sheetBarHtml(buttons: { action: SheetAction; item: number }[], q
 /** The army's name labels its first line (who plays it). */
 function rowLabel(d: SetupDraft, row: SetupRow): string {
   if (row.kind === 'who') return armyName(d.map.players[row.player]?.army ?? '');
-  return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo' }[row.kind]);
+  return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', fixBugs: 'setup.fixBugs' }[row.kind]);
 }
 
 function valueLabel(row: SetupRow, v: string): string {
@@ -91,6 +91,8 @@ function valueLabel(row: SetupRow, v: string): string {
       return v ? coLabel(v) : t('home.noCo');
     case 'tag':
       return v ? coLabel(v) : t('home.noTag');
+    case 'fixBugs':
+      return t(v === 'fixed' ? 'setup.on' : 'setup.off');
   }
 }
 
@@ -211,11 +213,13 @@ export class SetupSheet {
     this.hooks.changed();
   }
 
-  /** The armies: one block of lines per army, in its colour. */
+  /** The armies: one block of lines per army, in its colour, then the line of the whole game (the bugs variant) with its help. */
   private armiesHtml(rows: SetupRow[], picker: (row: SetupRow) => string): string {
-    return this.draft.map.players
-      .map((p, i) => `<div class="ew-player" style="--army:${hex(this.hooks.armyColor(p.army))}">${rows.filter((r) => r.player === i).map(picker).join('')}</div>`)
+    const armies = this.draft.map.players
+      .map((p, i) => `<div class="ew-player" style="--army:${hex(this.hooks.armyColor(p.army))}">${rows.filter((r) => r.kind !== 'fixBugs' && r.player === i).map(picker).join('')}</div>`)
       .join('');
+    const variant = rows.find((r) => r.kind === 'fixBugs');
+    return variant ? `${armies}${picker(variant)}<p class="ew-ptext ew-dim" role="note">${esc(t('setup.fixBugsHelp'))}</p>` : armies;
   }
 
   private moveTo(i: number, sound = true): void {
