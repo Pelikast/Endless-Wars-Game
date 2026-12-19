@@ -81,6 +81,44 @@ Hole factory, structure targets.
   loaded, **counts double** (an APC: `187 × dealt`). Ported 16/12/2026 (owner's decision).
 - **Counter purchase**: same role, different code shape (inlined reads) [to compare in stage 4].
 
+### Function diff (lot D1, 19/12/2026)
+
+`python3 tools/research/aw_diff.py --follow --tables 64 > <outside the repo>/aw-diff.txt` (capstone,
+`pip install capstone`; ROMs in `roms/`; pairs in `tools/research/aw_pairs.tsv`; the report is
+disassembly of the ROMs, never committed). It disassembles each matched pair, erases registers,
+branch targets and addresses, aligns instruction by instruction and prints only what differs.
+
+- **Counts**: 68 matched functions (§ 1 and the topic files, mode and routine tables entry by entry):
+  **19 identical** (RNG `0x08010A58`, phase step, purchases, end of turn, direct and air, counters,
+  transports 1 and 3, indirect move, APC, modes, service pre-step, per-unit queue, sub visibility,
+  property groups, T-Copter finder, mode routines 0 and 5), **49 different, 0 not analysable**.
+  A plain run also lists 88 new pair candidates without conflict (same place in matched functions,
+  found by walking the `bl` calls in the same order): 57 are addresses already written in the topic
+  files, so the method reproduces the table, and 31 are new; 16 more conflict (mostly library
+  routines and the profile copy). `--follow` diffs the candidates too: 217 pairs (67 / 150 / 0).
+- **Rediscovered, already known** (sanity): soldier fire test `bhi` / `blo` (`0x0805E01A` /
+  `0x08064C68`, `foot.md` § 3); attack-score weights (`lsls #5` / `#4` at `0x08058B48` /
+  `0x0805FA58`, class byte `+0x0F`); profile record by `+0x23` selector and CO (`0x0806820C`); no
+  silo goals, no terrain-target branch, no Black Hole factory; mode roll of a row without a first
+  threshold (`0x08067B78`, ported in `profile.ts`).
+- **Not rules, expect them in every hunk**: unit record 0x68 bytes in AW1 against 0x5C (fields
+  `+0x1A / +0x1B / +0x1D` become `+0x14 / +0x15 / +0x17`), army record `+0x2C` / `+0x28`, game state
+  `0x417A` / `0x4682`; AW2 reads most globals through one or two ROM cells holding the RAM address;
+  army and unit ids are `ldrh` in AW2 and `ldrb` in AW1 (`0x0805DB2E`, `0x0805DB76`, `0x0805E01E`);
+  action and event ids sit one or two lower in AW1 (supply `0x0805DAEE` 6 / 5, board `0x0805FBF2`
+  7 / 6, transports `0x0805DE6E` 8 / 7, join 10 / 9, power event `0x0805DBBE` 0x10 / 0xE).
+- **Foot join** (`sub_0805E440` / `0x08065068`): AW2 refuses a target at 10 shown HP (`cmp #9` at
+  `0x0805E4EA`) and joins when the **shown** HP sum is at most 10; AW1 has neither test: it sums the
+  raw 7-bit HP and joins up to **0x78** (`cmp #0x78` at `0x0806510A`). To check against the port:
+  `footJoin` in `packages/ai/src/gba/service.ts` applies the AW2 rule to both games.
+- **Armed-unit counters** (`sub_08058318` = `sub_08058254`, AW2: type > 2, so soldiers excepted):
+  AW1 `0x0805F2E0` skips only type 0 (`0x0805F33A`), so it **counts Mechs**, and `0x0805F21C` skips
+  type > 2 (`0x0805F278 bhi`), the opposite filter; the two are not twins in AW1. To check against
+  `census()` in `packages/ai/src/gba/zones.ts` (`armed` excludes soldiers in both games) and the
+  pairing of `transport.md` § 3.
+- **Luck** (`0x0802329C`, similarity 0.36) and **forecast** (`0x08023524`, 0.63) are restructured
+  (CO record reads at a 0x124 stride instead of AW2's): the open point of `random.md` § 2 stays open.
+
 ## 3. AW1 campaign: profile of the computer army per mission [data]
 
 Record = `0x0811A918[ selector[+0x23][CO] ]` with the computer CO of the map entry (`+0x30`).

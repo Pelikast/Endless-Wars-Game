@@ -1,0 +1,65 @@
+# role	AW2 address	AW1 address	kind (fn | data | ptrtable:N = N function pointers, paired entry by entry)
+# Source: docs/research/gba-ai/aw1.md section 1 and the AW1 sections of the topic files (modes 9, service 6, foot 5, transport 3, build 6, power 2, random 2).
+AI turn state machine	0806171C	080681AC	fn
+turn start	08061868	08068308	fn
+profile load	08061788	0806820C	fn
+phase step	08061B00	08068524	fn
+per-unit queue	0805D438	08064278	fn
+purchases	080606D0	08066E70	fn
+end of turn	08061AC4	080684E8	fn
+phase foot (capture)	0805D888	08064660	fn
+phase supply	0805DA84	080647D0	fn
+phase indirect	0805DB0C	08064858	fn
+phase direct and air	0805DB50	0806489C	fn
+phase counters	0805DB64	080648B0	fn
+phase power	0805DB70	080648BC	fn
+phase transports 1	0805DCA4	08064930	fn
+phase transports 2	0805DCD4	08064960	fn
+phase transports 3	0805DFB8	08064C08	fn
+phase foot 2	0805DFF4	08064C44	fn
+phase indirect move	0805DFE8	08064C38	fn
+phase lander	0805E160	08064DA4	fn
+phase APC	0805E3BC	08064FE4	fn
+guard	0805E5AC	0806515C	fn
+attack	0805E718	080652B0	fn
+modes	0805F4CC	08065FEC	fn
+threat bitmap	08062474	08068E18	fn
+reach	08058744	0805F6E8	fn
+scan	080587FC	0805F7AC	fn
+best	0805878C	0805F744	fn
+attack score	08058A2C	0805F914	fn
+attack tile	08058BB4	0805FAD4	fn
+forecast	08024F20	08023524	fn
+luck	08024C58	0802329C	fn
+visibility (fog)	08020DBC	0801E7AC	fn
+visibility (subs)	080257C0	08023DA4	fn
+same team	08026F9C	08025420	fn
+move toward goal	080591E4	08060044	fn
+plain distance	08059464	080602A4	fn
+stop filter	08059674	0806049C	fn
+end step	0805F7B8	080661F4	fn
+escape	0805F914	08066318	fn
+fallback	0805F4F8	08066018	fn
+issue action	0805D648	08064488	fn
+cargo zone	0805B3F4	080624D4	fn
+property groups	0806209C	08068A5C	fn
+ship escort list	0805A008	080610F8	fn
+T-Copter finder	0805C0AC	08063138	fn
+board	0805FB70	08066564	fn
+new unit mode	08061178	08067B78	fn
+RNG	080129E0	08010A58	fn
+service states	08061E98	080688B0	fn
+service pre-step	0805E9DC	08065540	fn
+foot join	0805E440	08065068	fn
+ride request	0805BFDC	08063068	fn
+counter purchase	08060AB0	08067188	fn
+mode table	085768E0	083B7CC4	ptrtable:8
+cargo routine table	08576890	083B7C74	ptrtable:10
+phase table (no fog)	085766E8	083B7AF8	data
+phase table (fog)	08576738	083B7B44	data
+profile pointer	085766E0	083B7AF0	data
+profile records	085771C4	0811A918	data
+profile selector	0857690C	0828723C	data
+CO table	085D3DD0	08284980	data
+profile RAM	02029D84	0202370C	data
+RNG state	03001FD4	03001D30	data
