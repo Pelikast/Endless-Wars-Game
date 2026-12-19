@@ -128,8 +128,6 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
     privacy: () => void showPrivacy(() => void showOnline()),
-    battles: () => void showBattles(),
-    newBattle: (m: PublishedMap) => void showBattles().then((s) => s?.newBattle({ label: m.name, map: m.map, mapId: m.id })),
   });
   app.screens.online = screen;
   window.awmOnline = screen;
@@ -137,14 +135,14 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
   return screen;
 }
 
-/** The player's online battles (the online screen's Battles tab, or a battle link); null when another screen opened meanwhile. */
+/** The player's online battles (the main menu's entry, or a battle link); null when another screen opened meanwhile. */
 async function showBattles(): Promise<BattlesScreen | null> {
   const scene = await enterPage('battles', true);
   if (!scene) return null;
   music.playSong('menu');
   const screen = new BattlesScreen(dom.home, scene.platform, scene.source, matches(), online(), {
     ...screenHooks(),
-    back: () => void showOnline(),
+    back: () => void showHome(),
     maps: battleMaps,
     missions: loadMissions,
     armyColor: (army) => app.theme.armyColor(army),
@@ -162,7 +160,7 @@ async function showBattles(): Promise<BattlesScreen | null> {
 
 /**
  * Battle notices: the browser's subscription renewed at start; a notice
- * tapped while the game is open leads to its battle, unless a game is on screen (the Battles tab lists it).
+ * tapped while the game is open leads to its battle, unless a game is on screen (the Battles screen lists it).
  */
 export function followNotices(): void {
   renewNotify();

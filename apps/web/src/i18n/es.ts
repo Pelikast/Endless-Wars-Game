@@ -810,7 +810,6 @@ export const es: Messages = {
     },
   },
   match: {
-    tab: "Batallas",
     title: "Batallas en línea",
     tabs: {
       turn: "Tu turno",

@@ -43,10 +43,12 @@ async function startScenario(argv, options = {}) {
     if (!/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code)) ctx.fail(`bad invitation code ${code}`);
     return code;
   };
-  /** Online screen → Account tab → Sign out, then Sign in as `email`, then the Battles tab. */
+  /** Battles → Back (main menu) → Community maps → Account tab → Sign out, Sign in as `email` → Back → Online battles. */
   ctx.switchTo = async (email) => {
     await page.waitForFunction(() => !!window.awmBattles && !window.awmBattles.gone);
     await page.click('.ew-back');
+    await page.waitForSelector('[data-entry="online"]');
+    await page.click('[data-entry="online"]');
     await page.waitForSelector('.ew-tab[data-id="account"]');
     await page.click('.ew-tab[data-id="account"]');
     if (await page.$('[data-cmd="signOut"]')) await page.click('[data-cmd="signOut"]');
@@ -54,7 +56,10 @@ async function startScenario(argv, options = {}) {
     await page.click('[data-cmd="signIn"]');
     await ctx.signInWindow(email);
     await page.waitForSelector('[data-cmd="signOut"]');
-    await page.click('.ew-tab[data-id="battles"]');
+    if (await page.$('.ew-tab[data-id="battles"]')) ctx.fail('the online screen still has a Battles tab');
+    await page.click('.ew-back');
+    await page.waitForSelector('[data-entry="battles"]');
+    await page.click('[data-entry="battles"]');
     await page.waitForSelector('[data-cmd="new"]');
   };
   /** Opens the first battle of the Battles screen's `tab` on the game screen. */
@@ -99,13 +104,11 @@ async function startScenario(argv, options = {}) {
     await page.waitForFunction(() => !!window.awmBattles && !window.awmBattles.gone, null, { timeout: 20000 });
     await page.waitForSelector('[data-cmd="new"]');
   };
-  /** From the title page to the Battles tab of the online screen, signed out. */
+  /** From the title page to the Battles screen (main menu entry), signed out. */
   ctx.openBattles = async () => {
     await page.goto(`${base}/awm.html?${dev}`);
-    await page.waitForSelector('[data-entry="online"]', { timeout: 30000 });
-    await page.click('[data-entry="online"]');
-    await page.waitForSelector('.ew-tab[data-id="battles"]');
-    await page.click('.ew-tab[data-id="battles"]');
+    await page.waitForSelector('[data-entry="battles"]', { timeout: 30000 });
+    await page.click('[data-entry="battles"]');
     await page.waitForSelector('[data-cmd="signIn"]');
   };
   /** Closes the browser and ends the process: status 1 when the console held an error (headless Chromium's GPU stalls are not ours). */

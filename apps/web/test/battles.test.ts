@@ -45,9 +45,10 @@ describe('battle links', () => {
     expect(deepLinkOf('?dev=norom')).toBeNull();
   });
 
-  it('puts the Battles screen one level below the online screen', () => {
-    expect(historyStep('online', 'battles')).toBe('push');
-    expect(historyStep('battles', 'online')).toBe('back');
+  it('puts the Battles screen one level below the main menu, beside the online screen', () => {
+    expect(historyStep('menu', 'battles')).toBe('push');
+    expect(historyStep('battles', 'menu')).toBe('back');
+    expect(historyStep('online', 'battles')).toBe('replace');
   });
 });
 

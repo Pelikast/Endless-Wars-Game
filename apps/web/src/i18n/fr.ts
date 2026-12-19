@@ -816,7 +816,6 @@ export const fr: Messages = {
     },
   },
   match: {
-    tab: "Batailles",
     title: "Batailles en ligne",
     tabs: {
       turn: "À toi",

@@ -810,7 +810,6 @@ export const pt: Messages = {
     },
   },
   match: {
-    tab: "Batalhas",
     title: "Batalhas online",
     tabs: {
       turn: "A tua vez",

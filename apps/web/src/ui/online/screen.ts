@@ -42,16 +42,10 @@ interface OnlineHooks extends ScreenHooks {
   published(localId: string, id: string): void;
   /** Opens the privacy and rules page. */
   privacy(): void;
-  /** Opens the player's online battles (the Battles tab); absent, the tab is not shown. */
-  battles?(): void;
-  /** Opens the New battle window on a published map (present with `battles`). */
-  newBattle?(m: PublishedMap): void;
 }
 
 type Tab = 'maps' | 'mine' | 'account';
 const TABS: Tab[] = ['maps', 'mine', 'account'];
-/** The Battles tab opens a screen of its own (`ui/online/battles.ts`). */
-const BATTLES = 'battles';
 
 type Entry = { kind: 'sort' | 'base' | 'search' | 'signIn' | 'rename' | 'signOut' | 'deleteAccount' | 'privacy' | 'none' } | { kind: 'map'; map: MapSummary };
 
@@ -188,12 +182,10 @@ export class OnlineScreen extends PickScreen {
 
   protected tabs() {
     const label = (tab: Tab) => t(tab === 'mine' ? 'online.mine' : `online.tabs.${tab}`);
-    const battles = this.online.battles ? [{ id: BATTLES, label: t('match.tab') }] : [];
-    return { tabs: [...TABS.map((id) => ({ id, label: label(id) })), ...battles], current: this.tab };
+    return { tabs: TABS.map((id) => ({ id, label: label(id) })), current: this.tab };
   }
 
   protected pickTab(id: string): void {
-    if (id === BATTLES && this.online.battles) return this.online.battles();
     this.tab = TABS.find((tab) => tab === id) ?? 'maps';
     this.refresh(0);
   }
@@ -285,7 +277,7 @@ export class OnlineScreen extends PickScreen {
     if (win?.kind === 'rename' && me) return renameSpec(me, status);
     if (win?.kind === 'delete' && me) return deleteAccountSpec(me, status);
     if (win?.kind === 'publish' && this.publishing) return publishSpec(this.publishing, this.service.remote, status);
-    if (win?.kind === 'map') return mapPageSpec(win.page, me, this.minimap(win.page.map.map), status, !!this.online.newBattle);
+    if (win?.kind === 'map') return mapPageSpec(win.page, me, this.minimap(win.page.map.map), status);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.service.remote, status);
   }
 
@@ -429,7 +421,6 @@ export class OnlineScreen extends PickScreen {
     if (id === 'ranked') void this.run(() => this.online.playRanked(m, page.level, page.co));
     else if (id === 'signIn') this.show({ kind: 'signin', then: { kind: 'map', page } });
     else if (id === 'free') this.online.playFree(m);
-    else if (id === 'battle') this.online.newBattle?.(m);
     else if (id === 'edit') this.online.edit(m);
     else if (id === 'sendRating')
       void this.run(async () => {

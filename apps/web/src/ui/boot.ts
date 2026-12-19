@@ -21,8 +21,8 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   game: 'menu',
   editor: 'menu',
   online: 'menu',
-  // The player's online battles, a tab of the online screen (docs/MATCHES.md § 9, decision 1).
-  battles: 'online',
+  // The player's online battles: an entry of the main menu (owner's decision, 19/12/2026).
+  battles: 'menu',
   // Also opened from the online screen, where its back button leads; the browser's goes by the Credits.
   privacy: 'credits',
 };

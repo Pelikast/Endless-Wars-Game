@@ -35,10 +35,9 @@ const TEAM = [1, 3, 5];
     await page.click('[data-cmd="continue"]:not([disabled])');
     await page.waitForTimeout(1500);
     await page.keyboard.press('Enter');
-    await page.waitForSelector('[data-entry="online"]', { timeout: 20000 });
+    await page.waitForSelector('[data-entry="battles"]', { timeout: 20000 });
     log('roms imported');
-    await page.click('[data-entry="online"]');
-    await page.click('.ew-tab[data-id="battles"]');
+    await page.click('[data-entry="battles"]');
     await page.waitForSelector('[data-cmd="signIn"]');
   }
 

@@ -809,7 +809,6 @@ export const en = {
   },
   /** Online battles (docs/MATCHES.md). */
   match: {
-    tab: "Battles",
     title: "Online battles",
     tabs: {
       turn: "Your turn",

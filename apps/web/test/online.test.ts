@@ -46,9 +46,6 @@ describe('online windows', () => {
     expect(ids(other)).toEqual(['ranked', 'free', 'edit', 'sendRating', 'report']);
     expect(picks(other)).toEqual(['level', 'co', 'mark-fun', 'mark-balance', 'mark-looks', 'mark-difficulty']);
     expect(ids(mapPageSpec(page, owner, '', ''))).toEqual(['ranked', 'free', 'edit', 'unpublish']);
-    // With online battles, a signed-in player may start one on the map.
-    expect(ids(mapPageSpec(page, owner, '', '', true))).toEqual(['ranked', 'battle', 'free', 'edit', 'unpublish']);
-    expect(ids(mapPageSpec(page, null, '', '', true))).toEqual(['signIn', 'free', 'edit']);
     // The map's name is the window's title (escaped by the window), not repeated in the lines.
     expect(other.title).toBe('Isle <b>');
     expect(other.lines.some((l) => l.kind === 'text' && l.html.includes('Isle'))).toBe(false);

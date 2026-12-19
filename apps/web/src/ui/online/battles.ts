@@ -256,8 +256,8 @@ export class BattlesScreen extends PickScreen {
     return !!this.chooser;
   }
 
-  /** The New battle window; `first`: the map it starts on (a community map's page leads here). */
-  async newBattle(first?: BattleMap): Promise<void> {
+  /** The New battle window, on the player's first own map (else the first demo map). */
+  private async newBattle(): Promise<void> {
     const [maps, missions] = await Promise.all([this.battleHooks.maps(), this.battleHooks.missions()]);
     if (this.gone) return;
     this.sources = {
@@ -266,7 +266,7 @@ export class BattlesScreen extends PickScreen {
       community: () => this.account.search({ sort: 'top' }),
       fetch: (id) => this.account.get(id),
     };
-    this.show({ kind: 'new', draft: newDraft(first ?? maps.own[0] ?? maps.demo[0] ?? null) });
+    this.show({ kind: 'new', draft: newDraft(maps.own[0] ?? maps.demo[0] ?? null) });
   }
 
   // ---- Choosing the map.

@@ -810,7 +810,6 @@ export const de: Messages = {
     },
   },
   match: {
-    tab: "Schlachten",
     title: "Online-Schlachten",
     tabs: {
       turn: "Dein Zug",
