@@ -914,4 +914,13 @@ or deployed in that session).
   - a ROM battle on a device whose ROM gives another map cannot be opened there (told plainly);
   - fog and luck are not protected against a modified app (§ 13 intro).
 
-Published in 0.3.0 (session 102): migrations `20261218120000_match_join_guard.sql` and `20261219120000_match_devices.sql` applied to production, functions `match`, `match-tick` and `delete-account` redeployed.
+- **Session 102** (publication): a new e2e scenario on a ROM map with a computer army,
+  `scripts/e2e/devices-rom.cjs` (Advance Wars 2's versus map with three armies, chosen in the chooser; needs the
+  ROMs), found two display bugs, fixed: a computer army read "deleted player" in the battle windows' seat list
+  (now "Computer"), and a ROM battle's card read "<game> map" right after creating or joining until the list was
+  read again (`namedMissions` keeps the names in step on every read, reading the ROMs only for a mission not yet
+  named). A tap on a battle while the list is reading is no longer lost: the battle opens when the read ends.
+
+Published in 0.3.0 (session 102, 19/12/2026): migrations `20261218120000_match_join_guard.sql` and
+`20261219120000_match_devices.sql` applied to production, functions `match`, `match-tick` and `delete-account`
+redeployed.

@@ -76,7 +76,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 - Owner's note: these change the computer's play without a new `AI_REVISION` (as on 10/12/2026); the rank
   bench is not re-run unless the owner asks.
 
-### Lot G: online battles, second version (version 0.3.0; 3 to 4 sessions)
+### Lot G: online battles, second version — done, published as 0.3.0 (19/12/2026, session 102)
 - [x] G1. "Choose the map" window instead of ← →: ROM maps by game and series (campaigns, War Rooms,
   versus…), my maps, community maps; reuse the campaign / maps screens' lists and previews.
 - [x] G2. (G2a, core and server, done in session 100; G2b, the client, done in session 101) Seats: the host chooses which human plays which army and which armies the computer plays, allied
@@ -112,8 +112,9 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
      allied or enemy, for both kinds), a device battle session (rebuild the map from the ROM, replay and
      check the log, play the computer seats at Normal and send them, refuse a different fingerprint), ROM
      maps enabled in the chooser, the limits told to the players; e2e scenario of a device battle.
-  4. Session 102: finish: `docs/MATCHES.md` section, full checks, functions redeployed, publication 0.3.0,
-     then the session of lot D.
+  4. ~~Session 102~~ **done (session 102)**: `docs/MATCHES.md` § 13.6, full checks, a new e2e battle on a ROM map
+     (`scripts/e2e/devices-rom.cjs`, two display bugs found and fixed), migrations applied, functions
+     redeployed, publication 0.3.0, then the session of lot D.
 
 ### Lot D: tools (instead of a full decompilation, too costly)
 - [ ] D1. AW1 ↔ AW2 function diff: for every pair matched in `aw1.md` § 1, normalised disassembly
