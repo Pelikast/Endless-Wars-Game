@@ -787,7 +787,6 @@ export const es: Messages = {
       noServer: 'Para enviarlo hace falta el servicio en línea, que esta versión no tiene: guarda el informe en un archivo.',
       armies: "Una batalla en línea necesita un mapa de 2 a 4 ejércitos.",
       clock: "Este mapa tiene un reloj en tiempo real o un satélite: no se puede jugar en línea.",
-      computer: "Este mapa tiene ejércitos pensados para el ordenador: dáselos al ordenador en la ventana Ejércitos.",
       matchesOpen: "Ya tienes 30 batallas en curso: termina alguna primero.",
       matchesDay: "Has creado muchas batallas hoy: vuelve a intentarlo mañana.",
       expired: "Esta invitación ha caducado.",

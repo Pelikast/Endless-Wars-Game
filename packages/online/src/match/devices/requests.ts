@@ -1,7 +1,7 @@
 import { ARMIES, GAMES, MAX_SIZE, type Action, type GameId } from '@awm/engine';
 import { isInt, isObject, MAX_ACTIONS, type Checked } from '../../validate.js';
 import { checkDeviceAction, checkSettings, isCoId, isUuid } from '../fields.js';
-import { checkDevicesMap, MAX_ARMIES } from '../maps.js';
+import { checkMatchMap, MAX_ARMIES } from '../maps.js';
 import type { MatchOutcome, MatchRequest } from '../types.js';
 import { checkFingerprint } from './fingerprint.js';
 import { checkSeatPlan } from './plan.js';
@@ -24,7 +24,7 @@ const MAX_TURN_ACTIONS = 2 * MAX_SIZE * MAX_SIZE + 8;
 
 const bad = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
 
-/** The one source a request names: a fingerprint, a published map's id or an inline map (checked by `checkDevicesMap`). */
+/** The one source a request names: a fingerprint, a published map's id or an inline map (checked by `checkMatchMap`). */
 function checkSource(v: unknown): Checked<DeviceSource> {
   if (!isObject(v)) return bad('source');
   const named = ['rom', 'mapId', 'map'].filter((k) => v[k] !== undefined);
@@ -34,7 +34,7 @@ function checkSource(v: unknown): Checked<DeviceSource> {
     return rom ? { ok: true, value: { rom } } : bad('source');
   }
   if (v.mapId !== undefined) return isUuid(v.mapId) ? { ok: true, value: { mapId: v.mapId } } : bad('source');
-  const map = checkDevicesMap(v.map);
+  const map = checkMatchMap(v.map);
   return map.ok ? { ok: true, value: { map: map.value } } : map;
 }
 

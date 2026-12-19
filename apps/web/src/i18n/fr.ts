@@ -793,7 +793,6 @@ export const fr: Messages = {
       noServer: 'L’envoi demande le service en ligne, absent de cette version : enregistre plutôt le rapport dans un fichier.',
       armies: "Une bataille en ligne demande une carte de 2 à 4 armées.",
       clock: "Cette carte a un chrono en temps réel ou un satellite : elle ne se joue pas en ligne.",
-      computer: "Cette carte a des armées prévues pour l'ordinateur : donne-les à l'ordinateur dans la fenêtre Armées.",
       matchesOpen: "Tu as déjà 30 batailles en cours : termines-en d’abord.",
       matchesDay: "Tu as créé beaucoup de batailles aujourd’hui : réessaie demain.",
       expired: "Cette invitation a expiré.",

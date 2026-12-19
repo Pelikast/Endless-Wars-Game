@@ -132,6 +132,28 @@ describe('the request of a draft', () => {
     expect('armies' in r.request).toBe(false);
   });
 
+  it('is a referee request when the host gives a person the army the map meant for the computer, whatever the map\'s flags', async () => {
+    const map = three();
+    const d = draftOn({ label: 'Three', map });
+    expect(d.seats.seats[2]?.by).toBe('computer');
+    const given = { ...d, seats: stepSeats(d.seats, 'who:2', -1, map) };
+    expect(given.seats.seats[2]?.by).toBe('human');
+    const r = await battleRequest(given, []);
+    expect(r.ok && r.kind).toBe('referee');
+    expect(r.ok && r.kind === 'referee' && r.request.map?.players[2]?.ai).toBe(true);
+    const mine = { ...d, seats: stepSeats(d.seats, 'who:2', 1, map) };
+    expect(mine.seats.you).toBe(2);
+    expect((await battleRequest(mine, [])).ok).toBe(true);
+  });
+
+  it('refuses a map with scripted turns in both kinds, with the reason `scripted`', async () => {
+    const map = { ...three(), scriptedTurns: [{ player: 2, day: 1, orders: [] }] };
+    const d = draftOn({ label: 'Three', map });
+    expect(await battleRequest(d, [])).toEqual({ ok: false, reason: 'scripted' });
+    expect(await battleRequest({ ...d, seats: stepSeats(d.seats, 'who:2', -1, map) }, [])).toEqual({ ok: false, reason: 'scripted' });
+    expect(t('online.reasons.scripted')).not.toBe('online.reasons.scripted');
+  });
+
   it('is a device request on the fingerprint of a ROM map, with its armies and no map sent', async () => {
     const m = mission(river);
     const r = await battleRequest(draftOn(romMap), [m]);

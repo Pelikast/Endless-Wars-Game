@@ -8,7 +8,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { admin, caller, fail, json, serve } from '../_shared/http.ts';
 import {
-  checkDevicesMap,
   checkMatchMap,
   checkMatchRequest,
   createDevicesMatch,
@@ -47,14 +46,12 @@ async function refusal(db: SupabaseClient, me: string, isNew: boolean): Promise<
   return typeof data === 'string' ? fail('invalid', data, 429) : null;
 }
 
-type Checker = (map: unknown) => { ok: true; value: unknown } | { ok: false; reason: string };
-
-/** A published map a battle may be played on: visible to the caller, and checked as for publication (`check`: `checkMatchMap`, or `checkDevicesMap` for a battle between devices). */
-async function publishedMap(db: SupabaseClient, me: string, mapId: string, check: Checker = checkMatchMap): Promise<{ ok: true; map: unknown } | { ok: false; answer: Response }> {
+/** A published map a battle may be played on: visible to the caller, and checked as for publication (`checkMatchMap`). */
+async function publishedMap(db: SupabaseClient, me: string, mapId: string): Promise<{ ok: true; map: unknown } | { ok: false; answer: Response }> {
   const { data, error } = await db.from('maps').select('data, hidden, owner').eq('id', mapId).maybeSingle();
   if (error) throw error;
   if (!data || (data.hidden && data.owner !== me)) return { ok: false, answer: fail('notFound', undefined, 404) };
-  const checked = check(data.data);
+  const checked = checkMatchMap(data.data);
   return checked.ok ? { ok: true, map: checked.value } : { ok: false, answer: fail('invalid', checked.reason) };
 }
 
@@ -107,7 +104,7 @@ function createDevices(db: SupabaseClient, me: string, source: unknown, d: Devic
 async function devicesSource(db: SupabaseClient, me: string, source: { rom?: unknown; mapId?: string; map?: unknown }): Promise<{ ok: true; source: unknown } | { ok: false; answer: Response }> {
   if (source.rom) return { ok: true, source: { rom: source.rom } };
   if (source.map) return { ok: true, source: { mapId: null, map: source.map } };
-  const published = await publishedMap(db, me, source.mapId ?? '', checkDevicesMap);
+  const published = await publishedMap(db, me, source.mapId ?? '');
   return published.ok ? { ok: true, source: { mapId: source.mapId, map: published.map } } : published;
 }
 
@@ -180,11 +177,11 @@ async function rematchDevices(db: SupabaseClient, me: string, r: DeviceFields, s
     again = { rom: source.rom };
   } else if (source.mapId) {
     // The published map may have changed or been hidden since: it is loaded and checked again.
-    const published = await publishedMap(db, me, source.mapId, checkDevicesMap);
+    const published = await publishedMap(db, me, source.mapId);
     if (!published.ok) return published.answer;
     again = { mapId: source.mapId, map: published.map };
   } else {
-    const own = checkDevicesMap(source.map);
+    const own = checkMatchMap(source.map);
     if (!own.ok) return fail('invalid', own.reason);
     again = { mapId: null, map: own.value };
   }

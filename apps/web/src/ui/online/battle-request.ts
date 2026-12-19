@@ -3,7 +3,7 @@
  * any computer army makes a battle between devices (`createDevices`), anything else a server-refereed
  * one (`create`). The map is checked as the server will, so a refusal reads the same either way.
  */
-import { checkDevicesMap, checkMatchMap, mapFingerprint, MAX_ARMIES, MIN_ARMIES, needsClock, type MatchService, type MatchSummary, type NewDevicesMatchRequest, type NewMatchRequest } from '@awm/online';
+import { checkMatchMap, mapFingerprint, MAX_ARMIES, MIN_ARMIES, needsClock, type MatchService, type MatchSummary, type NewDevicesMatchRequest, type NewMatchRequest } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import { draftMap, draftSettings, type BattleDraft } from './battle-windows.js';
 import { changedTeams, isDevicesBattle, planOf, seatsIssue } from './seats-window.js';
@@ -38,7 +38,7 @@ export async function battleRequest(d: BattleDraft, missions: readonly RomMissio
     const fingerprint = await mapFingerprint(rom.game, mission.id, mission.reader, mission.map);
     return { ok: true, kind: 'devices', request: { ...common, source: { rom: fingerprint }, armies: mission.map.players.map((p) => p.army) } };
   }
-  const checked = checkDevicesMap(map);
+  const checked = checkMatchMap(map);
   if (!checked.ok) return refused(checked.reason);
   const mapId = d.map?.mapId;
   return { ok: true, kind: 'devices', request: { ...common, source: mapId ? { mapId } : { map: checked.value } } };

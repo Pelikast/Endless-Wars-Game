@@ -787,7 +787,6 @@ export const de: Messages = {
       noServer: 'Zum Senden braucht es den Online-Dienst, den diese Version nicht hat: Speichere den Bericht stattdessen als Datei.',
       armies: "Eine Online-Schlacht braucht eine Karte mit 2 bis 4 Armeen.",
       clock: "Diese Karte hat eine Echtzeituhr oder einen Satelliten: Sie kann nicht online gespielt werden.",
-      computer: "Diese Karte hat Armeen für den Computer: gib sie im Fenster Armeen dem Computer.",
       matchesOpen: "Du hast schon 30 laufende Schlachten: Beende zuerst einige.",
       matchesDay: "Du hast heute viele Schlachten erstellt: Versuch es morgen wieder.",
       expired: "Diese Einladung ist abgelaufen.",

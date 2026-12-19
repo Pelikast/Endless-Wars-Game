@@ -47,21 +47,11 @@ function checkSharedMap(map: unknown): Checked<MapDef> {
 }
 
 /**
- * A map a server-refereed battle may be played on: `checkSharedMap`, and no army the computer plays
- * (computer armies are postponed there: docs/MATCHES.md § 9, decision 4).
+ * A map a battle may be played on, of either kind: `checkSharedMap`, and no scripted turns (they script an army
+ * that a person may play). Armies the map flags for the computer are let in: a server-refereed battle makes them
+ * persons (`matchSetup`), a battle between devices lets its seat plan say who the computer plays.
  */
 export function checkMatchMap(map: unknown): Checked<MapDef> {
-  const checked = checkSharedMap(map);
-  if (checked.ok && (checked.value.players.some((p) => p.ai) || checked.value.scriptedTurns?.length)) return { ok: false, reason: 'computer' };
-  return checked;
-}
-
-/**
- * A map a battle between devices may be played on: as `checkMatchMap` without the computer armies
- * (the seat plan says who the computer plays, whatever the map's `ai` flags). Scripted turns stay
- * refused on a map the server keeps: they script an army the plan may give to a person.
- */
-export function checkDevicesMap(map: unknown): Checked<MapDef> {
   const checked = checkSharedMap(map);
   if (checked.ok && checked.value.scriptedTurns?.length) return { ok: false, reason: 'scripted' };
   return checked;

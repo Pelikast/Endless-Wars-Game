@@ -67,6 +67,33 @@ describe('LocalMatches', () => {
     expect((await matches.list()).map((m) => m.status)).toEqual(['open', 'ended']);
   });
 
+  it('lets a person play an army the map meant for the computer, and keeps it a person\'s through a rematch', async () => {
+    const { matches, as } = service();
+    const map = { ...DEMO_MAPS.river!, players: DEMO_MAPS.river!.players.map((p, i) => ({ ...p, ai: i === 1 })) };
+    const { match, code } = await matches.create({ map, settings: { fog: false, funds: 1000, turnHours: 72 }, co: null });
+    as(bob);
+    expect((await matches.join(code, null)).status).toBe('active');
+    const rules = rulesFor(map, 'aw2').rules;
+    // Ann plays her turn; the second army, flagged for the computer, then waits for Bob: nothing plays it.
+    as(ann);
+    let { view } = await matches.view(match.id);
+    for (let n = 0; n < 40 && view.state.current === 0; n++) {
+      await matches.act(match.id, view.seq, nextAiAction(view.state, rules, 'normal'));
+      view = (await matches.view(match.id)).view;
+    }
+    expect(view.state.current).toBe(1);
+    expect(view.state.players.map((p) => p.ai)).toEqual([false, false]);
+    as(bob);
+    ({ view } = await matches.view(match.id));
+    const step = await matches.act(match.id, view.seq, nextAiAction(view.state, rules, 'normal'));
+    expect(step.seat).toBe(1);
+    await matches.resign(match.id);
+    const again = await matches.rematch(match.id);
+    expect(again.match.status).toBe('open');
+    as(ann);
+    expect((await matches.join(again.code, null)).status).toBe('active');
+  });
+
   it('shows an invitation before it is taken, and takes it by the code as typed (lower case, with the dash, spaces)', async () => {
     const { matches, as } = service();
     const { match, code } = await matches.create({ map: DEMO_MAPS.river!, settings: { fog: false, funds: 1000, turnHours: 72 }, co: null });

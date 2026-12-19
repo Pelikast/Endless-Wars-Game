@@ -807,8 +807,8 @@ it came), whose `seq` is not the battle's, or whose sender is not `current`.
 - **Create** (`op: 'createDevices'`): source, plan, creator's `seat`, settings (fog, funds, turn limit, as
   today), `base` (for a ROM source, the fingerprint's game), the armies (for a ROM source, sent by the device:
   `ARMIES` ids, one per seat; else read from the map), the creator's CO. A shared map is checked by
-  `checkDevicesMap` (`checkMatchMap` without the "no computer army" rule; maps that need the device's clock
-  stay refused); COs against the rules of `base` (with the map's rules when the server has the map). The
+  `checkMatchMap` (the same check as for a server-refereed battle: maps that need the device's clock or have
+  `scriptedTurns` stay refused; the map's `ai` flags are ignored, the plan says who the computer plays); COs against the rules of `base` (with the map's rules when the server has the map). The
   seed is drawn by the server; `map_name` is the map's name, empty for a ROM source (the device names it from
   its ROM, the server keeps no ROM text). The summaries of the Battles list carry the fingerprint's `mission` id for a ROM source (`MatchSummary.mission`;
   absent for every other battle and from a server that predates it), so the list names the mission from the device's own ROM.
@@ -924,3 +924,11 @@ or deployed in that session).
 Published in 0.3.0 (session 102, 19/12/2026): migrations `20261218120000_match_join_guard.sql` and
 `20261219120000_match_devices.sql` applied to production, functions `match`, `match-tick` and `delete-account`
 redeployed.
+
+**Armies flagged for the computer in a server-refereed battle (owner's bug report, 19/12/2026, 0.3.0)**: a map
+made against the computer must be playable person against person. `checkMatchMap` no longer refuses a map with
+`ai` armies (the reason `computer` is gone; `scripted` stays for `scriptedTurns`, in both kinds), and `matchSetup`
+clears the `ai` flags in the battle's snapshot (every seat of a server-refereed battle is a person; a rematch keeps
+the snapshot). The engine's `state.players[i].ai` was already false there (`startGame` reads `GameSetup.ai`, which
+a server-refereed battle never sets). `checkDevicesMap` was merged into `checkMatchMap`. A 0.3.0 client keeps its
+own pre-check, so it still refuses such a map until it is updated; the server never sends it the old reason.

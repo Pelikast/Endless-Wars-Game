@@ -100,7 +100,17 @@ describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
     expect(reason(checkMatchMap({ ...duel(), name: '' }))).toBe('noName');
     expect(reason(checkMatchMap({ ...duel(), objectives: [{ type: 'timeLimit', player: 0, timed: 1, seconds: 600 }] }))).toBe('clock');
     expect(reason(checkMatchMap({ ...duel(), rules: { base: 'awds' }, satellite: { owner: 1, hp: 3, charge: 600 } }))).toBe('clock');
-    expect(reason(checkMatchMap({ ...duel(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', ai: true }] }))).toBe('computer');
+    // Every seat of a battle is a person: an army the map meant for the computer is let in (and made a person's), scripted turns are not.
+    expect(reason(checkMatchMap({ ...duel(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', ai: true }] }))).toBe('ok');
+    expect(reason(checkMatchMap({ ...duel(), scriptedTurns: [{ player: 1, day: 1, orders: [] }] }))).toBe('scripted');
+  });
+
+  it('plays an army flagged for the computer as a person: the snapshot clears the flag, the rest stays', () => {
+    const map = { ...duel(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', ai: true, team: 1, funds: 500 }] };
+    const record = started(map, SETTINGS, undefined, [0, 1]);
+    expect(record.setup.map.players).toEqual([{ army: 'orangeStar', team: 0 }, { army: 'blueMoon', team: 1 }]);
+    expect(record.state?.players.map((p) => p.ai)).toEqual([false, false]);
+    expect(map.players[1]!.ai).toBe(true);
   });
 
   it('plays the map with the settings: fog and the same funds for every army', () => {

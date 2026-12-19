@@ -785,7 +785,6 @@ export const en = {
       noServer: 'Sending needs the online service, which this version does not have: save the report as a file instead.',
       armies: "An online battle needs a map with 2 to 4 armies.",
       clock: "This map has a real-time clock or a battle satellite: it cannot be played online.",
-      computer: "This map has armies meant for the computer: give them to the computer in the Armies window.",
       matchesOpen: "You already have 30 battles going: finish some first.",
       matchesDay: "You made a lot of battles today: try again tomorrow.",
       expired: "This invitation has expired.",

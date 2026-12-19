@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapDef } from '@awm/engine';
-import { checkDevicesMap, checkMatchMap, checkMatchRequest, type MatchRequest } from '../src/index.js';
+import { checkMatchMap, checkMatchRequest, type MatchRequest } from '../src/index.js';
 import { DEMO_MAPS } from './match-games.js';
 import { DEVICE_MATCH, END, FINGERPRINT, SETTINGS, planOf, reason, turn } from './devices-games.js';
 
@@ -11,15 +11,14 @@ const PLAN = planOf('H0', 'H1');
 const ARMIES = ['orangeStar', 'blueMoon'];
 const create = { op: 'createDevices', source: { rom: FINGERPRINT }, plan: PLAN, seat: 0, settings: SETTINGS, base: 'aw2', armies: ARMIES, co: 'aw2:andy' };
 
-describe('checkDevicesMap', () => {
+describe('checkMatchMap, for battles between devices', () => {
   it('lets computer armies in, and keeps the other rules of a shared map', () => {
     const computer = { ...island(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', ai: true }] };
-    expect(reason(checkMatchMap(computer))).toBe('computer');
-    expect(reason(checkDevicesMap(computer))).toBe('ok');
-    expect(reason(checkDevicesMap(island()))).toBe('ok');
-    expect(reason(checkDevicesMap({ ...island(), objectives: [{ type: 'timeLimit', player: 0, timed: 1, seconds: 600 }] }))).toBe('clock');
-    expect(reason(checkDevicesMap({ ...island(), name: '' }))).toBe('noName');
-    expect(reason(checkDevicesMap({ ...island(), scriptedTurns: [{ player: 1, day: 1, orders: [] }] }))).toBe('scripted');
+    expect(reason(checkMatchMap(computer))).toBe('ok');
+    expect(reason(checkMatchMap(island()))).toBe('ok');
+    expect(reason(checkMatchMap({ ...island(), objectives: [{ type: 'timeLimit', player: 0, timed: 1, seconds: 600 }] }))).toBe('clock');
+    expect(reason(checkMatchMap({ ...island(), name: '' }))).toBe('noName');
+    expect(reason(checkMatchMap({ ...island(), scriptedTurns: [{ player: 1, day: 1, orders: [] }] }))).toBe('scripted');
   });
 });
 

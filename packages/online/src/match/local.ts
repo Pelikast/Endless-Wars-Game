@@ -4,7 +4,7 @@ import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../serv
 import { drawCode } from './code.js';
 import { matchRules, createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './lobby.js';
 import { KEPT_STEPS, matchDeadline, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
-import { checkDevicesMap, checkMatchMap, teamsOf } from './maps.js';
+import { checkMatchMap, teamsOf } from './maps.js';
 import { checkMatchRequest } from './setup.js';
 import { playMatch, timeoutMatch } from './turn.js';
 import { matchView, publicMap } from './view.js';
@@ -315,7 +315,7 @@ export class LocalMatches implements MatchService {
     if ('map' in source) return { mapId: null, map: source.map };
     const published = await this.online.get(source.mapId);
     if (!published) throw new OnlineError('notFound');
-    return { mapId: source.mapId, map: validOrThrow(checkDevicesMap(published.map)) };
+    return { mapId: source.mapId, map: validOrThrow(checkMatchMap(published.map)) };
   }
 
   private async openDevices(req: NewDevicesMatchRequest, user: string): Promise<{ match: MatchSummary; code: string }> {

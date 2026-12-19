@@ -77,10 +77,11 @@ export function checkMatchRequest(body: unknown): Checked<MatchRequest> {
 
 /**
  * The game of a battle: the map with the creator's fog and funds for every army (the map's own
- * per-army funds give way), the seats' COs, and the server's seed (`checkMatchMap` let no computer army in).
+ * per-army funds give way), the seats' COs, and the server's seed. Every seat of this battle is a person, so
+ * an army the map flags for the computer (`ai`) is made a person's in the snapshot, which a rematch keeps.
  */
 export function matchSetup(mapId: string | null, map: MapDef, settings: MatchSettings, cos: { co: string | null; tagCo: string | null }[], seed: number): MatchSetup {
-  const players = map.players.map(({ funds: _mapFunds, ...p }) => p);
+  const players = map.players.map(({ funds: _mapFunds, ai: _forComputer, ...p }) => p);
   return {
     mapId: mapId ?? '',
     map: { ...map, fog: settings.fog, startingFunds: settings.funds, players },
