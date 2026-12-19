@@ -116,14 +116,22 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
      (`scripts/e2e/devices-rom.cjs`, two display bugs found and fixed), migrations applied, functions
      redeployed, publication 0.3.0, then the session of lot D.
 
-### Lot D: tools (instead of a full decompilation, too costly)
-- [ ] D1. AW1 ↔ AW2 function diff: for every pair matched in `aw1.md` § 1, normalised disassembly
+### Lot D: tools (instead of a full decompilation, too costly) — done (19/12/2026, session 103; tools only, nothing published)
+- [x] D1. AW1 ↔ AW2 function diff: for every pair matched in `aw1.md` § 1, normalised disassembly
   (registers, addresses, literal pools) compared instruction by instruction; report only the differences
   (comparisons, constants, tables). Script under `scripts/` if it is kept, else scratch.
-- [ ] D2. Headless mGBA in the container (build libmgba, Lua or Python scripting) to load a save or a
+  **Done**: `tools/research/aw_diff.py` (capstone) with the pairs in `tools/research/aw_pairs.tsv`; 68 pairs,
+  19 identical, 49 different; new findings to check against the port (foot join threshold, armed-unit
+  counters) in `docs/research/gba-ai/aw1.md` § 2 "Function diff".
+- [x] D2. Headless mGBA in the container (build libmgba, Lua or Python scripting) to load a save or a
   state, run the AI turn and dump units / RAM, for differential tests against the port.
+  **Done**: `tools/research/mgba/` (mGBA 0.10.3 built from source into `~/.cache/ew-mgba` by `build.sh`, about
+  10 s; loads the researcher's VBA `.sgm` states, scripted keys, write watchpoints and breakpoints with
+  PC/LR, live AW1 unit table at `0x02019F34`), documented with recipes for lot E in `docs/research/emulator.md`.
+  First result for the ghost city: `0x02017214` is written by the fill routine `0x0801D1BC` (`strb` at
+  `0x0801D22C`, called from `0x0801DB68`) during the computer's first actions; the cause is lot E's.
 
-### Lot E: the researcher's cases (needs D2 and their save files)
+### Lot E: the researcher's cases (needs D2 and their save files; D2 is ready, how to use it: `docs/research/emulator.md`)
 Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` already on `rom-dumps`, and a `.sav`) are on the private `rom-dumps` branch under `saves/fidel/`; copy them into `roms/` (ignored), never commit them elsewhere. Ring Islands needs no save (the Lander behaves the same whatever the player does).
 - [ ] E1. Max Strikes!, day 1: Olaf's ships and the bottom-right units should move (only a Md Tank and a
   Rockets stay). AW1 placed units are all mode 0 (`aw1.md` § 2): check what actually moves them.
