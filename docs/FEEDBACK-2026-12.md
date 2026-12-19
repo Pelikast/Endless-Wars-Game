@@ -147,7 +147,7 @@ Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` alre
   property (E0 always 1, `0x080687C4`); Sonja buys 5 Infantry on day 1, the port bought 7; fixed for AW1 only
   (`context.ts` `holdings`; AW2's record 0 was not observed, so left as it is). Notes: `aw1.md` § 2, `modes.md` § 3,
   `transport.md` § 2.1, `build.md` § 4.1.
-- [ ] E3. `dealt` raw or capped (§ 1).
+- [x] E3. `dealt` raw or capped (§ 1). **Done (19/12/2026):** raw, confirmed in the emulator (Lands End state with edited HP: Infantry at 10 HP, `+0x12 = 67`, score 4154 = 67 × 62, not capped to 50 × 62; kill under 50 floored to 50). Port unchanged; `attack.md` § 3.
 - [ ] E5. Counter purchase (AW1 `0x08067188`): the researcher's savestates `saves/fidel/AW1_Max_strikes-10_Lands-End_counter-build.sgm` (Land's End: attack the Artillery → Rockets, else Anti-Air) and `…-09_test-map_counter-build.sgm` (their test map: attacking some units, AA or Artillery, gives Rockets, the others Anti-Air); titles say Max Strikes only so that they load with the same ROM.
 - [ ] E4. Guard cases: the mountain, mountain, city line (no guard in the original) as a test, then rivers.
 

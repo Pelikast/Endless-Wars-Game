@@ -51,6 +51,15 @@ flag 4); `sub_08024ED8` keeps the last survivor.
 `lost` = HP% the attacker loses (`D0 + 0x12`), **+50 if it would be destroyed** (`D0 + 0x08 == 0`);
 `dealt` = HP% the target loses (`B0 + 0x12`), **at least 50 if it is destroyed**.
 
+**`dealt` is the raw forecast, not capped to the HP left** (confirmed in the emulator, E3, 19/12/2026).
+AW1 Lands End state with the HP bytes of the unit table edited in a scratch copy (army 1 at 10, army 2
+at 100, so that kills are certain), `inputs/end-turn-10.in`: the score routine reads field `+0x12` of the
+target struct at `0x0805FA60` (`ldrsh`). At frame 1062 a B Copter (100) weighs an Infantry at 10 HP:
+`+0x12 = 67`, `+8 = 0` (destroyed), `m >> 4 = 62`, and the `strh` at `0x0805F8C6` stores 4154 = 67 × 62,
+not the 3100 = 50 × 62 that a cap to the 10 HP left (then the floor of 50) would give; at frame 1283 a
+Md Tank (100) weighs a Tank at 10 HP: `+0x12 = 80`, score 5440 = 80 × 68. A kill whose raw damage is
+under 50 (frame 1163, a Tank on a Tank, `+0x12 = 49`) is floored: `dealt` used 50, score 3400.
+
 1. **Risk cut-off**: `lost ≥ row[0]` → −1.
 2. Multiplier `m`:
    - target of type ≤ 2 (Infantry, Mech) on a property tile (`map + 0x193A ≠ −1`) **not owned by
