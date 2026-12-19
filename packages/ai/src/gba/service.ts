@@ -2,8 +2,8 @@ import { isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTyp
 import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
-import { reachCost, searchClass, seenAt, serviceOf, tileOf, visibleEnemies, type Actor, type GbaGame } from './context.js';
-import { endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
+import { reachCost, searchClass, seenAt, serviceOf, tileOf, visibleEnemies, type Actor } from './context.js';
+import { CLASS_ZERO, endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
  * Service and guard (docs/research/gba-ai/service.md): the pre-step that
@@ -12,14 +12,6 @@ import { endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './m
  * of own cities against enemy Infantry, and the soldiers' joins.
  */
 
-/**
- * Own properties a unit guards (factory class 0: AW2 gUnknown_085767B8, AW1 0x083B7BC0 by terrain code):
- * city, HQ and lab (a com tower is drawn as a city), and in AW1 the airport too.
- */
-const GUARDED: Record<GbaGame, ReadonlySet<TerrainId>> = {
-  aw2: new Set(['city', 'hq', 'lab', 'comTower']),
-  aw1: new Set(['city', 'hq', 'lab', 'comTower', 'airport']),
-};
 /** Repair properties by search class (gUnknown_085767F2: city and base 2, airport 4, port 6). */
 const REPAIR: Record<'land' | 'air' | 'sea', readonly TerrainId[]> = { land: ['city', 'base'], air: ['airport'], sea: ['port'] };
 
@@ -32,7 +24,7 @@ export function guard(a: Actor): Outcome {
   const { s } = a.t;
   const own = tileOf(a);
   const tile = s.tiles[own]!;
-  if (tile.owner !== a.u.owner || !GUARDED[a.t.game].has(tile.terrain)) return null;
+  if (tile.owner !== a.u.owner || !CLASS_ZERO[a.t.game].has(tile.terrain)) return null;
   const steps = fillMoves(a.t, { ...a.u, type: 'infantry' }, own, 3, false);
   const near = visibleEnemies(a.t).some((e) => e.type === 'infantry' && steps[tileIndex(s, e.x, e.y)]! >= 0);
   return near ? STAY : null;

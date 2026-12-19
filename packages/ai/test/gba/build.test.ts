@@ -28,6 +28,21 @@ describe('GBA AI purchases (sub_080606D0, AW1 0x08066E70)', () => {
     expect(gbaPurchase(b.t)).toMatchObject({ unitType: 'apc' });
   });
 
+  describe('the soldier cap and the neutral holdings (sub_08060894, AW1 0x08066F74 with 0x080687C4)', () => {
+    // Five Infantry and 30 neutral cities: 5 × 100 / 31 = 16 %, under the 20 % of soldiers per free property.
+    const rows = ['H0 b0 . . . . . . . H1', '. . . . . . . . . .', ...Array.from({ length: 3 }, () => 'C- C- C- C- C- C- C- C- C- C-')];
+    const soldier = (base: 'aw1' | 'aw2') =>
+      gbaPurchase(game(rows, infantry(5), profileWith({}, { ...NO_TRANSPORT, minSoldiers: 5, soldierShare: 20, soldiersPerFreeProperty: 20}), 50000, { rules: { base } }).t);
+
+    it('AW2 counts the neutral properties: 5 soldiers on 31 holdings (16 % of them) keep buying', () => {
+      expect(soldier('aw2')).toMatchObject({ unitType: 'infantry' });
+    });
+
+    it('AW1 never fills the neutral counters (the emulator reads 0 beside a total of 39 on Ring Islands): the holdings are 1, so the cap holds', () => {
+      expect(soldier('aw1')).not.toMatchObject({ unitType: 'infantry' });
+    });
+  });
+
   it('lets each transport sub-step overwrite the previous: Lander over APC over T-Copter (sub_08060930)', () => {
     const rows = ['H0 b0 A0 P0 ~ ~ . . . H1', '. . . . . ~ . . . .'];
     const units: Placed[] = [...infantry(5), ['tank', 0, 6, 1]];

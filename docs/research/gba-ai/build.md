@@ -103,6 +103,13 @@ an own Infantry / Mech not carried (`+1 & 8`); 4 an own unit not carried whose
 - `sub_08060718` counts the army's 64 slots (carried units included); the shares divide by that
   count, and **a division by 0 gives 0** (libgcc `__div0`): an army with no unit sees every share 0.
 - Soldier step: `soldiers` = AI class 1; the neutral holdings `E0 = sub_08061DA8(0) + 1` is never 0.
+  **AW1 (0x080687C4, lot E2): E0 is always 1.** The army records (`0x0201AB34`, 0x68 bytes each, army 0
+  = neutral) keep the per-type counts `+0x0C..+0x0F` (bases, cities, airports, ports) for armies 1-4
+  only; record 0 holds 0, 0, 0, 0 beside its total `+0x10` (39 then 35 on Ring Islands), so
+  `soldiers × 100 / E0` is `soldiers × 100` and the third test of the cap always passes: the AI stops at
+  `profile[0x00]` soldiers as soon as they are more than `[0x02]` % of its units. Ring Islands day 1:
+  Sonja has 16,000 and seven free bases, buys 5 Infantry and keeps 11,000. AW2's record 0 was not
+  observed (the port still counts the neutral properties there).
 - T-Copter / APC ratios read 100 when the army has no soldier; Lander land units = move-class bits
   `& 7` (`sub_08057F54(7)`).
 - Sub step: Battleships of the armies in the enemy mask (`sub_08057FE8(0x15)`, all slots).

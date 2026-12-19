@@ -55,6 +55,18 @@ describe('GBA AI Landers (sub_0805E160, transport.md § 2)', () => {
     expect(landerStep(b.actor(1, 99))).toEqual({ dest: idx(b, 6, 1), then: { type: 'wait' } });
   });
 
+  it('AW1 ships cannot hold their own port (table 0x083B7BC0 gives it 1, a Lander is 6): the Lander on it moves off, AW2 keeps it (0x0806049C, 0x08059674)', () => {
+    // The Lander stands on the army's only port, so it is its own free port with distance 0; the scan finds no tile that
+    // ends closer and may be held, so the end step runs: in AW1 it leaves for the best tile (a shoal, 20 − cost), in AW2 it stays.
+    const row = ['H0 . . . s ~ ~ ~ s . H1', '. . . . s ~ P0 ~ s . .'];
+    const aw1 = board(row, [], { rules: { base: 'aw1' }, units: [place('lander', 0, 6, 1, 0)] });
+    const out = landerStep(aw1.actor(1, 99));
+    expect(out).toMatchObject({ then: { type: 'wait' } });
+    expect(out !== null && out !== STAY && out.dest).not.toBe(idx(aw1, 6, 1));
+    const aw2 = board(row, [], { units: [place('lander', 0, 6, 1, 0)] });
+    expect(landerStep(aw2.actor(1, 99))).toBe(STAY);
+  });
+
   const twoIslands = ['H0 . s ~ s C- s ~ ~ ~ ~ ~ ~ s H1', '~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~'];
 
   it('a Lander with Infantry (mode 0: the capture routine, 8) lands it beside the nearest property it may take (sub_0805B1CC, sub_0805B814)', () => {

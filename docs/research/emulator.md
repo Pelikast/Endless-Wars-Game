@@ -156,6 +156,8 @@ behaviour in several states, **medium** = observed, meaning inferred, **low** = 
 | `0x030035F0` / `0x03003600` | AI candidate buffer pointer (`0x02015340`, as noted in `FEEDBACK-2026-12.md`) / the word at `0x03003600`: `0x0201804A` at every hit seen in Max Strikes (its meaning is lot E's question) | high (values observed) |
 | `0x02019E7A` | row-offset table (u16): 0, 19, 38 … 209 for rows 0-11, then 216, 234 (Air Ace's rows 12-13) | high |
 | `0x02017132` | property-index grid (signed bytes) | high (as noted) |
+| `0x0201AB34` | army records, 0x68 bytes each (army 0 = neutral; pointer cell `0x08282C30`): `+0x00` funds (u32), `+0x0C..+0x0F` property counts (bases, cities, airports, ports; **0 for army 0**), `+0x10` total properties (army 0: all the neutral ones). The AI's purchase code reads these (`build.md` § 4.1) | high (lot E2) |
+| `0x030050DC` (u8) | search class of the unit the AI is evaluating: 2 land, 4 air, 6 sea (set per unit at `0x08061A52`) | high (lot E2) |
 
 ### Unit record (12 bytes)
 
@@ -218,6 +220,23 @@ the AI state machine. What it produced here (run twice, identical, 1,500 frames,
 
 That is where lot E starts; the cause (why the current grid is still the property grid, who calls
 `0x0801DB68`) was not investigated.
+
+### (d) A War Room map from the battery save (lot E2, Ring Islands)
+
+`AW1_Max_strikes.sav` has the War Room open with every map listed. From a cold start, key presses by
+frame (`--sav` the save, no state): `700:START:4` (title), `1050:A:4` (main menu, the cursor is on
+Campaign), `1200:UP:4`, `1260:A:4` (War Room), then 18 × `DOWN:3` every 14 frames from 1400 (Spann Island
+is map 0 of 20; Ring Islands is the 19th), `1700:A:4` (map), `1800:A:4` (CO: the cursor is on the 4th portrait,
+Nell, whatever the CO of the save), `1900:A:4` (start). The player's day 1 is ready at about frame 2300 (HUD
+G 11000): `--save-state d1.ss1` there, no need to repeat it. Ending the turn from that state:
+`10:B:2 25:A:2 40:DOWN:2 48:DOWN:2 56:DOWN:2 64:DOWN:2 75:A:2` (menu Unit / Intel / Save / Options / End),
+then `A:2` every 40 frames to skip the dialogue; from a state saved at a day change (`--until-change
+0x03004420:1 --save-state`) wait for the banner first: the same keys shifted to 250-360. A round (the player's
+`End` to the next day counter change) takes 800 to 2,300 frames, the two armies play in about 1,100.
+`--units` at the stop prints both computer armies; `--break 0x08064DA4` (Lander phase), `0x08064EE0` (empty
+Lander goes home), `0x08066F74` (soldier cap), `0x08067188` (one purchase attempt) show what they decide.
+The port's seed differs from the game's dice, so compare rules (positions of units that do not depend on
+rolls, purchases that do not), not whole games.
 
 ### (b) What the computer buys
 

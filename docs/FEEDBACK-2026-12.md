@@ -135,7 +135,18 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
 Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` already on `rom-dumps`, and a `.sav`) are on the private `rom-dumps` branch under `saves/fidel/`; copy them into `roms/` (ignored), never commit them elsewhere. Ring Islands needs no save (the Lander behaves the same whatever the player does).
 - [x] E1. Max Strikes!, day 1: Olaf's ships and the bottom-right units should move (only a Md Tank and a
   Rockets stay). **Done 19/12/2026**: AW1's placed-unit mode is byte 10 of the line (`0x08018958`), not byte 9; the reader (`ROM_READER_VERSION` 27) now gives them (`aw1.md` § 2). The port's day 1 ends on the emulator's tiles.
-- [ ] E2. Ring Islands (War Room, Sonja): the empty Lander's wandering that blocks the port on day 5.
+- [x] E2. Ring Islands (War Room, Sonja): the empty Lander's wandering that blocks the port on day 5.
+  **Done 19/12/2026**: reached the map in the emulator from the battery save (`emulator.md` § 5d) and followed Sonja's
+  Landers day by day: the original's empty Landers really do wander, by its own rule. AW1's can-stop table
+  (`0x083B7BC0`, used by `0x0806049C`) gives an own port the class 1, which no unit has (a Lander is 6; AW2's table
+  says 6), so no AW1 ship may end a move on its own port: the empty Lander on it is its own free port, finds no tile
+  to head for, and the end step (`0x080661F4`) sends it to the best tile of its reach (a reef), then it parks beside
+  the free port it heads for, never on it. The port applied AW2's table to AW1; fixed (`move.ts` `canStop`, the
+  class-0 set shared with the guard), and the port's Landers now sail as the emulator's (`ring-islands.test.ts`).
+  Found on the way: AW1's neutral army record keeps no per-type property counts, so its soldier cap sees no free
+  property (E0 always 1, `0x080687C4`); Sonja buys 5 Infantry on day 1, the port bought 7; fixed for AW1 only
+  (`context.ts` `holdings`; AW2's record 0 was not observed, so left as it is). Notes: `aw1.md` § 2, `modes.md` § 3,
+  `transport.md` § 2.1, `build.md` § 4.1.
 - [ ] E3. `dealt` raw or capped (§ 1).
 - [ ] E5. Counter purchase (AW1 `0x08067188`): the researcher's savestates `saves/fidel/AW1_Max_strikes-10_Lands-End_counter-build.sgm` (Land's End: attack the Artillery → Rockets, else Anti-Air) and `…-09_test-map_counter-build.sgm` (their test map: attacking some units, AA or Artillery, gives Rockets, the others Anti-Air); titles say Max Strikes only so that they load with the same ROM.
 - [ ] E4. Guard cases: the mountain, mountain, city line (no guard in the original) as a test, then rivers.

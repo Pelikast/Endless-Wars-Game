@@ -76,6 +76,18 @@ Hole factory, structure targets.
   no terrain-target branch.
 - **Guard** (`0x0806515C`, read 16/12/2026): same test as AW2, but its class table `0x083B7BC0`
   also gives 0 to the airport, so a unit guards its own airport as well (`service.md` § 3).
+- **Where a unit may stop** (`0x0806049C`, lot E2, 19/12/2026): the same test as AW2 but its own class
+  table `0x083B7BC0` gives the **port 1** (AW2: 6) and the airport 0 (AW2: 4), so **AW1 ships never hold
+  their own port** and every unit holds an own airport (`modes.md` § 3). Found on Ring Islands
+  (War Room, Sonja) where the empty Landers leave their ports: an emulator run of the map from
+  `AW1_Max_strikes.sav` (menu: War Room, map 19, `emulator.md` § 5d) shows Lander A (25,9) → the reef (21,9)
+  → (24,9) and Lander B (14,5) → (15,5) → (14,6), which the port now reproduces
+  (`ring-islands.test.ts`, `lander.test.ts`). The researcher's "Lander blocking its port on day 5" is the
+  original's own rule: it parks next to the port it heads for.
+- **Neutral holdings** (`0x080687C4`, lot E2): the soldier cap reads army record 0's per-type counters,
+  which AW1 leaves at 0, so its neutral holdings are always 1 (`build.md` § 4.1). Ring Islands day 1: the
+  emulator's Sonja buys 5 Infantry with 16,000 (the port bought 7); with the fix the port's purchases of
+  days 1-5 equal the emulator's (Infantry ×5; Lander and APC; Lander, Tank and Artillery; Md Tank; Rockets).
 - **Service states** (`0x080688B0`, read 16/12/2026): the same three states and tests as AW2,
   stepped once per turn start (`service.md` § 1).
 - **Attack score** (`0x0805F914`, read 16/12/2026; AW2 `sub_08058A2C`, `attack.md` § 3): same risk

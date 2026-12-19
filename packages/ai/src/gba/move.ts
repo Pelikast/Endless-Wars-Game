@@ -1,7 +1,7 @@
 import { isProperty, movePoints, playerAt, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type Turn } from './context.js';
+import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type GbaGame, type Turn } from './context.js';
 import { threatened } from './threat.js';
 
 /**
@@ -30,8 +30,14 @@ export function floodRing(t: Turn, mover: Unit, origin: number, block: boolean):
   return plane;
 }
 
-/** Own properties a unit may always hold: factory class 0 (gUnknown_085767B8: city, HQ, lab). */
-const CLASS_ZERO: ReadonlySet<TerrainId> = new Set(['city', 'hq', 'lab', 'comTower']);
+/**
+ * Own properties any unit may hold and a guard keeps (factory class 0: AW2 gUnknown_085767B8, AW1 0x083B7BC0, both by
+ * terrain code): city, HQ and lab (a com tower is drawn as a city), and in AW1 the airport too.
+ */
+export const CLASS_ZERO: Record<GbaGame, ReadonlySet<TerrainId>> = {
+  aw2: new Set(['city', 'hq', 'lab', 'comTower']),
+  aw1: new Set(['city', 'hq', 'lab', 'comTower', 'airport']),
+};
 
 /**
  * Enemy types a Sub ignores when it decides to dive in clear weather (AW2
@@ -106,8 +112,12 @@ export function canStop(a: Actor, idx: number): boolean {
   if (!isProperty(tile.terrain)) return true;
   if (tile.owner === null) return false;
   if (tile.owner !== a.u.owner) return a.cls === 'foot' || nearEnemyHq(a.t, idx);
+  if (CLASS_ZERO[a.t.game].has(tile.terrain)) return true;
+  // The other own properties hold the units whose class their table value names (0x0806049C, AW2 0x08059674, against
+  // the unit's class: 2 land, 4 air, 6 sea). AW2 gives the airport 4 and the port 6; AW1's table gives the port 1, a
+  // class no unit has, so its ships (a Lander on its own port included) must move off it, and the base 1 in both.
   const cls = searchClass(a.st);
-  return CLASS_ZERO.has(tile.terrain) || (tile.terrain === 'airport' && cls === 'air') || (tile.terrain === 'port' && cls === 'sea') || a.serviceMove;
+  return (a.t.game === 'aw2' && ((tile.terrain === 'airport' && cls === 'air') || (tile.terrain === 'port' && cls === 'sea'))) || a.serviceMove;
 }
 
 /** Reachable tiles in row-major order (the original scans the map by rows). */

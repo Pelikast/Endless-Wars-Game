@@ -75,6 +75,17 @@ does nothing in phase 14 is evaluated again in phase 15 with a new roll.
   and wins (quirk kept). None → end step; else goal flood from that port (plane `0x2D5A`) and
   `sub_08059464` (bound = the Lander's own distance).
 
+- **AW1 Landers never stay on a port** (lot E2, Ring Islands, War Room `aw1:113`, Sonja): the end step
+  and the scan of `sub_08059464` use `sub_08059674`, whose AW1 table gives the port a class no ship has
+  (`modes.md` § 3), so the empty Lander on its own port is its own free port with distance 0 (the
+  deciding unit is off the unit map: `0x08064F28` lists it), finds no tile at distance ≤ 0 it may stop on
+  (`0x080603D4` never runs), and the end step `0x080661F4` sends it to the best tile of its reach. Emulator
+  (day = Sonja's turn): Lander A bought on the port (25,9) on day 2 → the reef (21,9) on day 3 (value
+  `10 + 20 − 4`) → (24,9) beside the port on day 4; Lander B bought on (14,5) on day 3 → (15,5) → (14,6).
+  It parks beside the free port it heads for and never on it, so a Lander always sits next to a port
+  of its army: the "blocked port" the researcher sees. Later days also depend on units that ask for a
+  Lander (request 3 of the fallback; a mode 4 Md Tank at (14,4) on day 5 pulled Lander A west to (19,8)).
+
 ### 2.2 Loaded Lander: the cargo zone `sub_0805B3F4` (C)
 
 - The **first** cargo's mode (`+0x0B`, unclamped: map modes 8 and 9 exist) picks the routine in

@@ -83,11 +83,19 @@ Refused when: another unit stands there; the tile is on the row or column of a B
 `gUnknown_030046AC` (`sub_0805A95C`) = `gUnknown_0857680F[type]`: 2 land, 4 air, 6 sea, 8 Stealth
 (none in AW2).
 
+**AW1** (`0x0806049C`; unit class `0x030050DC`, set per unit at `0x08061A52`, 2 / 4 / 6 as above, a
+Lander is 6) reads its own table `0x083B7BC0` by terrain code: 0 for city, HQ, **airport** and lab
+(any unit stops), but **1 for the port** and 1 for the base, a class no unit has. So in AW1 **no
+ship may end a move on its own port** (only a service move allows it), and any unit may stop on its
+own airport. Observed (lot E2, Ring Islands, `aw1.md` § 2): Landers, Cruisers and Subs bought on a
+port leave it the next turn. The port applied AW2's table (port 6, airport 4) to both games.
+
 ## 4. The end step `sub_0805F7B8` and the escape `sub_0805F914` [code + data]
 
 End step (called at the end of every mode routine and in many "nothing found" branches):
 
-1. If the unit's own tile passes `sub_08059674`: no action (end).
+1. If the unit's own tile passes `sub_08059674`: no action (end). (AW1 `0x080661F4`: an empty Lander on
+   its own port fails it, § 3, so it moves to the best tile of its reach: a reef beats a plain shoal.)
 2. Else reach flood and row-major scan for the tile maximising `stars × 10 + 20 − cost`
    (air units: `20 − cost`), strictly greater than the best so far (start 0), accepted by
    `sub_08059674`: wait there. (Terrain stars: `gUnknown_085D584C[code × 0x14]`.)
