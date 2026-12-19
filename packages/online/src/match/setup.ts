@@ -65,6 +65,8 @@ export function checkMatchRequest(body: unknown): Checked<MatchRequest> {
       if (b.op === 'undo') return { ok: true, value: { op: 'undo', match: b.match, seq: b.seq } };
       return checkAction(b.action) ? { ok: true, value: { op: 'act', match: b.match, seq: b.seq, action: b.action } } : { ok: false, reason: 'action' };
     case 'resign':
+    case 'cancel':
+    case 'leave':
     case 'rematch':
       return isUuid(b.match) ? { ok: true, value: { op: b.op, match: b.match } } : { ok: false, reason: 'match' };
     case 'createDevices':

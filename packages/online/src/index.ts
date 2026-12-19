@@ -16,6 +16,7 @@ export * from './match/view.js';
 export * from './match/diff.js';
 export * from './match/steps.js';
 export * from './match/lobby.js';
+export * from './match/withdraw.js';
 export * from './match/turn.js';
 export * from './match/devices/types.js';
 export * from './match/devices/fingerprint.js';

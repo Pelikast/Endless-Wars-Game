@@ -7,7 +7,7 @@
 const { startScenario } = require('./match-helpers.cjs');
 (async () => {
   const ctx = await startScenario(process.argv.slice(2));
-  const { base, dev, page, shot, log, fail, sheet, signInWindow, shownCode, switchTo, openBattle, playTurn, leave } = ctx;
+  const { base, dev, page, shot, log, fail, sheet, signInWindow, shownCode, switchTo, openBattle, playTurn, leave, openWaiting, answer, waitingCards, lookup } = ctx;
 
   await ctx.openBattles();
   log('battles screen'); await shot('01-battles');
@@ -131,6 +131,39 @@ const { startScenario } = require('./match-helpers.cjs');
   await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
   if (new URL(page.url()).searchParams.get('join')) fail('the join link stayed in the address');
   log('old link joined'); await shot('12-old-link');
+
+  // A battle that waits for players: its creator cancels it after a question (No keeps it), it goes from the list and its code is refused.
+  await page.click('[data-cmd="new"]');
+  await page.waitForSelector(`${sheet} [data-cmd="create"]`);
+  await page.click(`${sheet} [data-cmd="create"]`);
+  const cancelCode = await shownCode();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(sheet, { state: 'detached' }).catch(() => {});
+  await openWaiting();
+  if (await page.$(`${sheet} [data-cmd="leave"]`)) fail('the creator is offered Leave battle');
+  if ((await page.textContent(`${sheet} .ew-invitecode`)).trim() !== cancelCode) fail('the waiting battle does not show its code');
+  log('waiting window'); await shot('13-waiting');
+  await page.click(`${sheet} [data-cmd="cancel"]`);
+  await page.waitForSelector('.ew-choice');
+  log('cancel asked'); await shot('14-cancel-asked');
+  await answer(false);
+  await page.waitForSelector('.ew-choice', { state: 'detached' });
+  if (!(await page.$(`${sheet} [data-cmd="cancel"]`))) fail('answering No closed the battle\'s window');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(sheet, { state: 'detached' }).catch(() => {});
+  if ((await waitingCards()) !== 1) fail('answering No did not keep the battle');
+  await openWaiting();
+  await page.click(`${sheet} [data-cmd="cancel"]`);
+  await answer(true);
+  await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => /Battle cancelled/.test(document.body.textContent ?? ''));
+  if ((await waitingCards()) !== 0) fail('the cancelled battle is still listed');
+  log('cancelled'); await shot('15-cancelled');
+  await switchTo('ann@example.test');
+  const refused = await lookup(cancelCode);
+  if (!/cancelled by its creator/.test(refused) || (await page.$(`${sheet} [data-cmd="join"]`))) fail(`the cancelled code shows ${refused}`);
+  log('cancelled code refused');
+  await page.keyboard.press('Escape');
 
   await ctx.finish();
 })().catch((e) => { console.error(e); process.exit(1); });

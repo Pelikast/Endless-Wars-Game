@@ -932,3 +932,37 @@ clears the `ai` flags in the battle's snapshot (every seat of a server-refereed 
 the snapshot). The engine's `state.players[i].ai` was already false there (`startGame` reads `GameSetup.ai`, which
 a server-refereed battle never sets). `checkDevicesMap` was merged into `checkMatchMap`. A 0.3.0 client keeps its
 own pre-check, so it still refuses such a map until it is updated; the server never sends it the old reason.
+
+### 13.7 Cancelling a battle and leaving it (owner's request of 19/12/2026, migration `20261219150000_match_cancel.sql`)
+
+Only while a battle **has not started** (still waiting for players), for both kinds; a started battle keeps
+Resign. The Waiting tab opens such a battle on a window (its facts, the invitation's code when the device holds
+it) with one button, after a question: **Cancel battle** for its creator, **Leave battle** for a player who joined.
+
+- **Ops** of the `match` function (`{ op: 'cancel' | 'leave', match }`, also `MatchService.cancel` / `leave`, in
+  `LocalMatches` and `SupabaseMatches`): the decision is the pure `planWithdrawal` (`match/withdraw.ts`), the
+  reasons `notParticipant`, `notCreator` (cancel by a player who joined), `creator` (leave by the creator: they
+  cancel), `started`. The creator is the `matches.creator` column. A second `cancel` is answered `ok` as the first
+  (a retry after a lost answer); a second `leave` finds no seat (`notParticipant`, the client takes it as done).
+- **Cancel** is a status, not a deletion: `matches.status` may now be `'cancelled'` (set by `match_cancel`, which
+  also expires the invitation); every row stays. `is_match_player` is false for a cancelled battle, so the battle,
+  its seats, setup and log read as nobody's through PostgREST: it leaves every list, the creator's and the
+  joined players'. The function still reads it (`match_load`) and refuses `peek`, `join`, `rematch` and every
+  play on it with `cancelled`. The two commits refuse a cancelled battle, and `match_cancel` / `match_leave` apply
+  only on top of the version read (`rev`): a join arriving at the same time is
+  serialised by it: if the join lands first, the cancel (or leave) is decided again on the new state (a cancel is
+  then refused `started` when that join filled the last seat); if the cancel lands first, the join's commit is
+  refused and it is decided anew, answered `cancelled`. The clock (`match-tick`: `status = 'active'` only), `match_expire_invites` (`status = 'open'`
+  only) and `delete_account` (open and active battles only) never touch a cancelled battle.
+- **Leave** frees the seat: a seat is a row added when a player joins (unique per battle and seat, `match_write`
+  inserts it), so `match_leave` copies it to `match_departures` (who, seat, CO, team, times; no policy, no grant)
+  then deletes the row; the next `join` takes the first free seat as before. The player's list loses the
+  battle because they no longer hold a seat. No notice is sent: `match_notice_targets` would only need a new kind
+  (`cancelled`) and the creator's name in the payload, which is not trivial in the service worker's text table.
+- **Old clients (0.3.1 and before)** read the Battles tab through PostgREST under row level security and know the
+  three older statuses: a cancelled battle never reaches them, the policy hides it. A `peek` or `join` with its
+  code gets `{ error: 'invalid', reason: 'cancelled' }`, which they show as the generic "Refused: cancelled.";
+  a function deployed before this migration refuses the code with `expired` (the invitation is expired by the
+  cancel). Deployment order: apply the migration, then deploy `match` (new ops), then publish the client.
+- **Client**: the list tells the creator from the others by the earliest `match_seats.joined_at`
+  (`MatchSummary.youCreated`, no new column read, so the client works with the previous schema too).

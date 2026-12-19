@@ -176,8 +176,11 @@ export function matchCommit(before: { record: MatchRecord; deadline: string | nu
   return { match, seats: seatRows(r), private: { setup: r.setup, state: r.state, log: r.log, undo: r.undo, last: r.last }, views };
 }
 
-/** A battle as listed, from its rows (the player's seats are those whose `user_id` is theirs). */
-export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: string): MatchSummary {
+/**
+ * A battle as listed, from its rows (the player's seats are those whose `user_id` is theirs).
+ * `creator`: who made it, when the caller knows (the list does, from the first seat taken: `firstSeatUser`).
+ */
+export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: string, creator?: string | null): MatchSummary {
   const taken = new Map(seats.map((s) => [s.seat, s]));
   const held = seats.filter((s) => s.user_id === user).map((s) => s.seat);
   return {
@@ -197,9 +200,18 @@ export function matchSummary(m: MatchRow, seats: MatchSeatNameRow[], user: strin
     ended: m.status === 'ended' && m.winner_team !== null ? { winnerTeam: m.winner_team } : null,
     deadline: m.status === 'active' ? m.deadline_at : null,
     ...(m.kind === 'devices' ? { kind: m.kind } : {}),
+    ...(creator === user ? { youCreated: true as const } : {}),
     // The server keeps no ROM text: the list names the mission from the device's own ROM.
     ...(m.fingerprint ? { mission: m.fingerprint.mission } : {}),
   };
+}
+
+/** The player of the seat taken first, by its `joined_at` (the creator takes a seat when they make the battle, so it is theirs): null when no seat has a player or a time. */
+export function firstSeatUser(seats: { user_id: string | null; joined_at?: string }[]): string | null {
+  const dated = seats.flatMap((s) => (s.joined_at ? [{ user: s.user_id, at: s.joined_at }] : []));
+  // ISO times of one zone compare as text.
+  const first = dated.reduce<(typeof dated)[number] | null>((a, b) => (a && a.at <= b.at ? a : b), null);
+  return first?.user ?? null;
 }
 
 /** The kept steps after `sinceSeq`, or none when they no longer reach back to it (the head view then serves). */

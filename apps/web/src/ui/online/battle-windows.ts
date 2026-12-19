@@ -9,6 +9,7 @@ import { coChoices } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { esc } from '../dom.js';
+import type { Question } from '../widgets/choice.js';
 import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
 import type { JoinCheck } from './join-check.js';
 import { defaultSeats, isDevicesBattle, issueLines, seatsIssue, seatsSummary, type SeatsDraft } from './seats-window.js';
@@ -235,6 +236,36 @@ export function battleFactsHtml(m: MatchSummary, missionNames: ReadonlyMap<strin
     <p class="ew-pfacts">${rules.map((f) => `<span>${esc(f)}</span>`).join('')}</p>
     <ul class="ew-plist">${seats}</ul>
     <p class="ew-ptext ew-status">${esc(battleLine(m))}</p>`;
+}
+
+/** What a player does with a battle that has not started: its creator cancels it for everyone, a player who joined leaves it. */
+export const withdrawalOf = (m: Pick<MatchSummary, 'youCreated'>): 'cancel' | 'leave' => (m.youCreated ? 'cancel' : 'leave');
+
+/**
+ * A battle that waits for its players, opened from the list: its facts, the invitation's code when this
+ * device holds it (with Share and Copy), and Cancel battle for its creator or Leave battle for a player
+ * who joined (`withdrawalOf`; each is confirmed first, `withdrawQuestion`).
+ */
+export function waitingSpec(m: MatchSummary, code: string | null, canShare: boolean, missionNames: ReadonlyMap<string, string>, status: string): FormSpec {
+  const op = withdrawalOf(m);
+  const invite = code ? [para(t('match.inviteHint')), text(`<p class="ew-invitecode">${esc(formatCode(code))}</p>`)] : [para(t('match.waitingHint'))];
+  const share = code ? [...(canShare ? [button('share', t('match.share'), true)] : []), button('copy', t('match.copy'), !canShare)] : [];
+  return {
+    title: code ? t('match.inviteTitle') : matchTitle(m, missionNames),
+    lines: [...invite, text(battleFactsHtml(m, missionNames, Date.now(), !!code))],
+    buttons: [...share, button(op, t(op === 'cancel' ? 'match.cancelBattle' : 'match.leaveBattle'))],
+    status,
+    focus: code ? (canShare ? 'share' : 'copy') : op,
+  };
+}
+
+/** Whether a refusal says the battle is gone from the player's list already (cancelled, or their seat given back): a cancel or a leave retried after a lost answer. */
+export const alreadyGone = (e: unknown): boolean => e instanceof OnlineError && e.code === 'invalid' && (e.reason === 'cancelled' || e.reason === 'notParticipant');
+
+/** The question asked before a battle is cancelled or left: the battle goes for everyone, or the seat goes. */
+export function withdrawQuestion(op: 'cancel' | 'leave'): Question {
+  const label = t(op === 'cancel' ? 'match.cancelBattle' : 'match.leaveBattle');
+  return { title: label, text: t(`match.${op}Ask`), choices: [{ id: 'no', label: t(`match.${op}No`) }, { id: 'yes', label: t(`match.${op}Yes`), primary: true }], focus: 'no' };
 }
 
 /** A finished battle: its facts, See the board (the game screen on its last view) and Rematch (the same map and rules, a new link). */

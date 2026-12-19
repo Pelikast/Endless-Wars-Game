@@ -265,3 +265,99 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :ann, false);
 select pg_temp.check((select count(*) from match_seats where match_id = :m1) = 2, 'Ann still sees both seats');
 reset role;
+
+-- Cancelling and leaving (migration 20261219150000, docs/MATCHES.md § 13.7). Zed joins Ann's open battle m3
+-- (stand-in rows: two seats, status open); Eve is a stranger.
+\set m3 '\'30000000-0000-0000-0000-000000000003\''
+\set m4 '\'30000000-0000-0000-0000-000000000004\''
+\set m5 '\'30000000-0000-0000-0000-000000000005\''
+set role service_role;
+select match_create(:m3, :ann, repeat('3', 64), pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann)), '[]'));
+select pg_temp.check(match_commit(:m3, 0, pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann), pg_temp.seat(1, :zed)), '[]')), 'Zed joins the open battle');
+select pg_temp.check(not match_cancel(:m3, 1, :zed), 'a player who only joined cannot cancel');
+select pg_temp.check(not match_cancel(:m3, 1, :eve), 'a stranger cannot cancel');
+select pg_temp.check(not match_cancel(:m3, 0, :ann), 'a cancellation read before the join is refused');
+select pg_temp.check((select status = 'open' and rev = 1 from matches where id = :m3), 'none of them changed anything');
+select pg_temp.check(match_cancel(:m3, 1, :ann), 'the creator cancels it');
+select pg_temp.check(not match_cancel(:m3, 2, :ann), 'a second call finds it no longer open (the function answers the retry itself)');
+select pg_temp.check((select status = 'cancelled' and rev = 2 and invite_expires_at <= now() and deadline_at is null from matches where id = :m3), 'cancelled, one write more, its invitation expired');
+select pg_temp.check((select count(*) = 2 from match_seats where match_id = :m3) and (select count(*) = 1 from match_private where match_id = :m3), 'nothing was deleted');
+select pg_temp.check((match_load(:m3, null) ->> 'match') is not null and (match_load(null, repeat('3', 64)) -> 'match' ->> 'status') = 'cancelled', 'the function still reads it, with its status');
+select pg_temp.check(not match_commit(:m3, 2, pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann), pg_temp.seat(1, :zed)), '[]')), 'nothing is written to a cancelled battle, even on the right version');
+select pg_temp.check(not match_leave(:m3, 2, :zed), 'nobody leaves a cancelled battle');
+select pg_temp.check(match_expire_invites() >= 0 and (select status = 'cancelled' from matches where id = :m3), 'the clock leaves it cancelled, not ended');
+reset role;
+
+-- Nobody reads it any more, and every battle table agrees; the others they play stay readable.
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+select pg_temp.check((select count(*) from matches where id = :m3) = 0, 'the creator no longer lists it');
+select pg_temp.check((select count(*) from match_seats where match_id = :m3) = 0 and not is_match_player(:m3), 'nor its seats');
+select pg_temp.check((select count(*) from matches where id = :m1) = 1, 'her other battle stays');
+select set_config('request.jwt.claim.sub', :zed, false);
+select pg_temp.check((select count(*) from matches where id = :m3) = 0 and not is_match_player(:m3), 'the player who joined no longer lists it');
+-- Nobody writes through PostgREST, and the two functions are the service role's alone.
+do $$ begin
+  update public.matches set status = 'cancelled' where id = '30000000-0000-0000-0000-000000000003';
+  raise exception 'FAILED: a player cancels through PostgREST';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform public.match_cancel('30000000-0000-0000-0000-000000000003', 2, '00000000-0000-0000-0000-00000000a001');
+  raise exception 'FAILED: a player calls match_cancel';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform public.match_leave('30000000-0000-0000-0000-000000000003', 2, '00000000-0000-0000-0000-00000000f001');
+  raise exception 'FAILED: a player calls match_leave';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  delete from public.match_seats where match_id = '30000000-0000-0000-0000-000000000004';
+  raise exception 'FAILED: a player frees a seat through PostgREST';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform count(*) from public.match_departures;
+  raise exception 'FAILED: a player reads the departures';
+exception when insufficient_privilege then null; end $$;
+reset role;
+set role anon;
+do $$ begin
+  perform public.match_leave('30000000-0000-0000-0000-000000000004', 0, '00000000-0000-0000-0000-00000000f001');
+  raise exception 'FAILED: a visitor calls match_leave';
+exception when insufficient_privilege then null; end $$;
+reset role;
+select pg_temp.check((select relrowsecurity and not exists (select 1 from pg_policies where tablename = 'match_departures') from pg_class where oid = 'public.match_departures'::regclass), 'departures: row level security on, with no policy');
+
+-- Leaving: Zed joins m4 (Ann's), then gives the seat back. The seat is free, the departure is kept, the battle
+-- leaves his list only, and a write read before his leaving is refused (a join racing a leave).
+set role service_role;
+select match_create(:m4, :ann, repeat('4', 64), pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann)), '[]'));
+select pg_temp.check(match_commit(:m4, 0, pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann), pg_temp.seat(1, :zed)), '[]')), 'Zed joins m4');
+select pg_temp.check(not match_leave(:m4, 1, :ann), 'the creator cancels, they do not leave');
+select pg_temp.check(not match_leave(:m4, 1, :eve), 'a stranger cannot leave');
+select pg_temp.check(not match_leave(:m4, 0, :zed), 'a leave read before the join is refused');
+select pg_temp.check(match_leave(:m4, 1, :zed), 'Zed leaves');
+select pg_temp.check(not match_leave(:m4, 2, :zed), 'a second leave finds no seat');
+select pg_temp.check((select count(*) = 1 and bool_and(user_id = :ann) from match_seats where match_id = :m4), 'only the creator holds a seat');
+select pg_temp.check((select count(*) = 1 and bool_and(user_id = :zed and seat = 1 and left_at is not null) from match_departures where match_id = :m4), 'the departure is kept');
+select pg_temp.check((select status = 'open' and rev = 2 from matches where id = :m4), 'the battle is open, one write more');
+select pg_temp.check(not match_commit(:m4, 1, pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann), pg_temp.seat(1, :eve)), '[]')), 'a join read before the leave is refused');
+select pg_temp.check(match_commit(:m4, 2, pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann), pg_temp.seat(1, :eve)), '[]')), 'the seat is taken by someone else');
+select pg_temp.check((select user_id = :eve from match_seats where match_id = :m4 and seat = 1), 'Eve holds it');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :zed, false);
+select pg_temp.check((select count(*) from matches where id = :m4) = 0, 'the battle he left is not in his list');
+select set_config('request.jwt.claim.sub', :ann, false);
+select pg_temp.check((select count(*) from match_seats where match_id = :m4) = 2, 'it still is in the creator''s, with its new seat');
+reset role;
+
+-- Once the battle started nothing cancels it and nobody leaves it.
+set role service_role;
+select match_create(:m5, :ann, repeat('5', 64), pg_temp.commit('open', 0, jsonb_build_array(pg_temp.seat(0, :ann)), '[]'));
+select pg_temp.check(match_commit(:m5, 0, pg_temp.commit('active', 0,
+  jsonb_build_array(pg_temp.seat(0, :ann), pg_temp.seat(1, :zed)),
+  jsonb_build_array(pg_temp.view(0, :ann, 0, '[]', false), pg_temp.view(1, :zed, 0, '[]', false)))), 'the battle m5 starts');
+select pg_temp.check(not match_cancel(:m5, 1, :ann), 'an active battle is not cancelled');
+select pg_temp.check(not match_leave(:m5, 1, :zed), 'nor left');
+select pg_temp.check((select status = 'active' and rev = 1 from matches where id = :m5) and (select count(*) = 2 from match_seats where match_id = :m5), 'it is untouched');
+reset role;
+reset role;

@@ -255,3 +255,36 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :ann, false);
 select pg_temp.check((select count(*) = 3 from match_seats where match_id = :d1), 'Ann still sees every seat');
 reset role;
+
+-- Cancelling and leaving a battle between devices (migration 20261219150000): Ann makes one (a computer
+-- seat in 1, seat 2 free), Cat takes seat 2. Eve is a stranger.
+\set c1 '\'40000000-0000-0000-0000-0000000000c1\''
+\set c2 '\'40000000-0000-0000-0000-0000000000c2\''
+set role service_role;
+select match_device_create(:c1, :ann, encode(sha256('cancelled-one'::bytea), 'hex'), pg_temp.dcommit('open', 0,
+  jsonb_build_array(pg_temp.dseat(0, :ann), pg_temp.dseat(1, null, true)), 'null', 'null', pg_temp.setup()));
+select pg_temp.check(match_device_commit(:c1, 0, pg_temp.dcommit('open', 0,
+  jsonb_build_array(pg_temp.dseat(0, :ann), pg_temp.dseat(1, null, true), pg_temp.dseat(2, :cat)), 'null', 'null', 'null')), 'Cat takes the free seat');
+select pg_temp.check(not match_cancel(:c1, 1, :cat) and not match_cancel(:c1, 1, :eve), 'only the creator cancels');
+select pg_temp.check(not match_leave(:c1, 1, :ann) and not match_leave(:c1, 1, :eve), 'the creator and a stranger do not leave');
+-- Cat leaves: the human seat goes, the computer's stays, the departure is kept.
+select pg_temp.check(match_leave(:c1, 1, :cat), 'Cat leaves');
+select pg_temp.check((select count(*) = 2 and count(*) filter (where computer) = 1 and bool_or(user_id = :ann) from match_seats where match_id = :c1), 'Ann and the computer keep their seats');
+select pg_temp.check((select count(*) = 1 and bool_and(user_id = :cat and seat = 2) from match_departures where match_id = :c1), 'the departure is kept');
+select pg_temp.check(not match_device_commit(:c1, 1, pg_temp.dcommit('open', 0, jsonb_build_array(pg_temp.dseat(0, :ann), pg_temp.dseat(1, null, true), pg_temp.dseat(2, :eve)), 'null', 'null', 'null')), 'a join read before the leave is refused');
+select pg_temp.check(match_device_commit(:c1, 2, pg_temp.dcommit('active', 0, jsonb_build_array(pg_temp.dseat(0, :ann), pg_temp.dseat(1, null, true), pg_temp.dseat(2, :eve)), pg_temp.progress(0), 'null', 'null')), 'Eve takes the seat: it starts');
+select pg_temp.check(not match_leave(:c1, 3, :eve) and not match_cancel(:c1, 3, :ann), 'once started, neither');
+-- A second battle: the creator cancels it, its log and setup stay but nobody reads them.
+select match_device_create(:c2, :ann, encode(sha256('cancelled-two'::bytea), 'hex'), pg_temp.dcommit('open', 0,
+  jsonb_build_array(pg_temp.dseat(0, :ann), pg_temp.dseat(1, null, true)), 'null', 'null', pg_temp.setup()));
+select pg_temp.check(match_cancel(:c2, 0, :ann), 'Ann cancels the second one');
+select pg_temp.check(not match_device_commit(:c2, 1, pg_temp.dcommit('open', 0, jsonb_build_array(pg_temp.dseat(0, :ann), pg_temp.dseat(1, null, true), pg_temp.dseat(2, :cat)), 'null', 'null', 'null')), 'nobody joins it');
+select pg_temp.check((select status = 'cancelled' and kind = 'devices' from matches where id = :c2) and (select count(*) = 1 from match_shared where match_id = :c2) and (select count(*) = 2 from match_seats where match_id = :c2), 'nothing deleted');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :ann, false);
+select pg_temp.check((select count(*) from matches where id = :c2) = 0 and (select count(*) from match_shared where match_id = :c2) = 0 and (select count(*) from match_seats where match_id = :c2) = 0, 'its creator reads none of it');
+select pg_temp.check((select count(*) from matches where id = :c1) = 1, 'the other battle stays in her list');
+select set_config('request.jwt.claim.sub', :cat, false);
+select pg_temp.check((select count(*) from matches where id = :c1) = 0, 'the player who left does not list the battle');
+reset role;

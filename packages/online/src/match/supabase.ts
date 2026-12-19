@@ -3,7 +3,7 @@ import { OnlineError, signedIn, validOrThrow } from '../service.js';
 import type { SupabaseService } from '../supabase.js';
 import { deviceEntryOf, deviceRecordOf, type DeviceLogRow, type DeviceSharedRow } from './devices/rows.js';
 import type { DeviceReply, DeviceTurn, MapFingerprint } from './devices/types.js';
-import { matchSummary, stepsSince, type MatchRow, type MatchSeatNameRow, type MatchSeatRow } from './rows.js';
+import { firstSeatUser, matchSummary, stepsSince, type MatchRow, type MatchSeatNameRow, type MatchSeatRow } from './rows.js';
 import { sortMatches, type DevicesLog, type MatchService, type MatchSummary, type NewDevicesMatchRequest, type NewMatchRequest } from './service.js';
 import { checkMatchRequest } from './setup.js';
 import type { MatchOutcome, MatchPreview, MatchStep, MatchView } from './types.js';
@@ -16,7 +16,7 @@ import type { MatchOutcome, MatchPreview, MatchStep, MatchView } from './types.j
 
 /** The `matches` columns a participant may read (`MatchRow`), with each seat's player embedded. */
 const LIST =
-  'id,map_id,map_name,base,armies,settings,status,current_seat,day,seq,winner_team,deadline_at,kind,fingerprint,match_seats(seat,user_id,co,computer,profile:profiles(name))';
+  'id,map_id,map_name,base,armies,settings,status,current_seat,day,seq,winner_team,deadline_at,kind,fingerprint,match_seats(seat,user_id,co,computer,joined_at,profile:profiles(name))';
 
 /** Battles listed at most (the server keeps at most 30 unfinished per player; the rest are finished ones). */
 const LISTED = 100;
@@ -27,7 +27,7 @@ const DEVICES_LOG = 'id,map_id,seq,match_shared(setup,progress),match_seats(seat
 /** Log entries read per request (the project caps the rows an answer holds, and a long battle's log may pass it). */
 const LOG_PAGE = 500;
 
-type ListRow = MatchRow & { match_seats: (Omit<MatchSeatNameRow, 'name'> & { profile: { name: string } | null })[] };
+type ListRow = MatchRow & { match_seats: (Omit<MatchSeatNameRow, 'name'> & { joined_at: string; profile: { name: string } | null })[] };
 
 /** A battle's `seq`, setup, progress and seats as `DEVICES_LOG` reads them (PostgREST embeds a relation keyed by the other table's primary key as one object, and tolerated here as a list of one). */
 interface DevicesLogRow {
@@ -71,7 +71,7 @@ export class SupabaseMatches implements MatchService {
   async list(): Promise<MatchSummary[]> {
     const me = signedIn(this.online);
     const rows = await this.online.request<ListRow[]>('GET', `/rest/v1/matches?select=${LIST}&order=updated_at.desc&limit=${LISTED}`);
-    return sortMatches(rows.map(({ match_seats, ...m }) => matchSummary(m, match_seats.map(({ profile, ...s }) => ({ ...s, name: profile?.name ?? null })), me.id)));
+    return sortMatches(rows.map(({ match_seats, ...m }) => matchSummary(m, match_seats.map(({ profile, ...s }) => ({ ...s, name: profile?.name ?? null })), me.id, firstSeatUser(match_seats))));
   }
 
   async view(match: string, sinceSeq?: number): Promise<{ view: MatchView; steps: MatchStep[] }> {
@@ -120,6 +120,14 @@ export class SupabaseMatches implements MatchService {
 
   async resign(match: string): Promise<void> {
     await this.send({ op: 'resign', match });
+  }
+
+  async cancel(match: string): Promise<void> {
+    await this.send({ op: 'cancel', match });
+  }
+
+  async leave(match: string): Promise<void> {
+    await this.send({ op: 'leave', match });
   }
 
   rematch(match: string): Promise<Created> {

@@ -2,6 +2,7 @@ import type { Action, MapDef } from '@awm/engine';
 import { sha256Hex } from '../missions.js';
 import { OnlineError, signedIn, validOrThrow, type OnlineService } from '../service.js';
 import { drawCode } from './code.js';
+import { planWithdrawal, withoutSeats, type Withdrawal } from './withdraw.js';
 import { matchRules, createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './lobby.js';
 import { KEPT_STEPS, matchDeadline, matchRow, matchSummary, seatRows, stepsSince } from './rows.js';
 import { checkMatchMap, teamsOf } from './maps.js';
@@ -27,6 +28,8 @@ interface StoredMatch {
   steps: MatchStep[][];
   /** When the turn clock runs out (ISO time; absent from battles kept before it was added). */
   deadline?: string | null;
+  /** Cancelled by its creator before it started (field added 19/12/2026): gone from every list, its invitation refused. */
+  cancelled?: boolean;
 }
 
 /** A battle between devices as `LocalMatches` keeps it: the pure core's record, its log (the server's `match_turns`), who made it and the turn clock. */
@@ -35,6 +38,8 @@ interface StoredDevices {
   log: DeviceEntry[];
   creator: string;
   deadline: string | null;
+  /** As `StoredMatch.cancelled`. */
+  cancelled?: boolean;
 }
 
 /** Everything `LocalMatches` keeps (plain JSON). */
@@ -72,8 +77,15 @@ export class LocalMatches implements MatchService {
 
   /** A battle between devices the player may read: `notFound` for any other battle, and for one they hold no seat of (the server's row level security shows them nothing). */
   private readable(id: string, user: string): StoredDevices {
-    const d = this.devices()[id];
+    const d = this.deviceOf(id);
     if (!d || !seatsOf(d.record, user).length) throw new OnlineError('notFound');
+    return d;
+  }
+
+  /** A battle between devices that is still on (`cancelled` is refused as the function refuses it); undefined for any other battle. */
+  private deviceOf(id: string): StoredDevices | undefined {
+    const d = this.devices()[id];
+    if (d?.cancelled) throw new OnlineError('invalid', 'cancelled');
     return d;
   }
 
@@ -91,6 +103,7 @@ export class LocalMatches implements MatchService {
   private stored(id: string): StoredMatch {
     const m = this.d.matches[id];
     if (!m) throw new OnlineError('notFound');
+    if (m.cancelled) throw new OnlineError('invalid', 'cancelled');
     return m;
   }
 
@@ -124,7 +137,7 @@ export class LocalMatches implements MatchService {
   private summary(r: MatchRecord, user: string): MatchSummary {
     const deadline = this.d.matches[r.id]?.deadline ?? null;
     const seats = seatRows(r).map((s) => ({ ...s, name: s.user_id ? this.d.names[s.user_id] ?? null : null }));
-    return matchSummary(matchRow(r, deadline), seats, user);
+    return matchSummary(matchRow(r, deadline), seats, user, r.seats[0]?.user);
   }
 
   private now(): number {
@@ -174,11 +187,13 @@ export class LocalMatches implements MatchService {
     if (checked.op !== 'peek') throw new OnlineError('invalid', 'op');
     const found = await this.byInvite(checked.code);
     if ('devices' in found) {
+      if (found.devices.cancelled) throw new OnlineError('invalid', 'cancelled');
       const refused = devicesJoinRefusal(found.devices.record, user, { multiSeat: true });
       if (refused) throw new OnlineError('invalid', refused);
       return devicesPreview(found.devices.record, this.d.names[found.devices.creator] ?? null);
     }
-    const { record } = found.referee;
+    const { record, cancelled } = found.referee;
+    if (cancelled) throw new OnlineError('invalid', 'cancelled');
     const refused = joinRefusal(record, user, { multiSeat: true });
     if (refused) throw new OnlineError('invalid', refused);
     const creator = record.seats[0]?.user;
@@ -191,11 +206,13 @@ export class LocalMatches implements MatchService {
     if (checked.op !== 'join') throw new OnlineError('invalid', 'op');
     const found = await this.byInvite(checked.code);
     if ('devices' in found) {
-      const { record } = found.devices;
+      const { record, cancelled } = found.devices;
+      if (cancelled) throw new OnlineError('invalid', 'cancelled');
       const u = validOrThrow(joinDevicesMatch(record, user, co, tagCo ?? null, checked.fingerprint, { multiSeat: true }));
       return this.deviceSummary(this.commitDevices(record.id, u), user);
     }
     const m = found.referee;
+    if (m.cancelled) throw new OnlineError('invalid', 'cancelled');
     const u = validOrThrow(joinMatch(m.record, user, co, tagCo ?? null, { multiSeat: true }));
     this.commit(m.record.id, u);
     return this.summary(u.record, user);
@@ -224,10 +241,10 @@ export class LocalMatches implements MatchService {
     const user = this.me();
     return sortMatches([
       ...Object.values(this.d.matches)
-        .filter((m) => seatsOf(m.record, user).length)
+        .filter((m) => !m.cancelled && seatsOf(m.record, user).length)
         .map((m) => this.summary(m.record, user)),
       ...Object.values(this.devices())
-        .filter((d) => seatsOf(d.record, user).length)
+        .filter((d) => !d.cancelled && seatsOf(d.record, user).length)
         .map((d) => this.deviceSummary(d, user)),
     ]);
   }
@@ -270,7 +287,7 @@ export class LocalMatches implements MatchService {
 
   async resign(match: string): Promise<void> {
     const user = this.me();
-    const d = this.devices()[match];
+    const d = this.deviceOf(match);
     if (d) {
       this.commitDevices(match, validOrThrow(resignDevices(d.record, user)));
       return;
@@ -279,9 +296,35 @@ export class LocalMatches implements MatchService {
     this.commit(match, validOrThrow(playMatch(m.record, user, { op: 'resign', match })));
   }
 
-  async rematch(match: string) {
+  /**
+   * The creator cancels a battle that has not started, a joined player takes their seat back
+   * (`planWithdrawal` makes the refusals the function makes). Whoever the profile, any seat they hold goes.
+   */
+  private withdraw(op: Withdrawal, match: string): void {
     const user = this.me();
     const d = this.devices()[match];
+    const battle = d ?? this.d.matches[match];
+    if (!battle) throw new OnlineError('notFound');
+    const creator = d ? d.creator : battle.record.seats[0]?.user ?? null;
+    const started = d ? d.record.progress !== null : !!this.d.matches[match]?.record.state;
+    const plan = validOrThrow(planWithdrawal(op, battle.record, { creator, started, cancelled: !!battle.cancelled }, user));
+    if (plan.done) return;
+    if (op === 'cancel') battle.cancelled = true;
+    else battle.record.seats = withoutSeats(battle.record.seats, plan.seats);
+    this.save();
+  }
+
+  async cancel(match: string): Promise<void> {
+    this.withdraw('cancel', match);
+  }
+
+  async leave(match: string): Promise<void> {
+    this.withdraw('leave', match);
+  }
+
+  async rematch(match: string) {
+    const user = this.me();
+    const d = this.deviceOf(match);
     if (d) return this.rematchDevices(d, user);
     const r = this.stored(match).record;
     if (!seatsOf(r, user).length) throw new OnlineError('notOwner', 'notParticipant');
@@ -293,7 +336,7 @@ export class LocalMatches implements MatchService {
 
   private deviceSummary(d: StoredDevices, user: string): MatchSummary {
     const seats = deviceSeatRows(d.record).map((s) => ({ ...s, name: s.user_id ? this.d.names[s.user_id] ?? null : null }));
-    return matchSummary(deviceMatchRow(d.record, d.deadline), seats, user);
+    return matchSummary(deviceMatchRow(d.record, d.deadline), seats, user, d.creator);
   }
 
   /** Keeps a change of a battle between devices: the record, the log entry it wrote and the turn clock (as `devicesCommit` sets the server's). */

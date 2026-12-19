@@ -4,8 +4,8 @@
 // of the version read); the rows are made by the same pure code as the client's
 // (packages/online/src/match/rows.ts and devices/rows.ts, bundled in awm.js).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { deviceMatchRow, deviceRecordOf, devicesCommit, deviceSeatRows, matchCommit, matchRow, matchSummary, recordOf, seatRows } from './awm.js';
-import { CHECK_VIOLATION, fail, TOO_MANY, UNIQUE_VIOLATION } from './http.ts';
+import { deviceMatchRow, deviceRecordOf, devicesCommit, deviceSeatRows, matchCommit, matchRow, matchSummary, planWithdrawal, recordOf, seatRows } from './awm.js';
+import { CHECK_VIOLATION, fail, json, TOO_MANY, UNIQUE_VIOLATION } from './http.ts';
 import { later, sendNotices, type Notice } from './notify.ts';
 
 /** Tries of a change whose write lost the race to another one (each reloads the battle and decides again). */
@@ -40,6 +40,8 @@ interface LoadedCommon {
   started: boolean;
   /** Who made it, null once their account is deleted. */
   creator: string | null;
+  /** Cancelled by its creator before it started (`matches.status`, which the pure core's record does not carry). */
+  cancelled: boolean;
 }
 
 /** A battle as `match_load` reads it, whichever kind it is, with the version its write must apply on. */
@@ -51,7 +53,7 @@ export async function loadMatch(db: SupabaseClient, by: { match?: string; invite
   if (error) throw error;
   if (!data) return null;
   const m = data.match;
-  const common = { rev: m.rev, deadline: m.deadline_at, inviteExpires: m.invite_expires_at, mapName: m.map_name, creator: m.creator };
+  const common = { rev: m.rev, deadline: m.deadline_at, inviteExpires: m.invite_expires_at, mapName: m.map_name, creator: m.creator, cancelled: m.status === 'cancelled' };
   if (m.kind === 'devices') {
     const record = deviceRecordOf(m, m.invite_hash, data.seats, data.shared, data.turn);
     return { ...common, kind: 'devices', record, started: record.progress !== null };
@@ -106,6 +108,8 @@ export async function changeMatch(
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const loaded = await loadMatch(db, by);
     if (!loaded) return fail('notFound', undefined, 404);
+    // Nothing is played, joined or sent on a cancelled battle (withdrawals have their own path).
+    if (loaded.cancelled) return fail('invalid', 'cancelled');
     const d = await decide(loaded);
     if (d instanceof Response) return d;
     const before = { record: loaded.record, deadline: loaded.deadline };
@@ -121,6 +125,27 @@ export async function changeMatch(
       later(sendNotices(db, { id: loaded.record.id, mapName: loaded.mapName }, d.update.notify, actor));
       return d.answer();
     }
+  }
+  return fail('invalid', 'busy', 409);
+}
+
+/**
+ * The creator cancels a battle that has not started (`cancel`), or a player who joined takes their seat
+ * back (`leave`): decided by `planWithdrawal` on what was read, written by `match_cancel` / `match_leave`
+ * on top of the version read (a join arriving at the same time moves it: the battle is read again and
+ * the request decided anew, so the join wins or the refusal is told). A retry of a cancellation after a
+ * lost answer is answered as the first time; the database guards re-check the role and the state.
+ */
+export async function withdrawMatch(db: SupabaseClient, match: string, me: string, op: 'cancel' | 'leave'): Promise<Response> {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const loaded = await loadMatch(db, { match });
+    if (!loaded) return fail('notFound', undefined, 404);
+    const plan = planWithdrawal(op, loaded.record, loaded, me);
+    if (!plan.ok) return fail('invalid', plan.reason);
+    if (plan.value.done) return json({ ok: true });
+    const { data, error } = await db.rpc(op === 'cancel' ? 'match_cancel' : 'match_leave', { p_match: match, p_rev: loaded.rev, p_user: me });
+    if (error) throw error;
+    if (data === true) return json({ ok: true });
   }
   return fail('invalid', 'busy', 409);
 }

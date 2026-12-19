@@ -72,6 +72,31 @@ async function startScenario(argv, options = {}) {
     await page.waitForFunction(() => !!window.awm && 'seat' in window.awm.ctrl.session, null, { timeout: 20000 });
     await page.waitForTimeout(1500);
   };
+  /** From the Waiting tab, opens the first battle that waits for players: its window with the code (when this device holds it) and Cancel battle or Leave battle. */
+  ctx.openWaiting = async () => {
+    await page.click('.ew-tab[data-id="waiting"]');
+    await page.click('.battlecard:has-text("Waiting for players")');
+    await page.waitForSelector(`${SHEET} [data-cmd="cancel"], ${SHEET} [data-cmd="leave"]`);
+  };
+  /** Answers the question Cancel battle or Leave battle asks first: Yes (the second choice) or No. */
+  ctx.answer = async (yes) => {
+    await page.waitForSelector('.ew-choices [data-choice]');
+    await page.click(`.ew-choices [data-choice="${yes ? 1 : 0}"]`);
+  };
+  /** How many battles of the Waiting tab wait for players. */
+  ctx.waitingCards = async () => {
+    await page.click('.ew-tab[data-id="waiting"]');
+    return (await page.$$('.battlecard:has-text("Waiting for players")')).length;
+  };
+  /** Types a code under Join and returns what the window says (the battle found, or why it is refused). */
+  ctx.lookup = async (code) => {
+    await page.click('[data-cmd="joinCode"]');
+    await page.waitForSelector(`${SHEET} input[name="code"]`);
+    await page.fill(`${SHEET} input[name="code"]`, code);
+    await page.click(`${SHEET} [data-cmd="lookup"]`);
+    await page.waitForFunction(() => /cancelled|already started|expired|seats taken/.test(document.querySelector('.ew-setup:not([hidden])')?.textContent ?? ''));
+    return page.textContent(`${SHEET} .ew-sheetbody`);
+  };
   /** The seat's turn through the controller: every unit that can moves one tile further and waits, then End. */
   ctx.playTurn = async () => {
     const moved = await page.evaluate(async () => {

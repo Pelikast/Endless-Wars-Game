@@ -9,7 +9,7 @@ import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { battleFactsHtml, battleLine, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, namedMissions, newBattleSpec, newDraft, shareText, stepDraft, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
+import { alreadyGone, battleFactsHtml, battleLine, chooseMap, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, namedMissions, newBattleSpec, newDraft, shareText, stepDraft, waitingSpec, withdrawalOf, withdrawQuestion, type BattleDraft, type BattleMap, type BattleMapSources, type JoinDraft } from './battle-windows.js';
 import { battleRequest, makeBattle } from './battle-request.js';
 import { checkJoin } from './join-check.js';
 import { MapChooser, type ChooserSources } from './map-chooser.js';
@@ -46,6 +46,8 @@ type Win =
   | { kind: 'seats'; draft: BattleDraft; map: BattleMap }
   | { kind: 'ended'; match: MatchSummary }
   | { kind: 'invite'; code: string }
+  /** A battle that has not started, opened from the list (`code`: its invitation, when this device holds it). */
+  | { kind: 'waiting'; match: MatchSummary; code: string | null }
   | { kind: 'join'; draft: JoinDraft }
   | { kind: 'signin'; then: Win | null };
 
@@ -226,12 +228,7 @@ export class BattlesScreen extends PickScreen {
     const m = e.match;
     if (m.status === 'ended') return this.show({ kind: 'ended', match: m });
     if (m.status !== 'open') return void this.run(() => this.battleHooks.open(m.id, m));
-    const code = this.battleHooks.inviteOf(m.id);
-    if (code) this.show({ kind: 'invite', code });
-    else {
-      this.status = t('match.open');
-      this.render();
-    }
+    this.show({ kind: 'waiting', match: m, code: this.battleHooks.inviteOf(m.id) });
   }
 
   protected back(): void {
@@ -312,6 +309,7 @@ export class BattlesScreen extends PickScreen {
     if (win?.kind === 'seats') return seatsSpec(win.draft.seats, win.map.map, this.battleHooks.armyColor, status);
     if (win?.kind === 'ended') return endedSpec(win.match, this.missionNames, status);
     if (win?.kind === 'invite') return inviteSpec(win.code, typeof navigator.share === 'function', status);
+    if (win?.kind === 'waiting') return waitingSpec(win.match, win.code, typeof navigator.share === 'function', this.missionNames, status);
     if (win?.kind === 'join') return joinSpec(win.draft, status);
     return signInSpec({ email: this.email, codeSent: this.codeSent }, this.account.remote, status);
   }
@@ -372,6 +370,7 @@ export class BattlesScreen extends PickScreen {
     if (win.kind === 'join' && id === 'join') return this.join(win.draft);
     if (win.kind === 'ended') return this.ended(id, win.match);
     if (win.kind === 'invite') void this.send(id, win.code);
+    if (win.kind === 'waiting') this.waiting(id, win.match, win.code);
   }
 
   private signIn(id: string, values: Record<string, string>, then: Win | null): void {
@@ -410,6 +409,29 @@ export class BattlesScreen extends PickScreen {
     void this.run(async () => {
       const made = await this.service.rematch(m.id);
       await this.invited(made.match, made.code);
+    });
+  }
+
+  /** A waiting battle's window: its code shared or copied, or its cancellation or leaving, asked first. */
+  private waiting(id: string, m: MatchSummary, code: string | null): void {
+    if (id === 'cancel' || id === 'leave') return this.withdraw(id, m);
+    if (code) void this.send(id, code);
+  }
+
+  /** The creator cancels the battle (it goes for everyone) or a player who joined leaves it; then the list is read again and the battle is gone from it. */
+  private withdraw(op: ReturnType<typeof withdrawalOf>, m: MatchSummary): void {
+    this.ask(withdrawQuestion(op), (answer) => {
+      if (answer !== 'yes') return;
+      void this.run(async () => {
+        // A retry after a lost answer finds the battle gone already: that is what was asked.
+        await (op === 'cancel' ? this.service.cancel(m.id) : this.service.leave(m.id)).catch((e: unknown) => {
+          if (!alreadyGone(e)) throw e;
+        });
+        this.battleHooks.keepInvite(m.id, null);
+        await this.listBattles();
+        this.closeSheet();
+        this.status = t(op === 'cancel' ? 'match.cancelled' : 'match.left');
+      });
     });
   }
 

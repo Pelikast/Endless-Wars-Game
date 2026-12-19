@@ -24,7 +24,7 @@ function fake(answers: Record<string, unknown>) {
   return { service, calls };
 }
 
-const row = (id: string, status: string, current: number | null, seats: { seat: number; user_id: string | null; co: string | null; computer?: boolean; profile: { name: string } | null }[]) => ({
+const row = (id: string, status: string, current: number | null, seats: { seat: number; user_id: string | null; co: string | null; computer?: boolean; joined_at?: string; profile: { name: string } | null }[]) => ({
   id,
   map_id: null,
   map_name: 'River',
@@ -54,7 +54,23 @@ describe('SupabaseMatches', () => {
     expect(list.map((m) => [m.id, m.yourTurn, m.status])).toEqual([['m-turn', true, 'active'], ['m-wait', false, 'active'], ['m-ended', false, 'ended']]);
     expect(list[2]!.seats.map((s) => s.name)).toEqual(['Ann', null]);
     expect(list[2]!.ended).toEqual({ winnerTeam: 1 });
-    expect(calls[0]!.path).toMatch(/^\/rest\/v1\/matches\?select=id,.*match_seats\(seat,user_id,co,computer,profile:profiles\(name\)\)/);
+    expect(calls[0]!.path).toMatch(/^\/rest\/v1\/matches\?select=id,.*match_seats\(seat,user_id,co,computer,joined_at,profile:profiles\(name\)\)/);
+  });
+
+  it('says which listed battle the player made: the one whose first seat taken is theirs', async () => {
+    const mine = { seat: 1, user_id: 'u-ann', co: null, joined_at: '2026-12-19T10:00:00.5+00:00', profile: { name: 'Ann' } };
+    const bobs = { seat: 0, user_id: 'u-bob', co: null, joined_at: '2026-12-19T09:00:00+00:00', profile: { name: 'Bob' } };
+    const { service } = fake({
+      '/rest/v1/matches': [
+        // Ann made it (the creator takes any seat, here the second); Bob joined later.
+        row('m-made', 'open', null, [mine, { seat: 0, user_id: 'u-bob', co: null, joined_at: '2026-12-19T10:05:00+00:00', profile: { name: 'Bob' } }]),
+        row('m-joined', 'open', null, [mine, bobs]),
+        // A server that sends no time says nothing of the creator.
+        row('m-unknown', 'open', null, [{ ...mine, joined_at: undefined }]),
+      ],
+    });
+    const list = await service.list();
+    expect(list.map((m) => [m.id, m.youCreated])).toEqual([['m-made', true], ['m-joined', undefined], ['m-unknown', undefined]]);
   });
 
   it('reads the player\'s own view and the steps after a seq', async () => {
@@ -81,6 +97,16 @@ describe('SupabaseMatches', () => {
     await expect(service.join('short', null)).rejects.toMatchObject({ code: 'invalid', reason: 'code' });
     await expect(service.peek('ABCD')).rejects.toMatchObject({ code: 'invalid', reason: 'code' });
     expect(calls).toHaveLength(3);
+  });
+
+  it('sends a cancellation and a leave as requests of their own, checked first', async () => {
+    const { service, calls } = fake({ '/functions/v1/match': { ok: true } });
+    await service.cancel(MATCH);
+    await service.leave(MATCH);
+    expect(calls.map((c) => c.body)).toEqual([{ op: 'cancel', match: MATCH }, { op: 'leave', match: MATCH }]);
+    await expect(service.cancel('not-a-battle')).rejects.toMatchObject({ code: 'invalid', reason: 'match' });
+    await expect(service.leave('not-a-battle')).rejects.toMatchObject({ code: 'invalid', reason: 'match' });
+    expect(calls).toHaveLength(2);
   });
 
   it('sends the host\'s teams to the match function, and refuses bad ones before sending', async () => {

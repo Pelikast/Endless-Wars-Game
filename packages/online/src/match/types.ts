@@ -196,4 +196,7 @@ export type MatchRequest =
   | { op: 'act'; match: string; seq: number; action: Action }
   | { op: 'undo'; match: string; seq: number }
   | { op: 'resign'; match: string }
+  /** Before the battle starts: its creator cancels it for everyone (`cancel`), a player who joined takes their seat back (`leave`); docs/MATCHES.md § 13.7. */
+  | { op: 'cancel'; match: string }
+  | { op: 'leave'; match: string }
   | { op: 'rematch'; match: string };

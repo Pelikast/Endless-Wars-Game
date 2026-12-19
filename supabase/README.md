@@ -8,7 +8,8 @@ everything on the device (`LocalService`, same checks).
 
 - `migrations/`: tables, access rules (RLS), SQL functions (`start_run`, `leaderboard`, `search_maps`,
   `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`; for online
-  battles `match_load`, `match_create`, `match_commit`, `match_refusal`), and
+  battles `match_load`, `match_create`, `match_commit`, `match_refusal`, and `match_cancel` / `match_leave` for a battle
+  cancelled or left before it starts, migration `20261219150000`), and
   the `moderation` schema (owner's functions, called by `scripts/moderate.sh`, never by the app). A migration is
   applied **before** publishing the client that depends on it.
 - `functions/publish-map`, `functions/submit-run`: edge functions (Deno). They run the engine's
@@ -31,7 +32,7 @@ everything on the device (`LocalService`, same checks).
   most) and the document (a JSON object of 256 KiB at most, `checkProblemReport`), then
   `submit_problem_report` stores it in `problem_reports`, which nobody reads except the owner.
 - `functions/match`: the only writer of online battles (`docs/MATCHES.md` § 6 and § 8d): create, join, act, undo,
-  resign, rematch. Every field through `checkMatchRequest`, every order played by the engine (`playMatch`); the
+  resign, cancel, leave, rematch. Every field through `checkMatchRequest`, every order played by the engine (`playMatch`); the
   full game, its seed and its log stay in `match_private`, which no client reads; each seat reads only its own view
   (`match_views`). Writes go through `match_create` / `match_commit` (one transaction, applied only on top of the
   version read: `matches.rev`); the limits (30 unfinished battles, 20 new a day) are asked first and again by

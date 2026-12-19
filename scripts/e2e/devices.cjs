@@ -16,7 +16,7 @@ const COMPUTER_WHO_ROW = 4;
 
 (async () => {
   const ctx = await startScenario(process.argv.slice(2));
-  const { base, dev, page, shot, log, fail, sheet, signInWindow, shownCode, switchTo, openBattle, playTurn, leave } = ctx;
+  const { base, dev, page, shot, log, fail, sheet, signInWindow, shownCode, switchTo, openBattle, playTurn, leave, openWaiting, answer, waitingCards, lookup } = ctx;
 
   /** The map editor: a new map with a third army, a name, a base and two units each, saved by leaving the editor. */
   async function saveThreeArmyMap() {
@@ -198,6 +198,51 @@ const COMPUTER_WHO_ROW = 4;
   const title = await page.$eval('.ew-endwin h1', (h) => h.textContent);
   log(`bob sees: ${title}`); await shot('08-victory');
   if (!/victor/i.test(title)) fail(`Bob's result is ${title}`);
+  await page.click('.ew-endbtns [data-cmd="quit"]');
+  await page.waitForSelector('[data-cmd="new"]');
+
+  // A second battle on the same map, three people and no computer: Bob makes it, Ann joins and leaves it (her seat is free again,
+  // the battle goes from her list only), then Bob cancels it and its code is refused.
+  await page.click('[data-cmd="new"]');
+  await page.waitForSelector(`${sheet} [data-cmd="create"]`);
+  await page.click(`${sheet} [data-cmd="step"][data-id="0"][data-step="1"]`);
+  await page.click('.ew-tab[data-id="own"]');
+  await page.waitForSelector('.mapcard');
+  await page.click('.mapcard');
+  await page.waitForSelector(`${sheet} [data-cmd="create"]`);
+  await page.click(`${sheet} [data-cmd="create"]`);
+  const second = await shownCode();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(sheet, { state: 'detached' }).catch(() => {});
+  await switchTo('ann@example.test');
+  await page.click('[data-cmd="joinCode"]');
+  await page.waitForSelector(`${sheet} input[name="code"]`);
+  await page.fill(`${sheet} input[name="code"]`, second);
+  await page.click(`${sheet} [data-cmd="lookup"]`);
+  await page.waitForSelector(`${sheet} [data-cmd="join"]`);
+  await page.click(`${sheet} [data-cmd="join"]`);
+  await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
+  await openWaiting();
+  if (await page.$(`${sheet} [data-cmd="cancel"]`)) fail('a player who joined is offered Cancel battle');
+  log('leave window'); await shot('09-leave');
+  await page.click(`${sheet} [data-cmd="leave"]`);
+  await answer(true);
+  await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => /You left the battle/.test(document.body.textContent ?? ''));
+  if ((await waitingCards()) !== 0) fail('the battle Ann left is still in her list');
+  log('left');
+  await switchTo('bob@example.test');
+  await openWaiting();
+  const seats = await page.textContent(`${sheet} .ew-sheetbody`);
+  if (/\bAnn\b/.test(seats) || !/Free seat/i.test(seats)) fail(`Ann's seat is not free: ${seats}`);
+  await page.click(`${sheet} [data-cmd="cancel"]`);
+  await answer(true);
+  await page.waitForSelector(sheet, { state: 'detached', timeout: 10000 }).catch(() => {});
+  if ((await waitingCards()) !== 0) fail('the cancelled battle is still in its creator\'s list');
+  await switchTo('ann@example.test');
+  const refused = await lookup(second);
+  if (!/cancelled by its creator/.test(refused)) fail(`the cancelled code shows ${refused}`);
+  log('cancelled'); await shot('10-cancelled');
 
   await ctx.finish();
 })().catch((e) => { console.error(e); process.exit(1); });

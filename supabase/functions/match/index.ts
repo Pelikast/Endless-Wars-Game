@@ -1,5 +1,5 @@
 // The one writer of online battles (docs/MATCHES.md § 6 and § 13): create, createDevices, peek, join,
-// act, undo, turn, resign, rematch. Every field goes through `checkMatchRequest`. A server-refereed
+// act, undo, turn, resign, cancel, leave, rematch. Every field goes through `checkMatchRequest`. A server-refereed
 // battle's every order goes through the engine (`playMatch`); its full game, its seed and its log stay
 // in `match_private`, each seat gets its own view. A battle between devices never runs the engine here:
 // the server follows the turn order and relays the chunks the devices send (`submitDevicesTurn`).
@@ -26,7 +26,7 @@ import {
   submitDevicesTurn,
   teamsOf,
 } from '../_shared/awm.js';
-import { changeMatch, createInDb, creatorName, loadMatch, summaryOf, type DeviceFields, type Loaded, type RecordFields } from '../_shared/matches.ts';
+import { changeMatch, createInDb, creatorName, loadMatch, summaryOf, withdrawMatch, type DeviceFields, type Loaded, type RecordFields } from '../_shared/matches.ts';
 
 /** Codes drawn for a new battle at most: a second one only when the first one's hash is taken (40 random bits collide rarely). */
 const CODE_ATTEMPTS = 2;
@@ -131,6 +131,7 @@ async function peek(db: SupabaseClient, me: string, code: string): Promise<Respo
   const found = await invitedMatch(db, me, code);
   if ('answer' in found) return found.answer;
   const { loaded } = found;
+  if (loaded.cancelled) return fail('invalid', 'cancelled');
   const reason = expired(loaded) ? 'expired' : loaded.kind === 'devices' ? devicesJoinRefusal(loaded.record, me) : joinRefusal(loaded.record, me);
   if (reason) return fail('invalid', reason);
   const creator = await creatorName(db, loaded);
@@ -191,6 +192,7 @@ async function rematchDevices(db: SupabaseClient, me: string, r: DeviceFields, s
 async function rematch(db: SupabaseClient, me: string, match: string): Promise<Response> {
   const loaded = await loadMatch(db, { match });
   if (!loaded) return fail('notFound', undefined, 404);
+  if (loaded.cancelled) return fail('invalid', 'cancelled');
   const [seat] = seatsOf(loaded.record, me);
   if (seat === undefined) return fail('invalid', 'notParticipant');
   return loaded.kind === 'devices' ? rematchDevices(db, me, loaded.record, seat) : rematchReferee(db, me, loaded.record, seat);
@@ -260,6 +262,9 @@ serve(async (body, req) => {
       return turn(db, me, r);
     case 'resign':
       return resign(db, me, r);
+    case 'cancel':
+    case 'leave':
+      return withdrawMatch(db, r.match, me, r.op);
     default:
       return fail('invalid', 'op');
   }

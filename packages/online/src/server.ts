@@ -8,6 +8,7 @@ export { AI_LEVELS } from '@awm/ai';
 export { checkMatchMap, teamsOf } from './match/maps.js';
 export { checkMatchRequest } from './match/setup.js';
 export { createMatch, joinMatch, joinRefusal, matchPreview, seatsOf } from './match/lobby.js';
+export { planWithdrawal } from './match/withdraw.js';
 export { drawCode } from './match/code.js';
 export { playMatch, timeoutMatch } from './match/turn.js';
 export { createDevicesMatch, devicesJoinRefusal, devicesPreview, joinDevicesMatch } from './match/devices/lobby.js';

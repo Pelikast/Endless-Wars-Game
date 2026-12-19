@@ -7,7 +7,7 @@ import { setLanguage, t } from '../src/i18n/index.js';
 import { inviteOf, keepInvite, storedInvite } from '../src/online/invites.js';
 import { esc } from '../src/ui/dom.js';
 import { deepLinkOf, historyStep } from '../src/ui/boot.js';
-import { battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, namedMissions, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
+import { alreadyGone, battleFactsHtml, battleLine, endedSpec, inviteSpec, joinCos, joinErrorText, joinSpec, matchTitle, namedMissions, chooseMap, newBattleSpec, newDraft, previewHtml, shareText, stepDraft, waitingSpec, withdrawalOf, withdrawQuestion, type BattleMap, type JoinDraft } from '../src/ui/online/battle-windows.js';
 
 /** The Battles screen's pure parts: links, the New battle draft, the windows, a battle's facts, the polling's pace. */
 
@@ -131,6 +131,7 @@ describe('invitation and joining', () => {
     expect(joinErrorText(new OnlineError('invalid', 'code'))).toContain('8 letters and digits');
     expect(joinErrorText(new OnlineError('invalid', 'started'))).toContain('already started');
     expect(joinErrorText(new OnlineError('invalid', 'expired'))).toContain('expired');
+    expect(joinErrorText(new OnlineError('invalid', 'cancelled'))).toBe('This battle was cancelled by its creator.');
   });
 
   it('reads a stored invitation: the code, or the token of a link kept before codes', () => {
@@ -218,6 +219,55 @@ describe('a battle in the list', () => {
     expect(spec.lines.some((l) => l.kind === 'text' && l.html.includes('River'))).toBe(false);
     expect(spec.buttons.map((b) => b.id)).toEqual(['rematch', 'watch']);
     expect(spec.focus).toBe('rematch');
+  });
+});
+
+describe('a battle that waits for its players', () => {
+  const waiting = (over: Partial<MatchSummary> = {}) => summary({ status: 'open', current: null, day: 0, ...over });
+
+  it('offers its creator Cancel battle beside the code, and a player who joined only Leave battle', () => {
+    const made = waitingSpec(waiting({ youCreated: true }), 'ABCDEFGH', true, NAMES, '');
+    expect(made.buttons.map((b) => b.id)).toEqual(['share', 'copy', 'cancel']);
+    expect(made.buttons.find((b) => b.id === 'cancel')?.label).toBe('Cancel battle');
+    expect(made.lines.some((l) => l.kind === 'text' && l.html.includes('>ABCD-EFGH<'))).toBe(true);
+    const joined = waitingSpec(waiting(), null, true, NAMES, '');
+    expect(joined.buttons.map((b) => [b.id, b.label])).toEqual([['leave', 'Leave battle']]);
+    expect(joined.focus).toBe('leave');
+  });
+
+  it('shows the facts without a code on a device that does not hold it, and says the battle waits', () => {
+    const spec = waitingSpec(waiting({ youCreated: true }), null, false, NAMES, 'busy');
+    expect(spec.buttons.map((b) => b.id)).toEqual(['cancel']);
+    expect(spec.title).toBe('<River>');
+    expect(spec.status).toBe('busy');
+    expect(spec.lines.some((l) => l.kind === 'text' && l.html.includes('Waiting for players'))).toBe(true);
+    expect(spec.lines.some((l) => l.kind === 'text' && l.html.includes('ew-invitecode'))).toBe(false);
+  });
+
+  it('chooses cancel for the creator and leave for the others, and asks first with the safe answer under the cursor', () => {
+    expect([withdrawalOf({ youCreated: true }), withdrawalOf({})]).toEqual(['cancel', 'leave']);
+    const cancel = withdrawQuestion('cancel');
+    expect(cancel.text).toBe('Cancel this battle? It will disappear for all players.');
+    expect(cancel.choices.map((c) => [c.id, c.label])).toEqual([['no', 'No, keep it'], ['yes', 'Yes, cancel it']]);
+    expect(cancel.focus).toBe('no');
+    const leave = withdrawQuestion('leave');
+    expect(leave.title).toBe('Leave battle');
+    expect(leave.choices.map((c) => c.id)).toEqual(['no', 'yes']);
+  });
+
+  it('says in French what the owner asked for', () => {
+    setLanguage('fr');
+    expect(withdrawQuestion('cancel').text).toBe('Annuler cette bataille ? Elle disparaîtra pour tous les joueurs.');
+    expect(waitingSpec(waiting({ youCreated: true }), null, false, NAMES, '').buttons[0]?.label).toBe('Annuler la bataille');
+    expect(waitingSpec(waiting(), null, false, NAMES, '').buttons[0]?.label).toBe('Quitter la bataille');
+    setLanguage('en');
+  });
+
+  it('takes a retry after a lost answer for done: the battle is gone from the list already', () => {
+    expect(alreadyGone(new OnlineError('invalid', 'cancelled'))).toBe(true);
+    expect(alreadyGone(new OnlineError('invalid', 'notParticipant'))).toBe(true);
+    expect(alreadyGone(new OnlineError('invalid', 'started'))).toBe(false);
+    expect(alreadyGone(new OnlineError('network'))).toBe(false);
   });
 });
 

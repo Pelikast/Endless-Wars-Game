@@ -37,6 +37,8 @@ export interface MatchSummary {
   deadline: string | null;
   /** Set to `'devices'` for a battle between devices only (absent: server-refereed). */
   kind?: MatchKind;
+  /** Set (to true) when the player made the battle: the one who may cancel it while it waits for players (absent otherwise). */
+  youCreated?: true;
   /** The ROM mission id (`isMissionId`) of a battle between devices played on a ROM map; absent for every other battle (and from a server that predates it). */
   mission?: string;
 }
@@ -101,6 +103,10 @@ export interface MatchService {
   sendTurn(match: string, seq: number, turns: DeviceTurn[], ended: MatchOutcome | null): Promise<DeviceReply>;
   /** Leaves the battle, of either kind. */
   resign(match: string): Promise<void>;
+  /** The battle's creator cancels it before it starts: it goes from every list and its invitation stops working (refused with `started`, `notCreator`, `notParticipant`; a retry is answered as the first time). */
+  cancel(match: string): Promise<void>;
+  /** A player who joined a battle that has not started takes their seat back, for someone else (refused with `started`, `creator`, `notParticipant`); the battle goes from their list. */
+  leave(match: string): Promise<void>;
   /** The same map and settings again (a battle between devices: its plan too, the player in the seat they held), the others invited anew. */
   rematch(match: string): Promise<{ match: MatchSummary; code: string }>;
 }
