@@ -131,7 +131,7 @@ script-command dumper; ROMs copied from the private `rom-dumps` branch into `rom
   First result for the ghost city: `0x02017214` is written by the fill routine `0x0801D1BC` (`strb` at
   `0x0801D22C`, called from `0x0801DB68`) during the computer's first actions; the cause is lot E's.
 
-### Lot E: the researcher's cases (needs D2 and their save files; D2 is ready, how to use it: `docs/research/emulator.md`)
+### Lot E: the researcher's cases — done, published as 0.3.3 (19/12/2026, session 104; emulator recipes: `docs/research/emulator.md`)
 Save files (VisualBoyAdvance savestates `.sgm`, gzip, for the US ROM `AWRE` already on `rom-dumps`, and a `.sav`) are on the private `rom-dumps` branch under `saves/fidel/`; copy them into `roms/` (ignored), never commit them elsewhere. Ring Islands needs no save (the Lander behaves the same whatever the player does).
 - [x] E1. Max Strikes!, day 1: Olaf's ships and the bottom-right units should move (only a Md Tank and a
   Rockets stay). **Done 19/12/2026**: AW1's placed-unit mode is byte 10 of the line (`0x08018958`), not byte 9; the reader (`ROM_READER_VERSION` 27) now gives them (`aw1.md` § 2). The port's day 1 ends on the emulator's tiles.
