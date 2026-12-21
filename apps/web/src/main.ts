@@ -10,6 +10,7 @@ import { app, dom, music } from './app/context.js';
 import { errorLog, watchErrors } from './app/error-log.js';
 import { followHistory } from './app/history.js';
 import { newVersionReady } from './app/menu-notes.js';
+import { fitKeyboard } from './app/keyboard-fit.js';
 import { pinPage } from './app/page-pin.js';
 import { openScreen } from './app/problem-report.js';
 import { pickBattle, pickTheme, refreshRoms, romBoot, updateStaleRoms } from './app/roms.js';
@@ -32,6 +33,7 @@ watchErrors(window, errorLog, () => openScreen(app.screens));
 void pickBattle();
 applyStartSettings();
 pinPage();
+fitKeyboard();
 window.awmMusic = music;
 followHistory(historyFollower);
 

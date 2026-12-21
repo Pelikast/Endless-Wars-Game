@@ -71,7 +71,7 @@
 }
 
 /* Panels: a console window over the board, its pages as tabs, ◀ (Escape, B) closes it. */
-.ed-modal { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.ed-modal { position: absolute; inset: 0 0 var(--ew-kb, 0px) 0; z-index: 5; pointer-events: none; }
 .ed-modal:empty { display: none; }
 .ed-scrim { position: absolute; inset: 0; pointer-events: auto; background: rgb(24 24 48 / 0.5); }
 .ed-ui .ed-win {
