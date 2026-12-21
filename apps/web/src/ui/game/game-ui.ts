@@ -13,6 +13,7 @@ import { PANEL_PLACES, pickPanelPlace, sheetHeight, type PanelPlace } from '../p
 import { hudHtml } from './hud.js';
 import { gameIconStyle } from './icons.js';
 import { aiTurnHtml, menuHtml, targetHtml, theirTurnHtml } from './menus.js';
+import { keepInView } from '../widgets/list.js';
 import { rulesSheetHtml } from './rules-sheet.js';
 import { infoHtml, objectivesHtml, turnHtml, viewerTeam } from './sheets.js';
 import { gameScale, gameStyle } from './scale.js';
@@ -185,6 +186,8 @@ export class GameUI {
    */
   private setPanel(html: string, fixed: 'corner' | null = null): void {
     const panel = this.els.panel;
+    // The list is drawn again at each cursor move: its scroll position is carried over, then the focused entry revealed.
+    const scrolled = panel.querySelector<HTMLElement>('.items')?.scrollTop ?? 0;
     if (!setHtml(panel, html)) return;
     this.places = [];
     this.sheetHeight = 0;
@@ -205,6 +208,16 @@ export class GameUI {
     panel.dataset.place = PANEL_PLACES.find((p) => p === current) ?? PANEL_PLACES[0];
     this.sheetHeight = sheetHeight(this.places, box.height);
     this.placePanel();
+    this.revealFocus(scrolled);
+  }
+
+  /** Keeps the focused entry of a long menu (a base's production list) in view; measured once the panel is placed and shown. */
+  private revealFocus(scrolled: number): void {
+    const box = this.els.panel.querySelector<HTMLElement>('.items');
+    const el = box?.querySelector<HTMLElement>('.focus');
+    if (!box || !el) return;
+    box.scrollTop = scrolled;
+    keepInView(box, el);
   }
 
   /** Moves the open menu or forecast off the tiles it must leave in sight (called each frame: the view moves under it). */

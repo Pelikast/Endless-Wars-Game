@@ -100,11 +100,29 @@ const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'].map((f
   // Try: a throw-away game. The mission in progress stays behind Continue, and back in the editor its history is still there.
   const saved = () => page.evaluate(() => localStorage.getItem('awm.save'));
   const kept = await saved();
-  await page.evaluate(() => { const ed = window.awmEditor.ctrl; ed.setTool('unit'); ed.unitOwner = 0; ed.tap(2, 2); ed.unitOwner = 1; ed.unitType = 'tank'; ed.tap(6, 6); });
+  await page.evaluate(() => { const ed = window.awmEditor.ctrl; ed.setTool('terrain'); ed.terrain = 'base'; ed.owner = 0; ed.tap(3, 3); ed.setTool('unit'); ed.unitOwner = 0; ed.tap(2, 2); ed.unitOwner = 1; ed.unitType = 'tank'; ed.tap(6, 6); });
   await page.click('[data-cmd="test"]');
   await page.waitForFunction(() => window.awm && window.awm.ctrl && window.awm.ctrl.session.setup.mapId.startsWith('my:'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   for (let i = 0; i < 6 && (await page.$('.dialogue')); i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
+  // A base's build menu on a low screen: the focused unit stays inside the scrolling list while the cursor goes down (gamepad / keys).
+  await page.setViewportSize({ width: 1280, height: 360 }); await page.waitForTimeout(500);
+  await page.evaluate(() => { const c = window.awm.ctrl; c.tap(3, 3); });
+  await page.waitForTimeout(400);
+  if (!(await page.evaluate(() => { const m = window.awm.ctrl.mode; return m.kind === 'menu' && m.menu.kind === 'build'; }))) errors.push('[e2e] the base did not open its build menu');
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(60);
+    const inside = await page.evaluate(() => {
+      const box = document.querySelector('.gm .menu .items'); const el = box && box.querySelector('.focus');
+      if (!box || !el) return false;
+      const b = box.getBoundingClientRect(); const r = el.getBoundingClientRect();
+      return r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+    });
+    if (!inside) { errors.push('[e2e] the focused unit of the build menu scrolled out of its list'); break; }
+  }
+  log('build menu scroll'); await shot('11a-build-menu');
+  await page.evaluate(() => window.awm.ctrl.cancel());
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(500);
   await page.evaluate(() => { const c = window.awm.ctrl; const s = c.session.state; const u = s.units.find((v) => v.owner === s.current); if (u) { c.tap(u.x, u.y); c.tap(u.x, u.y); c.choose('wait'); } });
   if ((await saved()) !== kept) errors.push('[e2e] the test-play took the save slot of the game in progress');
   log('test-play'); await shot('11b-test-play');
