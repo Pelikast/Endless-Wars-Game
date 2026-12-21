@@ -20,9 +20,9 @@ import { DEVICE_MATCH, END, SETTINGS, ok, userAt } from './devices-games.js';
 
 /** Battles between devices played end to end through the chunk builders and the server's core, for the replay tests. */
 
-const ARMIES = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet'];
+const ARMIES = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'];
 
-/** The island with `armies` armies (2 to 4): green and yellow have a base, an HQ and two units each, in the island's north. */
+/** The island with `armies` armies (2 to 5): green and yellow have a base, an HQ and two units each, in the island's north, Black Hole an HQ, a base and two units in the south. */
 export function islandWith(armies: number, patch: Partial<MapDef> = {}): MapDef {
   const map = structuredClone(DEMO_MAPS.island!);
   const at = (x: number, y: number) => y * map.width + x;
@@ -36,6 +36,11 @@ export function islandWith(armies: number, patch: Partial<MapDef> = {}): MapDef 
     map.tiles[at(8, 1)] = { terrain: 'hq', owner: 3 };
     map.tiles[at(8, 2)] = { terrain: 'base', owner: 3 };
     map.units.push({ type: 'infantry', owner: 3, x: 9, y: 2 }, { type: 'tank', owner: 3, x: 8, y: 3 });
+  }
+  if (armies > 4) {
+    map.tiles[at(6, 6)] = { terrain: 'hq', owner: 4 };
+    map.tiles[at(6, 5)] = { terrain: 'base', owner: 4 };
+    map.units.push({ type: 'infantry', owner: 4, x: 6, y: 4 }, { type: 'tank', owner: 4, x: 7, y: 5 });
   }
   return { ...map, ...patch };
 }

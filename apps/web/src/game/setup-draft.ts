@@ -47,7 +47,8 @@ export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBu
 /** Whether a game's rules have the fixed-bugs variant (its leaderboards are switched between the two). */
 export const hasBugVariant = (base: GameId): boolean => base === 'aw1' || base === 'aw2';
 
-const DEFAULT_COS = ['andy', 'olaf', 'eagle', 'kanbei'];
+/** One per army of `ARMIES`: each army's own commanding officer. */
+const DEFAULT_COS = ['andy', 'olaf', 'eagle', 'kanbei', 'sturm'];
 
 /** The COs the map gives, else the same CO in the base game, else a default per army. */
 function withDefaultCos(d: SetupDraft): SetupDraft {
@@ -55,7 +56,7 @@ function withDefaultCos(d: SetupDraft): SetupDraft {
   const cos = d.map.players.map((p, i) => {
     const co = p.co;
     const own = co && (choices.includes(co) ? co : choices.find((k) => k.endsWith(`:${co.split(':')[1]}`)));
-    return own ?? choices.find((k) => k.endsWith(`:${DEFAULT_COS[i % 4]}`)) ?? null;
+    return own ?? choices.find((k) => k.endsWith(`:${DEFAULT_COS[i % DEFAULT_COS.length]}`)) ?? null;
   });
   // Tag partners are Dual Strike COs: kept whatever the base game, as the map gives them.
   const ds = coChoices('awds');

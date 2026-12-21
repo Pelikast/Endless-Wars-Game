@@ -101,6 +101,15 @@ describe('setup draft', () => {
     expect(stepRow(draftFor('my:x', map), { kind: 'who', player: 2 }, 1).ai).toEqual([false, true, false]);
   });
 
+  it('sets up five armies: a row each, and Sturm for Black Hole when the map names no CO', () => {
+    const army = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'] as const;
+    const map: MapDef = { ...island, players: army.map((a) => ({ army: a })) };
+    const d = draftFor('my:five', map, { base: 'aw2' });
+    expect(d.ai).toEqual([false, true, true, true, true]);
+    expect(d.cos).toEqual(['aw2:andy', 'aw2:olaf', 'aw2:eagle', 'aw2:kanbei', 'aw2:sturm']);
+    expect(setupRows(d).filter((r) => r.kind === 'who')).toHaveLength(5);
+  });
+
   it('walks the values with wrapping', () => {
     let d = draftFor('island', island, { levels: ['hard', 'normal'] });
     expect(d.aiLevel).toEqual(['hard', 'normal']);

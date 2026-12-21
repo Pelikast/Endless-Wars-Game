@@ -787,7 +787,7 @@ export const de: Messages = {
       problemSize: 'Dieser Bericht ist zu groß zum Senden: Speichere ihn stattdessen als Datei.',
       problemsFull: 'Berichte können gerade nicht empfangen werden: Versuche es später erneut oder speichere den Bericht als Datei.',
       noServer: 'Zum Senden braucht es den Online-Dienst, den diese Version nicht hat: Speichere den Bericht stattdessen als Datei.',
-      armies: "Eine Online-Schlacht braucht eine Karte mit 2 bis 4 Armeen.",
+      armies: "Eine Online-Schlacht braucht eine Karte mit 2 bis 5 Armeen.",
       clock: "Diese Karte hat eine Echtzeituhr oder einen Satelliten: Sie kann nicht online gespielt werden.",
       matchesOpen: "Du hast schon 30 laufende Schlachten: Beende zuerst einige.",
       matchesDay: "Du hast heute viele Schlachten erstellt: Versuch es morgen wieder.",

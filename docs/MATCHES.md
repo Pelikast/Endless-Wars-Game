@@ -93,7 +93,7 @@ type MatchRequest =
 
 Every field checked (type, UUID, list length, `MAX_ACTIONS`), the map through **`checkPublish`** (same
 policy as publication, so whatever may be published may be played, and nothing else), plus:
-2 to 4 armies; **refused**: maps whose objectives need the device's clock (real-time limits, the battle
+2 to 5 armies (4 until 21/12/2026, when Black Hole became a fifth army: migration `20261221120000_five_armies.sql`); **refused**: maps whose objectives need the device's clock (real-time limits, the battle
 satellite's charge: `clock` and `charge` of `SavedGame` are client-measured), maps with a computer-only
 army, ROM missions and ROM versus maps (§ 9, decision 2). COs: same check as `RunSubmission`.
 

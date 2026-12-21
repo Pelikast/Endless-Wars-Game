@@ -22,7 +22,8 @@ import type { Ruleset } from './rules.js';
 
 export const MIN_SIZE = 5;
 export const MAX_SIZE = 50;
-export const MAX_PLAYERS = 4;
+/** One slot per army: the five of `ARMIES`, so a map can set four armies against Black Hole. */
+export const MAX_PLAYERS = ARMIES.length;
 /** Largest transport capacity allowed by custom rules (`LIMITS.unit.capacity`). */
 const MAX_CARGO = 4;
 

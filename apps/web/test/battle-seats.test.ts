@@ -55,11 +55,11 @@ describe('the seats draft', () => {
     expect(d.seats.filter((_, i) => i === d.you).length).toBe(1);
   });
 
-  it('cycles the team over 4 and the computer\'s CO through the game\'s COs and the map\'s own', () => {
+  it('cycles the team over 5 and the computer\'s CO through the game\'s COs and the map\'s own', () => {
     let d = defaultSeats(three());
     const team = d.seats[2]?.team ?? 0;
-    expect(stepSeats(d, 'team:2', 1, river).seats[2]?.team).toBe((team + 1) % 4);
-    expect(stepSeats(d, 'team:0', -1, river).seats[0]?.team).toBe(3);
+    expect(stepSeats(d, 'team:2', 1, river).seats[2]?.team).toBe((team + 1) % 5);
+    expect(stepSeats(d, 'team:0', -1, river).seats[0]?.team).toBe(4);
     expect(stepSeats(d, 'co:0', 1, river)).toBe(d);
     d = stepSeats(d, 'co:2', 1, river);
     expect(d.seats[2]?.co).not.toBe('');

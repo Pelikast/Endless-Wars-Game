@@ -55,6 +55,19 @@ set role service_role;
 insert into maps (id, owner, name, base, width, height, players, data) values
   ('10000000-0000-0000-0000-000000000002', :bob, 'Bob map', 'aw2', 5, 5, 2, '{}'),
   ('10000000-0000-0000-0000-000000000003', :ann, 'Other', 'aw2', 5, 5, 2, '{}');
+-- A map holds two to five armies (migration 20261221120000: Black Hole as a fifth army); rolled back,
+-- as other checks below read the table whole.
+begin;
+insert into maps (owner, name, base, width, height, players, data) values (:ann, 'Five armies', 'awds', 5, 5, 5, '{}');
+do $$ begin
+  insert into maps (owner, name, base, width, height, players, data) values ('00000000-0000-0000-0000-00000000000a', 'Six armies', 'awds', 5, 5, 6, '{}');
+  raise exception 'FAILED: a map of six armies';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into maps (owner, name, base, width, height, players, data) values ('00000000-0000-0000-0000-00000000000a', 'One army', 'awds', 5, 5, 1, '{}');
+  raise exception 'FAILED: a map of one army';
+exception when check_violation then null; end $$;
+rollback;
 reset role;
 set role authenticated;
 do $$ begin

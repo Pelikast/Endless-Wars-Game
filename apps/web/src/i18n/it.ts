@@ -787,7 +787,7 @@ export const it: Messages = {
       problemSize: 'Questo rapporto è troppo grande da inviare: salvalo invece in un file.',
       problemsFull: 'I rapporti non possono essere ricevuti adesso: riprova più tardi, o salva il rapporto in un file.',
       noServer: 'Per inviarlo serve il servizio online, che questa versione non ha: salva invece il rapporto in un file.',
-      armies: "Una battaglia online richiede una mappa da 2 a 4 eserciti.",
+      armies: "Una battaglia online richiede una mappa da 2 a 5 eserciti.",
       clock: "Questa mappa ha un orologio in tempo reale o un satellite: non si può giocare online.",
       matchesOpen: "Hai già 30 battaglie in corso: finiscine qualcuna prima.",
       matchesDay: "Oggi hai creato molte battaglie: riprova domani.",

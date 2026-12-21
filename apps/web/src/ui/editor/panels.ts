@@ -1,5 +1,5 @@
 import { AI_PROFILE_SET_COUNT, LANDSCAPES, WEATHERS, type MapIssue } from '@awm/engine';
-import { ARMIES, MAX_SIZE, MIN_SIZE } from '../../editor/doc.js';
+import { ARMIES, MAX_PLAYERS, MAX_SIZE, MIN_SIZE } from '../../editor/doc.js';
 import type { Editor } from '../../editor/editor.js';
 import type { MapField } from '../../editor/form.js';
 import { t } from '../../i18n/index.js';
@@ -88,7 +88,7 @@ export function playersHtml(view: EditorView, asked?: string): PanelView {
   const ai = mapArmies(m);
   const select = (pf: string, options: string) => `<select class="ed-select" data-player="${i}" data-pf="${pf}">${options}</select>`;
   const armies = ARMIES.map((a) => `<option value="${a}" ${p.army === a ? 'selected' : ''}>${esc(armyName(a))}</option>`).join('');
-  const teams = Array.from({ length: 4 }, (_, k) => `<option value="${k}" ${(p.team ?? i) === k ? 'selected' : ''}>${esc(t('editor.team', { n: k + 1 }))}</option>`).join('');
+  const teams = Array.from({ length: MAX_PLAYERS }, (_, k) => `<option value="${k}" ${(p.team ?? i) === k ? 'selected' : ''}>${esc(t('editor.team', { n: k + 1 }))}</option>`).join('');
   const who = (['human', 'computer'] as const)
     .map((k) => `<button class="ed-chip${ai[i] === (k === 'computer') ? ' on' : ''}" data-cmd="who" data-player="${i}" data-id="${k}-${i}">${esc(t(`home.${k}`))}</button>`)
     .join('');
@@ -103,7 +103,7 @@ export function playersHtml(view: EditorView, asked?: string): PanelView {
       ${fieldHtml(t('home.tagCo'), select('tagCo', coOptions(ed, p.tagCo, true, t('home.noTag'))))}
       ${fieldHtml(t('editor.playerFunds'), numberInput(`data-player="${i}" data-pf="funds"`, p.funds, 0, 999990, String(m.startingFunds ?? 0)))}
       <div class="ed-chips">${who}</div>${remove}</section>
-    ${m.players.length < 4 ? `<button class="ed-chip" data-cmd="addPlayer">${esc(t('editor.addPlayer'))}</button>` : ''}
+    ${m.players.length < MAX_PLAYERS ? `<button class="ed-chip" data-cmd="addPlayer">${esc(t('editor.addPlayer'))}</button>` : ''}
     <p class="ed-note">${esc(t('editor.playersHint'))}</p>`;
   return { tabs, page, body };
 }

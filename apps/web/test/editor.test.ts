@@ -817,6 +817,22 @@ describe('editor windows, palettes and confirmations', () => {
     expect(ed.map.players).toHaveLength(2);
   });
 
+  it('adds a fifth army, Black Hole, on a team of its own, and offers no sixth', () => {
+    const ed = new Editor(playable());
+    for (let i = 0; i < 3; i++) expect(ed.edit(addPlayer)).toBe(true);
+    expect(ed.map.players.map((p) => p.army)).toEqual(['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole']);
+    expect(ed.map.players.map((p) => p.team)).toEqual([0, 1, 2, 3, 4]);
+    expect(ed.edit(addPlayer)).toBe(false);
+    expect(ed.map.players).toHaveLength(5);
+    const page = playersHtml(view(ed), '4').body;
+    expect(page).not.toContain('data-cmd="addPlayer"');
+    expect(page).toContain('<option value="4" selected>');
+    expect(playersHtml(view(ed), '3').body).not.toContain('data-cmd="addPlayer"');
+    ed.edit((m) => removePlayer(m, 4));
+    expect(playersHtml(view(ed), '3').body).toContain('data-cmd="addPlayer"');
+    expect(parseMapFile(mapFileText(newMap(8, 6, 5))).players).toHaveLength(5);
+  });
+
   it('pages the rules: the custom cards only with custom rules, dropping them asked twice', () => {
     const ed = new Editor(playable());
     const rules = (asking: string | null = null) => new RulesPanel(view(ed, asking));

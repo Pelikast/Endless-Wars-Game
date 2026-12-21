@@ -114,7 +114,7 @@ describe('SupabaseMatches', () => {
     const settings = { fog: false, funds: 0, turnHours: null };
     await service.create({ mapId: MATCH, settings, co: null, teams: [0, 0, 1, 1] });
     expect(calls.map((c) => c.body)).toEqual([{ op: 'create', mapId: MATCH, settings, co: null, teams: [0, 0, 1, 1] }]);
-    await expect(service.create({ mapId: MATCH, settings, co: null, teams: [0, 0, 1, 4] })).rejects.toMatchObject({ code: 'invalid', reason: 'teams' });
+    await expect(service.create({ mapId: MATCH, settings, co: null, teams: [0, 0, 1, 5] })).rejects.toMatchObject({ code: 'invalid', reason: 'teams' });
     expect(calls).toHaveLength(1);
   });
 

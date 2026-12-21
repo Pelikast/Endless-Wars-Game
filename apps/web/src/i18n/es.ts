@@ -787,7 +787,7 @@ export const es: Messages = {
       problemSize: 'Este informe es demasiado grande para enviarlo: guárdalo en un archivo.',
       problemsFull: 'Ahora no se pueden recibir informes: inténtalo más tarde o guarda el informe en un archivo.',
       noServer: 'Para enviarlo hace falta el servicio en línea, que esta versión no tiene: guarda el informe en un archivo.',
-      armies: "Una batalla en línea necesita un mapa de 2 a 4 ejércitos.",
+      armies: "Una batalla en línea necesita un mapa de 2 a 5 ejércitos.",
       clock: "Este mapa tiene un reloj en tiempo real o un satélite: no se puede jugar en línea.",
       matchesOpen: "Ya tienes 30 batallas en curso: termina alguna primero.",
       matchesDay: "Has creado muchas batallas hoy: vuelve a intentarlo mañana.",

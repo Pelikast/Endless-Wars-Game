@@ -785,7 +785,7 @@ export const en = {
       problemSize: 'This report is too large to send: save it as a file instead.',
       problemsFull: 'Problem reports cannot be received right now: try again later, or save the report as a file.',
       noServer: 'Sending needs the online service, which this version does not have: save the report as a file instead.',
-      armies: "An online battle needs a map with 2 to 4 armies.",
+      armies: "An online battle needs a map with 2 to 5 armies.",
       clock: "This map has a real-time clock or a battle satellite: it cannot be played online.",
       matchesOpen: "You already have 30 battles going: finish some first.",
       matchesDay: "You made a lot of battles today: try again tomorrow.",

@@ -793,7 +793,7 @@ export const fr: Messages = {
       problemSize: 'Ce rapport est trop gros pour être envoyé : enregistre-le plutôt dans un fichier.',
       problemsFull: 'Les rapports ne peuvent pas être reçus pour l’instant : réessaie plus tard, ou enregistre le rapport dans un fichier.',
       noServer: 'L’envoi demande le service en ligne, absent de cette version : enregistre plutôt le rapport dans un fichier.',
-      armies: "Une bataille en ligne demande une carte de 2 à 4 armées.",
+      armies: "Une bataille en ligne demande une carte de 2 à 5 armées.",
       clock: "Cette carte a un chrono en temps réel ou un satellite : elle ne se joue pas en ligne.",
       matchesOpen: "Tu as déjà 30 batailles en cours : termines-en d’abord.",
       matchesDay: "Tu as créé beaucoup de batailles aujourd’hui : réessaie demain.",

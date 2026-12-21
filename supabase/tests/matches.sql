@@ -361,3 +361,35 @@ select pg_temp.check(not match_leave(:m5, 1, :zed), 'nor left');
 select pg_temp.check((select status = 'active' and rev = 1 from matches where id = :m5) and (select count(*) = 2 from match_seats where match_id = :m5), 'it is untouched');
 reset role;
 reset role;
+
+-- Five armies (migration 20261221120000): a battle holds five seats, the fifth being seat 4, and no sixth.
+-- Five new players: the others hold as many battles as the limit allows.
+\set m6 '\'30000000-0000-0000-0000-000000000006\''
+\set p0 '\'00000000-0000-0000-0000-00000000fa00\''
+\set p1 '\'00000000-0000-0000-0000-00000000fa01\''
+\set p2 '\'00000000-0000-0000-0000-00000000fa02\''
+\set p3 '\'00000000-0000-0000-0000-00000000fa03\''
+\set p4 '\'00000000-0000-0000-0000-00000000fa04\''
+insert into auth.users (id, email) values (:p0, 'p0@example.com'), (:p1, 'p1@example.com'), (:p2, 'p2@example.com'), (:p3, 'p3@example.com'), (:p4, 'p4@example.com');
+create function pg_temp.five(p_status text, p_seat integer, p_armies jsonb) returns jsonb language sql as $$
+  select jsonb_set(jsonb_set(pg_temp.commit(p_status, 0, '[]', '[]'), '{match,armies}', p_armies), '{match,current_seat}', to_jsonb(p_seat))
+$$;
+grant execute on function pg_temp.five(text, integer, jsonb) to service_role;
+set role service_role;
+select match_create(:m6, :p0, repeat('6', 64), jsonb_set(pg_temp.five('open', 0, '["os", "bm", "ge", "yc", "bh"]'), '{seats}', jsonb_build_array(pg_temp.seat(0, :p0))));
+select pg_temp.check(match_commit(:m6, 0, jsonb_set(jsonb_set(pg_temp.five('active', 4, '["os", "bm", "ge", "yc", "bh"]'), '{seats}',
+  jsonb_build_array(pg_temp.seat(0, :p0), pg_temp.seat(1, :p1), pg_temp.seat(2, :p2), pg_temp.seat(3, :p3), pg_temp.seat(4, :p4))), '{views}',
+  jsonb_build_array(pg_temp.view(0, :p0, 0, '[]', false), pg_temp.view(1, :p1, 0, '[]', false), pg_temp.view(2, :p2, 0, '[]', false), pg_temp.view(3, :p3, 0, '[]', false), pg_temp.view(4, :p4, 0, '[]', false)))),
+  'a battle of five armies starts with five seats and five views');
+select pg_temp.check((select cardinality(armies) = 5 and current_seat = 4 from matches where id = :m6), 'five armies, the fifth in turn');
+select pg_temp.check((select count(*) = 5 and max(seat) = 4 from match_seats where match_id = :m6), 'five seats, up to seat 4');
+select pg_temp.check((select count(*) = 5 from match_views where match_id = :m6), 'five views');
+do $$ begin
+  perform match_commit('30000000-0000-0000-0000-000000000006', 1, jsonb_set(pg_temp.five('active', 0, '["os", "bm", "ge", "yc", "bh"]'), '{seats}', jsonb_build_array(pg_temp.seat(5, '00000000-0000-0000-0000-00000000fa00'))));
+  raise exception 'FAILED: a sixth seat';
+exception when check_violation then null; end $$;
+do $$ begin
+  perform match_create(gen_random_uuid(), '00000000-0000-0000-0000-00000000fa00', repeat('7', 64), pg_temp.five('open', 0, '["os", "bm", "ge", "yc", "bh", "os"]'));
+  raise exception 'FAILED: a battle of six armies';
+exception when check_violation then null; end $$;
+reset role;

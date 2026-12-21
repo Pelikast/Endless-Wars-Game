@@ -86,5 +86,5 @@ export type Weather = (typeof WEATHERS)[number];
 export const LANDSCAPES = ['normal', 'snow', 'desert', 'wasteland'] as const;
 export type Landscape = (typeof LANDSCAPES)[number];
 
-/** Player slot on a map: 0-based, up to 4 armies (5 in AW2 maps is not supported). */
+/** Player slot on a map: 0-based, up to 5 armies (`ARMIES`, one slot each). */
 export type PlayerIndex = number;

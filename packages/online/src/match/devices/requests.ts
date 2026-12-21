@@ -1,7 +1,7 @@
 import { ARMIES, GAMES, MAX_SIZE, type Action, type GameId } from '@awm/engine';
 import { isInt, isObject, MAX_ACTIONS, type Checked } from '../../validate.js';
 import { checkDeviceAction, checkSettings, isCoId, isUuid } from '../fields.js';
-import { checkMatchMap, MAX_ARMIES } from '../maps.js';
+import { checkMatchMap, MAX_ARMIES, MAX_TEAM } from '../maps.js';
 import type { MatchOutcome, MatchRequest } from '../types.js';
 import { checkFingerprint } from './fingerprint.js';
 import { checkSeatPlan } from './plan.js';
@@ -13,7 +13,6 @@ import type { DeviceSource, DeviceTurn, SeatPlan } from './types.js';
  * and `turn`, read field by field with a reason for each refusal. Pure, called by `checkMatchRequest`.
  */
 
-const MAX_TEAM = 3;
 /** Turns one chunk may hold: at most `MAX_TURNS_PER_ARMY` for each of the most armies a map has (`walkChunk` checks it against the plan). */
 const MAX_CHUNK_TURNS = MAX_ARMIES * MAX_TURNS_PER_ARMY;
 /**

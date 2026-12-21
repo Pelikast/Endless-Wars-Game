@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_RULES, mapIssues, parseMapFile, resolveRuleset, type MapDef } from '../src/index.js';
+import { GAME_RULES, mapIssues, MapFileError, MAX_PLAYERS, parseMapFile, resolveRuleset, type MapDef } from '../src/index.js';
 
 /** 8x8 plains, an HQ each, an infantry each; `extra` adds or replaces fields of the file. */
 function file(extra: Record<string, unknown> = {}): string {
@@ -119,5 +119,25 @@ describe('map file scripted turns', () => {
     expect(turnsOf([{ player: 1, day: 1, orders: [{ x: 6, y: 6, path: [[9, 6]] }] }])).toBeUndefined();
     expect(turnsOf([{ player: 2, day: 1, orders: [] }, { player: 1, day: 0, orders: [] }, 'x'])).toBeUndefined();
     expect(turnsOf({})).toBeUndefined();
+  });
+});
+
+describe('map file players', () => {
+  const armies = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole', 'orangeStar'];
+  const withPlayersList = (n: number) => armies.slice(0, n).map((army) => ({ army }));
+  const withPlayers = (n: number) => file({ players: withPlayersList(n) });
+
+  it('accepts two to five armies, Black Hole among them, and refuses one or six', () => {
+    expect(parseMapFile(withPlayers(2)).players).toHaveLength(2);
+    expect(parseMapFile(withPlayers(5)).players.map((p) => p.army)).toEqual(armies.slice(0, 5));
+    expect(MAX_PLAYERS).toBe(5);
+    expect(() => parseMapFile(withPlayers(6))).toThrow(MapFileError);
+    expect(() => parseMapFile(withPlayers(1))).toThrow(MapFileError);
+  });
+
+  it('lets a property belong to the fifth army and refuses an owner beyond it', () => {
+    const tiles = (owner: number) => Array.from({ length: 64 }, (_, i) => (i === 0 ? { terrain: 'hq', owner } : { terrain: 'plain' }));
+    expect(parseMapFile(file({ players: withPlayersList(5), tiles: tiles(4) })).tiles[0]).toEqual({ terrain: 'hq', owner: 4 });
+    expect(() => parseMapFile(file({ players: withPlayersList(5), tiles: tiles(5) }))).toThrow(MapFileError);
   });
 });

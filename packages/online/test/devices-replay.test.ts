@@ -45,6 +45,18 @@ describe('chunks built from the replayed state', () => {
     expect(r.progress).toEqual(b.record.progress);
   });
 
+  it('plays five armies, Black Hole the fifth, three people and two computers: each chunk walked, the log replayed to the same state', async () => {
+    const b = playChunks(startBattle(planOf('H0', 'C1', 'H2', 'C3', 'H4'), islandWith(5, { dayLimit: 3 })), 20, 2);
+    expect(b.pos.state.players.map((p) => p.army)).toEqual(['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole']);
+    expect(b.record.progress?.ended).not.toBeNull();
+    expect(turnsOf(b.log[0]!).map((t) => t.seat)).toEqual([0, 1]);
+    expect(b.log.some((e) => turnsOf(e).some((t) => t.seat === 4))).toBe(true);
+    const r = replay(b);
+    if (!r.ok) throw new Error(`${r.seq}:${r.reason}:${r.detail}`);
+    expect(await hash(r.state)).toBe(await hash(b.pos.state));
+    expect(r.progress).toEqual(b.record.progress);
+  });
+
   it('plays 2 humans and 2 computers between them, a few legal moves each turn', async () => {
     const b = playChunks(startBattle(planOf('H0', 'C1', 'H2', 'C3')), 5, 3);
     expect(b.log).toHaveLength(5);

@@ -8,9 +8,9 @@ import { checkPublish, isInt, isKnownCo, type Checked } from '../validate.js';
  */
 
 export const MIN_ARMIES = 2;
-export const MAX_ARMIES = 4;
-/** The highest team a host may give an army (teams 0 to 3, as many as armies). */
-export const MAX_TEAM = 3;
+export const MAX_ARMIES = 5;
+/** The highest team a host may give an army (teams 0 to 4, as many as armies). */
+export const MAX_TEAM = MAX_ARMIES - 1;
 
 /** Whether `v` is a team a host may give an army. */
 export const isTeam = (v: unknown): v is number => isInt(v, 0, MAX_TEAM);
@@ -19,7 +19,7 @@ export const isTeam = (v: unknown): v is number => isInt(v, 0, MAX_TEAM);
 export const hasTwoTeams = (teams: readonly number[]): boolean => new Set(teams).size >= 2;
 
 /**
- * The teams a host chose, one per army (`armies`, or from 2 to 4 while the map is not loaded yet),
+ * The teams a host chose, one per army (`armies`, or from 2 to 5 while the map is not loaded yet),
  * on at least two teams; null otherwise.
  */
 export function checkTeams(raw: unknown, armies: number | null): number[] | null {
@@ -36,7 +36,7 @@ export const teamsOf = (map: MapDef): number[] => map.players.map((p, i) => p.te
 /** Whether the map has a real-time limit or a battle satellite: their clock is counted by one device, which the others cannot replay. */
 export const needsClock = (m: MapDef): boolean => !!m.satellite || !!m.objectives?.some((o) => o.type === 'timeLimit');
 
-/** A map the server may keep: whatever may be published, with 2 to 4 armies and no objective that needs the device's clock. */
+/** A map the server may keep: whatever may be published, with 2 to 5 armies and no objective that needs the device's clock. */
 function checkSharedMap(map: unknown): Checked<MapDef> {
   const checked = checkPublish(map);
   if (!checked.ok) return checked;

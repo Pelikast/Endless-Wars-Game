@@ -16,11 +16,12 @@ describe('checkSeatPlan', () => {
     expect(checkSeatPlan([H(0), H(0), C(1)], 3)).not.toBeNull();
   });
 
-  it('refuses a wrong length or a number of armies outside 2 to 4', () => {
+  it('refuses a wrong length or a number of armies outside 2 to 5', () => {
     expect(checkSeatPlan([H(0), H(1)], 3)).toBeNull();
     expect(checkSeatPlan([H(0), H(1), C(2)], 2)).toBeNull();
     expect(checkSeatPlan([H(0)], 1)).toBeNull();
-    expect(checkSeatPlan([H(0), H(1), H(2), H(3), C(0)], 5)).toBeNull();
+    expect(checkSeatPlan([H(0), H(1), H(2), H(3), C(0), C(1)], 6)).toBeNull();
+    expect(checkSeatPlan([H(0), H(1), H(2), H(3), C(0)], 5)).toHaveLength(5);
     expect(checkSeatPlan('plan', 2)).toBeNull();
   });
 
@@ -30,7 +31,8 @@ describe('checkSeatPlan', () => {
   });
 
   it('refuses a bad team, a bad kind, and COs on a human seat', () => {
-    expect(checkSeatPlan([H(0), H(4)], 2)).toBeNull();
+    expect(checkSeatPlan([H(0), H(5)], 2)).toBeNull();
+    expect(checkSeatPlan([H(0), H(4)], 2)).toHaveLength(2);
     expect(checkSeatPlan([H(0), H(-1)], 2)).toBeNull();
     expect(checkSeatPlan([H(0), H(1.5)], 2)).toBeNull();
     expect(checkSeatPlan([H(0), { by: 'robot', team: 1 }], 2)).toBeNull();

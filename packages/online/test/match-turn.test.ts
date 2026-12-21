@@ -10,13 +10,14 @@ const SETTINGS: MatchSettings = { fog: false, funds: 1000, turnHours: 72 };
 /** A plains map, an HQ per army in a corner, the given units. */
 function plains(w: number, h: number, units: [UnitTypeId, number, number, number][], armies = 2, extra: Partial<MapDef> = {}): MapDef {
   const tiles: { terrain: TerrainId; owner?: number }[] = Array.from({ length: w * h }, () => ({ terrain: 'plain' }));
-  const corners = [0, w * h - 1, w - 1, (h - 1) * w];
+  const corners = [0, w * h - 1, w - 1, (h - 1) * w, Math.floor(h / 2) * w + Math.floor(w / 2)];
   for (let a = 0; a < armies; a++) tiles[corners[a]!] = { terrain: 'hq', owner: a };
-  const players = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet'].slice(0, armies).map((army) => ({ army }));
+  const players = ['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole'].slice(0, armies).map((army) => ({ army }));
   return { formatVersion: 1, name: 'Plains', width: w, height: h, tiles, units: units.map(([type, owner, x, y]) => ({ type, owner, x, y })), players, rules: { base: 'aw2' }, ...extra };
 }
 
 const duel = () => plains(6, 5, [['infantry', 0, 1, 2], ['tank', 0, 1, 3], ['infantry', 1, 4, 2]]);
+const penta = () => plains(7, 7, [['infantry', 0, 1, 1], ['infantry', 1, 5, 5], ['infantry', 2, 5, 1], ['infantry', 3, 1, 5], ['infantry', 4, 3, 2]], 5);
 const quad = () => plains(6, 6, [['infantry', 0, 1, 1], ['infantry', 1, 4, 4], ['infantry', 2, 4, 1], ['infantry', 3, 1, 4]], 4);
 
 /** A started battle: `users[i]` in seat i; `teams` as the host chose them. */
@@ -82,17 +83,26 @@ describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
     expect(reason(checkMatchRequest({ op: 'act', match: MATCH, seq: 0, action: long }))).toBe('action');
   });
 
-  it('reads the host\'s teams: one per army, 0 to 3, on two teams at least, counted against the map once it is known', () => {
+  it('reads the host\'s teams: one per army, 0 to 4, on two teams at least, counted against the map once it is known', () => {
     const create = { op: 'create', map: quad(), settings: SETTINGS, co: null };
     expect(checkMatchRequest({ ...create, teams: [0, 0, 1, 1] })).toMatchObject({ ok: true, value: { op: 'create', teams: [0, 0, 1, 1] } });
     expect(checkMatchRequest(create)).not.toHaveProperty('value.teams');
     // A published map is loaded later: only the shape is checked now.
     expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: SETTINGS, co: null, teams: [2, 3] }))).toBe('ok');
-    for (const teams of [[0, 1], [0, 0, 1, 1, 1], [0, 0, 0, 0], [0, 0, 1, 4], [0, 0, 1, -1], [0, 0, 1, 1.5], [0, 0, 1, '1'], 'ff', {}, null, []])
+    for (const teams of [[0, 1], [0, 0, 1, 1, 1], [0, 0, 0, 0], [0, 0, 1, 5], [0, 0, 1, -1], [0, 0, 1, 1.5], [0, 0, 1, '1'], 'ff', {}, null, []])
       expect(reason(checkMatchRequest({ ...create, teams }))).toBe('teams');
-    for (const teams of [[0], [0, 0], [0, 1, 0, 1, 0], [1, 1, 1]]) expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: SETTINGS, co: null, teams }))).toBe('teams');
+    for (const teams of [[0], [0, 0], [0, 1, 0, 1, 0, 1], [1, 1, 1]]) expect(reason(checkMatchRequest({ op: 'create', mapId: MATCH, settings: SETTINGS, co: null, teams }))).toBe('teams');
     // The map's own refusal comes first.
     expect(reason(checkMatchRequest({ ...create, map: { ...quad(), name: '' }, teams: [0, 0, 0, 0] }))).toBe('noName');
+  });
+
+  it('takes maps of two to five armies, Black Hole included, and teams for each of them', () => {
+    expect(reason(checkMatchMap(penta()))).toBe('ok');
+    expect(reason(checkMatchMap({ ...penta(), players: [...penta().players, { army: 'orangeStar' }] }))).toBe('file.players');
+    const create = { op: 'create', map: penta(), settings: SETTINGS, co: null };
+    expect(checkMatchRequest({ ...create, teams: [0, 0, 0, 0, 1] })).toMatchObject({ ok: true, value: { teams: [0, 0, 0, 0, 1] } });
+    expect(checkMatchRequest({ ...create, teams: [0, 1, 2, 3, 4] })).toMatchObject({ ok: true });
+    for (const teams of [[0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1], [0, 1, 2, 3, 5]]) expect(reason(checkMatchRequest({ ...create, teams }))).toBe('teams');
   });
 
   it('refuses maps a battle cannot be played on', () => {
@@ -120,6 +130,21 @@ describe('battle requests (checkMatchRequest, checkMatchMap)', () => {
     expect(setup.map.startingFunds).toBe(3000);
     expect(setup.map.players.every((p) => !('funds' in p))).toBe(true);
     expect(setup.cos).toEqual(['aw2:andy', null]);
+  });
+});
+
+describe('a battle of five armies', () => {
+  it('seats five people, plays the turns in order and ends when the four on a team have beaten the fifth', () => {
+    let r = started(penta(), SETTINGS, ['ann', 'bob', 'cat', 'dan', 'eve'], [0, 0, 0, 0, 1]);
+    expect(matchStatus(r)).toBe('active');
+    expect(r.setup.map.players.map((p) => p.army)).toEqual(['orangeStar', 'blueMoon', 'greenEarth', 'yellowComet', 'blackHole']);
+    expect(teamsOf(r.setup.map)).toEqual([0, 0, 0, 0, 1]);
+    for (const user of ['ann', 'bob', 'cat', 'dan']) r = ok(act(r, user, END)).record;
+    expect(r.state?.current).toBe(4);
+    expect(viewFor(r.state!, matchRules(r), 4).players.map((p) => p.team)).toEqual([0, 0, 0, 0, 1]);
+    r = ok(act(r, 'eve', { type: 'resign' })).record;
+    expect(matchStatus(r)).toBe('ended');
+    expect(r.state?.winnerTeam).toBe(0);
   });
 });
 

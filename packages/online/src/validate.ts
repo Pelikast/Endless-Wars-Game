@@ -232,7 +232,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   return { ok: true, value: state };
 }
 
-/** Longest CO list a submitted game carries (one entry per army; a map has at most 4) and longest CO id. */
+/** Longest CO list a submitted game carries (one entry per army; a map has at most 5) and longest CO id. */
 const MAX_COS = 16;
 const MAX_CO_ID = 64;
 
