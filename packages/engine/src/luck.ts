@@ -1,6 +1,7 @@
 import { isInt } from './check.js';
+import type { GameId } from './ids.js';
 import type { Ruleset } from './rules.js';
-import type { GameState } from './state.js';
+import type { GameState, MapDef } from './state.js';
 
 /**
  * The luck lock of the original campaigns, a rule of the mission's script rather than of the game
@@ -15,7 +16,9 @@ import type { GameState } from './state.js';
  * - `capture`: from the moment a unit starts capturing the property on that tile (AW1 Field Training's
  *   Tank Ops waits for the Capture command there).
  * Read from the player's ROM with the mission and, unlike its dialogue, part of its rules: a ranked
- * game replayed on the server has it too. `GameState.fixBugs` lifts it.
+ * game replayed on the server has it too. It is an intended rule and not one of the original's bugs
+ * (owner, 22/12/2026): `GameState.fixBugs` leaves it alone. A free game may switch it off
+ * (`GameState.luckLockOff`).
  */
 export type LuckLock = { day: number; player: number } | { capture: [number, number] };
 
@@ -28,14 +31,17 @@ export function readLuckLock(v: unknown, nPlayers: number, w: number, h: number)
   return undefined;
 }
 
-/** Whether a combat of these rules has a luck lock to obey: the two GBA games' (Dual Strike's scripts have none). */
-const lockable = (rules: Ruleset) => rules.base === 'aw1' || rules.base === 'aw2';
+/** Whether a game's combats have a luck lock to obey: the two GBA games' (Dual Strike's scripts have none). */
+const lockable = (base: GameId) => base === 'aw1' || base === 'aw2';
+
+/** Whether a map played with `base`'s rules has a lock, so that switching it off (`luckLockOff`) means something. */
+export const hasLuckLock = (map: Pick<MapDef, 'luckLock'>, base: GameId) => map.luckLock !== undefined && lockable(base);
 
 /**
- * Whether battles are fought without luck now. `fixBugs` is read here, at use, and not when the lock
- * engages: a game created with the variant gets the flag after `createGame` has run its first turn start.
+ * Whether battles are fought without luck now. `luckLockOff` is read here, at use, and not when the lock
+ * engages: a game created with the option gets the flag after `createGame` has run its first turn start.
  */
-export const luckIsLocked = (s: GameState, rules: Ruleset) => s.luckLocked === true && !s.fixBugs && lockable(rules);
+export const luckIsLocked = (s: GameState, rules: Ruleset) => s.luckLocked === true && !s.luckLockOff && lockable(rules.base);
 
 /**
  * At the start of the current player's turn: the lock of a `day` / `player` rule engages once that turn is
@@ -44,13 +50,13 @@ export const luckIsLocked = (s: GameState, rules: Ruleset) => s.luckLocked === t
  */
 export function engageTurnLuckLock(s: GameState, rules: Ruleset): void {
   const rule = s.luckLock;
-  if (!rule || s.luckLocked || !lockable(rules) || !('day' in rule)) return;
+  if (!rule || s.luckLocked || !lockable(rules.base) || !('day' in rule)) return;
   if (s.day > rule.day || (s.day === rule.day && s.current >= rule.player)) s.luckLocked = true;
 }
 
 /** A unit starts capturing the property on (x, y): the lock of a `capture` rule engages. */
 export function engageCaptureLuckLock(s: GameState, rules: Ruleset, x: number, y: number): void {
   const rule = s.luckLock;
-  if (!rule || s.luckLocked || !lockable(rules) || !('capture' in rule)) return;
+  if (!rule || s.luckLocked || !lockable(rules.base) || !('capture' in rule)) return;
   if (rule.capture[0] === x && rule.capture[1] === y) s.luckLocked = true;
 }

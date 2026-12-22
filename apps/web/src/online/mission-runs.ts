@@ -41,10 +41,13 @@ function keptTicket(): MissionRunTicket | null {
     : null;
 }
 
-/** The kept ticket when `setup` is the game it was handed out for (same mission, seed, revision and variant), else null. */
+/**
+ * The kept ticket when `setup` is the game it was handed out for (same mission, seed, revision and variant), else
+ * null. A game with the luck lock switched off is a free game: no ticket is its own.
+ */
 export function ticketMatching(ticket: MissionRunTicket | null, setup: GameSetup): MissionRunTicket | null {
   const same = ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision && !!ticket.fixBugs === !!setup.fixBugs;
-  return same ? ticket : null;
+  return same && !setup.luckLockOff ? ticket : null;
 }
 
 const ticketOf = (setup: GameSetup): MissionRunTicket | null => ticketMatching(keptTicket(), setup);

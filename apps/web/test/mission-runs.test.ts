@@ -170,3 +170,27 @@ describe('a leaderboard game on the device', () => {
     expect(await missionBoards().leaderboard(wider, 'normal')).toEqual([]);
   });
 });
+
+describe('a mission with a luck lock', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const locked: RomMission = { ...m, map: { ...m.map, luckLock: { day: 1, player: 0 } } };
+  const draft = draftFor(locked.id, locked.map, { base: locked.game });
+  const off = gameSetup(stepRow(draft, { kind: 'luckLock', player: 0 }, 1), 7);
+
+  it('asks the server for no run when the lock is switched off', async () => {
+    const items: Record<string, string> = {};
+    vi.stubGlobal('localStorage', { getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => void (items[k] = v), removeItem: (k: string) => void delete items[k] });
+    await online().verifyCode('ann@example.com', '1');
+    const start = vi.spyOn(online(), 'startMissionRun');
+    expect(await rankedMissionSetup(off, locked)).toBe(off);
+    expect(start).not.toHaveBeenCalled();
+    expect(items['awm.missionRun']).toBeUndefined();
+    expect(missionRunLevel(gameSetup(draft, 7), missionContentOf(locked)!)).toBe('normal');
+    start.mockRestore();
+  });
+
+  it('matches no ticket with the lock switched off', () => {
+    const ticket = { runId: 'r', missionId: locked.id, seed: 7, level: 'normal' as const, aiRevision: 3 };
+    expect(ticketMatching(ticket, { ...off, aiRevision: 3 })).toBeNull();
+  });
+});

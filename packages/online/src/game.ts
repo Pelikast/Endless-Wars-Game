@@ -45,6 +45,8 @@ export interface GameSetup {
   aiRevision?: number;
   /** The owner's "fix the original game's bugs" variant (`GameState.fixBugs`); absent or false: the original, bugs included. */
   fixBugs?: boolean;
+  /** The mission's luck lock switched off (`GameState.luckLockOff`), in a free game only; absent or false: as the mission has it. */
+  luckLockOff?: boolean;
 }
 
 /** Rules a map plays with, once the player picked the base game. */
@@ -74,8 +76,9 @@ export function startGame(setup: GameSetup): { rules: Ruleset; exact: Ruleset; s
   const { rules, exact } = rulesFor(map, setup.base);
   const state = createGame(map, rules, setup.seed);
   if (setup.aiRevision !== undefined) state.aiRevision = setup.aiRevision;
-  // Only when true: the state of a game without the variant stays as it always was.
+  // Only when true: the state of a game without these options stays as it always was.
   if (setup.fixBugs) state.fixBugs = true;
+  if (setup.luckLockOff) state.luckLockOff = true;
   return { rules, exact, state };
 }
 

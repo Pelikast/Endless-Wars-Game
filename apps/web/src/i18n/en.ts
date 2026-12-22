@@ -32,7 +32,7 @@ export const en = {
     demoMaps: 'Demo maps',
     newMapAbout: 'An empty 20×14 map to draw: terrain, buildings, units, armies, rules and dialogue.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally, the computer\'s attack choices no longer overflow, and no mission locks luck. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', luckLock: 'Luck lock', luckLockHelp: 'Some campaign missions switch luck off, as in the original. Off: luck stays on; the game is not ranked.', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally and the computer\'s attack choices no longer overflow. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
   mainMenu: {
     title: 'Main menu',
     back: 'Back',
@@ -252,6 +252,7 @@ export const en = {
   },
   rules: {
     bugsFixed: 'The original game\'s bugs are fixed in this game (the computer plays without them).',
+    luckLockOff: 'This mission’s luck lock is off in this game: luck stays on, and the game is not ranked.',
     title: 'Rules of this map',
     exact: 'This map uses the exact rules of {game}.',
     custom: 'This map changes these rules of {game}:',

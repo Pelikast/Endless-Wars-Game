@@ -211,10 +211,17 @@ export interface GameState {
    */
   aiRevision?: number;
   /**
-   * The owner's "fix the original game's bugs" variant: the computer plays the GBA AI without AW1's
-   * soldier fire-test sign error and the 16-bit wrap of its attack score (packages/ai), and AW1's
-   * luck lock (mission scripts, engine) is lifted. Absent or false: the original with its bugs.
-   * Ranked games of the variant have their own leaderboards.
+   * The player switched the mission's luck lock off (luck.ts), an advanced option of a free game: such a
+   * game is on no leaderboard, and a ranked replay drops the field. Absent or false: the lock as the
+   * mission's script has it.
+   */
+  luckLockOff?: boolean;
+  /**
+   * The owner's "fix the original game's bugs" variant: the computer plays the GBA AI without the
+   * original's bugs, AW1's soldier fire-test sign error and the 16-bit wrap of its attack score among
+   * them (packages/ai). The luck lock is a rule, not a bug: untouched (games saved before 0.3.6 with the
+   * variant had it lifted, and have it from now on; nothing stored is migrated). Absent or false: the
+   * original with its bugs. Ranked games of the variant have their own leaderboards.
    */
   fixBugs?: boolean;
   /** The map's battle satellite (satellite.ts); absent: none. */

@@ -4,7 +4,7 @@ import type { RomMission } from '@awm/rom';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { campaignGames, missionsOf, openingOn, seriesOf } from '../src/game/campaign-list.js';
 import { Controller } from '../src/game/controller.js';
-import { Session } from '../src/game/session.js';
+import { rulesFor, Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
 import { canFixBugs, coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { scrollToReveal } from '../src/ui/widgets/list.js';
@@ -16,6 +16,7 @@ import { setLanguage, t } from '../src/i18n/index.js';
 import type { SavedGame } from '../src/settings.js';
 import { esc } from '../src/ui/dom.js';
 import { replaceQuestion, sheetBarHtml } from '../src/ui/setup/sheet.js';
+import { rulesSheetHtml } from '../src/ui/game/rules-sheet.js';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const island = DEMO_MAPS.island;
@@ -335,5 +336,39 @@ describe('the fixed-bugs variant of the setup', () => {
     expect(gameSetup({ ...fixed, base: 'awds' }, 1)).not.toHaveProperty('fixBugs');
     expect(gameSetup({ ...fixed, ai: [false, false] }, 1)).not.toHaveProperty('fixBugs');
     expect(rowValue(stepRow(fixed, row, 1), row)).toBe('original');
+  });
+});
+
+describe('the luck lock option of the setup', () => {
+  const locked: MapDef = { ...island, luckLock: { day: 1, player: 0 } };
+  const draft = draftFor('aw2:1', locked, { base: 'aw2' });
+  const row = { kind: 'luckLock', player: 0 } as const;
+
+  it('is offered for a map with a lock under AW1 or AW2 rules, with or without a computer, on the long page only', () => {
+    expect(setupRows(draft)).toContainEqual(row);
+    expect(missionRows(draft).some((r) => r.kind === 'luckLock')).toBe(false);
+    expect(setupRows({ ...draft, ai: [false, false] })).toContainEqual(row);
+    expect(setupRows({ ...draft, base: 'awds' }).some((r) => r.kind === 'luckLock')).toBe(false);
+    expect(setupRows(draftFor('aw2:1', island, { base: 'aw2' })).some((r) => r.kind === 'luckLock')).toBe(false);
+  });
+
+  it('is on by default, and reaches the setup only when switched off where offered', () => {
+    expect(rowChoices(draft, row)).toEqual(['off', 'on']);
+    expect(rowValue(draft, row)).toBe('on');
+    expect(gameSetup(draft, 1)).not.toHaveProperty('luckLockOff');
+    const off = stepRow(draft, row, 1);
+    expect(rowValue(off, row)).toBe('off');
+    expect(gameSetup(off, 1)).toMatchObject({ luckLockOff: true });
+    expect(gameSetup(off, 1)).not.toHaveProperty('fixBugs');
+    expect(gameSetup({ ...off, base: 'awds' }, 1)).not.toHaveProperty('luckLockOff');
+    expect(gameSetup({ ...off, map: island }, 1)).not.toHaveProperty('luckLockOff');
+    expect(rowValue(stepRow(off, row, 1), row)).toBe('on');
+  });
+
+  it('is said in the rules of the game when off', () => {
+    const { rules, exact } = rulesFor(locked, 'aw2');
+    const note = esc(t('rules.luckLockOff'));
+    expect(rulesSheetHtml('', rules, exact, { luckLockOff: true })).toContain(note);
+    expect(rulesSheetHtml('', rules, exact, { fixBugs: true })).not.toContain(note);
   });
 });

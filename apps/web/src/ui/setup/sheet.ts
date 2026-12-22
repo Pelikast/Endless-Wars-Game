@@ -58,6 +58,9 @@ const ACTION_LABELS: Record<SheetAction, string> = {
   done: 'mainMenu.back',
 };
 
+/** The settings of the whole game rather than of an army: they follow the armies, each with its help line. */
+const GAME_ROW_HELP: Partial<Record<SetupRow['kind'], string>> = { luckLock: 'setup.luckLockHelp', fixBugs: 'setup.fixBugsHelp' };
+
 /** The question Play asks while a game is in progress: what it would replace, and a ranked attempt lost with it. */
 export function replaceQuestion(g: InProgressGame): string {
   const question = t('replaceGame.question', { name: g.name || t('editor.untitled'), day: g.day });
@@ -77,7 +80,7 @@ export function sheetBarHtml(buttons: { action: SheetAction; item: number }[], q
 /** The army's name labels its first line (who plays it). */
 function rowLabel(d: SetupDraft, row: SetupRow): string {
   if (row.kind === 'who') return armyName(d.map.players[row.player]?.army ?? '');
-  return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', fixBugs: 'setup.fixBugs' }[row.kind]);
+  return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', fixBugs: 'setup.fixBugs', luckLock: 'setup.luckLock' }[row.kind]);
 }
 
 function valueLabel(row: SetupRow, v: string): string {
@@ -93,6 +96,8 @@ function valueLabel(row: SetupRow, v: string): string {
       return v ? coLabel(v) : t('home.noTag');
     case 'fixBugs':
       return t(v === 'fixed' ? 'setup.on' : 'setup.off');
+    case 'luckLock':
+      return t(`setup.${v}`);
   }
 }
 
@@ -213,13 +218,16 @@ export class SetupSheet {
     this.hooks.changed();
   }
 
-  /** The armies: one block of lines per army, in its colour, then the line of the whole game (the bugs variant) with its help. */
+  /** The armies: one block of lines per army, in its colour, then the lines of the whole game (`GAME_ROW_HELP`). */
   private armiesHtml(rows: SetupRow[], picker: (row: SetupRow) => string): string {
     const armies = this.draft.map.players
-      .map((p, i) => `<div class="ew-player" style="--army:${hex(this.hooks.armyColor(p.army))}">${rows.filter((r) => r.kind !== 'fixBugs' && r.player === i).map(picker).join('')}</div>`)
+      .map((p, i) => `<div class="ew-player" style="--army:${hex(this.hooks.armyColor(p.army))}">${rows.filter((r) => !GAME_ROW_HELP[r.kind] && r.player === i).map(picker).join('')}</div>`)
       .join('');
-    const variant = rows.find((r) => r.kind === 'fixBugs');
-    return variant ? `${armies}${picker(variant)}<p class="ew-ptext ew-dim" role="note">${esc(t('setup.fixBugsHelp'))}</p>` : armies;
+    const game = rows.map((row) => {
+      const help = GAME_ROW_HELP[row.kind];
+      return help ? `${picker(row)}<p class="ew-ptext ew-dim" role="note">${esc(t(help))}</p>` : '';
+    });
+    return armies + game.join('');
   }
 
   private moveTo(i: number, sound = true): void {

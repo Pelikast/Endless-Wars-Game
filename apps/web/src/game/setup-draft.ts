@@ -3,7 +3,7 @@
  * base game, who plays each army and their COs, as rows of values that
  * ← → walk through. Pure: the screens only show it and send the steps.
  */
-import type { GameId, MapDef } from '@awm/engine';
+import { hasLuckLock, type GameId, type MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { computerArmies } from '@awm/online';
 import { DEMO_MAPS } from '../maps/index.js';
@@ -27,14 +27,17 @@ export interface SetupDraft {
   aiLevel: AiLevel[];
   /** The "fix the original game's bugs" variant (`GameSetup.fixBugs`): only offered where `canFixBugs`. */
   fixBugs: boolean;
+  /** The mission's luck lock, on as its script has it (`GameSetup.luckLockOff` when off): only offered where `hasLuckLock`. */
+  luckLock: boolean;
 }
 
 /**
  * One line of the setup window: one setting of one army, or the difficulty of the whole
  * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
+ * `fixBugs` and `luckLock` are settings of the whole game (`player` 0).
  */
 export interface SetupRow {
-  kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs';
+  kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs' | 'luckLock';
   player: number;
 }
 
@@ -82,7 +85,7 @@ interface DraftOptions {
 export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [] }: DraftOptions = {}): SetupDraft {
   const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
   const ai = computerArmies(map, humans);
-  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: false });
+  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: false, luckLock: true });
 }
 
 /** The armies the computer plays. */
@@ -100,6 +103,7 @@ export function setupRows(d: SetupDraft): SetupRow[] {
     rows.push({ kind: 'co', player });
     if (d.base === 'awds') rows.push({ kind: 'tag', player });
   });
+  if (hasLuckLock(d.map, d.base)) rows.push({ kind: 'luckLock', player: 0 });
   if (canFixBugs(d)) rows.push({ kind: 'fixBugs', player: 0 });
   return rows;
 }
@@ -117,6 +121,8 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
       return ['human', 'computer'];
     case 'fixBugs':
       return ['original', 'fixed'];
+    case 'luckLock':
+      return ['off', 'on'];
     case 'level':
     case 'difficulty':
       return [...AI_LEVELS];
@@ -140,6 +146,8 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
       return d.tagCos[row.player] ?? '';
     case 'fixBugs':
       return d.fixBugs ? 'fixed' : 'original';
+    case 'luckLock':
+      return d.luckLock ? 'on' : 'off';
   }
 }
 
@@ -161,6 +169,8 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
       return { ...d, tagCos: at(d.tagCos, value || null) };
     case 'fixBugs':
       return { ...d, fixBugs: value === 'fixed' };
+    case 'luckLock':
+      return { ...d, luckLock: value === 'on' };
   }
 }
 
@@ -180,6 +190,7 @@ export const gameSetup = (d: SetupDraft, seed: number): GameSetup => ({
   ai: d.ai,
   aiLevel: d.aiLevel,
   seed,
-  // Only when asked and offered: a setup without the variant stays what it always was.
+  // Only when asked and offered: a setup without these options stays what it always was.
   ...(d.fixBugs && canFixBugs(d) ? { fixBugs: true } : {}),
+  ...(!d.luckLock && hasLuckLock(d.map, d.base) ? { luckLockOff: true } : {}),
 });

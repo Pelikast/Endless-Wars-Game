@@ -34,7 +34,7 @@ export const pt: Messages = {
     demoMaps: 'Mapas de demonstração',
     newMapAbout: 'Um mapa vazio de 20×14 casas para desenhar: terreno, edifícios, unidades, exércitos, regras e diálogos.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:missão|missões}', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil', advanced: 'Opções avançadas', fixBugs: 'Corrigir os bugs do jogo original', fixBugsHelp: 'Por padrão, o computador joga com os bugs do jogo original. Corrigidos: os soldados do AW1 disparam normalmente, as escolhas de ataque do computador deixam de transbordar e nenhuma missão bloqueia a sorte. As partidas classificadas têm o seu próprio ranking.', on: 'Sim', off: 'Não', variant: 'Versão', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigidos' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:missão|missões}', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil', advanced: 'Opções avançadas', luckLock: 'Bloqueio da sorte', luckLockHelp: 'Algumas missões de campanha anulam a sorte, como no original. Não: a sorte continua; a partida não entra no ranking.', fixBugs: 'Corrigir os bugs do jogo original', fixBugsHelp: 'Por padrão, o computador joga com os bugs do jogo original. Corrigidos: os soldados do AW1 disparam normalmente e as escolhas de ataque do computador deixam de transbordar. As partidas classificadas têm o seu próprio ranking.', on: 'Sim', off: 'Não', variant: 'Versão', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigidos' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Voltar',
@@ -254,6 +254,7 @@ export const pt: Messages = {
   },
   rules: {
     bugsFixed: 'Os bugs do jogo original estão corrigidos nesta partida (o computador joga sem eles).',
+    luckLockOff: 'O bloqueio da sorte da missão está desativado nesta partida: a sorte continua e a partida não entra no ranking.',
     title: 'Regras deste mapa',
     exact: 'Este mapa usa as regras originais de {game}.',
     custom: 'Este mapa muda estas regras de {game}:',

@@ -30,6 +30,6 @@ export function nextMissionSetup(missions: RomMission[], played: GameSetup, seed
   if (!next) return null;
   const level = playedLevel(played);
   const draft = draftFor(next.id, next.map, { base: next.game, humans: next.humans, levels: next.map.players.map(() => level) });
-  // The game's variant carries over (dropped by `gameSetup` where the next mission is not an AW1/AW2 one).
-  return gameSetup({ ...draft, fixBugs: !!played.fixBugs }, seed);
+  // The game's options carry over (dropped by `gameSetup` where the next mission does not offer them).
+  return gameSetup({ ...draft, fixBugs: !!played.fixBugs, luckLock: !played.luckLockOff }, seed);
 }

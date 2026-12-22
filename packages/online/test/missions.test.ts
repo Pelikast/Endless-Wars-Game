@@ -229,6 +229,30 @@ describe('mission replays', () => {
   });
 });
 
+describe('the mission luck lock and the leaderboard', () => {
+  const locked = () => content({ ...duel(), luckLock: { day: 1, player: 0 } });
+
+  it('does not count a game with the lock switched off', () => {
+    const c = locked();
+    const setup = missionSetup(c, 5, 'normal', AI_REVISION, ['aw2:andy']);
+    expect(setup).not.toHaveProperty('luckLockOff');
+    expect(missionRunLevel(setup, c)).toBe('normal');
+    expect(missionRunLevel({ ...setup, luckLockOff: true }, c)).toBeNull();
+  });
+
+  it('checks a bugs-fixed game with the lock: one played with it lifted is refused, not thrown', () => {
+    // Two tanks a side: here the luck drawn or not changes what the computer plays (seed 2).
+    const tanks = [0, 1].flatMap((x) => [{ type: 'tank' as const, owner: 0, x, y: 4 }, { type: 'tank' as const, owner: 1, x: 5 - x, y: 0 }]);
+    const c = content({ ...duel(), units: tanks, luckLock: { day: 1, player: 0 } });
+    const setup = missionSetup(c, 2, 'normal', AI_REVISION, ['aw2:andy'], undefined, true);
+    const verify = (actions: Action[]) => verifyMissionRun(c, 2, 'normal', AI_REVISION, { cos: setup.cos, actions }, { fixBugs: true });
+    expect(verify(playMission(setup).actions)).toMatchObject({ ok: true });
+    // What a client before 0.3.6 recorded with the bugs fixed: luck drawn all along.
+    const before = playMission({ ...setup, luckLockOff: true });
+    expect(verify(before.actions)).toMatchObject({ ok: false, reason: 'aiMismatch' });
+  });
+});
+
 describe('LocalService mission leaderboards', () => {
   const store = () => {
     let saved: LocalData | null = null;

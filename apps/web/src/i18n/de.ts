@@ -34,7 +34,7 @@ export const de: Messages = {
     demoMaps: 'Demokarten',
     newMapAbout: 'Eine leere Karte mit 20×14 Feldern zum Zeichnen: Gelände, Gebäude, Einheiten, Armeen, Regeln und Dialoge.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen', fixBugs: 'Fehler des Originalspiels beheben', fixBugsHelp: 'Der Computer spielt standardmäßig mit den Fehlern des Originalspiels. Behoben: AW1-Soldaten feuern normal, die Angriffswahl des Computers läuft nicht mehr über und keine Mission sperrt das Glück. Ranglistenspiele haben eine eigene Rangliste.', on: 'An', off: 'Aus', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Fehler behoben' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen', luckLock: 'Glückssperre', luckLockHelp: 'Manche Kampagnenmissionen schalten das Glück ab, wie im Original. Aus: Das Glück bleibt; das Spiel kommt nicht in die Rangliste.', fixBugs: 'Fehler des Originalspiels beheben', fixBugsHelp: 'Der Computer spielt standardmäßig mit den Fehlern des Originalspiels. Behoben: AW1-Soldaten feuern normal und die Angriffswahl des Computers läuft nicht mehr über. Ranglistenspiele haben eine eigene Rangliste.', on: 'An', off: 'Aus', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Fehler behoben' },
   mainMenu: {
     title: 'Hauptmenü',
     back: 'Zurück',
@@ -254,6 +254,7 @@ export const de: Messages = {
   },
   rules: {
     bugsFixed: 'Die Fehler des Originalspiels sind in dieser Partie behoben (der Computer spielt ohne sie).',
+    luckLockOff: 'Die Glückssperre der Mission ist in dieser Partie aus: Das Glück bleibt, und die Partie kommt nicht in die Rangliste.',
     title: 'Regeln dieser Karte',
     exact: 'Diese Karte nutzt die Originalregeln von {game}.',
     custom: 'Diese Karte ändert folgende Regeln von {game}:',

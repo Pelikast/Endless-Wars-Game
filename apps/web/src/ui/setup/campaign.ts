@@ -222,8 +222,9 @@ export class CampaignScreen extends PickScreen {
 
   /** Whether the game as set up counts for the leaderboard, and why not. */
   private boardNote(content: MissionContent, d: SetupDraft): string {
-    const level = missionRunLevel(gameSetup(d, 0), content);
-    if (!level) return t('missionBoard.changed');
+    const setup = gameSetup(d, 0);
+    const level = missionRunLevel(setup, content);
+    if (!level) return t(setup.luckLockOff ? 'rules.luckLockOff' : 'missionBoard.changed');
     return stateNote(this.campaign.boards.state()) ?? t('missionBoard.counts', { level: t(`aiLevels.${level}`) });
   }
 

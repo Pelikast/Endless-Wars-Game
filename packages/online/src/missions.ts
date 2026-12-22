@@ -189,7 +189,8 @@ export function checkMissionCos(c: Pick<MissionContent, 'game' | 'map' | 'coChoi
 
 /**
  * The level a game set up on the device counts for on the mission's leaderboard: the one of its computer
- * armies when the setup is the mission's own (`missionSetup`), else null (changed armies, levels or COs).
+ * armies when the setup is the mission's own (`missionSetup`), else null (changed armies, levels or COs, or
+ * the mission's luck lock switched off).
  */
 export function missionRunLevel(setup: GameSetup, c: MissionContent): AiLevel | null {
   const n = c.map.players.length;
@@ -199,6 +200,7 @@ export function missionRunLevel(setup: GameSetup, c: MissionContent): AiLevel | 
   const list = <T>(v: readonly T[] | undefined, fill: T) => Array.from({ length: n }, (_, i) => v?.[i] ?? fill);
   const same = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined, fill: T) => JSON.stringify(list(a, fill)) === JSON.stringify(list(b, fill));
   const standard =
+    !setup.luckLockOff &&
     setup.mapId === c.id &&
     setup.base === c.game &&
     setup.map.players.length === n &&

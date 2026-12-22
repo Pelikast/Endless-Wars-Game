@@ -58,6 +58,10 @@ describe('next mission', () => {
     expect(nextMissionSetup(list, { ...played, mapId: 'aw2:5' }, 42)).toBeNull();
     // The game's variant carries over.
     expect(nextMissionSetup(list, { ...played, fixBugs: true }, 42)).toMatchObject({ fixBugs: true });
+    // So does the luck lock switched off, where the next mission has one.
+    const locked = list.map((m) => ({ ...m, map: { ...island, luckLock: { day: 1, player: 0 } } }));
+    expect(nextMissionSetup(locked, { ...played, luckLockOff: true }, 42)).toMatchObject({ luckLockOff: true });
+    expect(nextMissionSetup(locked, played, 42)).not.toHaveProperty('luckLockOff');
     // No computer army: the default difficulty.
     expect(playedLevel({ ...played, ai: island.players.map(() => false) })).toBe('normal');
   });

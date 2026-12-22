@@ -193,6 +193,8 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   state.aiRevision = aiRevision;
   if (setup.fixBugs) state.fixBugs = true;
   else delete state.fixBugs;
+  // A ranked game always plays with the mission's luck lock, whatever the setup or the checkpoint says.
+  delete state.luckLockOff;
   const now = opts.now ?? Date.now;
   for (let i = start; i < actions.length; i++) {
     if (state.winnerTeam !== null) return { ok: false, reason: 'afterEnd' };

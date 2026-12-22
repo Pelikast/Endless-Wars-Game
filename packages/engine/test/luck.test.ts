@@ -5,6 +5,7 @@ import {
   createGame,
   forecastDamage,
   GAME_RULES,
+  hasLuckLock,
   parseMapFile,
   resolveBattle,
   resolveBattleWith,
@@ -154,11 +155,25 @@ describe('when the lock engages', () => {
     expect(s.luckLocked).toBeUndefined();
   });
 
-  it('is lifted by the fixed-bugs variant, even set after the first turn started', () => {
+  it('is the mission’s rule in the fixed-bugs variant too', () => {
+    const { s, rules } = strip('aw1', { day: 1, player: 0 });
+    s.fixBugs = true;
+    expect(combatantFor(s, rules, s.units[0]!, 55, 'infantry').luckLocked).toBe(true);
+  });
+
+  it('is switched off by its own option, even set after the first turn started', () => {
     const { s, rules } = strip('aw1', { day: 1, player: 0 });
     expect(s.luckLocked).toBe(true);
-    s.fixBugs = true;
+    s.luckLockOff = true;
     expect(combatantFor(s, rules, s.units[0]!, 55, 'infantry').luckLocked).toBeUndefined();
+  });
+
+  it('is offered to switch off only for a map with a lock, under rules that obey it', () => {
+    const luckLock: LuckLock = { day: 2, player: 0 };
+    expect(hasLuckLock({ luckLock }, 'aw1')).toBe(true);
+    expect(hasLuckLock({ luckLock }, 'aw2')).toBe(true);
+    expect(hasLuckLock({ luckLock }, 'awds')).toBe(false);
+    expect(hasLuckLock({}, 'aw1')).toBe(false);
   });
 });
 
@@ -172,6 +187,23 @@ describe('in a game', () => {
     attackFrom(s, rules);
     expect(s.rng).toEqual(before);
     expect(s.units.find((u) => u.owner === 1)!.hp).toBe(46);
+  });
+
+  it('with the bugs fixed, a locked attack still draws nothing', () => {
+    const { s, rules } = strip('aw1', { day: 1, player: 0 });
+    s.fixBugs = true;
+    const before = [...s.rng];
+    attackFrom(s, rules);
+    expect(s.rng).toEqual(before);
+    expect(s.units.find((u) => u.owner === 1)!.hp).toBe(46);
+  });
+
+  it('with the lock switched off, the attack draws', () => {
+    const { s, rules } = strip('aw1', { day: 1, player: 0 });
+    s.luckLockOff = true;
+    const before = [...s.rng];
+    attackFrom(s, rules);
+    expect(s.rng).not.toEqual(before);
   });
 
   it('a state without the field plays as before: the attack draws', () => {

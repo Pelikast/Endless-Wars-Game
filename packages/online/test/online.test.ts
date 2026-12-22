@@ -281,6 +281,21 @@ describe('LocalService', () => {
     expect('fixBugs' in fixed.state).toBe(false);
   });
 
+  it('never replays a ranked game with the mission’s luck lock switched off', () => {
+    const map: MapDef = { ...duel(), luckLock: { day: 1, player: 0 } };
+    const ranked = rankedSetup('m', map, 5, 'normal', AI_REVISION, [null]);
+    expect(ranked).not.toHaveProperty('luckLockOff');
+    const off = { ...ranked, luckLockOff: true };
+    expect(startGame(off).state.luckLockOff).toBe(true);
+    let replayed: boolean | undefined;
+    replayRanked(off, 'normal', AI_REVISION, [{ type: 'endTurn' }], {}, (_owners, _events, state) => (replayed = 'luckLockOff' in state));
+    expect(replayed).toBe(false);
+    // A checkpoint's state is no way in either.
+    const carried = startGame(off).state;
+    replayRanked(ranked, 'normal', AI_REVISION, [], { from: { index: 0, state: carried } });
+    expect('luckLockOff' in carried).toBe(false);
+  });
+
   it("deletes an account: the player's own data goes, their maps stay with no author", async () => {
     const storage = store();
     const s = new LocalService(storage, { seed: () => 5 });

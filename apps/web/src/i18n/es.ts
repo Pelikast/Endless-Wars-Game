@@ -34,7 +34,7 @@ export const es: Messages = {
     demoMaps: 'Mapas de demostración',
     newMapAbout: 'Un mapa vacío de 20×14 casillas para dibujar: terreno, edificios, unidades, ejércitos, reglas y diálogos.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas', fixBugs: 'Corregir los errores del juego original', fixBugsHelp: 'Por defecto, el ordenador juega con los errores del juego original. Corregidos: los soldados de AW1 disparan con normalidad, las elecciones de ataque del ordenador ya no se desbordan y ninguna misión bloquea la suerte. Las partidas clasificatorias tienen su propia clasificación.', on: 'Sí', off: 'No', variant: 'Versión', bugsOriginal: 'Original', bugsFixed: 'Errores corregidos' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas', luckLock: 'Bloqueo de la suerte', luckLockHelp: 'Algunas misiones de campaña anulan la suerte, como en el original. No: la suerte se mantiene; la partida no es clasificatoria.', fixBugs: 'Corregir los errores del juego original', fixBugsHelp: 'Por defecto, el ordenador juega con los errores del juego original. Corregidos: los soldados de AW1 disparan con normalidad y las elecciones de ataque del ordenador ya no se desbordan. Las partidas clasificatorias tienen su propia clasificación.', on: 'Sí', off: 'No', variant: 'Versión', bugsOriginal: 'Original', bugsFixed: 'Errores corregidos' },
   mainMenu: {
     title: 'Menú principal',
     back: 'Volver',
@@ -254,6 +254,7 @@ export const es: Messages = {
   },
   rules: {
     bugsFixed: 'Los errores del juego original están corregidos en esta partida (el ordenador juega sin ellos).',
+    luckLockOff: 'El bloqueo de la suerte de la misión está desactivado en esta partida: la suerte se mantiene y la partida no es clasificatoria.',
     title: 'Reglas de este mapa',
     exact: 'Este mapa usa las reglas exactas de {game}.',
     custom: 'Este mapa cambia estas reglas de {game}:',

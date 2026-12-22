@@ -33,7 +33,7 @@ export const fr: Messages = {
     demoMaps: 'Cartes de démo',
     newMapAbout: 'Une carte vide de 20×14 cases à dessiner : terrain, bâtiments, unités, armées, règles et dialogues.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile', advanced: 'Options avancées', fixBugs: 'Corriger les bugs du jeu d’origine', fixBugsHelp: 'L’ordinateur joue par défaut avec les bugs du jeu d’origine. Corrigés : les soldats d’AW1 tirent normalement, les choix d’attaque de l’ordinateur ne débordent plus et aucune mission ne bloque la chance. Les parties classées ont leur propre classement.', on: 'Oui', off: 'Non', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigés' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile', advanced: 'Options avancées', luckLock: 'Verrou de chance', luckLockHelp: 'Certaines missions de campagne coupent la chance, comme dans le jeu d’origine. Non : la chance reste ; la partie n’est pas classée.', fixBugs: 'Corriger les bugs du jeu d’origine', fixBugsHelp: 'L’ordinateur joue par défaut avec les bugs du jeu d’origine. Corrigés : les soldats d’AW1 tirent normalement et les choix d’attaque de l’ordinateur ne débordent plus. Les parties classées ont leur propre classement.', on: 'Oui', off: 'Non', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigés' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Retour',
@@ -253,6 +253,7 @@ export const fr: Messages = {
   },
   rules: {
     bugsFixed: 'Les bugs du jeu d’origine sont corrigés dans cette partie (l’ordinateur joue sans eux).',
+    luckLockOff: 'Le verrou de chance de la mission est désactivé dans cette partie : la chance reste, et la partie n’est pas classée.',
     title: 'Règles de cette carte',
     exact: 'Cette carte utilise les règles exactes de {game}.',
     custom: 'Cette carte modifie ces règles de {game} :',
