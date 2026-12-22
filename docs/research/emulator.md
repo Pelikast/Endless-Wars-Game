@@ -60,6 +60,7 @@ run after the state is loaded (frame 0 = the first). Everything printed as a log
 | `--frames N` | frames to run (default 60); `0` loads and inspects without running |
 | `--press F:KEYS[:H]` | hold the keys from frame F for H frames (default 4). Keys: `A B SELECT START RIGHT LEFT UP DOWN R L`, joined with `+` (`10:A+UP:3`). Repeatable |
 | `--input FILE` | the same, one `F:KEYS[:H]` per line, `#` starts a comment (`tools/research/mgba/inputs/`) |
+| `--poke F:A:V` | write the byte V at address A just before frame F runs (a control experiment: force a flag); repeatable |
 | `--until-change A:S` | stop at the first frame whose end shows a different S-byte (1, 2 or 4) value at address A; prints `changed: frame=... [A] old -> new` |
 | `--stop-after-hits N` | stop after N watchpoint or breakpoint hits (exact: the run stops inside the frame) |
 | `--watch-write A[:L]` | log every write to `[A, A+L)`; repeatable (see the cost above) |
@@ -285,10 +286,58 @@ purchase sees, and `--break 0x080698BC --log-words 0x03005070,0x03005074,…` fo
 4. Because mGBA is not cycle-identical to VBA (section 3) the game's own RNG seeds differ from the
    researcher's run: do not expect the same dice, only the same rules.
 
+### (e) AW2: does the luck lock lock anything? (22/12/2026)
+
+AW2 US, from power-on (there is no save state for it). The campaign only opens on its first mission, so a
+**scratch** copy of the ROM gets the wanted mission's entry over the first one (table of `0x5C`-byte
+entries, game index 1 at file offset `0x5C77FC`; entry 138 is Cleanup). Only that table entry changes: the
+mission's own scripts and map run, the battle code is the game's.
+
+```
+python3 -I -c 'import sys; d=bytearray(open(sys.argv[1],"rb").read()); t,n=0x5C77FC,0x5C
+s,o=t+(int(sys.argv[3])-1)*n,t+137*n; d[o:o+n]=d[s:s+n]; open(sys.argv[2],"wb").write(d)' \
+    $R/AdvanceWars2.gba $SCRATCH/nw.gba 151          # 151 Nature Walk; 159 Foul Play
+I=tools/research/mgba/inputs
+$EW --rom $SCRATCH/nw.gba --input $I/aw2-new-campaign.in --frames 8100 --save-state $SCRATCH/map.ss1
+$EW --rom $SCRATCH/nw.gba --state $SCRATCH/map.ss1 --input $I/aw2-nature-walk-day1.in --frames 2200 \
+    --watch-write 0x03003FC6 --save-state $SCRATCH/day1.ss1
+$EW --rom $SCRATCH/nw.gba --state $SCRATCH/day1.ss1 --input $I/aw2-nature-walk-attack.in --frames 700 \
+    --save-state $SCRATCH/target.ss1
+$EW --rom $SCRATCH/nw.gba --state $SCRATCH/target.ss1 --press 20:A:3 --frames 600 \
+    --units-base 0x02022684 --units --break 0x08024C58 --break 0x08024D82
+```
+
+Change the frame of the last `--press` to get other dice; add `--poke 0:0x03003FC6:0` for the control.
+Foul Play is the same with `aw2-foul-play-day1.in` (1200 frames) and `aw2-foul-play-seam.in` (250 frames);
+read the seam's HP with `--dump 0x020289F9:1` and the damage with `--dump 0x030013DC:2`.
+
+| address (AW2 US) | meaning |
+| --- | --- |
+| `0x02022684` | unit table: the same 12-byte records as AW1, 64 slots per army (`--units-base`; the `army N:` header lines read AW1's settings block and are meaningless here) |
+| `0x03003FC6` | luck lock byte (settings struct `0x03003FC0 + 6`): set by `0x0801987C` from the opening script (frame 1749 of the Nature Walk day-1 run, 459 of Foul Play's), zeroed at `0x08034808` when a mission is prepared |
+| `0x08024C58` | one strike: `r0` combatant, `r1` 1 for the counter, `r2` the argument the lock tests (luck is skipped only when it is 0 and the byte is set) |
+| `0x080251BC` | a battle: `r0` attacker id, `r1` target id (0: not a unit). Called from `0x0802B476` (the player's forecast), `0x08041A20` (the real attack) and `0x080589B4` (the computer's estimate) |
+| `0x08024D82` | `r0` = the good luck just drawn |
+| `0x020289F9` | HP of Foul Play's pipe seam at (5, 16) |
+
+Results (ten confirm frames each: 20, 21, 22, 23, 27, 31, 37, 41, 53, 67):
+
+- **Unit against unit** (Nature Walk, the tank of (3, 24) moved to (5, 23) against the tank at (6, 23),
+  forecast 39%): the routine gets `r2 = 1` for both strikes and luck is drawn. With the byte at 1, target
+  HP 54, 57, 61, 57, 61, 54, 55, 61, 54, 54 and attacker HP 72, 71, 64, 71, 64, 72, 71, 64, 71, 68. With the
+  byte forced to 0: exactly the same twenty values. The computer's three attacks of its day 1 go through the
+  same call and draw luck with the byte at 1.
+- **Unit against pipe seam** (Foul Play, artillery against the seam, forecast 40%): `0x080252A6` passes
+  `r2 = 0`. Byte 1: no draw; byte 0: one draw per call. The damage is 40 and the seam ends on 59 HP in all
+  twenty runs: the caller overwrites the result with the value without luck.
+
+So the flag the 14 missions set has no effect on damage (`scripts-audit.md` § 2).
+
 ## 6. Limits and doubtful points
 
-- The harness has been exercised only on AW1 US for units and on the three supplied states; AW2
-  and the EU ROMs boot but `--units` needs `--units-base` and a layout check.
+- The harness has been exercised on AW1 US with the three supplied states and on AW2 US from power-on
+  (§ 5 (e), with `--units-base 0x02022684`); the EU ROMs boot but `--units` needs `--units-base` and a
+  layout check.
 - `--units` prints raw `ammoRaw`, `w4` and `b6` for exactly the fields whose meaning is unsettled.
 - A state's key press script is timing-sensitive: the menu positions in `inputs/` were found by
   looking at screenshots (`--screenshot-at`); a changed start state needs its own script.

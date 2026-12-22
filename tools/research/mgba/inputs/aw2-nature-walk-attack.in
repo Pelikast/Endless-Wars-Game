@@ -1,0 +1,34 @@
+# From Nature Walk day 1: the tank at (3,24) moves to (5,23), Fire, stops on target selection (the tank at
+# (6,23), "DAMAGE 39%"). Run 700 frames and --save-state; then --press F:A strikes (F sets the dice).
+20:DOWN:3
+34:DOWN:3
+48:DOWN:3
+62:DOWN:3
+76:DOWN:3
+90:DOWN:3
+104:DOWN:3
+118:DOWN:3
+132:DOWN:3
+146:DOWN:3
+160:DOWN:3
+174:DOWN:3
+188:DOWN:3
+202:DOWN:3
+216:DOWN:3
+230:DOWN:3
+244:DOWN:3
+258:DOWN:3
+272:DOWN:3
+286:DOWN:3
+300:DOWN:3
+314:DOWN:3
+328:LEFT:3
+342:LEFT:3
+356:LEFT:3
+370:LEFT:3
+394:A:3
+444:RIGHT:3
+464:RIGHT:3
+484:UP:3
+520:A:3
+620:A:3

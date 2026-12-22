@@ -161,11 +161,20 @@ rest of the mission. The effect is each game's own:
   changes. The computer's own attack estimate (`0x0805F89D`) calls the same routines (`0x08023524`,
   `0x0802329C`): it takes the locked damage and draws nothing. Emulator check (Lands End, flag poked to 1):
   the AI's real attack takes the +5 branch, base 0x13 gives 0x18 where the free run gave 0x13 + 7.
-- **AW2** (`sub_08024C58`, `0x08024D46-0x08024D52`): when the flag is set and the call is a real strike
-  (forecast argument 0), the whole luck block is skipped: damage is the **bare base**, no +5, no draw. The
-  computer's forecast (argument 1) is unaffected and still rolls. The forecast `sub_08024F20` calls this routine for the attacker then the defender, so the real
-  battle is taken to call it for both sides with argument 0 (inferred, not isolated in the emulator): the
-  lock is on both strikes, the counter-attack included.
+- **AW2** (`sub_08024C58`, `0x08024D46-0x08024D52`, the only reader of the byte): the flag is set, but it
+  **changes no damage**. Settled in the emulator on 22/12/2026 (`emulator.md` § 5 (e)). The test skips the
+  luck block only when the flag is set **and** the routine's third argument is 0, and a battle between two
+  units never passes 0: `0x08024F20` calls it at `0x08024FC0` (attacker) and `0x08024FCA` (defender) with a
+  hard-coded 1, for the on-screen forecast, the computer's estimate and the real strike alike (all reach it
+  through `0x080251BC`). The former reading of this argument as "real strike or forecast" was wrong.
+  Observed in Nature Walk, tank against tank, byte 1 as the script left it: over ten confirm frames the
+  target ends on 54 to 61 HP and the attacker on 64 to 72 (good luck 0 to 8 drawn on the attack, 1 to 7 on
+  the counter), and with the byte forced to 0 the ten results are the same, one for one. The only
+  argument-0 call (`0x080252A6`) is the strike on a target that is not a unit (`0x080251D8`; seen on a pipe
+  seam in Foul Play): there the flag does skip the draw, but the caller then rebuilds the damage from the
+  value without luck (`+0x14` of the combatant, `0x080252B6-0x080252D8`), so the seam takes 40 (99 to 59)
+  on every frame with the byte at 1 or at 0. The one effect of the flag seen is that such a strike, and its
+  forecast, draw no random number.
 
 **When it engages**, by the script's clock (`gbaluck.ts` follows it; `op 0x35 a` moves it to turn `a`,
 `op 0x32` to the turn after the current one, starting from day 1 player 1, where the opening scene plays):
@@ -181,9 +190,14 @@ rest of the mission. The effect is each game's own:
 The hard ("Advance") variants have the same structure. War Room and versus maps have no setup script that
 sets it, and game preparation `0x08034B7C` clears the flag: never locked. AW2: 14 missions set it at the
 end of the day-1 opening scene (the list 0 group "player 1, day 1": 146 Toy Box, 147-152, 154-159, 171
-Final Front); the scripts never clear it, the settings initialisation does (not located). Whether it
-survives into the next mission of a campaign run is **not known** (no clear found, not checked): like AW1's
-"ghost city" it would depend on the player's history, and is not reproduced; every mission starts free.
+Final Front), seen in the emulator for Toy Box, Nature Walk and Foul Play (the setter `0x0801987C`, called
+by the script, `lr=0x08017A9F`, before the player's first action). The scripts never clear it: the byte
+stayed 1 through day 1 of both sides into day 2 (Nature Walk). Game preparation writes 0 to it before a
+mission's opening scene (`pc=0x08034808`), so it does not carry over. An unlocked mission (Cleanup) leaves
+it at 0. All of this is about the flag only: it changes no damage (above).
+
+Endless Wars still reads `MapDef.luckLock` for these 14 AW2 missions and applies it to unit battles, which
+the original does not do (changing that is a rules change, the owner's decision).
 
 **Field Training.** Maps 116 and 117 call SET as the first commands of their setup script, with no
 CLEAR: locked from the start. Maps 118-129 have a CLEAR; their SET sits at the end of a guided step

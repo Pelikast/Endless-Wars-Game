@@ -37,10 +37,19 @@ struct Press {
 	uint32_t hold;
 };
 
+/* A byte written into memory just before frame `frame` runs. */
+struct Poke {
+	uint32_t frame;
+	uint32_t address;
+	uint8_t value;
+};
+
 struct Options {
 	const char *rom, *sav, *state, *inputFile, *screenshot, *saveState, *logFile;
 	struct Press presses[256];
 	int pressCount;
+	struct Poke pokes[MAX_ITEMS];
+	int pokeCount;
 	uint32_t frames;
 	bool untilChange;
 	uint32_t changeAddress, changeSize;
@@ -84,6 +93,7 @@ static void usage(void) {
 	     "  --press F:KEYS[:H]   hold KEYS (A,B,SELECT,START,RIGHT,LEFT,UP,DOWN,R,L joined\n"
 	     "                       by '+') from frame F for H frames (default 4); repeatable\n"
 	     "  --input FILE         same, one 'F:KEYS[:H]' per line; '#' starts a comment\n"
+	     "  --poke F:A:V         write the byte V at address A before frame F; repeatable\n"
 	     "  --until-change A:S   stop when the S-byte (1, 2 or 4) value at address A changes\n"
 	     "  --stop-after-hits N  stop after N watchpoint/breakpoint hits\n"
 	     "Tracing (one log line per hit; the run continues)\n"
@@ -156,6 +166,18 @@ static void addPress(struct Options* o, const char* spec) {
 	snprintf(keyBuf, sizeof(keyBuf), "%.*s", hold ? (int) (hold - keys - 1) : (int) strlen(keys), keys);
 	p->keys = parseKeys(keyBuf);
 	p->hold = hold ? parseNum(hold, "press hold") : DEFAULT_HOLD;
+}
+
+static void addPoke(struct Options* o, const char* spec) {
+	const char* address = skipField(spec);
+	const char* value = address ? skipField(address) : NULL;
+	if (!value || o->pokeCount >= MAX_ITEMS) {
+		die("bad --poke '%s' (expected F:ADDR:VALUE)", spec);
+	}
+	struct Poke* p = &o->pokes[o->pokeCount++];
+	p->frame = parseNum(spec, "poke frame");
+	p->address = parseNum(address, "poke address");
+	p->value = (uint8_t) parseNum(value, "poke value");
 }
 
 static void loadInputFile(struct Options* o, const char* path) {
@@ -233,6 +255,8 @@ static void parseArgs(struct Options* o, int argc, char** argv) {
 			addPress(o, needArg(argc, argv, &i));
 		} else if (!strcmp(a, "--input")) {
 			loadInputFile(o, needArg(argc, argv, &i));
+		} else if (!strcmp(a, "--poke")) {
+			addPoke(o, needArg(argc, argv, &i));
 		} else if (!strcmp(a, "--until-change")) {
 			const char* v = needArg(argc, argv, &i);
 			o->untilChange = true;
@@ -476,6 +500,11 @@ int main(int argc, char** argv) {
 	uint32_t frame = 0;
 	for (; frame < o.frames; ++frame) {
 		m.core->setKeys(m.core, keysForFrame(&o, frame));
+		for (int p = 0; p < o.pokeCount; ++p) {
+			if (o.pokes[p].frame == frame) {
+				m.core->rawWrite8(m.core, o.pokes[p].address, -1, o.pokes[p].value);
+			}
+		}
 		for (int s = 0; s < o.shotCount; ++s) {
 			if (o.shots[s].frame == frame) {
 				writeScreenshot(&m, o.shots[s].file);

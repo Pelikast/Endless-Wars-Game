@@ -1,0 +1,6 @@
+# From Foul Play day 1: the artillery at (5,14) stays, Fire, stops on target selection (the pipe seam at
+# (5,16), "DAMAGE 40%", HP 99). Run 250 frames and --save-state; then --press F:A strikes.
+10:RIGHT:3
+30:A:3
+70:A:3
+160:A:3
