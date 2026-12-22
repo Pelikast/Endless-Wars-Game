@@ -30,7 +30,7 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **Phantom soldier (cargo keeps its boarding tile)** | Fixed (lot J3, 0.3.6): mode 4 (both games) and AW1's threat bitmap (flag 0x0B ≠ 8, emulator) count it; AW2's threat loop skips cargo; gone with "bugs fixed" |
 | **APC not always first** | Only on Easy; fixed (lot J4, 0.3.6) |
 | **HP missing on a sprite** | HD-2D display bug; fixed (lot J5, 0.3.6) |
-| AW1 foot join, armed-unit count | Known gaps, told to them on 19/12/2026: lot J7 |
+| **AW1 foot join, armed-unit count** | Fixed (lot J7, 0.3.6): the foot join adds the raw HP up to 120 (`0x08065068`); `0x0805F2E0` counts Mechs (modes 2, 3, 5), `0x0805F21C` the Mechs only (modes 4, 6). Not changed, for the owner: AW1's join itself (`0x08026470`) takes a unit showing 10 HP and rounds the result up to the shown HP; our engine refuses the first and keeps the raw sum |
 | Threat bitmap by type masks (found by us, 22/12/2026) | Not changed: the original's masks leave Infantry out (mask 0), count the APC, ignore secondary weapons; the port uses "damage > 0". Also AW2's Lander census reads cargo at its boarding tile. To check and decide in a later lot |
 
 ## Rules answered (reuse, do not look up again)
@@ -65,3 +65,4 @@ Everything is judged against two variants: **original** (default, bugs included)
   damage threshold, J2). Reply drafted for the owner, announcing the corrections as under way (lot J).
 - **22/12/2026, session 108** (no message from them): lot J, S1 coded (J1 to J5), to be published with 0.3.6 after J6 (AW2's lock) and J7.
 - **22/12/2026, session 109** (no message from them): lot J, S2: AW2's lock checked in the emulator, they were right (no lock; `scripts-audit.md` § 2); removed from the reader; the AW1 lock becomes its own option. To tell them with 0.3.6.
+- **22/12/2026, session 110** (no message from them): lot J, S3: J7 (foot join and armed-unit counters, AW1) and the checks for 0.3.6. Reply drafted for the owner: what is in 0.3.6, and the answer on AW2's lock (they were right).

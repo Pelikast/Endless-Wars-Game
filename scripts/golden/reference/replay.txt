@@ -13,11 +13,11 @@ demo:houseRules seed=42 impossible: n=116 day=11 winner=1 actions=d91f38b200fe32
 demo:houseRules seed=3 easy: n=200 day=19 winner=null actions=58d2ab677df699ff state=ce36c168ec9d6c29
 demo:houseRules seed=11 extreme: n=120 day=12 winner=null actions=2ddff8bc8f441f76 state=7fc3dc8fe334de22
 demo:houseRules seed=5 normal: n=190 day=18 winner=0 actions=0d5ae98f53886fad state=e916b4f19dcdee19
-aw1:0:Bean Island seed=1 hard: n=200 day=9 winner=null actions=6144e567ccdcf4fc state=1e550371c25ff965
+aw1:0:Bean Island seed=1 hard: n=200 day=9 winner=null actions=c18b28581f2da12d state=76bf262365d489bb
 aw1:0:Bean Island seed=42 impossible: n=120 day=6 winner=null actions=257ce0e635f9e098 state=c08a9761ee89aa43
 aw1:0:Bean Island seed=3 easy: n=173 day=21 winner=null actions=6223846f0ba9b09f state=32ee88506c763585
 aw1:0:Bean Island seed=11 extreme: n=120 day=6 winner=null actions=a74c9234aa6d29b9 state=506e779a81ce3de3
-aw1:0:Bean Island seed=5 normal: n=200 day=10 winner=null actions=0008566c781486f5 state=3999b1aa4405ed34
+aw1:0:Bean Island seed=5 normal: n=200 day=10 winner=null actions=fc2bb0719caf56ae state=eda477b552e40dc3
 aw1:7:Deer Harbor seed=1 hard: n=200 day=11 winner=null actions=8e5e179fb7862e86 state=80c0c2d256b57461
 aw1:7:Deer Harbor seed=42 impossible: n=120 day=7 winner=null actions=7288e399a36661c7 state=aff584c993e74b44
 aw1:7:Deer Harbor seed=3 easy: n=200 day=17 winner=null actions=123915b28c09c80a state=0562de45ba76d225
