@@ -116,11 +116,18 @@ export function propertyGoal(a: Actor, plane: Int16Array, claim: boolean): numbe
   return pick?.idx ?? FALLBACK;
 }
 
-/** Mode 4: the nearest enemy unit the army sees that the unit hits for at least 50 base damage (sub_0805EF9C). */
+/**
+ * The base damage a target needs to be hunted: AW2 compares it with 49
+ * (0x08059D9A); AW1 compares it × 120 (table 0x0811A89C) with 4999
+ * (0x08060A5C), so 42 is enough.
+ */
+const HUNT_DAMAGE = { aw1: 42, aw2: 50 } as const;
+
+/** Mode 4: the nearest enemy unit the army sees that the unit hits for at least HUNT_DAMAGE (sub_0805EF9C). */
 function huntGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const list = visibleEnemies(a.t)
-    .filter((e) => plane[tileIndex(s, e.x, e.y)]! > 0 && baseDamage(a.t, a.u, e) >= 50)
+    .filter((e) => plane[tileIndex(s, e.x, e.y)]! > 0 && baseDamage(a.t, a.u, e) >= HUNT_DAMAGE[a.t.game])
     .map((e) => ({ idx: tileIndex(s, e.x, e.y), d: plane[tileIndex(s, e.x, e.y)]! }));
   return nearest(list)?.idx ?? FALLBACK;
 }

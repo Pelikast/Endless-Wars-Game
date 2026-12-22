@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { propertyGoal, runMode, searchFlood } from '../../src/gba/modes.js';
+import { FALLBACK, modeGoal, propertyGoal, runMode, searchFlood } from '../../src/gba/modes.js';
 import { board, idx } from './setup.js';
 
 const place = (type: 'tank' | 'infantry' | 'artillery', owner: number, x: number, y: number, aiMode?: number) => ({ type, owner, x, y, ...(aiMode !== undefined ? { aiMode } : {}) });
@@ -28,6 +28,19 @@ describe('GBA AI modes (sub_0805F4CC, modes.md § 5)', () => {
     const o = runMode(b.actor(1, 99));
     expect(o).toMatchObject({ then: { type: 'wait' } });
     expect(o && o !== 'stay' ? [o.dest % b.s.width, Math.floor(o.dest / b.s.width)] : null).toEqual([6, 1]);
+  });
+
+  it("mode 4 hunts from 42 base damage in AW1 (× 120 % reaches 50) and from 50 in AW2", () => {
+    // Recon against APC: 45 base damage in both games.
+    const units = [{ type: 'recon' as const, owner: 0, x: 0, y: 1, aiMode: 4 }, { type: 'apc' as const, owner: 1, x: 6, y: 1 }];
+    const goal = (base: 'aw1' | 'aw2') => {
+      const b = board(rows, [], { units, rules: { base } });
+      const a = b.actor(1);
+      return { found: modeGoal(a, searchFlood(a), false), apc: idx(b, 6, 1) };
+    };
+    const aw1 = goal('aw1');
+    expect(aw1.found).toBe(aw1.apc);
+    expect(goal('aw2').found).toBe(FALLBACK);
   });
 
   it('mode 3 sends at most n + 1 units of a class to each property (n = units / min(divisor, enemy holdings))', () => {

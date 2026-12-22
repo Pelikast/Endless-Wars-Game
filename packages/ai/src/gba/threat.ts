@@ -40,14 +40,19 @@ function hitTiles(t: Turn, e: Unit): Uint8Array {
   return out;
 }
 
-/** The acting unit's threat bitmap: tiles an enemy that can damage it (type table +0x1C & +0x1D) could hit; none at a fearless level (level-options.ts). */
+/**
+ * The acting unit's threat bitmap: tiles an enemy that can damage it (type
+ * table +0x1C & +0x1D; AW1 +0x16 & +0x17, 0x08068F64) could hit; none at a
+ * fearless level (level-options.ts). The masks go by type, so a dived Sub is
+ * as exposed as a surfaced one.
+ */
 export function threatOf(a: Actor): Uint8Array {
   if (a.threat) return a.threat;
   const out = new Uint8Array(a.t.s.width * a.t.s.height);
   a.threat = out;
   if (a.t.options.fearless) return out;
   for (const e of visibleEnemies(a.t)) {
-    if (bestBaseDamage(a.t.rules, e.type, a.u) <= 0) continue;
+    if (bestBaseDamage(a.t.rules, e.type, { type: a.u.type, dived: false }) <= 0) continue;
     const tiles = hitTiles(a.t, e);
     for (let i = 0; i < out.length; i++) if (tiles[i]) out[i] = 1;
   }

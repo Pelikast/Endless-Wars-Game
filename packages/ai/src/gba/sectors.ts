@@ -20,9 +20,14 @@ const SEA = 4;
 
 const FIELD: Record<MoveType, number> = { foot: 0, boots: 0, tires: 1, treads: 2, pipe: 2, oozium: 2, air: AIR, sea: SEA, lander: SEA };
 
-/** sub_08043070: the better weapon's base damage of `attacker` against `target`, with its army's firepower. */
+/**
+ * sub_08043070: the better weapon's base damage of `attacker` against `target`,
+ * with its army's firepower. The plain table, by the target's type: the lists
+ * that plan with it (AW1 0x08060A5C and 0x080692E8, AW2 sub_080627F4 and
+ * 0x08059C60) never look at whether a Sub is dived, unlike Dual Strike's.
+ */
 export function baseDamage(t: Turn, attacker: Unit, target: Unit): number {
-  const base = bestBaseDamage(t.rules, attacker.type, target);
+  const base = bestBaseDamage(t.rules, attacker.type, { type: target.type, dived: false });
   return base <= 0 ? 0 : Math.trunc((base * (100 + firepowerBonus(t.s, t.rules, attacker))) / 100);
 }
 

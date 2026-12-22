@@ -20,7 +20,7 @@ careful chance is `row[1] ≥ roll`, so 0 still means 1 %):
 | 1 | `sub_0805ECDC` | `0x0806581C` | nearest enemy HQ |
 | 2 | `sub_0805ED70` | `0x080658AC` | nearest own Infantry / Mech not already escorted |
 | 3 | `sub_0805EE40` | `0x0806597C` | nearest property not owned by the team, claims per property |
-| 4 | `sub_0805EF9C` | `0x08065ADC` | nearest visible enemy unit it hits for ≥ 50 base damage |
+| 4 | `sub_0805EF9C` | `0x08065ADC` | nearest visible enemy unit it hits for ≥ 50 base damage (AW1: ≥ 42, `modes.md` § 5) |
 | 5 | `sub_0805F074` | `0x08065BA8` | nearest own property near a non-own property (frontier), else mode 3 |
 | 6 | `sub_0805F0EC` | `0x08065C20` | sector with the most enemy strength (HP × damage), best-defence tile |
 | 7 | `sub_0805F2B4` | `0x08065DE4` | tiles 1-5 steps from its **own** HQ, best defence (defend the HQ) |

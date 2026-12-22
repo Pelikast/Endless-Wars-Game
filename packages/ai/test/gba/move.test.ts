@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAY } from '../../src/ds/context.js';
 import { canStop, endStep, moveToward } from '../../src/gba/move.js';
+import { threatOf } from '../../src/gba/threat.js';
 import { board, idx, profileWith } from './setup.js';
 
 describe('GBA AI stops (sub_08059674, modes.md § 3)', () => {
@@ -56,5 +57,13 @@ describe('GBA AI move toward a goal (sub_080591E4)', () => {
     expect(moveToward(b.actor(1, 10), idx(b, 4, 0))).toBeNull();
     // Not careful, it walks up to the enemy.
     expect(moveToward(b.actor(1, 60), idx(b, 4, 0))).toEqual({ dest: idx(b, 3, 0), then: { type: 'wait' } });
+  });
+});
+
+describe('GBA AI threat bitmap (AW1 0x08068E18, attack.md § 5)', () => {
+  it("counts a battleship's fire on a dived Sub: the type masks ignore the dive", () => {
+    const b = board(['~ ~ ~ ~ ~ ~'], [['sub', 0, 0, 0], ['battleship', 1, 5, 0]], { rules: { base: 'aw1' } });
+    b.s.units[0]!.dived = true;
+    expect(threatOf(b.actor(1))[idx(b, 3, 0)]).toBe(1);
   });
 });
