@@ -2,7 +2,7 @@ import { isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTyp
 import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
-import { isEnemy, reachCost, searchClass, seenAt, serviceOf, tileOf, type Actor } from './context.js';
+import { isEnemy, reachCost, searchClass, seenAt, serviceOf, tileOf, type Actor, type GbaGame } from './context.js';
 import { CLASS_ZERO, endStep, floodRing, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
@@ -114,7 +114,22 @@ export function serviceStep(a: Actor): Outcome {
   return null;
 }
 
-/** sub_0805E440: join the first own soldier of the same type (row-major) on a property the army does not own, not at 10 HP, with 10 HP at most together. */
+/**
+ * Whether two soldiers' HP fit a foot join, a difference between the games:
+ * AW2 adds the shown HP, up to 10; AW1 has no such test and adds the raw
+ * 7-bit HP, up to 120 (`cmp #0x78`, 0x0806510A).
+ */
+const FOOT_JOIN_FITS: Record<GbaGame, (target: number, joiner: number) => boolean> = {
+  aw1: (target, joiner) => target + joiner <= 0x78,
+  aw2: (target, joiner) => shownHp(target) + shownHp(joiner) <= 10,
+};
+
+/**
+ * sub_0805E440 (AW1 0x08065068): join the first own soldier of the same type
+ * (row-major) on a property the army does not own, when their HP fit. A target
+ * at 10 shown HP is passed over: AW2 tests it (0x0805E4EA); AW1 does not and
+ * its join (0x08026470) takes such a target, which the engine refuses.
+ */
 export function footJoin(a: Actor): Outcome {
   const { s } = a.t;
   const tiles = [...a.moves.reach.keys()].sort((x, y) => x - y);
@@ -123,7 +138,7 @@ export function footJoin(a: Actor): Outcome {
     if (!o || o.owner !== a.u.owner || o.type !== a.u.type || o.cargo.length) continue;
     const tile = s.tiles[idx]!;
     if (!isProperty(tile.terrain) || tile.owner === a.u.owner) continue;
-    if (shownHp(o.hp) < 10 && shownHp(o.hp) + shownHp(a.u.hp) <= 10) return { dest: idx, then: { type: 'join' } };
+    if (shownHp(o.hp) < 10 && FOOT_JOIN_FITS[a.t.game](o.hp, a.u.hp)) return { dest: idx, then: { type: 'join' } };
   }
   return null;
 }

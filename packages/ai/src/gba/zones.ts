@@ -1,7 +1,7 @@
 import { tileIndex, unitById, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
 import { phantom } from '../ds/kinds.js';
 import { fillMoves, isShore } from '../ds/range.js';
-import { isEnemy, isListed, searchClass, serviceOf, teamOwned, type Turn } from './context.js';
+import { isEnemy, isListed, searchClass, serviceOf, teamOwned, type GbaGame, type Turn } from './context.js';
 import { SEARCH_RADIUS } from './move.js';
 import { modeOf } from './profile.js';
 
@@ -71,8 +71,10 @@ function groupsOf(t: Turn, cls: number): number[][] {
 
 /** What stands and what is owned in a flood (the counters sub_08058318, sub_0805848C, sub_080583DC, sub_080585D4, sub_080586CC). */
 interface Census {
-  /** The team's land units with a main weapon, soldiers excepted (sub_08058318 = sub_08058254). */
+  /** The team's land units with a main weapon that the property tests count (sub_08058318; AW1 0x0805F2E0). */
   armed: number;
+  /** The same for the enemy test (sub_08058254; AW1 0x0805F21C). */
+  armedForEnemies: number;
   /** The team's Infantry and Mechs (sub_0805848C). */
   soldiers: number;
   /** Enemy land units (sub_080583DC). */
@@ -90,8 +92,21 @@ function standing(t: Turn, u: Unit): number {
   return tileIndex(t.s, v.x, v.y);
 }
 
+/**
+ * Which land units with a main weapon the two counters keep, a difference
+ * between the games: AW2's are the same code (type > 2, soldiers excepted);
+ * AW1's 0x0805F2E0 skips only empty slots (0x0805F33A), so it counts Mechs, and
+ * 0x0805F21C skips types above 2 (`bhi` 0x0805F278): soldiers only, of which
+ * only the Mech has a main weapon.
+ */
+const ARMED_COUNTERS: Record<GbaGame, { properties: (soldier: boolean) => boolean; enemies: (soldier: boolean) => boolean }> = {
+  aw1: { properties: () => true, enemies: (soldier) => soldier },
+  aw2: { properties: (soldier) => !soldier, enemies: (soldier) => !soldier },
+};
+
 function census(t: Turn, plane: Int16Array): Census {
-  const c: Census = { armed: 0, soldiers: 0, enemies: 0, value: 0, supplying: 0 };
+  const c: Census = { armed: 0, armedForEnemies: 0, soldiers: 0, enemies: 0, value: 0, supplying: 0 };
+  const counts = ARMED_COUNTERS[t.game];
   for (const u of t.s.units) {
     if (plane[standing(t, u)]! < 0) continue;
     const st = unitStats(t.rules, u.type);
@@ -102,7 +117,10 @@ function census(t: Turn, plane: Int16Array): Census {
       continue;
     }
     if (soldier) c.soldiers++;
-    else if (land && st.ammo > 0) c.armed++;
+    if (land && st.ammo > 0) {
+      if (counts.properties(soldier)) c.armed++;
+      if (counts.enemies(soldier)) c.armedForEnemies++;
+    }
     if (u.owner === t.me && land && serviceOf(u) === 'supply') c.supplying++;
   }
   plane.forEach((d, idx) => {
@@ -119,7 +137,7 @@ interface Check {
 
 const SOLDIERS: Check = { infantry: true, test: (c) => c.armed < c.soldiers };
 const PROPERTIES: Check = { infantry: false, test: (c) => c.armed < c.value + 5 };
-const ENEMIES: Check = { infantry: false, test: (c) => c.enemies !== 0 && c.armed < c.enemies + 5 };
+const ENEMIES: Check = { infantry: false, test: (c) => c.enemies !== 0 && c.armedForEnemies < c.enemies + 5 };
 
 /** The groups a routine tries: each group's first property the team does not own (sub_0805B5BC), or each group's first property (sub_0805B6A0). */
 type Seeds = 'unowned' | 'first';

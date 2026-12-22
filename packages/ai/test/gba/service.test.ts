@@ -2,7 +2,7 @@ import { type MapDef, type UnitTypeId } from '@awm/engine';
 import { describe, expect, it } from 'vitest';
 import { STAY } from '../../src/ds/context.js';
 import { gbaNextAction } from '../../src/gba/turn.js';
-import { guard, serviceStep } from '../../src/gba/service.js';
+import { footJoin, guard, serviceStep } from '../../src/gba/service.js';
 import { board, idx } from './setup.js';
 
 describe('GBA AI guard (sub_0805E5AC)', () => {
@@ -110,5 +110,35 @@ describe('GBA AI service pre-step (sub_0805E9DC)', () => {
     weak!.hp = 8;
     full!.hp = 92;
     expect(serviceStep(b.actor(1))).not.toMatchObject({ then: { type: 'join' } });
+  });
+});
+
+/** Two Infantry, the joiner beside a hurt one on a neutral city. */
+describe('GBA AI foot join (sub_0805E440; AW1 0x08065068)', () => {
+  const join = (game: 'aw1' | 'aw2', target: number, joiner: number) => {
+    const b = board(['. C- .'], [['infantry', 0, 0, 0], ['infantry', 0, 1, 0]], { rules: { base: game } });
+    b.s.units[0]!.hp = joiner;
+    b.s.units[1]!.hp = target;
+    return footJoin(b.actor(1));
+  };
+  const joins = { dest: 1, then: { type: 'join' } };
+
+  it('AW2 joins up to 10 shown HP together, AW1 up to 120 raw HP (0x0806510A)', () => {
+    for (const [target, joiner] of [[55, 55], [61, 51], [75, 45]] as const) {
+      expect(join('aw1', target, joiner)).toEqual(joins);
+      expect(join('aw2', target, joiner)).toBeNull();
+    }
+    expect(join('aw1', 76, 45)).toBeNull();
+    expect(join('aw2', 76, 45)).toBeNull();
+    expect(join('aw2', 50, 50)).toEqual(joins);
+  });
+
+  it('passes over a unit showing 10 HP: the original AW1 would join it, the engine refuses', () => {
+    expect(join('aw1', 91, 29)).toBeNull();
+    const b = board(['. C- C-'], [['infantry', 0, 0, 0], ['infantry', 0, 1, 0], ['infantry', 0, 2, 0]], { rules: { base: 'aw1' } });
+    b.s.units[0]!.hp = 25;
+    b.s.units[1]!.hp = 95;
+    b.s.units[2]!.hp = 80;
+    expect(footJoin(b.actor(1))).toEqual({ dest: 2, then: { type: 'join' } });
   });
 });

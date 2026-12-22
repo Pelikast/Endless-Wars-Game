@@ -78,7 +78,9 @@ Read again on 19/12/2026 (lot E4, both ROMs: the code is the same, AW2 `0x0805E5
 
 Row-major over reachable tiles: the first own unit of the same type standing on a property **not
 owned by the army** (`sub_0804236C`: city, HQ, airport, port, base, lab — i.e. a soldier that can
-capture there), not at 10 display HP, with display HP sum ≤ 10 → join (action 10).
+capture there), not at 10 display HP, with display HP sum ≤ 10 → join (action 10). That HP test is
+AW2's: AW1 (`0x08065068`) adds the raw HP, up to 120, and has no 10 HP test (`aw1.md` § 2, "Foot
+join"; the port follows each game, and passes over a 10 HP target, which the engine cannot join).
 
 ## 5. Supply by APCs [code]
 

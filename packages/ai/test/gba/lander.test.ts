@@ -102,6 +102,32 @@ describe('GBA AI Landers (sub_0805E160, transport.md § 2)', () => {
   });
 });
 
+describe('GBA AI Lander zones: the armed-unit counters (sub_08058318; AW1 0x0805F2E0, 0x0805F21C)', () => {
+  const shores = ['H0 . s ~ s C- . . . . . . .', '~ ~ ~ ~ s . . . . . . . .'];
+  /** A Lander carrying a Tank of the mode, six own units of the type and `others` on the far island. */
+  const lands = (game: 'aw1' | 'aw2', mode: number, type: UnitTypeId, others: ReturnType<typeof place>[] = []) => {
+    const own = Array.from({ length: 6 }, (_, i) => place(type, 0, 7 + i, 1));
+    const b = board(shores, [], { rules: { base: game }, units: [place('lander', 0, 3, 0, 0, [{ type: 'tank', aiMode: mode }]), ...own, ...others] });
+    const out = landerStep(b.actor(1, 99));
+    return out !== null && out !== STAY && out.then.type === 'unload';
+  };
+
+  it('toward properties (mode 3: fewer armed units than their value + 5), AW1 counts Mechs, AW2 does not', () => {
+    expect(lands('aw1', 3, 'mech')).toBe(false);
+    expect(lands('aw2', 3, 'mech')).toBe(true);
+    expect(lands('aw1', 3, 'tank')).toBe(false);
+    expect(lands('aw2', 3, 'tank')).toBe(false);
+  });
+
+  it('toward enemies (mode 4: fewer armed units than enemies + 5), AW1 counts Mechs only, AW2 all but soldiers', () => {
+    const enemy = [place('infantry', 1, 12, 0)];
+    expect(lands('aw1', 4, 'tank', enemy)).toBe(true);
+    expect(lands('aw2', 4, 'tank', enemy)).toBe(false);
+    expect(lands('aw1', 4, 'mech', enemy)).toBe(false);
+    expect(lands('aw2', 4, 'mech', enemy)).toBe(true);
+  });
+});
+
 describe('GBA AI soldier with no goal (sub_0805DFF4 step 6, sub_0805C0AC)', () => {
   it('on a map with an airport asks for a T-Copter and walks to the last empty one while a property is left across the sea', () => {
     const b = board(['A0 . . . . . . ~ ~ C-'], [], { units: [place('infantry', 0, 1, 0, 0), place('tCopter', 0, 6, 0, 0)] });

@@ -123,7 +123,7 @@ does nothing in phase 14 is evaluated again in phase 15 with a new roll.
 
   Counters (all slots, carried units included): `sub_08058318` = `sub_08058254` (identical code):
   units of armies outside the enemy mask (`army + 0x2C`), type > 2, search class land, a main weapon
-  (unit table `+0x0B`, the primary ammo); `sub_0805848C` the same armies' Infantry and Mechs;
+  (unit table `+0x0B`, the primary ammo) (AW1 differs, § 3); `sub_0805848C` the same armies' Infantry and Mechs;
   `sub_080583DC` land units of the enemy armies; `sub_080585D4` listed properties the team does not
   own, an HQ 30, others 1; `sub_080586CC` the army's land units in service state 1 (supply).
 - `sub_0805B744`: reach `sub_080202A4`; `sub_0805B980` lists the reach's zone tiles row-major;
@@ -163,3 +163,5 @@ Session 56, matched by call sequence: cargo zone `0x080624D4` (default modes 8 /
 heading, `0x080628DC` unload, `0x080629BC`, `0x08062A40`, `0x08062AFC`, `0x08062C40`, `0x08062D1C`),
 property groups `0x08068A5C` (clear `0x08068A80`, builder `0x08068ABC` called with types 1, 6, 5),
 lists at `0x0202383C`; fallback helpers `0x080617B8`, `0x08061830`, `0x0806193C`.
+AW1's two armed-unit counters differ from AW2's (`aw1.md` § 2): `0x0805F2E0` (modes 2, 3, 5) counts
+every type with a main weapon, Mechs included; `0x0805F21C` (modes 4, 6) only the Mechs.

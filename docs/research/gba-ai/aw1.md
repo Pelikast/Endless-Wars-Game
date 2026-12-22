@@ -135,13 +135,20 @@ branch targets and addresses, aligns instruction by instruction and prints only 
   7 / 6, transports `0x0805DE6E` 8 / 7, join 10 / 9, power event `0x0805DBBE` 0x10 / 0xE).
 - **Foot join** (`sub_0805E440` / `0x08065068`): AW2 refuses a target at 10 shown HP (`cmp #9` at
   `0x0805E4EA`) and joins when the **shown** HP sum is at most 10; AW1 has neither test: it sums the
-  raw 7-bit HP and joins up to **0x78** (`cmp #0x78` at `0x0806510A`). To check against the port:
-  `footJoin` in `packages/ai/src/gba/service.ts` applies the AW2 rule to both games.
+  raw 7-bit HP and joins up to **0x78** (`cmp #0x78` at `0x0806510A`). The other tests are the same
+  (reach, own army, same type, a property the team does not own, `0x08025B3C`). Ported (lot J7,
+  22/12/2026): `FOOT_JOIN_FITS` in `packages/ai/src/gba/service.ts`. The AW1 join itself (action 9,
+  `0x08026470`) never tests the target's HP [code, emulator]: it adds the two **shown** HP, pays
+  (sum − 10) × a tenth of the price when over 10 (`0x08024128`) and gives the joiner min(sum, 10) × 10
+  HP. So the original does join a unit showing 10 HP (95 + 25 → 100 HP, three HP refunded). The engine
+  refuses that join, so the port passes over such a target; it also keeps its own merged HP (raw sum,
+  at most 100) where AW1 rounds up to the shown HP (41 + 41 → 100 HP, emulator).
 - **Armed-unit counters** (`sub_08058318` = `sub_08058254`, AW2: type > 2, so soldiers excepted):
-  AW1 `0x0805F2E0` skips only type 0 (`0x0805F33A`), so it **counts Mechs**, and `0x0805F21C` skips
-  type > 2 (`0x0805F278 bhi`), the opposite filter; the two are not twins in AW1. To check against
-  `census()` in `packages/ai/src/gba/zones.ts` (`armed` excludes soldiers in both games) and the
-  pairing of `transport.md` § 3.
+  in AW1 the two are not twins. `0x0805F2E0` skips only type 0 (`0x0805F33A`), so it **counts Mechs**:
+  the tests of modes 2, 3 and 5 use it (`0x08061FB2`, `0x080620BC`; side checks `0x08062ECA`,
+  `0x08062F10`). `0x0805F21C` skips types above 2 (`0x0805F278 bhi`), which leaves the Mechs only
+  (Infantry have no main weapon): the enemy test of modes 4 and 6 uses it (`0x080621E6`,
+  `0x08062F66`). Ported (lot J7, 22/12/2026): `ARMED_COUNTERS` in `packages/ai/src/gba/zones.ts`.
 - **Luck** (`0x0802329C`, similarity 0.36) and **forecast** (`0x08023524`, 0.63) are restructured
   (CO record reads at a 0x124 stride instead of AW2's): the open point of `random.md` § 2 stays open.
 
