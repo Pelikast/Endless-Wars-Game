@@ -23,7 +23,7 @@ Everything is judged against two variants: **original** (default, bugs included)
 | City guard, mountain and river lines | Already as the original; pinned by tests (0.3.3); the guard sees through fog |
 | Counter purchase (signed 16-bit threat table) | Already as the original; pinned by tests |
 | AW1 luck lock (+5) | 0.3.4, mission by mission |
-| **AW2 luck lock** | **Disputed.** We read a lock on 14 missions (146-152, 154-159, 171); they say AW2 has none. Never seen in the emulator: lot J, task J6 |
+| **AW2 luck lock** | **They were right**: no lock in AW2 (emulator, 22/12/2026). The scripts of 14 missions set the flag, but the unit battle never passes the argument its only reader wants; damage still varies. Removed from the reader (0.3.6). The lock (AW1) is now its own mission option, on by default, out of "bugs fixed" (owner's choice) |
 | Random weather | 0.3.4 (snow, then rain); order confirmed by them on 20/12/2026 |
 | Ghost city | Located, not reproduced; **they agree**: bugs that need another map loaded before are out of scope |
 | **Battleships round a revealed Sub (Max Strikes!, hard)** | Fixed (lot J1, to be published in 0.3.6): the hunt reads the plain table, a dived Sub counts; emulator's tiles reached. Also found: AW1 hunts from 42 base damage (× 120 %), J2 |
@@ -64,3 +64,4 @@ Everything is judged against two variants: **original** (default, bugs included)
 - **22/12/2026**: all of it checked (ROM and emulator), answers above; one more gap found by us (mode 4
   damage threshold, J2). Reply drafted for the owner, announcing the corrections as under way (lot J).
 - **22/12/2026, session 108** (no message from them): lot J, S1 coded (J1 to J5), to be published with 0.3.6 after J6 (AW2's lock) and J7.
+- **22/12/2026, session 109** (no message from them): lot J, S2: AW2's lock checked in the emulator, they were right (no lock; `scripts-audit.md` § 2); removed from the reader; the AW1 lock becomes its own option. To tell them with 0.3.6.
