@@ -98,7 +98,8 @@ function multiplier(a: Actor, e: Unit): number {
  * with `strh` (AW1 0x0805F8C6, AW2 0x080589E2) after turning a negative one
  * into 0, and the pick reads it back with `ldrh`: it wraps modulo 65536.
  * A level that takes any trade (level-options.ts) is ours, not the ROM's: it
- * counts only the HP dealt, with no cut-off and no wrap. A game that asks for
+ * counts only the same raw damage dealt (so a hurt target keeps its
+ * priority), with no cut-off, no loss and no wrap. A game that asks for
  * the original's bugs fixed (`GameState.fixBugs`) keeps the whole score too.
  */
 export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
@@ -112,9 +113,9 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const r = resolveBattleWith(rules.base, attacker, defender, sides.canCounter, (range) => a.rng.below(range), sides.defenderFirst);
   if (r.defenderHpLost === 0) return null;
   const factor = multiplier(a, e) >> 4;
-  if (a.t.options.anyTrade) return (r.defenderHp === 0 ? Math.max(50, e.hp) : e.hp - r.defenderHp) * factor;
-  const lost = r.attackerHpLost + (r.attackerHp === 0 ? 50 : 0);
   const dealt = r.defenderHp === 0 ? Math.max(50, r.defenderHpLost) : r.defenderHpLost;
+  if (a.t.options.anyTrade) return dealt * factor;
+  const lost = r.attackerHpLost + (r.attackerHp === 0 ? 50 : 0);
   if (lost >= a.row.risk) return 0;
   const weight = a.t.game === 'aw1' ? AW1_LOSS_WEIGHT[aw1Class(a.u.type)] : 6;
   const score = Math.max(0, dealt * factor - weight * lost);

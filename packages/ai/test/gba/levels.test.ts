@@ -42,6 +42,21 @@ describe('GBA AI under a level (level-options.ts)', () => {
     expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(dealt * 6);
   });
 
+  it('any trade: a hurt APC keeps its priority, as at Normal (the raw HP dealt, not capped to the HP left)', () => {
+    const b = withOptions(board(['. . .'], [['tank', 0, 0, 0], ['apc', 1, 2, 0]], { rules: { base: 'aw1' } }), { anyTrade: true });
+    const apc = b.s.units[1]!;
+    const score = () => {
+      const a = b.actor(1);
+      a.rng = new NoLuck(0);
+      return scoreAttack(a, idx(b, 1, 0), apc);
+    };
+    // AW1 scores an APC 187 per HP% dealt. The full one takes 67; the hurt one dies, and counts the 72 the shot
+    // forecasts (more than at full HP: its terrain star protects it less), not its 30 HP left.
+    expect(score()).toBe(67 * 187);
+    apc.hp = 30;
+    expect(score()).toBe(72 * 187);
+  });
+
   it('a stray level sometimes strikes another target than the best, the same one for the same draws', () => {
     const b = withOptions(board(['. . . . .', '. . . . .'], [['artillery', 0, 0, 0], ['infantry', 1, 1, 1], ['tank', 1, 2, 0]]), { stray: 100 });
     const picks = new Set<string>();

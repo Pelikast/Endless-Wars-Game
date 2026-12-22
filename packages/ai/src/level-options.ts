@@ -18,7 +18,7 @@ export interface LevelOptions {
   maxBuyCost?: number;
   /** No caution: neither engine draws its danger maps (DS as for a Strike army, GBA its threat bitmap), so no tile is avoided. */
   fearless?: boolean;
-  /** Any trade: DS drops its refusal flags and the loss test, GBA its risk cut-off (row[0]) and the HP it would lose. */
+  /** Any trade: DS drops its refusal flags and the loss test, GBA its risk cut-off (row[0]) and the HP it would lose; GBA still counts the raw HP dealt. */
   anyTrade?: boolean;
   /** Chance in % that a unit strikes another target worth attacking than the best (drawn from the unit's stream). */
   stray?: number;
