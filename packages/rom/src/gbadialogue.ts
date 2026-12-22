@@ -269,13 +269,13 @@ interface TriggerRec {
 }
 
 /** Tests, then the record (type 7) that runs a script (`ptr`) or, without one, sets script flag `arg`. */
-export interface TriggerGroup {
+interface TriggerGroup {
   conds: TriggerRec[];
   rec: TriggerRec;
 }
 
 /** The groups of trigger list `list` of an AW2 entry (+0x04), in order. */
-export function triggerGroups(rom: GbaRom, events: number, list: number): TriggerGroup[] {
+function triggerGroups(rom: GbaRom, events: number, list: number): TriggerGroup[] {
   const out: TriggerGroup[] = [];
   let at = rom.ptrAt(events + list * 4);
   let conds: TriggerRec[] = [];

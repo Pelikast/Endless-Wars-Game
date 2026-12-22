@@ -57,7 +57,8 @@ export interface Combatant {
   globalDefense?: number;
   /**
    * The mission's luck lock is on (luck.ts): this side's strike takes no luck and draws none. AW1: base damage +
-   * `AW1_LOCKED_LUCK` (0x0802329C); AW2: base damage, no +5 either (sub_08024C58 skips the luck block).
+   * `AW1_LOCKED_LUCK` (0x0802329C); AW2 (games and maps from before 0.3.6 only, the original's flag changes no
+   * unit battle): base damage, no +5.
    */
   luckLocked?: boolean;
 }
@@ -66,9 +67,9 @@ export interface Combatant {
 const AW1_LOCKED_LUCK = 5;
 
 /**
- * The same sides for a computer player's estimate in AW2, which still rolls luck while the lock is on: its
- * forecast calls sub_08024C58 with argument 1 and the flag is read for real strikes only (0x08024D46-0x08024D52).
- * AW1's estimate goes through the lock like a real strike.
+ * The same sides for a computer player's estimate in AW2, which rolls luck whatever the flag: the estimate
+ * calls sub_08024C58 with argument 1, which never skips the draw (0x08024D46-0x08024D52). Only matters for
+ * games and maps from before 0.3.6 (luck.ts). AW1's estimate goes through the lock like a real strike.
  */
 export const rollingLuck = (c: Combatant): Combatant => (c.luckLocked ? { ...c, luckLocked: false } : c);
 

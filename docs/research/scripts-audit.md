@@ -148,8 +148,8 @@ in the event sub-scripts, op 0x21/0x27).
 
 ### The luck lock (lot F2, 19/12/2026)
 
-Mission scripts of both GBA games can switch luck off for the rest of the battle (flag byte 6 of the
-settings struct: AW1 `0x03004310 + 6` = `0x03004316`, AW2 `0x03003FC0 + 6`). The setter is a four-instruction
+Mission scripts of both GBA games set a flag meant to switch luck off for the rest of the battle (only
+AW1's changes any unit battle; byte 6 of the settings struct: AW1 `0x03004310 + 6` = `0x03004316`, AW2 `0x03003FC0 + 6`). The setter is a four-instruction
 function called with op 0x00 (`ldr r1,=settings; movs r0,#1; strb r0,[r1,#6]; bx lr`): AW1 `0x08018C41`
 (clear `0x08018C35`, the first command after the deployment of each campaign setup script and of Field
 Training maps 118-129), AW2 `0x0801987C` (its clear `0x08019870` is called by nothing). It sticks for the
@@ -196,8 +196,9 @@ stayed 1 through day 1 of both sides into day 2 (Nature Walk). Game preparation 
 mission's opening scene (`pc=0x08034808`), so it does not carry over. An unlocked mission (Cleanup) leaves
 it at 0. All of this is about the flag only: it changes no damage (above).
 
-Endless Wars still reads `MapDef.luckLock` for these 14 AW2 missions and applies it to unit battles, which
-the original does not do (changing that is a rules change, the owner's decision).
+The ROM reader therefore gives AW2 missions no `MapDef.luckLock` (reader version 30, 22/12/2026). The
+engine keeps its AW2 branch (the bare base damage, no draw) only so that games and map files from before
+0.3.6, which carry the mission's map with its lock, replay as they were played.
 
 **Field Training.** Maps 116 and 117 call SET as the first commands of their setup script, with no
 CLEAR: locked from the start. Maps 118-129 have a CLEAR; their SET sits at the end of a guided step
@@ -214,8 +215,9 @@ End...), which would need a `GameState` moment for each event; they play free of
 
 Endless Wars: `MapDef.luckLock` (`{ day, player }` 0-based, or `{ capture: [x, y] }`) is a plain rule,
 **not** dialogue: it survives `withoutRomDialogues` and the ranked server replay has it (the mission content
-changes, so does its leaderboard). `GameState.luckLocked` is set once, never cleared. The variant
-`GameState.fixBugs` lifts it (the owner's "fix the original game's bugs"). AW1's scenes after an `op 0x35`
+changes, so does its leaderboard). `GameState.luckLocked` is set once, never cleared. A free game may
+switch it off (`GameState.luckLockOff`, its own mission option since 22/12/2026; `fixBugs` leaves it
+alone). AW1's scenes after an `op 0x35`
 are now turn scenes (`{ type: 'turn', day, player }`), not merged into the briefing: Max Strikes!'
 day-1 player-2 scene plays as the computer's first turn begins.
 

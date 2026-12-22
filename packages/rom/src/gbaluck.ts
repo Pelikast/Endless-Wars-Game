@@ -1,13 +1,15 @@
 import type { LuckLock } from '@awm/engine';
 import { matchesAt, type GbaRom } from './bytes.js';
-import { triggerGroups, walkScript, type GbaScriptOpts, type TriggerGroup } from './gbadialogue.js';
+import { walkScript, type GbaScriptOpts } from './gbadialogue.js';
 
 /**
- * The luck lock of the original missions (engine `luck.ts`), read from their scripts. Both games turn it
- * on with a script call (op 0x00) to a 4-instruction function that stores 1 in byte 6 of the settings
- * struct (AW1 0x03004310 + 6: 0x08018C41, its clear 0x08018C35; AW2 0x03003FC0 + 6: 0x0801987C, its clear
- * 0x08019870, which no script calls). The moment comes from where the call falls in the script, not from
- * a table of missions (docs/research/scripts-audit.md § 2).
+ * The luck lock of AW1's missions (engine `luck.ts`), read from their scripts. The game turns it on with a
+ * script call (op 0x00) to a 4-instruction function that stores 1 in byte 6 of the settings struct
+ * (0x03004310 + 6: 0x08018C41, its clear 0x08018C35). The moment comes from where the call falls in the
+ * script, not from a table of missions (docs/research/scripts-audit.md § 2). AW2's scripts have the same
+ * call (0x0801987C, byte 0x03003FC6), but its flag changes no battle between units (the only reader,
+ * 0x08024D46, also wants a strike argument that the unit battle 0x08024F20 never passes; emulator,
+ * 22/12/2026), so no AW2 mission is given a lock.
  */
 
 /** `ldr r1,=settings; movs r0,#on; strb r0,[r1,#6]; bx lr`. */
@@ -57,32 +59,6 @@ export function readAw1LuckLock(rom: GbaRom, setup: number | null, o: Pick<GbaSc
       player = player >= players ? 1 : player + 1;
     } else if (c.op === OP.call && endsMission(rom, c.ptr)) return undefined;
     else if (c.op === OP.call && setsLuckLock(rom, c.ptr)) return day >= 1 && player >= 1 && player <= players ? { day, player: player - 1 } : undefined;
-  }
-  return undefined;
-}
-
-/** AW2's turn-start lists: the scripts that run as a player's turn begins. */
-const TURN_LISTS = [0, 1];
-
-/** The turn a trigger group runs on: its one test, "player `arg` (1-based, 0: any) and day (0: any)", read as the first such turn. */
-function groupTurn(g: TriggerGroup): { day: number; player: number } | null {
-  const tests = g.conds.filter((c) => !(c.type === 0 && !c.arg && !c.day));
-  const [turn] = tests;
-  return tests.length === 1 && turn?.type === 0 ? { day: turn.day || 1, player: Math.max(1, turn.arg) - 1 } : null;
-}
-
-/**
- * AW2: the lock the turn-start scripts of an entry (`events`, +0x04) set. The 14 missions that set it do so
- * in the day-1 opening scene of player 1; no script clears it afterwards.
- */
-export function readAw2LuckLock(rom: GbaRom, events: number | null, o: Pick<GbaScriptOpts, 'hard' | 'hardTest'>): LuckLock | undefined {
-  if (events === null) return undefined;
-  for (const list of TURN_LISTS) {
-    for (const g of triggerGroups(rom, events, list)) {
-      const turn = groupTurn(g);
-      if (!turn || !rom.isPtr(g.rec.ptr)) continue;
-      for (const { c } of walkScript(rom, g.rec.ptr, o)) if (c.op === OP.call && setsLuckLock(rom, c.ptr)) return turn;
-    }
   }
   return undefined;
 }

@@ -5,11 +5,15 @@ import type { GameState, MapDef } from './state.js';
 
 /**
  * The luck lock of the original campaigns, a rule of the mission's script rather than of the game
- * (docs/research/scripts-audit.md § 2). AW1 (flag 0x03004316, set by script call 0x08018C41) and AW2
- * (flag 0x03003FC0 + 6, set by 0x0801987C) let a mission script switch luck off for the rest of the
- * battle; once set it is never cleared during the mission. The effect belongs to the game's rules
- * (combat.ts): AW1's attacker deals its base damage + 5 with no draw (0x0802329C), AW2's strike its
- * bare base damage (sub_08024C58 skips the luck block).
+ * (docs/research/scripts-audit.md § 2). AW1 (flag 0x03004316, set by script call 0x08018C41) lets a
+ * mission script switch luck off for the rest of the battle; once set it is never cleared during the
+ * mission. The effect belongs to the game's rules (combat.ts): AW1's attacker deals its base damage + 5
+ * with no draw (0x0802329C).
+ *
+ * AW2's scripts set a flag too (0x03003FC6, by 0x0801987C), but it changes no battle between units
+ * (emulator, 22/12/2026), so the ROM reader gives AW2 missions no lock any more. The AW2 branch (the bare
+ * base damage) stays only so that games and map files from before 0.3.6, which carry the mission's
+ * `luckLock`, replay as they were played.
  *
  * - `day` / `player` (0-based): from the start of that player's turn on that day, the moment the
  *   script's wait (op 0x35, or the next turn banner, op 0x32) lets it through;
@@ -31,7 +35,7 @@ export function readLuckLock(v: unknown, nPlayers: number, w: number, h: number)
   return undefined;
 }
 
-/** Whether a game's combats have a luck lock to obey: the two GBA games' (Dual Strike's scripts have none). */
+/** Whether a game's combats have a luck lock to obey: the two GBA games' (AW2's only for old games and maps, see above). */
 const lockable = (base: GameId) => base === 'aw1' || base === 'aw2';
 
 /** Whether a map played with `base`'s rules has a lock, so that switching it off (`luckLockOff`) means something. */

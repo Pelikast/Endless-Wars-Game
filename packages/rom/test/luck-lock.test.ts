@@ -10,6 +10,7 @@ const load = (name: string): RomInfo | null => (existsSync(romPath(name)) ? read
 
 const aw1 = load('AdvanceWars1.gba');
 const aw2 = load('AdvanceWars2.gba');
+const aw2Europe = load('AdvanceWars2-EU.gba');
 const lockOf = (info: RomInfo | null, id: string) => info!.missions.find((m) => m.id === id)!.map.luckLock;
 const scenes = (info: RomInfo | null, id: string) => info!.missions.find((m) => m.id === id)!.map.dialogues ?? [];
 
@@ -73,16 +74,14 @@ describe('AW1 luck lock', () => {
   });
 });
 
-describe('AW2 luck lock', () => {
-  it.skipIf(!aw2)('locks the 14 missions whose day-1 opening scene sets it, from day 1 player 1', () => {
-    const locked = aw2!.missions.filter((m) => !m.hard && m.map.luckLock);
-    expect(locked.map((m) => m.index)).toEqual([146, 147, 148, 149, 150, 151, 152, 154, 155, 156, 157, 158, 159, 171]);
-    for (const m of locked) expect(m.map.luckLock, m.id).toEqual({ day: 1, player: 0 });
-    expect(lockOf(aw2, 'aw2:146:hard')).toEqual({ day: 1, player: 0 });
-  });
-
-  it.skipIf(!aw2)('leaves the other missions free', () => {
-    for (const id of ['aw2:138', 'aw2:145', 'aw2:153', 'aw2:170']) expect(lockOf(aw2, id), id).toBeUndefined();
-    for (const m of aw2!.missions.filter((x) => x.group !== 'campaign')) expect(m.map.luckLock, m.id).toBeUndefined();
+// AW2's scripts set their flag too (14 campaign missions), but it changes no battle between units
+// (emulator, 22/12/2026, docs/research/scripts-audit.md § 2): no mission gets a lock.
+describe.each([
+  ['US', aw2],
+  ['European', aw2Europe],
+])('AW2 luck lock (%s ROM)', (_, info) => {
+  it.skipIf(!info)('gives no mission a lock, campaign included', () => {
+    expect(info!.missions.filter((m) => m.group === 'campaign').length).toBeGreaterThan(0);
+    expect(info!.missions.filter((m) => m.map.luckLock).map((m) => m.id)).toEqual([]);
   });
 });

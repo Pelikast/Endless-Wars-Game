@@ -108,7 +108,8 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const sides = battleSides(s, rules, at, e);
   if (!sides) return null;
   // The mission's luck lock (engine luck.ts): AW1's estimate (0x0805F89D) calls the same strike routine as a real attack, so it
-  // takes the locked damage and draws nothing; AW2's forecast (argument 1) is not affected by its flag and rolls as ever.
+  // takes the locked damage and draws nothing; AW2's forecast (argument 1) is not affected by its flag and rolls as ever
+  // (only games and maps from before 0.3.6 carry an AW2 lock).
   const [attacker, defender] = a.t.game === 'aw2' ? [rollingLuck(sides.attacker), rollingLuck(sides.defender)] : [sides.attacker, sides.defender];
   const r = resolveBattleWith(rules.base, attacker, defender, sides.canCounter, (range) => a.rng.below(range), sides.defenderFirst);
   if (r.defenderHpLost === 0) return null;

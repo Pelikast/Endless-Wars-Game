@@ -20,7 +20,8 @@ import {
 } from '../src/index.js';
 
 // The luck lock of the original campaigns (luck.ts): AW1 attacker = HP-scaled base + 5 with no draw
-// (0x0802329C), AW2 = the base alone (sub_08024C58), the mission script deciding when it engages.
+// (0x0802329C), the mission script deciding when it engages. AW2 = the base alone, a rule kept only for
+// games and maps from before 0.3.6 (the original's flag changes no unit battle).
 
 const side = (over: Partial<Combatant> = {}): Combatant => ({
   hp: 100,
