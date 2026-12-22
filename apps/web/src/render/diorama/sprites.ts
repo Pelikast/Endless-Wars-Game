@@ -159,6 +159,9 @@ export class SpriteMirror {
       }
       this.panels.delete(key);
       this.group.remove(p.mesh);
+      // The next picture to take this panel may not fade: a popped number's leftover opacity would hide it under the alpha test.
+      // A reflection keeps its own, set once when made and never changed.
+      if (p.role !== 'reflection') fade(p.mesh.material, 1, false);
       let free = this.pool.get(p.role);
       if (!free) this.pool.set(p.role, (free = []));
       free.push(p);
@@ -210,12 +213,7 @@ export class SpriteMirror {
       e.z = p.mesh.position.z;
       e.fresh ||= p.born === this.stamp;
     }
-    const see = alpha < 1;
-    p.mesh.material.opacity = alpha;
-    if (p.mesh.material.transparent !== see) {
-      p.mesh.material.transparent = see;
-      p.mesh.material.needsUpdate = true;
-    }
+    fade(p.mesh.material, alpha, alpha < 1);
   }
 
   /** Keeps a unit panel's foot and size for this frame (`units`). */
@@ -260,8 +258,7 @@ export class SpriteMirror {
     const k = 1 / 12;
     p.mesh.position.set(x / size, this.stand(x / size, z) + 0.55 + (p.startY - y) / size, z);
     p.mesh.scale.set(textWidth(text.text) * k, TEXT_HEIGHT * k, 1);
-    p.mesh.material.opacity = text.alpha;
-    p.mesh.material.transparent = true;
+    fade(p.mesh.material, text.alpha, true);
   }
 
   /** The panel showing `key` this frame, made or taken from the pool. */
@@ -291,6 +288,15 @@ export class SpriteMirror {
     }
     this.panels.clear();
     this.pool.clear();
+  }
+}
+
+/** Sets how see-through a panel is; three.js must rebuild its shader when transparency switches. */
+function fade(material: Panel['mesh']['material'], opacity: number, transparent: boolean): void {
+  material.opacity = opacity;
+  if (material.transparent !== transparent) {
+    material.transparent = transparent;
+    material.needsUpdate = true;
   }
 }
 
