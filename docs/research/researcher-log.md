@@ -26,11 +26,12 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **AW2 luck lock** | **Disputed.** We read a lock on 14 missions (146-152, 154-159, 171); they say AW2 has none. Never seen in the emulator: lot J, task J6 |
 | Random weather | 0.3.4 (snow, then rain); order confirmed by them on 20/12/2026 |
 | Ghost city | Located, not reproduced; **they agree**: bugs that need another map loaded before are out of scope |
-| **Battleships round a revealed Sub (Max Strikes!, hard)** | Reproduced in the emulator, port wrong: lot J1 |
-| **Phantom soldier (cargo keeps its boarding tile)** | Confirmed in the emulator and the code: lot J3 |
-| **APC not always first** | Only on Easy (score capped to the HP left): lot J4 |
-| **HP missing on a sprite** | HD-2D display bug: lot J5 |
+| **Battleships round a revealed Sub (Max Strikes!, hard)** | Fixed (lot J1, to be published in 0.3.6): the hunt reads the plain table, a dived Sub counts; emulator's tiles reached. Also found: AW1 hunts from 42 base damage (× 120 %), J2 |
+| **Phantom soldier (cargo keeps its boarding tile)** | Fixed (lot J3, 0.3.6): mode 4 (both games) and AW1's threat bitmap (flag 0x0B ≠ 8, emulator) count it; AW2's threat loop skips cargo; gone with "bugs fixed" |
+| **APC not always first** | Only on Easy; fixed (lot J4, 0.3.6) |
+| **HP missing on a sprite** | HD-2D display bug; fixed (lot J5, 0.3.6) |
 | AW1 foot join, armed-unit count | Known gaps, told to them on 19/12/2026: lot J7 |
+| Threat bitmap by type masks (found by us, 22/12/2026) | Not changed: the original's masks leave Infantry out (mask 0), count the APC, ignore secondary weapons; the port uses "damage > 0". Also AW2's Lander census reads cargo at its boarding tile. To check and decide in a later lot |
 
 ## Rules answered (reuse, do not look up again)
 
@@ -62,3 +63,4 @@ Everything is judged against two variants: **original** (default, bugs included)
   silos); list of AW1 profile addresses and the speedrunner's note. They value the counter-purchase formula.
 - **22/12/2026**: all of it checked (ROM and emulator), answers above; one more gap found by us (mode 4
   damage threshold, J2). Reply drafted for the owner, announcing the corrections as under way (lot J).
+- **22/12/2026, session 108** (no message from them): lot J, S1 coded (J1 to J5), to be published with 0.3.6 after J6 (AW2's lock) and J7.
