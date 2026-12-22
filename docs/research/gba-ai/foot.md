@@ -27,7 +27,8 @@ HP × price / 10 × 2 for units with min range > 1. The centre unit with the hig
 (strictly > 0, first slot wins) is the target.
 
 Read in session 55 (C `c_0805C2DC.c`): the centres are the units of the armies in the enemy mask
-(slot order, carried ones too: same tile as their transport); the blast counts the tiles of the
+(slot order, carried ones too: a unit on board keeps the coordinates of its **boarding tile**, not its
+transport's, `modes.md` § 5 "The phantom"); the blast counts the tiles of the
 diamond with a unit, visible to the army (`sub_08020DBC`, the capture routine passes 1), not a
 dived Sub nor an unseen one, over 10 HP; the team's own units subtract. The value uses
 `sub_08042C9C(current army, type) / 10` (price / 100 with the AI's own CO cost). The return value

@@ -45,13 +45,18 @@ function hitTiles(t: Turn, e: Unit): Uint8Array {
  * table +0x1C & +0x1D; AW1 +0x16 & +0x17, 0x08068F64) could hit; none at a
  * fearless level (level-options.ts). The masks go by type, so a dived Sub is
  * as exposed as a surfaced one.
+ *
+ * AW2 skips a carried enemy (bit 0x08 of its flag byte, 0x080625C4). AW1 only
+ * skips a byte equal to 8 (0x08068F6E), and a unit loaded in play reads 0x0B
+ * for as long as it rides, so its phantom threatens from the boarding tile
+ * (visibleEnemies) unless the game asks for its bugs fixed.
  */
 export function threatOf(a: Actor): Uint8Array {
   if (a.threat) return a.threat;
   const out = new Uint8Array(a.t.s.width * a.t.s.height);
   a.threat = out;
   if (a.t.options.fearless) return out;
-  for (const e of visibleEnemies(a.t)) {
+  for (const e of visibleEnemies(a.t, a.t.game === 'aw1' && !a.t.s.fixBugs)) {
     if (bestBaseDamage(a.t.rules, e.type, { type: a.u.type, dived: false }) <= 0) continue;
     const tiles = hitTiles(a.t, e);
     for (let i = 0; i < out.length; i++) if (tiles[i]) out[i] = 1;

@@ -123,10 +123,14 @@ export function propertyGoal(a: Actor, plane: Int16Array, claim: boolean): numbe
  */
 const HUNT_DAMAGE = { aw1: 42, aw2: 50 } as const;
 
-/** Mode 4: the nearest enemy unit the army sees that the unit hits for at least HUNT_DAMAGE (sub_0805EF9C). */
+/**
+ * Mode 4: the nearest enemy unit the army sees that the unit hits for at least HUNT_DAMAGE (sub_0805EF9C).
+ * Neither game's list (AW1 0x08060A5C, AW2 0x08059C60) reads a unit's flag byte, so the phantom of a carried
+ * unit is hunted too unless the game asks for its bugs fixed.
+ */
 function huntGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
-  const list = visibleEnemies(a.t)
+  const list = visibleEnemies(a.t, !s.fixBugs)
     .filter((e) => plane[tileIndex(s, e.x, e.y)]! > 0 && baseDamage(a.t, a.u, e) >= HUNT_DAMAGE[a.t.game])
     .map((e) => ({ idx: tileIndex(s, e.x, e.y), d: plane[tileIndex(s, e.x, e.y)]! }));
   return nearest(list)?.idx ?? FALLBACK;

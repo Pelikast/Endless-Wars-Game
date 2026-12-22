@@ -206,9 +206,16 @@ export function seenAt(a: Actor, idx: number): Unit | undefined {
   return visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), a.u.id);
 }
 
-/** Enemy units the team sees, in slot order (sub_08020DBC, sub_080257C0: hidden subs and units in fog skipped). */
-export function visibleEnemies(t: Turn): Unit[] {
-  return t.s.units.filter((u) => u.carriedBy === null && isEnemy(t, u.owner) && canSeeUnit(t.s, t.view.vis, t.view.team, u));
+/**
+ * Enemy units the team sees, in slot order (sub_08020DBC, sub_080257C0: hidden subs and units in fog skipped).
+ * With `aboard`, carried ones too, for the routines that never test for them: a unit on board keeps the
+ * coordinates of its boarding tile (written at loading, AW1 0x08026046), so the original still sees a phantom
+ * there, whatever its transport does since, and tests the fog on that tile.
+ */
+export function visibleEnemies(t: Turn, aboard: boolean): Unit[] {
+  return t.s.units.filter(
+    (u) => (aboard || u.carriedBy === null) && isEnemy(t, u.owner) && canSeeUnit(t.s, t.view.vis, t.view.team, u.carriedBy === null ? u : { ...u, carriedBy: null }),
+  );
 }
 
 /**

@@ -95,6 +95,14 @@ flood its movement (direct) or range (indirect) and OR its class bit into `map +
 **Presence only, no damage values.** Used by the attack tile (§ 4), careful moves
 (`modes.md` § 2), the escape (`modes.md` § 4) and `sub_080623C4`.
 
+Carried enemies (`modes.md` § 5, "The phantom") [code, AW1 checked in the emulator]:
+- AW2 skips them: `0x080625C4`-`0x080625D2` tests bit `0x08` of the flag byte, set by loading
+  (`0x080428C0`);
+- AW1 (`0x08068F08`, called by `0x08068E18`) only skips a flag byte **equal to 8** (`0x08068F6E`). Loading
+  sets `0x08` (`0x080263A8`), `0x01` and `0x02`, and the end-of-turn reset (`0x08024518`, which clears bit
+  `0x01`) passes over units with `0x08`: a unit loaded in play reads `0x0B` for as long as it rides, so it
+  threatens from its boarding tile (flood, ring and fog test `0x0801E7AC` all from the stored x, y).
+
 ## 6. Differences with Dual Strike that matter for play
 
 | | GBA (AW1, AW2) | Dual Strike (our Normal today) |

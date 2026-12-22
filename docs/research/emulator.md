@@ -167,7 +167,7 @@ and the computer's turn (units move, burn fuel, flags and rolls change).
 | offset | size | meaning | confidence |
 | --- | --- | --- | --- |
 | `+0` | u8 | type, **Dual Strike numbering, 1-based**: 1 infantry, 2 mech, 3 md tank, 5 tank, 6 recon, 7 APC, 10 artillery, 11 rockets, 14 anti-air, 15 missiles, 16 fighter, 17 bomber, 19 B copter, 20 T copter, 21 battleship, 22 cruiser, 23 lander, 24 sub (`UNITS` of `packages/rom/src/gba.ts`; **not** the 0-based list sketched in the lot's brief). 0 = empty slot (slots freed by destroyed units are reused by later purchases) | high |
-| `+1` | u8 | flags: bit 0 (`0x01`) set once the unit has acted this turn; `0x04` seen on a battleship that did not move (probably "waiting"); other bits unseen | bit 0 high, rest low |
+| `+1` | u8 | flags: bit 0 (`0x01`) set once the unit has acted this turn; `0x08` aboard a transport (a unit loaded in play reads `0x0B` while it rides, `gba-ai/attack.md` § 5); `0x10` seen on a transport with cargo; `0x04` seen on a battleship that did not move (probably "waiting") | bits 0 and 3 high, rest low |
 | `+2`, `+3` | u8 | x, y (0-based) | high |
 | `+4` | u16 | bits 0-6 = HP 0-100 (displayed HP is the tens digit rounded up); bit 7 is set on tanks, artillery, battleships, anti-air and mechs but not on md tanks, rockets, subs, copters, infantry or APCs (meaning unknown); bits 8-11 = ammunition, see below; the bits above held `5` on an infantry that was capturing (`0x5064`): probably capture progress | HP high, rest low |
 | `+6` | u8 | bits 0-6 = fuel 0-99 (full tank = the type's maximum); bit 7 set on a rocket launcher in the turn it fired (`0xB2`) | fuel high, bit 7 low |
