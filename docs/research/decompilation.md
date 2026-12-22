@@ -9,7 +9,7 @@ what we learn from it, in our own words.
 | File (`tools/research/`) | What it gives |
 | --- | --- |
 | `aw1_symbols.tsv` (`aw1_symbols.py`) | 295 AW1 functions: every function of the AI zone `0x0805E800`-`0x0806A000` (227; 114 with a known role) and those our notes cite. Tier, size, role, confidence, AW2 twin, notes |
-| `aw1_twins.tsv` (`aw1_twins.py`) | For nearly 3,000 AW1 functions, the closest AW2 function, its score and, when it has one, its C file in the public decompilation [aw2bhr](https://github.com/npiriou/aw2bhr). About 1,220 likely twins, 1,017 of them already in C |
+| `aw1_twins.tsv` (`aw1_twins.py`) | For nearly 3,000 AW1 functions, the closest AW2 function, its score and, when it has one, its C file in the public decompilation [aw2bhr](https://github.com/npiriou/aw2bhr). About 1,200 likely twins, 1,002 of them already in C |
 | `aw_pairs.tsv` (`aw_diff.py`) | The pairs checked by hand, and an instruction diff of any of them |
 
 The address is the key everywhere: a function named `sub_080XXXXX` joins the three tables directly.
