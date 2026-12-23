@@ -144,13 +144,13 @@ branch targets and addresses, aligns instruction by instruction and prints only 
   gives the joined unit min(sum, 10) × 10 HP (41 + 41 → 100 HP; 95 + 25 → 100 HP, three HP
   refunded). Fuel and ammo are the two added, at most the type's maximum; the capture progress kept
   is the target's. Ported in the engine (owner's decision, 23/12/2026; both variants): under AW1
-  rules `canJoin` (`packages/engine/src/query.ts`) takes a target at 10 shown HP and the merged HP is
-  the shown sum; AW2 and Dual Strike are unchanged.
+  rules the merged HP is the shown sum; AW2 and Dual Strike are unchanged.
 - **The player's own join differs** [code]: the predicate `0x08024638` (same type and army, no cargo
   on either side) **refuses a target showing 10 HP** (`cmp #9` at `0x080246A2`). Its two callers
   are the player's destination check (`0x0802FA44`) and the action menu (`0x0802DA40`); the
-  computer's two joins do not call it. So on the cartridge only the computer joins such a unit; the
-  engine offers it to both.
+  computer's two joins do not call it. So on the cartridge only the computer joins such a unit.
+  Ported (owner's decision, 23/12/2026): under AW1 rules `canJoin` (`packages/engine/src/query.ts`)
+  takes a target at 10 shown HP from a computer army only (`Player.ai`).
 - **Armed-unit counters** (`sub_08058318` = `sub_08058254`, AW2: type > 2, so soldiers excepted):
   in AW1 the two are not twins. `0x0805F2E0` skips only type 0 (`0x0805F33A`), so it **counts Mechs**:
   the tests of modes 2, 3 and 5 use it (`0x08061FB2`, `0x080620BC`; side checks `0x08062ECA`,

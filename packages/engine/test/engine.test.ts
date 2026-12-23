@@ -184,11 +184,11 @@ describe('defeat', () => {
 
 describe('join', () => {
   /** Two Infantry side by side, the first joins the second. */
-  const joined = (base: 'aw1' | 'aw2', joiner: number, target: number, fixBugs = false) => {
+  const joined = (base: 'aw1' | 'aw2', joiner: number, target: number, { ai = false, fixBugs = false } = {}) => {
     const rules = resolveRuleset({ base }, GAME_RULES);
     const map = makeMap(['plain', 'plain', ['hq', 0], ['hq', 1]], {
       rules: { base },
-      players: [{ army: 'os' }, { army: 'bm' }],
+      players: [{ army: 'os', ai }, { army: 'bm' }],
       units: [
         { type: 'infantry', owner: 0, x: 0, y: 0, hp: joiner },
         { type: 'infantry', owner: 0, x: 1, y: 0, hp: target },
@@ -205,16 +205,22 @@ describe('join', () => {
 
   it('gives the shown HP sum in AW1, at most 10, and refunds the rest (0x08026470), in both variants', () => {
     for (const fixBugs of [false, true]) {
-      expect(joined('aw1', 41, 41, fixBugs)).toEqual({ hp: 100, refund: 0 });
-      expect(joined('aw1', 15, 31, fixBugs)).toEqual({ hp: 60, refund: 0 });
+      for (const ai of [false, true]) {
+        expect(joined('aw1', 41, 41, { ai, fixBugs })).toEqual({ hp: 100, refund: 0 });
+        expect(joined('aw1', 15, 31, { ai, fixBugs })).toEqual({ hp: 60, refund: 0 });
+      }
       // The executor tests no target HP: 10 + 3 shown, three HP refunded at a tenth of 1000 each.
-      expect(joined('aw1', 25, 95, fixBugs)).toEqual({ hp: 100, refund: 300 });
+      expect(joined('aw1', 25, 95, { ai: true, fixBugs })).toEqual({ hp: 100, refund: 300 });
     }
   });
 
-  it('adds the exact HP in AW2 and refuses a target showing 10 HP', () => {
+  it('lets only a computer army join a unit showing 10 HP in AW1, as the cartridge does (0x08024638)', () => {
+    for (const fixBugs of [false, true]) expect(() => joined('aw1', 25, 95, { fixBugs })).toThrow('cannot join');
+  });
+
+  it('adds the exact HP in AW2 and refuses a target showing 10 HP, to a computer army too', () => {
     expect(joined('aw2', 41, 41)).toEqual({ hp: 82, refund: 0 });
-    expect(() => joined('aw2', 25, 95)).toThrow('cannot join');
+    for (const ai of [false, true]) expect(() => joined('aw2', 25, 95, { ai })).toThrow('cannot join');
   });
 });
 

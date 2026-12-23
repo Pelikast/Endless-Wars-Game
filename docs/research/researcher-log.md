@@ -30,7 +30,7 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **Phantom soldier (cargo keeps its boarding tile)** | Fixed (lot J3, 0.3.6): mode 4 (both games) and AW1's threat bitmap (flag 0x0B ≠ 8, emulator) count it; AW2's threat loop skips cargo; gone with "bugs fixed" |
 | **APC not always first** | Only on Easy; fixed (lot J4, 0.3.6) |
 | **HP missing on a sprite** | HD-2D display bug; fixed (lot J5, 0.3.6) |
-| **AW1 foot join, armed-unit count** | Fixed (lot J7, 0.3.6): the foot join adds the raw HP up to 120 (`0x08065068`); `0x0805F2E0` counts Mechs (modes 2, 3, 5), `0x0805F21C` the Mechs only (modes 4, 6). Not changed, for the owner: AW1's join itself (`0x08026470`) takes a unit showing 10 HP and rounds the result up to the shown HP; our engine refuses the first and keeps the raw sum |
+| **AW1 foot join, armed-unit count** | Fixed (lot J7, 0.3.6): the foot join adds the raw HP up to 120 (`0x08065068`); `0x0805F2E0` counts Mechs (modes 2, 3, 5), `0x0805F21C` the Mechs only (modes 4, 6). AW1's join (`0x08026470`) ported too (owner, 23/12/2026): the result is the shown HP sum, at most 10, and a unit showing 10 HP is joined by a computer army only (the player's own test `0x08024638` refuses it) |
 | Threat bitmap by type masks (found by us, 22/12/2026) | Not changed: the original's masks leave Infantry out (mask 0), count the APC, ignore secondary weapons; the port uses "damage > 0". Also AW2's Lander census reads cargo at its boarding tile. To check and decide in a later lot |
 
 ## Rules answered (reuse, do not look up again)

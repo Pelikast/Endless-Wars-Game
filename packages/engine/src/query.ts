@@ -97,13 +97,15 @@ export function unitCost(s: GameState, rules: Ruleset, owner: PlayerIndex, type:
 
 /**
  * Whether `u` may join into `o`: same army and type, neither carrying a unit,
- * and, in AW2 and Dual Strike, a target showing less than 10 HP. AW1's join
- * (action 9, 0x08026470) tests no HP, and neither do its computer player's
- * two joins (0x08065068, 0x080655B8).
+ * and a target showing less than 10 HP. One exception: under AW1 rules a
+ * computer army joins a unit showing 10 HP too, because on the cartridge only
+ * the player's own join test (0x08024638, used by the destination check and
+ * the action menu) refuses it; the join itself (action 9, 0x08026470) and the
+ * computer's two joins (0x08065068, 0x080655B8) test no HP.
  */
-export function canJoin(rules: Ruleset, u: Unit, o: Unit): boolean {
+export function canJoin(s: GameState, rules: Ruleset, u: Unit, o: Unit): boolean {
   if (o.owner !== u.owner || o.type !== u.type || o.cargo.length || u.cargo.length) return false;
-  return rules.base === 'aw1' || shownHp(o.hp) < 10;
+  return shownHp(o.hp) < 10 || (rules.base === 'aw1' && playerAt(s, u.owner).ai);
 }
 
 /** Capture points taken per action: shown HP times the capture rate. */

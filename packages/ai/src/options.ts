@@ -100,7 +100,7 @@ export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View):
   const ends = new Set<number>();
   for (const idx of reach.keys()) {
     const o = visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), u.id);
-    if (!o || canJoin(rules, u, o) || canBoard(rules, u, o) || canEngulf(s, u, o)) ends.add(idx);
+    if (!o || canJoin(s, rules, u, o) || canBoard(rules, u, o) || canEngulf(s, u, o)) ends.add(idx);
   }
   return { reach, ends };
 }
@@ -165,7 +165,7 @@ export function availableActions(s: GameState, rules: Ruleset, u: Unit, x: numbe
   const st = unitStats(rules, u.type);
   const occupant = visibleUnitAt(s, view, x, y, u.id);
   if (occupant) {
-    if (canJoin(rules, u, occupant)) return ['join'];
+    if (canJoin(s, rules, u, occupant)) return ['join'];
     if (canBoard(rules, u, occupant)) return ['load'];
     if (canEngulf(s, u, occupant)) return ['engulf'];
     return [];

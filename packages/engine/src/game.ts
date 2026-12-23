@@ -439,7 +439,7 @@ function board(rules: Ruleset, u: Unit, tr: Unit): void {
 
 /** Join: `u` merges into a unit of the same type (`canJoin`); shown HP over 10 is refunded at its cost. */
 function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
-  if (!canJoin(rules, u, o)) fail('cannot join');
+  if (!canJoin(s, rules, u, o)) fail('cannot join');
   const st = unitStats(rules, u.type);
   const total = shownHp(o.hp) + shownHp(u.hp);
   if (total > 10) playerAt(s, u.owner).funds += Math.floor(((total - 10) * unitCost(s, rules, u.owner, u.type)) / 10);

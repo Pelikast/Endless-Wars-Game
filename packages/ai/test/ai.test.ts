@@ -247,9 +247,12 @@ describe('joins and transports', () => {
     expect(s.units.filter((u) => u.owner === 0 && u.type === 'tank').map((u) => u.hp)).toEqual([70]);
   });
 
-  it('offers a join on a unit showing 10 HP under AW1 rules only, as the engine takes it', () => {
-    for (const [base, offered] of [['aw1', true], ['aw2', false]] as const) {
-      const m = map(['. . .'], [['tank', 0, 0, 0], ['tank', 0, 1, 0], ['infantry', 1, 2, 0]], { rules: { base } });
+  it('offers a join on a unit showing 10 HP to a computer army under AW1 rules only, as the engine takes it', () => {
+    for (const [base, ai, offered] of [['aw1', true, true], ['aw1', false, false], ['aw2', true, false], ['aw2', false, false]] as const) {
+      const m = map(['. . .'], [['tank', 0, 0, 0], ['tank', 0, 1, 0], ['infantry', 1, 2, 0]], {
+        rules: { base },
+        players: [{ army: 'orangeStar', ai }, { army: 'blueMoon', ai: true }],
+      });
       const rules = resolveRuleset(m.rules, GAME_RULES);
       const s = createGame(m, rules, 1);
       const view = { team: s.players[0]!.team, vis: visibleTiles(s, rules, s.players[0]!.team) };

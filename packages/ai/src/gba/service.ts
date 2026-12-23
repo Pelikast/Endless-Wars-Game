@@ -32,12 +32,12 @@ export function guard(a: Actor): Outcome {
   return near ? STAY : null;
 }
 
-/** sub_0805EA54 (AW1 0x080655B8): at 50 HP or less, join the healthiest own unit of the type it can reach with an HP sum of 100 at most (first slot on ties); `canJoin` leaves out a unit showing 10 HP except in AW1. */
+/** sub_0805EA54 (AW1 0x080655B8): at 50 HP or less, join the healthiest own unit of the type it can reach with an HP sum of 100 at most (first slot on ties); `canJoin` leaves out a unit showing 10 HP, except for an AW1 computer army. */
 function joinWhenWeak(a: Actor): Outcome {
   if (a.u.hp > 50 || a.u.cargo.length) return null;
   let best: Unit | null = null;
   for (const o of a.t.s.units) {
-    if (o.id === a.u.id || o.carriedBy !== null || !canJoin(a.t.rules, a.u, o)) continue;
+    if (o.id === a.u.id || o.carriedBy !== null || !canJoin(a.t.s, a.t.rules, a.u, o)) continue;
     if (o.hp + a.u.hp > 100 || reachCost(a, tileIndex(a.t.s, o.x, o.y)) < 0 || (best && o.hp <= best.hp)) continue;
     best = o;
   }
@@ -126,15 +126,15 @@ const FOOT_JOIN_FITS: Record<GbaGame, (target: number, joiner: number) => boolea
 /**
  * sub_0805E440 (AW1 0x08065068): join the first own soldier of the same type
  * (row-major) on a property the army does not own, when their HP fit. A target
- * at 10 shown HP is passed over in AW2 (0x0805E4EA) and taken in AW1, which
- * has no such test (`canJoin`).
+ * at 10 shown HP is passed over in AW2 (0x0805E4EA) and taken by AW1's
+ * computer, whose join has no such test (`canJoin`).
  */
 export function footJoin(a: Actor): Outcome {
   const { s } = a.t;
   const tiles = [...a.moves.reach.keys()].sort((x, y) => x - y);
   for (const idx of tiles) {
     const o = seenAt(a, idx);
-    if (!o || !canJoin(a.t.rules, a.u, o)) continue;
+    if (!o || !canJoin(s, a.t.rules, a.u, o)) continue;
     const tile = s.tiles[idx]!;
     if (!isProperty(tile.terrain) || tile.owner === a.u.owner) continue;
     if (FOOT_JOIN_FITS[a.t.game](o.hp, a.u.hp)) return { dest: idx, then: { type: 'join' } };
