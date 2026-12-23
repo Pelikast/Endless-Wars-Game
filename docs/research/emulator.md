@@ -348,6 +348,33 @@ Unit positions: `docs/FEEDBACK-2026-12.md`, lot K.
 From (e)'s Foul Play run, `--poke` the seam's HP `0x020289F9` to 1, then fire: the terrain window reads "Plain",
 one defence star, and the tile's code in the map (`map + 0x1432`) is 1.
 
+### (h) AW1: mission end conditions (essential units, day limits, rout) (23/12/2026)
+
+As in (f): copy a map's entry (`0x082873EC + (id + 1) × 0x3C`) over It's War! in a scratch ROM and start
+Campaign > New with the battery save (`700:START`, `1050:A`, `1350:A`, `1600:UP`, `1660:A`, then `A` every
+40 frames through the dialogue). For short tests, edit the copied map's unit list in the scratch ROM
+(flags byte 3, HP byte 4, fuel byte 6: a copter with 1 fuel crashes at the start of its owner's day 2;
+day-2 scenes need more `A` presses before the menu). Read `--dump 0x030033A4:1` (army that lost its
+essential units), the army record `0x0201AB34 + 0x68 × army` (`+0x12` reason, `+0x14` day of defeat),
+`0x0300357C` (game state, `0x0F` once the mission is over) and `0x03004314` (settings +4).
+
+| what | where (AW1 US) |
+| --- | --- |
+| unit line byte 3 copied to the record's flags (`+1`) | `0x08018958` |
+| unit destroyed (by index; then its cargo, same routine) | `0x080242E0`, which calls `0x0802AB00` first |
+| `0x40`: the unit's army loses; `0x80`: loses once no other unit of the army (slots 1-50) has `0x80` | `0x0802AB00` |
+| join: the standing unit's type is zeroed directly (no flag test, the mover keeps its own flags) | `0x08026470` |
+| per-army defeat, in order: essential (reason `0x20`), yield (`0x10`), rout (`1`), HQ (`2`) | `0x08028914` |
+| rout (settings +4 bit 0) and HQ (bit 1) | `0x08028850`, `0x080287BC` |
+| settings +4 = 3 when a mission is prepared; script op `0x20` overwrites it | `0x08034BFC`, `0x08017F10` |
+| op `0x35`: resumes only when the day **equals** `a >> 16` and the player is `a & 0xFFFF`, at the banner | `0x08017CEC` |
+| "player 1 / 2 wins" (the other teams are defeated, reason `0x10`) | `0x08018DB9`, `0x08018DC9` (`0x08018D58`) |
+
+Seen on screen: an army of either side loses when one of two `0x40` units crashes, or when the second of two
+`0x80` units does (not the first); a computer attack that kills a `0x40` unit ends the mission at once;
+with settings +4 = 2 a player left without units plays on. Day limit: on Max's Folly! (133), `--poke` the
+day `0x03004420` to 5 before ending the turn: the player wins at the banner of day 6 (poked to 4: nothing).
+
 ## 6. Limits and doubtful points
 
 - The harness has been exercised on AW1 US with the three supplied states and on AW2 US from power-on
