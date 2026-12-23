@@ -200,7 +200,7 @@ Reference for K1-K3 (emulator, end of the computer's turn, the player passing; t
 The original rolls dice for careful moves: compare over several seeds (the emulator's position is among them), or pin only the units that end on one tile for every seed. Not tested: the third map (`aw1:158`, Sami).
 Left as is, to check later: a map cannon's targets still go by the team's vision (`engine/structures.ts` `cannonTarget`); a dived Sub on a lit tile bars the computer's path although it is not seen (`ai/options.ts` `destinations`), as it always did without fog.
 
-### Version 0.4.0: lots L to P (proposed 23/12/2026, session 112; waiting for the owner's approval)
+### Version 0.4.0: lots L to P (approved by the owner on 23/12/2026, session 112)
 
 From the researcher's fourth round (0.3.7) and eleven points of the owner. **Nothing is published, no edge function
 redeployed and no migration applied to the live project before lot P: the whole plan goes out as 0.4.0** (owner,
@@ -209,6 +209,19 @@ redeployed and no migration applied to the live project before lot P: the whole 
 Owner's answers (23/12/2026): scores kept before 0.4.0 are sent on sign-in, marked "not verified" and listed after the
 verified ones; ROM versus maps get leaderboards; the AI keeps the original's behaviour by default on every map, custom
 AW1 maps included; the Black Cannon gets left and right drawings, the editor keeps its four directions.
+
+#### Running unattended (owner, 23/12/2026, evening)
+
+The owner sleeps and authorised in advance every lot, the commits and pushes, and the publication of 0.4.0 at the end of
+lot P (migration and edge functions included). So: no question that blocks; take the reasonable option, write it in
+`PLAN.md` ("Decisions taken") and in the final summary. Still binding: no player data deleted, no force push, nothing
+published if a check of P4 fails (say so and stop there), no rule or AI change beyond the lots. Defaults already set:
+- a finding of L1 that contradicts a hypothesis: follow the ROM as measured, leave out what stays unproven;
+- maps whose content changes in L2: their earlier scores stay in the database, the new map starts its own board;
+- versus boards too slow for the server on the largest maps (O4): those maps go without a board, the others keep it;
+- each lot ends by launching the next session; the lots run one after the other on the same branch;
+- lot P's session attaches the public repository with `add_repo` (access push); if refused, it asks session 112
+  (`session_01GREAy3tf5kZffEzXPTn9Dv`, which has it) to push the verified commit.
 
 #### Findings (23/12/2026; do not look up again)
 
