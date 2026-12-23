@@ -200,6 +200,109 @@ Reference for K1-K3 (emulator, end of the computer's turn, the player passing; t
 The original rolls dice for careful moves: compare over several seeds (the emulator's position is among them), or pin only the units that end on one tile for every seed. Not tested: the third map (`aw1:158`, Sami).
 Left as is, to check later: a map cannon's targets still go by the team's vision (`engine/structures.ts` `cannonTarget`); a dived Sub on a lit tile bars the computer's path although it is not seen (`ai/options.ts` `destinations`), as it always did without fog.
 
+### Version 0.4.0: lots L to P (proposed 23/12/2026, session 112; waiting for the owner's approval)
+
+From the researcher's fourth round (0.3.7) and eleven points of the owner. **Nothing is published, no edge function
+redeployed and no migration applied to the live project before lot P: the whole plan goes out as 0.4.0** (owner,
+23/12/2026). Each lot ends with its checks and a push to the working branch only.
+
+Owner's answers (23/12/2026): scores kept before 0.4.0 are sent on sign-in, marked "not verified" and listed after the
+verified ones; ROM versus maps get leaderboards; the AI keeps the original's behaviour by default on every map, custom
+AW1 maps included; the Black Cannon gets left and right drawings, the editor keeps its four directions.
+
+#### Findings (23/12/2026; do not look up again)
+
+AW1's ROM (US):
+- **Essential units**: flag `0x40` of byte 3 of a unit line. Naval Forces 125 (P1 T-Copter 11,2 and Lander 5,7), Naval
+  Clash 150 (P1 Missiles 4,8), Naval Clash 152 (P1 Landers 9,13 and 4,15), Battle Mystery 156 (P2 Lander 11,12; hard
+  12,6), Battle Mystery 158 (P1 Infantry 15,7). The flag's role is inferred from the texts and data, not yet seen in the
+  emulator. Flag `0x80` (player's units of 135 and 139): meaning unknown.
+- **Day limits**: setup script op `0x35 (day << 16 | player)` then a call to `0x08018DB9` (player 1 wins) or
+  `0x08018DC9` (player 2 wins): 133 P1 day 6, 150 P1 day 10, 158 P1 day 8, 151 P2 day 15. 128 also calls "P1 wins"
+  (tutorial). Common routine `0x08018D58(player, reason)`; checks `0x08028A14`, `0x08028B70`, `0x08028BA4`.
+- **Settings**: op `0x20 a` sets settings `+4` (bit 0 rout, bit 1 HQ, bit 3 unit-type table `+0x4F`): 3 as a rule, **2
+  on 156 (a rout does not win)**, none on the property-goal maps (138, 143, 145, 147, 149).
+- **End scenes**: the end script (`+0x0C`) branches on `0x0803A639` (victory). The reader follows the defeat side only
+  and gives it to `end, winner 0`: every AW1 victory shows the defeat advice, the victory scenes never play.
+- `docs/research/README.md` says AW1 has no other victory condition: wrong, to correct with L2.
+
+AW2's AI:
+- **Soldier cap** (`sub_08060894`): the third test reads `sub_08061DA8(0) + 1`, army record 0. The port counts the
+  neutral properties there (24 on The Trident, hence a sixth Infantry); with 1, as in AW1, the port builds what the
+  original builds (5 Infantry, then Lander, APC, T-Copter, Recon, Tank, Artillery by day 5) on 4 seeds out of 4. To
+  confirm: AW2's record 0 in the emulator (0x3C bytes, base pointer at `0x08499598`).
+- **Land's End**: no change. The port already gives the researcher's sequence on 4 seeds. The Anti-Air is struck out by
+  the share veto (`0x08060C10`): kept only if `weight + weight / 2 >= count × 1000 / units × 10 / weight`.
+
+Images of the owner:
+- Rockets of `aw1:133`: original rule (an indirect unit fires when `row[0] = 90 > roll`; measured 48 turns out of 400
+  without the shot). Infantry of "The First Custom Map": AW1's sign bug (`soldierFires`). No change to either.
+- **Tiles**: `terrainBlocks` (`packages/rom/src/art.ts`) knows only the neighbourhoods learned from the kit's own maps,
+  then falls back to the terrain's commonest tile, whatever its direction. Side shapes never seen by the kit
+  (tiles, maps concerned): Coilwaiters 28-29 of 77-81 tiles with any kit; AW1 kit on AW2 maps 88 of 205 maps, on DS maps
+  148 of 253; AW2 kit on AW1 74 of 197, on DS 130 of 253; DS kit on AW1 84 of 197, on AW2 86 of 205.
+- **Black Cannon**: the ROMs draw `up` and `down` only; left and right show the "BC" placeholder.
+- **Helicopter**: `render/heading.ts` gives the resting side by player slot; the GBA kits have no walking frames, so a
+  unit slides facing its resting side.
+- **Marks**: the SQL check `ratings_check` (at least one mark) reaches the player as is; the marks are at the bottom of
+  `mapPageSpec` (`ui/online/windows.ts`).
+- **Live figures** (aggregates only): 21 profiles; 55 mission runs, of which 17 verified (2 players), 37 started and
+  never sent (10 players), 1 refused `aiMismatch`; 17 community runs, 8 verified, 4 `aiMismatch`, 5 started.
+
+#### Lot L: the researcher's fourth round (rules, reader, AI) — 1 session
+- [ ] L1. *(high)* Emulator: the role of `0x40` and `0x80`, day limits, 156 without rout, AW2's record 0 on The Trident.
+- [ ] L2. *(high)* Reader (`packages/rom/src/aw1.ts`): essential units, day limits, rout off, for normal and hard;
+  objectives in the engine where missing (`objectives.ts` has `day`, `protectUnit`, `eliminateType`; optional fields
+  only), shown in the mission sheet and day screen; tests on the six maps; `research/README.md` corrected. Same review
+  of AW2 and DS unit flags.
+- [ ] L3. *(medium)* AW1's victory and defeat scenes read apart (`gbadialogue.ts`), `ROM_READER_VERSION` +1.
+- [ ] L4. *(high)* AW2 soldier cap (only if L1 confirms it), The Trident's five days pinned over several seeds.
+- [ ] L5. Golden references explained line by line. The changed maps get another content hash: say what becomes of
+  the scores already on their boards. `AI_REVISION` stays 1.
+
+#### Lot M: drawings on the map — 1 session
+- [ ] M1. *(high)* Unknown neighbourhoods: closest learned shape with the same connections (rivers, roads, bridges,
+  pipes, coasts, shoals), halves or quarters of known tiles when no whole tile connects, mountain tops consistent.
+  Tests: every combination of sides × 3 kits, no open end facing a neighbour that connects; original maps in their own
+  graphics pixel-identical. Reference pictures: Coilwaiters × 3 kits, `aw2:138` in DS graphics.
+- [ ] M2. *(medium)* Black Cannon left and right: 3 kits, flat board and HD-2D, firing animation included.
+- [ ] M3. *(medium)* HD-2D water outline (`render/diorama/water.ts`), after M1: rivers, mouths, one-tile ponds.
+- [ ] M4. *(medium)* A unit faces its move (last horizontal step) during the move and while its action menu is open,
+  then its resting side; first look at what the originals do in the emulator, and follow them if they differ.
+- [ ] M5. Contact sheets looked at by the orchestrator, sent to the owner.
+
+#### Lot N: menus and screens — 1 session (skill `pixel-art-ui`)
+- [ ] N1. *(medium)* Options in a game: tabs, one short page each without scrolling on a phone: Sound, Game, Display,
+  Report a problem; L/R and arrows. The Options screen of the main menu keeps its look.
+- [ ] N2. *(low)* Restart leaves the Quit submenu: just above Quit in the game menu, same confirmation, absent from
+  online battles. (Main menu and campaign screens untouched.)
+- [ ] N3. *(medium)* Community maps: a small middle box with Sort, Game, Search; the bottom box holds the maps only.
+- [ ] N4. *(medium)* A map's page: tabs or sub-windows Map / Leaderboard / Rate; the send button active from the first
+  mark, a clear message otherwise; every server error through `onlineErrorText`, never the raw text (all windows).
+- [ ] N5. *(medium)* "Account" tab moved to Options; every "sign in" link leads there.
+- [ ] N6. *(low)* Credits: thanks to Fidel, 6 languages.
+
+#### Lot O: shared scores, server and sending — 1 session, 2 if the versus boards need it
+- [ ] O1. *(high)* Why runs are lost: the 37 started and never sent, the 5 `aiMismatch`.
+- [ ] O2. *(high)* New migration (never applied before lot P): "not verified" scores, versus boards, RLS, SQL tests.
+- [ ] O3. *(high)* Games finished signed out keep their setup, log, seed and rules/AI revision on the device (bounded
+  queue), and the server replays them when sent; one a new version can no longer replay is kept as "not verified".
+- [ ] O4. *(high)* Versus boards: one per map, by number of days, default settings only; replay time measured on the
+  largest maps against the edge limit.
+- [ ] O5. *(medium)* On sign-in, everything waiting is sent once, in the background, resumed after a cut; records
+  from before 0.4.0 as "not verified", after the verified ones; each verified score replaces its own.
+
+#### Lot P: invitation, changelog, 0.4.0 — 1 session
+- [ ] P1. *(medium)* Signed out, at the end of each game that has a board (campaign, training, War Room, versus,
+  community; not online battles): two lines and a button in the result window, never a window on top; "Do not ask
+  again", and how many scores wait. Sign-in by e-mail code unchanged.
+- [ ] P2. *(medium)* Boards: the "not verified" mention, versus boards on the versus screen.
+- [ ] P3. *(medium)* Changelog: one source (6 languages, 0.1.0 to 0.4.0), a tab in Credits, a file served with the site;
+  the new-version note offers "See the changes" (from the running version to the new one, with Reload) and Reload.
+- [ ] P4. Full checks (typecheck, check:code, whole suite, goldens, SQL, build, e2e on both boards).
+- [ ] P5. Publication: migration, eight edge functions, version 0.4.0, both repositories, the live site checked,
+  message to the researcher.
+
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
 

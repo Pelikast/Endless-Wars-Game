@@ -36,6 +36,9 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **The Trident (AW2): destroyed seam impassable, computer attacking seams** | **They were right** on both. A destroyed seam is a plain with one star (emulator); sparing seams is a flag of each map, which our reader only took for the campaign: seven War Room maps have it (Pay Dirt, Long Road, The Trident, Banker Hills, Lost Basin, Risky Vale, The Ring; a first list given to the owner was one map off). Coded (K4, K5, 0.3.7) |
 | Two Artilleries in a row (Land's End, third state) | Already as the original (same sums, same purchases); pinned by a test (K6). Their hypothesis was right |
 | AW2 forecast against real damage | They are right (`0x08024DDC`: shown value = attack, defence, HP; `0x08024E60`: HP lost = attack, HP, defence). Our engine had both since session 39; pinned by a test (K6) |
+| **Battle Mystery! (Andy): sinking the Lander does not end the map** | **They were right**, and it is wider: essential units (5 maps), day limits (4 maps) and "no rout" (156) were not read. Findings in `../FEEDBACK-2026-12.md` § 2, version 0.4.0; lot L |
+| **The Trident: a sixth Infantry, no Artillery on day 6** | **Their guess was right**: the soldier cap counted the neutral properties where the original reads army record 0. Lot L, once record 0 is seen in the emulator |
+| Land's End: no Anti-Air on days 6 and 7 | Already as the original: the share veto (`0x08060C10`), see "Rules answered" |
 
 ## Rules answered (reuse, do not look up again)
 
@@ -61,6 +64,10 @@ Everything is judged against two variants: **original** (default, bugs included)
   Darkly, Foul Play, Final Front (ids 146-152, 154-159, 171).
 - **AW2 threat score with several armies**: summed over the whole team, with the acting CO's firepower; composition
   and indirect shares per army. Last Mission's Mech → Anti-Air on day 3 comes from there (`gba-ai/build.md` § 2.2).
+- **AW2 share veto in the counter purchase** (`0x08060C10`): a type is kept only if `weight + weight / 2 >= count × 1000 /
+  units × 10 / weight` (integer divisions), so not a percentage. Land's End day 6, one Anti-Air of 13 units, weight 10:
+  76 against 15, struck out; day 7: 71, then 66. The next type, Md Tank, costs 16000 of 19000, over the 50 % reserve: the
+  counter step gives up, and the composition step buys the Md Tank. AW1 has no such veto.
 
 ## Exchanges
 
@@ -81,3 +88,6 @@ Everything is judged against two variants: **original** (default, bugs included)
   the 14 missions, AW2's two damage orders, the team's threat score. All checked, answers above; lot K coded and published as 0.3.7 the same day.
   The forum topic they linked could not be opened from the session (network policy): only search summaries were
   seen. The third Battle Mystery! map (Sami) was not tested. Reply drafted for the owner.
+- **23/12/2026** (on 0.3.7): Battle Mystery! now plays as the original but does not end with the Lander; The Trident almost
+  equal (one Infantry too many, sometimes no Artillery on day 6); Land's End, why no Anti-Air on days 6 and 7. Causes
+  found (ROM and simulations), the first two to be corrected in 0.4.0 (lot L). Reply drafted for the owner.
