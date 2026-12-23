@@ -66,9 +66,9 @@ describe('AW1 luck lock', () => {
   it.skipIf(!aw1)('places the scene after a wait for a turn at that turn, not in the briefing', () => {
     // Max Strikes!: a briefing, then a scene that plays as the computer's first turn begins.
     const max = scenes(aw1, 'aw1:132');
-    expect(max.map((d) => d.when)).toEqual([{ type: 'start' }, { type: 'turn', day: 1, player: 1 }, { type: 'end', winner: 0 }]);
+    expect(max.map((d) => d.when)).toEqual([{ type: 'start' }, { type: 'turn', day: 1, player: 1 }, { type: 'end', winner: 0 }, { type: 'end', winner: 1 }]);
     // Gunfighter!: also one at day 2 player 1.
-    expect(scenes(aw1, 'aw1:130').map((d) => d.when)).toEqual([{ type: 'start' }, { type: 'turn', day: 1, player: 1 }, { type: 'turn', day: 2, player: 0 }, { type: 'end', winner: 0 }]);
+    expect(scenes(aw1, 'aw1:130').map((d) => d.when)).toEqual([{ type: 'start' }, { type: 'turn', day: 1, player: 1 }, { type: 'turn', day: 2, player: 0 }, { type: 'end', winner: 0 }, { type: 'end', winner: 1 }]);
     // Three armies: one scene per computer army's first turn.
     expect(scenes(aw1, 'aw1:159').filter((d) => d.when.type === 'turn').map((d) => d.when)).toEqual([{ type: 'turn', day: 1, player: 1 }, { type: 'turn', day: 1, player: 2 }]);
   });

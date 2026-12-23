@@ -3,7 +3,8 @@ import { longestRun, lz77, lz77Size, matchesAt, u16, type GbaRom } from './bytes
 import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
-import { hardTest, readAw1Dialogues, type GbaScriptOpts } from './gbadialogue.js';
+import { readAw1Dialogues } from './aw1scenes.js';
+import { hardTest, type GbaScriptOpts } from './gbadialogue.js';
 import { readAw1LuckLock } from './gbaluck.js';
 import { setsRandomWeather } from './gbaweather.js';
 import { ENGLISH_ONLY, findTextTable, gbaText, textAt, type GbaLanguage } from './gbatext.js';
@@ -26,7 +27,7 @@ function fields(textIds: boolean) {
     textIds,
     map: 0x04,
     setup: 0x08,
-    /** Script run after a victory (dialogue, story flags, rank). */
+    /** Script run when the battle is over, won or lost (dialogue, story flags, rank). */
     end: 0x0c,
     name: 0x18,
     players: 0x1c - d,
@@ -301,7 +302,7 @@ function readPlayers(rom: GbaRom, e: number, F: Fields, playerCount: number, loc
 /**
  * The scripts' story parts of entry `e` (dialogue and guidance: kept on the device only, never
  * published) and the luck lock its setup script sets (a rule of the mission, published with it). Field
- * Training's setup script is the tutorial: its guidance, its scripted turns, its end lines.
+ * Training's setup script is the tutorial: its guidance and its scripted turns.
  */
 function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScriptOpts): { dialogues: MapDialogue[]; guidance: Aw1Guidance | null; unplaced: number; luckLock: LuckLock | undefined } {
   const script = (f: number) => (rom.isPtr(rom.u32(e + f)) ? rom.u32(e + f) : null);
@@ -309,7 +310,7 @@ function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScr
   const guidance = g === 'training' && setup !== null ? readAw1Guidance(rom, setup, opts, opts.map) : null;
   const talk = g === 'campaign' || g === 'training' ? readAw1Dialogues(rom, guidance ? null : setup, script(ctx.F.end), opts) : null;
   const luckLock = g === 'campaign' || g === 'training' ? readAw1LuckLock(rom, setup, opts, opts.map.players.length) ?? guidance?.luckLock : undefined;
-  return { dialogues: [...(guidance?.dialogues ?? []), ...(talk?.dialogues ?? [])], guidance, unplaced: (guidance?.unplaced ?? 0) + (talk?.unplaced ?? 0), luckLock };
+  return { dialogues: talk?.dialogues ?? [], guidance, unplaced: (guidance?.unplaced ?? 0) + (talk?.unplaced ?? 0), luckLock };
 }
 
 /** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */

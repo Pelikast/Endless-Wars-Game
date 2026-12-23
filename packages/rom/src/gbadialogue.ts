@@ -1,6 +1,6 @@
 import type { DialogueCond, DialogueLine, DialogueOrderTest, DialogueWhen, MapDef, MapDialogue } from '@awm/engine';
 import type { GbaRom } from './bytes.js';
-import { playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
+import { firstEnemy, playsAnyDay, sayLine, sceneKey, type DialogueWindow } from './dialogue.js';
 import { ARMIES, COS, UNITS } from './gba.js';
 import { gbaText } from './gbatext.js';
 import { tileConditions } from './thumb.js';
@@ -21,7 +21,7 @@ import type { RomLanguage } from './types.js';
  * - AW2 0x43: the next `b` commands run only when player `a & 0xffff` has CO `a >> 16`;
  * - AW1 0x35 waits for the start of a turn (`a` = day << 16 | player, 1-based): the scene after it plays then;
  * - 0x1d jumps, 0x1e jumps when function `b` says so (followed only for the hard campaign's
- *   test), 0x3e jumps when story flag `a` is set (flags mark scenes seen: read as clear).
+ *   test and, in AW1's end scripts, the victory test: aw1scenes.ts), 0x3e jumps when story flag `a` is set (flags mark scenes seen: read as clear).
  * Text: "\r" breaks a line, 0x0F waits (a new page), 0x0E pauses, 0x80-0x83 colour words, 0x15
  * is the player's name (`gbaText`).
  */
@@ -99,6 +99,8 @@ export interface GbaScriptOpts {
   language?: RomLanguage;
   /** AW2: the state scenes' test functions (`findAw2StateTests`). */
   stateTests?: StateTests;
+  /** Other op 0x1e functions read as answering true (AW1's victory test). */
+  answersTrue?: (fn: number) => boolean;
 }
 
 type StateTests = ReadonlyMap<number, DialogueWhen>;
@@ -129,16 +131,17 @@ export interface Step {
 
 /**
  * The commands of a script (an address) along the path the game takes for that difficulty: jumps followed
- * (op 0x1e only for the hard campaign's test), each command once, up to the end op or past the ROM.
+ * (op 0x1e only for the hard campaign's test and `answersTrue`), each command once, up to the end op or past the ROM.
  */
-export function* walkScript(rom: GbaRom, start: number, o: Pick<GbaScriptOpts, 'hard' | 'hardTest'>): Generator<Step> {
+export function* walkScript(rom: GbaRom, start: number, o: Pick<GbaScriptOpts, 'hard' | 'hardTest' | 'answersTrue'>): Generator<Step> {
   const seen = new Set<number>();
   for (let pc = start, steps = 0; rom.isPtr(pc) && steps < MAX_STEPS && !seen.has(pc); steps++) {
     seen.add(pc);
     const c = commandAt(rom, rom.off(pc));
     if (!c || endsScript(c.op)) return;
     yield { c, pc };
-    pc = c.op === OP.jump || (c.op === OP.branch && o.hard && c.b === o.hardTest) ? c.ptr : pc + COMMAND_SIZE;
+    const taken = c.op === OP.branch && ((o.hard && c.b === o.hardTest) || o.answersTrue?.(c.b));
+    pc = c.op === OP.jump || taken ? c.ptr : pc + COMMAND_SIZE;
   }
 }
 
@@ -153,7 +156,7 @@ export interface GbaScene {
  * 0x35, `a` = day << 16 | player, 1-based), which the setup scripts of AW1's campaign use to say lines on
  * a later turn than the first. The window and its pictures carry over from one scene to the next, as in the game.
  */
-function readGbaScenes(rom: GbaRom, start: number, o: GbaScriptOpts): GbaScene[] {
+export function readGbaScenes(rom: GbaRom, start: number, o: GbaScriptOpts): GbaScene[] {
   const scenes: GbaScene[] = [{ at: null, lines: [] }];
   const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
   for (const { c, pc } of walkScript(rom, start, o)) {
@@ -542,31 +545,8 @@ function groupWhen(rom: GbaRom, list: number, g: TriggerGroup, ctx: GroupCtx): D
   }
   if (list === LIST_END_OF_GAME && tests.length === 1 && (tests[0]!.type === TEST_TRUE || tests[0]!.type === TEST_FALSE)) {
     // The end-of-game test: the first player's team won (5) or not (6).
-    const team = (p: number) => players[p]?.team ?? p + 1;
-    const other = players.findIndex((_, p) => team(p) !== team(0));
+    const other = firstEnemy(players);
     return tests[0]!.type === TEST_TRUE ? { type: 'end', winner: 0 } : other >= 0 ? { type: 'end', winner: other } : null;
   }
   return null;
-}
-
-/**
- * AW1: the setup script's scenes (the briefing before the first turn, then those after a wait for a turn: day 1
- * player 2's, day 2's...), the end script's after a victory. Scenes of one moment are one.
- */
-export function readAw1Dialogues(rom: GbaRom, setup: number | null, end: number | null, o: GbaScriptOpts): GbaDialogues {
-  const res: GbaDialogues = { dialogues: [], unplaced: 0 };
-  const players = o.map.players.length;
-  const add = (when: DialogueWhen, lines: DialogueLine[]) => {
-    const same = res.dialogues.find((d) => JSON.stringify(d.when) === JSON.stringify(when));
-    if (same) same.lines.push(...lines);
-    else if (lines.length) res.dialogues.push({ when, lines, rom: true });
-  };
-  let when: DialogueWhen = { type: 'start' };
-  for (const { at, lines } of setup === null ? [] : readGbaScenes(rom, setup, o)) {
-    // A wait that names no turn of this map (no such player) leaves its lines with the scene before.
-    if (at && at.day >= 1 && at.player >= 1 && at.player <= players) when = { type: 'turn', day: at.day, player: at.player - 1 };
-    add(when, lines);
-  }
-  add({ type: 'end', winner: 0 }, end === null ? [] : readGbaDialogue(rom, end, o));
-  return res;
 }

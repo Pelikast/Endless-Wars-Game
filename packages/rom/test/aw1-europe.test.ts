@@ -45,11 +45,11 @@ describe.skipIf(!existsSync(EU))('Advance Wars, European ROM', () => {
       expect(info.missions.every((m) => m.playable)).toBe(true);
       expect(info.missions.filter((m) => m.rank).length).toBe(102);
       expect(info.missions.filter((m) => m.map.players.some((p) => p.gbaAiProfile)).length).toBe(197);
-      // Field Training's start scenes are its guidance now (14 fewer scenes); Tank Ops ends on two more; the
-      // campaign scenes after a turn wait (op 0x35) are their own turn scenes (66 more, the same lines).
-      expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(216);
+      // Field Training's start scenes are its guidance now (14 fewer scenes); the campaign scenes after a turn
+      // wait (op 0x35) are their own turn scenes; every end script gives a victory scene and a defeat scene.
+      expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(294);
       expect(info.missions.filter((m) => m.map.guide).length).toBe(14);
-      expect(lines(info).length).toBe(1014);
+      expect(lines(info).length).toBe(1560);
       expect(info.missions.map(withoutTexts)).toEqual(read('en').missions.map(withoutTexts));
     }
   });
@@ -94,10 +94,12 @@ describe.skipIf(!existsSync(EU))('Advance Wars, European ROM', () => {
     expect(fr.sound?.themes).toEqual(us.sound?.themes);
     expect(fr.sound?.songs).toEqual(us.sound?.songs);
     // The same maps, units, rules, scenes and moments as the North American game, but one versus map:
-    // run index 53 (28 × 30, not ranked) has 36 other terrain tiles in the European build.
+    // run index 53 (28 × 30, not ranked) has 36 other terrain tiles in the European build. And the
+    // victory scene of entry 159 (both difficulties): one line in North America, eight in Europe.
     const differ = fr.missions.filter((m, i) => withoutTexts(m) !== withoutTexts(us.missions[i]!));
-    expect(differ.map((m) => [m.id, m.group, !!m.rank])).toEqual([['aw1:53', 'versus', false]]);
+    expect(differ.map((m) => m.id)).toEqual(['aw1:53', 'aw1:158', 'aw1:158:hard']);
     const [m, u] = [differ[0]!, us.missions.find((x) => x.id === 'aw1:53')!];
+    expect([m.group, !!m.rank]).toEqual(['versus', false]);
     expect(m.map.tiles.filter((t, i) => JSON.stringify(t) !== JSON.stringify(u.map.tiles[i])).length).toBe(36);
     expect(withoutTexts({ ...m, map: { ...m.map, tiles: u.map.tiles } })).toEqual(withoutTexts(u));
   }, 60_000);

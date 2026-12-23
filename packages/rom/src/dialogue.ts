@@ -1,9 +1,15 @@
-import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen } from '@awm/engine';
+import { STATE_MOMENTS, type DialogueCond, type DialogueLine, type DialogueWhen, type MapDef } from '@awm/engine';
 
 /**
  * What the GBA and Dual Strike dialogue readers share (`gbadialogue.ts`, `dsdialogue.ts`): the
  * window a script sets up line after line, and how scenes are told apart.
  */
+
+/** The first player of another team than the first player's (the winner of an `end` scene said after a defeat), or -1. */
+export function firstEnemy(players: MapDef['players']): number {
+  const team = (p: number) => players[p]?.team ?? p + 1;
+  return players.findIndex((_, p) => team(p) !== team(0));
+}
 
 /** What the dialogue window shows as a script runs. */
 export interface DialogueWindow {

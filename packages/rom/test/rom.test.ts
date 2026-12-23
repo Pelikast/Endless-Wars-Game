@@ -457,7 +457,9 @@ describe('readRom', () => {
       { face: 'aw1:andy', mood: 3, text: 'Nell? Is that you?\nIs this a transceiver?' },
     ]);
     expect(war[0]!.lines.some((l) => l.marks?.length)).toBe(true);
-    expect(war[1]).toMatchObject({ when: { type: 'end', winner: 0 }, lines: [{ face: 'aw1:nell', text: expect.stringMatching(/^Olaf's Power isn't fair/) }] });
+    // The end script says one thing to the winner, this advice to the loser (aw1-end-scenes.test.ts).
+    expect(war.slice(1).map((d) => d.when)).toEqual([{ type: 'end', winner: 0 }, { type: 'end', winner: 1 }]);
+    expect(war[2]!.lines).toMatchObject([{ face: 'aw1:nell', text: expect.stringMatching(/^Olaf's Power isn't fair/) }]);
     const p = aw1!.art!.portraits!;
     expect(Object.keys(p)).toHaveLength(11);
     expect([p.nell!.moods.length, p.andy!.moods.length, p.sturm!.moods.length]).toEqual([5, 5, 3]);
