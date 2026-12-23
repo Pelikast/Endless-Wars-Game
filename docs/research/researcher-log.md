@@ -36,8 +36,9 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **The Trident (AW2): destroyed seam impassable, computer attacking seams** | **They were right** on both. A destroyed seam is a plain with one star (emulator); sparing seams is a flag of each map, which our reader only took for the campaign: seven War Room maps have it (Pay Dirt, Long Road, The Trident, Banker Hills, Lost Basin, Risky Vale, The Ring; a first list given to the owner was one map off). Coded (K4, K5, 0.3.7) |
 | Two Artilleries in a row (Land's End, third state) | Already as the original (same sums, same purchases); pinned by a test (K6). Their hypothesis was right |
 | AW2 forecast against real damage | They are right (`0x08024DDC`: shown value = attack, defence, HP; `0x08024E60`: HP lost = attack, HP, defence). Our engine had both since session 39; pinned by a test (K6) |
-| **Battle Mystery! (Andy): sinking the Lander does not end the map** | **They were right**, and it is wider: essential units (5 maps), day limits (4 maps) and "no rout" (156) were not read. Findings in `../FEEDBACK-2026-12.md` § 2, version 0.4.0; lot L |
-| **The Trident: a sixth Infantry, no Artillery on day 6** | **Their guess was right**: the soldier cap counted the neutral properties where the original reads army record 0. Lot L, once record 0 is seen in the emulator |
+| **Battle Mystery! (Andy): sinking the Lander does not end the map** | **They were right**, and it is wider. Coded (lot L, for 0.4.0), each rule seen in the emulator (`emulator.md` § 5 (h)): essential units (flag `0x40`: 125, 150, 152, 156, 158; losing any one loses), groups (flag `0x80`: 135 and 139, normal only; losing the last one loses), day limits (133, 150, 151, 158), no rout on 156 for either side. Left out: 115, 116 and 128 (training) where an HQ capture does not win, read in the code only. AW2 and Dual Strike have no such flag |
+| **AW1's victory scenes** (found by us, 23/12/2026) | Every AW1 victory showed the defeat advice; both sides of the end script are read now (lot L, for 0.4.0) |
+| **The Trident: a sixth Infantry, no Artillery on day 6** | **Their guess was right**: the soldier cap counted the neutral properties where the original reads army record 0, whose counters stay at 0 (emulator, days 1 to 8). Corrected (lot L, for 0.4.0): the computer buys what the original buys on its first five days, on 4 seeds out of 4 (`trident.test.ts`) |
 | Land's End: no Anti-Air on days 6 and 7 | Already as the original: the share veto (`0x08060C10`), see "Rules answered" |
 
 ## Rules answered (reuse, do not look up again)
@@ -91,3 +92,5 @@ Everything is judged against two variants: **original** (default, bugs included)
 - **23/12/2026** (on 0.3.7): Battle Mystery! now plays as the original but does not end with the Lander; The Trident almost
   equal (one Infantry too many, sometimes no Artillery on day 6); Land's End, why no Anti-Air on days 6 and 7. Causes
   found (ROM and simulations), the first two to be corrected in 0.4.0 (lot L). Reply drafted for the owner.
+- **23/12/2026, session 113** (no message from them): lot L coded (the two points above), to be published with 0.4.0. To tell them then:
+  the full list of AW1's end conditions, with the `0x80` groups nobody had reported.

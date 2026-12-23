@@ -237,7 +237,7 @@ AW1's ROM (US):
   on 156 (a rout does not win)**, none on the property-goal maps (138, 143, 145, 147, 149).
 - **End scenes**: the end script (`+0x0C`) branches on `0x0803A639` (victory). The reader follows the defeat side only
   and gives it to `end, winner 0`: every AW1 victory shows the defeat advice, the victory scenes never play.
-- `docs/research/README.md` says AW1 has no other victory condition: wrong, to correct with L2.
+- `docs/research/README.md` said AW1 has no other victory condition: wrong, corrected with L2.
 
 AW2's AI:
 - **Soldier cap** (`sub_08060894`): the third test reads `sub_08061DA8(0) + 1`, army record 0. The port counts the
@@ -262,7 +262,7 @@ Images of the owner:
 - **Live figures** (aggregates only): 21 profiles; 55 mission runs, of which 17 verified (2 players), 37 started and
   never sent (10 players), 1 refused `aiMismatch`; 17 community runs, 8 verified, 4 `aiMismatch`, 5 started.
 
-#### Lot L: the researcher's fourth round (rules, reader, AI) — 1 session
+#### Lot L: the researcher's fourth round (rules, reader, AI) — done (23/12/2026, session 113; nothing published)
 - [x] L1. *(high)* Emulator: the role of `0x40` and `0x80`, day limits, 156 without rout, AW2's record 0 on The Trident.
 - [x] L2. *(high)* Reader (`packages/rom/src/aw1.ts`): essential units, day limits, rout off, for normal and hard;
   objectives in the engine where missing (`objectives.ts` has `day`, `protectUnit`, `eliminateType`; optional fields
@@ -270,8 +270,28 @@ Images of the owner:
   of AW2 and DS unit flags.
 - [x] L3. *(medium)* AW1's victory and defeat scenes read apart (`gbadialogue.ts`), `ROM_READER_VERSION` +1.
 - [x] L4. *(high)* AW2 soldier cap (only if L1 confirms it), The Trident's five days pinned over several seeds.
-- [ ] L5. Golden references explained line by line. The changed maps get another content hash: say what becomes of
+- [x] L5. Golden references explained line by line. The changed maps get another content hash: say what becomes of
   the scores already on their boards. `AI_REVISION` stays 1.
+
+Results of lot L:
+- **L1** (`docs/research/emulator.md` § 5 (h), (i)): every hypothesis held, and `0x80` is now known: the army loses when
+  the **last** unit of the group is destroyed (135: 12 units, 139: 13 units, the player's, normal only). Losing **any**
+  `0x40` unit loses, for either side. On 156 (settings 2) neither side is routed. AW2's record 0 stays at 0, 0, 0, 0.
+- **L2**: `aw1goals.ts`, `aw1clock.ts`; engine objective `protectGroup` and map field `noRout` (optional), AW1's join
+  passes the guard on with the moving unit (`0x08026470`; the guard a standing unit loses is kept by "bugs fixed").
+  Left out, unproven: HQ capture off on 115, 116, 128 (training). Not reproduced: a transport and its cargo that are the
+  last two of a group (the original then forgets the defeat). No day countdown exists on the day screen: none added, the
+  goals show in the mission sheet and the in-game sheet. AW2 and Dual Strike: no such unit flag.
+- **L3**: `aw1scenes.ts`, 294 scenes instead of 216. The scripts' finer tests (how fast, which CO) are read as false:
+  the game's general lines.
+- **L4**: The Trident's five days equal the emulator's on 4 seeds out of 4.
+- **L5, extraction**: `ROM_READER_VERSION` 32 is in every mission hash; at version 31 only AW1's missions differ (L2, L3).
+  Players load their ROMs again. **Replay**: 6 games of 105 differ, AW2's Lost River and Dire Range at Easy, Normal and
+  Hard (L4); Extreme and Impossible, AW1 and Dual Strike identical.
+- **Boards**: 9 missions change content (`aw1:125, 133, 135, 139, 150, 151, 152, 156, 158`, and the `:hard` of 133, 150,
+  151, 152, 156, 158). Their earlier scores stay in the database under the old content hash; `mission_leaderboard` takes
+  the caller's own hash (`p_map_hash`), so a player with the new reader sees a new, empty board. A mission game saved
+  before keeps the map it started with.
 
 #### Lot M: drawings on the map — 1 session
 - [ ] M1. *(high)* Unknown neighbourhoods: closest learned shape with the same connections (rivers, roads, bridges,
