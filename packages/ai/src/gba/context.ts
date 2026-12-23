@@ -218,15 +218,9 @@ export function visibleEnemies(t: Turn, aboard: boolean): Unit[] {
   );
 }
 
-/**
- * Army bytes +0x0C..+0x0F plus one (sub_08061DA8, sub_08061CF8) [inferred: its cities, bases, airports and ports].
- * `null` counts the neutral ones (army record 0): AW2's are taken as the neutral properties, but AW1 never fills the
- * counters of record 0 (the emulator reads 0, 0, 0, 0 on Ring Islands on days 1, 3 and 6 beside a total of 39, 35 at +0x10),
- * so AW1's neutral holdings are always 1 (0x080687C4 adds 1 to their sum).
- */
-export function holdings(t: Turn, owner: number | null): number {
+/** Army bytes +0x0C..+0x0F plus one (sub_08061DA8, sub_08061CF8) [inferred: its cities, bases, airports and ports]. */
+export function holdings(t: Turn, owner: number): number {
   let n = 1;
-  if (owner === null && t.game === 'aw1') return n;
   for (const tile of t.s.tiles) if (tile.owner === owner && HELD.has(tile.terrain)) n++;
   return n;
 }

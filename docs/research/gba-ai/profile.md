@@ -11,7 +11,7 @@ the Mech row hold more header fields. Copied at turn start to RAM (AW2 `0x02029D
 | offset | name | reader | typical values | meaning |
 | --- | --- | --- | --- | --- |
 | `0x00` | `minSoldiers` | `sub_08060894`, `sub_0805DFF4` | 5 (AW1 Final Battle 2, AW2 some 7) | soldier quotas apply only from this many soldiers; also the foot claim limit when `soldiers / [0x09]` is 0 |
-| `0x01` | `soldiersPerFreeProperty` | `sub_08060894` | 20 | buy no soldier when `soldiers × 100 / (neutral properties + 1) > this` |
+| `0x01` | `soldiersPerFreeProperty` | `sub_08060894` | 20 | buy no soldier when `soldiers × 100 > this` (the divisor, army record 0's holdings plus one, is always 1: `build.md` § 4.1) |
 | `0x02` | `soldierShare` | `sub_08060894` | 20 (30) | … and `soldiers × 100 / units > this` |
 | `0x03` | `mechPerDay` | `sub_08060D78` | 5 (AW1 Final Battle 30) | Mech chance = 0 up to day 3, then `day × this`, at most 80 |
 | `0x04` | `tCopterQuota` | `sub_0806096C` | 0, 10, 20 | buy a T-Copter when `T-Copters × 100 / soldiers < this` (airport on the map) |

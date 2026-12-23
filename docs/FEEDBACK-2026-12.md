@@ -263,13 +263,13 @@ Images of the owner:
   never sent (10 players), 1 refused `aiMismatch`; 17 community runs, 8 verified, 4 `aiMismatch`, 5 started.
 
 #### Lot L: the researcher's fourth round (rules, reader, AI) — 1 session
-- [ ] L1. *(high)* Emulator: the role of `0x40` and `0x80`, day limits, 156 without rout, AW2's record 0 on The Trident.
+- [x] L1. *(high)* Emulator: the role of `0x40` and `0x80`, day limits, 156 without rout, AW2's record 0 on The Trident.
 - [ ] L2. *(high)* Reader (`packages/rom/src/aw1.ts`): essential units, day limits, rout off, for normal and hard;
   objectives in the engine where missing (`objectives.ts` has `day`, `protectUnit`, `eliminateType`; optional fields
   only), shown in the mission sheet and day screen; tests on the six maps; `research/README.md` corrected. Same review
   of AW2 and DS unit flags.
 - [x] L3. *(medium)* AW1's victory and defeat scenes read apart (`gbadialogue.ts`), `ROM_READER_VERSION` +1.
-- [ ] L4. *(high)* AW2 soldier cap (only if L1 confirms it), The Trident's five days pinned over several seeds.
+- [x] L4. *(high)* AW2 soldier cap (only if L1 confirms it), The Trident's five days pinned over several seeds.
 - [ ] L5. Golden references explained line by line. The changed maps get another content hash: say what becomes of
   the scores already on their boards. `AI_REVISION` stays 1.
 

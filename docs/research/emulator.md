@@ -375,6 +375,31 @@ Seen on screen: an army of either side loses when one of two `0x40` units crashe
 with settings +4 = 2 a player left without units plays on. Day limit: on Max's Folly! (133), `--poke` the
 day `0x03004420` to 5 before ending the turn: the player wins at the banner of day 6 (poked to 4: nothing).
 
+### (i) AW2: a War Room map with a computer army, army record 0 (The Trident, 23/12/2026)
+
+As (e), with entry 131 (The Trident) copied over the first campaign mission (`... $SCRATCH/tri.gba 131`).
+A War Room entry has no opening scene: the `aw2-new-campaign.in` run (8100 frames) already stands on day 1
+with the map menu open (from its state, `--press 10:B:3 --frames 200 --save-state $SCRATCH/map0.ss1` closes it). Both armies are then human: give army 2
+to the computer by poking the controller in the settings block and in its army record on the first run.
+
+```
+$EW --rom $SCRATCH/tri.gba --state $SCRATCH/map0.ss1 --poke 0:0x03003FFA:2 --poke 0:0x02023317:2 \
+    --press 30:A:3 --press 60:UP:3 --press 90:A:3 --frames 2500 --save-state $SCRATCH/day.ss1 \
+    --break 0x08060894 --break 0x080608DA --log-words 0x02023290,0x020232CC,0x02023308,0x02023294 \
+    --units-base 0x02022684 --units --dump 0x02023284:0xB4
+```
+
+The three presses end the player's turn (A on the HQ, UP to End, A) and the computer's turn follows; run
+the same command from `day.ss1`, without the pokes, for each further day. `0x080608DA` is reached once the
+army has its five soldiers, with `r0` = `sub_08061DA8(0)`.
+
+| address (AW2 US) | meaning |
+| --- | --- |
+| `0x02023284` | army records, 0x3C bytes each, army 0 = neutral (pointer cell `0x08499598`): `+0x00` funds, `+0x0C..+0x0F` property counts (never filled for army 0), `+0x11` army 0's count of neutral properties (inferred: it falls as they are captured), `+0x1B` controller (2 computer) |
+| `0x03003FF9` + army − 1 | controller of army 1 to 4 in the settings block `0x03003FC0` (1 human, 2 computer) |
+
+Results: `build.md` § 4.1.
+
 ## 6. Limits and doubtful points
 
 - The harness has been exercised on AW1 US with the three supplied states and on AW2 US from power-on

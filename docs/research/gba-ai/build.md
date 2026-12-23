@@ -15,8 +15,9 @@ step 2 where later sub-steps overwrite earlier ones:
 
 1. **Soldier** `sub_08060894` (needs a base): skipped when soldiers ≥ `[0x00]` **and**
    `soldiers × 100 / units > [0x02]` **and** `soldiers × 100 / (E0 + 1) > [0x01]`, with E0 the
-   bytes `+0x0C..+0x0F` of army record 0 [inferred: neutral property counts]; else draw
-   `rand % 100`: Mech when `< mech`, else Infantry.
+   bytes `+0x0C..+0x0F` of army record 0, which neither game fills (§ 4.1): `E0 + 1` is always 1, the
+   neutral properties of the map never count; else draw `rand % 100`: Mech when `< mech`, else
+   Infantry.
 2. **Transports** `sub_08060930` (only if nothing yet), sub-steps in order, **each overwriting the
    previous**: T-Copter (airport on the map, an airport factory, `T-Copters × 100 / soldiers <
    [0x04]`), APC (a base, `APCs × 100 / soldiers < [0x05]` with an airport on the map, else
@@ -158,8 +159,13 @@ an own Infantry / Mech not carried (`+1 & 8`); 4 an own unit not carried whose
   only; record 0 holds 0, 0, 0, 0 beside its total `+0x10` (39 then 35 on Ring Islands), so
   `soldiers × 100 / E0` is `soldiers × 100` and the third test of the cap always passes: the AI stops at
   `profile[0x00]` soldiers as soon as they are more than `[0x02]` % of its units. Ring Islands day 1:
-  Sonja has 16,000 and seven free bases, buys 5 Infantry and keeps 11,000. AW2's record 0 was not
-  observed (the port still counts the neutral properties there).
+  Sonja has 16,000 and seven free bases, buys 5 Infantry and keeps 11,000.
+  **AW2 (emulator, 23/12/2026): the same.** Records at `0x02023284` (pointer cell `0x08499598`), 0x3C
+  bytes each; on The Trident record 0 reads 0, 0, 0, 0 at `+0x0C..+0x0F` on days 1 to 8 beside a byte
+  `+0x11` going 29 → 21 as the computer captures, while its own record goes 4, 1, 1, 1 → 4, 9, 1, 1;
+  `sub_08061DA8(0)` returns 1 at the cap (`0x080608DA`). The cap (`0x080608D6`) is the only call with
+  army 0. The computer buys 4 Infantry, 1 Infantry, Lander and APC, T-Copter and Recon, Tank and
+  Artillery on its days 1 to 5, as the port does (`trident.test.ts`).
 - T-Copter / APC ratios read 100 when the army has no soldier; Lander land units = move-class bits
   `& 7` (`sub_08057F54(7)`).
 - Sub step: Battleships of the armies in the enemy mask (`sub_08057FE8(0x15)`, all slots).
