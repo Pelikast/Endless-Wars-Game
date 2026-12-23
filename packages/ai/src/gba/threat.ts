@@ -1,5 +1,4 @@
-import { attackRange, inBounds, tileIndex, type Unit } from '@awm/engine';
-import { usableMovement } from '../ds/context.js';
+import { attackRange, inBounds, movePoints, tileIndex, unitStats, type Unit } from '@awm/engine';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { bestBaseDamage } from '../ds/score.js';
 import { visibleEnemies, type Actor, type Turn } from './context.js';
@@ -11,38 +10,59 @@ import { visibleEnemies, type Actor, type Turn } from './context.js';
  * (attack.md § 5). Each enemy's tiles are worked out once per decision.
  */
 
-/** The tiles one enemy can hit: its reach (stopped by our units) and the ring around it, or its fire range from where it stands. */
+/**
+ * The move and max range the bitmap gives a unit: the base ones in AW1 (unit table +0x0C, +0x11), those of the **acting**
+ * army's CO in AW2, for an enemy too (sub_08042D1C, sub_08042D50 called with the acting army, 0x030033EC).
+ */
+function figures(t: Turn, u: Unit): { move: number; maxRange: number } {
+  if (t.game === 'aw1') return unitStats(t.rules, u.type);
+  const ours = { ...u, owner: t.me };
+  return { move: movePoints(t.s, t.rules, ours), maxRange: attackRange(t.s, t.rules, ours)[1] };
+}
+
+/**
+ * The tiles one enemy can hit: its reach (stopped by our units, its fuel never read) and the ring around it, or the
+ * whole disc of its fire range from where it stands: the original floods it without the min range (AW1 0x0806900C,
+ * AW2 0x0806267A).
+ */
 function hitTiles(t: Turn, e: Unit): Uint8Array {
   let out = t.enemyReach.get(e.id);
   if (out) return out;
   const { s } = t;
   out = new Uint8Array(s.width * s.height);
-  const [minR, maxR] = attackRange(s, t.rules, e);
-  if (maxR > 0) {
-    if (minR > 1) {
-      for (let y = e.y - maxR; y <= e.y + maxR; y++) {
-        for (let x = e.x - maxR; x <= e.x + maxR; x++) {
-          const d = Math.abs(x - e.x) + Math.abs(y - e.y);
-          if (d >= minR && d <= maxR && inBounds(s, x, y)) out[tileIndex(s, x, y)] = 1;
-        }
+  const { move, maxRange } = figures(t, e);
+  if (maxRange > 1) {
+    for (let y = e.y - maxRange; y <= e.y + maxRange; y++) {
+      for (let x = e.x - maxRange; x <= e.x + maxRange; x++) {
+        if (Math.abs(x - e.x) + Math.abs(y - e.y) <= maxRange && inBounds(s, x, y)) out[tileIndex(s, x, y)] = 1;
       }
-    } else {
-      const reach = fillMoves(t, e, tileIndex(s, e.x, e.y), usableMovement(s, t.rules, e), true);
-      const inside: number[] = [];
-      reach.forEach((c, i) => {
-        if (c >= 0) inside.push(i);
-      });
-      for (const i of inside) out[i] = 1;
-      for (const i of ringAround(t, inside)) out[i] = 1;
     }
+  } else if (maxRange === 1) {
+    const inside: number[] = [];
+    fillMoves(t, e, tileIndex(s, e.x, e.y), move, true).forEach((c, i) => {
+      if (c >= 0) inside.push(i);
+    });
+    for (const i of inside) out[i] = 1;
+    for (const i of ringAround(t, inside)) out[i] = 1;
   }
   t.enemyReach.set(e.id, out);
   return out;
 }
 
 /**
+ * The original's filter before an enemy is flooded (AW1 0x080690C8, AW2 sub_08062730): its plain distance to the
+ * acting unit is at most that unit's limit plus its max range (indirect) or plus its own limit and 1 (direct), a
+ * limit being min(move, fuel) (AW1 0x0805F1F8, AW2 sub_08058224).
+ */
+function withinReach(a: Actor, e: Unit): boolean {
+  const limit = (u: Unit) => Math.min(figures(a.t, u).move, u.fuel);
+  const { maxRange } = figures(a.t, e);
+  return Math.abs(a.u.x - e.x) + Math.abs(a.u.y - e.y) <= limit(a.u) + (maxRange > 1 ? maxRange : limit(e) + 1);
+}
+
+/**
  * The acting unit's threat bitmap: tiles an enemy that can damage it (type
- * table +0x1C & +0x1D; AW1 +0x16 & +0x17, 0x08068F64) could hit; none at a
+ * table +0x1C & +0x1D; AW1 +0x16 & +0x17, 0x08068F64) and stands near enough could hit; none at a
  * fearless level (level-options.ts). The masks go by type, so a dived Sub is
  * as exposed as a surfaced one.
  *
@@ -57,7 +77,7 @@ export function threatOf(a: Actor): Uint8Array {
   a.threat = out;
   if (a.t.options.fearless) return out;
   for (const e of visibleEnemies(a.t, a.t.game === 'aw1' && !a.t.s.fixBugs)) {
-    if (bestBaseDamage(a.t.rules, e.type, { type: a.u.type, dived: false }) <= 0) continue;
+    if (bestBaseDamage(a.t.rules, e.type, { type: a.u.type, dived: false }) <= 0 || !withinReach(a, e)) continue;
     const tiles = hitTiles(a.t, e);
     for (let i = 0; i < out.length; i++) if (tiles[i]) out[i] = 1;
   }

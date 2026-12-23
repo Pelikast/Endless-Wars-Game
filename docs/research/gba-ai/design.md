@@ -48,8 +48,9 @@ One responsibility per file, each well under 600 lines (the whole GBA AI is abou
 code, a third of Dual Strike's). Comments name the AW2 function and the AW1 address. Reused as is:
 the engine's damage formula (the forecast adds the AI's own luck draws, `random.md`), the
 engine's movement costs (the GBA flood keeps the lowest cost like a Dijkstra; its enemy-blocking
-flag and radius are AI-specific: `flood.ts`), the team-vision filter (`fogSafe`, the original also
-skips units the army cannot see, `turn.md` § 6), `search.ts`.
+flag and radius are AI-specific: `flood.ts`), the vision filter (`canSeeUnit`: the original also
+skips units the army cannot see; what a computer army sees in fog is `actingVision`, `turn.md` § 6),
+`fogSafe` for a move that meets a hidden unit, `search.ts`.
 
 ## 3. Data (stage 2, done in session 53)
 
@@ -126,9 +127,9 @@ server that has no ROM). The AI data a map needs **travels in the `MapDef`**, re
 - **Service states**: they persist in the unit across turns (`service.md` § 1). Until 16/12/2026
   the port approximated them ("repair while HP < `row[3]`, or while on an own repair property with
   HP ≤ 91", which kept hurt units on their cities from attacking); since then the engine keeps
-  them in `Unit.aiService`, stepped at each computer turn start as the original does. Fog: no deviation (the
-  original also ignores enemies it cannot see; only the sector grid and the counter purchase read
-  every enemy unit, and the port does the same).
+  them in `Unit.aiService`, stepped at each computer turn start as the original does. Fog: in the original the
+  computer sees every tile but woods and reefs (`turn.md` § 6, in the port since 23/12/2026) and ignores what
+  stays hidden; the sector grid, the counter purchase and the city guard read every enemy unit, as the port does.
 
 ## 5. Difficulty levels (relative to Normal of the same game)
 

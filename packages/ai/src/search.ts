@@ -1,4 +1,4 @@
-import { ActionError, applyAction, canSeeUnit, cloneData, playerAt, sameTeam, seedRng, visibleTiles, type Action, type GameState, type Ruleset } from '@awm/engine';
+import { actingVision, ActionError, applyAction, canSeeUnit, cloneData, playerAt, sameTeam, seedRng, type Action, type GameState, type Ruleset } from '@awm/engine';
 import type { AiBehaviour } from './ds/context.js';
 import { gameSeed, mix } from './ds/random.js';
 import { dsNextAction } from './ds/turn.js';
@@ -77,7 +77,7 @@ function candidates(s: GameState, rules: Ruleset, search: Search, own: Policy, g
 function playout(s: GameState, rules: Ruleset, first: Action, own: Policy, opponents: Policy, game: number): number {
   const me = s.current;
   const team = playerAt(s, me).team;
-  const vis = visibleTiles(s, rules, team);
+  const vis = actingVision(s, rules, me);
   const known = new Set(s.units.filter((u) => sameTeam(s, u.owner, me) || canSeeUnit(s, vis, team, u)).map((u) => u.id));
   const sim = cloneData(s);
   sim.units = sim.units.filter((u) => known.has(u.carriedBy ?? u.id));

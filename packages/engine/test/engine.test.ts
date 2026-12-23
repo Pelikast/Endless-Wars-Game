@@ -424,3 +424,40 @@ describe('game flow', () => {
     expect(play()).toBe(play());
   });
 });
+
+describe('a destroyed pipe seam in AW2', () => {
+  // Emulator, Foul Play: the broken seam's tile code becomes 1, "Plain", with one star.
+  const rules = resolveRuleset({ base: 'aw2' }, GAME_RULES);
+  const strip = (middle: TerrainId, type: 'infantry' | 'mech' | 'tank' | 'recon') =>
+    createGame(
+      {
+        formatVersion: 1,
+        name: 'seam',
+        width: 3,
+        height: 1,
+        tiles: [{ terrain: 'plain' }, { terrain: middle }, { terrain: 'plain' }],
+        units: [{ type, owner: 0, x: 0, y: 0 }],
+        players: [{ army: 'orangeStar' }, { army: 'blueMoon' }],
+        rules: { base: 'aw2' },
+      },
+      rules,
+      1,
+    );
+
+  it('is crossed at the cost of a plain, with one star, by every ground move type', () => {
+    for (const type of ['infantry', 'mech', 'tank', 'recon'] as const) {
+      const open = strip('brokenSeam', type);
+      const plainCost = reachableTiles(strip('plain', type), rules, strip('plain', type).units[0]!).get(2)!.cost;
+      expect(reachableTiles(open, rules, open.units[0]!).get(2)?.cost).toBe(plainCost);
+      expect(terrainDefense10(open, rules, open.units[0]!, 'brokenSeam')).toBe(10);
+      const standing = strip('pipeSeam', type);
+      expect(reachableTiles(standing, rules, standing.units[0]!).has(1)).toBe(false);
+    }
+  });
+
+  it('costs what a plain costs in every weather chart', () => {
+    for (const chart of Object.values(rules.moveCharts)) {
+      for (const [type, row] of Object.entries(chart ?? {})) expect(row.brokenSeam, type).toBe(row.plain);
+    }
+  });
+});

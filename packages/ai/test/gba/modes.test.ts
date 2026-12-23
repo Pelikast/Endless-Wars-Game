@@ -43,6 +43,14 @@ describe('GBA AI modes (sub_0805F4CC, modes.md § 5)', () => {
     expect(goal('aw2').found).toBe(FALLBACK);
   });
 
+  // An Artillery hits a Cruiser for more than HUNT_DAMAGE and can never enter the sea; the Cruiser cannot hurt it.
+  it.each(['aw1', 'aw2'] as const)('%s: mode 4 heads for a target on ground it cannot enter by plain distance', (base) => {
+    const sea = '~ ~ ~ ~ ~ ~ ~ ~';
+    const b = board(['. . . . . . . .', sea, sea, sea], [], { units: [place('artillery', 0, 0, 0, 4), { type: 'cruiser', owner: 1, x: 7, y: 3 }], rules: { base } });
+    // Past the first ring (0x79), the move by the unit's own costs is skipped: it would find no way there at all.
+    expect(runMode(b.actor(1, 99))).toEqual({ dest: idx(b, 5, 0), then: { type: 'wait' } });
+  });
+
   it('mode 3 sends at most n + 1 units of a class to each property (n = units / min(divisor, enemy holdings))', () => {
     const b = board(['C- . . . C-', '. . . . .'], [], { units: [place('tank', 0, 1, 1, 3), place('tank', 1, 4, 1, 0)] });
     const a = b.actor(1);

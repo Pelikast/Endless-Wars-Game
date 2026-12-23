@@ -133,6 +133,8 @@ def aw2(rom):
     keep_existing(units)
     terrains = {TERRAINS[t]: {"defenseStars": struct.unpack("<i", rom.at(0x085D5848 + 20 * t + 4, 4))[0]}
                 for t in range(1, 21) if TERRAINS[t]}
+    # The engine's "brokenSeam" is the plain in the ROM, one star included.
+    terrains["brokenSeam"] = dict(terrains["plain"])
 
     # Movement charts: 7 rows (foot..lander) of 32 terrain ids, named by content.
     chart_ids, charts = {}, {}
@@ -141,6 +143,10 @@ def aw2(rom):
                         for c in range(19) for b in range(3) for w in range(3)}):
         chart = {MOVE_TYPES[m]: costs_only(terrain_row(rom, addr + m * 32)) for m in range(7)}
         key = hashlib.sha1(json.dumps(chart, sort_keys=True).encode()).hexdigest()
+        # A destroyed pipe seam is turned into the plain's tile code (emulator, Foul Play): plain costs.
+        for row in chart.values():
+            if "plain" in row:
+                row["brokenSeam"] = row["plain"]
         if key not in charts:
             charts[key] = (next(names, f"aw2chart{len(charts)}"), chart)
         chart_ids[addr] = charts[key][0]

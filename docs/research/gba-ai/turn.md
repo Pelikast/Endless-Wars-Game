@@ -104,8 +104,10 @@ AW2 `0x080213AC`), a first pass (AW1 `0x0801DF08`, AW2 `0x08020754`) lights ever
 and reefs, and those too when an air unit stands on them. Its units' normal vision is added after, and a
 ground or sea unit in a wood or on a reef is still seen from an adjacent tile (AW1 `0x0801E7AC`). So only
 woods and reefs hide anything from the computer. Without this rule Drake's fleet never leaves its
-place on Battle Mystery! (`aw1:156`). The port still uses the team's vision (decision of session 43):
-`docs/FEEDBACK-2026-12.md`, K1.
+place on Battle Mystery! (`aw1:156`). The port does the same since 23/12/2026 (owner's decision, replacing the
+team vision of session 43): `actingVision` (`packages/engine/src/fog.ts`), for the armies the computer plays,
+at every level. It is what they may target only: no screen and no ally gains from it. Map structures' targeting
+(cannons) keeps the team's sight: not read in the ROMs.
 The sector grid (`modes.md` § 8), the counter purchase (`build.md` § 2) and the city guard
 (`service.md` § 3, added 19/12/2026) read every enemy unit without a visibility test [code]: they see
 through fog.

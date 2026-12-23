@@ -1,4 +1,4 @@
-import { unitAt, visibleTiles, walkPath, type Action, type GameState, type Ruleset, type ScriptedOrder } from '@awm/engine';
+import { actingVision, unitAt, walkPath, type Action, type GameState, type Ruleset, type ScriptedOrder } from '@awm/engine';
 import { attackTargets } from './options.js';
 
 /**
@@ -18,7 +18,7 @@ function orderAction(s: GameState, rules: Ruleset, o: ScriptedOrder): Action | n
   if (o.fire) {
     // The first entry of the menu is Fire when an enemy is in reach; the target cursor starts on the first target.
     const team = s.players[s.current]?.team ?? s.current;
-    const [target] = attackTargets(s, rules, u, x, y, o.path.length > 0, { team, vis: visibleTiles(s, rules, team) });
+    const [target] = attackTargets(s, rules, u, x, y, o.path.length > 0, { team, vis: actingVision(s, rules, s.current) });
     if (target) return { type: 'move', unit: u.id, path: o.path, then: { type: 'attack', x: target[0], y: target[1] } };
   }
   return { type: 'move', unit: u.id, path: o.path, then: { type: 'wait' } };

@@ -1,6 +1,6 @@
 import { objectHpLost, resolveBattle, shownHp } from './combat.js';
 import { fail } from './errors.js';
-import { canSeeUnit, visibleTiles } from './fog.js';
+import { actingVision, canSeeUnit } from './fog.js';
 import type { GameEvent } from './game.js';
 import { defeat, routed } from './outcome.js';
 import { addBattleCharge } from './powers.js';
@@ -22,9 +22,9 @@ export function attack(s: GameState, rules: Ruleset, u: Unit, tx: number, ty: nu
     else attackSeam(s, rules, u, tx, ty);
     return;
   }
-  // The acting player's team must see the target (fog, dived Subs, hidden Stealths).
+  // The acting army must see the target (fog, dived Subs, hidden Stealths).
   const team = playerAt(s, s.current).team;
-  const vis = visibleTiles(s, rules, team);
+  const vis = actingVision(s, rules, s.current);
   if (sameTeam(s, target.owner, u.owner) || !canSeeUnit(s, vis, team, target)) fail('no enemy there');
   const sides = battleSides(s, rules, u, target) ?? fail('cannot attack that unit');
   // Counter Break (Sonja): the defender strikes first, the attacker answers.

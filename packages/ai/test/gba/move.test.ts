@@ -44,8 +44,8 @@ describe('GBA AI move toward a goal (sub_080591E4)', () => {
     const careful = moveToward(b.actor(1, 0), idx(b, 6, 2));
     expect(careful).not.toBe(STAY);
     const dest = careful && careful !== STAY ? careful.dest : -1;
-    // The artillery at (6,0) fires 2-3 tiles away: (5,2) is covered, (6,1) next to it is not, and is as near the goal.
-    expect(dest).toBe(idx(b, 6, 1));
+    // The artillery at (6,0) covers its whole disc of 3 tiles, (6,1) next to it included (no min range in the bitmap): (4,2) is out of it.
+    expect(dest).toBe(idx(b, 4, 2));
     expect(moveToward(b.actor(1, 1), idx(b, 6, 2))).toEqual({ dest: idx(b, 5, 2), then: { type: 'wait' } });
   });
 
@@ -61,6 +61,55 @@ describe('GBA AI move toward a goal (sub_080591E4)', () => {
 });
 
 describe('GBA AI threat bitmap (AW1 0x08068E18, attack.md § 5)', () => {
+  const line = (n: number, t = '.') => [Array.from({ length: n }, () => t).join(' ')];
+
+  // A Tank (move 6) against Rockets (range 3-5) then against a Tank (move 6): counted up to 6 + 5 and 6 + 6 + 1 tiles away.
+  it.each([
+    ['rockets', 11, 70, true],
+    ['rockets', 12, 70, false],
+    ['tank', 13, 70, true],
+    ['tank', 14, 70, false],
+    ['rockets', 9, 3, false],
+    ['rockets', 8, 3, true],
+  ] as const)('counts an enemy %s %i tiles away with %i fuel left: %s (AW1 0x080690C8)', (type, x, fuel, counted) => {
+    const b = board(line(16), [['tank', 0, 0, 0], [type, 1, x, 0]]);
+    b.s.units[0]!.fuel = fuel;
+    expect(threatOf(b.actor(1)).some((v) => v === 1)).toBe(counted);
+  });
+
+  // Drake's ships move 6 instead of 5: a Battleship against an Artillery (range 2-3) 9 tiles away.
+  it.each([
+    ['aw1', false],
+    ['aw2', true],
+  ] as const)("%s takes the CO's move into the limit: %s (AW1 the base figures, AW2 the adjusted ones)", (base, counted) => {
+    const b = board(line(12, '~'), [['battleship', 0, 0, 0], ['artillery', 1, 9, 0]], {
+      rules: { base },
+      players: [{ army: 'greenEarth', ai: true, co: `${base}:drake` }, { army: 'orangeStar', ai: true }],
+    });
+    expect(threatOf(b.actor(1)).some((v) => v === 1)).toBe(counted);
+  });
+
+  it('floods an enemy with its base move in AW1, with the acting CO\'s in AW2, whatever its fuel', () => {
+    // Drake gives ships 1 more move. A Sub moves 5: from tile 10 it covers down to tile 4 with the ring, to tile 3 with his bonus.
+    const reach = (base: 'aw1' | 'aw2', acting: string, enemy: string) => {
+      const b = board(line(16, '~'), [['battleship', 0, 0, 0], ['sub', 1, 10, 0]], {
+        rules: { base },
+        players: [{ army: 'orangeStar', ai: true, co: `${base}:${acting}` }, { army: 'greenEarth', ai: true, co: `${base}:${enemy}` }],
+      });
+      return threatOf(b.actor(1)).indexOf(1);
+    };
+    expect([reach('aw1', 'andy', 'drake'), reach('aw1', 'drake', 'andy')]).toEqual([4, 4]);
+    expect([reach('aw2', 'andy', 'drake'), reach('aw2', 'drake', 'andy')]).toEqual([4, 3]);
+    const low = board(line(10), [['tank', 0, 0, 0], ['tank', 1, 8, 0]], { rules: { base: 'aw1' } });
+    low.s.units[1]!.fuel = 1;
+    expect(threatOf(low.actor(1)).indexOf(1)).toBe(1);
+  });
+
+  it('gives an indirect enemy no blind spot: the disc is flooded without its min range', () => {
+    const b = board(line(8), [['tank', 0, 0, 0], ['artillery', 1, 4, 0]], { rules: { base: 'aw1' } });
+    expect([...threatOf(b.actor(1))]).toEqual([0, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
   it("counts a battleship's fire on a dived Sub: the type masks ignore the dive", () => {
     const b = board(['~ ~ ~ ~ ~ ~'], [['sub', 0, 0, 0], ['battleship', 1, 5, 0]], { rules: { base: 'aw1' } });
     b.s.units[0]!.dived = true;

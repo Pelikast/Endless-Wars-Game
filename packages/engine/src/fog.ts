@@ -1,5 +1,6 @@
-import { hasSkill, visionRange } from './query.js';
-import type { Ruleset } from './rules.js';
+import type { PlayerIndex } from './ids.js';
+import { hasSkill, unitStats, visionRange } from './query.js';
+import { isGbaBase, type Ruleset } from './rules.js';
 import { playerAt, tileIndex, type GameState, type Unit } from './state.js';
 
 /** Terrains that hide units in fog unless an enemy is adjacent (or has piercing vision). */
@@ -34,6 +35,25 @@ export function visibleTiles(s: GameState, rules: Ruleset, team: number): Uint8A
         out[i] = 1;
       }
     }
+  }
+  return out;
+}
+
+/**
+ * What the army of `player` may act on: its team's sight (`visibleTiles`), and for a computer army
+ * under the GBA rules the first pass of the original's vision plane (AW1 0x0801EF34 then 0x0801DF08,
+ * AW2 0x080213AC then 0x08020754): every tile but woods and reefs, and those too when an air unit
+ * stands on them. This is the computer's targeting only: screens and allies keep `visibleTiles`.
+ */
+export function actingVision(s: GameState, rules: Ruleset, player: PlayerIndex): Uint8Array {
+  const { team, ai } = playerAt(s, player);
+  const out = visibleTiles(s, rules, team);
+  if (!s.fog || !ai || !isGbaBase(rules.base)) return out;
+  s.tiles.forEach((tile, i) => {
+    if (!COVER.has(tile.terrain)) out[i] = 1;
+  });
+  for (const u of s.units) {
+    if (u.carriedBy === null && unitStats(rules, u.type).moveType === 'air') out[tileIndex(s, u.x, u.y)] = 1;
   }
   return out;
 }

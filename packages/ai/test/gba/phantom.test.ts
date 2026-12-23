@@ -11,6 +11,7 @@ import { board, idx, type Board } from './setup.js';
  */
 
 const rows = ['. . . . . . . . . . . . . .', '. . . . . . . . . . . . . .'];
+const wooded = [rows[0]!, '. . . . . . . . . F . . . .'];
 
 interface Scenario {
   base: 'aw1' | 'aw2';
@@ -27,7 +28,8 @@ interface Scenario {
 function drivenAway({ base, actor, cargo, fixBugs, fog, scout }: Scenario): { b: Board; a: Actor } {
   const units: [UnitTypeId, number, number, number][] = [[actor, 0, 0, 1], [cargo, 1, 8, 1], ['apc', 1, 9, 1]];
   if (scout) units.push(['infantry', 0, ...scout]);
-  const b = board(rows, units, { rules: { base }, fog: fog ?? false });
+  // In fog the boarding tile is a wood: on open ground the computer would see it without any scout.
+  const b = board(fog ? wooded : rows, units, { rules: { base }, fog: fog ?? false });
   if (fixBugs) b.s.fixBugs = true;
   applyAction(b.s, b.rules, { type: 'endTurn' });
   applyAction(b.s, b.rules, { type: 'move', unit: 2, path: [[9, 1]], then: { type: 'load' } });

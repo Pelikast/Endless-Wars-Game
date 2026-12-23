@@ -180,6 +180,11 @@ describe('GBA AI attack choice (sub_080587FC, sub_0805878C, sub_08058BB4)', () =
     expect(standTile(b.actor(1), idx(b, 2, 1))).toBe(idx(b, 2, 2));
   });
 
+  it.each(['aw1', 'aw2'] as const)('%s: fires in fog on a target none of its units sees, on open ground', (base) => {
+    const b = board(['. . . . .'], [['artillery', 0, 0, 0], ['infantry', 1, 3, 0]], { rules: { base }, fog: true });
+    expect(pickAttack(b.actor(1))).toEqual({ dest: idx(b, 0, 0), then: { type: 'attack', x: 3, y: 0 } });
+  });
+
   it('takes the first target in row-major order on equal scores and ignores what fog hides', () => {
     // Two infantry 2 tiles from the artillery: (2, 0) comes first in row-major order.
     const b = board(['. . . . .', '. . . . .'], [['artillery', 0, 0, 0], ['infantry', 1, 1, 1], ['infantry', 1, 2, 0]]);

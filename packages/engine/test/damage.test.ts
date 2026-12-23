@@ -7,6 +7,7 @@ import {
   forecastDamage,
   GAME_RULES,
   resolveBattle,
+  resolveBattleWith,
   resolveRuleset,
   seedRng,
   tileIndex,
@@ -122,6 +123,16 @@ describe('AW2 firepower (sub_08043070, sub_08024C58)', () => {
       expect(firepowerBonus(s, rules, s.units[0]!)).toBe(fire);
       expect(defenseBonus(s, rules, s.units[0]!, 'tank')).toBe(10);
     }
+  });
+});
+
+describe('AW2 forecast against the real damage', () => {
+  // Forecast sub_08024DDC: attack, defence, shown HP. Hit sub_08024E60: attack, shown HP, defence.
+  it('a 1 HP Neotank shows 10 on a full Artillery on a plain and takes 9', () => {
+    const neotank = side({ hp: 10, chart: 115 });
+    const artillery = side({ chart: 0 });
+    expect(forecastDamage('aw2', neotank, artillery)).toBe(10);
+    expect(resolveBattleWith('aw2', neotank, artillery, false, () => 0).defenderHpLost).toBe(9);
   });
 });
 

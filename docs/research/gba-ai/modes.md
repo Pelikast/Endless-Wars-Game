@@ -133,7 +133,7 @@ the CO-adjusted max range is 1). List entries are `{x, y, distance}`; `sub_08059
 search flood gives such a tile 0x79 next to its reach, then 0x7A… ring by ring. Above 0x79 the routine
 skips `sub_080591E4` and goes straight to the plain-distance move (AW1 `0x08065B58`, AW2 `0x0805F024`).
 Reachable targets always come first (below 0x79); the others mostly tie, and the later entry of the list, the
-last unit deployed, wins. Not in the port yet (`docs/FEEDBACK-2026-12.md`, K2).
+last unit deployed, wins. In the port since 23/12/2026 (`gba/modes.ts` `runMode`).
 
 Every routine then moves with `sub_080591E4` and ends with `sub_0805F7B8`. When the list is empty
 some routines still call `sub_080591E4` with the sentinel goal 0x270F after the fallback; the

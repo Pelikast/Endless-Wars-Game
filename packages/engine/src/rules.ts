@@ -104,6 +104,9 @@ export function cloneData<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
 
+/** Whether `base` is one of the two GBA games, which share rules Dual Strike does not have. */
+export const isGbaBase = (base: GameId): base is 'aw1' | 'aw2' => base === 'aw1' || base === 'aw2';
+
 const FALLBACK_ORDER: Record<GameId, GameId[]> = {
   aw1: ['aw1', 'aw2', 'awds'],
   aw2: ['aw2', 'awds', 'aw1'],

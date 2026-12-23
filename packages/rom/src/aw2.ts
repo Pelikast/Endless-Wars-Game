@@ -28,6 +28,8 @@ const F = {
   dayLimit: 0x24,
   /** Campaign mission number: the AI profile's selector row; 0 lets the facility mix pick it (sub_08061788). */
   aiMission: 0x27,
+  /** Bit 0: the computer spares the pipe seams (tested by its attack scan at 0x08058850). */
+  aiFlags: 0x28,
   maps: 0x2c,
   units: 0x34,
   cos: 0x3c,
@@ -221,10 +223,9 @@ function readEntry(rom: GbaRom, e: number, index: number, g: MissionGroup, name:
     ...(objectives.length ? { objectives } : {}),
     ...(events.length ? { events } : {}),
     ...(talk?.dialogues.length ? { dialogues: talk.dialogues } : {}),
-    // Dual Strike flags its campaign maps so that the computer never breaks a pipe seam (MapHeader.unk_42,
-    // func_0209dec0); AW2's seams are the campaign's objectives (Liberation, Factory Blues, The Hunt's End,
-    // Great Sea Battle), which Black Hole does not break for the player: the same for its campaign.
-    ...(campaign ? { aiSparesSeams: true } : {}),
+    // A flag of each map entry, which the attack scan tests (0x08058850): set for the campaign and some
+    // War Room maps, clear for the others.
+    ...(rom.u8(e + F.aiFlags) & 1 ? { aiSparesSeams: true } : {}),
   };
   const chapter = ARMIES[rom.u8(e + F.chapter)];
   // sub_080346FC: in the campaign every army but Black Hole is the player's (controller 1), the allies

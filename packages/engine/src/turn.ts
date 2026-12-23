@@ -6,7 +6,7 @@ import { engageTurnLuckLock } from './luck.js';
 import { eventDue, eventHeld, eventStructureStands, type MapEvent } from './objectives.js';
 import { defeat, routed, runHoldOut } from './outcome.js';
 import { hasSkill, playerIncome, repairShownHp, unitCost, unitStats } from './query.js';
-import type { Ruleset } from './rules.js';
+import { isGbaBase, type Ruleset } from './rules.js';
 import { inBounds, playerAt, tileAt, unitAt, unitById, type GameState, type Player, type Unit } from './state.js';
 import { runStructures } from './structures.js';
 import { stepWeather } from './weather.js';
@@ -63,7 +63,7 @@ export function startTurn(s: GameState, rules: Ruleset, events: GameEvent[]): vo
   runEvents(s, rules, p.index, events);
   runHoldOut(s, p.index, events);
   // The GBA computer steps its units' service states once the day's repairs and deployments are done, as its turn begins.
-  if (p.ai && (rules.base === 'aw1' || rules.base === 'aw2')) stepGbaServiceStates(s, rules, p);
+  if (p.ai && isGbaBase(rules.base)) stepGbaServiceStates(s, rules, p);
 }
 
 /** Daily fuel (dived units burn more); planes, copters and ships out of fuel are lost unless on a repair tile. */

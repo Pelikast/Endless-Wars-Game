@@ -90,7 +90,7 @@ export interface MapDef {
   dialogues?: MapDialogue[];
   /** Dual Strike's AI profile set (MapHeader.unk_41, 0-41): threat limits, order weights and purchase settings of the computer player; set 1 when absent. */
   aiProfileSet?: number;
-  /** The computer never strikes pipe seams here (DS MapHeader.unk_42 bit 0, func_0209dec0: the campaign maps; AW2's campaign likewise). */
+  /** The computer never strikes pipe seams here (DS MapHeader.unk_42 bit 0, func_0209dec0: the campaign maps; AW2: bit 0 of the map entry's byte +0x28, 0x08058850). */
   aiSparesSeams?: boolean;
   /** Turns the mission's script plays for an army (scripted.ts): the computer plays them as written. */
   scriptedTurns?: ScriptedTurn[];

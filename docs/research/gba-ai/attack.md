@@ -47,7 +47,7 @@ from the defender's HP after the hit (`sub_08024E60`, defender first when the de
 flag 4); `sub_08024ED8` keeps the last survivor.
 
 Seams are candidates only when bit 0 of byte `+0x28` of the map entry is clear (`0x08058850`; entries
-`0x085C77A0 + index × 0x5C`). It is set for the campaign and eight War Room maps, among them The Trident; the list
+`0x085C77A0 + index × 0x5C`). It is set for the campaign and seven War Room maps, among them The Trident; the list
 is in `docs/FEEDBACK-2026-12.md`, K5.
 
 ## 3. Score `sub_08058A2C` [code]
@@ -102,8 +102,16 @@ flood its movement (direct) or range (indirect) and OR its class bit into `map +
 Distance filter before the flood (23/12/2026) [code, AW1 checked in the emulator]: an enemy counts only when its
 Manhattan distance to the acting unit is at most the acting unit's limit plus the enemy's max range
 (indirect) or the enemy's limit + 1 (direct), a limit being min(move, fuel): AW1 `0x080690C8` with
-`0x0805F1F8` (base move, no CO bonus), AW2 `0x08062730` with `0x08058224` (CO-adjusted). Not in the port yet
-(`docs/FEEDBACK-2026-12.md`, K3).
+`0x0805F1F8` (base move, no CO bonus), AW2 `0x08062730` with `0x08058224` (CO-adjusted). The filter is in the
+port since 23/12/2026 (`gba/threat.ts` `withinReach`).
+
+The flood itself (23/12/2026) [code], in the port too (`figures`, `hitTiles`):
+- it never reads the enemy's **fuel** (only the filter does);
+- AW1 takes the base move and max range (`0x08068FCC`, `0x08069000`); AW2 those of the **acting** army's CO, even for
+  an enemy (`0x08042D1C` and `0x08042D50` get the acting army `0x030033EC`, not the unit's);
+- an indirect enemy's fire is a plain flood of its max range from its tile (move type `0x10`): the whole disc,
+  **min range ignored**, so the tiles next to an Artillery are threatened too (AW1 emulator: a Battleship's plane
+  holds 0 to 6 around it at `0x08069010`).
 
 Carried enemies (`modes.md` § 5, "The phantom") [code, AW1 checked in the emulator]:
 - AW2 skips them: `0x080625C4`-`0x080625D2` tests bit `0x08` of the flag byte, set by loading
@@ -122,4 +130,4 @@ Carried enemies (`modes.md` § 5, "The phantom") [code, AW1 checked in the emula
 | estimate | forecast with a random luck roll | expected damage |
 | risk | refuse when `lost (+50 if killed) ≥ row[0]` (90-100) | danger limits per type and CO, rolled per turn |
 | attack tile | stars × 10 + 100 if unthreatened; later side wins | least danger, repair, stars, cost; coin flip |
-| fog | only visible targets | team vision (our port) |
+| fog | every tile but woods and reefs is seen (`turn.md` § 6) | team vision (our port) |

@@ -39,6 +39,13 @@ const LANDS_END: Scene = {
   ai: [[1, 'infantry', 100], [2, 'infantry', 100], [3, 'infantry', 100], [4, 'infantry', 100], [5, 'infantry', 100], [6, 'tCopter', 63], [7, 'apc', 100], [8, 'bCopter', 28], [9, 'mdTank', 4], [10, 'tank', 32], [13, 'artillery', 100], [14, 'artillery', 100], [15, 'bomber', 100]],
 };
 
+/** Third state, "two Artilleries in a row": the computer's CO Power is off and the player is Andy. */
+const TWO_ARTILLERIES: Scene = {
+  funds: 18000,
+  player: [[3, 'infantry', 100], [4, 'recon', 100], [5, 'recon', 100], [6, 'apc', 33], [7, 'recon', 100], [8, 'apc', 31], [9, 'infantry', 100], [10, 'antiAir', 100], [11, 'infantry', 100], [12, 'infantry', 100]],
+  ai: [[1, 'infantry', 100], [2, 'infantry', 100], [3, 'infantry', 100], [4, 'infantry', 100], [5, 'infantry', 100], [6, 'tCopter', 100], [7, 'apc', 100], [8, 'bCopter', 100], [9, 'mdTank', 100], [10, 'tank', 100], [11, 'antiAir', 100], [12, 'rockets', 100]],
+};
+
 const TEST_MAP: Scene = {
   funds: 19000,
   player: [[1, 'infantry', 9], [2, 'tCopter', 100], [3, 'infantry', 100], [4, 'bCopter', 100], [5, 'infantry', 100], [6, 'bCopter', 100], [7, 'infantry', 100], [8, 'bCopter', 100], [9, 'infantry', 100], [10, 'mdTank', 100]],
@@ -91,6 +98,17 @@ describe.skipIf(!existsSync(ROM))('AW1 counter purchase on the researcher savest
 
     it('attacking the Infantry (100 → 23 HP) still buys the Anti-Air', () => {
       expect(run({ player: { 4: 80, 5: 38, 11: 20 }, ai: { 5: 23, 10: 31 } })).toEqual({ bought: 'antiAir', counter: 'antiAir' });
+    });
+
+    // build.md § 2.2: each Artillery bought shifts the 16-bit sums, and a smaller purse skips candidates instead of giving up.
+    it('buys two Artilleries in a row, the second by the counter step because it is poorer, then nothing', () => {
+      const run = (funds: number, bought: number) => {
+        const extra: Roster = Array.from({ length: bought }, (_, i) => [13 + i, 'artillery', 100]);
+        return buy({ ...TWO_ARTILLERIES, funds, ai: [...TWO_ARTILLERIES.ai, ...extra] }, true, profile, { co: ['andy', 'olaf'], power: false });
+      };
+      expect(run(18000, 0)).toEqual({ bought: 'artillery', counter: null });
+      expect(run(12000, 1)).toEqual({ bought: 'artillery', counter: 'artillery' });
+      expect(run(6000, 2).bought).toBeUndefined();
     });
   });
 

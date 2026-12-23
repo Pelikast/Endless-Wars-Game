@@ -357,8 +357,16 @@ describe('readRom', () => {
     expect(byName('Final Front').humans).toEqual([1, 2]);
     expect(byName('Great Sea Battle').humans).toEqual([1, 2]);
     expect(aw2!.missions.filter((m) => m.group !== 'campaign').some((m) => m.humans)).toBe(false);
-    // As in Dual Strike's campaign, the computer leaves the pipe seams alone.
-    expect(aw2!.missions.every((m) => !!m.map.aiSparesSeams === (m.group === 'campaign'))).toBe(true);
+  });
+
+  it.skipIf(!aw2)("reads AW2's per-map seam flag (entry byte +0x28, read at 0x08058850)", () => {
+    // Set for the whole campaign and for Pay Dirt, Long Road, The Trident, Banker Hills, Lost Basin, Risky Vale
+    // and The Ring in War Room; sub_08035000 returns entry n at 0x085C77A0 + n * 0x5C, n being the map's own number.
+    const warRoom = [128, 129, 131, 132, 134, 135, 136];
+    for (const m of aw2!.missions) {
+      expect(m.map.aiSparesSeams, m.id).toBe(m.group === 'campaign' || warRoom.includes(m.index) ? true : undefined);
+    }
+    expect(warRoom.every((i) => aw2!.missions.some((m) => m.index === i))).toBe(true);
   });
 
   it.skipIf(!aw2)('reads the AW2 dialogue and its portraits', () => {

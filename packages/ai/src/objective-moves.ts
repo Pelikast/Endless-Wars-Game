@@ -1,4 +1,5 @@
 import {
+  actingVision,
   pathTo,
   sameTeam,
   seamWeapon,
@@ -6,7 +7,6 @@ import {
   structureWeapon,
   tileIndex,
   unitStats,
-  visibleTiles,
   type Action,
   type GameState,
   type Objective,
@@ -73,7 +73,7 @@ export function objectiveMoves(s: GameState, rules: Ruleset): Action[] {
   const me = s.current;
   const team = s.players[me]?.team;
   if (team === undefined) return [];
-  const view: View = { team, vis: visibleTiles(s, rules, team) };
+  const view: View = { team, vis: actingVision(s, rules, me) };
   const out: Action[] = [];
   for (const o of s.objectives) {
     if (!sameTeam(s, o.player, me)) continue;

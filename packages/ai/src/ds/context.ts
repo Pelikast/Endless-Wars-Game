@@ -1,4 +1,5 @@
 import {
+  actingVision,
   canSeeUnit,
   fuelRate,
   isProperty,
@@ -8,7 +9,6 @@ import {
   sameTeam,
   tileIndex,
   unitStats,
-  visibleTiles,
   type GameState,
   type Ruleset,
   type Then,
@@ -152,7 +152,7 @@ function limitsRoll(p: GameState['players'][number], behaviour: AiBehaviour, dra
 export function newTurn(s: GameState, rules: Ruleset, behaviour: AiBehaviour = 'general', options: LevelOptions = {}): Turn {
   const me = s.current;
   const p = playerAt(s, me);
-  const view: View = { team: p.team, vis: visibleTiles(s, rules, p.team) };
+  const view: View = { team: p.team, vis: actingVision(s, rules, me) };
   const ownSea =
     s.tiles.some((t) => t.owner === me && t.terrain === 'port') ||
     s.units.some((u) => u.owner === me && unitStats(rules, u.type).unitClass === 'navy');

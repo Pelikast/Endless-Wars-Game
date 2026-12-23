@@ -235,12 +235,18 @@ export function wake(a: Actor, plane?: Int16Array): Outcome {
   return moveToward(a, goal) ?? movePlain(a, goal) ?? endStep(a) ?? STAY;
 }
 
-/** sub_0805F4CC: the unit's mode routine: its goal, then sub_080591E4 toward it (mode 4 also by plain distance) and the end step; mode 0 is no action (unless the level wakes it). */
+/**
+ * sub_0805F4CC: the unit's mode routine: its goal, then sub_080591E4 toward it (mode 4 also by plain distance) and
+ * the end step; mode 0 is no action (unless the level wakes it). A mode 4 target on ground the unit cannot enter
+ * (flood value above 0x79, the second ring on) is headed for by plain distance alone (AW1 0x08065B58, AW2 0x0805F024).
+ */
 export function runMode(a: Actor): Outcome {
   const mode = modeIndex(a);
   if (mode === 0) return wake(a);
-  const goal = PICKS[mode - 1]!(a, searchFlood(a), true);
+  const plane = searchFlood(a);
+  const goal = PICKS[mode - 1]!(a, plane, true);
   if (goal === FALLBACK) return fallback(a) ?? STAY;
   if (goal === END_STEP) return endStep(a) ?? STAY;
+  if (mode === 4 && plane[goal]! > SEARCH_RADIUS + 1) return movePlain(a, goal) ?? endStep(a) ?? STAY;
   return moveToward(a, goal) ?? (mode === 4 ? movePlain(a, goal) : null) ?? endStep(a) ?? STAY;
 }

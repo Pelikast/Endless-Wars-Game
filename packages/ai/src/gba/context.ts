@@ -1,4 +1,5 @@
 import {
+  actingVision,
   canSeeUnit,
   isProperty,
   playerAt,
@@ -7,7 +8,6 @@ import {
   tileIndex,
   tileMoveCost,
   unitStats,
-  visibleTiles,
   type GameState,
   type GbaAiProfile,
   type GbaAiService,
@@ -142,7 +142,7 @@ export function newTurn(s: GameState, rules: Ruleset, game: GbaGame, options: Le
   const n = s.width * s.height;
   const gs = options.game ?? gameSeed(s);
   return {
-    s, rules, me, game, view: { team: p.team, vis: visibleTiles(s, rules, p.team) }, fog: s.fog || s.weather === 'rain',
+    s, rules, me, game, view: { team: p.team, vis: actingVision(s, rules, me) }, fog: s.fog || s.weather === 'rain',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
     claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() }, requests: new Map(),
     gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, zones: [null, null, null],

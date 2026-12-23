@@ -1,4 +1,4 @@
-import { type Action, type GameState, type Ruleset } from '@awm/engine';
+import { isGbaBase, type Action, type GameState, type Ruleset } from '@awm/engine';
 import { dsNextAction } from './ds/turn.js';
 import { gbaNextAction } from './gba/turn.js';
 import { AI_REVISION, levelFor, type AiLevel, type Level } from './levels.js';
@@ -31,7 +31,7 @@ function playerOf(l: Level): Policy {
   return (s, rules, game) => {
     const options = game === undefined ? l.options : { ...l.options, game };
     const base = rules.base;
-    if (l.gba && (base === 'aw1' || base === 'aw2')) return gbaNextAction(s, rules, base, options);
+    if (l.gba && isGbaBase(base)) return gbaNextAction(s, rules, base, options);
     return dsNextAction(s, rules, l.behaviour, options);
   };
 }
