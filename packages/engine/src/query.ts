@@ -1,5 +1,5 @@
 import { NO_CO_BLOCK, powerIndex, type CoBlock, type CombatRole, type CoSkill, type StatRow } from './co.js';
-import type { Combatant } from './combat.js';
+import { shownHp, type Combatant } from './combat.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { luckIsLocked } from './luck.js';
 import type { Ruleset, UnitStats } from './rules.js';
@@ -93,6 +93,17 @@ export function visionRange(s: GameState, rules: Ruleset, unit: Unit): number {
 export function unitCost(s: GameState, rules: Ruleset, owner: PlayerIndex, type: UnitTypeId): number {
   const pct = 100 + (activeBlock(s, owner).costPercent ?? 0);
   return Math.floor((unitStats(rules, type).cost * pct) / 100);
+}
+
+/**
+ * Whether `u` may join into `o`: same army and type, neither carrying a unit,
+ * and, in AW2 and Dual Strike, a target showing less than 10 HP. AW1's join
+ * (action 9, 0x08026470) tests no HP, and neither do its computer player's
+ * two joins (0x08065068, 0x080655B8).
+ */
+export function canJoin(rules: Ruleset, u: Unit, o: Unit): boolean {
+  if (o.owner !== u.owner || o.type !== u.type || o.cargo.length || u.cargo.length) return false;
+  return rules.base === 'aw1' || shownHp(o.hp) < 10;
 }
 
 /** Capture points taken per action: shown HP times the capture rate. */

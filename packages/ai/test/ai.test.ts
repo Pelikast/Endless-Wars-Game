@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, type MapDef, type TerrainId } from '@awm/engine';
-import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '../src/index.js';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, structureFireTiles, visibleTiles, type MapDef, type TerrainId } from '@awm/engine';
+import { AI_LEVELS, AI_REVISION, availableActions, destinations, nextAiAction, type AiLevel } from '../src/index.js';
 import { map } from './maps.js';
 
 const ISLAND = map(
@@ -245,6 +245,18 @@ describe('joins and transports', () => {
     const s = createGame(m, rules, 1);
     for (let n = 0; n < 5 && s.current === 0; n++) applyAction(s, rules, nextAiAction(s, rules));
     expect(s.units.filter((u) => u.owner === 0 && u.type === 'tank').map((u) => u.hp)).toEqual([70]);
+  });
+
+  it('offers a join on a unit showing 10 HP under AW1 rules only, as the engine takes it', () => {
+    for (const [base, offered] of [['aw1', true], ['aw2', false]] as const) {
+      const m = map(['. . .'], [['tank', 0, 0, 0], ['tank', 0, 1, 0], ['infantry', 1, 2, 0]], { rules: { base } });
+      const rules = resolveRuleset(m.rules, GAME_RULES);
+      const s = createGame(m, rules, 1);
+      const view = { team: s.players[0]!.team, vis: visibleTiles(s, rules, s.players[0]!.team) };
+      const [u] = s.units;
+      expect(destinations(s, rules, u!, view).ends.has(1)).toBe(offered);
+      expect(availableActions(s, rules, u!, 1, 0, view).includes('join')).toBe(offered);
+    }
   });
 
   it('ferries infantry across the sea to capture', () => {

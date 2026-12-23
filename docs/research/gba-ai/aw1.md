@@ -137,12 +137,20 @@ branch targets and addresses, aligns instruction by instruction and prints only 
   `0x0805E4EA`) and joins when the **shown** HP sum is at most 10; AW1 has neither test: it sums the
   raw 7-bit HP and joins up to **0x78** (`cmp #0x78` at `0x0806510A`). The other tests are the same
   (reach, own army, same type, a property the team does not own, `0x08025B3C`). Ported (lot J7,
-  22/12/2026): `FOOT_JOIN_FITS` in `packages/ai/src/gba/service.ts`. The AW1 join itself (action 9,
-  `0x08026470`) never tests the target's HP [code, emulator]: it adds the two **shown** HP, pays
-  (sum − 10) × a tenth of the price when over 10 (`0x08024128`) and gives the joiner min(sum, 10) × 10
-  HP. So the original does join a unit showing 10 HP (95 + 25 → 100 HP, three HP refunded). The engine
-  refuses that join, so the port passes over such a target; it also keeps its own merged HP (raw sum,
-  at most 100) where AW1 rounds up to the shown HP (41 + 41 → 100 HP, emulator).
+  22/12/2026): `FOOT_JOIN_FITS` in `packages/ai/src/gba/service.ts`. The computer's join when weak
+  (`0x080655B8`: at most 50 raw HP, raw sum at most 100) tests no shown HP either.
+- **Join** (action 9, `0x08026470`) [code, emulator]: the executor never tests the target's HP. It
+  adds the two **shown** HP, pays (sum − 10) × a tenth of the price when over 10 (`0x08024128`) and
+  gives the joined unit min(sum, 10) × 10 HP (41 + 41 → 100 HP; 95 + 25 → 100 HP, three HP
+  refunded). Fuel and ammo are the two added, at most the type's maximum; the capture progress kept
+  is the target's. Ported in the engine (owner's decision, 23/12/2026; both variants): under AW1
+  rules `canJoin` (`packages/engine/src/query.ts`) takes a target at 10 shown HP and the merged HP is
+  the shown sum; AW2 and Dual Strike are unchanged.
+- **The player's own join differs** [code]: the predicate `0x08024638` (same type and army, no cargo
+  on either side) **refuses a target showing 10 HP** (`cmp #9` at `0x080246A2`). Its two callers
+  are the player's destination check (`0x0802FA44`) and the action menu (`0x0802DA40`); the
+  computer's two joins do not call it. So on the cartridge only the computer joins such a unit; the
+  engine offers it to both.
 - **Armed-unit counters** (`sub_08058318` = `sub_08058254`, AW2: type > 2, so soldiers excepted):
   in AW1 the two are not twins. `0x0805F2E0` skips only type 0 (`0x0805F33A`), so it **counts Mechs**:
   the tests of modes 2, 3 and 5 use it (`0x08061FB2`, `0x080620BC`; side checks `0x08062ECA`,

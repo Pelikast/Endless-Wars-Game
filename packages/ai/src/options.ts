@@ -1,5 +1,6 @@
 import {
   attackRange,
+  canJoin,
   canSeeUnit,
   forecastDamage,
   combatantFor,
@@ -11,7 +12,6 @@ import {
   playerAt,
   reachableTiles,
   sameTeam,
-  shownHp,
   structureAt,
   seamWeapon,
   structureWeapon,
@@ -75,10 +75,6 @@ export function visibleUnitAt(s: GameState, view: View, x: number, y: number, ex
   return u && canSeeUnit(s, view.vis, view.team, u) ? u : undefined;
 }
 
-function canJoin(u: Unit, o: Unit): boolean {
-  return o.owner === u.owner && o.type === u.type && shownHp(o.hp) < 10 && !o.cargo.length && !u.cargo.length;
-}
-
 /** ActingUnit_CanMoveTo: an Oozium may stop on a unit of another team. */
 function canEngulf(s: GameState, u: Unit, o: Unit): boolean {
   return u.type === 'oozium' && !sameTeam(s, o.owner, u.owner);
@@ -104,7 +100,7 @@ export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View):
   const ends = new Set<number>();
   for (const idx of reach.keys()) {
     const o = visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), u.id);
-    if (!o || canJoin(u, o) || canBoard(rules, u, o) || canEngulf(s, u, o)) ends.add(idx);
+    if (!o || canJoin(rules, u, o) || canBoard(rules, u, o) || canEngulf(s, u, o)) ends.add(idx);
   }
   return { reach, ends };
 }
@@ -169,7 +165,7 @@ export function availableActions(s: GameState, rules: Ruleset, u: Unit, x: numbe
   const st = unitStats(rules, u.type);
   const occupant = visibleUnitAt(s, view, x, y, u.id);
   if (occupant) {
-    if (canJoin(u, occupant)) return ['join'];
+    if (canJoin(rules, u, occupant)) return ['join'];
     if (canBoard(rules, u, occupant)) return ['load'];
     if (canEngulf(s, u, occupant)) return ['engulf'];
     return [];

@@ -1,4 +1,4 @@
-import { isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { canJoin, isProperty, shownHp, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
@@ -32,14 +32,13 @@ export function guard(a: Actor): Outcome {
   return near ? STAY : null;
 }
 
-/** sub_0805EA54: at 50 HP or less, join the healthiest own unit of the type it can reach with an HP sum of 100 at most (first slot on ties) and not at 10 shown HP. */
+/** sub_0805EA54 (AW1 0x080655B8): at 50 HP or less, join the healthiest own unit of the type it can reach with an HP sum of 100 at most (first slot on ties); `canJoin` leaves out a unit showing 10 HP except in AW1. */
 function joinWhenWeak(a: Actor): Outcome {
   if (a.u.hp > 50 || a.u.cargo.length) return null;
   let best: Unit | null = null;
   for (const o of a.t.s.units) {
-    if (o.id === a.u.id || o.owner !== a.u.owner || o.carriedBy !== null || o.type !== a.u.type || o.cargo.length) continue;
-    // A unit showing 10 HP takes no join (the action menu offers none), whatever the sum.
-    if (o.hp + a.u.hp > 100 || shownHp(o.hp) >= 10 || reachCost(a, tileIndex(a.t.s, o.x, o.y)) < 0 || (best && o.hp <= best.hp)) continue;
+    if (o.id === a.u.id || o.carriedBy !== null || !canJoin(a.t.rules, a.u, o)) continue;
+    if (o.hp + a.u.hp > 100 || reachCost(a, tileIndex(a.t.s, o.x, o.y)) < 0 || (best && o.hp <= best.hp)) continue;
     best = o;
   }
   return best ? { dest: tileIndex(a.t.s, best.x, best.y), then: { type: 'join' } } : null;
@@ -127,18 +126,18 @@ const FOOT_JOIN_FITS: Record<GbaGame, (target: number, joiner: number) => boolea
 /**
  * sub_0805E440 (AW1 0x08065068): join the first own soldier of the same type
  * (row-major) on a property the army does not own, when their HP fit. A target
- * at 10 shown HP is passed over: AW2 tests it (0x0805E4EA); AW1 does not and
- * its join (0x08026470) takes such a target, which the engine refuses.
+ * at 10 shown HP is passed over in AW2 (0x0805E4EA) and taken in AW1, which
+ * has no such test (`canJoin`).
  */
 export function footJoin(a: Actor): Outcome {
   const { s } = a.t;
   const tiles = [...a.moves.reach.keys()].sort((x, y) => x - y);
   for (const idx of tiles) {
     const o = seenAt(a, idx);
-    if (!o || o.owner !== a.u.owner || o.type !== a.u.type || o.cargo.length) continue;
+    if (!o || !canJoin(a.t.rules, a.u, o)) continue;
     const tile = s.tiles[idx]!;
     if (!isProperty(tile.terrain) || tile.owner === a.u.owner) continue;
-    if (shownHp(o.hp) < 10 && FOOT_JOIN_FITS[a.t.game](o.hp, a.u.hp)) return { dest: idx, then: { type: 'join' } };
+    if (FOOT_JOIN_FITS[a.t.game](o.hp, a.u.hp)) return { dest: idx, then: { type: 'join' } };
   }
   return null;
 }

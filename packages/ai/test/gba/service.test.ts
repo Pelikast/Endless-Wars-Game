@@ -104,12 +104,17 @@ describe('GBA AI service pre-step (sub_0805E9DC)', () => {
     expect(serviceStep(b.actor(1))).toEqual({ dest: idx(b, 1, 0), then: { type: 'join' } });
   });
 
-  it('never joins a unit showing 10 HP, even when the sum stays under 100 (bench: "cannot join")', () => {
-    const b = board(['. . . .'], [['tank', 0, 0, 0], ['tank', 0, 1, 0]]);
-    const [weak, full] = b.s.units;
-    weak!.hp = 8;
-    full!.hp = 92;
-    expect(serviceStep(b.actor(1))).not.toMatchObject({ then: { type: 'join' } });
+  it('joins a unit showing 10 HP when the sum stays under 100 in AW1 (0x080655B8 tests none), never in AW2', () => {
+    const weakest = (game: 'aw1' | 'aw2') => {
+      const b = board(['. . . .'], [['tank', 0, 0, 0], ['tank', 0, 1, 0]], { rules: { base: game } });
+      const [weak, full] = b.s.units;
+      weak!.hp = 8;
+      full!.hp = 92;
+      weak!.aiService = 'repair';
+      return serviceStep(b.actor(1));
+    };
+    expect(weakest('aw1')).toEqual({ dest: 1, then: { type: 'join' } });
+    expect(weakest('aw2')).not.toMatchObject({ then: { type: 'join' } });
   });
 });
 
@@ -133,12 +138,16 @@ describe('GBA AI foot join (sub_0805E440; AW1 0x08065068)', () => {
     expect(join('aw2', 50, 50)).toEqual(joins);
   });
 
-  it('passes over a unit showing 10 HP: the original AW1 would join it, the engine refuses', () => {
-    expect(join('aw1', 91, 29)).toBeNull();
-    const b = board(['. C- C-'], [['infantry', 0, 0, 0], ['infantry', 0, 1, 0], ['infantry', 0, 2, 0]], { rules: { base: 'aw1' } });
-    b.s.units[0]!.hp = 25;
-    b.s.units[1]!.hp = 95;
-    b.s.units[2]!.hp = 80;
-    expect(footJoin(b.actor(1))).toEqual({ dest: 2, then: { type: 'join' } });
+  it('takes a unit showing 10 HP in AW1, whose join accepts it, and passes over it in AW2', () => {
+    expect(join('aw1', 91, 29)).toEqual(joins);
+    const first = (game: 'aw1' | 'aw2') => {
+      const b = board(['. C- C-'], [['infantry', 0, 0, 0], ['infantry', 0, 1, 0], ['infantry', 0, 2, 0]], { rules: { base: game } });
+      b.s.units[0]!.hp = 25;
+      b.s.units[1]!.hp = 95;
+      b.s.units[2]!.hp = 70;
+      return footJoin(b.actor(1));
+    };
+    expect(first('aw1')).toEqual(joins);
+    expect(first('aw2')).toEqual({ dest: 2, then: { type: 'join' } });
   });
 });

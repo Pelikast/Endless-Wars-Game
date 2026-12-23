@@ -7,7 +7,7 @@ import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath, type PathCheck } from './movement.js';
 import { runLimits, defeat, routed, timeUp } from './outcome.js';
 import { activateEffects, canUsePower, canUseTagPower, LOCKED_CHARGE, powerCost } from './powers.js';
-import { captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
+import { canJoin, captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitStats } from './query.js';
 import { cloneData, type Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
 import { createSatellite, fireLaser, launchAtSatellite } from './satellite.js';
@@ -437,13 +437,14 @@ function board(rules: Ruleset, u: Unit, tr: Unit): void {
   u.carriedBy = tr.id;
 }
 
-/** Join: `u` merges into a hurt unit of the same type; shown HP over 10 is refunded at its cost. */
+/** Join: `u` merges into a unit of the same type (`canJoin`); shown HP over 10 is refunded at its cost. */
 function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
-  if (o.owner !== u.owner || o.type !== u.type || shownHp(o.hp) >= 10 || o.cargo.length || u.cargo.length) fail('cannot join');
+  if (!canJoin(rules, u, o)) fail('cannot join');
   const st = unitStats(rules, u.type);
   const total = shownHp(o.hp) + shownHp(u.hp);
   if (total > 10) playerAt(s, u.owner).funds += Math.floor(((total - 10) * unitCost(s, rules, u.owner, u.type)) / 10);
-  o.hp = Math.min(100, o.hp + u.hp);
+  // AW1 (0x08026470) gives the shown HP sum, at most 10; AW2 and Dual Strike add the exact HP.
+  o.hp = rules.base === 'aw1' ? Math.min(10, total) * 10 : Math.min(100, o.hp + u.hp);
   o.fuel = Math.min(st.fuel, o.fuel + u.fuel);
   o.ammo = Math.min(st.ammo, o.ammo + u.ammo);
   o.done = true;

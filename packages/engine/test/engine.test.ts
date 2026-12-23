@@ -182,6 +182,42 @@ describe('defeat', () => {
   });
 });
 
+describe('join', () => {
+  /** Two Infantry side by side, the first joins the second. */
+  const joined = (base: 'aw1' | 'aw2', joiner: number, target: number, fixBugs = false) => {
+    const rules = resolveRuleset({ base }, GAME_RULES);
+    const map = makeMap(['plain', 'plain', ['hq', 0], ['hq', 1]], {
+      rules: { base },
+      players: [{ army: 'os' }, { army: 'bm' }],
+      units: [
+        { type: 'infantry', owner: 0, x: 0, y: 0, hp: joiner },
+        { type: 'infantry', owner: 0, x: 1, y: 0, hp: target },
+        { type: 'infantry', owner: 1, x: 3, y: 0 },
+      ],
+    });
+    const s = createGame(map, rules, 1);
+    s.fixBugs = fixBugs;
+    const [u, o] = s.units;
+    const funds = s.players[0]!.funds;
+    applyAction(s, rules, { type: 'move', unit: u!.id, path: [[1, 0]], then: { type: 'join' } });
+    return { hp: o!.hp, refund: s.players[0]!.funds - funds };
+  };
+
+  it('gives the shown HP sum in AW1, at most 10, and refunds the rest (0x08026470), in both variants', () => {
+    for (const fixBugs of [false, true]) {
+      expect(joined('aw1', 41, 41, fixBugs)).toEqual({ hp: 100, refund: 0 });
+      expect(joined('aw1', 15, 31, fixBugs)).toEqual({ hp: 60, refund: 0 });
+      // The executor tests no target HP: 10 + 3 shown, three HP refunded at a tenth of 1000 each.
+      expect(joined('aw1', 25, 95, fixBugs)).toEqual({ hp: 100, refund: 300 });
+    }
+  });
+
+  it('adds the exact HP in AW2 and refuses a target showing 10 HP', () => {
+    expect(joined('aw2', 41, 41)).toEqual({ hp: 82, refund: 0 });
+    expect(() => joined('aw2', 25, 95)).toThrow('cannot join');
+  });
+});
+
 describe('weapon choice', () => {
   // DS Combatant_PickWeapon: the primary weapon only when it deals more damage than the secondary one.
   it('shoots infantry with the machine gun, keeping the ammo, and vehicles with the cannon', () => {
