@@ -32,7 +32,7 @@ export const en = {
     demoMaps: 'Demo maps',
     newMapAbout: 'An empty 20×14 map to draw: terrain, buildings, units, armies, rules and dialogue.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', luckLock: 'Luck lock', luckLockHelp: 'Some campaign missions switch luck off, as in the original. Off: luck stays on; the game is not ranked.', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally and the computer\'s attack choices no longer overflow. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', luckLock: 'Luck lock', luckLockHelp: 'Some campaign missions switch luck off, as in the original. Off: luck stays on; the game is not ranked.', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally, the computer\'s attack choices no longer overflow, units on board a transport no longer count where they boarded, and AW1 Landers see the tanks already ashore. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
   mainMenu: {
     title: 'Main menu',
     back: 'Back',

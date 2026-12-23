@@ -105,9 +105,10 @@ describe('GBA AI Landers (sub_0805E160, transport.md § 2)', () => {
 describe('GBA AI Lander zones: the armed-unit counters (sub_08058318; AW1 0x0805F2E0, 0x0805F21C)', () => {
   const shores = ['H0 . s ~ s C- . . . . . . .', '~ ~ ~ ~ s . . . . . . . .'];
   /** A Lander carrying a Tank of the mode, six own units of the type and `others` on the far island. */
-  const lands = (game: 'aw1' | 'aw2', mode: number, type: UnitTypeId, others: ReturnType<typeof place>[] = []) => {
+  const lands = (game: 'aw1' | 'aw2', mode: number, type: UnitTypeId, others: ReturnType<typeof place>[] = [], fixBugs = false) => {
     const own = Array.from({ length: 6 }, (_, i) => place(type, 0, 7 + i, 1));
     const b = board(shores, [], { rules: { base: game }, units: [place('lander', 0, 3, 0, 0, [{ type: 'tank', aiMode: mode }]), ...own, ...others] });
+    b.s.fixBugs = fixBugs;
     const out = landerStep(b.actor(1, 99));
     return out !== null && out !== STAY && out.then.type === 'unload';
   };
@@ -125,6 +126,13 @@ describe('GBA AI Lander zones: the armed-unit counters (sub_08058318; AW1 0x0805
     expect(lands('aw2', 4, 'tank', enemy)).toBe(false);
     expect(lands('aw1', 4, 'mech', enemy)).toBe(false);
     expect(lands('aw2', 4, 'mech', enemy)).toBe(true);
+  });
+
+  it('toward enemies with the bugs fixed, AW1 counts as AW2 (0x0805F21C keeps types up to 2, the inverse of its twin)', () => {
+    const enemy = [place('infantry', 1, 12, 0)];
+    expect(lands('aw1', 4, 'tank', enemy, true)).toBe(false);
+    expect(lands('aw1', 4, 'mech', enemy, true)).toBe(true);
+    expect(lands('aw1', 3, 'mech', [], true)).toBe(false);
   });
 });
 

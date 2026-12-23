@@ -97,7 +97,8 @@ function standing(t: Turn, u: Unit): number {
  * between the games: AW2's are the same code (type > 2, soldiers excepted);
  * AW1's 0x0805F2E0 skips only empty slots (0x0805F33A), so it counts Mechs, and
  * 0x0805F21C skips types above 2 (`bhi` 0x0805F278): soldiers only, of which
- * only the Mech has a main weapon.
+ * only the Mech has a main weapon. That test is the inverse of its twin's, a bug
+ * (owner, 23/12/2026): with the original's bugs fixed it counts as AW2's.
  */
 const ARMED_COUNTERS: Record<GbaGame, { properties: (soldier: boolean) => boolean; enemies: (soldier: boolean) => boolean }> = {
   aw1: { properties: () => true, enemies: (soldier) => soldier },
@@ -107,6 +108,7 @@ const ARMED_COUNTERS: Record<GbaGame, { properties: (soldier: boolean) => boolea
 function census(t: Turn, plane: Int16Array): Census {
   const c: Census = { armed: 0, armedForEnemies: 0, soldiers: 0, enemies: 0, value: 0, supplying: 0 };
   const counts = ARMED_COUNTERS[t.game];
+  const forEnemies = t.s.fixBugs ? ARMED_COUNTERS.aw2.enemies : counts.enemies;
   for (const u of t.s.units) {
     if (plane[standing(t, u)]! < 0) continue;
     const st = unitStats(t.rules, u.type);
@@ -119,7 +121,7 @@ function census(t: Turn, plane: Int16Array): Census {
     if (soldier) c.soldiers++;
     if (land && st.ammo > 0) {
       if (counts.properties(soldier)) c.armed++;
-      if (counts.enemies(soldier)) c.armedForEnemies++;
+      if (forEnemies(soldier)) c.armedForEnemies++;
     }
     if (u.owner === t.me && land && serviceOf(u) === 'supply') c.supplying++;
   }
