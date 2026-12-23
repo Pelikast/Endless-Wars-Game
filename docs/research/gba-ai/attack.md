@@ -46,6 +46,10 @@ so each estimate is a random luck roll and consumes draws (`random.md`). The cou
 from the defender's HP after the hit (`sub_08024E60`, defender first when the defender's CO has
 flag 4); `sub_08024ED8` keeps the last survivor.
 
+Seams are candidates only when bit 0 of byte `+0x28` of the map entry is clear (`0x08058850`; entries
+`0x085C77A0 + index × 0x5C`). It is set for the campaign and eight War Room maps, among them The Trident; the list
+is in `docs/FEEDBACK-2026-12.md`, K5.
+
 ## 3. Score `sub_08058A2C` [code]
 
 `lost` = HP% the attacker loses (`D0 + 0x12`), **+50 if it would be destroyed** (`D0 + 0x08 == 0`);
@@ -94,6 +98,12 @@ For every enemy army, every enemy unit that can damage the acting unit
 flood its movement (direct) or range (indirect) and OR its class bit into `map + 0x3262`.
 **Presence only, no damage values.** Used by the attack tile (§ 4), careful moves
 (`modes.md` § 2), the escape (`modes.md` § 4) and `sub_080623C4`.
+
+Distance filter before the flood (23/12/2026) [code, AW1 checked in the emulator]: an enemy counts only when its
+Manhattan distance to the acting unit is at most the acting unit's limit plus the enemy's max range
+(indirect) or the enemy's limit + 1 (direct), a limit being min(move, fuel): AW1 `0x080690C8` with
+`0x0805F1F8` (base move, no CO bonus), AW2 `0x08062730` with `0x08058224` (CO-adjusted). Not in the port yet
+(`docs/FEEDBACK-2026-12.md`, K3).
 
 Carried enemies (`modes.md` § 5, "The phantom") [code, AW1 checked in the emulator]:
 - AW2 skips them: `0x080625C4`-`0x080625D2` tests bit `0x08` of the flag byte, set by loading

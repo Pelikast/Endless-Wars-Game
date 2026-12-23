@@ -95,12 +95,17 @@ CO in `power.md` (session 53).
 
 ## 6. Fog [code, session 53]
 
-The fog table only adds phases, and the AI **does respect fog** where it looks at enemy units:
-the attack scan, the threat bitmap, mode 4's enemy list and the silo pickers skip units that
-`sub_08020DBC` says the army cannot see (unlit tile; woods and reefs unless adjacent to an own
-unit, for air units, or for a CO with the "sees hidden" flag) and dived subs not adjacent to an
-own unit (`sub_080257C0`). Lists of properties, HQs and own units do not need vision. This matches
-the team-vision rule Endless Wars already uses (decision of session 43): no deviation needed.
+The fog table only adds phases. The attack scan, the threat bitmap, mode 4's enemy list and the
+silo pickers do ask `sub_08020DBC` whether the army sees a unit, and skip dived subs not adjacent to
+an own unit (`sub_080257C0`). **But the computer's own vision plane is nearly full** [code, AW1 checked
+in the emulator, 23/12/2026; an earlier version of this section said the AI plays under the same fog,
+which was wrong]: when fog is on and the army is a computer's (AW1 `0x0801EF34`: `army + 0x1B == 2`;
+AW2 `0x080213AC`), a first pass (AW1 `0x0801DF08`, AW2 `0x08020754`) lights every tile except woods
+and reefs, and those too when an air unit stands on them. Its units' normal vision is added after, and a
+ground or sea unit in a wood or on a reef is still seen from an adjacent tile (AW1 `0x0801E7AC`). So only
+woods and reefs hide anything from the computer. Without this rule Drake's fleet never leaves its
+place on Battle Mystery! (`aw1:156`). The port still uses the team's vision (decision of session 43):
+`docs/FEEDBACK-2026-12.md`, K1.
 The sector grid (`modes.md` § 8), the counter purchase (`build.md` § 2) and the city guard
 (`service.md` § 3, added 19/12/2026) read every enemy unit without a visibility test [code]: they see
 through fog.

@@ -32,6 +32,10 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **HP missing on a sprite** | HD-2D display bug; fixed (lot J5, 0.3.6) |
 | **AW1 foot join, armed-unit count** | Fixed (lot J7, 0.3.6): the foot join adds the raw HP up to 120 (`0x08065068`); `0x0805F2E0` counts Mechs (modes 2, 3, 5), `0x0805F21C` the Mechs only (modes 4, 6). AW1's join (`0x08026470`) ported too (owner, 23/12/2026): the result is the shown HP sum, at most 10, and a unit showing 10 HP is joined by a computer army only (the player's own test `0x08024638` refuses it) |
 | Threat bitmap by type masks (found by us, 22/12/2026) | Not changed: the original's masks leave Infantry out (mask 0), count the APC, ignore secondary weapons; the port uses "damage > 0". Also AW2's Lander census reads cargo at its boarding tile. To check and decide in a later lot |
+| **Battle Mystery! (Andy): Drake does not play as the original** | **They were right**, a wide gap: the computer sees through fog (woods and reefs apart) in AW1 and AW2, mode 4 goes by plain distance toward unreachable targets, the threat bitmap has a distance filter. Tried together: no difference left on 4 maps × 3 days. Lot K, K1-K3 (K1 is the owner's decision) |
+| **The Trident (AW2): destroyed seam impassable, computer attacking seams** | **They were right** on both. A destroyed seam is a plain with one star (emulator); sparing seams is a flag of each map, which our reader only took for the campaign. K4, K5 |
+| Two Artilleries in a row (Land's End, third state) | Already as the original (same sums, same purchases); a test to add (K6). Their hypothesis was right |
+| AW2 forecast against real damage | They are right (`0x08024DDC`: shown value = attack, defence, HP; `0x08024E60`: HP lost = attack, HP, defence). Our engine had both since session 39; a test to add (K6) |
 
 ## Rules answered (reuse, do not look up again)
 
@@ -50,6 +54,13 @@ Everything is judged against two variants: **original** (default, bugs included)
 - **Mix of two records** (a speedrunner's claim): true for the 17 versus maps Bean Island to Royal Channel
   (`+0x22` = 116-132, routine `0x08068350`: 16 header bytes from the base record). Every campaign map has
   `+0x22 = 0xFF`: Enigma, The Final Battle and Rivals use their own record alone.
+- **AW1 mode 4 target threshold**: base damage ≥ 42, that is "over 41 %" (41 × 1.2 = 49.2 fails, 42 × 1.2 = 50.4
+  passes); the community's "over 40 %" was one off.
+- **AW2's 14 missions whose script sets the lock flag, without effect**: Toy Box, Tanks!!!, Reclamation, T Minus 15,
+  Two-Week Test, Nature Walk, Neotanks!?, Silo Scramble, Show Stopper, Sensei's Return, Duty & Honor, A Mirror
+  Darkly, Foul Play, Final Front (ids 146-152, 154-159, 171).
+- **AW2 threat score with several armies**: summed over the whole team, with the acting CO's firepower; composition
+  and indirect shares per army. Last Mission's Mech → Anti-Air on day 3 comes from there (`gba-ai/build.md` § 2.2).
 
 ## Exchanges
 
@@ -66,3 +77,7 @@ Everything is judged against two variants: **original** (default, bugs included)
 - **22/12/2026, session 108** (no message from them): lot J, S1 coded (J1 to J5), to be published with 0.3.6 after J6 (AW2's lock) and J7.
 - **22/12/2026, session 109** (no message from them): lot J, S2: AW2's lock checked in the emulator, they were right (no lock; `scripts-audit.md` § 2); removed from the reader; the AW1 lock becomes its own option. To tell them with 0.3.6.
 - **22/12/2026, session 110** (no message from them): lot J, S3: J7 (foot join and armed-unit counters, AW1) and the checks for 0.3.6. Reply drafted for the owner: what is in 0.3.6, and the answer on AW2's lock (they were right).
+- **23/12/2026** (on 0.3.6; third Land's End state received): Battle Mystery!, The Trident, two Artilleries in a row,
+  the 14 missions, AW2's two damage orders, the team's threat score. All checked, answers above, lot K planned.
+  The forum topic they linked could not be opened from the session (network policy): only search summaries were
+  seen. The third Battle Mystery! map (Sami) was not tested. Reply drafted for the owner.

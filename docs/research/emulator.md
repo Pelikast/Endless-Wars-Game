@@ -333,6 +333,21 @@ Results (ten confirm frames each: 20, 21, 22, 23, 27, 31, 37, 41, 53, 67):
 
 So the flag the 14 missions set has no effect on damage (`scripts-audit.md` § 2).
 
+### (f) Battle Mystery! and another AW1 map from a new campaign (23/12/2026)
+
+Work on a scratch copy of the ROM only. Map entries are at `0x082873EC + (id + 1) × 0x3C`; copying the entry of
+156, 157 or 158 over the one a reachable mission uses (It's War!) opens that map from Campaign > New with
+the researcher's battery save. Advance Campaign: the flag byte `0x03003200` is written again by the game, so
+patch its reader instead (`0x08037EE4`: `movs r0, #1; bx lr`). Runs are deterministic: the same inputs give the
+same dice. The player's End Turn entry is the menu's last; on 157 the cursor starts on a unit, move it down
+first or the menu does not open. Not done: 158 (Sami), whose turn was never ended.
+Unit positions: `docs/FEEDBACK-2026-12.md`, lot K.
+
+### (g) AW2: what a destroyed seam becomes (23/12/2026)
+
+From (e)'s Foul Play run, `--poke` the seam's HP `0x020289F9` to 1, then fire: the terrain window reads "Plain",
+one defence star, and the tile's code in the map (`map + 0x1432`) is 1.
+
 ## 6. Limits and doubtful points
 
 - The harness has been exercised on AW1 US with the three supplied states and on AW2 US from power-on

@@ -98,6 +98,25 @@ changed.** What the original does:
 - The CO Power of the army is part of the factor `b`: Olaf's Blizzard (army record `+0x1E = 1`) reads
   110 at `0x08284D9B` (`0x08284980 + 0x2F + 0x80 × state + 0x124 × CO`, no per-type index), which the
   engine's Olaf block (firepower +10 on power) gives; the test map's Andy reads 100. Tests: `packages/ai/test/gba/counter-saves.test.ts`.
+- **Two Artilleries in a row** (Land's End, the researcher's third state, 23/12/2026; emulator, and the port gives
+  the same sums and purchases). Olaf, 18000 funds, power off; record 96 (`0x08121B18`), money limit 50 %,
+  indirect limit 20 %. Player: Infantry ×4, Recon ×3 and Anti-Air at 100 HP, APC at 33 and 31. Computer: Infantry
+  ×5, T Copter, APC, B Copter, Md Tank, Tank, Anti-Air, Rockets, all at 100.
+  1. 18000: Infantry −32600, Anti-Air −32400, Recon +26336, APC +28600. The best answer to an APC, then to a
+     Recon, is the Md Tank: affordable, but 88 % of the funds, over 50 %, which **gives up on that enemy
+     type**. No threat left; the composition step buys an Artillery.
+  2. 12000: that Artillery's 100 HP × damage pushes Infantry and Anti-Air under −32768, so they wrap: Infantry
+     +23936, Recon +18336, APC +21600, Anti-Air +25636. Against the Anti-Air, the Md Tank, Bomber and Rockets now
+     cost more than the funds, which only **skips the candidate**; the Artillery, exactly 50 %, is
+     bought by the counter step. Being poorer is what makes it buy.
+  3. 6000: an Artillery is 100 % of the funds, and indirects are 3 of 14 units (21 %): nothing.
+- **AW2: the sums are the team's** (`sub_08062C94`) [code]: slots of the armies in the acting army's enemy mask
+  (`+0x2C`) are added as enemies, all others, allies included, are subtracted with the acting CO's
+  firepower. The composition and indirect shares count the acting army alone. Last Mission (`aw2:127`), port, one
+  seed, the player only buying one unit on day 1: with a Mech the sum is −22900 after Andy's and Nell's day-2
+  purchases, then Nell's Anti-Air wraps it to +32136, and Andy opens day 3 with an Anti-Air (105 on a Mech, above the
+  Md Tank's 95). With an Infantry it wraps too (+30136), but the Md Tank ties at 105 and comes first in the
+  list: 16000 of 17000 funds is over the money limit, the counter gives up and he buys Rockets.
 - The test map has no profile of its own in the port (custom maps take the default profile, `design.md`
   § "Versus, War Room and custom maps"); the test uses the ROM's versus record of the map's facility
   mix instead (`addProfiles`), which reproduces both purchases; the port's default profile buys a Tank

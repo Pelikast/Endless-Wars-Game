@@ -102,7 +102,9 @@ End step (called at the end of every mode routine and in many "nothing found" br
 3. If the player's mission flag `sub_08035000(player)[0x28] & 1` is set: `sub_0805F6D4` (an armed
    unit with ammo walks to the **last** tile in row-major order, over the whole map, where
    `gUnknown_020288B4` is non-zero; this map marks attackable terrain, see `attack.md` § 2)
-   [code; what sets the flag is not traced: mission scripts].
+   [code]. The flag is bit 0 of byte `+0x28` of the **map entry** (`0x085C77A0 + index × 0x5C`), the one that makes the
+   attack scan spare seams (`attack.md` § 2); only passable tiles are kept, which a standing seam is not, so it
+   looks without effect (to confirm).
 4. End (longjmp).
 
 Escape `sub_0805F914`: only when the unit's tile is threatened (threat bitmap with its mask):
@@ -126,6 +128,12 @@ the CO-adjusted max range is 1). List entries are `{x, y, distance}`; `sub_08059
 | 5 | `sub_0805F074` | **own frontier properties**: own properties in the search flood that have a non-own property (not held by an own soldier) within 3 Infantry steps (`map + 0x376A`, built by `sub_08061B4C` at turn start); none → mode 3's choice (`sub_0805EF00`, without a new flood) |
 | 6 | `sub_0805F0EC` | **toward the enemy mass**: over reachable tiles of the search flood, the 4 × 4-tile sector value (§ 8) `≥` the running best, and among those the tile with strictly more `stars × 10` than any earlier choice (air units 0, so they never choose: fallback); none → fallback |
 | 7 | `sub_0805F2B4` | **defend the own HQ**: if the army is alive, tiles within 1-5 steps of its **own** HQ (flood from the HQ with the unit's type, ships with Bomber movement, radius 5), reachable in the search flood, with `stars × 10 ≥` the best stars so far **and** HQ distance `<` the best distance so far; none → end step |
+
+**Mode 4, a target on ground the unit cannot enter** (23/12/2026; [code], AW1 checked in the emulator): the
+search flood gives such a tile 0x79 next to its reach, then 0x7A… ring by ring. Above 0x79 the routine
+skips `sub_080591E4` and goes straight to the plain-distance move (AW1 `0x08065B58`, AW2 `0x0805F024`).
+Reachable targets always come first (below 0x79); the others mostly tie, and the later entry of the list, the
+last unit deployed, wins. Not in the port yet (`docs/FEEDBACK-2026-12.md`, K2).
 
 Every routine then moves with `sub_080591E4` and ends with `sub_0805F7B8`. When the list is empty
 some routines still call `sub_080591E4` with the sentinel goal 0x270F after the fallback; the
