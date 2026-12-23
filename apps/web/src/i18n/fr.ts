@@ -33,7 +33,7 @@ export const fr: Messages = {
     demoMaps: 'Cartes de démo',
     newMapAbout: 'Une carte vide de 20×14 cases à dessiner : terrain, bâtiments, unités, armées, règles et dialogues.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile', advanced: 'Options avancées', luckLock: 'Verrou de chance', luckLockHelp: 'Certaines missions de campagne coupent la chance, comme dans le jeu d’origine. Non : la chance reste ; la partie n’est pas classée.', fixBugs: 'Corriger les bugs du jeu d’origine', fixBugsHelp: 'L’ordinateur joue par défaut avec les bugs du jeu d’origine. Corrigés : les soldats d’AW1 tirent normalement, les choix d’attaque de l’ordinateur ne débordent plus, les unités à bord d’un transport ne comptent plus à l’endroit où elles ont embarqué et les barges d’AW1 voient les chars déjà à terre. Les parties classées ont leur propre classement.', on: 'Oui', off: 'Non', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigés' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile', advanced: 'Options avancées', luckLock: 'Verrou de chance', luckLockHelp: 'Certaines missions de campagne coupent la chance, comme dans le jeu d’origine. Non : la chance reste ; la partie n’est pas classée.', fixBugs: 'Corriger les bugs du jeu d’origine', fixBugsHelp: 'L’ordinateur joue par défaut avec les bugs du jeu d’origine. Corrigés : les soldats d’AW1 tirent normalement, les choix d’attaque de l’ordinateur ne débordent plus, les unités à bord d’un transport ne comptent plus à l’endroit où elles ont embarqué et les barges d’AW1 voient les chars déjà à terre. Une unité d’AW1 à protéger le reste quand une autre la rejoint. Les parties classées ont leur propre classement.', on: 'Oui', off: 'Non', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigés' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Retour',
@@ -178,6 +178,7 @@ export const fr: Messages = {
   objectives: {
     title: 'Objectifs',
     default: 'Mettre l’ennemi en déroute ou capturer son QG.',
+    hqOnly: 'Capturer le QG ennemi : la mise en déroute ne donne pas la victoire.',
     at: '{what} ({x}, {y})',
     structures: 'structures ennemies',
     destroyAll: 'Détruire : {what} (tous).',
@@ -193,6 +194,8 @@ export const fr: Messages = {
     winBefore: 'Gagner avant le jour {day} (au début du tour de {army}, la partie est perdue).',
     protectUnit: 'Protéger : {what}.',
     killUnit: 'Détruire : {what} de {army}.',
+    protectGroup: 'Garder en vie au moins une de tes unités de départ : {what}.',
+    killGroup: 'Détruire toutes les unités de départ de {army} : {what}.',
     eliminateType: 'Détruire toutes les unités « {what} » de {army}.',
     keepType: 'Garder au moins une unité « {what} » (sinon la partie est perdue).',
     beatClock: 'Gagner avant que tes tours aient duré {n} minutes de jeu, sinon {army} gagne (l’horloge s’arrête pendant les autres tours et quand le jeu est caché).',
@@ -642,6 +645,7 @@ export const fr: Messages = {
       destroyStructures: 'Détruire des structures',
       destroySeams: 'Briser les jointures',
       protectUnit: 'Protéger une unité',
+      protectGroup: 'Protéger un groupe d’unités',
       eliminateType: 'Détruire un type d’unité',
       timeLimit: 'Limite de temps',
     },

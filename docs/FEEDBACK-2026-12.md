@@ -264,7 +264,7 @@ Images of the owner:
 
 #### Lot L: the researcher's fourth round (rules, reader, AI) — 1 session
 - [x] L1. *(high)* Emulator: the role of `0x40` and `0x80`, day limits, 156 without rout, AW2's record 0 on The Trident.
-- [ ] L2. *(high)* Reader (`packages/rom/src/aw1.ts`): essential units, day limits, rout off, for normal and hard;
+- [x] L2. *(high)* Reader (`packages/rom/src/aw1.ts`): essential units, day limits, rout off, for normal and hard;
   objectives in the engine where missing (`objectives.ts` has `day`, `protectUnit`, `eliminateType`; optional fields
   only), shown in the mission sheet and day screen; tests on the six maps; `research/README.md` corrected. Same review
   of AW2 and DS unit flags.

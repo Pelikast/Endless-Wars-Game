@@ -1,15 +1,29 @@
-import type { MapDef, MapUnitPlacement, Objective } from '@awm/engine';
+import type { MapDef, MapUnitPlacement, Objective, UnitTypeId } from '@awm/engine';
 import { t } from '../i18n/index.js';
 import { armyName, terrainName, unitName } from '../names.js';
+
+/** What counts on every map: routing the enemy or taking their HQ, the HQ alone where the rout is off. */
+export const baseGoal = (map: Pick<MapDef, 'noRout'>): string => t(map.noRout ? 'objectives.hqOnly' : 'objectives.default');
+
+/** True when the map says more than the usual goals: its objectives, arrivals and rules are then worth listing unasked. */
+export const hasOwnGoals = (map: Pick<MapDef, 'objectives' | 'events' | 'captureLimit' | 'randomWeather' | 'noRout'>): boolean =>
+  !!(map.objectives?.length || map.events?.length || map.captureLimit || map.randomWeather || map.noRout);
+
+/** "Mech ×2, Infantry ×1": the types in the order they first appear. */
+function countedUnits(types: UnitTypeId[]): string {
+  const counts = new Map<UnitTypeId, number>();
+  for (const type of types) counts.set(type, (counts.get(type) ?? 0) + 1);
+  return [...counts].map(([type, n]) => `${unitName(type)} ×${n}`).join(', ');
+}
 
 /**
  * The mission's goals in plain words, as the side `team` sees them: its own
  * objectives ("capture the lab"), then what it must prevent ("win before day
- * 7", "keep them off this tile"), the battle satellite, then the scripted arrivals. Rout and HQ
- * capture always count and come first.
+ * 7", "keep them off this tile"), the battle satellite, then the scripted arrivals. HQ capture and,
+ * unless the map switches it off, rout always count and come first.
  */
 export function objectiveLines(
-  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit' | 'satellite' | 'randomWeather'> & { units: MapUnitPlacement[] },
+  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit' | 'satellite' | 'randomWeather' | 'noRout'> & { units: MapUnitPlacement[] },
   team: number,
 ): string[] {
   const teamOf = (p: number) => map.players[p]?.team ?? p + 1;
@@ -18,7 +32,7 @@ export function objectiveLines(
     const terrain = map.tiles[y * map.width + x]?.terrain;
     return t('objectives.at', { what: terrain ? terrainName(terrain) : '', x: x + 1, y: y + 1 });
   };
-  const lines = [t('objectives.default')];
+  const lines = [baseGoal(map)];
   if (map.captureLimit) lines.push(t('objectives.properties', { n: map.captureLimit }));
   for (const o of map.objectives ?? []) lines.push(line(o, teamOf(o.player) === team));
   const sat = map.satellite;
@@ -55,6 +69,8 @@ export function objectiveLines(
         const what = u ? `${unitName(u.type)} (${u.x + 1}, ${u.y + 1})` : '';
         return t(mine ? 'objectives.protectUnit' : 'objectives.killUnit', { what, army: who });
       }
+      case 'protectGroup':
+        return t(mine ? 'objectives.protectGroup' : 'objectives.killGroup', { what: countedUnits(o.units.flatMap((i) => map.units[i]?.type ?? [])), army: who });
       case 'eliminateType': {
         const what = unitName(o.unit);
         if (mine) return t('objectives.eliminateType', { what, army: army(o.target) });

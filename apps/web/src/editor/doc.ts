@@ -51,13 +51,34 @@ export function newMap(width: number, height: number, players = 2): MapDef {
 
 export const inside = (m: MapDef, x: number, y: number) => x >= 0 && y >= 0 && x < m.width && y < m.height;
 
-/** Keeps `protectUnit` objectives pointing at the same unit after `m.units` changed. */
+/** A guarding objective with its unit indexes moved (`to`: the new one, -1 for a unit gone), or nothing when it guards none any more. */
+function remapGuard(o: Objective, to: (unit: number) => number): Objective[] {
+  if (o.type === 'protectUnit') {
+    const unit = to(o.unit);
+    return unit >= 0 ? [{ ...o, unit }] : [];
+  }
+  if (o.type === 'protectGroup') {
+    const units = o.units.map(to).filter((i) => i >= 0);
+    return units.length ? [{ ...o, units }] : [];
+  }
+  return [o];
+}
+
+/** Keeps `protectUnit` and `protectGroup` objectives pointing at the same units after `m.units` changed. */
 export function remapProtected(m: MapDef, before: MapUnitPlacement[]): void {
   if (!m.objectives?.length) return;
+  m.objectives = m.objectives.flatMap((o) => remapGuard(o, (unit) => m.units.indexOf(before[unit]!)));
+}
+
+/**
+ * Unit `i`, of army `from`, was replaced by one of army `to`: a protected unit's goal is for the new
+ * unit's army, and a group (one army's starting units) loses a unit that changed army.
+ */
+function replaceGuarded(m: MapDef, i: number, from: number, to: number): void {
+  if (!m.objectives?.length) return;
   m.objectives = m.objectives.flatMap((o): Objective[] => {
-    if (o.type !== 'protectUnit') return [o];
-    const i = m.units.indexOf(before[o.unit]!);
-    return i >= 0 ? [{ ...o, unit: i }] : [];
+    if (o.type === 'protectUnit') return [o.unit === i ? { ...o, player: to } : o];
+    return o.type === 'protectGroup' && from !== to ? remapGuard(o, (unit) => (unit === i ? -1 : unit)) : [o];
   });
 }
 
@@ -154,7 +175,7 @@ export function placeUnit(m: MapDef, x: number, y: number, type: UnitTypeId, own
     if (o.type === type && o.cargo) unit.cargo = o.cargo;
     if (o.type === type) Object.assign(unit, aiOf(o));
     list[old] = unit;
-    if (event === null) for (const ob of m.objectives ?? []) if (ob.type === 'protectUnit' && ob.unit === old && ob.player !== owner) ob.player = owner;
+    if (event === null) replaceGuarded(m, old, o.owner, owner);
   } else {
     list.push(unit);
   }
@@ -235,7 +256,7 @@ export function removePlayer(m: MapDef, index: number): boolean {
   const shift = (p: number) => (p > index ? p - 1 : p);
   const before = m.units;
   m.units = m.units.filter((u) => u.owner !== index).map((u) => ({ ...u, owner: shift(u.owner) }));
-  // protectUnit indexes: map old index -> new index by position.
+  // Guarded unit indexes: map old index -> new index by position.
   const kept = before.map((u, i) => (u.owner !== index ? i : -1)).filter((i) => i >= 0);
   m.tiles = m.tiles.map((t) => (t.owner === undefined || t.owner === null ? t : { ...t, owner: t.owner === index ? null : shift(t.owner) }));
   for (const st of m.structures ?? []) {
@@ -248,12 +269,7 @@ export function removePlayer(m: MapDef, index: number): boolean {
     if (n.type === 'eliminateType') n.target = shift(n.target);
     if (n.type === 'timeLimit') n.timed = shift(n.timed);
     if (n.type === 'day' && n.turn !== undefined) n.turn = n.turn === index ? undefined : shift(n.turn);
-    if (n.type === 'protectUnit') {
-      const k = kept.indexOf(n.unit);
-      if (k < 0) return [];
-      n.unit = k;
-    }
-    return [n];
+    return remapGuard(n, (unit) => kept.indexOf(unit));
   });
   m.events = (m.events ?? []).flatMap((e) => {
     if ((e.player ?? 0) === index) return [];

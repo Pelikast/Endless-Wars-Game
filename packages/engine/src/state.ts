@@ -82,8 +82,10 @@ export interface MapDef {
   /** Victory by day limit, property count... (HQ capture and rout always count). */
   dayLimit?: number;
   captureLimit?: number;
-  /** Mission objectives (see objectives.ts); rout and HQ capture always count too. */
+  /** Mission objectives (see objectives.ts); rout (unless `noRout`) and HQ capture always count too. */
   objectives?: Objective[];
+  /** No army loses by having no unit left (AW1 setup script op 0x20, bit 0 clear: map 156). */
+  noRout?: true;
   /** Scripted reinforcements, factory production, funds. */
   events?: MapEvent[];
   /** Mission dialogue (presentation only, see dialogue.ts). */
@@ -190,6 +192,10 @@ export interface GameState {
   events: MapEvent[];
   /** Per objective: id of the unit a `protectUnit` objective guards (null otherwise). */
   objectiveUnits: (number | null)[];
+  /** Per objective: ids of the units a `protectGroup` objective guards (null otherwise); absent: the map has no group. */
+  objectiveGroups?: (number[] | null)[];
+  /** MapDef.noRout; absent: an army without units is out. */
+  noRout?: true;
   /** Running stats used by leaderboards. */
   stats: { unitsLost: number[]; unitsBuilt: number[]; damageDealt: number[] };
   /** The map's AI profile set (MapDef.aiProfileSet); no rule reads it. */
@@ -219,9 +225,10 @@ export interface GameState {
   /**
    * The owner's "fix the original game's bugs" variant: the computer plays the GBA AI without the
    * original's bugs, AW1's soldier fire-test sign error and the 16-bit wrap of its attack score among
-   * them (packages/ai). The luck lock is a rule, not a bug: untouched (games saved before 0.3.6 with the
-   * variant had it lifted, and have it from now on; nothing stored is migrated). Absent or false: the
-   * original with its bugs. Ranked games of the variant have their own leaderboards.
+   * them (packages/ai), and the engine keeps the guard of a unit that AW1's join would silently drop
+   * (objectives.ts `joinGuards`). The luck lock is a rule, not a bug: untouched (games saved before 0.3.6
+   * with the variant had it lifted, and have it from now on; nothing stored is migrated). Absent or false:
+   * the original with its bugs. Ranked games of the variant have their own leaderboards.
    */
   fixBugs?: boolean;
   /** The map's battle satellite (satellite.ts); absent: none. */

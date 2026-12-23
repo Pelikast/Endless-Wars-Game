@@ -3,11 +3,11 @@
  * the Map and Players panels, the Goals panel and the banners' Done. Each returns what the
  * interface must do next (`Handled`), or null for a command that is not its own.
  */
-import type { Objective, StructureType, UnitTypeId } from '@awm/engine';
+import type { StructureType, UnitTypeId } from '@awm/engine';
 import { addPlayer, removePlayer } from '../../editor/doc.js';
 import { mirrorMap, resizeMap, transformMap, type MapTransform, type Symmetry } from '../../editor/reshape.js';
 import type { Editor, Tool } from '../../editor/editor.js';
-import { newObjective, PICKED_OBJECTIVES } from './goals-panel.js';
+import { newObjective, PICKED_OBJECTIVES, type AddableObjective } from './goals-panel.js';
 import type { Handled, SizeField } from './view.js';
 
 /** What the panel commands ask of the interface around them. */
@@ -145,7 +145,7 @@ export function goalsCommand(ed: Editor, cmd: string, id: string, el: HTMLElemen
       return 'touch';
     }
     case 'addObjective': {
-      const type = id as Objective['type'];
+      const type = id as AddableObjective;
       ed.edit((m) => {
         (m.objectives ??= []).push(newObjective(ed, type));
       });

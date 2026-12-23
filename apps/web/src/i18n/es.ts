@@ -34,7 +34,7 @@ export const es: Messages = {
     demoMaps: 'Mapas de demostración',
     newMapAbout: 'Un mapa vacío de 20×14 casillas para dibujar: terreno, edificios, unidades, ejércitos, reglas y diálogos.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas', luckLock: 'Bloqueo de la suerte', luckLockHelp: 'Algunas misiones de campaña anulan la suerte, como en el original. No: la suerte se mantiene; la partida no es clasificatoria.', fixBugs: 'Corregir los errores del juego original', fixBugsHelp: 'Por defecto, el ordenador juega con los errores del juego original. Corregidos: los soldados de AW1 disparan con normalidad, las elecciones de ataque del ordenador ya no se desbordan, las unidades a bordo de un transporte ya no cuentan donde embarcaron y las lanchas de AW1 ven los tanques que ya están en tierra. Las partidas clasificatorias tienen su propia clasificación.', on: 'Sí', off: 'No', variant: 'Versión', bugsOriginal: 'Original', bugsFixed: 'Errores corregidos' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas', luckLock: 'Bloqueo de la suerte', luckLockHelp: 'Algunas misiones de campaña anulan la suerte, como en el original. No: la suerte se mantiene; la partida no es clasificatoria.', fixBugs: 'Corregir los errores del juego original', fixBugsHelp: 'Por defecto, el ordenador juega con los errores del juego original. Corregidos: los soldados de AW1 disparan con normalidad, las elecciones de ataque del ordenador ya no se desbordan, las unidades a bordo de un transporte ya no cuentan donde embarcaron y las lanchas de AW1 ven los tanques que ya están en tierra. Una unidad de AW1 que hay que proteger lo sigue siendo cuando otra se une a ella. Las partidas clasificatorias tienen su propia clasificación.', on: 'Sí', off: 'No', variant: 'Versión', bugsOriginal: 'Original', bugsFixed: 'Errores corregidos' },
   mainMenu: {
     title: 'Menú principal',
     back: 'Volver',
@@ -179,6 +179,7 @@ export const es: Messages = {
   objectives: {
     title: 'Objetivos',
     default: 'Derrota al enemigo o captura su cuartel general.',
+    hqOnly: 'Captura el cuartel general enemigo: derrotar a todas sus unidades no da la victoria.',
     at: '{what} ({x}, {y})',
     structures: 'estructuras enemigas',
     destroyAll: 'Destruir: {what} (todas).',
@@ -194,6 +195,8 @@ export const es: Messages = {
     winBefore: 'Ganar antes del día {day} (al inicio del turno de {army}, la partida está perdida).',
     protectUnit: 'Proteger: {what}.',
     killUnit: 'Destruir: {what} de {army}.',
+    protectGroup: 'Conservar con vida al menos una de tus unidades iniciales: {what}.',
+    killGroup: 'Destruir todas las unidades iniciales de {army}: {what}.',
     eliminateType: 'Destruir todas las unidades {what} de {army}.',
     keepType: 'Conservar al menos una unidad {what} (o la partida está perdida).',
     beatClock: 'Gana antes de que tus turnos hayan durado {n} minutos de juego, o {army} gana (el reloj se detiene en los otros turnos y mientras el juego está oculto).',
@@ -636,6 +639,7 @@ export const es: Messages = {
       destroyStructures: 'Destruir estructuras',
       destroySeams: 'Romper las juntas de tubería',
       protectUnit: 'Proteger una unidad',
+      protectGroup: 'Proteger un grupo de unidades',
       eliminateType: 'Destruir un tipo de unidad',
       timeLimit: 'Límite de tiempo',
     },

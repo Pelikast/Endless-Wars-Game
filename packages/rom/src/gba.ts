@@ -159,12 +159,23 @@ const placedMode = (game: 'aw1' | 'aw2', line: (offset: number) => number): numb
   return mode < GBA_AI_MODE_COUNT ? mode : undefined;
 };
 
+/** A unit list's line: the unit it places, and byte 3, the flags AW1 copies to the unit (0x08018958; zero in AW2's lists). */
+export interface GbaUnitLine {
+  unit: MapUnitPlacement;
+  flags: number;
+}
+
+/** The units of a list (`readUnitLines`), for the games whose flags say nothing. */
+export function readUnits(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players: number, w: number, h: number): MapUnitPlacement[] {
+  return readUnitLines(rom, game, off, players, w, h).map((l) => l.unit);
+}
+
 /**
  * Reads a unit list: 12-byte records, `FE slot` starts an army section,
- * `FF` ends the list; otherwise x, y, unit type, -, HP (0-100), ammo, fuel, -, -, AI mode.
+ * `FF` ends the list; otherwise x, y, unit type, flags, HP (0-100), ammo, fuel, -, -, AI mode.
  */
-export function readUnits(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players: number, w: number, h: number): MapUnitPlacement[] {
-  const units: MapUnitPlacement[] = [];
+export function readUnitLines(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players: number, w: number, h: number): GbaUnitLine[] {
+  const lines: GbaUnitLine[] = [];
   let slot = 0;
   for (let i = 0; i < 400; i++, off += 12) {
     const tag = rom.u8(off);
@@ -180,7 +191,7 @@ export function readUnits(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players
     if (!type || slot < 1 || slot > players || x >= w || y >= h) continue;
     const order = AI_MODE_ORDERS[rom.u8(off + 9)];
     const mode = placedMode(game, (at) => rom.u8(off + at));
-    units.push({
+    const unit: MapUnitPlacement = {
       type,
       owner: slot - 1,
       x,
@@ -188,9 +199,10 @@ export function readUnits(rom: GbaRom, game: 'aw1' | 'aw2', off: number, players
       ...(hp > 0 && hp < 100 ? { hp } : {}),
       ...(order !== undefined ? { aiOrder: order } : {}),
       ...(mode !== undefined ? { aiMode: mode } : {}),
-    });
+    };
+    lines.push({ unit, flags: rom.u8(off + 3) });
   }
-  return units;
+  return lines;
 }
 
 /** True when `off` looks like a unit list (used to validate pointers). */

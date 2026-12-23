@@ -32,7 +32,7 @@ export const en = {
     demoMaps: 'Demo maps',
     newMapAbout: 'An empty 20×14 map to draw: terrain, buildings, units, armies, rules and dialogue.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', luckLock: 'Luck lock', luckLockHelp: 'Some campaign missions switch luck off, as in the original. Off: luck stays on; the game is not ranked.', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally, the computer\'s attack choices no longer overflow, units on board a transport no longer count where they boarded, and AW1 Landers see the tanks already ashore. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', luckLock: 'Luck lock', luckLockHelp: 'Some campaign missions switch luck off, as in the original. Off: luck stays on; the game is not ranked.', fixBugs: 'Fix the original game\'s bugs', fixBugsHelp: 'The computer plays the original game\'s bugs by default. Fixed: AW1 soldiers fire normally, the computer\'s attack choices no longer overflow, units on board a transport no longer count where they boarded, and AW1 Landers see the tanks already ashore. An AW1 unit to protect still counts after another joins it. Ranked games have their own leaderboard.', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
   mainMenu: {
     title: 'Main menu',
     back: 'Back',
@@ -177,6 +177,7 @@ export const en = {
   objectives: {
     title: 'Objectives',
     default: 'Rout the enemy or capture their HQ.',
+    hqOnly: 'Capture the enemy HQ: a rout does not win.',
     at: '{what} ({x}, {y})',
     structures: 'enemy structures',
     destroyAll: 'Destroy: {what} (all).',
@@ -192,6 +193,8 @@ export const en = {
     winBefore: 'Win before day {day} (at the start of {army}’s turn, the game is lost).',
     protectUnit: 'Protect: {what}.',
     killUnit: 'Destroy: {army}’s {what}.',
+    protectGroup: 'Keep at least one of your starting units alive: {what}.',
+    killGroup: 'Destroy all of {army}’s starting units: {what}.',
     eliminateType: 'Destroy every {what} of {army}.',
     keepType: 'Keep at least one {what} (or the game is lost).',
     beatClock: 'Win before your turns have used {n} minutes of play, or {army} wins (the clock stops on the other turns and while the game is hidden).',
@@ -634,6 +637,7 @@ export const en = {
       destroyStructures: 'Destroy structures',
       destroySeams: 'Break the pipe seams',
       protectUnit: 'Protect a unit',
+      protectGroup: 'Protect a group of units',
       eliminateType: 'Destroy a unit type',
       timeLimit: 'Time limit',
     },

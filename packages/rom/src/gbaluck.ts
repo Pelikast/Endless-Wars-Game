@@ -1,6 +1,7 @@
 import type { LuckLock } from '@awm/engine';
 import { matchesAt, type GbaRom } from './bytes.js';
-import { walkScript, type GbaScriptOpts } from './gbadialogue.js';
+import { walkAw1Clock } from './aw1clock.js';
+import type { GbaScriptOpts } from './gbadialogue.js';
 
 /**
  * The luck lock of AW1's missions (engine `luck.ts`), read from their scripts. The game turns it on with a
@@ -14,51 +15,22 @@ import { walkScript, type GbaScriptOpts } from './gbadialogue.js';
 
 /** `ldr r1,=settings; movs r0,#on; strb r0,[r1,#6]; bx lr`. */
 const FLAG_FUNC = (on: boolean) => [0x01, 0x49, on ? 0x01 : 0x00, 0x20, 0x88, 0x71, 0x70, 0x47];
-/** `push {lr}; movs r0,#winner; movs r1,#0x10; bl ...`: ends the mission (AW1 0x08018DB9, 0x08018DC9). Whatever follows it never runs. */
-const MISSION_END_FUNC = [0x00, 0xb5, null, 0x20, 0x10, 0x21];
-
-const OP = {
-  call: 0x00,
-  /** A call that waits for the player's input (a test of the tutorial). */
-  callAndWait: 0x1c,
-  press: 0x11,
-  events: 0x27,
-  scriptedTurn: 0x3c,
-  /** Waits for the next turn banner. */
-  nextTurn: 0x32,
-  /** Waits for the start of turn `a` (day << 16 | player, 1-based). */
-  waitTurn: 0x35,
-} as const;
-/** Ops of a Field Training script's guided part: the lock found past one of them depends on what the player does (event tables, tests), not on the clock. */
-const GUIDED: ReadonlySet<number> = new Set([OP.callAndWait, OP.press, OP.events, OP.scriptedTurn]);
+const OP_CALL = 0x00;
 
 /** Whether the script call to `fn` sets the lock. */
 export function setsLuckLock(rom: GbaRom, fn: number): boolean {
   return rom.isPtr(fn) && matchesAt(rom, rom.off(fn & ~1), FLAG_FUNC(true));
 }
 
-const endsMission = (rom: GbaRom, fn: number) => rom.isPtr(fn) && matchesAt(rom, rom.off(fn & ~1), MISSION_END_FUNC);
-
 /**
- * AW1: when a setup script sets the lock, following the script's clock from the first turn (day 1, player 1):
- * `op 0x35 a` moves it to turn `a`, `op 0x32` to the turn after the current one. A time limit's script ends
- * the mission (`endsMission`) before it reaches the call; Field Training's guided part is not read (its lock
- * depends on what the player does), only the calls the script makes before it. `players`: the armies.
+ * AW1: when a setup script sets the lock, following the script's clock (`walkAw1Clock`). A time limit's script
+ * ends the mission before it reaches the call; Field Training's guided part is not read (its lock depends on
+ * what the player does), only the calls the script makes before it. `players`: the armies.
  */
 export function readAw1LuckLock(rom: GbaRom, setup: number | null, o: Pick<GbaScriptOpts, 'hard' | 'hardTest'>, players: number): LuckLock | undefined {
   if (setup === null) return undefined;
-  let day = 1;
-  let player = 1;
-  for (const { c } of walkScript(rom, setup, o)) {
-    if (GUIDED.has(c.op)) return undefined;
-    if (c.op === OP.waitTurn) {
-      day = c.a >>> 16;
-      player = c.a & 0xffff;
-    } else if (c.op === OP.nextTurn) {
-      day += player >= players ? 1 : 0;
-      player = player >= players ? 1 : player + 1;
-    } else if (c.op === OP.call && endsMission(rom, c.ptr)) return undefined;
-    else if (c.op === OP.call && setsLuckLock(rom, c.ptr)) return day >= 1 && player >= 1 && player <= players ? { day, player: player - 1 } : undefined;
+  for (const { c, day, player } of walkAw1Clock(rom, setup, o, players)) {
+    if (c.op === OP_CALL && setsLuckLock(rom, c.ptr)) return day >= 1 && player >= 1 && player <= players ? { day, player: player - 1 } : undefined;
   }
   return undefined;
 }

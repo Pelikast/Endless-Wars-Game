@@ -80,7 +80,8 @@ export function mapIssues(m: MapDef, rules: Ruleset): MapIssue[] {
     const team = (p: number) => m.players[p]?.team ?? p;
     // A time limit counts another team's turns: on the winner's own team it could only be given away.
     const clockless = o.type === 'timeLimit' && (!m.players[o.timed] || team(o.timed) === team(o.player));
-    if (!m.players[o.player] || (o.type === 'capture' && !o.tiles.length) || (o.type === 'protectUnit' && !m.units[o.unit]) || clockless)
+    const unguardable = (o.type === 'protectUnit' && !m.units[o.unit]) || (o.type === 'protectGroup' && !o.units.every((u) => m.units[u]));
+    if (!m.players[o.player] || (o.type === 'capture' && !o.tiles.length) || unguardable || clockless)
       out.push({ code: 'objective', blocking: true, player: o.player });
   }
   if (m.rules.custom) {
@@ -182,6 +183,7 @@ export function parseMapFile(text: string): MapDef {
   if (Array.isArray(r.events)) map.events = r.events.filter((e) => e && isInt(e.day, 1, 999)).map((e) => readEvent(e, b));
   if (isInt(r.aiProfileSet, 0, AI_PROFILE_SET_COUNT - 1)) map.aiProfileSet = r.aiProfileSet;
   if (r.aiSparesSeams === true) map.aiSparesSeams = true;
+  if (r.noRout === true) map.noRout = true;
   const scripted = readScriptedTurns(r.scriptedTurns, b.nPlayers, b.w, b.h);
   if (scripted) map.scriptedTurns = scripted;
   const luckLock = readLuckLock(r.luckLock, b.nPlayers, b.w, b.h);
@@ -344,8 +346,14 @@ function targetsOf(v: unknown, w: number, h: number): Pick<MapStructure, 'target
 /** Longest real-time limit a `timeLimit` objective may hold, in seconds (999 minutes, the editor's bound). */
 const MAX_TIME_LIMIT = 999 * 60;
 
-/** Largest unit index a `protectUnit` objective may hold; whether that unit exists is `mapIssues`' "objective" issue. */
+/** Largest unit index a guarding objective may hold; whether that unit exists is `mapIssues`' "objective" issue. */
 const MAX_UNIT_INDEX = MAX_SIZE * MAX_SIZE;
+
+/** A group's unit indexes when there is at least one, all in bounds and distinct, else null. */
+function groupOf(v: unknown): number[] | null {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_UNIT_INDEX || !v.every((u) => isInt(u, 0, MAX_UNIT_INDEX - 1))) return null;
+  return new Set(v).size === v.length ? [...(v as number[])] : null;
+}
 
 /**
  * An objective rebuilt with its type's fields only, or null when its type is unknown or one of its
@@ -375,6 +383,10 @@ function objectiveOf(v: unknown, nPlayers: number, w: number, h: number): Object
       return { type: o.type, player, day: o.day, ...(o.turn !== undefined ? { turn: o.turn as number } : {}) };
     case 'protectUnit':
       return isInt(o.unit, 0, MAX_UNIT_INDEX - 1) ? { type: o.type, player, unit: o.unit } : null;
+    case 'protectGroup': {
+      const units = groupOf(o.units);
+      return units ? { type: o.type, player, units } : null;
+    }
     case 'eliminateType':
       return isInt(o.target, 0, nPlayers - 1) && UNIT_TYPES.includes(o.unit as UnitTypeId) ? { type: o.type, player, target: o.target, unit: o.unit as UnitTypeId } : null;
     case 'timeLimit':

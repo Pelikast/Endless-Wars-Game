@@ -3,6 +3,7 @@ import { shownHp } from './combat.js';
 import { attack } from './attack.js';
 import { fail } from './errors.js';
 import { engageCaptureLuckLock } from './luck.js';
+import { joinGuards, placeGuards } from './objectives.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { tileMoveCost, walkPath, type PathCheck } from './movement.js';
 import { runLimits, defeat, routed, timeUp } from './outcome.js';
@@ -148,6 +149,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
   }
   if (map.aiProfileSet !== undefined) s.aiProfileSet = map.aiProfileSet;
   if (map.aiSparesSeams) s.aiSparesSeams = true;
+  if (map.noRout) s.noRout = true;
   if (map.scriptedTurns?.length) s.scriptedTurns = cloneData(map.scriptedTurns);
   if (map.luckLock) s.luckLock = cloneData(map.luckLock);
   const satellite = createSatellite(map.satellite);
@@ -160,10 +162,8 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
     if (!loaded) fail('cargo cannot board');
     return unit.id;
   });
-  for (const o of s.objectives) {
-    if (!s.players[o.player]) fail('objective player is not a player');
-    s.objectiveUnits.push(o.type === 'protectUnit' ? placed[o.unit] ?? fail('protected unit is not on the map') : null);
-  }
+  for (const o of s.objectives) if (!s.players[o.player]) fail('objective player is not a player');
+  placeGuards(s, placed);
   startTurn(s, rules, []);
   // The first turn is not a turn change for the game (its picker, 0x080353A8, is reached from the turn-change
   // routine only: the emulator's Day 1 shows no call), so the draws start with the next turn start.
@@ -448,6 +448,7 @@ function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
   o.fuel = Math.min(st.fuel, o.fuel + u.fuel);
   o.ammo = Math.min(st.ammo, o.ammo + u.ammo);
   o.done = true;
+  joinGuards(s, rules, u.id, o.id);
   s.units = s.units.filter((x) => x.id !== u.id);
 }
 

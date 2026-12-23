@@ -1,10 +1,10 @@
 import { fail } from './errors.js';
 import type { GameEvent } from './game.js';
 import type { PlayerIndex } from './ids.js';
-import { objectiveMet } from './objectives.js';
+import { guardsFallen, objectiveMet } from './objectives.js';
 import { sameTeam } from './query.js';
 import type { Ruleset } from './rules.js';
-import { isProperty, playerAt, unitAt, unitById, type GameState } from './state.js';
+import { isProperty, playerAt, unitAt, type GameState } from './state.js';
 import { dropCapture, removeUnit } from './units.js';
 
 /** How players lose and games end: rout, HQ capture, mission objectives, capture and day limits. */
@@ -14,9 +14,10 @@ import { dropCapture, removeUnit } from './units.js';
  * DS Map_SetDefaultRules, AW2 sub_08034780). Structures do not keep an army in; an army that has not had
  * a unit yet is still in (AW2 Andy's Time: Black Hole starts with the Black Cannon only). A unit only
  * leaves the map destroyed (counted), joined into another or exploded, so an army without units has had
- * one when it lost or built one.
+ * one when it lost or built one. A map may switch the rout off for every army (`MapDef.noRout`).
  */
 export function routed(s: GameState, owner: PlayerIndex): boolean {
+  if (s.noRout) return false;
   if (s.units.some((x) => x.owner === owner)) return false;
   return (s.stats.unitsLost[owner] ?? 0) > 0 || (s.stats.unitsBuilt[owner] ?? 0) > 0;
 }
@@ -103,9 +104,8 @@ export function runLimits(s: GameState, rules: Ruleset, events: GameEvent[]): vo
 function runObjectives(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   s.objectives.forEach((o, i) => {
     if (s.winnerTeam !== null || playerAt(s, o.player).defeated) return;
-    if (o.type === 'protectUnit') {
-      const id = s.objectiveUnits[i];
-      if (id !== null && id !== undefined && !unitById(s, id)) {
+    if (o.type === 'protectUnit' || o.type === 'protectGroup') {
+      if (guardsFallen(s, i)) {
         events.push({ type: 'objective', index: i, player: o.player, met: false });
         defeat(s, rules, o.player, null, events);
       }

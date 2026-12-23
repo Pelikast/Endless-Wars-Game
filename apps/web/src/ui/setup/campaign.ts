@@ -11,7 +11,7 @@ import { loadRecords } from '../../records.js';
 import { loadKits, loadMissions, saveMissions } from '../../rom/store.js';
 import { esc } from '../dom.js';
 import { acceptAttr } from '../import-screen.js';
-import { objectiveLines } from '../objectives.js';
+import { hasOwnGoals, objectiveLines } from '../objectives.js';
 import { parLines, rankHtml, recordLines } from '../rank.js';
 import type { Hint } from '../page.js';
 import type { ListRow } from '../widgets/list.js';
@@ -212,7 +212,7 @@ export class CampaignScreen extends PickScreen {
     const team = m.map.players[0]?.team ?? 1;
     const mission = isRankedGroup(m.group);
     // A mission always says what wins it; a free map only when it differs from the usual rules.
-    const goals = mission || m.map.objectives?.length || m.map.events?.length || m.map.captureLimit || m.map.randomWeather ? objectiveLines(m.map, team) : [];
+    const goals = mission || hasOwnGoals(m.map) ? objectiveLines(m.map, team) : [];
     // The short window's objectives need no heading: they come first, under the mission's name.
     const notes = notesHtml(mission ? null : t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
     const content = missionContentOf(m);

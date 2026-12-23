@@ -3,12 +3,15 @@ import type { Editor } from '../../editor/editor.js';
 import { t } from '../../i18n/index.js';
 import { unitName } from '../../names.js';
 import { esc } from '../dom.js';
-import { objectiveLines } from '../objectives.js';
+import { baseGoal, objectiveLines } from '../objectives.js';
 import { pickPage, type PanelView } from './frame.js';
 import { fieldHtml, numberInput } from './panels.js';
 import { playerSelect, type EditorView } from './view.js';
 
-const OBJECTIVE_TYPES: Objective['type'][] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType', 'timeLimit'];
+/** The objectives the editor can add: a group of starting units only comes with a mission read from a ROM. */
+export type AddableObjective = Exclude<Objective['type'], 'protectGroup'>;
+
+const OBJECTIVE_TYPES: AddableObjective[] = ['reach', 'capture', 'day', 'destroyStructures', 'destroySeams', 'protectUnit', 'eliminateType', 'timeLimit'];
 
 /** Objectives whose tiles (or unit) are chosen on the map. */
 export const PICKED_OBJECTIVES: readonly Objective['type'][] = ['reach', 'capture', 'protectUnit'];
@@ -38,7 +41,7 @@ function objectiveHtml(view: EditorView, o: Objective, i: number): string {
   return `<section class="ed-card" style="--army:${view.color(o.player)}"><div class="ed-cardhead"><b>${esc(t(`editor.objectiveTypes.${o.type}`))}</b>
       <button class="ed-chip" data-cmd="removeObjective" data-id="${i}" aria-label="${esc(t('editor.delete'))}" title="${esc(t('editor.delete'))}">✕</button></div>
     <p class="ed-note">${esc(text)}</p>
-    ${fieldHtml(t('editor.forPlayer'), playerSelect(ed, `data-obj="${i}" data-of="player"`, o.player))}${params}</section>`;
+    ${o.type === 'protectGroup' ? '' : fieldHtml(t('editor.forPlayer'), playerSelect(ed, `data-obj="${i}" data-of="player"`, o.player))}${params}</section>`;
 }
 
 /** One scripted event: its day, whose turn, how often, weather, funds, and its reinforcements placed on the map. */
@@ -75,13 +78,13 @@ export function goalsHtml(view: EditorView, asked?: string): PanelView {
   return {
     tabs,
     page,
-    body: `<p class="ed-note">${esc(t('objectives.default'))}</p>${objectives}<h3>${esc(t('editor.addObjective'))}</h3><div class="ed-chips">${add}</div>`,
+    body: `<p class="ed-note">${esc(baseGoal(m))}</p>${objectives}<h3>${esc(t('editor.addObjective'))}</h3><div class="ed-chips">${add}</div>`,
   };
 }
 
 
 /** A new objective of this type for player 1 (against player 2 when it has a target), at the cursor for a tile. */
-export function newObjective(ed: Editor, type: Objective['type']): Objective {
+export function newObjective(ed: Editor, type: AddableObjective): Objective {
   const [x, y] = ed.cursor;
   const enemy = ed.map.players.length > 1 ? 1 : 0;
   switch (type) {

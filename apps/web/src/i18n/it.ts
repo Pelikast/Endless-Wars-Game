@@ -34,7 +34,7 @@ export const it: Messages = {
     demoMaps: 'Mappe dimostrative',
     newMapAbout: 'Una mappa vuota di 20×14 caselle da disegnare: terreno, edifici, unità, eserciti, regole e dialoghi.',
   },
-  setup: { co: 'CO', normal: 'Normale', count: '{n} {n:missione|missioni}', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile', advanced: 'Opzioni avanzate', luckLock: 'Blocco della fortuna', luckLockHelp: 'Alcune missioni della campagna annullano la fortuna, come nell’originale. No: la fortuna resta; la partita non è classificata.', fixBugs: 'Correggi i bug del gioco originale', fixBugsHelp: 'Per impostazione predefinita il computer gioca con i bug del gioco originale. Corretti: i soldati di AW1 sparano normalmente, le scelte d’attacco del computer non vanno più in overflow, le unità a bordo di un trasporto non contano più nel punto in cui si sono imbarcate e i mezzi da sbarco di AW1 vedono i carri armati già a terra. Le partite classificate hanno una classifica a parte.', on: 'Sì', off: 'No', variant: 'Versione', bugsOriginal: 'Originale', bugsFixed: 'Bug corretti' },
+  setup: { co: 'CO', normal: 'Normale', count: '{n} {n:missione|missioni}', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile', advanced: 'Opzioni avanzate', luckLock: 'Blocco della fortuna', luckLockHelp: 'Alcune missioni della campagna annullano la fortuna, come nell’originale. No: la fortuna resta; la partita non è classificata.', fixBugs: 'Correggi i bug del gioco originale', fixBugsHelp: 'Per impostazione predefinita il computer gioca con i bug del gioco originale. Corretti: i soldati di AW1 sparano normalmente, le scelte d’attacco del computer non vanno più in overflow, le unità a bordo di un trasporto non contano più nel punto in cui si sono imbarcate e i mezzi da sbarco di AW1 vedono i carri armati già a terra. Un’unità di AW1 da proteggere resta tale quando un’altra si unisce a essa. Le partite classificate hanno una classifica a parte.', on: 'Sì', off: 'No', variant: 'Versione', bugsOriginal: 'Originale', bugsFixed: 'Bug corretti' },
   mainMenu: {
     title: 'Menu principale',
     back: 'Indietro',
@@ -179,6 +179,7 @@ export const it: Messages = {
   objectives: {
     title: 'Obiettivi',
     default: 'Sconfiggi il nemico o cattura il suo quartier generale.',
+    hqOnly: 'Cattura il quartier generale nemico: annientarne le unità non dà la vittoria.',
     at: '{what} ({x}, {y})',
     structures: 'strutture nemiche',
     destroyAll: 'Distruggi: {what} (tutte).',
@@ -194,6 +195,8 @@ export const it: Messages = {
     winBefore: 'Vinci prima del giorno {day} (all’inizio del turno di {army} la partita è persa).',
     protectUnit: 'Proteggi: {what}.',
     killUnit: 'Distruggi: {what} di {army}.',
+    protectGroup: 'Tieni in vita almeno una delle tue unità iniziali: {what}.',
+    killGroup: 'Distruggi tutte le unità iniziali di {army}: {what}.',
     eliminateType: 'Distruggi tutte le unità {what} di {army}.',
     keepType: 'Conserva almeno un’unità {what} (altrimenti la partita è persa).',
     beatClock: 'Vinci prima che i tuoi turni abbiano usato {n} minuti di gioco, o vince {army} (l’orologio si ferma negli altri turni e mentre il gioco è nascosto).',
@@ -636,6 +639,7 @@ export const it: Messages = {
       destroyStructures: 'Distruggere strutture',
       destroySeams: 'Rompere le giunture dei tubi',
       protectUnit: 'Proteggere un’unità',
+      protectGroup: 'Proteggere un gruppo di unità',
       eliminateType: 'Distruggere un tipo di unità',
       timeLimit: 'Limite di tempo',
     },

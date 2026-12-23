@@ -34,7 +34,7 @@ export const de: Messages = {
     demoMaps: 'Demokarten',
     newMapAbout: 'Eine leere Karte mit 20×14 Feldern zum Zeichnen: Gelände, Gebäude, Einheiten, Armeen, Regeln und Dialoge.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen', luckLock: 'Glückssperre', luckLockHelp: 'Manche Kampagnenmissionen schalten das Glück ab, wie im Original. Aus: Das Glück bleibt; das Spiel kommt nicht in die Rangliste.', fixBugs: 'Fehler des Originalspiels beheben', fixBugsHelp: 'Der Computer spielt standardmäßig mit den Fehlern des Originalspiels. Behoben: AW1-Soldaten feuern normal, die Angriffswahl des Computers läuft nicht mehr über, Einheiten an Bord eines Transporters zählen nicht mehr dort, wo sie eingestiegen sind, und AW1-Landungsboote sehen die Panzer, die bereits an Land sind. Ranglistenspiele haben eine eigene Rangliste.', on: 'An', off: 'Aus', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Fehler behoben' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen', luckLock: 'Glückssperre', luckLockHelp: 'Manche Kampagnenmissionen schalten das Glück ab, wie im Original. Aus: Das Glück bleibt; das Spiel kommt nicht in die Rangliste.', fixBugs: 'Fehler des Originalspiels beheben', fixBugsHelp: 'Der Computer spielt standardmäßig mit den Fehlern des Originalspiels. Behoben: AW1-Soldaten feuern normal, die Angriffswahl des Computers läuft nicht mehr über, Einheiten an Bord eines Transporters zählen nicht mehr dort, wo sie eingestiegen sind, und AW1-Landungsboote sehen die Panzer, die bereits an Land sind. Eine zu schützende AW1-Einheit bleibt es auch, wenn sich eine andere mit ihr vereint. Ranglistenspiele haben eine eigene Rangliste.', on: 'An', off: 'Aus', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Fehler behoben' },
   mainMenu: {
     title: 'Hauptmenü',
     back: 'Zurück',
@@ -179,6 +179,7 @@ export const de: Messages = {
   objectives: {
     title: 'Ziele',
     default: 'Schlage den Feind vernichtend oder besetze sein Hauptquartier.',
+    hqOnly: 'Besetze das gegnerische Hauptquartier: Den Feind zu vernichten bringt keinen Sieg.',
     at: '{what} ({x}, {y})',
     structures: 'feindliche Anlagen',
     destroyAll: 'Zerstören: {what} (alle).',
@@ -194,6 +195,8 @@ export const de: Messages = {
     winBefore: 'Gewinne vor Tag {day} (zu Beginn des Zugs von {army} ist das Spiel verloren).',
     protectUnit: 'Schützen: {what}.',
     killUnit: 'Zerstören: {what} von {army}.',
+    protectGroup: 'Halte mindestens eine deiner Starteinheiten am Leben: {what}.',
+    killGroup: 'Zerstöre alle Starteinheiten von {army}: {what}.',
     eliminateType: 'Zerstöre alle Einheiten vom Typ {what} von {army}.',
     keepType: 'Behalte mindestens eine Einheit vom Typ {what} (sonst ist das Spiel verloren).',
     beatClock: 'Gewinne, bevor deine Runden {n} Minuten Spielzeit gedauert haben, sonst gewinnt {army} (die Uhr steht in den anderen Runden und solange das Spiel verborgen ist).',
@@ -636,6 +639,7 @@ export const de: Messages = {
       destroyStructures: 'Anlagen zerstören',
       destroySeams: 'Rohrnähte zerstören',
       protectUnit: 'Eine Einheit schützen',
+      protectGroup: 'Eine Einheitengruppe schützen',
       eliminateType: 'Einen Einheitentyp zerstören',
       timeLimit: 'Zeitlimit',
     },

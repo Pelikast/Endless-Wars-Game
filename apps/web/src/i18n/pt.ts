@@ -34,7 +34,7 @@ export const pt: Messages = {
     demoMaps: 'Mapas de demonstração',
     newMapAbout: 'Um mapa vazio de 20×14 casas para desenhar: terreno, edifícios, unidades, exércitos, regras e diálogos.',
   },
-  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:missão|missões}', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil', advanced: 'Opções avançadas', luckLock: 'Bloqueio da sorte', luckLockHelp: 'Algumas missões de campanha anulam a sorte, como no original. Não: a sorte continua; a partida não entra no ranking.', fixBugs: 'Corrigir os bugs do jogo original', fixBugsHelp: 'Por padrão, o computador joga com os bugs do jogo original. Corrigidos: os soldados do AW1 disparam normalmente, as escolhas de ataque do computador deixam de transbordar, as unidades a bordo de um transporte deixam de contar no local onde embarcaram e as lanchas do AW1 veem os tanques já em terra. As partidas classificadas têm o seu próprio ranking.', on: 'Sim', off: 'Não', variant: 'Versão', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigidos' },
+  setup: { co: 'CO', normal: 'Normal', count: '{n} {n:missão|missões}', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil', advanced: 'Opções avançadas', luckLock: 'Bloqueio da sorte', luckLockHelp: 'Algumas missões de campanha anulam a sorte, como no original. Não: a sorte continua; a partida não entra no ranking.', fixBugs: 'Corrigir os bugs do jogo original', fixBugsHelp: 'Por padrão, o computador joga com os bugs do jogo original. Corrigidos: os soldados do AW1 disparam normalmente, as escolhas de ataque do computador deixam de transbordar, as unidades a bordo de um transporte deixam de contar no local onde embarcaram e as lanchas do AW1 veem os tanques já em terra. Uma unidade do AW1 a proteger continua a sê-lo quando outra se junta a ela. As partidas classificadas têm o seu próprio ranking.', on: 'Sim', off: 'Não', variant: 'Versão', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigidos' },
   mainMenu: {
     title: 'Menu principal',
     back: 'Voltar',
@@ -179,6 +179,7 @@ export const pt: Messages = {
   objectives: {
     title: 'Objetivos',
     default: 'Derrota o inimigo ou captura o seu quartel-general.',
+    hqOnly: 'Captura o quartel-general inimigo: eliminar as suas unidades não dá a vitória.',
     at: '{what} ({x}, {y})',
     structures: 'estruturas inimigas',
     destroyAll: 'Destruir: {what} (todas).',
@@ -194,6 +195,8 @@ export const pt: Messages = {
     winBefore: 'Vencer antes do dia {day} (no início do turno de {army}, o jogo está perdido).',
     protectUnit: 'Proteger: {what}.',
     killUnit: 'Destruir: {what} de {army}.',
+    protectGroup: 'Manter viva pelo menos uma das tuas unidades iniciais: {what}.',
+    killGroup: 'Destruir todas as unidades iniciais de {army}: {what}.',
     eliminateType: 'Destruir todas as unidades {what} de {army}.',
     keepType: 'Manter pelo menos uma unidade {what} (senão o jogo está perdido).',
     beatClock: 'Vence antes que os teus turnos tenham usado {n} minutos de jogo, ou {army} vence (o relógio para nos outros turnos e enquanto o jogo está oculto).',
@@ -636,6 +639,7 @@ export const pt: Messages = {
       destroyStructures: 'Destruir estruturas',
       destroySeams: 'Partir as juntas do tubo',
       protectUnit: 'Proteger uma unidade',
+      protectGroup: 'Proteger um grupo de unidades',
       eliminateType: 'Destruir um tipo de unidade',
       timeLimit: 'Limite de tempo',
     },

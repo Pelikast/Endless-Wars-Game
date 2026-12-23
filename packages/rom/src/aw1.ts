@@ -1,9 +1,10 @@
 import type { LuckLock, MapDef, MapDialogue } from '@awm/engine';
 import { longestRun, lz77, lz77Size, matchesAt, u16, type GbaRom } from './bytes.js';
-import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnits, validArmies } from './gba.js';
+import { ARMIES, COS, DEFAULT_CO, decodeTiles, isUnitList, mapTileIds, readUnitLines, validArmies } from './gba.js';
 import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
 import { readAw1Dialogues } from './aw1scenes.js';
+import { readAw1Goals } from './aw1goals.js';
 import { hardTest, type GbaScriptOpts } from './gbadialogue.js';
 import { readAw1LuckLock } from './gbaluck.js';
 import { setsRandomWeather } from './gbaweather.js';
@@ -358,7 +359,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
     const opts = { game: 'aw1', map: { width: w, height: h, players }, hard, hardTest: ctx.hardTest, textOf: ctx.textOf, language: ctx.language } as const;
     const { dialogues, guidance, unplaced, luckLock } = storyOf(rom, e, g, ctx, opts);
     issues.push(...scenesIssues(unplaced));
-    const units = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnits(rom, 'aw1', l, playerCount, w, h) : []));
+    const lines = [list, ...coUnits].flatMap((l) => (l !== null && isUnitList(rom, l) ? readUnitLines(rom, 'aw1', l, playerCount, w, h) : []));
     return {
       id: `aw1:${i}${hard ? ':hard' : ''}`,
       game: 'aw1',
@@ -372,13 +373,14 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
         width: w,
         height: h,
         tiles,
-        units,
+        units: lines.map((l) => l.unit),
         players,
         rules: { base: 'aw1' },
         fog: setup.fog || (hard && setup.hardFog),
         // The game's property goal: the first team holding that many properties wins.
         ...(setup.propertyGoal ? { captureLimit: setup.propertyGoal } : {}),
         ...(setup.randomWeather ? { randomWeather: true } : {}),
+        ...readAw1Goals(rom, rom.u32(e + F.setup), opts, lines, playerCount),
         ...(dialogues.length ? { dialogues } : {}),
         ...(guidance?.scriptedTurns.length ? { scriptedTurns: guidance.scriptedTurns } : {}),
         ...(luckLock ? { luckLock } : {}),

@@ -1,4 +1,5 @@
 import {
+  guardedIds,
   isProperty,
   objectiveStructures,
   PIPE_SEAM_HP,
@@ -59,7 +60,7 @@ function closest(s: GameState, units: Unit[], x: number, y: number): number {
 
 /**
  * How far `o`'s side has got with it, in funds: the share already done (structure HP taken off,
- * tiles owned or being captured, the guarded unit's HP) less the distance of the closest unit that
+ * tiles owned or being captured, the guarded units' HP) less the distance of the closest unit that
  * can do the rest. The upper levels' search sees the mission this way; Dual Strike's computer
  * player (Normal) does not know objectives, as in the game.
  */
@@ -92,9 +93,12 @@ function objectiveProgress(s: GameState, rules: Ruleset, o: Objective, index: nu
       return -PULL * closest(s, side, o.x, o.y);
     case 'eliminateType':
       return -(OBJECTIVE / 4) * s.units.filter((u) => u.owner === o.target && u.type === o.unit).reduce((n, u) => n + u.hp / 100, 0);
-    case 'protectUnit': {
-      const guarded = s.units.find((u) => u.id === s.objectiveUnits[index]);
-      return guarded ? ((OBJECTIVE / 4) * guarded.hp) / 100 : 0;
+    case 'protectUnit':
+    case 'protectGroup': {
+      // Shared over a group: every member is worth keeping (the game lost with the last one is counted by `evaluate`).
+      const ids = guardedIds(s, index);
+      const hp = s.units.reduce((n, u) => (ids.includes(u.id) ? n + u.hp : n), 0);
+      return ids.length ? ((OBJECTIVE / 4) * hp) / 100 / ids.length : 0;
     }
     case 'destroySeams': {
       const broken = s.tiles.filter((t) => t.terrain === 'brokenSeam').length;

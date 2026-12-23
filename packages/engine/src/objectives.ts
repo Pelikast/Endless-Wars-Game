@@ -1,13 +1,15 @@
+import { fail } from './errors.js';
 import type { Army, PlayerIndex, UnitTypeId, Weather } from './ids.js';
 import { sameTeam } from './query.js';
-import { tileIndex, type GameState, type MapUnitPlacement } from './state.js';
+import type { Ruleset } from './rules.js';
+import { tileIndex, unitById, type GameState, type MapUnitPlacement } from './state.js';
 import type { StructureState, StructureType } from './structures.js';
 
 /**
  * Mission objectives on top of the usual rout and HQ capture (which always
  * count). Each one names the player it is for: when it is met, that player's
- * team wins (`protectUnit`: when it fails, that player is defeated). The same
- * goal read from the other side gives the opponent's view: an enemy's
+ * team wins (`protectUnit` and `protectGroup`: when they fail, that player is
+ * defeated). The same goal read from the other side gives the opponent's view: an enemy's
  * `capture` of a city is "protect the city", an enemy's `day` is "win before
  * day N".
  */
@@ -24,6 +26,11 @@ export type Objective =
   | { type: 'day'; player: PlayerIndex; day: number; turn?: PlayerIndex }
   /** Keep this unit (index in `MapDef.units`) alive, or lose. */
   | { type: 'protectUnit'; player: PlayerIndex; unit: number }
+  /**
+   * Keep one of these units (indexes in `MapDef.units`) alive: lost when the last one is destroyed
+   * (AW1 unit flag 0x80, 0x0802AB00). Units built later never count.
+   */
+  | { type: 'protectGroup'; player: PlayerIndex; units: number[] }
   /** Met when `target` has no unit of this type left (DS The New Black: no Infantry, Black Boats Ahoy!: no Lander). */
   | { type: 'eliminateType'; player: PlayerIndex; target: PlayerIndex; unit: UnitTypeId }
   /**
@@ -94,7 +101,47 @@ export function objectiveStructures(s: GameState, o: Extract<Objective, { type: 
   return s.structures.filter((st) => st.owner !== null && !sameTeam(s, st.owner, o.player) && (!o.kind || st.type === o.kind) && st.maxHp > 0);
 }
 
-/** True when an objective other than `day`, `protectUnit` and `timeLimit` is met now. */
+/** Turns the map's unit indexes of the guarding objectives into unit ids; `placed`: the ids of `MapDef.units`, in order. */
+export function placeGuards(s: GameState, placed: number[]): void {
+  const idOf = (unit: number) => placed[unit] ?? fail('protected unit is not on the map');
+  s.objectiveUnits = s.objectives.map((o) => (o.type === 'protectUnit' ? idOf(o.unit) : null));
+  if (s.objectives.some((o) => o.type === 'protectGroup')) s.objectiveGroups = s.objectives.map((o) => (o.type === 'protectGroup' ? o.units.map(idOf) : null));
+}
+
+/** Ids of the units objective `i` guards (`protectUnit`, `protectGroup`); none for the others. */
+export function guardedIds(s: GameState, i: number): number[] {
+  const one = s.objectiveUnits[i];
+  return s.objectiveGroups?.[i] ?? (one === null || one === undefined ? [] : [one]);
+}
+
+/** True when objective `i` guards units and none of them is left (sunk cargo is gone with its transport). */
+export function guardsFallen(s: GameState, i: number): boolean {
+  const ids = guardedIds(s, i);
+  return ids.length > 0 && !ids.some((id) => unitById(s, id));
+}
+
+/**
+ * The guards after `mover` joined `standing`, which stays in our state. AW1 erases the standing unit
+ * without any test and keeps the moving one with its own flags (0x08026470): the mover's guard passes
+ * to the unit that stays, and a guard only the standing unit had is silently gone, unless the bugs are
+ * fixed. The other rules are left as they were: a guarded mover counts as lost.
+ */
+export function joinGuards(s: GameState, rules: Ruleset, mover: number, standing: number): void {
+  if (rules.base !== 'aw1') return;
+  s.objectives.forEach((_, i) => {
+    const ids = guardedIds(s, i);
+    const moving = ids.includes(mover);
+    const held = ids.includes(standing);
+    if (!moving && !held) return;
+    // The units destroyed before must go too: a guard emptied by a join is no defeat.
+    const left = ids.filter((id) => id !== mover && id !== standing && unitById(s, id));
+    if (moving || s.fixBugs) left.push(standing);
+    if (s.objectiveGroups?.[i]) s.objectiveGroups[i] = left.length ? left : null;
+    else s.objectiveUnits[i] = left[0] ?? null;
+  });
+}
+
+/** True when an objective other than `day`, `protectUnit`, `protectGroup` and `timeLimit` is met now. */
 export function objectiveMet(s: GameState, o: Objective): boolean {
   switch (o.type) {
     case 'destroyStructures': {
@@ -116,6 +163,7 @@ export function objectiveMet(s: GameState, o: Objective): boolean {
       return !s.units.some((u) => u.owner === o.target && u.type === o.unit);
     case 'day':
     case 'protectUnit':
+    case 'protectGroup':
     case 'timeLimit':
       return false;
   }
