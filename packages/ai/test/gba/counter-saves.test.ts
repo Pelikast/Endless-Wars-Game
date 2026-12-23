@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { GbaAiProfile, MapDef, UnitTypeId } from '@awm/engine';
 import { GbaRom } from '../../../rom/src/bytes.js';
 import { addProfiles, findProfileTables } from '../../../rom/src/gbaai.js';
@@ -82,10 +82,17 @@ function buy(scene: Scene, airports: boolean, profile: GbaAiProfile, change: { p
 }
 
 describe.skipIf(!existsSync(ROM))('AW1 counter purchase on the researcher savestates (lot E5, 0x08067188)', () => {
-  const bytes = new Uint8Array(readFileSync(ROM));
+  // Read in hooks: the body of a skipped describe still runs, and must not open the missing ROM.
+  let bytes: Uint8Array<ArrayBuffer>;
+  beforeAll(() => {
+    bytes = new Uint8Array(readFileSync(ROM));
+  });
 
   describe("Land's End (Olaf, CO Power on, 18000 funds, the mission's profile)", () => {
-    const profile = readRom(bytes).missions.find((m) => m.id === 'aw1:100')!.map.players[1]!.gbaAiProfile!;
+    let profile: GbaAiProfile;
+    beforeAll(() => {
+      profile = readRom(bytes).missions.find((m) => m.id === 'aw1:100')!.map.players[1]!.gbaAiProfile!;
+    });
     const run = (change: { player?: Hp; ai?: Hp }) => buy(LANDS_END, true, profile, { ...change, co: ['kanbei', 'olaf'], power: true });
 
     it('buys an Anti-Air against Infantry when nothing was attacked', () => {
@@ -118,9 +125,12 @@ describe.skipIf(!existsSync(ROM))('AW1 counter purchase on the researcher savest
       tiles: [{ terrain: 'plain' }],
       players: [{ army: 'orangeStar', co: 'aw1:andy' }, { army: 'blueMoon', co: 'aw1:andy' }],
     };
-    const rom = new GbaRom(bytes);
-    addProfiles(rom, findProfileTables(rom, 'aw1')!, null, map);
-    const profile = map.players[1]!.gbaAiProfile!;
+    let profile: GbaAiProfile;
+    beforeAll(() => {
+      const rom = new GbaRom(bytes);
+      addProfiles(rom, findProfileTables(rom, 'aw1')!, null, map);
+      profile = map.players[1]!.gbaAiProfile!;
+    });
     const run = (change: { player?: Hp; ai?: Hp }) => buy(TEST_MAP, false, profile, { ...change, co: ['andy', 'andy'], power: false });
 
     it('buys an Anti-Air when nothing was attacked', () => {

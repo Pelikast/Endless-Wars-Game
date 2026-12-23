@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, type GameState, type MapDef, type Ruleset, type UnitTypeId } from '@awm/engine';
 import { readRom } from '../../../rom/src/index.js';
 import { nextAiAction } from '../../src/index.js';
 
@@ -28,12 +28,17 @@ function buildAnywhere(s: GameState, rules: Ruleset, unit: UnitTypeId): void {
 }
 
 describe.skipIf(!existsSync(ROM))('AW2 counter purchase on Last Mission, day 3', () => {
-  const mission = readRom(new Uint8Array(readFileSync(ROM))).missions.find((m) => m.id === 'aw2:127')!;
-  const rules = resolveRuleset(mission.map.rules, GAME_RULES);
+  let map: MapDef;
+  let rules: Ruleset;
+  // Read in a hook: the body of a skipped describe still runs, and must not open the missing ROM.
+  beforeAll(() => {
+    map = readRom(new Uint8Array(readFileSync(ROM))).missions.find((m) => m.id === 'aw2:127')!.map;
+    rules = resolveRuleset(map.rules, GAME_RULES);
+  });
 
   /** The first unit army 1 (Andy) buys on day 3, the player buying one unit on day 1 and only ending turns after. */
   function andysFirstBuy(playerBuys: UnitTypeId, seed: number): UnitTypeId | undefined {
-    const s = createGame(mission.map, rules, seed);
+    const s = createGame(map, rules, seed);
     buildAnywhere(s, rules, playerBuys);
     applyAction(s, rules, { type: 'endTurn' });
     for (let n = 0; n < 2000 && s.day <= 3 && s.winnerTeam === null; n++) {
