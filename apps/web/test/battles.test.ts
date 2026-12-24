@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OnlineError, type MatchPreview, type MatchSummary } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { pollDelay } from '../src/game/match-session.js';
-import { confirmItems } from '../src/game/main-menu.js';
 import { setLanguage, t } from '../src/i18n/index.js';
 import { inviteOf, keepInvite, storedInvite } from '../src/online/invites.js';
 import { esc } from '../src/ui/dom.js';
@@ -276,10 +275,5 @@ describe('online battle on screen', () => {
     expect(pollDelay(0)).toBe(10_000);
     expect(pollDelay(299_999)).toBe(10_000);
     expect(pollDelay(300_000)).toBe(60_000);
-  });
-
-  it('has no Restart in a battle\'s Quit menu', () => {
-    expect(confirmItems('exit')?.map((i) => i.id)).toEqual(['restart', 'resign', 'quit', 'cancel']);
-    expect(confirmItems('exit', true)?.map((i) => i.id)).toEqual(['resign', 'quit', 'cancel']);
   });
 });

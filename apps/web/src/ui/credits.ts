@@ -77,8 +77,11 @@ export class CreditsScreen extends PickScreen {
     switch (SECTIONS[i]) {
       case 'games':
         return `${list(GAMES.map((g) => `<li>${esc(g)}</li>`))}<p class="ew-ptext ew-dim">${esc(t('credits.trademarks'))}</p>`;
-      case 'thanks':
-        return list(THANKS.map(([a, b]) => `<li><b>${esc(a)}</b> <span class="ew-dim">${esc(b)}</span></li>`));
+      case 'thanks': {
+        // Translated here, not in `THANKS`: the language can change after the module loads.
+        const entries: [string, string][] = [['Fidel (FidelWars)', t('credits.fidel')], ...THANKS];
+        return list(entries.map(([a, b]) => `<li><b>${esc(a)}</b> <span class="ew-dim">${esc(b)}</span></li>`));
+      }
       case 'source':
         return `<p class="ew-ptext">${esc(t('credits.open'))}</p><p class="ew-ptext"><a class="ew-link" href="${SOURCE_URL}" target="_blank" rel="noopener">${esc(SOURCE_URL.replace('https://', ''))}</a></p>`;
       case 'privacy':

@@ -176,6 +176,10 @@ describe('online battle play', () => {
 
   it('brings the other seat\'s steps by polling (`refresh`) only while their turn is on', async () => {
     const { a, b } = await fogBattle();
+    // An online battle has no Restart: not on the player's turn,
+    a.ctrl.openMainMenu();
+    expect(a.ctrl.mode.kind === 'menu' ? a.ctrl.mode.menu.items.map((i) => i.id) : []).not.toContain('restart');
+    a.ctrl.cancel();
     // While the other seat plays, the game menu holds Options and Quit only, and closing it goes back to watching.
     b.ctrl.openMainMenu();
     expect(b.ctrl.mode.kind === 'menu' ? b.ctrl.mode.menu.items.map((i) => i.id) : []).toEqual(['settings', 'exit']);
@@ -280,7 +284,7 @@ describe('online battle play', () => {
     const { a, b } = await fogBattle();
     a.ctrl.openMainMenu();
     a.ctrl.choose('exit');
-    // A battle cannot be restarted from a device: Quit offers Resign and Back to menu only.
+    // Quit offers Resign and Back to menu only.
     const quit = a.ctrl.mode.kind === 'menu' ? a.ctrl.mode.menu.items.map((i) => i.id) : [];
     expect(quit).toEqual(['resign', 'quit', 'cancel']);
     a.ctrl.choose('resign');

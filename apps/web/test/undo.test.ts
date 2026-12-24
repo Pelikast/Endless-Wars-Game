@@ -131,17 +131,17 @@ describe('undo', () => {
 });
 
 describe('game menu', () => {
-  it('offers Undo with its help line or the reason it cannot, and Restart behind Quit', () => {
+  it('offers Undo with its help line or the reason it cannot, and Restart above Quit', () => {
     const { ctrl } = start();
     ctrl.openMainMenu();
     const items = () => (ctrl.mode.kind === 'menu' ? ctrl.mode.menu.items : []);
-    expect(items().map((i) => i.id)).toEqual(['endTurn', 'undo', 'settings', 'exit']);
+    expect(items().map((i) => i.id)).toEqual(['endTurn', 'undo', 'settings', 'restart', 'exit']);
     expect(mainMenuTitle(items())).toBe('menu.title');
     expect(items()[1]).toEqual({ id: 'undo', enabled: false, note: 'menu.undoBlocked.none' });
+    expect(items()[3]).toEqual({ id: 'restart', enabled: true, note: 'menu.restartHelp' });
     ctrl.choose('exit');
-    expect(items().map((i) => i.id)).toEqual(['restart', 'resign', 'quit', 'cancel']);
+    expect(items().map((i) => i.id)).toEqual(['resign', 'quit', 'cancel']);
     expect(mainMenuTitle(items())).toBe('menu.exit');
-    expect(items()[0]).toEqual({ id: 'restart', enabled: true, note: 'menu.restartHelp' });
     ctrl.cancel();
     capture(ctrl);
     ctrl.openMainMenu();
@@ -165,7 +165,6 @@ describe('game menu', () => {
   it('asks before restarting, then hands the restart to the screen', () => {
     const { ctrl, requests } = start();
     ctrl.openMainMenu();
-    ctrl.choose('exit');
     ctrl.choose('restart');
     expect(ctrl.mode.kind === 'menu' && mainMenuTitle(ctrl.mode.menu.items)).toBe('menu.restart');
     expect(ctrl.mode.kind === 'menu' && ctrl.mode.menu.items).toEqual([
@@ -175,7 +174,6 @@ describe('game menu', () => {
     ctrl.choose('cancel');
     expect(requests).toEqual([]);
     ctrl.openMainMenu();
-    ctrl.choose('exit');
     ctrl.choose('restart');
     ctrl.choose('restartYes');
     expect(requests).toEqual(['restart']);

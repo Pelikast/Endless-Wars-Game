@@ -68,6 +68,7 @@ export const fr: Messages = {
     made: 'Endless Wars est fait par des fans, pour le plaisir, sans but commercial.',
     source: 'Code source',
     open: 'Endless Wars est un logiciel libre sous licence GNU GPL 3.0. Son code est public : signalements de bugs, idées et contributions sont les bienvenus.',
+    fidel: 'Des recherches patientes sur l’ordinateur du premier Advance Wars, des essais et des sauvegardes qui ont rendu Endless Wars plus fidèle à l’original.',
   },
   games: { aw1: 'AW1', aw2: 'AW2', awds: 'DS' },
   gamesShort: { aw1: 'AW1', aw2: 'AW2', awds: 'DS' },

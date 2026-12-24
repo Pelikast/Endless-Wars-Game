@@ -1,12 +1,14 @@
 import { canUsePower, canUseTagPower } from '@awm/engine';
 import type { MenuItem } from './modes.js';
+import { isOnlineBattle } from './online-battle.js';
 import type { GameSession } from './session.js';
 
 /**
  * The game menu of the player whose turn it is, kept short for a phone: End, the CO's powers
- * and swap, Undo, Options and Quit (which opens Restart, Resign and Back to menu). Undo
- * carries a help line (`note`): what it does, or why it is not offered now. The map's rules
- * are on the info sheet (`ui/game/sheets.ts`).
+ * and swap, Undo, Options, Restart and Quit (which opens Resign and Back to menu). Undo and
+ * Restart carry a help line (`note`): what it does, or why Undo is not offered now. An online
+ * battle has no Restart: the server holds the game, and it goes on without this device. The
+ * map's rules are on the info sheet (`ui/game/sheets.ts`).
  */
 export function mainMenuItems(session: GameSession, watching = false): MenuItem[] {
   // An online battle's other seats play: nothing of the turn is the player's, only Options and Quit.
@@ -26,8 +28,9 @@ export function mainMenuItems(session: GameSession, watching = false): MenuItem[
   items.push(
     { id: 'undo', enabled: !block, note: block ? `menu.undoBlocked.${block}` : 'menu.undoHelp' },
     { id: 'settings', enabled: true },
-    { id: 'exit', enabled: true },
   );
+  if (!isOnlineBattle(session)) items.push({ id: 'restart', enabled: true, note: 'menu.restartHelp' });
+  items.push({ id: 'exit', enabled: true });
   return items;
 }
 
@@ -39,7 +42,6 @@ const SUBMENUS = new Map<string, MenuItem[]>([
   [
     'exit',
     [
-      { id: 'restart', enabled: true, note: 'menu.restartHelp' },
       { id: 'resign', enabled: true },
       { id: 'quit', enabled: true },
     ],
@@ -48,12 +50,9 @@ const SUBMENUS = new Map<string, MenuItem[]>([
   ['restart', [{ id: 'restartYes', enabled: true, note: 'menu.restartLost' }]],
 ]);
 
-/**
- * The menu `id` opens (Quit's choices, a confirmation), ending with Cancel; null for an entry that acts at once.
- * An online battle (`battle`) has no Restart: the server holds the game, and it goes on without this device.
- */
-export function confirmItems(id: string, battle = false): MenuItem[] | null {
-  const items = SUBMENUS.get(id)?.filter((it) => !battle || it.id !== 'restart');
+/** The menu `id` opens (Quit's choices, a confirmation), ending with Cancel; null for an entry that acts at once. */
+export function confirmItems(id: string): MenuItem[] | null {
+  const items = SUBMENUS.get(id);
   return items ? [...items.map((it) => ({ ...it })), { id: 'cancel', enabled: true }] : null;
 }
 

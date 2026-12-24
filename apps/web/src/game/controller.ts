@@ -296,7 +296,7 @@ export class Controller extends TurnFlow {
         break;
       case 'main': {
         this.mode = this.rest();
-        const confirm = confirmItems(id, isOnlineBattle(this.session));
+        const confirm = confirmItems(id);
         if (id === 'endTurn') this.endTurn();
         // Resigning and restarting ask again: the same menu with only the confirmation and Cancel.
         else if (confirm) this.openMenu({ kind: 'main', index: 0, items: confirm }, undefined);

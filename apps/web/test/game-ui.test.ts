@@ -77,7 +77,7 @@ describe('game interface', () => {
     if (ctrl.mode.kind !== 'menu') throw new Error('no menu');
     const quit = menuHtml(view, ctrl.mode.menu);
     expect(quit).toContain(`>${t('menu.exit')}</h2>`);
-    for (const id of ['restart', 'resign', 'quit', 'cancel']) expect(quit).toContain(`data-id="${id}"`);
+    for (const id of ['resign', 'quit', 'cancel']) expect(quit).toContain(`data-id="${id}"`);
   });
 
   it('forecasts an attack in the target window, with Fire', () => {
