@@ -389,27 +389,29 @@ Results of lot O (server and database written and tested here, nothing deployed)
 - **Known limit, older than this lot**: for the same reason, a campaign or War Room game at Hard or above may not be
   checkable on a large mission. Not changed here.
 
-#### Lot P: invitation, changelog, 0.4.0 — 1 session
-- [ ] P1. *(medium)* Signed out, at the end of each game that has a board (campaign, training, War Room, versus,
+#### Lot P: invitation, changelog, 0.4.0 — in progress (24/12/2026, session 117; nothing published yet)
+- [x] P1. *(medium)* Signed out, at the end of each game that has a board (campaign, training, War Room, versus,
   community; not online battles): two lines and a button in the result window, never a window on top; "Do not ask
   again", and how many scores wait. Sign-in by e-mail code unchanged.
-- [ ] P2. *(medium)* Boards: the "not verified" mention, versus boards on the versus screen.
-- [ ] P3. *(medium)* Changelog: one source (6 languages, 0.1.0 to 0.4.0), a tab in Credits, a file served with the site;
+- [x] P2. *(medium)* Boards: the "not verified" mention, versus boards on the versus screen.
+- [x] P3. *(medium)* Changelog: one source (6 languages, 0.1.0 to 0.4.0), a tab in Credits, a file served with the site;
   the new-version note offers "See the changes" (from the running version to the new one, with Reload) and Reload.
 - [ ] P4. Full checks (typecheck, check:code, whole suite, goldens, SQL, build, e2e on both boards).
 - [ ] P5. Publication: migration, eight edge functions, version 0.4.0, both repositories, the live site checked,
   message to the researcher.
 
-Notes left by lot O for lot P (its session was not started: the launch was refused by the automatic permission check, so the
-owner starts it):
-- P1: the waiting games are read with `runStore().all()` (`app/run-queue.ts` does not export a count yet); the end window
-  already says a score is kept (`online.keptSignedOut`), which the invitation must fit in, not repeat.
-- P2: "not verified" is already on the lines (`withVerification`); versus boards answer on the server (Easy and Normal,
-  `boardLevels`) but have no screen (`campaign.ts` leaves versus maps out), and `aw1:53` differs between the American and
-  the European ROM.
-- P4: also run `waiting-score.cjs`; run the client's suite apart from the others (on 4 cores, `mission-regions.test.ts` times out).
-- P5: order and live checks in `docs/PLAN.md`, "Suggested next step". The message to the researcher carries the full list of
-  AW1's mission endings (`docs/research/researcher-log.md`).
+Results of lot P (the owner answered "Oui" to its launch, publication included, on 24/12/2026 in session 116):
+- **P1** (`ui/sign-in-invite.ts`, `app/sign-in-invite.ts`): the invitation takes the place of the "score kept" line, after
+  a defeat too, never offline. Sign in leaves the finished game; both ways out of the sign-in window lead where Home
+  does. "Do not ask again" is the key `awm-signin-invite`. The count leaves out the games given up after six tries.
+- **P2** (`ui/setup/mission-board.ts`): a versus map's setup window has the Leaderboard entry and says whether the game
+  counts; the window walks Easy and Medium only. `aw1:53`: the device sends its own map's hash, so each content has its board.
+- **P3** (`src/changelog/`, `changelog.json` beside `sw.js`): the build stops when the newest entry is not
+  `package.json`'s version. The window reads the file as foreign data. It first shows at the update **after** 0.4.0:
+  a page still on 0.3.7 runs the old code.
+- **Live check** (`scripts/runs-e2e.ts`): a throw-away account sends defeats and refused games only, then is deleted; no line
+  can reach a board and no community map's play count moves. Not run yet.
+- Left as is: the new-version note is out of reach of the keyboard and the gamepad, as before (the menu takes every key).
 
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
