@@ -730,7 +730,7 @@ export const fr: Messages = {
     mine: 'Mes cartes',
     sort: { top: 'Mieux notées', new: 'Plus récentes', plays: 'Plus jouées' },
     noResults: 'Aucune carte trouvée.',
-    filterHint: '← → changent le tri ou le jeu : la liste suit aussitôt.',
+    filterHint: 'La liste suit aussitôt quand tu changes le tri ou le jeu.',
     emptyHint: 'Aucune carte ici pour l’instant : change le tri ou le jeu, ou publie la tienne depuis l’éditeur.',
     by: 'par {name}',
     plays: '{n} {n:joueur|joueurs}',

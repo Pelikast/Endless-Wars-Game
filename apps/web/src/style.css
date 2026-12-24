@@ -299,7 +299,8 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-setup.more-up::before, .ew-setup.more-down::after { right: calc(50% - var(--k) * 4); }
 .ew-setup.more-down::after { bottom: calc(var(--k) * 18); }
 .ew-pickscreen .ew-band { gap: calc(var(--k) * 5); }
-.ew-preview { display: flex; flex-direction: column; overflow: hidden; }
+/* Its body clips and scrolls; the window itself must not cut the arrow that says there is more. */
+.ew-preview { display: flex; flex-direction: column; }
 .ew-pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
 .ew-pbody::-webkit-scrollbar { display: none; }
 .ew-preview.more-up::before { top: 0; }

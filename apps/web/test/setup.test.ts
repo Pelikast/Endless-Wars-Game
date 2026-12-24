@@ -8,8 +8,9 @@ import { rulesFor, Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
 import { canFixBugs, coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { scrollToReveal } from '../src/ui/widgets/list.js';
+import { filtersHeight } from '../src/ui/online/filters.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
-import { fitScreen, SHORT_SIDE } from '../src/ui/viewport.js';
+import { fitScreen, SHORT_SIDE, isTall } from '../src/ui/viewport.js';
 import { mosaicMap, pickTitleMap } from '../src/brand/title-maps.js';
 import { inProgressOf } from '../src/game/in-progress.js';
 import { setLanguage, t } from '../src/i18n/index.js';
@@ -205,6 +206,31 @@ describe('console list and pick screens', () => {
     expect(help.preview.h).toBe(80);
     expect(help.list.h).toBeGreaterThan(map.list.h + 3 * 16 - 1);
     expect(help.list.y).toBe(help.preview.y + help.preview.h + 2);
+  });
+
+  it("puts a screen's own box between the preview and the list upright, across both when wide", () => {
+    for (const [w, h, dpr] of [
+      [390, 844, 3],
+      [844, 390, 2],
+      [1280, 800, 1],
+    ] as const) {
+      const fit = fitScreen(w, h, dpr, SHORT_SIDE.gba);
+      const headH = filtersHeight(isTall(fit));
+      const l = pickLayout(fit, none, 0.54, 144, headH);
+      const head = l.head;
+      if (!head) throw new Error('no head box');
+      expect(head.h).toBe(headH);
+      expect((l.list.h - 32) % 16).toBe(0);
+      expect(l.list.h).toBeGreaterThanOrEqual(32 + 3 * 16);
+      expect(l.list.y).toBe(head.y + head.h + 2);
+      expect(l.list.y + l.list.h).toBeLessThanOrEqual(fit.h - l.plate);
+      if (l.tall) expect(head.y).toBe(l.preview.y + l.preview.h + 2);
+      else {
+        expect(head.w).toBe(l.list.w + 2 + l.preview.w);
+        expect(l.preview.y).toBe(l.list.y);
+      }
+    }
+    expect(pickLayout(fitScreen(390, 844, 3, SHORT_SIDE.gba), none).head).toBeNull();
   });
 
   it('sizes the minimap on whole pixels per tile', () => {

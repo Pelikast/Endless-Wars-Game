@@ -56,15 +56,33 @@ export class CursorList {
   index = 0;
   private count = 0;
   private touch = false;
+  /** The cursor is out of the list, in another box of the screen (`rest`). */
+  private resting = false;
 
   constructor(
     private ul: HTMLElement,
-    private hooks: { select(i: number): void; open(i: number): void; sound(use: string): void },
+    /** `point`: the pointer is about to choose a row (a cursor resting elsewhere comes back). */
+    private hooks: { select(i: number): void; open(i: number): void; sound(use: string): void; point?(): void },
   ) {
     ul.addEventListener('pointerdown', (e) => (this.touch = e.pointerType !== 'mouse'));
     ul.addEventListener('pointermove', this.onHover);
     ul.addEventListener('click', this.onClick);
     ul.addEventListener('scroll', () => this.marks(), { passive: true });
+  }
+
+  get length(): number {
+    return this.count;
+  }
+
+  /** Takes the cursor away (the screen's one cursor is elsewhere) until a row is selected again. */
+  rest(): void {
+    this.resting = true;
+    this.ul.querySelectorAll<HTMLElement>('.ew-item').forEach((b) => {
+      b.classList.remove('on');
+      b.setAttribute('aria-selected', 'false');
+    });
+    const cursor = this.ul.querySelector<HTMLElement>('.ew-cursor');
+    if (cursor) cursor.hidden = true;
   }
 
   /** New rows; the cursor goes to `index` (kept in range). */
@@ -95,13 +113,17 @@ export class CursorList {
     if (i < 0 || i >= this.count) return;
     if (sound && i !== this.index) this.hooks.sound('ui:menuCursor');
     this.index = i;
+    this.resting = false;
     const buttons = this.ul.querySelectorAll<HTMLElement>('.ew-item');
     buttons.forEach((b, k) => {
       b.classList.toggle('on', k === i);
       b.setAttribute('aria-selected', String(k === i));
     });
     const cursor = this.ul.querySelector<HTMLElement>('.ew-cursor');
-    if (cursor) cursor.style.top = `calc(var(--k) * ${i * ROW + 4})`;
+    if (cursor) {
+      cursor.hidden = false;
+      cursor.style.top = `calc(var(--k) * ${i * ROW + 4})`;
+    }
     if (scroll) this.scrollTo();
     buttons[i]?.focus({ preventScroll: true });
     this.hooks.select(i);
@@ -127,13 +149,15 @@ export class CursorList {
   private onClick = (e: MouseEvent) => {
     const i = this.rowOf(e);
     if (i === null) return;
+    const chosen = i === this.index && !this.resting;
+    this.hooks.point?.();
     // A button drawn inside the row (the arrows of a value) is the screen's: the row is only chosen.
     const inner = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]');
     if (inner && !inner.dataset.i) {
       this.select(i, true, false);
       return;
     }
-    if (this.touch && i !== this.index) this.select(i, true, false);
+    if (this.touch && !chosen) this.select(i, true, false);
     else {
       this.select(i, false, false);
       this.hooks.open(i);
@@ -143,6 +167,8 @@ export class CursorList {
   private onHover = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     const i = this.rowOf(e);
-    if (i !== null && i !== this.index) this.select(i, true, false);
+    if (i === null || (i === this.index && !this.resting)) return;
+    this.hooks.point?.();
+    this.select(i, true, false);
   };
 }

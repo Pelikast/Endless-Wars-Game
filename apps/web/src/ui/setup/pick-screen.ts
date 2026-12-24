@@ -9,7 +9,7 @@ import { hintsHtml, type Hint } from '../page.js';
 import { ChoiceBox, type Question } from '../widgets/choice.js';
 import { CursorList, markScroll, type ListRow } from '../widgets/list.js';
 import { boxCss, place, tabsHtml, type Box } from '../widgets/parts.js';
-import type { Fit, Insets } from '../viewport.js';
+import { isTall, type Fit, type Insets } from '../viewport.js';
 import { pickLayout } from './layout.js';
 import { SetupSheet, type SheetOptions } from './sheet.js';
 
@@ -35,6 +35,22 @@ interface ScreenWindow {
   destroy(): void;
 }
 
+/**
+ * A box of a screen's own above its list (`.ew-head`), which the screen's one
+ * cursor can go into. Its height is in logical pixels, 0 while it is not shown.
+ */
+export interface HeadBox {
+  height(tall: boolean): number;
+  /** Draws its content; `grab`: its cursor, if it has it, takes the keyboard's focus. */
+  draw(tall: boolean, grab: boolean): void;
+  /** The keys it takes before the list and the screen. */
+  key(key: string): boolean;
+  /** The pointer is about to choose a row of the list. */
+  leave(): void;
+  /** The hints while it has the cursor, else null. */
+  hints(): Hint[] | null;
+}
+
 /** The screens that start a game (the campaigns). */
 export interface PickHooks extends ScreenHooks {
   start(setup: GameSetup): void;
@@ -54,6 +70,7 @@ export interface PickHooks extends ScreenHooks {
 export abstract class PickScreen extends ConsoleScreen {
   protected readonly list: CursorList;
   protected sheet: ScreenWindow | null = null;
+  protected head: HeadBox | null = null;
   private choice: ChoiceBox | null = null;
   protected previewBox: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** Where the windows opened over the list go. */
@@ -70,13 +87,14 @@ export abstract class PickScreen extends ConsoleScreen {
       source,
       `ew-pickscreen ${cls}`,
       `<div class="ew-top"><button class="ew-back" data-cmd="back" aria-label="${esc(t('mainMenu.back'))}"><i class="ew-arr l"></i></button><div class="ew-tabs"></div></div>
+      <section class="ew-box ew-head" hidden></section>
       <section class="ew-box ew-listwin"><h2 class="ew-wintitle"></h2><ul class="ew-list" role="listbox"></ul></section>
       <section class="ew-box ew-preview" aria-live="polite"></section>
       <section class="ew-box ew-setup" role="dialog" hidden></section>
       <p class="ew-band"></p>`,
     );
     const ul = this.part('.ew-list');
-    this.list = new CursorList(ul, { select: (i) => this.showPreview(i), open: (i) => this.open(i), sound: hooks.sound });
+    this.list = new CursorList(ul, { select: (i) => this.showPreview(i), open: (i) => this.open(i), sound: hooks.sound, point: () => this.head?.leave() });
     this.el.addEventListener('click', this.onClick);
     // The preview's body is drawn again for each row: its scrolling is caught on the window; the same for the tabs.
     this.part('.ew-preview').addEventListener('scroll', (e) => markScroll(e.target as HTMLElement), { capture: true, passive: true });
@@ -113,6 +131,16 @@ export abstract class PickScreen extends ConsoleScreen {
     this.showTab();
     this.part('.ew-wintitle').innerHTML = this.title();
     this.list.setRows(this.rows(), index);
+    // A box that comes or goes with the tab moves the others.
+    const headWanted = !!this.head?.height(this.tall);
+    if (headWanted === this.part('.ew-head').hidden) this.arrange(this.view.fit, this.view.insets);
+    this.head?.draw(this.tall, true);
+    this.showHints();
+  }
+
+  /** The cursor moved within the head box: the preview and the hints follow. */
+  protected headMoved(): void {
+    this.showPreview(this.list.index);
     this.showHints();
   }
 
@@ -203,6 +231,7 @@ export abstract class PickScreen extends ConsoleScreen {
     if (this.gone) return true;
     if (this.choice) return this.choice.key(key);
     if (this.sheet) return this.sheet.key(key);
+    if (this.head?.key(key)) return true;
     if (key === 'PageUp' || key === 'PageDown') this.stepTab(key === 'PageDown' ? 1 : -1);
     else if (key === 'ArrowLeft' || key === 'ArrowRight') this.side(key === 'ArrowRight' ? 1 : -1);
     else if (key === 'Escape' || key === 'Backspace') {
@@ -256,7 +285,7 @@ export abstract class PickScreen extends ConsoleScreen {
   }
 
   protected showHints(): void {
-    this.part('.ew-band').innerHTML = (this.choice ?? this.sheet)?.hints() ?? hintsHtml(this.hints());
+    this.part('.ew-band').innerHTML = (this.choice ?? this.sheet)?.hints() ?? hintsHtml(this.head?.hints() ?? this.hints());
   }
 
   private onClick = (e: MouseEvent) => {
@@ -274,7 +303,10 @@ export abstract class PickScreen extends ConsoleScreen {
   protected command(_cmd: string, _el: HTMLElement): void {}
 
   protected arrange(fit: Fit, insets: Insets): number {
-    const l = pickLayout(fit, insets, this.listShare, this.previewMax);
+    const l = pickLayout(fit, insets, this.listShare, this.previewMax, this.head?.height(isTall(fit)));
+    const head = this.part('.ew-head');
+    head.hidden = !l.head;
+    if (l.head) place(head, boxCss(l.head));
     place(this.part('.ew-top'), boxCss(l.top));
     place(this.part('.ew-listwin'), boxCss(l.list));
     place(this.part('.ew-preview'), boxCss(l.preview));
@@ -284,6 +316,7 @@ export abstract class PickScreen extends ConsoleScreen {
     this.sheetBox = l.sheet;
     this.listBox = l.list;
     this.tall = l.tall;
+    this.head?.draw(l.tall, false);
     this.placeSheet();
     this.showPreview(this.list.index);
     this.list.scrollTo();

@@ -26,3 +26,26 @@
 .ew-sheetbar:empty { display: none; }
 /* Each button at least as wide as its label: two long ones (Delete my account) go on two rows rather than being cut. */
 .ew-sheetbar .ew-cmd { flex: 1 0 auto; max-width: 100%; }
+
+/* The community maps' filters (ui/online/filters.ts): three lines upright; one band when wide, where a narrow one drops labels. */
+.ew-head[hidden] { display: none; }
+.ew-head .ew-filter { position: relative; display: flex; align-items: center; gap: calc(var(--k) * 4); width: 100%; box-sizing: border-box; padding: 0 calc(var(--k) * 2) 0 calc(var(--k) * 12); }
+.ew-pickscreen .ew-head .ew-filter.on { color: var(--ew-brass); background: #384878; box-shadow: inset 0 var(--k) 0 #405080, inset 0 calc(var(--k) * -1) 0 #303868; }
+.ew-pickscreen .ew-head .ew-filter:focus-visible { outline: none; }
+.ew-head .ew-filter:not(.on) .ew-cursor { display: none; }
+.ew-head .ew-cursor { top: calc(var(--k) * 4); }
+.ew-head .ew-action { color: var(--ew-paper); }
+.ew-head .ew-pickval output { min-width: calc(var(--k) * 40); }
+.ew-head .ew-step { width: calc(var(--k) * 10); height: calc(var(--k) * 16); display: grid; place-items: center; cursor: pointer; }
+.ew-head .ew-count { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; line-height: calc(var(--k) * 12); color: var(--ew-dim); }
+.ew-pickscreen:not(.tall) .ew-filters { display: flex; justify-content: space-between; overflow: hidden; }
+.ew-pickscreen:not(.tall) .ew-filter { flex: none; width: auto; gap: calc(var(--k) * 1); padding: 0 calc(var(--k) * 1) 0 calc(var(--k) * 9); }
+/* Arrows as close as on the rows of Options: German must still fit a 256-pixel screen. */
+.ew-pickscreen:not(.tall) .ew-filter .ew-step { width: calc(var(--k) * 8); }
+.ew-pickscreen:not(.tall) .ew-filter .ew-name { flex: none; }
+.ew-pickscreen:not(.tall) .ew-filter .ew-pickval { margin-left: 0; }
+.ew-pickscreen:not(.tall) .ew-filter output { min-width: 0; }
+.ew-pickscreen:not(.tall) .ew-filter .ew-count { max-width: calc(var(--k) * 48); margin-left: 0; }
+.ew-pickscreen:not(.tall) .no-game .ew-filter-base .ew-name,
+.ew-pickscreen:not(.tall) .no-sort .ew-filter-sort .ew-name,
+.ew-pickscreen:not(.tall) .no-search .ew-filter-search .ew-name { display: none; }
