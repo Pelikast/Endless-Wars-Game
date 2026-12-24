@@ -63,11 +63,11 @@ export const isWatching = (mode: Mode): boolean => mode.kind === 'ai' || mode.ki
 /** Nothing is chosen, only looked at: the modes from which the game menu, a power or the next unit can be called. */
 export const isBrowsing = (mode: Mode): boolean => mode.kind === 'idle' || mode.kind === 'inspect' || mode.kind === 'range' || mode.kind === 'structure';
 
-/** The unit being moved and where it stands for now (shown there before the move is played). */
-export function ghostOf(s: GameState, mode: Mode): { unit: Unit; x: number; y: number } | null {
+/** The unit being moved, where it stands for now (shown there before the move is played) and the way there. */
+export function ghostOf(s: GameState, mode: Mode): { unit: Unit; x: number; y: number; path: Tile[] } | null {
   const p = pendingOf(mode);
   const unit = p && unitById(s, p.unit);
-  return p && unit ? { unit, x: p.x, y: p.y } : null;
+  return p && unit ? { unit, x: p.x, y: p.y, path: p.path } : null;
 }
 
 /** Path preview from the selected unit to the cursor, or of the move waiting for its order. */

@@ -400,6 +400,17 @@ army has its five soldiers, with `r0` = `sub_08061DA8(0)`.
 
 Results: `build.md` § 4.1.
 
+### (j) Moving units on the map (AW1 and AW2, 24/12/2026)
+
+AW1 state 09 (B-Copter, Md. Tank) and state 01 (Infantry); AW2's Nature Walk from power-on (Tank at 3,24): a move
+against the army's resting side, a screenshot every few frames. Same in both games and for the three kinds of unit:
+
+- a moving unit has animated drawings of its own by heading: side (facing left, mirrored for right), down (front
+  view), up (back view);
+- the action menu keeps the drawing of the last step, horizontal or vertical;
+- after the order (Wait) the greyed resting drawing shows, on the army's resting side;
+- B at the menu puts the unit back, still selected, animated sideways towards its resting side, as before the move.
+
 ## 6. Limits and doubtful points
 
 - The harness has been exercised on AW1 US with the three supplied states and on AW2 US from power-on

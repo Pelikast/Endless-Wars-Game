@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
-import { facesRight, headingOf, restingHeading } from '../src/render/heading.js';
+import { facesRight, headingOf, restingHeading, sideAlong } from '../src/render/heading.js';
+import { BoardView } from '../src/render/board.js';
+import { Camera } from '../src/render/camera.js';
+import type { BoardTheme } from '../src/render/theme.js';
+import { Controller } from '../src/game/controller.js';
 import { pathPoint, UnitWalks, walkMs } from '../src/render/unit-walks.js';
 import { effectKinds } from '../src/audio/effects.js';
 import { impactDelay } from '../src/render/battle/timing.js';
@@ -115,5 +119,77 @@ describe('walks under way', () => {
     walks.step(walkMs(1), 16, new Map(), null);
     expect(walks.left(4)).toBe(2);
     expect(walks.left(5)).toBe(0);
+  });
+});
+
+describe('the side a unit without walking drawings looks to', () => {
+  it('is that of the last horizontal step, a vertical one keeping it', () => {
+    const path: [number, number][] = [[4, 4], [4, 3], [3, 3], [3, 4], [4, 4]];
+    // Up first: nothing horizontal yet, the resting side.
+    expect(sideAlong(path, 1, true)).toBe(true);
+    expect(sideAlong(path, 1, false)).toBe(false);
+    expect([2, 3, 4].map((n) => sideAlong(path, n, true))).toEqual([false, false, true]);
+    expect(sideAlong(path, 0, true)).toBe(true);
+  });
+
+  /** A board of the island on a theme that records which side each view looks to, and has no walking drawings. */
+  function board(walks?: BoardTheme['walks']) {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'aw1', cos: [null, null], seed: 1 });
+    const ctrl = new Controller(session);
+    ctrl.tap(0, 0); // dismisses the "day 1" screen
+    const sides = new WeakMap<Container, boolean>();
+    const theme: BoardTheme = {
+      armyColor: () => 0,
+      terrain: () => new Container(),
+      unit: (_unit, look) => {
+        const view = new Container();
+        sides.set(view, look.faceRight);
+        return view;
+      },
+      ...(walks ? { walks } : {}),
+    };
+    const { width, height } = session.state;
+    const view = new BoardView(theme, new Camera(1, width, height), ctrl);
+    view.frame(0);
+    const id = session.state.units.find((u) => u.x === 4 && u.y === 3)!.id;
+    const right = () => sides.get(view.scene.units.get(id)!);
+    return { ctrl, view, id, right };
+  }
+
+  it('turns to the side it moved to while its menu is open, and back once the move is taken back', () => {
+    const { ctrl, view, right } = board();
+    expect(right()).toBe(true);
+    ctrl.tap(4, 3);
+    ctrl.tap(3, 3);
+    view.frame(16);
+    expect(ctrl.mode.kind).toBe('menu');
+    expect(right()).toBe(false);
+    ctrl.cancel();
+    view.frame(16);
+    expect(right()).toBe(true);
+  });
+
+  it('leaves a unit with walking drawings on its resting side (Dual Strike)', () => {
+    const { ctrl, view, right } = board(() => true);
+    ctrl.tap(4, 3);
+    ctrl.tap(3, 3);
+    view.frame(16);
+    expect(right()).toBe(true);
+  });
+
+  it('looks where it goes during the walk, then rests', () => {
+    const { view, id, right } = board();
+    view.walkAhead(id, [[3, 3], [3, 2], [4, 2]]);
+    view.frame(walkMs(0.5));
+    expect(right()).toBe(false);
+    view.frame(walkMs(1));
+    expect(right()).toBe(false);
+    view.frame(walkMs(1));
+    expect(right()).toBe(true);
+    view.walkAhead(id, [[3, 3]]);
+    view.frame(walkMs(0.5));
+    expect(right()).toBe(false);
+    view.frame(walkMs(2));
+    expect(right()).toBe(true);
   });
 });

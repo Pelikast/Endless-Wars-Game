@@ -381,5 +381,6 @@ export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardThe
       const art = artOf(unit);
       return art ? walkerSprite(art, unit, look, heading, size) : null;
     },
+    walks: (unit) => !!artOf(unit)?.kit.walk?.units[unit.type],
   };
 }

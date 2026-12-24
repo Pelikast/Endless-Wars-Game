@@ -7,11 +7,12 @@ import { ghostOf } from '../game/modes.js';
 import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
-import { facesRight, restingHeading } from './heading.js';
+import { facesRight, restingHeading, sideAlong } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
 import { Cues } from './cues.js';
 import { markedPath, tileMarks } from './overlay-marks.js';
 import { TileEffects, type TileAnimation } from './tile-effects.js';
+import { UnitSides } from './unit-sides.js';
 import { UnitWalks } from './unit-walks.js';
 import { WeatherLayer } from './weather.js';
 import type { WeatherKit } from '@awm/rom';
@@ -75,6 +76,7 @@ export class BoardView {
   /** The unit walking ahead of its order's answer (`walkAhead`) and the tile it walks to. */
   private ahead: { unit: number; end: Tile } | null = null;
   private walks: UnitWalks;
+  private sides = new UnitSides((u, faceRight, size) => this.theme.unit(u, { ...this.lookOf(u), faceRight }, size));
   /** Animations on tiles: a CO's power on the units it touches, explosions. */
   readonly effects = new TileEffects();
   /** Timed steps of the sequences played on the board (shots): camera moves, sounds, shakes. */
@@ -107,10 +109,19 @@ export class BoardView {
   ) {
     this.shade = new Float32Array(ctrl.session.state.tiles.length);
     this.weather = new WeatherLayer(weatherKit);
-    this.walks = new UnitWalks((id, heading, size, passer) => {
-      const unit = passer ?? unitById(this.ctrl.session.state, id);
-      return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
-    });
+    this.walks = new UnitWalks(
+      (id, heading, size, passer) => {
+        const unit = passer ?? unitById(this.ctrl.session.state, id);
+        return unit ? (this.theme.walker?.(unit, this.lookOf(unit), heading, size) ?? null) : null;
+      },
+      (id, view, passer, points, steps) => {
+        const unit = passer ?? unitById(this.ctrl.session.state, id);
+        if (!unit) return view;
+        const turned = this.sides.face(view, unit, sideAlong(points, steps, facesRight(unit.owner)), this.size);
+        if (!passer) this.views.set(id, turned);
+        return turned;
+      },
+    );
     this.root.addChild(this.terrain, this.overlay, this.pathG, this.units, this.ghosts, this.walks.layer, this.effects.layer, this.fog, this.weather.layer, this.flashG, this.cursorG, this.fxLayer);
   }
 
@@ -189,7 +200,7 @@ export class BoardView {
     const hiddenAt = points.findIndex(([x, y]) => !canSeeUnit(s, view.vis, view.team, { ...was, x, y, carriedBy: null }));
     const walked = hiddenAt < 0 ? points : points.slice(0, hiddenAt);
     if (walked.length < 2) return false;
-    this.walks.start(e.unit, walked, 0, { unit: was, view: this.ghosts.addChild(this.theme.unit(was, this.lookOf(was), this.size)) });
+    this.walks.start(e.unit, walked, 0, { unit: was, view: this.ghosts.addChild(this.sides.make(was, facesRight(was.owner), this.size)) });
     return false;
   }
 
@@ -371,8 +382,12 @@ export class BoardView {
     const sorted = [...s.units].sort((a, b) => a.y - b.y);
     for (const u of sorted) {
       if (u.carriedBy !== null || !canSeeUnit(s, view.vis, view.team, u)) continue;
-      const c = this.theme.unit(u, this.lookOf(u), size);
-      const at: Tile = ghost && ghost.unit.id === u.id ? [ghost.x, ghost.y] : [u.x, u.y];
+      // Moved and waiting for its order, a unit without walking drawings keeps the side it arrived with.
+      const moved = ghost && ghost.unit.id === u.id ? ghost : null;
+      const resting = facesRight(u.owner);
+      const right = moved && !this.theme.walks?.(u) ? sideAlong([[u.x, u.y], ...moved.path], moved.path.length, resting) : resting;
+      const c = this.sides.make(u, right, size);
+      const at: Tile = moved ? [moved.x, moved.y] : [u.x, u.y];
       c.position.set(at[0] * size, at[1] * size);
       this.units.addChild(c);
       this.views.set(u.id, c);

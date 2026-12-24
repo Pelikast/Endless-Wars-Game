@@ -38,6 +38,8 @@ export interface BoardTheme {
    * outside), or null when the theme has no walking drawings for it: the unit then slides.
    */
   walker?(unit: Unit, look: UnitLook, heading: WalkHeading, size: number): Container | null;
+  /** True when `walker` has drawings for the unit (absent: the theme has none for any). */
+  walks?(unit: Unit): boolean;
   /** Army colour, also used by the interface. */
   armyColor(army: string): number;
   /** Pixel-art theme: tiles are drawn at a whole multiple of this many source pixels (16). */

@@ -22,3 +22,17 @@ export function headingOf(dx: number, dy: number): WalkHeading {
 export function restingHeading(player: number): WalkHeading {
   return facesRight(player) ? 'right' : 'left';
 }
+
+/**
+ * The side (`facesRight`) a unit without walking drawings looks to once it has walked the first
+ * `steps` steps of `points` (its tile first): that of the last horizontal one, else `resting`.
+ * AW1 and AW2 draw a moving unit facing its step, during the move and while its menu is open;
+ * their vertical steps have drawings of their own, which the kits do not hold: the side is kept.
+ */
+export function sideAlong(points: readonly (readonly [number, number])[], steps: number, resting: boolean): boolean {
+  for (let i = Math.min(steps, points.length - 1); i > 0; i--) {
+    const dx = (points[i]?.[0] ?? 0) - (points[i - 1]?.[0] ?? 0);
+    if (dx) return dx > 0;
+  }
+  return resting;
+}

@@ -33,6 +33,12 @@ interface Walk {
   passer: Passer | null;
 }
 
+/**
+ * Shows unit `id` once it has walked `steps` steps of `points` (0: at rest): `view`, or another
+ * one made in its place when the unit turns round (`sideAlong`).
+ */
+export type Turn = (id: number, view: Container, passer: Unit | null, points: readonly Tile[], steps: number) => Container;
+
 /** Position and heading at `t` ms along a path of neighbouring tiles. */
 export function pathPoint(points: readonly Tile[], t: number): { x: number; y: number; heading: WalkHeading; done: boolean } {
   const segs = points.length - 1;
@@ -47,8 +53,8 @@ export function pathPoint(points: readonly Tile[], t: number): { x: number; y: n
 /**
  * Units moving along their paths: each one walks with the theme's drawing for the heading of the
  * step it is on (Dual Strike's UnitShowTask frames), or its resting view slides when the theme has
- * none (the GBA games move the resting drawing). The selected unit marches on the spot, as the
- * show task Dual Strike makes on selection does (map_cursor_select_tile).
+ * none (GBA kits, built-in drawings), turned to the side it goes (`turn`). The selected unit
+ * marches on the spot, as the show task Dual Strike makes on selection does (map_cursor_select_tile).
  */
 export class UnitWalks {
   readonly layer = new Container();
@@ -59,7 +65,10 @@ export class UnitWalks {
   readonly views = new Map<number, Container>();
 
   /** `draw` makes the walking drawing of a unit (a passer's own, else the board's), or null when there is none. */
-  constructor(private draw: (id: number, heading: WalkHeading, size: number, passer: Unit | null) => Container | null) {}
+  constructor(
+    private draw: (id: number, heading: WalkHeading, size: number, passer: Unit | null) => Container | null,
+    private turn: Turn = (_id, view) => view,
+  ) {}
 
   /**
    * Walks unit `id` along `points` after `delay` tiles' time, hidden until then (a unit dropped once its
@@ -116,13 +125,21 @@ export class UnitWalks {
       if (p.done || !view) {
         this.drop(w.walker);
         w.walker = null;
-        if (view) view.visible = true;
         if (p.done) this.walks.delete(id);
-        if (view) view.position.set(Math.round(p.x * size), Math.round(p.y * size));
+        if (!view) continue;
+        const rest = p.done ? this.turn(id, view, null, w.points, 0) : view;
+        rest.visible = true;
+        rest.position.set(Math.round(p.x * size), Math.round(p.y * size));
         continue;
       }
       w.walker = this.walker(id, p.heading, size, w.walker, w.passer?.unit ?? null);
-      this.place(w.walker, view, p.x * size, p.y * size);
+      let shown = view;
+      if (!w.walker.view) {
+        const step = Math.min(w.points.length - 1, Math.floor(w.t / walkMs(1)) + 1);
+        shown = this.turn(id, view, w.passer?.unit ?? null, w.points, step);
+        if (w.passer) w.passer.view = shown;
+      }
+      this.place(w.walker, shown, p.x * size, p.y * size);
     }
     const march = selected && !this.walks.has(selected.id) ? selected : null;
     const view = march && views.get(march.id);
