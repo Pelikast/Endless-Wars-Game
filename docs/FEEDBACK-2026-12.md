@@ -384,8 +384,8 @@ Results of lot O (server and database written and tested here, nothing deployed)
 - **Seen on the built client** (`scripts/e2e/waiting-score.cjs`): won signed out, page reloaded, signed in, score verified on
   the board. It runs on the local service: the real server is covered by the SQL tests and by both
   functions run against a stand-in database (verified, resumed, versus, older rules, newer client, refusals), never live.
-- **Left to the owner**: the four community games refused wrongly are accepted by this code. Restoring them means changing
-  their rows in production; not done.
+- **The four community games refused wrongly**: restored on the owner's decision (24/12/2026, session 117), after a replay
+  with the deployed code: three wins, now on their maps' boards, and one defeat.
 - **Known limit, older than this lot**: for the same reason, a campaign or War Room game at Hard or above may not be
   checkable on a large mission. Not changed here.
 
