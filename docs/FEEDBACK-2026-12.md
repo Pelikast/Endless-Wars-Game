@@ -400,6 +400,17 @@ Results of lot O (server and database written and tested here, nothing deployed)
 - [ ] P5. Publication: migration, eight edge functions, version 0.4.0, both repositories, the live site checked,
   message to the researcher.
 
+Notes left by lot O for lot P (its session was not started: the launch was refused by the automatic permission check, so the
+owner starts it):
+- P1: the waiting games are read with `runStore().all()` (`app/run-queue.ts` does not export a count yet); the end window
+  already says a score is kept (`online.keptSignedOut`), which the invitation must fit in, not repeat.
+- P2: "not verified" is already on the lines (`withVerification`); versus boards answer on the server (Easy and Normal,
+  `boardLevels`) but have no screen (`campaign.ts` leaves versus maps out), and `aw1:53` differs between the American and
+  the European ROM.
+- P4: also run `waiting-score.cjs`; run the client's suite apart from the others (on 4 cores, `mission-regions.test.ts` times out).
+- P5: order and live checks in `docs/PLAN.md`, "Suggested next step". The message to the researcher carries the full list of
+  AW1's mission endings (`docs/research/researcher-log.md`).
+
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
 
