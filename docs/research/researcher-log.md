@@ -69,6 +69,11 @@ Everything is judged against two variants: **original** (default, bugs included)
   units × 10 / weight` (integer divisions), so not a percentage. Land's End day 6, one Anti-Air of 13 units, weight 10:
   76 against 15, struck out; day 7: 71, then 66. The next type, Md Tank, costs 16000 of 19000, over the 50 % reserve: the
   counter step gives up, and the composition step buys the Md Tank. AW1 has no such veto.
+- **Profile byte `+0x01` (foot to neutral property ratio) decides nothing, in both games**: the community's note says "bugged in
+  AW2, always true"; confirmed, and the same in AW1. The cap (AW2 `0x08060894`, AW1 `0x08066F74`, same instructions) reads
+  `soldiers × 100 / (record 0's counters + 1) > [0x01]`; the counters stay at 0, so one soldier already gives 100, and every
+  profile we read has 20 (two of AW2's have 0). The byte is read, the test runs, its answer never changes. What limits the
+  Infantry is `[0x00]` (minimum) and `[0x02]` (share). AW2's neutral total does exist, at `+0x11` of record 0: another field.
 
 ## Exchanges
 
@@ -99,3 +104,6 @@ Everything is judged against two variants: **original** (default, bugs included)
   unit loses: 125 (T-Copter 11,2; Lander 5,7), 150 (Missiles 4,8), 152 (Landers 9,13 and 4,15), 156 (Drake's Lander 11,12, hard
   12,6), 158 (Infantry 15,7). Losing a whole group loses, normal only: 135 (12 units), 139 (13 units). Day limits: won on day 6
   (133), 10 (150), 8 (158); lost on day 15 (151). No rout for either side on 156.
+- **24/12/2026** (on 0.4.0): they quote the community's note on profile bytes `+0x00` to `+0x03` (forums.warsworldnews.com, post
+  417223; not opened, only their quotation read). It agrees with 0.4.0, see "Rules answered". No code changed. Open for the
+  owner: whether "bugs fixed" should count the neutral properties, as the byte seems meant to.
