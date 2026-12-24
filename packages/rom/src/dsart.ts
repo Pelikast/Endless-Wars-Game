@@ -1,6 +1,7 @@
 import { composeSideCannons } from './blackcannon.js';
 import type { TerrainId, UnitTypeId } from '@awm/engine';
-import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
+import { ART_VERSION, ARMY_ORDER, type ArtKit } from './art.js';
+import { AutotileLearner } from './autotile.js';
 import { u16le, u16s, type GbaRom } from './bytes.js';
 import { UNITS } from './gba.js';
 import { GRAND_BOLT_CODES, isGrandBoltMap, readGrandBolt } from './dsgrandbolt.js';
@@ -190,15 +191,16 @@ function readUnitTextures(arm9: GbaRom, unitRow: number, frames: Uint8Array[]): 
  * The Grand Bolt's map is read with its own table, as the game does (`boltTable`: with the others' its Bolt would teach seas and
  * rivers laid out like nothing the game draws), and the Bolt's own codes teach nothing: its picture is not made of blocks.
  */
-function learnAutotile(table: Uint8Array, boltTable: Uint8Array | null, maps: [Uint16Array, number, number][]): ArtKit['autotile'] {
+function learnAutotile(table: Uint8Array, boltTable: Uint8Array | null, maps: [Uint16Array, number, number][], { blocks, tall }: Pick<ArtKit, 'blocks' | 'tall'>, tiles: Uint8Array, palette: Uint16Array): Pick<ArtKit, 'autotile' | 'blocks' | 'shapes'> {
   const learner = new AutotileLearner(table, 0x3ff);
   for (const [ids, w, h] of maps) learner.add(ids.map((c) => c & 0x3ff), w, h, boltTable && isGrandBoltMap(ids, boltTable) ? boltTable : table);
-  const autotile = learner.result();
+  const drawing = learner.result(blocks, tiles, palette, tall);
+  const { autotile } = drawing;
   const drawnApart = (code: number) => PROPERTY_CODES.has(code) || GRAND_BOLT_CODES.has(code);
   for (const k of Object.keys(autotile)) if (drawnApart(Number(k.split(/[:|]/)[0]))) delete autotile[k];
   const plain = autotile['1'];
   if (plain) for (const c of PROPERTY_CODES) autotile[String(c)] = plain;
-  return autotile;
+  return drawing;
 }
 
 /** A BG palette file: 16 rows of 16 colours. */
@@ -244,7 +246,6 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     game: 'awds',
     version: ART_VERSION,
     bgTiles: clearTiles ?? bgTiles,
-    blocks,
     // Snow is the snow landscape's palette (Dual Strike's weather leaves the map as it is); no rain palette.
     bgPalettes: palFiles.snow ? [bgPalette(palFiles.normal), bgPalette(palFiles.snow)] : [bgPalette(palFiles.normal)],
     armyPalettes,
@@ -252,7 +253,7 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     unitTiles: unitArt.unitTiles,
     units: unitArt.units,
     frames: unitArt.frames,
-    autotile: learnAutotile(table, file(GRAND_BOLT_FILES.table), maps),
+    ...learnAutotile(table, file(GRAND_BOLT_FILES.table), maps, { blocks, tall }, bgTiles, bgPalette(palFiles.normal)),
     tall,
     tallBuildings,
     unitSize: 32,

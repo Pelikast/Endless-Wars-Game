@@ -1,7 +1,11 @@
+import type { AutotileShapes } from './autotile.js';
 import type { BattleFace } from './battle.js';
-import { TERRAINS, type GameId, type Landscape, type TerrainId, type UnitTypeId } from '@awm/engine';
-import { ARMIES, TERRAIN_CODE_OF } from './gba.js';
+import type { GameId, Landscape, UnitTypeId } from '@awm/engine';
+import { ARMIES } from './gba.js';
 import type { MeteorKit } from './gbameteor.js';
+import { putEntry, putTile, rgb555 } from './pixels.js';
+
+export { rgb555 };
 
 /**
  * Map graphics read from the player's ROM (terrain tiles, buildings, unit
@@ -9,7 +13,7 @@ import type { MeteorKit } from './gbameteor.js';
  * by the client's ROM theme. Nothing here is ever committed or sent.
  *
  * This file holds the kit and what the client draws from it; the readers are in `gbaart.ts`
- * and `dsart.ts`.
+ * and `dsart.ts`, the choice of each tile's block in `autotile.ts`.
  *
  * AW2 (`readAw2Art`; see docs/research/README.md, "Map graphics"):
  * - the map tileset is LZ77 data loaded at 0x06008000 (BG char block 2): 768 4bpp tiles;
@@ -39,7 +43,10 @@ export interface ArtKit {
   version: number;
   /** 4bpp 8x8 tiles of the map tileset. */
   bgTiles: Uint8Array;
-  /** Four tilemap entries (top left, top right, bottom left, bottom right) per map tile id. */
+  /**
+   * Four tilemap entries (top left, top right, bottom left, bottom right) per map tile id: the
+   * game's 0x400, then those composed for `shapes`.
+   */
   blocks: Uint16Array;
   /**
    * BG palettes per weather: clear, snow, rain (128 BGR555 colours each on GBA). Dual Strike has
@@ -56,8 +63,10 @@ export interface ArtKit {
   units: Partial<Record<UnitTypeId, number[]>>;
   /** Offset added to a sprite index for each animation frame. */
   frames: number[];
-  /** Map tile id for a terrain and its neighbourhood, learned from the game's own maps (`blockKey`). */
+  /** Map tile id for a terrain and its neighbourhood, learned from the game's own maps (`autotile.ts`). */
   autotile: Record<string, number>;
+  /** What draws the neighbourhoods those maps never show. Absent from kits read before. */
+  shapes?: AutotileShapes;
   /**
    * Dual Strike: 16x32 drawings standing on map tile ids (reaching into the
    * tile above): [first `bgTiles` tile of 2x4 tiles in rows, palette].
@@ -153,152 +162,15 @@ export interface UnitWalk {
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
 }
 
-export const ART_VERSION = 9;
+export const ART_VERSION = 10;
 
 /** Army order of the palettes and of `ArtKit.units`. */
 export const ARMY_ORDER = ARMIES.slice(1) as string[];
 
-/** Neighbourhood class of a terrain code, for the autotile keys. */
-const GROUP = 'llrmfdhwhhhhbshpphhwh';
-function group(code: number): string {
-  return code < 0 ? 'x' : code >= 21 ? 'h' : (GROUP[code] ?? 'l');
-}
-
-/** Order of the neighbours in a key: N, NE, E, SE, S, SW, W, NW. */
-const AROUND = [
-  [0, -1],
-  [1, -1],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-  [-1, 1],
-  [-1, 0],
-  [-1, -1],
-] as const;
-
-/** Keys from the most to the least precise: every neighbour, then the four sides, then the terrain alone. */
-function keys(codeAt: (x: number, y: number) => number, x: number, y: number): string[] {
-  const self = codeAt(x, y);
-  const g = AROUND.map(([dx, dy]) => group(codeAt(x + dx, y + dy)));
-  const own = group(self);
-  const side = (a: string[]) => a.filter((_, i) => i % 2 === 0).join('');
-  const inner = g.map((c) => (c === 'x' ? own : c));
-  return [`${self}:${g.join('')}`, `${self}:${inner.join('')}`, `${self}|${side(g)}`, `${self}|${side(inner)}`, `${self}`];
-}
-
-/** Counts which tile id the game's maps use for each terrain and neighbourhood. */
-export class AutotileLearner {
-  private counts = new Map<string, Map<number, number>>();
-  /** Next, less precise key of each key. */
-  private parent = new Map<string, string>();
-  /** `mask`: bits of a map tile id that index the table (GBA 0x1ff, Dual Strike 0x3ff). */
-  constructor(private table: Uint8Array, private mask = 0x1ff) {}
-
-  /** `table`: the map's own tile table when the game reads it with another (Dual Strike's Grand Bolt map). */
-  add(ids: ArrayLike<number>, w: number, h: number, table: Uint8Array = this.table): void {
-    const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : table[ids[y * w + x]! & this.mask]! & 0x1f);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const id = ids[y * w + x]!;
-        const ks = keys(codeAt, x, y);
-        ks.forEach((k, i) => i + 1 < ks.length && this.parent.set(k, ks[i + 1]!));
-        for (const k of ks) {
-          let m = this.counts.get(k);
-          if (!m) this.counts.set(k, (m = new Map()));
-          m.set(id, (m.get(id) ?? 0) + 1);
-        }
-      }
-    }
-  }
-
-  result(): Record<string, number> {
-    const best = new Map<string, number>();
-    for (const [k, m] of this.counts) {
-      let id = -1;
-      let n = 0;
-      // Ties go to the lowest id, so the result does not depend on map order.
-      for (const [i, c] of m) if (c > n || (c === n && i < id)) [id, n] = [i, c];
-      best.set(k, id);
-    }
-    // A key that picks what the next one would is left out (the lookup falls through to it).
-    const out: Record<string, number> = {};
-    for (const [k, id] of best) {
-      const up = this.parent.get(k);
-      if (up === undefined || best.get(up) !== id) out[k] = id;
-    }
-    return out;
-  }
-}
-
-/** The terrain code a kit draws an engine terrain with (Dual Strike has a com tower of its own, code 22). */
-function terrainCode(kit: ArtKit, t: TerrainId): number {
-  return t === 'comTower' && kit.game === 'awds' ? 22 : (TERRAIN_CODE_OF[t] ?? 1);
-}
-
-/**
- * Terrains a kit has no drawing of: no block learned from its game's maps (`terrainBlocks` draws
- * a plain instead) and no building (AW1: pipes, seams, silos, labs, the ground of Black Hole's
- * structures).
- */
-export function undrawnTerrains(kit: ArtKit): Set<TerrainId> {
-  const codes = new Set(Object.keys(kit.autotile).map((k) => k.split(/[:|]/)[0]));
-  const building = (t: TerrainId) => !!kit.tallBuildings?.[t] || !!kit.tallBuildings?.[`${t}:neutral`];
-  return new Set(TERRAINS.filter((t) => !codes.has(String(terrainCode(kit, t))) && !building(t)));
-}
-
-/** Map tile ids to draw a grid of engine terrains (`structure` cells get their own blocks too). */
-export function terrainBlocks(kit: ArtKit, w: number, h: number, terrainAt: (i: number) => TerrainId): Uint16Array {
-  const codes = new Int8Array(w * h);
-  for (let i = 0; i < w * h; i++) codes[i] = terrainCode(kit, terrainAt(i));
-  const codeAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : codes[y * w + x]!);
-  const out = new Uint16Array(w * h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let id: number | undefined;
-      for (const k of keys(codeAt, x, y)) if ((id = kit.autotile[k]) !== undefined) break;
-      out[y * w + x] = id ?? kit.autotile['1'] ?? 0;
-    }
-  }
-  return out;
-}
-
-/** 8-bit channels of a BGR555 colour, as the GBA screen shows it. */
-export function rgb555(c: number): [number, number, number] {
-  const r = c & 31;
-  const g = (c >> 5) & 31;
-  const b = (c >> 10) & 31;
-  return [(r << 3) | (r >> 2), (g << 3) | (g >> 2), (b << 3) | (b >> 2)];
-}
-
-/** Puts one 4bpp tile into a 16x16 RGBA buffer at (ox, oy). Colour 0 stays transparent when `clear`. */
-function putTile(out: Uint8ClampedArray, tiles: Uint8Array, tile: number, pal: ArrayLike<number>, palBase: number, ox: number, oy: number, hf: boolean, vf: boolean, clear: boolean, width = 16): void {
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      const sx = hf ? 7 - x : x;
-      const sy = vf ? 7 - y : y;
-      const b = tiles[tile * 32 + sy * 4 + (sx >> 1)] ?? 0;
-      const v = sx & 1 ? b >> 4 : b & 15;
-      const o = ((oy + y) * width + ox + x) * 4;
-      if (v === 0 && clear) {
-        out[o + 3] = 0;
-        continue;
-      }
-      const [r, g, bl] = rgb555(pal[palBase + v] ?? 0);
-      out[o] = r;
-      out[o + 1] = g;
-      out[o + 2] = bl;
-      out[o + 3] = 255;
-    }
-  }
-}
-
 /** RGBA pixels (16x16) of a map tile id, in a look (`MapLook`; clear by default). */
 export function blockPixels(kit: ArtKit, id: number, look: MapLook = clearLook(kit)): Uint8ClampedArray {
   const out = new Uint8ClampedArray(16 * 16 * 4);
-  for (let q = 0; q < 4; q++) {
-    const e = kit.blocks[id * 4 + q] ?? 0;
-    putTile(out, look.tiles, e & 0x3ff, look.palette, (e >> 12) * 16, (q & 1) * 8, (q >> 1) * 8, !!(e & 0x400), !!(e & 0x800), false);
-  }
+  for (let q = 0; q < 4; q++) putEntry(out, look.tiles, kit.blocks[id * 4 + q] ?? 0, look.palette, (q & 1) * 8, (q >> 1) * 8);
   return out;
 }
 

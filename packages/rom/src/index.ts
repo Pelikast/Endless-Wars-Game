@@ -22,6 +22,7 @@ export * from './types.js';
 export { SIDE_FLASH_OFFSET } from './blackcannon.js';
 export { chooseLanguage, isRomLanguage } from './language.js';
 export * from './art.js';
+export * from './autotile.js';
 export * from './sound.js';
 export * from './battle.js';
 export type { CaptureKit, SpriteAnimation, SpriteCell } from './dscapture.js';

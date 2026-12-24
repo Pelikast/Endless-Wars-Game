@@ -1,5 +1,6 @@
 import { isProperty, type TerrainId, type UnitTypeId } from '@awm/engine';
-import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
+import { ART_VERSION, ARMY_ORDER, type ArtKit } from './art.js';
+import { AutotileLearner } from './autotile.js';
 import { lz77, u16le, u16s, type GbaRom } from './bytes.js';
 import { TERRAIN_CODE_OF, UNITS } from './gba.js';
 import { readAw2Objects, type Aw2Objects } from './gbastructures.js';
@@ -101,11 +102,11 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
   const armyPalettes = pal(armies, 160);
   const objects = readAw2Objects(rom);
   const built = objects && withProperties(bgTiles, bgPalettes, objects);
+  const drawing = learner.result(blocks, bgTiles, bgPalettes[0]!);
   return {
     game: 'aw2',
     version: ART_VERSION,
     bgTiles: built?.tiles ?? bgTiles,
-    blocks,
     bgPalettes: built?.palettes ?? bgPalettes,
     armyPalettes,
     buildings: {},
@@ -113,7 +114,7 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     unitTiles,
     units,
     frames,
-    autotile: learner.result(),
+    ...drawing,
     ...(objects ? { structures: objects.structures, structureSheet: objects.structureSheet } : {}),
   };
 }
@@ -199,8 +200,9 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
   const frames = [0, count, count * 2];
   const learner = new AutotileLearner(table);
   for (const [ids, w, h] of maps) learner.add(ids, w, h);
-  const autotile = learner.result();
   const bgPalettes = [pal(clear, 128), pal(clear + 0x100, 128), pal(clear + 0x200, 128)];
+  const drawing = learner.result(blocks, bgTiles, bgPalettes[0]!);
+  const { autotile } = drawing;
   const found = readAw1Buildings(rom);
   let tiles = bgTiles;
   let tallBuildings: Record<string, [number, number]> | undefined;
@@ -227,7 +229,6 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     game: 'aw1',
     version: ART_VERSION,
     bgTiles: tiles,
-    blocks,
     bgPalettes,
     armyPalettes: pal(armies, 160),
     buildings: {},
@@ -235,7 +236,7 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     unitTiles: rom.bytes.slice(sheet, sheet + frames.length * count * 4 * 32),
     units,
     frames,
-    autotile,
+    ...drawing,
   };
 }
 

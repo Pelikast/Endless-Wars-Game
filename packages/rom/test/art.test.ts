@@ -21,7 +21,7 @@ describe.skipIf(!has)('AW2 map graphics', () => {
     expect(art).toBeDefined();
     const a = art!;
     expect(a.bgTiles.length).toBeGreaterThanOrEqual(0x300 * 32);
-    expect(a.blocks.length).toBe(0x400 * 4);
+    expect(a.blocks.length).toBeGreaterThanOrEqual(0x400 * 4);
     // Terrain palettes, then the HQs' (neutral and the five armies).
     expect(a.bgPalettes.map((p) => p.length)).toEqual([224, 224, 224]);
     expect(a.armyPalettes.length).toBe(160);
@@ -132,7 +132,7 @@ describe.skipIf(!has1)('AW1 map graphics', () => {
     const bytes = new Uint8Array(readFileSync(path1));
     const a = readRom(bytes).art!;
     expect(a.game).toBe('aw1');
-    expect(a.blocks.length).toBe(0x400 * 4);
+    expect(a.blocks.length).toBeGreaterThanOrEqual(0x400 * 4);
     // Terrain palettes, then the buildings' (neutral and the five armies).
     expect(a.bgPalettes.map((p) => p.length)).toEqual([224, 224, 224]);
     expect(a.armyPalettes.length).toBe(160);
@@ -185,7 +185,7 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
     expect(art?.game).toBe('awds');
     const a = art!;
     expect(a.unitSize).toBe(32);
-    expect(a.blocks.length).toBe(0x400 * 4);
+    expect(a.blocks.length).toBeGreaterThanOrEqual(0x400 * 4);
     expect(Object.keys(a.units).length).toBe(26);
     for (const row of Object.values(a.units)) for (const n of row!) expect(n).toBeLessThan(a.frames[1]!);
     expect(alpha(spritePixels(a, a.units.megatank![0]!, armyPalette(a, 0)))).toBeGreaterThan(200);
