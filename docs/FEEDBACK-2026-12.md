@@ -293,16 +293,32 @@ Results of lot L:
   the caller's own hash (`p_map_hash`), so a player with the new reader sees a new, empty board. A mission game saved
   before keeps the map it started with.
 
-#### Lot M: drawings on the map — 1 session
-- [ ] M1. *(high)* Unknown neighbourhoods: closest learned shape with the same connections (rivers, roads, bridges,
+#### Lot M: drawings on the map — done (24/12/2026, session 114; nothing published)
+- [x] M1. *(high)* Unknown neighbourhoods: closest learned shape with the same connections (rivers, roads, bridges,
   pipes, coasts, shoals), halves or quarters of known tiles when no whole tile connects, mountain tops consistent.
   Tests: every combination of sides × 3 kits, no open end facing a neighbour that connects; original maps in their own
   graphics pixel-identical. Reference pictures: Coilwaiters × 3 kits, `aw2:138` in DS graphics.
-- [ ] M2. *(medium)* Black Cannon left and right: 3 kits, flat board and HD-2D, firing animation included.
-- [ ] M3. *(medium)* HD-2D water outline (`render/diorama/water.ts`), after M1: rivers, mouths, one-tile ponds.
-- [ ] M4. *(medium)* A unit faces its move (last horizontal step) during the move and while its action menu is open,
+- [x] M2. *(medium)* Black Cannon left and right: 3 kits, flat board and HD-2D, firing animation included.
+- [x] M3. *(medium)* HD-2D water outline (`render/diorama/water.ts`), after M1: rivers, mouths, one-tile ponds.
+- [x] M4. *(medium)* A unit faces its move (last horizontal step) during the move and while its action menu is open,
   then its resting side; first look at what the originals do in the emulator, and follow them if they differ.
-- [ ] M5. Contact sheets looked at by the orchestrator, sent to the owner.
+- [x] M5. Contact sheets looked at by the orchestrator, sent to the owner.
+
+Results of lot M (`docs/research/README.md` for the drawings, `docs/research/emulator.md` § 5 (j) for the moves):
+- **M1** (`rom/autotile.ts`, `autotile-shapes.ts`, `autotile-compose.ts`): a neighbourhood no map of the ROM shows takes
+  the learned shape with the same connections, else one composed from the quarters of known tiles. The maps of the six
+  ROMs in their own graphics keep the same blocks (compared before and after). Left as is: a lone pipe and a lone
+  shoal are composed shapes no game draws; beside a river running out at sea, one sea tile of Dual Strike keeps a bit
+  of bank (that exact neighbourhood comes from its map Lock Ridge).
+- **M2** (`rom/blackcannon.ts`): left and right composed from the ROM's own pixels, the flash at the muzzle, 3 kits.
+  Two older faults fixed on the way: Dual Strike's 3x3 structures stood a tile too high, and in HD-2D its cannon
+  vanished when it touched the map's west edge.
+- **M3**: the water surface is cut by the drawing's own water pixels, with a one-pixel foam at the shore.
+- **M4**: the originals have walking drawings in all three games (the "Findings" above were wrong for the GBA), read now
+  (`rom/gbawalk.ts`): side, up and down while moving, the heading kept while the action menu is open, then the resting
+  side. Not changed: the client opens the menu before the walk, the originals after it; they also raise a selected unit
+  by 3 pixels, the client does not.
+- `ART_VERSION` 10: players load their ROMs again, as for `ROM_READER_VERSION` 32 (one reload for the whole 0.4.0).
 
 #### Lot N: menus and screens — 1 session (skill `pixel-art-ui`)
 - [ ] N1. *(medium)* Options in a game: tabs, one short page each without scrolling on a phone: Sound, Game, Display,
