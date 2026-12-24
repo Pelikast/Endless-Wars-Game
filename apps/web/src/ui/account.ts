@@ -46,7 +46,7 @@ export function signInSpec(s: { email: string; codeSent: boolean }, remote: bool
   };
 }
 
-export function renameSpec(me: Profile, status: string): FormSpec {
+function renameSpec(me: Profile, status: string): FormSpec {
   return {
     title: t('online.rename'),
     lines: [paraLine(t('online.newName')), { kind: 'field', id: 'name', label: t('online.name'), value: me.name, max: 24 }],
