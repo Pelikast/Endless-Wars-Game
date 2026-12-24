@@ -9,63 +9,23 @@
  * The service role key makes the accounts and their sign-in codes with the auth server's admin API
  * (no e-mail is sent); it stays in that machine's environment, never in the repository or the chat.
  */
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import type { Action, MapDef } from '@awm/engine';
 import { nextAiAction } from '@awm/ai';
-import { applyViewDiff, canonicalJson, OnlineError, rulesFor, SupabaseMatches, SupabaseService, type MatchView } from '@awm/online';
+import { applyViewDiff, canonicalJson, OnlineError, rulesFor, SupabaseMatches, type MatchView } from '@awm/online';
 import river from '../apps/web/src/maps/river.json';
+import { check, exitWithVerdict, liveProject, ms, refusal } from './live-project.js';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const env = Object.fromEntries(
-  readFileSync(`${root}apps/web/.env.production`, 'utf8')
-    .split('\n')
-    .flatMap((l) => (/^[A-Z_]+=/.test(l) ? [l.split('=', 2) as [string, string]] : [])),
-);
-const url = env.VITE_SUPABASE_URL;
-const anonKey = env.VITE_SUPABASE_ANON_KEY;
-const admin = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !anonKey || !admin) throw new Error('Needs apps/web/.env.production and SUPABASE_SERVICE_ROLE_KEY.');
-const adminHeaders = { apikey: admin, Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' };
+const project = liveProject();
+const { url, anonKey } = project;
 const orders = Number(process.argv[2] ?? 60);
 
-let failures = 0;
-function check(ok: boolean, what: string) {
-  if (!ok) failures++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-}
-
-async function jsonOf(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${res.status} ${text.slice(0, 200)}`);
-  return text ? JSON.parse(text) : null;
-}
-
-/** A confirmed account and a signed-in client for it (its sign-in code made by the auth server's admin API). */
+/** A throw-away account and its client, with the battles' service. */
 async function player(label: string) {
-  const email = `ew-match-e2e-${label}-${Date.now().toString(36)}@example.com`;
-  await jsonOf(await fetch(`${url}/auth/v1/admin/users`, { method: 'POST', headers: adminHeaders, body: JSON.stringify({ email, email_confirm: true }) }));
-  const link = (await jsonOf(await fetch(`${url}/auth/v1/admin/generate_link`, { method: 'POST', headers: adminHeaders, body: JSON.stringify({ type: 'magiclink', email }) }))) as { email_otp?: string; properties?: { email_otp?: string } };
-  const code = link.email_otp ?? link.properties?.email_otp;
-  if (!code) throw new Error('no sign-in code');
-  const online = new SupabaseService({ url: url!, anonKey: anonKey! });
-  await online.verifyCode(email, code);
-  await online.rename(`E2E ${label}`);
+  const { online } = await project.player('match-e2e', label);
   return { online, matches: new SupabaseMatches(online) };
 }
 
-const reasonOf = (e: unknown) => (e instanceof OnlineError ? `${e.code}:${e.reason ?? ''}` : String(e));
-async function refusal(p: Promise<unknown>): Promise<string> {
-  try {
-    await p;
-    return 'accepted';
-  } catch (e) {
-    return reasonOf(e);
-  }
-}
-
 const percentile = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))] ?? NaN;
-const ms = (t0: number) => Math.round(performance.now() - t0);
 function timed<T>(times: number[], p: Promise<T>): Promise<T> {
   const t0 = performance.now();
   return p.finally(() => times.push(ms(t0)));
@@ -155,5 +115,4 @@ await bob.online.deleteAccount();
 
 const stats = (xs: number[]) => (xs.length ? `n=${xs.length} first=${xs[0]} p50=${percentile(xs.slice(1), 50)} p95=${percentile(xs.slice(1), 95)} max=${Math.max(...xs)} ms` : 'none');
 for (const [k, xs] of Object.entries(times)) console.log(`${k.padEnd(6)} ${stats(xs)}`);
-console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
-process.exit(failures ? 1 : 0);
+exitWithVerdict();
