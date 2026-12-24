@@ -346,14 +346,14 @@ Results of lot N (client only; engine, AI, online, ROM reader and server untouch
 - Left as is: the key hints at the bottom are cut on the right at 390 px (hidden on touch screens); the browser's Back
   from Privacy goes to the main menu (`BUGS.md`, R4).
 
-#### Lot O: shared scores, server and sending — 1 session, 2 if the versus boards need it
-- [ ] O1. *(high)* Why runs are lost: the 37 started and never sent, the 5 `aiMismatch`.
-- [ ] O2. *(high)* New migration (never applied before lot P): "not verified" scores, versus boards, RLS, SQL tests.
-- [ ] O3. *(high)* Games finished signed out keep their setup, log, seed and rules/AI revision on the device (bounded
+#### Lot O: shared scores, server and sending — done (24/12/2026, session 116; nothing published, nothing migrated)
+- [x] O1. *(high)* Why runs are lost: the 37 started and never sent, the 5 `aiMismatch`.
+- [x] O2. *(high)* New migration (never applied before lot P): "not verified" scores, versus boards, RLS, SQL tests.
+- [x] O3. *(high)* Games finished signed out keep their setup, log, seed and rules/AI revision on the device (bounded
   queue), and the server replays them when sent; one a new version can no longer replay is kept as "not verified".
-- [ ] O4. *(high)* Versus boards: one per map, by number of days, default settings only; replay time measured on the
+- [x] O4. *(high)* Versus boards: one per map, by number of days, default settings only; replay time measured on the
   largest maps against the edge limit.
-- [ ] O5. *(medium)* On sign-in, everything waiting is sent once, in the background, resumed after a cut; records
+- [x] O5. *(medium)* On sign-in, everything waiting is sent once, in the background, resumed after a cut; records
   from before 0.4.0 as "not verified", after the verified ones; each verified score replaces its own.
 
 Results of lot O (server and database written and tested here, nothing deployed):
@@ -370,9 +370,22 @@ Results of lot O (server and database written and tested here, nothing deployed)
   Clients already installed get the same answers as before.
 - **O3, server side**: `RULES_REVISION` (1), raised with every new replay reference (a test holds them together). A game
   started under older rules that no longer replays is kept as "not verified" with what the device found.
+- **O3, on the device** (IndexedDB `awm-runs`): a won game is written before it is sent, with its setup, log, seed, rules
+  revision and what the device found; 40 games at most, the best of each board among those the server handed no run.
+  Signed out or offline, the device draws the seed and the game is registered when sent. A game started by one player is
+  never sent under another account; one played signed out goes to the first account that signs in.
 - **O4, measured** (AI against AI, one computer action): Easy and Normal 5 to 14 ms on average, 70 ms at most, on every size up
   to 46x28 with 4 armies (23 s of computing for 60 days, about 20 calls); Hard, Extreme and Impossible 0.2 to 5.6 s, more
   than an edge function's 2 s. So versus boards exist at **Easy and Normal, on every map**, in default settings (COs included).
+- **O5**: the queue is emptied at start, at each sign-in and when the network returns, one game at a time and one tab at a
+  time; a registration is repeated safely (same key, same run), a long replay goes on where it stopped, and after six
+  failures a game is no longer sent on its own. Records from before 0.4.0 go once, at Normal and in the original variant
+  (their level was never kept), listed after the verified lines and hidden by the player's own verified one.
+- **Seen on the built client** (`scripts/e2e/waiting-score.cjs`): won signed out, page reloaded, signed in, score verified on
+  the board. It runs on the local service: the real server is covered by the SQL tests and by both
+  functions run against a stand-in database (verified, resumed, versus, older rules, newer client, refusals), never live.
+- **Left to the owner**: the four community games refused wrongly are accepted by this code. Restoring them means changing
+  their rows in production; not done.
 - **Known limit, older than this lot**: for the same reason, a campaign or War Room game at Hard or above may not be
   checkable on a large mission. Not changed here.
 
