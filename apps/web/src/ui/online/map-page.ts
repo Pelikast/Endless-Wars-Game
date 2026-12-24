@@ -8,7 +8,7 @@ import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
-import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
+import { formButton as button, paraLine as para, textLine as text, type FormLine, type FormSpec } from '../widgets/form.js';
 import { formatTime } from './text.js';
 import { mapFactsHtml, stepIn, variantLine } from './windows.js';
 
@@ -43,9 +43,6 @@ const markOf = (id: string): RatingKey | undefined => RATING_KEYS.find((k) => id
 /** The database takes a rating with at least one mark, any one of them. */
 export const hasMark = (rating: Rating): boolean => RATING_KEYS.some((k) => rating[k]);
 
-const text = (html: string): FormLine => ({ kind: 'text', html });
-const para = (s: string, cls = 'ew-ptext') => text(`<p class="${cls}">${esc(s)}</p>`);
-const button = (id: string, label: string, primary = false): FormButton => ({ id, label, primary });
 /** The way into a ranked game, or to the sign-in it needs. */
 const rankedButton = (me: Profile | null) => (me ? button('ranked', t('online.playRanked'), true) : button('signIn', t('online.signIn'), true));
 

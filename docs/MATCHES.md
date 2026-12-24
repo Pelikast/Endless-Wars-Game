@@ -17,7 +17,7 @@ removed Free Battle screen and by `home.ts`). Visible name: "Online battles" (`t
    share sheet (Web Share API: a short text with the code and the site's address) or "Copy the code" elsewhere.
    Not a link: the installed web app (iPhone home screen) cannot open links (decision of 18/12/2026, lot G).
 2. **Join.** The friend opens the Battles tab → "Join a battle" → types the code (any case, dash optional;
-   signs in with the e-mail code first if needed) → sees the map, game, creator and seats taken (`peek`) → picks a
+   signs in with the e-mail code first if needed, on Options › Account, and comes back) → sees the map, game, creator and seats taken (`peek`) → picks a
    CO → the battle starts. An old link `…/?join=<token>` still opens the same window with it filled in. 3 and 4 player maps fill
    seat by seat; the battle starts when the last seat is taken.
 3. **Play a turn.** The usual game screen. Each order goes to the server, which answers with its result
@@ -469,7 +469,8 @@ The screens of client play, all behind `?dev=matches` (`devMatches` in `ui/boot.
   own maps, then the demo maps under their localised name; fog, starting funds 0 to 10 000, 1 / 3 / 7 days or no
   limit, CO; `checkMatchMap` before sending, its reasons as `online.reasons.*`); the invitation window shows the link
   in a field, Share (Web Share) where the device has it, else Copy; joining (CO); sign-in in the screen's own window,
-  so a link waits through it. Rows are `.battlecard`; `window.awmBattles` is the screen (test hooks, `ENGINEERING.md`
+  so a link waits through it (since lot N5 the window is that of Options › Account, `ui/account.ts`, which gives the
+  player back to the screen that asked, `ui/online/sign-in-return.ts`). Rows are `.battlecard`; `window.awmBattles` is the screen (test hooks, `ENGINEERING.md`
   § 2.5). The main menu's Online entry carries the number of battles waiting for the player (`MainMenu.setBadge`).
   **Community maps** are not offered yet (their page would need a "New battle" button with `mapId`): lot 5.
 - **On the game screen** (`app/match-screen.ts`, wired by `openBattle` in `app/screens.ts`): `loadBattle` makes the

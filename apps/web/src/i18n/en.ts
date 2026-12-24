@@ -246,7 +246,7 @@ export const en = {
   missionBoard: {
     open: 'Leaderboard',
     counts: 'This game will count on the leaderboard (computer: {level}).',
-    signIn: 'Sign in (Community maps › Account) for your wins to count on the leaderboard.',
+    signIn: 'Sign in (Options › Account) for your wins to count on the leaderboard.',
     offline: 'Offline: this game keeps its record on this device but does not count on the leaderboard.',
     changed: 'Setup changed: not ranked (the leaderboard plays the mission’s own armies and COs, every computer at the same level).',
     rule: 'Each player’s best win: score, then days, units lost and time. Current computer player only.',
@@ -699,7 +699,7 @@ export const en = {
   },
   online: {
     title: 'Community maps',
-    tabs: { maps: 'Maps', account: 'Account' },
+    tabs: { maps: 'Maps' },
     sortBy: 'Sort',
     name: 'Name',
     searchRow: 'Find a map…',
@@ -991,8 +991,9 @@ export const en = {
       pending: 'waiting to send',
       synced: 'up to date',
     },
-    hint: 'Your progress (the game in progress and your mission records) is saved on this device at the end of each turn, and in the cloud when you are signed in. Offline, it waits on this device and is sent as soon as the server can be reached. A: try again now.',
-    signInHint: 'Sign in from Online to keep it in the cloud and find it on your other devices.',
+    hint: 'Your progress (the game in progress and your mission records) is saved on this device at the end of each turn, and in the cloud when you are signed in. Offline, it waits on this device and is sent as soon as the server can be reached.',
+    retryHint: 'A: try again now.',
+    signInHint: 'Choose this line to sign in (Options › Account): your progress is then kept in the cloud and found on your other devices.',
     unavailableHint: 'This version of the game has no server: your progress stays on this device.',
     export: 'Export to a file…',
     exportHint: 'Saves your progress in a .json file on this device (never any ROM data), to keep it or load it on another device.',
@@ -1032,6 +1033,7 @@ export const en = {
     none: "No ROM on this device.",
   },
   account: {
+    tab: 'Account',
     delete: 'Delete my account',
     erased: 'Erased for good: your e-mail address, your player name, your cloud saves, your ranked scores (maps and missions), your marks and your reports.',
     kept: 'Your published maps stay playable, under the name “deleted player”, so other players keep their leaderboards.',

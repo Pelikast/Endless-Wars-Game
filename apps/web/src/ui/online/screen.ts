@@ -12,16 +12,13 @@ import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import { FilterBox } from './filters.js';
 import { onlineErrorText } from './text.js';
+import type { OnlinePlace, OnlineTab } from './sign-in-return.js';
 import { loadBoard, loadMapPage, mapPageSpec, pressOnMap, stepOnMap, MAP_TABS, type MapPage, type MapPageActions, type MapTab } from './map-page.js';
 import {
   BASES,
-  confirmsDeletion,
-  deleteAccountSpec,
   mapFactsHtml,
   publishSpec,
-  renameSpec,
   searchSpec,
-  signInSpec,
   SORTS,
   stepIn,
   type Publishing,
@@ -37,34 +34,31 @@ interface OnlineHooks extends ScreenHooks {
   edit(m: PublishedMap): void;
   /** A map was published from the editor: remember its id for the next version. */
   published(localId: string, id: string): void;
-  /** Opens the privacy and rules page. */
-  privacy(): void;
+  /** Signing in (Options › Account), which leads back to `place`. */
+  signIn(place: OnlinePlace): void;
 }
 
-type Tab = 'maps' | 'mine' | 'account';
-const TABS: Tab[] = ['maps', 'mine', 'account'];
+const TABS: OnlineTab[] = ['maps', 'mine'];
 
-type Entry = { kind: 'signIn' | 'rename' | 'signOut' | 'deleteAccount' | 'privacy' | 'none' } | { kind: 'map'; map: MapSummary };
+type Entry = { kind: 'signIn' | 'none' } | { kind: 'map'; map: MapSummary };
 
-/** The window over the list; `then`: where signing in leads (back there when it is closed too). */
-type Win = { kind: 'search'; draft: Query } | { kind: 'signin'; then: Win | null } | { kind: 'rename' } | { kind: 'delete' } | { kind: 'publish' } | { kind: 'map'; page: MapPage };
+/** The window over the list. */
+type Win = { kind: 'search'; draft: Query } | { kind: 'publish' } | { kind: 'map'; page: MapPage };
 
 /**
  * The online screen of the main menu: tabs for the maps shared by players
- * (their sort, game and search in a box of their own, `FilterBox`), the maps
- * I published and my account. A on a map opens
+ * (their sort, game and search in a box of their own, `FilterBox`) and the maps
+ * I published. A on a map opens
  * its page in a window (ranked game, leaderboard per level, marks, report);
- * signing in with an e-mail code, the player's name, searching and
- * publishing a map from the editor are windows with real text fields.
+ * searching and publishing a map from the editor are windows with real text
+ * fields. Signing in happens on Options, which leads back here.
  */
 export class OnlineScreen extends PickScreen {
-  private tab: Tab = 'maps';
+  private tab: OnlineTab = 'maps';
   private query: Query = { text: '', sort: 'top', base: '' };
   private results: Record<'maps' | 'mine', MapSummary[] | null> = { maps: null, mine: null };
   private level: AiLevel = 'normal';
   private fixBugs = false;
-  private email = '';
-  private codeSent = false;
   private publishing: Publishing | null = null;
   private win: Win | null = null;
   private form: FormWindow | null = null;
@@ -117,6 +111,25 @@ export class OnlineScreen extends PickScreen {
     return this.run(() => this.loadResults());
   }
 
+  /** The screen as it was before signing in: its tab, its search and the window that asked. */
+  restore({ tab, query, open }: OnlinePlace): void {
+    this.tab = tab;
+    this.query = query;
+    if (open?.kind === 'publish') return this.publish(open.map, open.localId, open.id);
+    this.filters.reset();
+    this.refresh(0);
+    if (!open) return void this.browse();
+    const { page } = open;
+    this.level = page.level;
+    this.fixBugs = page.fixBugs;
+    this.show({ kind: 'map', page });
+    // Read again: signed in, the page also holds the player's own marks.
+    void this.run(async () => {
+      await this.loadResults();
+      await this.loadMap(page.map.id);
+    });
+  }
+
   /** A map's page; with `level` (the game just played) it opens on that leaderboard. */
   openMap(id: string, level?: AiLevel, fixBugs?: boolean): Promise<void> {
     if (level) this.level = level;
@@ -126,8 +139,9 @@ export class OnlineScreen extends PickScreen {
 
   /** Publishing a map from the editor (`id`: its published id, for a new version); closing the window leaves. */
   publish(map: MapDef, localId: string, id?: string): void {
+    if (!this.service.user()) return this.signIn({ kind: 'publish', map, localId, ...(id ? { id } : {}) });
     this.publishing = { map, localId, ...(id ? { id } : {}), description: '', tags: '' };
-    this.show(this.service.user() ? { kind: 'publish' } : { kind: 'signin', then: { kind: 'publish' } });
+    this.show({ kind: 'publish' });
     if (!id) return;
     // The published description and tags are offered again; without them (offline) the form starts empty.
     void this.service
@@ -180,16 +194,14 @@ export class OnlineScreen extends PickScreen {
   // ---- The list.
 
   private entries(): Entry[] {
-    const me = this.service.user();
-    if (this.tab === 'account') return me ? [{ kind: 'rename' }, { kind: 'signOut' }, { kind: 'deleteAccount' }, { kind: 'privacy' }] : [{ kind: 'signIn' }, { kind: 'privacy' }];
-    if (this.tab === 'mine' && !me) return [{ kind: 'signIn' }];
+    if (this.tab === 'mine' && !this.service.user()) return [{ kind: 'signIn' }];
     const maps = (this.results[this.tab] ?? []).map((map): Entry => ({ kind: 'map', map }));
     const none: Entry[] = this.results[this.tab] && !maps.length ? [{ kind: 'none' }] : [];
     return [...maps, ...none];
   }
 
   protected tabs() {
-    const label = (tab: Tab) => t(tab === 'mine' ? 'online.mine' : `online.tabs.${tab}`);
+    const label = (tab: OnlineTab) => t(tab === 'mine' ? 'online.mine' : 'online.tabs.maps');
     return { tabs: TABS.map((id) => ({ id, label: label(id) })), current: this.tab };
   }
 
@@ -200,7 +212,6 @@ export class OnlineScreen extends PickScreen {
   }
 
   protected title(): string {
-    if (this.tab === 'account') return esc(t('online.title'));
     return esc(t(this.tab === 'mine' ? 'online.mine' : 'online.title'));
   }
 
@@ -208,8 +219,7 @@ export class OnlineScreen extends PickScreen {
     return this.entries().map((e): ListRow => {
       if (e.kind === 'map') return { html: `<span class="ew-name">${esc(e.map.name)}</span><span class="ew-count">${esc(t(`gamesShort.${e.map.base}`))}</span>`, cls: 'mapcard' };
       if (e.kind === 'none') return { html: `<span class="ew-name">${esc(t('online.noResults'))}</span>`, cls: 'off' };
-      const label = { signIn: 'online.signIn', rename: 'online.rename', signOut: 'online.signOut', deleteAccount: 'account.delete', privacy: 'privacy.title' }[e.kind];
-      return { html: `<span class="ew-name ew-action">${esc(t(label))}</span>`, cmd: e.kind };
+      return { html: `<span class="ew-name ew-action">${esc(t('online.signIn'))}</span>`, cmd: e.kind };
     });
   }
 
@@ -220,8 +230,6 @@ export class OnlineScreen extends PickScreen {
     const local = this.service.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('online.localOnly'))}</p>`;
     const me = this.service.user();
     if (e?.kind === 'map' && !this.filters.focus) return head + mapFactsHtml(e.map);
-    if (e?.kind === 'deleteAccount') return `${head}<p class="ew-ptext">${esc(t('account.erased'))}</p><p class="ew-ptext">${esc(t('account.kept'))}</p>`;
-    if (e?.kind === 'privacy') return `${head}<p class="ew-ptext">${esc(t('privacy.hint'))}</p>`;
     const filter = this.filters.focus;
     if (filter || e?.kind === 'none') {
       // Nothing found: one sentence on what to do; else what the filter does.
@@ -238,11 +246,11 @@ export class OnlineScreen extends PickScreen {
     if (!e || e.kind === 'none' || this.busy) return;
     this.online.sound('ui:confirm');
     if (e.kind === 'map') void this.openMap(e.map.id);
-    else if (e.kind === 'signIn') this.show({ kind: 'signin', then: null });
-    else if (e.kind === 'rename') this.show({ kind: 'rename' });
-    else if (e.kind === 'deleteAccount') this.show({ kind: 'delete' });
-    else if (e.kind === 'privacy') this.online.privacy();
-    else void this.run(() => this.service.signOut());
+    else this.signIn();
+  }
+
+  private signIn(open?: OnlinePlace['open']): void {
+    this.online.signIn({ tab: this.tab, query: this.query, ...(open ? { open } : {}) });
   }
 
   protected back(): void {
@@ -265,11 +273,9 @@ export class OnlineScreen extends PickScreen {
     const status = this.statusText();
     const me = this.service.user();
     if (win?.kind === 'search') return searchSpec(win.draft);
-    if (win?.kind === 'rename' && me) return renameSpec(me, status);
-    if (win?.kind === 'delete' && me) return deleteAccountSpec(me, status);
-    if (win?.kind === 'publish' && this.publishing) return publishSpec(this.publishing, this.service.remote, status);
     if (win?.kind === 'map') return mapPageSpec(win.page, me, this.minimap(win.page.map.map), status);
-    return signInSpec({ email: this.email, codeSent: this.codeSent }, this.service.remote, status);
+    if (this.publishing) return publishSpec(this.publishing, this.service.remote, status);
+    throw new Error('no window to draw');
   }
 
   /** The map at the largest whole size that leaves the window room for its text. */
@@ -297,13 +303,11 @@ export class OnlineScreen extends PickScreen {
     });
   }
 
-  /** B in a window: signing in goes back where it was asked from; publishing leaves the screen. */
+  /** B in a window; publishing leaves the screen. */
   private closeWindow(): void {
-    const win = this.win;
     this.online.sound('ui:close');
     this.status = '';
-    if (win?.kind === 'signin' && win.then?.kind === 'map') return this.show(win.then);
-    if (win?.kind === 'publish' || (win?.kind === 'signin' && win.then?.kind === 'publish')) return this.online.back();
+    if (this.win?.kind === 'publish') return this.online.back();
     this.closeSheet();
   }
 
@@ -343,54 +347,12 @@ export class OnlineScreen extends PickScreen {
     const win = this.win;
     if (this.busy || !win) return;
     if (win.kind === 'map') return pressOnMap(id, win.page, this.mapActions());
-    if (id === 'privacy') return this.online.privacy();
-    if (id === 'deleteAccount') return this.deleteAccount(values.name ?? '');
     if (id === 'search' && win.kind === 'search') {
       this.query = { ...win.draft, text: values.q?.trim() ?? '' };
       this.tab = 'maps';
       this.closeSheet();
       void this.browse();
-    } else if (id === 'sendCode') {
-      this.email = values.email?.trim() ?? '';
-      void this.run(async () => {
-        await this.service.requestCode(this.email);
-        this.codeSent = true;
-      });
-    } else if (id === 'verify' && win.kind === 'signin') {
-      void this.run(async () => {
-        await this.service.verifyCode(this.email, values.code ?? '');
-        this.codeSent = false;
-        if (win.then) {
-          this.show(win.then);
-          // The page was read signed out: the player's own marks are missing.
-          if (win.then.kind === 'map') await this.loadMap(win.then.page.map.id);
-        } else {
-          this.closeSheet();
-          await this.loadResults();
-        }
-      });
-    } else if (id === 'rename') {
-      void this.run(async () => {
-        await this.service.rename(values.name ?? '');
-        this.closeSheet();
-      });
     } else if (id === 'publish') this.sendMap(values);
-  }
-
-  /** Deletes the account once the player typed their name: signed out after, this device's data untouched. */
-  private deleteAccount(typed: string): void {
-    const me = this.service.user();
-    if (!me) return;
-    if (!confirmsDeletion(typed, me)) {
-      this.status = t('account.wrongName');
-      return this.render();
-    }
-    void this.run(async () => {
-      await this.service.deleteAccount();
-      this.results.mine = null;
-      this.closeSheet();
-      this.status = t('account.deletedOk');
-    });
   }
 
   private sendMap(values: Record<string, string>): void {
@@ -418,7 +380,7 @@ export class OnlineScreen extends PickScreen {
       playRanked: (...args) => this.online.playRanked(...args),
       playFree: (m) => this.online.playFree(m),
       edit: (m) => this.online.edit(m),
-      signIn: (page) => this.show({ kind: 'signin', then: { kind: 'map', page } }),
+      signIn: (page) => this.signIn({ kind: 'map', page }),
       run: (f) => this.run(f),
       confirm: (what, go) => this.confirm(what, go),
       say: (status) => (this.status = status),

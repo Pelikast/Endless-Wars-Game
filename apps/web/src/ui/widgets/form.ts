@@ -50,6 +50,11 @@ export interface FormSpec {
   focus?: string;
 }
 
+/** The lines and buttons most windows are made of. */
+export const textLine = (html: string): FormLine => ({ kind: 'text', html });
+export const paraLine = (s: string, cls = 'ew-ptext') => textLine(`<p class="${cls}">${esc(s)}</p>`);
+export const formButton = (id: string, label: string, primary = false): FormButton => ({ id, label, primary });
+
 interface FormHooks {
   step(id: string, dir: 1 | -1): void;
   tab?(id: string): void;

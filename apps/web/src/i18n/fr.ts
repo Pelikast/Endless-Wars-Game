@@ -247,7 +247,7 @@ export const fr: Messages = {
   missionBoard: {
     open: 'Classement',
     counts: 'Cette partie comptera au classement (ordinateur : {level}).',
-    signIn: 'Connecte-toi (Cartes communautaires › Compte) pour que tes victoires comptent au classement.',
+    signIn: 'Connecte-toi (Options › Compte) pour que tes victoires comptent au classement.',
     offline: 'Hors ligne : cette partie garde son record sur l’appareil mais ne compte pas au classement.',
     changed: 'Réglages modifiés : hors classement (le classement se joue avec les armées et les COs de la mission, tous les ordinateurs au même niveau).',
     rule: 'Meilleure victoire de chaque joueur : score, puis jours, unités perdues et temps. Ordinateur de la version actuelle seulement.',
@@ -707,7 +707,7 @@ export const fr: Messages = {
   },
   online: {
     title: 'Cartes communautaires',
-    tabs: { maps: 'Cartes', account: 'Compte' },
+    tabs: { maps: 'Cartes' },
     sortBy: 'Tri',
     name: 'Nom',
     searchRow: 'Chercher une carte…',
@@ -998,8 +998,9 @@ export const fr: Messages = {
       pending: 'en attente',
       synced: 'à jour',
     },
-    hint: 'Ta progression (la partie en cours et tes records de missions) est sauvegardée sur cet appareil à la fin de chaque tour, et dans le cloud quand tu es connecté. Hors ligne, elle attend sur cet appareil et part dès que le serveur répond. A : réessayer maintenant.',
-    signInHint: 'Connecte-toi depuis En ligne pour la garder dans le cloud et la retrouver sur tes autres appareils.',
+    hint: 'Ta progression (la partie en cours et tes records de missions) est sauvegardée sur cet appareil à la fin de chaque tour, et dans le cloud quand tu es connecté. Hors ligne, elle attend sur cet appareil et part dès que le serveur répond.',
+    retryHint: 'A : réessayer maintenant.',
+    signInHint: 'Choisis cette ligne pour te connecter (Options › Compte) : ta progression sera gardée dans le cloud, et tu la retrouveras sur tes autres appareils.',
     unavailableHint: 'Cette version du jeu n’a pas de serveur : ta progression reste sur cet appareil.',
     export: 'Exporter dans un fichier…',
     exportHint: 'Enregistre ta progression dans un fichier .json sur cet appareil (jamais de données de ROM), pour la garder ou la charger sur un autre appareil.',
@@ -1039,6 +1040,7 @@ export const fr: Messages = {
     none: "Aucune ROM sur cet appareil.",
   },
   account: {
+    tab: 'Compte',
     delete: 'Supprimer mon compte',
     erased: 'Effacés pour toujours : ton adresse e-mail, ton nom de joueur, tes sauvegardes cloud, tes scores classés (cartes et missions), tes notes et tes signalements.',
     kept: 'Tes cartes publiées restent jouables, sous le nom « joueur supprimé », pour que les autres joueurs gardent leurs classements.',

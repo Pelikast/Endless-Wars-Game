@@ -1,8 +1,10 @@
 import type { GameId } from '@awm/engine';
+import type { OnlineService } from '@awm/online';
 import type { SceneSource } from '../brand/title-scene.js';
 import { t } from '../i18n/index.js';
 import type { Settings } from '../settings.js';
 import { romLanguageChoices } from '../rom/language.js';
+import { Account, type SignInReturn } from './account.js';
 import { esc } from './dom.js';
 import { acceptAttr, isIos, isStandalone } from './import-screen.js';
 import { groupLabel, optionAbout, optionLabel, optionLineHtml, optionRows, stepOption, type OptionGroup, type OptionRow } from './options-ui.js';
@@ -11,6 +13,7 @@ import type { Hint } from './page.js';
 import { notifyAbout, notifyValueLabel, type NotifyStatus } from './notify-ask.js';
 import { romEntries, type RomEntry, type RomsView } from './roms-ui.js';
 import { PickScreen, type ScreenHooks } from './setup/pick-screen.js';
+import { FormWindow, type FormSpec } from './widgets/form.js';
 import type { ListRow } from './widgets/list.js';
 
 interface OptionsHooks extends ScreenHooks {
@@ -29,6 +32,9 @@ interface OptionsHooks extends ScreenHooks {
   readSave(file: File): Promise<{ text: string; apply(): void } | null>;
   /** Battle notifications on this device: the last line of the main tab. */
   notify?: NotifyHooks;
+  account: OnlineService;
+  /** Privacy and rules, opened from the Account tab; `signIn`: the sign-in to take up again after it. */
+  privacy(signIn: SignInReturn | null): void;
 }
 
 /** What Options asks of battle notifications (app/notifications.ts). */
@@ -38,9 +44,9 @@ export interface NotifyHooks {
   set(on: boolean): Promise<NotifyStatus>;
 }
 
-type Tab = OptionGroup | 'saves' | 'roms';
-const TABS: Tab[] = ['main', 'advanced', 'saves', 'roms'];
-const tabLabel = (tab: Tab) => (tab === 'saves' ? t('saves.tab') : tab === 'roms' ? t('roms.title') : groupLabel(tab));
+type Tab = OptionGroup | 'account' | 'saves' | 'roms';
+const TABS: Tab[] = ['main', 'advanced', 'account', 'saves', 'roms'];
+const tabLabel = (tab: Tab) => (tab === 'account' ? t('account.tab') : tab === 'saves' ? t('saves.tab') : tab === 'roms' ? t('roms.title') : groupLabel(tab));
 
 /** The arrows on a setting's row: buttons of the screen (`step`), the row stays chosen. */
 const arrow = (dir: 1 | -1) =>
@@ -48,8 +54,8 @@ const arrow = (dir: 1 | -1) =>
 
 /**
  * Options, opened from the main menu: tabs for the essential settings (sound,
- * language, the game's pace and scenes), the advanced ones, the save and the
- * ROMs. A setting's row shows its value between two arrows: ← → (or a
+ * language, the game's pace and scenes), the advanced ones, the account
+ * (`account.ts`), the save and the ROMs. A setting's row shows its value between two arrows: ← → (or a
  * tap on an arrow, or A) changes it at once, the preview says what it does.
  * The ROMs tab lists the ROMs on this device, then Add; A on a ROM asks
  * what to do with it (main ROM, read again, remove). The Save tab shows the
@@ -60,6 +66,10 @@ export class OptionsScreen extends PickScreen {
   // Rows hold a name and a value: the list takes most of a wide screen; upright, a few lines of help leave it the room.
   protected override listShare = 0.66;
   protected override previewMax = 80;
+  private readonly account: Account;
+  /** The account's window on screen. */
+  private form: FormWindow | null = null;
+  private unsubscribe: () => void;
 
   constructor(
     root: HTMLElement,
@@ -73,13 +83,56 @@ export class OptionsScreen extends PickScreen {
       `<input type="file" class="romfile"${acceptAttr('.gba,.nds,.zip')} multiple hidden><input type="file" class="progressfile"${acceptAttr('.json,application/json')} hidden>`,
     );
     this.el.addEventListener('change', this.onFile);
+    this.account = new Account(options.account, {
+      redraw: () => this.render(),
+      sound: options.sound,
+      privacy: (back) => options.privacy(back),
+    });
+    this.unsubscribe = options.account.onUserChange(() => this.render());
     this.refresh(0);
     this.begin();
   }
 
-  /** Settings, texts or ROMs changed: everything is drawn again, the cursor kept. */
+  /** The Account tab; `signIn`: with the sign-in window another screen asked for. */
+  showAccount(signIn?: SignInReturn): void {
+    this.pickTab('account');
+    if (signIn) this.account.signIn(signIn);
+  }
+
+  /** Settings, texts, ROMs or the account changed: everything is drawn again, the cursor kept. */
   render(): void {
-    if (!this.gone) this.refresh(this.list.index);
+    if (this.gone) return;
+    const spec = this.account.windowSpec();
+    if (spec && this.form) return this.form.update(spec);
+    if (spec) return this.openForm(spec);
+    if (this.form) this.closeSheet();
+    this.refresh(this.list.index);
+  }
+
+  override destroy(): void {
+    this.unsubscribe();
+    this.account.leave();
+    super.destroy();
+  }
+
+  private openForm(spec: FormSpec): void {
+    // The rows behind (signed in or out) are up to date when the window closes.
+    this.refresh(this.list.index);
+    this.openWindow((el) => {
+      this.form = new FormWindow(el, spec, {
+        step: () => {},
+        press: (id, values) => this.account.press(id, values),
+        close: () => this.account.close(),
+        sound: this.options.sound,
+        changed: () => this.showHints(),
+      });
+      return this.form;
+    });
+  }
+
+  protected override closeSheet(): void {
+    this.form = null;
+    super.closeSheet();
   }
 
   private settingRows(): OptionRow[] {
@@ -110,10 +163,11 @@ export class OptionsScreen extends PickScreen {
 
   /** A tab of settings: ← → step the chosen value (the other tabs open their rows with A). */
   private settingTab(): boolean {
-    return this.tab !== 'roms' && this.tab !== 'saves';
+    return this.tab === 'main' || this.tab === 'advanced';
   }
 
   protected rows(): ListRow[] {
+    if (this.tab === 'account') return this.account.rows();
     if (this.tab === 'saves') return saveRows(this.options.saves());
     if (this.tab === 'roms') {
       const roms = this.roms().map((r) => ({
@@ -135,6 +189,7 @@ export class OptionsScreen extends PickScreen {
   }
 
   protected preview(i: number): string {
+    if (this.tab === 'account') return this.account.preview(i);
     if (this.tab === 'saves') return savePreview(i, this.options.saves());
     const notify = this.notifyRow(i);
     if (notify) return `<p class="ew-pname">${esc(t('notify.setting'))}</p><p class="ew-ptext">${esc(notifyAbout(notify.status()))}</p>`;
@@ -160,6 +215,7 @@ export class OptionsScreen extends PickScreen {
   }
 
   protected open(i: number): void {
+    if (this.tab === 'account') return this.account.open(i);
     if (this.tab === 'saves') return this.openSave(i);
     const notify = this.notifyRow(i);
     if (notify) return this.openNotify(notify);
@@ -211,6 +267,8 @@ export class OptionsScreen extends PickScreen {
     const row = SAVE_ROWS[i];
     if (!row) return;
     this.options.sound('ui:confirm');
+    // The cloud save waits for a sign-in: the way to it.
+    if (row === 'saveSync' && this.options.saves().status === 'signedOut') return this.pickTab('account');
     if (row === 'saveImport') this.el.querySelector<HTMLInputElement>('.progressfile')?.click();
     else if (row === 'saveReport') this.askReport();
     else this.options.saveCommand(row);
@@ -281,10 +339,12 @@ export class OptionsScreen extends PickScreen {
 
   private onFile = (e: Event) => {
     const input = e.target as HTMLInputElement;
+    // The account window's fields report their changes here too: their text is theirs.
+    if (input.type !== 'file') return;
     const files = [...(input.files ?? [])];
     input.value = '';
     if (!files[0]) return;
     if (input.classList.contains('romfile')) this.options.addRoms(files);
-    else if (input.classList.contains('progressfile')) void this.importSave(files[0]);
+    else void this.importSave(files[0]);
   };
 }

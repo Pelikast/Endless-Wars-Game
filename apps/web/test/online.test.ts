@@ -4,7 +4,8 @@ import { DEMO_MAPS } from '../src/maps/index.js';
 import { setLanguage, t, LANGUAGES } from '../src/i18n/index.js';
 import { hasMark, mapPageSpec, stepOnMap, type MapPage, type MapTab } from '../src/ui/online/map-page.js';
 import { formatTime, onlineErrorText, rejectedText } from '../src/ui/online/text.js';
-import { confirmsDeletion, deleteAccountSpec, mapFactsHtml, publishSpec, searchSpec, signInSpec, stepIn } from '../src/ui/online/windows.js';
+import { confirmsDeletion, deleteAccountSpec, signInSpec } from '../src/ui/account.js';
+import { mapFactsHtml, publishSpec, searchSpec, stepIn } from '../src/ui/online/windows.js';
 import { privacySectionHtml } from '../src/ui/privacy.js';
 import { FormWindow, type FormSpec } from '../src/ui/widgets/form.js';
 
@@ -73,7 +74,7 @@ describe('online windows', () => {
   });
 
   it("names the deletion button's place and the contact address on the privacy page", () => {
-    expect(privacySectionHtml('delete')).toContain('Community maps → Account → Delete my account');
+    expect(privacySectionHtml('delete')).toContain('Options → Account → Delete my account');
     expect(privacySectionHtml('contact')).toContain('href="mailto:endlesswars.thegame@gmail.com"');
     expect(privacySectionHtml('fan')).toContain('Unofficial');
   });

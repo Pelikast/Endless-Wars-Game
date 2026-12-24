@@ -2,7 +2,7 @@
  * Privacy and rules: in plain words, what the game keeps about a player and
  * where, for how long, how to delete it, whom to write to, the rules for
  * published maps and the fan-game notice. Opened from the Credits, the
- * online screen's Account tab and its sign-in window; laid out as the
+ * Account tab of Options and its windows; laid out as the
  * Credits (a row per section, its text in the preview, L / R scroll it).
  */
 import type { SceneSource } from '../brand/title-scene.js';
@@ -34,7 +34,7 @@ const PARAGRAPHS: Record<Section, string[]> = {
 /** A section's text (html): its paragraphs, and the address to write to under "contact". */
 export function privacySectionHtml(section: Section): string {
   // Where the button is, named as the menus name it.
-  const path = [t('mainMenu.entries.online'), t('online.tabs.account'), t('account.delete')].join(' → ');
+  const path = [t('mainMenu.entries.options'), t('account.tab'), t('account.delete')].join(' → ');
   const text = PARAGRAPHS[section].map((key) => `<p class="ew-ptext">${esc(t(key, { path }))}</p>`).join('');
   return section === 'contact' ? `${text}<p class="ew-ptext"><a class="ew-mail" href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a></p>` : text;
 }

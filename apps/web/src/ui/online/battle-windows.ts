@@ -10,7 +10,7 @@ import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { esc } from '../dom.js';
 import type { Question } from '../widgets/choice.js';
-import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
+import { formButton as button, paraLine as para, textLine as text, type FormLine, type FormSpec } from '../widgets/form.js';
 import type { JoinCheck } from './join-check.js';
 import { defaultSeats, isDevicesBattle, issueLines, seatsIssue, seatsSummary, type SeatsDraft } from './seats-window.js';
 import { onlineErrorText } from './text.js';
@@ -78,10 +78,6 @@ export function stepDraft(d: BattleDraft, id: string, dir: 1 | -1): BattleDraft 
 
 /** The settings a draft sends. */
 export const draftSettings = (d: BattleDraft): MatchSettings => ({ fog: d.fog, funds: d.funds, turnHours: d.hours });
-
-const text = (html: string): FormLine => ({ kind: 'text', html });
-const para = (s: string, cls = 'ew-ptext') => text(`<p class="${cls}">${esc(s)}</p>`);
-const button = (id: string, label: string, primary = false): FormButton => ({ id, label, primary });
 
 const hoursLabel = (h: TurnHours) => t(`match.hours.${h ?? 'none'}`);
 const coText = (co: string | null) => (co ? coLabel(co) : t('home.noCo'));

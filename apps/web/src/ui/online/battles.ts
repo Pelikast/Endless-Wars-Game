@@ -15,7 +15,8 @@ import { checkJoin } from './join-check.js';
 import { MapChooser, type ChooserSources } from './map-chooser.js';
 import { seatsSpec, stepSeats } from './seats-window.js';
 import { onlineErrorText } from './text.js';
-import { signInSpec, stepIn } from './windows.js';
+import type { BattlesTab } from './sign-in-return.js';
+import { stepIn } from './windows.js';
 
 export interface BattlesHooks extends ScreenHooks {
   /** The maps of this device a battle may be made on: the player's own, and the demo maps. */
@@ -31,15 +32,15 @@ export interface BattlesHooks extends ScreenHooks {
   /** The invitation code of a battle made on this device (`keepInvite` keeps it). */
   inviteOf(id: string): string | null;
   keepInvite(id: string, code: string | null): void;
-  privacy(): void;
+  /** Signing in (Options › Account), which leads back to this screen on `tab`. */
+  signIn(tab: BattlesTab): void;
 }
 
-type Tab = 'turn' | 'waiting' | 'finished';
-const TABS: Tab[] = ['turn', 'waiting', 'finished'];
+const TABS: BattlesTab[] = ['turn', 'waiting', 'finished'];
 
 type Entry = { kind: 'new' | 'joinCode' | 'signIn' | 'none' } | { kind: 'match'; match: MatchSummary };
 
-/** The window over the list; signing in leads on to `then` (a link's window, a new battle). */
+/** The window over the list. */
 type Win =
   | { kind: 'new'; draft: BattleDraft }
   /** The Armies window over a New battle's draft. */
@@ -48,19 +49,18 @@ type Win =
   | { kind: 'invite'; code: string }
   /** A battle that has not started, opened from the list (`code`: its invitation, when this device holds it). */
   | { kind: 'waiting'; match: MatchSummary; code: string | null }
-  | { kind: 'join'; draft: JoinDraft }
-  | { kind: 'signin'; then: Win | null };
+  | { kind: 'join'; draft: JoinDraft };
 
-const tabOf = (m: MatchSummary): Tab => (m.status === 'ended' ? 'finished' : m.yourTurn ? 'turn' : 'waiting');
+const tabOf = (m: MatchSummary): BattlesTab => (m.status === 'ended' ? 'finished' : m.yourTurn ? 'turn' : 'waiting');
 
 /**
  * The player's online battles (docs/MATCHES.md § 1), a tab of the online screen: those where it is
  * their turn, those waiting (for players or for the others' turns), and the finished ones; New
  * battle, the invitation and its code, Join (the code typed, an old invitation link opens it filled
- * in), and signing in when needed (the link waits through it). A on a battle opens it on the game screen.
+ * in). Signing in when needed happens on Options, which leads back here (the link waits through it). A on a battle opens it on the game screen.
  */
 export class BattlesScreen extends PickScreen {
-  private tab: Tab = 'turn';
+  private tab: BattlesTab = 'turn';
   private battles: MatchSummary[] | null = null;
   /** The names of this device's ROM missions, for the ROM battles listed (the server keeps no ROM text); empty until a ROM battle is listed. */
   private missionNames: ReadonlyMap<string, string> = new Map();
@@ -76,8 +76,6 @@ export class BattlesScreen extends PickScreen {
   private busy = false;
   /** A battle tapped while the list was reading: opened once the read ends. */
   private queued: string | null = null;
-  private email = '';
-  private codeSent = false;
   private unsubscribe: () => void;
 
   constructor(
@@ -106,6 +104,10 @@ export class BattlesScreen extends PickScreen {
     else this.refresh(this.list.index);
   }
 
+  openTab(tab: BattlesTab): void {
+    this.pickTab(tab);
+  }
+
   /** Reads the player's battles again (none when signed out). */
   load(): Promise<void> {
     return this.run(async () => {
@@ -127,11 +129,8 @@ export class BattlesScreen extends PickScreen {
   private followLink(): void {
     const link = this.battleHooks.link();
     if (!link || this.gone) return;
-    if (link.kind === 'join') {
-      const join: Win = { kind: 'join', draft: { code: link.code, preview: null, co: '' } };
-      return this.account.user() ? this.enter(join) : this.show({ kind: 'signin', then: join });
-    }
-    if (!this.account.user()) return this.show({ kind: 'signin', then: null });
+    if (!this.account.user()) return this.battleHooks.signIn(this.tab);
+    if (link.kind === 'join') return this.enter({ kind: 'join', draft: { code: link.code, preview: null, co: '' } });
     this.battleHooks.dropLink();
     const known = this.battles?.find((m) => m.id === link.id);
     void this.run(() => this.battleHooks.open(link.id, known));
@@ -169,8 +168,8 @@ export class BattlesScreen extends PickScreen {
 
   protected tabs() {
     if (this.chooser) return this.chooser.tabs();
-    const count = (tab: Tab) => (this.battles ?? []).filter((m) => tabOf(m) === tab).length;
-    const label = (tab: Tab) => {
+    const count = (tab: BattlesTab) => (this.battles ?? []).filter((m) => tabOf(m) === tab).length;
+    const label = (tab: BattlesTab) => {
       const n = tab === 'turn' ? count(tab) : 0;
       return n ? `${t(`match.tabs.${tab}`)} (${n})` : t(`match.tabs.${tab}`);
     };
@@ -220,7 +219,7 @@ export class BattlesScreen extends PickScreen {
     }
     this.battleHooks.sound('ui:confirm');
     if (e.kind !== 'match') {
-      if (e.kind === 'signIn') this.show({ kind: 'signin', then: null });
+      if (e.kind === 'signIn') this.battleHooks.signIn(this.tab);
       else if (e.kind === 'joinCode') this.show({ kind: 'join', draft: { code: '', preview: null, co: '' } });
       else void this.newBattle();
       return;
@@ -311,7 +310,7 @@ export class BattlesScreen extends PickScreen {
     if (win?.kind === 'invite') return inviteSpec(win.code, typeof navigator.share === 'function', status);
     if (win?.kind === 'waiting') return waitingSpec(win.match, win.code, typeof navigator.share === 'function', this.missionNames, status);
     if (win?.kind === 'join') return joinSpec(win.draft, status);
-    return signInSpec({ email: this.email, codeSent: this.codeSent }, this.account.remote, status);
+    throw new Error('no window to draw');
   }
 
   private show(win: Win): void {
@@ -334,7 +333,7 @@ export class BattlesScreen extends PickScreen {
     this.battleHooks.sound('ui:close');
     // B in the Armies window goes back to the New battle window it came from.
     if (this.win?.kind === 'seats') return this.show({ kind: 'new', draft: this.win.draft });
-    if ((this.win?.kind === 'join' || this.win?.kind === 'signin') && this.battleHooks.link()) this.battleHooks.dropLink();
+    if (this.win?.kind === 'join' && this.battleHooks.link()) this.battleHooks.dropLink();
     this.status = '';
     this.closeSheet();
   }
@@ -362,8 +361,6 @@ export class BattlesScreen extends PickScreen {
   private press(id: string, values: Record<string, string>): void {
     const win = this.win;
     if (this.busy || !win) return;
-    if (id === 'privacy') return this.battleHooks.privacy();
-    if (win.kind === 'signin') return this.signIn(id, values, win.then);
     if (win.kind === 'new' && id === 'create') return this.create(win.draft);
     if (win.kind === 'seats') return this.show({ kind: 'new', draft: win.draft });
     if (win.kind === 'join' && id === 'lookup') return this.lookup(win.draft, values.code ?? '');
@@ -371,25 +368,6 @@ export class BattlesScreen extends PickScreen {
     if (win.kind === 'ended') return this.ended(id, win.match);
     if (win.kind === 'invite') void this.send(id, win.code);
     if (win.kind === 'waiting') this.waiting(id, win.match, win.code);
-  }
-
-  private signIn(id: string, values: Record<string, string>, then: Win | null): void {
-    if (id === 'sendCode') {
-      this.email = values.email?.trim() ?? '';
-      void this.run(async () => {
-        await this.account.requestCode(this.email);
-        this.codeSent = true;
-      });
-    } else if (id === 'verify')
-      void this.run(async () => {
-        await this.account.verifyCode(this.email, values.code ?? '');
-        this.codeSent = false;
-        await this.listBattles();
-        if (then) this.enter(then);
-        else this.closeSheet();
-        // A battle link opened before signing in is answered now.
-        if (!then) this.followLink();
-      });
   }
 
   /** Builds the request as the server will check it (`battleRequest`: its kind follows the seats and the map), then shows the invitation. */

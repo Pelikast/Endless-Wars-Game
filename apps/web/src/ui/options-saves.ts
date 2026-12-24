@@ -14,7 +14,7 @@ export interface SavesView {
   message: ReportNews;
 }
 
-/** The tab's rows, in order: A on the status tries the cloud again, the next two write or pick a save file, the last makes a problem report. */
+/** The tab's rows, in order: A on the status tries the cloud again (signed out, it opens the Account tab), the next two write or pick a save file, the last makes a problem report. */
 export const SAVE_ROWS = ['saveSync', 'saveExport', 'saveImport', 'saveReport'] as const;
 export type SaveRow = (typeof SAVE_ROWS)[number];
 /** What the app serves itself (Import opens the screen's file picker): `saveReport` writes the report's file, `saveReportSend` sends it. */
@@ -45,7 +45,9 @@ export function savePreview(i: number, v: SavesView): string {
   if (!row) return '';
   const status = t(`saves.status.${v.status}`);
   const lines = [t(PREVIEW[row].about)];
-  if (row === 'saveSync' && v.status === 'signedOut') lines.push(t('saves.signInHint'));
+  // Signed out, A leads to the sign-in instead of trying again: said first, a phone shows a few lines.
+  if (row === 'saveSync' && v.status === 'signedOut') lines.unshift(t('saves.signInHint'));
+  else if (row === 'saveSync') lines.push(t('saves.retryHint'));
   if (row === 'saveSync' && v.status === 'unavailable') lines.push(t('saves.unavailableHint'));
   const texts = lines.map((l) => `<p class="ew-ptext">${esc(l)}</p>`).join('');
   return `<p class="ew-pname">${esc(t(PREVIEW[row].name, { status }))}</p>${statusHtml(v.message)}${texts}`;

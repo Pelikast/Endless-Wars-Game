@@ -1,14 +1,13 @@
 /**
  * What the windows of the online screen hold (pure: state → lines and
- * buttons of a `FormWindow`): searching, signing in, the player's name,
- * deleting the account, publishing a map, and the facts of a shared map
- * (its page: `map-page.ts`).
+ * buttons of a `FormWindow`): searching, publishing a map, and the facts of
+ * a shared map (its page: `map-page.ts`).
  */
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
-import { cleanName, RATING_KEYS, type MapSort, type MapSummary, type Profile } from '@awm/online';
+import { RATING_KEYS, type MapSort, type MapSummary } from '@awm/online';
 import { t } from '../../i18n/index.js';
 import { esc } from '../dom.js';
-import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
+import { formButton as button, paraLine as para, textLine as text, type FormSpec } from '../widgets/form.js';
 
 export const SORTS: readonly MapSort[] = ['top', 'new', 'plays'];
 
@@ -29,10 +28,6 @@ export const BASES: readonly (GameId | '')[] = ['', ...GAMES];
 
 const baseLabel = (base: GameId | '') => (base ? t(`games.${base}`) : t('online.anyGame'));
 
-const text = (html: string): FormLine => ({ kind: 'text', html });
-const para = (s: string, cls = 'ew-ptext') => text(`<p class="${cls}">${esc(s)}</p>`);
-const button = (id: string, label: string, primary = false): FormButton => ({ id, label, primary });
-
 export function searchSpec(q: Query): FormSpec {
   return {
     title: t('online.search'),
@@ -44,59 +39,6 @@ export function searchSpec(q: Query): FormSpec {
     buttons: [button('search', t('online.search'), true)],
   };
 }
-
-interface SignIn {
-  email: string;
-  codeSent: boolean;
-}
-
-export function signInSpec(s: SignIn, remote: boolean, status: string): FormSpec {
-  const lines: FormLine[] = [para(t('online.signInHint'))];
-  if (!remote) lines.push(para(t('online.localOnly'), 'ew-ptext ew-dim'));
-  lines.push({ kind: 'field', id: 'email', type: 'email', label: t('online.email'), value: s.email, max: 254, submit: 'sendCode' });
-  if (s.codeSent) lines.push(para(t('online.codeSent', { email: s.email })), { kind: 'field', id: 'code', type: 'code', label: t('online.code'), value: '', max: 12, submit: 'verify' });
-  return {
-    title: t('online.signIn'),
-    lines,
-    buttons: [button('sendCode', t('online.sendCode'), !s.codeSent), ...(s.codeSent ? [button('verify', t('online.verify'), true)] : []), button('privacy', t('privacy.title'))],
-    status,
-    ...(s.codeSent ? { focus: 'code' } : {}),
-  };
-}
-
-export function renameSpec(me: Profile, status: string): FormSpec {
-  return {
-    title: t('online.rename'),
-    lines: [para(t('online.newName')), { kind: 'field', id: 'name', label: t('online.name'), value: me.name, max: 24 }],
-    buttons: [button('rename', t('online.rename'), true)],
-    status,
-  };
-}
-
-/**
- * Deleting the account: what is erased, what stays, and the player's name to
- * type before the button acts (the project has no `confirm()`: typing the name
- * is the deliberate second step).
- */
-export function deleteAccountSpec(me: Profile, status: string): FormSpec {
-  return {
-    title: t('account.delete'),
-    lines: [
-      para(t('account.erased')),
-      para(t('account.kept')),
-      para(t('account.device'), 'ew-ptext ew-dim'),
-      para(t('account.typeName', { name: me.name })),
-      { kind: 'field', id: 'name', label: t('online.name'), value: '', max: 24, submit: 'deleteAccount' },
-    ],
-    buttons: [button('privacy', t('privacy.title')), button('deleteAccount', t('account.confirm'))],
-    status,
-    // The cursor starts away from the field and the deleting button: the window opens on its first lines.
-    focus: 'privacy',
-  };
-}
-
-/** True when the name typed to confirm the deletion is the player's (spaces and letter case aside). */
-export const confirmsDeletion = (typed: string, me: Profile): boolean => cleanName(typed)?.toLowerCase() === me.name.toLowerCase();
 
 export interface Publishing {
   map: MapDef;

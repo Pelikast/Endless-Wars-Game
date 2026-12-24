@@ -18,6 +18,8 @@
 }
 .ew-tabs.more-left::before { left: 0; background-image: var(--ew-cursor-l); background-color: var(--ew-ink); }
 .ew-tabs.more-right::after { right: 0; }
+/* The arrows lie over the row's ends: the chosen tab is scrolled clear of them (pick-screen.ts). */
+.ew-tabs .ew-tabrow { scroll-padding-inline: calc(var(--k) * 12); }
 /* Options' rows: a narrower value column, so that a setting's name is never cut on a phone held upright;
    its padding keeps a long value (« Français », « Automatique ») off the arrows. */
 .ew-list .ew-setting output { min-width: calc(var(--k) * 32); padding: 0 calc(var(--k) * 2); }

@@ -248,7 +248,7 @@ export const it: Messages = {
   missionBoard: {
     open: 'Classifica',
     counts: 'Questa partita conterà per la classifica (computer: {level}).',
-    signIn: 'Accedi (Mappe della community › Account) perché le tue vittorie contino in classifica.',
+    signIn: 'Accedi (Opzioni › Account) perché le tue vittorie contino in classifica.',
     offline: 'Offline: questa partita tiene il suo record sul dispositivo ma non conta per la classifica.',
     changed: 'Impostazioni cambiate: fuori classifica (la classifica si gioca con gli eserciti e gli OC della missione, tutti i computer allo stesso livello).',
     rule: 'Miglior vittoria di ogni giocatore: punteggio, poi giorni, unità perse e tempo. Solo il computer della versione attuale.',
@@ -701,7 +701,7 @@ export const it: Messages = {
   },
   online: {
     title: 'Mappe della community',
-    tabs: { maps: 'Mappe', account: 'Account' },
+    tabs: { maps: 'Mappe' },
     sortBy: 'Ordine',
     name: 'Nome',
     searchRow: 'Cerca una mappa…',
@@ -992,8 +992,9 @@ export const it: Messages = {
       pending: 'in attesa di invio',
       synced: 'aggiornato',
     },
-    hint: 'I tuoi progressi (la partita in corso e i record delle missioni) vengono salvati su questo dispositivo alla fine di ogni turno, e nel cloud quando hai effettuato l’accesso. Offline restano su questo dispositivo e partono appena il server risponde. A: riprova ora.',
-    signInHint: 'Accedi da Online per tenerli nel cloud e ritrovarli sugli altri dispositivi.',
+    hint: 'I tuoi progressi (la partita in corso e i record delle missioni) vengono salvati su questo dispositivo alla fine di ogni turno, e nel cloud quando hai effettuato l’accesso. Offline restano su questo dispositivo e partono appena il server risponde.',
+    retryHint: 'A: riprova ora.',
+    signInHint: 'Scegli questa riga per accedere (Opzioni › Account): i tuoi progressi saranno tenuti nel cloud e li ritroverai sugli altri dispositivi.',
     unavailableHint: 'Questa versione del gioco non ha un server: i tuoi progressi restano su questo dispositivo.',
     export: 'Esporta in un file…',
     exportHint: 'Salva i tuoi progressi in un file .json su questo dispositivo (mai dati della ROM), per conservarli o caricarli su un altro dispositivo.',
@@ -1033,6 +1034,7 @@ export const it: Messages = {
     none: "Nessuna ROM su questo dispositivo.",
   },
   account: {
+    tab: 'Account',
     delete: 'Elimina il mio account',
     erased: 'Cancellati per sempre: il tuo indirizzo e-mail, il tuo nome da giocatore, i tuoi salvataggi cloud, i tuoi punteggi in classifica (mappe e missioni), i tuoi voti e le tue segnalazioni.',
     kept: 'Le tue mappe pubblicate restano giocabili, con il nome «giocatore eliminato», così gli altri giocatori conservano le loro classifiche.',

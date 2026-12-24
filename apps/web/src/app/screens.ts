@@ -31,8 +31,10 @@ import { CampaignScreen } from '../ui/setup/campaign.js';
 import { MapsScreen } from '../ui/setup/maps.js';
 import { ImportScreen } from '../ui/import-screen.js';
 import { MainMenu } from '../ui/main-menu.js';
+import type { SignInReturn } from '../ui/account.js';
 import { BattlesScreen } from '../ui/online/battles.js';
 import { OnlineScreen } from '../ui/online/screen.js';
+import { battlesReturn, onlineReturn, type OnlinePlace } from '../ui/online/sign-in-return.js';
 import { OptionsScreen } from '../ui/options-screen.js';
 import { PrivacyScreen } from '../ui/privacy.js';
 import { applySettingsClick } from '../ui/settings-ui.js';
@@ -105,7 +107,7 @@ function leaveGame(): void {
   else void showHome();
 }
 
-/** The community maps screen (maps shared by players, sign-in, publishing); null when another screen opened meanwhile. */
+/** The community maps screen (maps shared by players, publishing); null when another screen opened meanwhile. */
 async function showOnline(list = true): Promise<OnlineScreen | null> {
   const scene = await enterPage('online', true);
   if (!scene) return null;
@@ -127,12 +129,21 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
     },
     edit: (m) => openEditor(m.map),
     published: (localId, id) => rememberPublished(localId, id),
-    privacy: () => void showPrivacy(() => void showOnline()),
+    signIn: (place) => showSignIn(onlineReturn(place, { resume: resumeOnline, leave: () => void showHome() })),
   });
   app.screens.online = screen;
   window.awmOnline = screen;
   if (list) void screen.browse();
   return screen;
+}
+
+function resumeOnline(place: OnlinePlace): void {
+  void showOnline(false).then((screen) => screen?.restore(place));
+}
+
+/** Signing in, asked by another screen: Options on its Account tab with the window open; `back` says where both ways out lead. */
+function showSignIn(back: SignInReturn): void {
+  void showOptions({ signIn: back });
 }
 
 /** The player's online battles (the main menu's entry, or a battle link); null when another screen opened meanwhile. */
@@ -151,7 +162,7 @@ async function showBattles(): Promise<BattlesScreen | null> {
     dropLink,
     inviteOf,
     keepInvite,
-    privacy: () => void showPrivacy(() => void showBattles()),
+    signIn: (tab) => showSignIn(battlesReturn(tab, { resume: (on) => void showBattles().then((s) => s?.openTab(on)), dropLink })),
   });
   app.screens.battles = screen;
   window.awmBattles = screen;
@@ -395,10 +406,11 @@ async function showMaps(): Promise<void> {
   music.playSong('menu');
 }
 
-async function showOptions(): Promise<void> {
+/** Options; `account`: on its Account tab, with the sign-in window when another screen asked for it. */
+async function showOptions(account?: { signIn?: SignInReturn }): Promise<void> {
   const scene = await enterPage('options', false);
   if (!scene) return;
-  app.screens.options = new OptionsScreen(dom.home, scene.platform, scene.source, {
+  const screen = new OptionsScreen(dom.home, scene.platform, scene.source, {
     ...screenHooks(),
     settings: () => app.settings,
     change: applySettings,
@@ -407,8 +419,12 @@ async function showOptions(): Promise<void> {
     addRoms: (files: File[]) => void addRoms(files),
     ...saveOptions(),
     notify: notifyOptions,
+    account: online(),
+    privacy: (signIn) => void showPrivacy(() => void showOptions(signIn ? { signIn } : {})),
   });
+  app.screens.options = screen;
   music.playSong('menu');
+  if (account) screen.showAccount(account.signIn);
 }
 
 async function showCredits(): Promise<void> {
@@ -418,7 +434,7 @@ async function showCredits(): Promise<void> {
   music.playSong('menu');
 }
 
-/** Privacy and rules; `back` returns where it was opened from (the Credits or the online screen). */
+/** Privacy and rules; `back` returns where it was opened from (the Credits or the Account tab). */
 async function showPrivacy(back: () => void): Promise<void> {
   const scene = await enterPage('privacy', false);
   if (!scene) return;

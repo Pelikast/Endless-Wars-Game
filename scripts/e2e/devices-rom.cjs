@@ -27,7 +27,7 @@ const TEAM = [1, 3, 5];
   const ctx = await startScenario(process.argv.slice(2), { roms: true });
   const { base, dev, page, shot, log, fail, sheet, signInWindow, shownCode, switchTo, openBattle, playTurn, leave } = ctx;
 
-  /** The import screen, then the title and the main menu with the three ROMs, then the Battles tab of the online screen. */
+  /** The import screen, then the title and the main menu with the three ROMs, then the Battles screen. */
   async function importAndOpenBattles() {
     await page.goto(`${base}/awm.html${dev ? `?${dev}` : ''}`);
     await page.waitForSelector('.romfile', { state: 'attached', timeout: 30000 });

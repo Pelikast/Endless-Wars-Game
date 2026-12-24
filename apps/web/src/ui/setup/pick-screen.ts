@@ -259,8 +259,10 @@ export abstract class PickScreen extends ConsoleScreen {
     const on = row?.querySelector<HTMLElement>('.ew-tab.on');
     if (!row || !on) return;
     const left = on.offsetLeft - row.offsetLeft;
-    if (left < row.scrollLeft) row.scrollLeft = left;
-    else if (left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + on.offsetWidth - row.clientWidth;
+    // The width an arrow covers at each end (menus.css).
+    const clear = parseFloat(getComputedStyle(row).scrollPaddingLeft) || 0;
+    if (left - clear < row.scrollLeft) row.scrollLeft = left - clear;
+    else if (left + on.offsetWidth + clear > row.scrollLeft + row.clientWidth) row.scrollLeft = left + on.offsetWidth + clear - row.clientWidth;
     markTabScroll(row);
   }
 

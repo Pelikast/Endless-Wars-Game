@@ -248,7 +248,7 @@ export const de: Messages = {
   missionBoard: {
     open: 'Rangliste',
     counts: 'Diese Partie zählt für die Rangliste (Computer: {level}).',
-    signIn: 'Melde dich an (Community-Karten › Konto), damit deine Siege in der Rangliste zählen.',
+    signIn: 'Melde dich an (Optionen › Konto), damit deine Siege in der Rangliste zählen.',
     offline: 'Offline: Diese Partie behält ihren Rekord auf dem Gerät, zählt aber nicht für die Rangliste.',
     changed: 'Einstellungen geändert: nicht gewertet (die Rangliste spielt mit den Armeen und KOs der Mission, alle Computer auf derselben Stufe).',
     rule: 'Bester Sieg jedes Spielers: Punkte, dann Tage, verlorene Einheiten und Zeit. Nur der aktuelle Computergegner.',
@@ -701,7 +701,7 @@ export const de: Messages = {
   },
   online: {
     title: 'Community-Karten',
-    tabs: { maps: 'Karten', account: 'Konto' },
+    tabs: { maps: 'Karten' },
     sortBy: 'Sortierung',
     name: 'Name',
     searchRow: 'Karte suchen …',
@@ -992,8 +992,9 @@ export const de: Messages = {
       pending: 'wartet auf Senden',
       synced: 'aktuell',
     },
-    hint: 'Dein Fortschritt (das laufende Spiel und deine Missionsrekorde) wird am Ende jeder Runde auf diesem Gerät gespeichert und, wenn du angemeldet bist, in der Cloud. Offline wartet er auf diesem Gerät und wird gesendet, sobald der Server erreichbar ist. A: jetzt erneut versuchen.',
-    signInHint: 'Melde dich unter Online an, um ihn in der Cloud zu behalten und auf deinen anderen Geräten wiederzufinden.',
+    hint: 'Dein Fortschritt (das laufende Spiel und deine Missionsrekorde) wird am Ende jeder Runde auf diesem Gerät gespeichert und, wenn du angemeldet bist, in der Cloud. Offline wartet er auf diesem Gerät und wird gesendet, sobald der Server erreichbar ist.',
+    retryHint: 'A: jetzt erneut versuchen.',
+    signInHint: 'Wähle diese Zeile zum Anmelden (Optionen › Konto): Dann bleibt dein Fortschritt in der Cloud, auch für deine anderen Geräte.',
     unavailableHint: 'Diese Version des Spiels hat keinen Server: dein Fortschritt bleibt auf diesem Gerät.',
     export: 'In eine Datei exportieren…',
     exportHint: 'Speichert deinen Fortschritt in einer .json-Datei auf diesem Gerät (nie ROM-Daten), um ihn aufzubewahren oder auf einem anderen Gerät zu laden.',
@@ -1033,6 +1034,7 @@ export const de: Messages = {
     none: "Keine ROM auf diesem Gerät.",
   },
   account: {
+    tab: 'Konto',
     delete: 'Mein Konto löschen',
     erased: 'Endgültig gelöscht: deine E-Mail-Adresse, dein Spielername, deine Cloud-Spielstände, deine Ranglistenergebnisse (Karten und Missionen), deine Bewertungen und deine Meldungen.',
     kept: 'Deine veröffentlichten Karten bleiben spielbar, unter dem Namen „gelöschter Spieler“, damit andere Spieler ihre Ranglisten behalten.',

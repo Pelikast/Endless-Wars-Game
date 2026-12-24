@@ -28,7 +28,7 @@ async function startScenario(argv, options = {}) {
     fail: (s) => { errors.push(`[e2e] ${s}`); },
   };
 
-  /** The sign-in window (either screen's): e-mail, code (any code signs in locally). */
+  /** The sign-in window (Options › Account, wherever it was asked from): e-mail, code (any code signs in locally). */
   ctx.signInWindow = async (email) => {
     await page.fill(`${SHEET} input[name="email"]`, email);
     await page.click(`${SHEET} [data-cmd="sendCode"]`);
@@ -43,12 +43,12 @@ async function startScenario(argv, options = {}) {
     if (!/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code)) ctx.fail(`bad invitation code ${code}`);
     return code;
   };
-  /** Battles → Back (main menu) → Community maps → Account tab → Sign out, Sign in as `email` → Back → Online battles. */
+  /** Battles → Back (main menu) → Options → Account tab → Sign out, Sign in as `email` → Back → Online battles. */
   ctx.switchTo = async (email) => {
     await page.waitForFunction(() => !!window.awmBattles && !window.awmBattles.gone);
     await page.click('.ew-back');
-    await page.waitForSelector('[data-entry="online"]');
-    await page.click('[data-entry="online"]');
+    await page.waitForSelector('[data-entry="options"]');
+    await page.click('[data-entry="options"]');
     await page.waitForSelector('.ew-tab[data-id="account"]');
     await page.click('.ew-tab[data-id="account"]');
     if (await page.$('[data-cmd="signOut"]')) await page.click('[data-cmd="signOut"]');
@@ -56,7 +56,6 @@ async function startScenario(argv, options = {}) {
     await page.click('[data-cmd="signIn"]');
     await ctx.signInWindow(email);
     await page.waitForSelector('[data-cmd="signOut"]');
-    if (await page.$('.ew-tab[data-id="battles"]')) ctx.fail('the online screen still has a Battles tab');
     await page.click('.ew-back');
     await page.waitForSelector('[data-entry="battles"]');
     await page.click('[data-entry="battles"]');

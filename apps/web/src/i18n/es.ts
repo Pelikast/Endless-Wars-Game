@@ -248,7 +248,7 @@ export const es: Messages = {
   missionBoard: {
     open: 'Clasificación',
     counts: 'Esta partida contará para la clasificación (ordenador: {level}).',
-    signIn: 'Inicia sesión (Mapas de la comunidad › Cuenta) para que tus victorias cuenten en la clasificación.',
+    signIn: 'Inicia sesión (Opciones › Cuenta) para que tus victorias cuenten en la clasificación.',
     offline: 'Sin conexión: esta partida guarda su récord en el dispositivo pero no cuenta para la clasificación.',
     changed: 'Ajustes cambiados: fuera de clasificación (la clasificación se juega con los ejércitos y los OJ de la misión, todos los ordenadores al mismo nivel).',
     rule: 'Mejor victoria de cada jugador: puntuación, luego días, unidades perdidas y tiempo. Solo el ordenador de la versión actual.',
@@ -701,7 +701,7 @@ export const es: Messages = {
   },
   online: {
     title: 'Mapas de la comunidad',
-    tabs: { maps: 'Mapas', account: 'Cuenta' },
+    tabs: { maps: 'Mapas' },
     sortBy: 'Orden',
     name: 'Nombre',
     searchRow: 'Buscar un mapa…',
@@ -992,8 +992,9 @@ export const es: Messages = {
       pending: 'pendiente de envío',
       synced: 'al día',
     },
-    hint: 'Tu progreso (la partida en curso y tus récords de misiones) se guarda en este dispositivo al final de cada turno, y en la nube cuando has iniciado sesión. Sin conexión, espera en este dispositivo y se envía en cuanto el servidor responde. A: reintentar ahora.',
-    signInHint: 'Inicia sesión desde En línea para guardarlo en la nube y encontrarlo en tus otros dispositivos.',
+    hint: 'Tu progreso (la partida en curso y tus récords de misiones) se guarda en este dispositivo al final de cada turno, y en la nube cuando has iniciado sesión. Sin conexión, espera en este dispositivo y se envía en cuanto el servidor responde.',
+    retryHint: 'A: reintentar ahora.',
+    signInHint: 'Elige esta línea para iniciar sesión (Opciones › Cuenta): tu progreso se guardará en la nube y lo encontrarás en tus otros dispositivos.',
     unavailableHint: 'Esta versión del juego no tiene servidor: tu progreso se queda en este dispositivo.',
     export: 'Exportar a un archivo…',
     exportHint: 'Guarda tu progreso en un archivo .json en este dispositivo (nunca datos de la ROM), para conservarlo o cargarlo en otro dispositivo.',
@@ -1033,6 +1034,7 @@ export const es: Messages = {
     none: "No hay ninguna ROM en este dispositivo.",
   },
   account: {
+    tab: 'Cuenta',
     delete: 'Eliminar mi cuenta',
     erased: 'Se borran para siempre: tu correo electrónico, tu nombre de jugador, tus partidas en la nube, tus puntuaciones clasificadas (mapas y misiones), tus notas y tus denuncias.',
     kept: 'Tus mapas publicados siguen siendo jugables, con el nombre «jugador eliminado», para que los demás jugadores conserven sus clasificaciones.',
