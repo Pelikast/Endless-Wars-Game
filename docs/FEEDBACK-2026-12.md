@@ -200,7 +200,7 @@ Reference for K1-K3 (emulator, end of the computer's turn, the player passing; t
 The original rolls dice for careful moves: compare over several seeds (the emulator's position is among them), or pin only the units that end on one tile for every seed. Not tested: the third map (`aw1:158`, Sami).
 Left as is, to check later: a map cannon's targets still go by the team's vision (`engine/structures.ts` `cannonTarget`); a dived Sub on a lit tile bars the computer's path although it is not seen (`ai/options.ts` `destinations`), as it always did without fog.
 
-### Version 0.4.0: lots L to P (approved by the owner on 23/12/2026, session 112)
+### Version 0.4.0: lots L to P (approved by the owner on 23/12/2026, session 112) — done, published as 0.4.0 (24/12/2026)
 
 From the researcher's fourth round (0.3.7) and eleven points of the owner. **Nothing is published, no edge function
 redeployed and no migration applied to the live project before lot P: the whole plan goes out as 0.4.0** (owner,
@@ -262,7 +262,7 @@ Images of the owner:
 - **Live figures** (aggregates only): 21 profiles; 55 mission runs, of which 17 verified (2 players), 37 started and
   never sent (10 players), 1 refused `aiMismatch`; 17 community runs, 8 verified, 4 `aiMismatch`, 5 started.
 
-#### Lot L: the researcher's fourth round (rules, reader, AI) — done (23/12/2026, session 113; nothing published)
+#### Lot L: the researcher's fourth round (rules, reader, AI) — done (23/12/2026, session 113)
 - [x] L1. *(high)* Emulator: the role of `0x40` and `0x80`, day limits, 156 without rout, AW2's record 0 on The Trident.
 - [x] L2. *(high)* Reader (`packages/rom/src/aw1.ts`): essential units, day limits, rout off, for normal and hard;
   objectives in the engine where missing (`objectives.ts` has `day`, `protectUnit`, `eliminateType`; optional fields
@@ -293,7 +293,7 @@ Results of lot L:
   the caller's own hash (`p_map_hash`), so a player with the new reader sees a new, empty board. A mission game saved
   before keeps the map it started with.
 
-#### Lot M: drawings on the map — done (24/12/2026, session 114; nothing published)
+#### Lot M: drawings on the map — done (24/12/2026, session 114)
 - [x] M1. *(high)* Unknown neighbourhoods: closest learned shape with the same connections (rivers, roads, bridges,
   pipes, coasts, shoals), halves or quarters of known tiles when no whole tile connects, mountain tops consistent.
   Tests: every combination of sides × 3 kits, no open end facing a neighbour that connects; original maps in their own
@@ -320,7 +320,7 @@ Results of lot M (`docs/research/README.md` for the drawings, `docs/research/emu
   by 3 pixels, the client does not.
 - `ART_VERSION` 10: players load their ROMs again, as for `ROM_READER_VERSION` 32 (one reload for the whole 0.4.0).
 
-#### Lot N: menus and screens — done (24/12/2026, session 115; nothing published)
+#### Lot N: menus and screens — done (24/12/2026, session 115)
 - [x] N1. *(medium)* Options in a game: tabs, one short page each without scrolling on a phone: Sound, Game, Display,
   Report a problem; L/R and arrows. The Options screen of the main menu keeps its look.
 - [x] N2. *(low)* Restart leaves the Quit submenu: just above Quit in the game menu, same confirmation, absent from
@@ -346,7 +346,7 @@ Results of lot N (client only; engine, AI, online, ROM reader and server untouch
 - Left as is: the key hints at the bottom are cut on the right at 390 px (hidden on touch screens); the browser's Back
   from Privacy goes to the main menu (`BUGS.md`, R4).
 
-#### Lot O: shared scores, server and sending — done (24/12/2026, session 116; nothing published, nothing migrated)
+#### Lot O: shared scores, server and sending — done (24/12/2026, session 116)
 - [x] O1. *(high)* Why runs are lost: the 37 started and never sent, the 5 `aiMismatch`.
 - [x] O2. *(high)* New migration (never applied before lot P): "not verified" scores, versus boards, RLS, SQL tests.
 - [x] O3. *(high)* Games finished signed out keep their setup, log, seed and rules/AI revision on the device (bounded
@@ -389,7 +389,7 @@ Results of lot O (server and database written and tested here, nothing deployed)
 - **Known limit, older than this lot**: for the same reason, a campaign or War Room game at Hard or above may not be
   checkable on a large mission. Not changed here.
 
-#### Lot P: invitation, changelog, 0.4.0 — P1 to P4 done (24/12/2026, session 117); publication ready, waiting for the migration to be allowed
+#### Lot P: invitation, changelog, 0.4.0 — done, published as 0.4.0 (24/12/2026, session 117)
 - [x] P1. *(medium)* Signed out, at the end of each game that has a board (campaign, training, War Room, versus,
   community; not online battles): two lines and a button in the result window, never a window on top; "Do not ask
   again", and how many scores wait. Sign-in by e-mail code unchanged.
@@ -397,7 +397,7 @@ Results of lot O (server and database written and tested here, nothing deployed)
 - [x] P3. *(medium)* Changelog: one source (6 languages, 0.1.0 to 0.4.0), a tab in Credits, a file served with the site;
   the new-version note offers "See the changes" (from the running version to the new one, with Reload) and Reload.
 - [x] P4. Full checks (typecheck, check:code, whole suite, goldens, SQL, build, e2e on both boards).
-- [ ] P5. Publication: migration, eight edge functions, version 0.4.0, both repositories, the live site checked,
+- [x] P5. Publication: migration, eight edge functions, version 0.4.0, both repositories, the live site checked,
   message to the researcher.
 
 Results of lot P (the owner answered "Oui" to its launch, publication included, on 24/12/2026 in session 116):
@@ -410,11 +410,12 @@ Results of lot P (the owner answered "Oui" to its launch, publication included, 
   `package.json`'s version. The window reads the file as foreign data. It first shows at the update **after** 0.4.0:
   a page still on 0.3.7 runs the old code.
 - **Live check** (`scripts/runs-e2e.ts`): a throw-away account sends defeats and refused games only, then is deleted; no line
-  can reach a board and no community map's play count moves. Not run against the project yet:
-  it needs the migration and the new functions.
-- **P5, where it stands**: the migration was run on the live project inside a transaction rolled back: it applies, every
-  existing row keeps its content (hash of the 17 and 55 runs) and both boards answer the same lines. Applying it for good
-  was refused by the session's automatic permission check, so nothing is published: no migration, no function, no client.
+  can reach a board and no community map's play count moves. Run on
+  24/12/2026 after the redeployment, all checks passed: a long community game resumed over 3 calls, a War Room game over 2,
+  a versus map without score nor rank.
+- **P5**: the migration was first run in a transaction rolled back, then applied: every existing row keeps its content (hash
+  of the 17 and 55 runs) and both boards answer the same lines. The permission check asked the owner for the migration and
+  for the functions, and the owner allowed each.
 - Left as is: the new-version note is out of reach of the keyboard and the gamepad, as before (the menu takes every key).
 
 ### Lot H (later): map editor
