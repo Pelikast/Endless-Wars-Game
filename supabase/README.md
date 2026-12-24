@@ -51,7 +51,8 @@ everything on the device (`LocalService`, same checks).
   (`matches.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
   battle through the database's functions with the edge function's own code (`match-play.ts`) and resumes a ranked
   replay from the actions and checkpoint the database holds (`runs-play.ts`); PostgreSQL 16 must be
-  installed. `scripts/match-e2e.ts` plays one against the project itself (needs `SUPABASE_SERVICE_ROLE_KEY`).
+  installed. `scripts/match-e2e.ts` plays one against the project itself, and `scripts/runs-e2e.ts` sends ranked games to it,
+  defeats and refused ones only (both need `SUPABASE_SERVICE_ROLE_KEY`, and delete their throw-away accounts).
 
 ## Setup (owner)
 

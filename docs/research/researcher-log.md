@@ -94,3 +94,8 @@ Everything is judged against two variants: **original** (default, bugs included)
   found (ROM and simulations), the first two to be corrected in 0.4.0 (lot L). Reply drafted for the owner.
 - **23/12/2026, session 113** (no message from them): lot L coded (the two points above), to be published with 0.4.0. To tell them then:
   the full list of AW1's end conditions, with the `0x80` groups nobody had reported.
+- **24/12/2026, session 117** (no message from them): 0.4.0 ready, not published yet. Reply to send once it is out: The Trident's
+  sixth Infantry (their guess was right), Land's End's share veto, and AW1's mission endings in full. Losing one marked
+  unit loses: 125 (T-Copter 11,2; Lander 5,7), 150 (Missiles 4,8), 152 (Landers 9,13 and 4,15), 156 (Drake's Lander 11,12, hard
+  12,6), 158 (Infantry 15,7). Losing a whole group loses, normal only: 135 (12 units), 139 (13 units). Day limits: won on day 6
+  (133), 10 (150), 8 (158); lost on day 15 (151). No rout for either side on 156.

@@ -389,14 +389,14 @@ Results of lot O (server and database written and tested here, nothing deployed)
 - **Known limit, older than this lot**: for the same reason, a campaign or War Room game at Hard or above may not be
   checkable on a large mission. Not changed here.
 
-#### Lot P: invitation, changelog, 0.4.0 — in progress (24/12/2026, session 117; nothing published yet)
+#### Lot P: invitation, changelog, 0.4.0 — P1 to P4 done (24/12/2026, session 117); publication ready, waiting for the migration to be allowed
 - [x] P1. *(medium)* Signed out, at the end of each game that has a board (campaign, training, War Room, versus,
   community; not online battles): two lines and a button in the result window, never a window on top; "Do not ask
   again", and how many scores wait. Sign-in by e-mail code unchanged.
 - [x] P2. *(medium)* Boards: the "not verified" mention, versus boards on the versus screen.
 - [x] P3. *(medium)* Changelog: one source (6 languages, 0.1.0 to 0.4.0), a tab in Credits, a file served with the site;
   the new-version note offers "See the changes" (from the running version to the new one, with Reload) and Reload.
-- [ ] P4. Full checks (typecheck, check:code, whole suite, goldens, SQL, build, e2e on both boards).
+- [x] P4. Full checks (typecheck, check:code, whole suite, goldens, SQL, build, e2e on both boards).
 - [ ] P5. Publication: migration, eight edge functions, version 0.4.0, both repositories, the live site checked,
   message to the researcher.
 
@@ -410,7 +410,11 @@ Results of lot P (the owner answered "Oui" to its launch, publication included, 
   `package.json`'s version. The window reads the file as foreign data. It first shows at the update **after** 0.4.0:
   a page still on 0.3.7 runs the old code.
 - **Live check** (`scripts/runs-e2e.ts`): a throw-away account sends defeats and refused games only, then is deleted; no line
-  can reach a board and no community map's play count moves. Not run yet.
+  can reach a board and no community map's play count moves. Not run against the project yet:
+  it needs the migration and the new functions.
+- **P5, where it stands**: the migration was run on the live project inside a transaction rolled back: it applies, every
+  existing row keeps its content (hash of the 17 and 55 runs) and both boards answer the same lines. Applying it for good
+  was refused by the session's automatic permission check, so nothing is published: no migration, no function, no client.
 - Left as is: the new-version note is out of reach of the keyboard and the gamepad, as before (the menu takes every key).
 
 ### Lot H (later): map editor
