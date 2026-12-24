@@ -21,6 +21,7 @@ import { RomError, ROM_READER_VERSION, type ReadOptions, type RomInfo, type RomL
 export * from './types.js';
 export { SIDE_FLASH_OFFSET } from './blackcannon.js';
 export { chooseLanguage, isRomLanguage } from './language.js';
+export { GBA_WALK_DROP } from './gbawalk.js';
 export * from './art.js';
 export * from './autotile.js';
 export * from './sound.js';

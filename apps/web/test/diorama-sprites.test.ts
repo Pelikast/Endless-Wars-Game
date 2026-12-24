@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Container, Sprite, Text, Texture as PixiTexture } from 'pixi.js';
 import { Mesh, MeshBasicMaterial, Texture } from 'three';
-import { SpriteMirror } from '../src/render/diorama/sprites.js';
+import { reachBelow, SpriteMirror } from '../src/render/diorama/sprites.js';
 
 // No canvas under Node: every picture of the board gets a blank texture.
 vi.mock('../src/render/diorama/pictures.js', async () => {
@@ -39,5 +39,25 @@ describe("the diorama's recycled panels", () => {
     const shown = mirror.group.children.find((m) => m instanceof Mesh && m.material instanceof MeshBasicMaterial && m.material.map === badge);
     expect(shown).toBe(number);
     expect((shown as Mesh<never, MeshBasicMaterial>).material).toMatchObject({ opacity: 1, transparent: false });
+  });
+});
+
+describe('a walking drawing that reaches below its tile', () => {
+  it('stands on its tile and hangs below its foot (its shadow fell a quarter of a tile away)', () => {
+    // On tile (2, 3) of 16 pixels: a picture of 32 x 32 whose last 4 lines pass the tile's bottom.
+    const walker = new Container();
+    walker.position.set(32, 48);
+    const picture = new Sprite(PixiTexture.WHITE);
+    picture.scale.set(32 / picture.texture.frame.width, 32 / picture.texture.frame.height);
+    picture.position.set(-8, -12);
+    walker.addChild(picture);
+    expect(reachBelow(walker, 16)).toBeCloseTo(0.25);
+
+    const mirror = new SpriteMirror(() => 0);
+    mirror.begin(0, 0);
+    mirror.mirror(walker, 16, 'unit', 0, reachBelow(walker, 16));
+    mirror.end(0);
+    // The south edge of its tile, a quarter of a tile down.
+    expect(mirror.units[0]).toMatchObject({ x: 2.5, y: -0.25, z: 4, tx: 2, ty: 3 });
   });
 });

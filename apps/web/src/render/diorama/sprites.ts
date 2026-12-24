@@ -95,6 +95,7 @@ export class SpriteMirror {
   private readonly facing = new Facing();
   private clock = 0;
   private yaw = 0;
+  private reach = 0;
   /** Where the last unit picture of the last `mirror` stands (its HP figure stands by it), if any. */
   private readonly foot = { x: 0, y: 0, z: 0, set: false };
 
@@ -114,9 +115,13 @@ export class SpriteMirror {
     this.lastEffect.fresh = false;
   }
 
-  /** Mirrors every picture under `c` (board pixels, `size` per tile) as `role` panels, `lift` tiles above what they stand on (aircraft fly). */
-  mirror(c: Container, size: number, role: Role, lift = 0): void {
+  /**
+   * Mirrors every picture under `c` (board pixels, `size` per tile) as `role` panels, `lift` tiles
+   * above what they stand on (aircraft fly); `reach`: how far they go below their tile (`reachBelow`).
+   */
+  mirror(c: Container, size: number, role: Role, lift = 0, reach = 0): void {
     this.foot.set = false;
+    this.reach = reach;
     this.walk(c, 0, 0, 1, 1, 1, 0xffffff, size, role, lift);
   }
 
@@ -187,12 +192,14 @@ export class SpriteMirror {
     const texture = textureOf(sp.texture);
     if (!texture) return;
     this.placeBox(sp, x, y, sx, sy, size);
+    // It stands on its own tile and hangs below its foot, or its shadow would fall away from it.
+    placed.bottom -= this.reach;
     const p = this.panel(sp, role, texture);
     const [fx, z] = this.near(FOOT);
     // The height and the facing of its tile (its feet stand on the tile's edge).
     const mx = placed.x;
     const mz = placed.bottom - 0.5;
-    p.mesh.position.set(fx, this.stand(mx, mz) + lift, z);
+    p.mesh.position.set(fx, this.stand(mx, mz) + lift - this.reach, z);
     const turn = role === 'unit' ? this.facing.width(mx, mz, this.clock) : 1;
     p.mesh.scale.set((sx < 0 ? -placed.width : placed.width) * turn, placed.height, 1);
     p.mesh.material.color.setHex(tint);
@@ -289,6 +296,12 @@ export class SpriteMirror {
     this.panels.clear();
     this.pool.clear();
   }
+}
+
+/** How far the picture of a unit's view goes below its tile, in tiles (AW1's and AW2's walking frames: `GBA_WALK_DROP`). */
+export function reachBelow(view: Container, size: number): number {
+  const picture = view.children.find((child) => child instanceof Sprite);
+  return picture ? Math.max(0, (picture.y + (1 - picture.anchor.y) * picture.texture.frame.height * picture.scale.y) / size - 1) : 0;
 }
 
 /** Sets how see-through a panel is; three.js must rebuild its shader when transparency switches. */

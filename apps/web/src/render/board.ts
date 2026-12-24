@@ -7,13 +7,13 @@ import { ghostOf } from '../game/modes.js';
 import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
-import { facesRight, restingHeading, sideAlong } from './heading.js';
+import { facesRight, sideAlong } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
 import { Cues } from './cues.js';
 import { markedPath, tileMarks } from './overlay-marks.js';
 import { TileEffects, type TileAnimation } from './tile-effects.js';
 import { UnitSides } from './unit-sides.js';
-import { UnitWalks } from './unit-walks.js';
+import { marchOf, UnitWalks } from './unit-walks.js';
 import { WeatherLayer } from './weather.js';
 import type { WeatherKit } from '@awm/rom';
 
@@ -451,7 +451,7 @@ export class BoardView {
   private animate(dt: number): void {
     const size = this.size;
     const m = this.ctrl.mode;
-    const sel = m.kind === 'selected' ? unitById(this.ctrl.session.state, m.unit) : undefined;
+    const s = this.ctrl.session.state;
     if (this.afterMoves.length && !this.walks.busy) {
       const due = this.afterMoves;
       this.afterMoves = [];
@@ -462,7 +462,8 @@ export class BoardView {
     const frames = dt / FRAME_MS;
     if (this.shaking.frames > 0) this.shaking.frames -= frames;
     if (this.flashing > 0) this.flashing -= frames;
-    this.walks.step(dt, size, this.views, sel ? { id: sel.id, heading: restingHeading(sel.owner), at: [sel.x, sel.y] } : null);
+    const march = marchOf(m.kind === 'selected' ? unitById(s, m.unit) : undefined, ghostOf(s, m), (u) => !!this.theme.holdsHeading?.(u));
+    this.walks.step(dt, size, this.views, march);
     for (const f of this.fx) {
       f.t += dt;
       if (f.t < 0) continue;

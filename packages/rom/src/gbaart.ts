@@ -4,6 +4,7 @@ import { AutotileLearner } from './autotile.js';
 import { lz77, u16le, u16s, type GbaRom } from './bytes.js';
 import { TERRAIN_CODE_OF, UNITS } from './gba.js';
 import { readAw2Objects, type Aw2Objects } from './gbastructures.js';
+import { withWalk } from './gbawalk.js';
 
 /** AW1 and AW2 map graphics (formats in `art.ts` and docs/research/README.md, "Map graphics"). */
 
@@ -103,7 +104,7 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
   const objects = readAw2Objects(rom);
   const built = objects && withProperties(bgTiles, bgPalettes, objects);
   const drawing = learner.result(blocks, bgTiles, bgPalettes[0]!);
-  return {
+  return withWalk(rom, {
     game: 'aw2',
     version: ART_VERSION,
     bgTiles: built?.tiles ?? bgTiles,
@@ -116,7 +117,7 @@ export function readAw2Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     frames,
     ...drawing,
     ...(objects ? { structures: objects.structures, structureSheet: objects.structureSheet } : {}),
-  };
+  });
 }
 
 /**
@@ -225,7 +226,7 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     for (const k of Object.keys(autotile)) if (props.has(k.split(/[:|]/)[0]!)) delete autotile[k];
     for (const c of props) autotile[c] = autotile['1']!;
   }
-  return {
+  return withWalk(rom, {
     game: 'aw1',
     version: ART_VERSION,
     bgTiles: tiles,
@@ -237,7 +238,7 @@ export function readAw1Art(rom: GbaRom, table: Uint8Array, maps: [Uint16Array, n
     units,
     frames,
     ...drawing,
-  };
+  });
 }
 
 /**

@@ -99,7 +99,7 @@ export interface ArtKit {
    * mood (Dual Strike's are in its `BattleKit`).
    */
   portraits?: Record<string, BattleFace>;
-  /** Dual Strike: the walking drawings of the units on the move (`readDsWalk`). */
+  /** The walking drawings of the units on the move (`readDsWalk`, `withWalk`). */
   walk?: UnitWalk;
   /**
    * Dual Strike: the ground of the desert and wasteland landscapes (map header +0x1A,
@@ -151,7 +151,8 @@ export type WalkHeading = (typeof WALK_HEADINGS)[number];
 
 /**
  * Map units on the move: square frames of `size` pixels (8x8 4bpp tiles in rows, coloured by the army
- * palettes), centred on the tile and standing on its bottom, drawn at `unitSize` pixels per tile.
+ * palettes), centred on the tile and standing on its bottom (AW1 and AW2: `GBA_WALK_DROP` below it),
+ * drawn at `unitSize` pixels per tile.
  */
 export interface UnitWalk {
   size: number;
@@ -160,6 +161,8 @@ export interface UnitWalk {
   units: Partial<Record<UnitTypeId, number[]>>;
   /** Looping cycle per unit type and heading (`WALK_HEADINGS` order). */
   cycles: Partial<Record<UnitTypeId, WalkStep[][]>>;
+  /** The frames' own colours, a row of 16 per army (`ARMY_ORDER`): AW2's. Absent: the army palettes. */
+  palettes?: Uint16Array;
 }
 
 export const ART_VERSION = 10;

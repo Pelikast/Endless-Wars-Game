@@ -2,6 +2,7 @@ import { AnimatedSprite, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
   armyPalette,
   blockPixels,
+  GBA_WALK_DROP,
   spritePixels,
   tallPixels,
   terrainBlocks,
@@ -318,7 +319,7 @@ function walkerSprite(art: KitArt, unit: Unit, look: UnitLook, heading: WalkHead
   const first = walk?.units[unit.type]?.[a];
   const cycle = walk?.cycles[unit.type]?.[WALK_HEADINGS.indexOf(heading)];
   if (!walk || first === undefined || !cycle) return null;
-  const pal = armyPalette(art.kit, a);
+  const pal = walk.palettes?.subarray(a * 16, (a + 1) * 16) ?? armyPalette(art.kit, a);
   const anim = new AnimatedSprite(
     cycle.map(([f, mirrored, ticks]) => ({
       texture: art.texture(`w:${first + f}:${a}:${mirrored}`, () => walkPixels(walk, first + f, pal, mirrored), walk.size, walk.size),
@@ -327,8 +328,10 @@ function walkerSprite(art: KitArt, unit: Unit, look: UnitLook, heading: WalkHead
   );
   const scale = size / art.unitSize;
   anim.scale.set(scale);
-  // Centred on the tile and standing on its bottom, as UnitShowTask_PlaceSprite puts it.
-  anim.position.set(Math.round((size - walk.size * scale) / 2), Math.round(size - walk.size * scale));
+  // Centred on the tile and standing on its bottom, as UnitShowTask_PlaceSprite puts it; AW1's and
+  // AW2's cells are placed from the middle of the resting drawing, and reach a little below it.
+  const drop = art.kit.game === 'awds' ? 0 : GBA_WALK_DROP;
+  anim.position.set(Math.round((size - walk.size * scale) / 2), Math.round(size - (walk.size - drop) * scale));
   anim.play();
   const c = new Container();
   c.addChild(anim);
@@ -382,5 +385,9 @@ export function romTheme(kit: ArtKit, lenders: readonly ArtKit[] = []): BoardThe
       return art ? walkerSprite(art, unit, look, heading, size) : null;
     },
     walks: (unit) => !!artOf(unit)?.kit.walk?.units[unit.type],
+    holdsHeading(unit) {
+      const art = artOf(unit);
+      return !!art && art.kit.game !== 'awds' && !!art.kit.walk?.units[unit.type];
+    },
   };
 }

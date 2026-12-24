@@ -2,7 +2,8 @@ import { Container } from 'pixi.js';
 import type { Tile } from '@awm/ai';
 import type { Unit } from '@awm/engine';
 import type { WalkHeading } from '@awm/rom';
-import { headingOf } from './heading.js';
+import type { ghostOf } from '../game/modes.js';
+import { headingOf, lastHeading, restingHeading } from './heading.js';
 
 const MOVE_MS_PER_TILE = 70;
 
@@ -50,10 +51,30 @@ export function pathPoint(points: readonly Tile[], t: number): { x: number; y: n
   return { x: ax + (bx - ax) * f, y: ay + (by - ay) * f, heading: headingOf(bx - ax, by - ay), done: pos >= segs };
 }
 
+/** A unit walking on the spot, on tile `at`. */
+export interface March {
+  id: number;
+  heading: WalkHeading;
+  at: Tile;
+}
+
+/**
+ * Who walks on the spot, and which way: the selected unit, turned to its resting side; while its
+ * order is being chosen (`ghost`), a unit that `holds` its heading (AW1 and AW2, seen in the
+ * emulator) goes on walking where it arrived, the way of its last step, sideways if it did not move.
+ */
+export function marchOf(selected: Unit | undefined, ghost: ReturnType<typeof ghostOf>, holds: (unit: Unit) => boolean): March | null {
+  if (ghost && holds(ghost.unit)) {
+    const { unit, x, y, path } = ghost;
+    return { id: unit.id, heading: lastHeading([unit.x, unit.y], path) ?? restingHeading(unit.owner), at: [x, y] };
+  }
+  return selected ? { id: selected.id, heading: restingHeading(selected.owner), at: [selected.x, selected.y] } : null;
+}
+
 /**
  * Units moving along their paths: each one walks with the theme's drawing for the heading of the
  * step it is on (Dual Strike's UnitShowTask frames), or its resting view slides when the theme has
- * none (GBA kits, built-in drawings), turned to the side it goes (`turn`). The selected unit
+ * none (built-in drawings, older kits), turned to the side it goes (`turn`). The selected unit
  * marches on the spot, as the show task Dual Strike makes on selection does (map_cursor_select_tile).
  */
 export class UnitWalks {
@@ -108,7 +129,7 @@ export class UnitWalks {
    * Moves the walking units by `dt` ms. `views` are the resting views of the units drawn on the
    * board (a unit without one is hidden, and stays so); a view is hidden while its walker shows.
    */
-  step(dt: number, size: number, views: ReadonlyMap<number, Container>, selected: { id: number; heading: WalkHeading; at: Tile } | null): void {
+  step(dt: number, size: number, views: ReadonlyMap<number, Container>, standing: March | null): void {
     for (const [id, w] of this.walks) {
       w.t += dt;
       const view = w.passer?.view ?? views.get(id);
@@ -141,10 +162,11 @@ export class UnitWalks {
       }
       this.place(w.walker, shown, p.x * size, p.y * size);
     }
-    const march = selected && !this.walks.has(selected.id) ? selected : null;
+    const march = standing && !this.walks.has(standing.id) ? standing : null;
     const view = march && views.get(march.id);
     if (!march || !view) {
-      if (this.marching) this.show(views.get(this.marching.id));
+      // Not one that now walks its path: its walk has just hidden it.
+      if (this.marching && !this.walks.has(this.marching.id)) this.show(views.get(this.marching.id));
       this.drop(this.marching?.walker ?? null);
       this.marching = null;
       return;

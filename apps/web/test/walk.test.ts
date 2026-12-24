@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from 'pixi.js';
-import { facesRight, headingOf, restingHeading, sideAlong } from '../src/render/heading.js';
+import { facesRight, headingOf, lastHeading, restingHeading, sideAlong } from '../src/render/heading.js';
 import { BoardView } from '../src/render/board.js';
 import { Camera } from '../src/render/camera.js';
 import type { BoardTheme } from '../src/render/theme.js';
 import { Controller } from '../src/game/controller.js';
-import { pathPoint, UnitWalks, walkMs } from '../src/render/unit-walks.js';
+import { marchOf, pathPoint, UnitWalks, walkMs } from '../src/render/unit-walks.js';
 import { effectKinds } from '../src/audio/effects.js';
 import { impactDelay } from '../src/render/battle/timing.js';
 import type { GameEvent } from '@awm/engine';
@@ -111,6 +111,20 @@ describe('passers (units with no place on the board once moved)', () => {
   });
 });
 
+describe('a walk that follows walking on the spot (the order of a moved AW unit)', () => {
+  it('keeps the resting view hidden from its first frame', () => {
+    const walks = new UnitWalks(() => new Container());
+    const view = new Container();
+    const views = new Map([[4, view]]);
+    walks.step(16, 16, views, { id: 4, heading: 'up', at: [2, 0] });
+    expect(view.visible).toBe(false);
+    walks.start(4, [[0, 0], [1, 0], [2, 0]]);
+    walks.step(16, 16, views, null);
+    expect(view.visible).toBe(false);
+    expect(walks.views.size).toBe(1);
+  });
+});
+
 describe('walks under way', () => {
   it('tell how long they have left (a cargo steps out when its transport arrives)', () => {
     const walks = new UnitWalks(() => null);
@@ -191,5 +205,74 @@ describe('the side a unit without walking drawings looks to', () => {
     expect(right()).toBe(false);
     view.frame(walkMs(2));
     expect(right()).toBe(true);
+  });
+});
+
+describe('a unit whose order is being chosen', () => {
+  const unit = { ...new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'aw1', cos: [null, null], seed: 1 }).state.units[0]!, x: 4, y: 3 };
+  const ghost = (path: [number, number][]) => ({ unit, path, x: path.at(-1)?.[0] ?? unit.x, y: path.at(-1)?.[1] ?? unit.y });
+
+  it('takes the heading of the last step, vertical included', () => {
+    expect(lastHeading([4, 3], [])).toBeNull();
+    expect(lastHeading([4, 3], [[4, 2]])).toBe('up');
+    expect(lastHeading([4, 3], [[4, 2], [3, 2]])).toBe('left');
+    expect(lastHeading([4, 3], [[3, 3], [3, 4]])).toBe('down');
+  });
+
+  it('walks on where it arrived when its drawings hold it, sideways if it did not move', () => {
+    const holds = () => true;
+    expect(marchOf(undefined, ghost([[4, 2]]), holds)).toEqual({ id: unit.id, heading: 'up', at: [4, 2] });
+    expect(marchOf(undefined, ghost([]), holds)).toEqual({ id: unit.id, heading: restingHeading(unit.owner), at: [4, 3] });
+    // Selected, not yet moved: sideways towards the resting side.
+    expect(marchOf(unit, null, holds)).toEqual({ id: unit.id, heading: restingHeading(unit.owner), at: [4, 3] });
+  });
+
+  it('stands still in its resting drawing on other themes (Dual Strike)', () => {
+    expect(marchOf(undefined, ghost([[4, 2]]), () => false)).toBeNull();
+    expect(marchOf(undefined, null, () => true)).toBeNull();
+  });
+
+  /** The headings the board asks its theme to draw a walker for, with AW1's and AW2's walkers or Dual Strike's. */
+  function walkers(holds: boolean) {
+    const session = new Session({ mapId: 'island', map: DEMO_MAPS.island!, base: 'aw1', cos: [null, null], seed: 1 });
+    const ctrl = new Controller(session);
+    ctrl.tap(0, 0); // dismisses the "day 1" screen
+    const asked: string[] = [];
+    const theme: BoardTheme = {
+      armyColor: () => 0,
+      terrain: () => new Container(),
+      unit: () => new Container(),
+      walker: (_unit, _look, heading) => (asked.push(heading), new Container()),
+      walks: () => true,
+      ...(holds ? { holdsHeading: () => true } : {}),
+    };
+    const { width, height } = session.state;
+    const view = new BoardView(theme, new Camera(1, width, height), ctrl);
+    view.frame(0);
+    const id = session.state.units.find((u) => u.x === 4 && u.y === 3)!.id;
+    ctrl.tap(4, 3);
+    view.frame(16);
+    ctrl.tap(4, 2);
+    view.frame(16);
+    expect(ctrl.mode.kind).toBe('menu');
+    return { ctrl, view, asked, shown: () => view.scene.walkers.has(id) };
+  }
+
+  it('shows on the board the walker of its last step while the menu is open, then lets it go', () => {
+    const { ctrl, view, asked, shown } = walkers(true);
+    expect(asked).toEqual(['right', 'up']);
+    expect(shown()).toBe(true);
+    ctrl.cancel();
+    view.frame(16);
+    expect(asked.at(-1)).toBe('right');
+    ctrl.cancel();
+    view.frame(16);
+    expect(shown()).toBe(false);
+  });
+
+  it('leaves Dual Strike units resting while the menu is open', () => {
+    const { asked, shown } = walkers(false);
+    expect(asked).toEqual(['right']);
+    expect(shown()).toBe(false);
   });
 });

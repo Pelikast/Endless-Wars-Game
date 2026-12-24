@@ -40,6 +40,8 @@ export interface BoardTheme {
   walker?(unit: Unit, look: UnitLook, heading: WalkHeading, size: number): Container | null;
   /** True when `walker` has drawings for the unit (absent: the theme has none for any). */
   walks?(unit: Unit): boolean;
+  /** True when the unit, moved and waiting for its order, goes on walking the way of its last step (AW1, AW2). */
+  holdsHeading?(unit: Unit): boolean;
   /** Army colour, also used by the interface. */
   armyColor(army: string): number;
   /** Pixel-art theme: tiles are drawn at a whole multiple of this many source pixels (16). */

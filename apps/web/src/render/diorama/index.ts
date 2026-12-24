@@ -24,7 +24,7 @@ import { Post, type Focus } from './post.js';
 import { pickQuality, type DioramaQuality } from './quality.js';
 import { WATER_LEVEL } from './relief.js';
 import { followShift, FOV, groundAt, lowestPitch, panFor, pickTile, poseFor, topness, type FlatView } from './rig.js';
-import { SpriteMirror, UNIT_RAISE } from './sprites.js';
+import { reachBelow, SpriteMirror, UNIT_RAISE } from './sprites.js';
 import { Stage } from './stage.js';
 import { Terrain } from './terrain.js';
 import { Water } from './water.js';
@@ -297,7 +297,7 @@ export class Diorama {
     });
     this.dustDue -= dt;
     scene.walkers.forEach((c, id) => {
-      m.mirror(c, size, 'unit', this.lift(id));
+      m.mirror(c, size, 'unit', this.lift(id), reachBelow(c, size));
       // Dust where a ground unit moves (not where it marches on the spot).
       const at = c.x * 7919 + c.y;
       const moved = this.walked.get(id) !== at;
