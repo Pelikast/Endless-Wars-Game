@@ -98,15 +98,15 @@ function keeper(slot: Slot): (game: SavedGame | null, action?: Action) => void {
   };
 }
 
-/** Leaves a game: back to the editor it was tested from, the map's online page, or the menu. */
-function leaveGame(): void {
+/** Where leaving the game leads: back to the editor it was tested from, the map's online page, or the menu. */
+function wayOut(): () => void {
   const back = app.editorReturn;
   app.editorReturn = null;
   const mapPage = app.onlineReturn;
   app.onlineReturn = null;
-  if (back) showEditor(back.editor, back.id);
-  else if (mapPage) void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level, mapPage.fixBugs));
-  else void showHome();
+  if (back) return () => showEditor(back.editor, back.id);
+  if (mapPage) return () => void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level, mapPage.fixBugs));
+  return () => void showHome();
 }
 
 /** The community maps screen (maps shared by players, publishing); null when another screen opened meanwhile. */
@@ -494,7 +494,11 @@ async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slo
 /** What a game on screen asks of the app when it is kept in `slot` (`GameScreenHooks`). */
 function gameHooks(slot: Slot): GameScreenHooks {
   return {
-    leave: leaveGame,
+    leave: () => wayOut()(),
+    signIn: () => {
+      const out = wayOut();
+      showSignIn({ done: out, cancel: out });
+    },
     again: (setup, ranked) => startAgain(setup, ranked, slot),
     // The next mission follows a finished game (nothing in progress to ask about), kept as any mission game.
     next: (setup) => startGame(setup),

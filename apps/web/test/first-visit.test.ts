@@ -69,7 +69,7 @@ describe('next mission', () => {
 
 describe('result buttons', () => {
   setLanguage('en');
-  const end: GameEnd = { title: 'Victory!', winner: null, color: '#f00', days: 3, mission: null, status: null, lost: false, next: false, again: true };
+  const end: GameEnd = { title: 'Victory!', winner: null, color: '#f00', days: 3, mission: null, status: null, lost: false, next: false, again: true, invite: null };
   const buttons = (e: GameEnd) => [...gameEndHtml(e).matchAll(/data-cmd="(\w+)">([^<]*)</g)].map((m) => `${m[1]}:${m[2]}`);
   const primary = (e: GameEnd) => /class="ew-btn primary" data-cmd="(\w+)"/.exec(gameEndHtml(e))?.[1];
 

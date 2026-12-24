@@ -24,6 +24,7 @@ import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
 import { finishMission, followingMission, reportTo } from './mission-end.js';
 import { finishMapRun } from './run-queue.js';
+import { dismissInvite, inviteFor } from './sign-in-invite.js';
 import { MissionClock } from './mission-clock.js';
 import { errorLog } from './error-log.js';
 import { canSendReport, reportProblem } from './problem-report.js';
@@ -41,6 +42,8 @@ export interface GameScreenHooks {
   again(setup: GameSetup, ranked: RankedGame | null): Promise<void>;
   /** Next mission: the game of the following mission of the series (`followingMission`). */
   next(setup: GameSetup): void;
+  /** Leaves the game, which is over, to sign in: both ways out of the sign-in window lead where `leave` does. */
+  signIn(): void;
   /** A button of the settings window. */
   setting(el: HTMLElement): void;
   /**
@@ -136,6 +139,8 @@ export class GameScreen {
       settingsHtml: (tab) => optionsSheetHtml(app.settings, tab, reportSheetHtml(canSendReport(), this.reportNews)),
       onSettingsClick: (el) => this.sheetClick(el),
       quit: () => hooks.leave(),
+      signIn: () => hooks.signIn(),
+      dismissInvite,
       hd2d: () => this.display.hd2d,
       toggleTop: () => this.display.toggleTop(),
       tileRect: (x, y) => this.display.tileRect(x, y),
@@ -198,7 +203,9 @@ export class GameScreen {
     this.save(over, session.log.at(-1));
     if (over && this.ranked) void finishMapRun(session.setup, session.log, session.state, this.ranked, reportTo(session));
     const local = session instanceof Session ? session : null;
-    if (over && local && !this.ranked) void this.rank(local);
+    if (over && local && this.ranked) void this.invite(local);
+    // A won mission is on its way to its leaderboard once ranked: the invitation counts it.
+    if (over && local && !this.ranked) void this.rank(local).then(() => this.invite(local));
     if (over && local && !this.ranked) void this.offerNext(local);
   }
 
@@ -262,6 +269,16 @@ export class GameScreen {
     } catch (e) {
       // The victory screen stays without its rank; the game itself is over and saved.
       console.error('mission not ranked', e);
+    }
+  }
+
+  /** Signed out on a game with a leaderboard: the result screen invites to sign in. */
+  private async invite(session: Session): Promise<void> {
+    try {
+      this.ui.setInvite(await inviteFor(session.setup, this.ranked));
+    } catch (e) {
+      // The result screen goes without the invitation.
+      console.error('invitation not shown', e);
     }
   }
 

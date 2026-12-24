@@ -9,7 +9,7 @@ import { mapWaitingRun } from '../online/map-runs.js';
 import { forgetTicket } from '../online/mission-runs.js';
 import { sendOldRecords } from '../online/old-records.js';
 import type { WaitingRun } from '../online/run-entry.js';
-import { RunSender } from '../online/run-sender.js';
+import { MAX_TRIES, RunSender } from '../online/run-sender.js';
 import { runStore, type RunStore } from '../online/waiting-runs.js';
 import { loadRecords } from '../records.js';
 import { runNewsText } from '../ui/online/run-news.js';
@@ -17,6 +17,8 @@ import { onlineErrorText, rejectedText } from '../ui/online/text.js';
 import { t } from '../i18n/index.js';
 
 let queue: { store: RunStore; sender: RunSender } | null = null;
+/** The last won game being written to the queue. */
+let keeping: Promise<void> = Promise.resolve();
 
 /** Runs `f` while no other tab of the game is sending (Web Locks, where the browser has them). */
 async function exclusive(f: () => Promise<void>): Promise<void> {
@@ -49,10 +51,17 @@ export function startRunQueue(): void {
 /** Keeps a won game on the device, then sends it; `report` gets the lines the end window shows. */
 export async function keepAndSend(run: WaitingRun, report: (text: string) => void): Promise<void> {
   const { store, sender } = runQueue();
-  await store.add(run);
+  keeping = store.add(run);
+  await keeping;
   // Only now may the ticket go: the entry holds its run.
   if (run.kind === 'mission' && run.runId) forgetTicket(run.runId);
   await sender.send(run.key, (news) => report(runNewsText(news)));
+}
+
+/** How many games wait on this device, one won just now included; those no longer sent on their own are not said to wait. */
+export async function waitingScores(): Promise<number> {
+  await keeping;
+  return (await runQueue().store.all()).filter((r) => r.tries < MAX_TRIES).length;
 }
 
 /** A lost game counts for no leaderboard: nothing is kept, a server's run is only told its end. */

@@ -96,6 +96,13 @@ export async function rankedMissionSetup(setup: GameSetup, mission: RomMission):
     : missionSetup(full, randomSeed(), level, AI_REVISION, setup.cos, setup.tagCos, setup.fixBugs);
 }
 
+/** The leaderboard a game on `mission` set up as `setup` plays for; null when it counts for none (a changed setup). */
+export function missionBoard(setup: GameSetup, mission: RomMission) {
+  const content = missionContentOf({ ...mission, map: setup.map });
+  const level = content && missionRunLevel(setup, content);
+  return content && level ? { content, level } : null;
+}
+
 /**
  * What a won mission game leaves to send, as it was played; null when it counts for no leaderboard.
  * `ticket`: the server's run it was started with (read as soon as the game ends: the next game replaces it).
@@ -107,9 +114,9 @@ export function missionWaitingRun(
   end: { timeMs: number; at: Date; claim: RunClaim },
   ticket: KeptTicket | null,
 ): MissionWaitingRun | null {
-  const content = missionContentOf({ ...mission, map: setup.map });
-  const level = content && missionRunLevel(setup, content);
-  if (!content || !level) return null;
+  const board = missionBoard(setup, mission);
+  if (!board) return null;
+  const { content, level } = board;
   return {
     ...playedRun(setup, log, end),
     kind: 'mission',

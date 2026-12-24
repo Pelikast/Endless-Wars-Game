@@ -5,6 +5,7 @@ import type { MissionRecord } from '../records.js';
 import { gameStyle } from './game/scale.js';
 import { esc } from './dom.js';
 import { rankHtml, resultLine } from './rank.js';
+import { inviteHtml } from './sign-in-invite.js';
 
 /** A won mission's score, and the record it is measured against. */
 export interface MissionResult {
@@ -32,6 +33,8 @@ export interface GameEnd {
   next: boolean;
   /** Play again (or Retry) is offered: not in an online battle. */
   again: boolean;
+  /** Signed out on a game with a leaderboard: the invitation, with the games waiting on this device. */
+  invite: number | null;
 }
 
 /** The buttons, the likeliest choice first (`data-cmd` next / replay / quit). */
@@ -62,11 +65,14 @@ function missionHtml(m: MissionResult): string {
 
 /** The window over the board at the end of a game. */
 export function gameEndHtml(e: GameEnd): string {
+  // The invitation says the score is kept: the line saying so is not repeated under it.
+  const status = e.invite !== null && e.status === t('online.keptSignedOut') ? null : e.status;
   return `<div class="gm-screen victory ew-end" style="--army:${e.color}"><div class="ew" style="${gameStyle()}"><div class="ew-win ew-endwin" role="dialog" aria-label="${esc(e.title)}">
     <h1>${esc(e.title)}</h1>
     ${e.winner ? `<p class="ew-endarmy">${esc(e.winner)}</p>` : ''}
     ${e.mission ? missionHtml(e.mission) : `<p>${esc(t('victory.days', { n: e.days }))}</p>`}
-    ${e.status ? `<p class="ew-status" role="status">${esc(e.status)}</p>` : ''}
+    ${status ? `<p class="ew-status" role="status">${esc(status)}</p>` : ''}
+    ${e.invite === null ? '' : inviteHtml(e.invite)}
     <div class="ew-endbtns">${buttonsHtml(e)}</div>
   </div></div></div>`;
 }

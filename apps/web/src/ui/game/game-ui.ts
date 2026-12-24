@@ -35,6 +35,10 @@ interface GameUiHooks {
   /** The HD-2D board is on screen: the top bar has its top view's button. */
   hd2d(): boolean;
   toggleTop(): void;
+  /** The end window's invitation: leaves the game for the sign-in window. */
+  signIn(): void;
+  /** "Do not ask again" on that invitation. */
+  dismissInvite(): void;
   /** Where tile (x, y) and what stands on it are on the screen. */
   tileRect(x: number, y: number): ScreenRect;
   /** A unit's picture drawn by the board's theme (data URL). */
@@ -54,6 +58,7 @@ export class GameUI {
   private result: string | null = null;
   private mission: MissionResult | null = null;
   private hasNext = false;
+  private invite: number | null = null;
   /** The mission's clocks, on the top plate (`setClock`); null without one. */
   private clock: string | null = null;
   /** The game is over and its last fight and scenes have been shown: the victory screen shows. */
@@ -130,6 +135,12 @@ export class GameUI {
   /** Whether the result screen offers the next mission of the series. */
   setNext(on: boolean): void {
     this.hasNext = on;
+    this.render();
+  }
+
+  /** The invitation to sign in on the result screen (`GameEnd.invite`). */
+  setInvite(waiting: number | null): void {
+    this.invite = waiting;
     this.render();
   }
 
@@ -255,9 +266,10 @@ export class GameUI {
         lost: !!lost,
         next: !lost && this.hasNext,
         again: !!this.hooks.replay,
+        invite: this.invite,
       });
     } else if (ctrl.info) html = infoHtml(this.view, ctrl.info[0], ctrl.info[1]);
-    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('.ew-endbtns button')?.focus({ preventScroll: true });
   }
 
   private renderModal(): void {
@@ -375,6 +387,13 @@ export class GameUI {
         break;
       case 'quit':
         this.hooks.quit();
+        break;
+      case 'inviteSignIn':
+        this.hooks.signIn();
+        break;
+      case 'inviteDismiss':
+        this.hooks.dismissInvite();
+        this.setInvite(null);
         break;
       default:
         if (this.modal === 'settings') {

@@ -255,6 +255,13 @@
 .ew-gauge output { min-width: calc(var(--u) * 16); text-align: right; color: var(--ew-paper); }
 .ew-gauge.total { border-top: var(--u) solid #384070; padding-top: var(--u); }
 .ew-gauge.total output { color: var(--ew-brass); }
+/* The invitation to sign in, over the window's buttons; its "do not ask again" is a bare line. */
+.ew-invite { margin-top: calc(var(--u) * 3); border-top: var(--u) solid #384070; }
+.ew-invitebtns { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--u) calc(var(--u) * 4); margin-top: calc(var(--u) * 2); }
+.ew-invitebtns .ew-btn { position: relative; padding: 0 calc(var(--u) * 5); }
+.ew-invitebtns .ew-btn:focus-visible::before { position: absolute; left: var(--u); margin: 0; }
+.ew-quiet { font: inherit; color: var(--ew-dim); background: none; border: 0; padding: calc(var(--u) * 4) 0; cursor: pointer; text-decoration: underline; }
+.ew-quiet:focus-visible { outline: var(--u) solid var(--ew-brass); color: var(--ew-paper); }
 .ew-endbtns { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
 /* The focus mark lies over the padding: a tap moving the focus must not move the buttons between press and release. */
 .ew-endbtns .ew-btn { position: relative; padding: 0 calc(var(--u) * 12); }
@@ -264,5 +271,24 @@
   .ew-end > .ew { max-width: calc(var(--u) * 340); }
   .ew-endbtns { gap: calc(var(--u) * 2); }
   .ew-endbtns .ew-btn { padding: 0 calc(var(--u) * 7); }
+}
+/* A won mission's score and the invitation on a phone: the gauges keep their figures without their cells, so that the
+   score stands beside the rank, and the window's buttons are narrower, all in sight; sideways, the invitation takes a
+   second column and the winner's line, said by the title, leaves its place. */
+@media (max-height: 700px) {
+  .ew-endwin:has(.ew-invite) .ew-cells { display: none; }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) .ew-endbtns { gap: calc(var(--u) * 2); }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) .ew-endbtns .ew-btn { padding: 0 calc(var(--u) * 5); }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) .ew-endbtns .ew-btn:focus-visible::before { left: calc(var(--u) * -1); }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) .ew-quiet { max-width: calc(var(--u) * 56); }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) :is(p, p + p, .ew-invite) { margin-top: var(--u); }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) .ew-rscore { margin-top: calc(var(--u) * 2); }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) { display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(var(--u) * 6); align-content: start; }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) > * { grid-column: 1; }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) > :is(h1, .ew-endbtns) { grid-column: 1 / -1; justify-self: center; }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) > .ew-endarmy { display: none; }
+  .ew-endwin:has(.ew-rscore ~ .ew-invite) > .ew-invite { grid-column: 2; grid-row: 2 / span 3; align-self: center; border-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .ew-rank.big, .dialogue.more .dialogue-text::after, .gm-press { animation: none; } }
