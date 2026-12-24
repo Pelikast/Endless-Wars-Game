@@ -19,6 +19,7 @@ import { chooseLanguage } from './language.js';
 import { RomError, ROM_READER_VERSION, type ReadOptions, type RomInfo, type RomLanguage, type RomMission, type SaveKit } from './types.js';
 
 export * from './types.js';
+export { SIDE_FLASH_OFFSET } from './blackcannon.js';
 export { chooseLanguage, isRomLanguage } from './language.js';
 export * from './art.js';
 export * from './sound.js';

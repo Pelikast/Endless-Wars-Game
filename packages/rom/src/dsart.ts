@@ -1,3 +1,4 @@
+import { composeSideCannons } from './blackcannon.js';
 import type { TerrainId, UnitTypeId } from '@awm/engine';
 import { ART_VERSION, ARMY_ORDER, AutotileLearner, type ArtKit } from './art.js';
 import { u16le, u16s, type GbaRom } from './bytes.js';
@@ -116,9 +117,15 @@ function readBlocks(table: Uint8Array, terrain: TerrainTables, layout: TileLayou
 /** Structure codes and whether their owner bits give a facing (down, up, left, right). */
 const DRAWN_STRUCTURES: Record<number, [string, boolean]> = { 21: ['minicannon', true], 23: ['blackCrystal', false], 26: ['blackCannon', true], 28: ['volcano', false], 29: ['blackObelisk', false] };
 const FACINGS = ['down', 'up', 'left', 'right'];
+/**
+ * Lines of a 64x64 map object's drawing that lie on its footprint: all of them for the volcano
+ * (4x4 tiles), the first 48 for the others (3x3), whose last 16 are empty. Counted whole, these
+ * would stand a tile too high, a drawing being laid on the bottom of its footprint.
+ */
+const objectHeight = (code: number) => (code === 28 ? 64 : 48);
 
 /** The structures by the codes that stand for them: a map object (64x64) or a tall drawing (16x32). */
-function readStructures(table: Uint8Array, terrain: TerrainTables, layout: TileLayout): ArtKit['structures'] {
+function readStructures(table: Uint8Array, terrain: TerrainTables, layout: TileLayout): NonNullable<ArtKit['structures']> {
   const { tallFirst, objFirst } = layout;
   const structures: Record<string, [number, number, number, number]> = {};
   for (let cell = 0; cell < MODELS; cell++) {
@@ -128,10 +135,37 @@ function readStructures(table: Uint8Array, terrain: TerrainTables, layout: TileL
     if (!k || g >= DS_FLAT_FIRST) continue;
     const key = k[1] ? `${k[0]}:${FACINGS[(table[cell] ?? 0) >> 5]}` : k[0];
     const obj = OBJECTS.indexOf(g);
-    if (!structures[key]) structures[key] = obj >= 0 ? [objFirst + obj * 64, terrain.palette(code), 64, 64] : [tallFirst + g * 8, terrain.palette(code), 16, 32];
+    if (!structures[key]) structures[key] = obj >= 0 ? [objFirst + obj * 64, terrain.palette(code), 64, objectHeight(code)] : [tallFirst + g * 8, terrain.palette(code), 16, 32];
   }
-  structures.destroyed = [objFirst + OBJECTS.indexOf(39) * 64, terrain.palette(26), 64, 64];
+  structures.destroyed = [objFirst + OBJECTS.indexOf(39) * 64, terrain.palette(26), 64, objectHeight(26)];
   return structures;
+}
+
+/**
+ * The Black Cannon's two sides, composed from each tile set's own two drawings and added at the end of
+ * it: the sets keep the same tile numbers, and every drawing of the ROM its place. As given when the
+ * drawings are not the game's.
+ */
+function withSideCannons(structures: NonNullable<ArtKit['structures']>, sets: Uint8Array[]): { structures: NonNullable<ArtKit['structures']>; tiles: Uint8Array[] } {
+  const [down, up] = [structures['blackCannon:down'], structures['blackCannon:up']];
+  const size = down?.[2] ?? 0;
+  if (!down || !up || up[2] !== size) return { structures, tiles: sets };
+  const bytes = (size * size) / 2;
+  const drawing = (tiles: Uint8Array, first: number) => tiles.subarray(first * 32, first * 32 + bytes);
+  const composed = sets.map((tiles) => composeSideCannons(drawing(tiles, down[0]), drawing(tiles, up[0]), size));
+  const tiles = sets.map((set, i) => {
+    const sides = composed[i];
+    if (!sides) return set;
+    const out = new Uint8Array(set.length + bytes * 2);
+    out.set(set);
+    out.set(sides.left, set.length);
+    out.set(sides.right, set.length + bytes);
+    return out;
+  });
+  if (composed.some((sides) => !sides)) return { structures, tiles: sets };
+  const first = (sets[0]?.length ?? 0) / 32;
+  const added = { 'blackCannon:left': first, 'blackCannon:right': first + bytes / 32 };
+  return { structures: { ...structures, ...Object.fromEntries(Object.entries(added).map(([key, at]) => [key, [at, down[1], size, down[3]]])) }, tiles };
 }
 
 /**
@@ -200,8 +234,8 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
   const terrain = terrainTables(arm9, tp);
   const { tiles: bgTiles, layout } = mapTiles(flatPx, animPx, tallPx, hqs);
   const { blocks, tall, tallBuildings } = readBlocks(table, terrain, layout);
-  const structures = readStructures(table, terrain, layout);
   const landscapes = dryLandscapes(sets.dry, hqs, layout, palFiles.desert, palFiles.wasteland);
+  const { structures, tiles: [clearTiles, dryTiles] } = withSideCannons(readStructures(table, terrain, layout), landscapes ? [bgTiles, landscapes.tiles] : [bgTiles]);
   const armyPalettes = new Uint16Array(160);
   for (let i = 0; i < 160; i++) armyPalettes[i] = arm9.u16(armies + i * 2) & 0x7fff;
   const unitArt = readUnitTextures(arm9, unitRow, frames);
@@ -209,7 +243,7 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
   return {
     game: 'awds',
     version: ART_VERSION,
-    bgTiles,
+    bgTiles: clearTiles ?? bgTiles,
     blocks,
     // Snow is the snow landscape's palette (Dual Strike's weather leaves the map as it is); no rain palette.
     bgPalettes: palFiles.snow ? [bgPalette(palFiles.normal), bgPalette(palFiles.snow)] : [bgPalette(palFiles.normal)],
@@ -223,7 +257,7 @@ export function readDsArt(nds: NdsRom, table: Uint8Array, maps: [Uint16Array, nu
     tallBuildings,
     unitSize: 32,
     structures,
-    ...(landscapes ? { landscapes } : {}),
+    ...(landscapes ? { landscapes: { ...landscapes, tiles: dryTiles ?? landscapes.tiles } } : {}),
     ...(grandBolt ? { grandBolt } : {}),
   };
 }

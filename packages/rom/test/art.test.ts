@@ -39,7 +39,7 @@ describe.skipIf(!has)('AW2 map graphics', () => {
   it('reads the structures, which the game draws as sprites over plain ground', () => {
     const a = art!;
     const sheet = a.structureSheet!;
-    const keys = ['laser', 'minicannon:down', 'minicannon:up', 'minicannon:left', 'minicannon:right', 'blackCannon:down', 'blackCannon:up', 'deathray', 'factory', 'volcano', 'destroyed'];
+    const keys = ['laser', 'minicannon:down', 'minicannon:up', 'minicannon:left', 'minicannon:right', 'blackCannon:down', 'blackCannon:up', 'blackCannon:left', 'blackCannon:right', 'deathray', 'factory', 'volcano', 'destroyed'];
     expect(Object.keys(a.structures ?? {}).sort()).toEqual(keys.sort());
     // Black Hole's colours, the row without Black Hole, the volcano's.
     expect(sheet.palette.length).toBe(48);
@@ -194,6 +194,19 @@ describe.skipIf(!has3)('Dual Strike map graphics', () => {
     expect(alpha(tallPixels(a, a.tallBuildings!['hq:blueMoon']![0], a.tallBuildings!['hq:blueMoon']![1] + 2))).toBeGreaterThan(150);
     expect(a.tallBuildings!.city).toBeDefined();
     expect(undrawnTerrains(a).size).toBe(0);
+  });
+
+  it('lays the structures on their footprint: no empty tile row under a drawing (the 3x3 ones stood a tile too high)', () => {
+    /** Empty lines under a drawing. */
+    const below = ([first, row, w, h]: [number, number, number, number]) => {
+      const px = tallPixels(art!, first, row, w, h);
+      let y = h - 1;
+      while (y >= 0 && alpha(px.subarray(y * w * 4, (y + 1) * w * 4)) === 0) y--;
+      return h - 1 - y;
+    };
+    for (const [key, drawing] of Object.entries(art!.structures!)) expect(below(drawing), key).toBeLessThan(4);
+    expect(art!.structures!['blackCannon:left']!.slice(2)).toEqual([64, 48]);
+    expect(art!.structures!.volcano!.slice(2)).toEqual([64, 64]);
   });
 
   it('has the snow landscape palette for the snow, and the desert and wasteland grounds', () => {

@@ -3,6 +3,8 @@ import type { Action, GameEvent, Unit } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { mapShots } from '../src/game/shots.js';
+import { MUZZLE_OFFSET } from '@awm/rom';
+import { muzzlePoint } from '../src/render/shots/pictures.js';
 import { Cues } from '../src/render/cues.js';
 import { loopedSteps, stepAt, TileEffects } from '../src/render/tile-effects.js';
 import { UnitWalks } from '../src/render/unit-walks.js';
@@ -140,5 +142,18 @@ describe('weather over the map', () => {
     expect(fieldCopies(0, 256)).toEqual([0]);
     expect(fieldCopies(100, 700)).toEqual([0, 1, 2]);
     expect(fieldCopies(300, 301)).toEqual([1]);
+  });
+});
+
+describe('muzzle flashes', () => {
+  it("starts at the ROM's point, but at the barrel on the Black Cannon's two sides", () => {
+    for (const facing of ['down', 'up'] as const) expect(muzzlePoint('blackCannon', facing)).toEqual(MUZZLE_OFFSET.blackCannon);
+    for (const facing of ['down', 'up', 'left', 'right'] as const) expect(muzzlePoint('minicannon', facing)).toEqual(MUZZLE_OFFSET.minicannon);
+    const [left, right] = [muzzlePoint('blackCannon', 'left'), muzzlePoint('blackCannon', 'right')];
+    // Past the sides of its three tiles, symmetric about them, at the height of the barrel.
+    expect(left[0]).toBeLessThan(0);
+    expect(left[0] + right[0]).toBe(48);
+    expect(left[1]).toBe(right[1]);
+    expect(left[1]).toBeLessThan(MUZZLE_OFFSET.blackCannon[1]);
   });
 });

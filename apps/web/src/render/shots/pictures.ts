@@ -1,4 +1,4 @@
-import { CANNON_FACING_ANIMATION, ERUPTION_OFFSET, MISSILE_FALL, MISSILE_RISE, MUZZLE_OFFSET, ROCK_FALL, type ShotKit, type SpriteSheet } from '@awm/rom';
+import { CANNON_FACING_ANIMATION, ERUPTION_OFFSET, MISSILE_FALL, MISSILE_RISE, MUZZLE_OFFSET, ROCK_FALL, SIDE_FLASH_OFFSET, type ShotKit, type SpriteSheet } from '@awm/rom';
 import { FACINGS, type Facing } from '@awm/engine';
 import { pixelCanvas } from '../../brand/pixels.js';
 import { drawnAnimation } from '../explosion/pictures.js';
@@ -61,6 +61,11 @@ function drawnPicture(key: string, rows: readonly (readonly string[])[], steps: 
 const moving = (frames: number, start: readonly [number, number], speed: readonly [number, number]): [number, number][] =>
   Array.from({ length: Math.max(1, frames) }, (_, i) => [start[0] + speed[0] * i, start[1] + speed[1] * i]);
 
+/** Where a cannon's muzzle flash starts, from its top-left tile: the ROM's point, but at our own barrel on the Black Cannon's sides. */
+export function muzzlePoint(type: 'blackCannon' | 'minicannon', facing: Facing): [number, number] {
+  return type === 'blackCannon' && (facing === 'left' || facing === 'right') ? SIDE_FLASH_OFFSET[facing] : MUZZLE_OFFSET[type];
+}
+
 /** The pictures of the shots: Dual Strike's when the kit has them, ours otherwise. */
 export class ShotPictures {
   constructor(private readonly kit: ShotKit | undefined) {}
@@ -96,7 +101,7 @@ export class ShotPictures {
 
   /** A cannon's muzzle flash, at its muzzle (`CannonShotTask_PlayMuzzleFlash`), from the cannon's top-left tile. */
   muzzleFlash(type: 'blackCannon' | 'minicannon', facing: Facing): TileAnimation {
-    const [mx, my] = MUZZLE_OFFSET[type];
+    const [mx, my] = muzzlePoint(type, facing);
     const offsets: [number, number][] = [[mx - TILE / 2, my - TILE]];
     const base = (this.kit && sheetAnimation(this.kit[type], CANNON_FACING_ANIMATION[FACINGS.indexOf(facing)] ?? 0, 'bottom')) ?? drawnPicture('flash', FLASH_ROWS, FLASH_STEPS, [8, 16]);
     return varied(base, base.steps, offsets);

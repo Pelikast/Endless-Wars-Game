@@ -1,4 +1,5 @@
 import { ARMY_ORDER, type ArtKit } from './art.js';
+import { composeSideCannons } from './blackcannon.js';
 import { lz77, u16s, u32le, type GbaRom } from './bytes.js';
 
 /**
@@ -73,6 +74,7 @@ const PROPERTY_SPRITES: Record<string, [number, number]> = {
 const ARMY_ROWS = 6;
 /** Tiles of a 48x48 drawing, and of the factory's and the volcano's. */
 const SQUARE_TILES = 36;
+const SQUARE_SIZE = 48;
 const FACTORY_TILES = 48;
 const VOLCANO_TILES = 64;
 
@@ -154,6 +156,12 @@ class Sheet {
     this.count += w * h;
   }
 
+  /** The tiles of a drawing added before, in rows. */
+  drawing(key: string): Uint8Array {
+    const [first, , w, h] = this.structures[key] ?? [0, 0, 0, 0];
+    return this.tiles().subarray(first * 32, (first + (w * h) / 64) * 32);
+  }
+
   tiles(): Uint8Array {
     const all = new Uint8Array(this.count * 32);
     let o = 0;
@@ -163,6 +171,16 @@ class Sheet {
     }
     return all;
   }
+}
+
+/** The Black Cannon's two sides, composed from its two drawings; after every drawing of the ROM, whose tiles keep their places. */
+function addSideCannons(sheet: Sheet): void {
+  const sides = composeSideCannons(sheet.drawing('blackCannon:down'), sheet.drawing('blackCannon:up'), SQUARE_SIZE);
+  if (!sides) return;
+  // Already in rows, unlike the ROM's pieces.
+  const whole: Piece[] = [[0, 0, SQUARE_SIZE / 8, SQUARE_SIZE / 8]];
+  sheet.add('blackCannon:left', sides.left, 0, whole, 0);
+  sheet.add('blackCannon:right', sides.right, 0, whole, 0);
 }
 
 /** What AW2 draws as sprites over its plain ground. */
@@ -202,6 +220,7 @@ export function readAw2Objects(rom: GbaRom): Aw2Objects | null {
   sheet.add('deathray', src.deathray, 0, SQUARE, 0);
   sheet.add('factory', src.factory, 0, FACTORY, 0);
   sheet.add('volcano', src.volcano, 0, VOLCANO, 2);
+  addSideCannons(sheet);
   const properties = { clear: propertySprites(src.small, src.hqs), snow: propertySprites(src.snow, src.snowHqs) };
   return { structures: sheet.structures, structureSheet: { tiles: sheet.tiles(), palette: src.palette }, properties, propertyPalettes: src.armies };
 }
