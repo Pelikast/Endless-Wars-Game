@@ -1,18 +1,14 @@
 /**
  * What the windows of the online screen hold (pure: state → lines and
  * buttons of a `FormWindow`): searching, signing in, the player's name,
- * deleting the account, publishing a map, and a shared map's page with its
- * leaderboard.
+ * deleting the account, publishing a map, and the facts of a shared map
+ * (its page: `map-page.ts`).
  */
-import type { AiLevel } from '@awm/ai';
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
-import { cleanName, RATING_KEYS, type LeaderboardEntry, type MapSort, type MapSummary, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
-import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
+import { cleanName, RATING_KEYS, type MapSort, type MapSummary, type Profile } from '@awm/online';
 import { t } from '../../i18n/index.js';
-import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
 import type { FormButton, FormLine, FormSpec } from '../widgets/form.js';
-import { formatTime } from './text.js';
 
 export const SORTS: readonly MapSort[] = ['top', 'new', 'plays'];
 
@@ -142,70 +138,5 @@ export function mapFactsHtml(m: MapSummary, named = true): string {
     <p class="ew-pfacts"><span>${esc(t('online.ratingsCount', { n: m.ratings }))}</span><span>${esc(t('online.plays', { n: m.plays }))}</span></p>`;
 }
 
-/** A shared map's page: what the screen keeps while it is open. */
-export interface MapPage {
-  map: PublishedMap;
-  level: AiLevel;
-  /** The variant of the ranked game and of the leaderboard shown (the original game's bugs fixed); only AW1 and AW2 maps have the choice. */
-  fixBugs: boolean;
-  co: string | null;
-  /** The player's own marks, sent with "Send my marks". */
-  rating: Rating;
-  board: LeaderboardEntry[] | null;
-}
-
 /** The Original / Bugs fixed switch of a leaderboard (the two variants never share one). */
 export const variantLine = (fixBugs: boolean) => ({ kind: 'pick' as const, id: 'variant', label: t('setup.variant'), value: t(fixBugs ? 'setup.bugsFixed' : 'setup.bugsOriginal') });
-
-/** The CO choices for a ranked game on `m` ('' = none). */
-export const rankedCos = (m: PublishedMap) => ['', ...coChoices(m.base)];
-
-/** "★★★☆☆" for a mark of 3, "—" while not given. */
-const stars = (n: number) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '—');
-
-export const MARK_STEPS = [0, 1, 2, 3, 4, 5];
-
-/** Pick ids of the marks (`mark-fun`...) back to their key. */
-export const markOf = (id: string): RatingKey | undefined => RATING_KEYS.find((k) => id === `mark-${k}`);
-
-function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string {
-  if (!board?.length) return `<p class="ew-ptext ew-dim">${esc(t('online.noScores'))}</p>`;
-  const rows = board
-    .map((e) => {
-      const score = t('online.score', { days: e.days, lost: e.unitsLost, time: formatTime(e.timeMs) });
-      return `<li${e.player.id === me?.id ? ' class="ew-me"' : ''}><b>${esc(`${e.rank}. ${e.player.name}`)}</b> <span class="ew-dim">${esc(score)}</span></li>`;
-    })
-    .join('');
-  return `<ol class="ew-plist ew-board">${rows}</ol>`;
-}
-
-/**
- * The page of a shared map; `mini` is its minimap (html), drawn by the screen for the window's size.
- */
-export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status: string): FormSpec {
-  const m = p.map;
-  const own = !!me && me.id === m.owner?.id;
-  const heading = (s: string) => text(`<h3 class="ew-formhead">${esc(s)}</h3>`);
-  const lines: FormLine[] = [
-    text(`<div class="ew-mini ew-pagemini">${mini}</div>${mapFactsHtml(m, false)}`),
-    heading(t('online.ranked')),
-    para(t('online.rankedHint'), 'ew-ptext ew-dim'),
-    { kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) },
-    ...(hasBugVariant(m.base) ? [variantLine(p.fixBugs)] : []),
-    { kind: 'pick', id: 'co', label: t('online.yourCo'), value: p.co ? coLabel(p.co) : t('home.noCo') },
-  ];
-  if (!me) lines.push(para(t('online.signInToRank'), 'ew-ptext ew-dim'));
-  lines.push(heading(t('online.leaderboard', { level: t(`aiLevels.${p.level}`) })), text(boardHtml(p.board, me)));
-  if (me && !own) {
-    lines.push(heading(t('online.rate')));
-    for (const k of RATING_KEYS) lines.push({ kind: 'pick', id: `mark-${k}`, label: t(`online.marks.${k}`), value: stars(p.rating[k] ?? 0) });
-  }
-  const buttons = [
-    me ? button('ranked', t('online.playRanked'), true) : button('signIn', t('online.signIn'), true),
-    button('free', t('online.playFree')),
-    button('edit', t('online.editCopy')),
-    ...(me && !own ? [button('sendRating', t('online.sendRating')), button('report', t('online.report'))] : []),
-    ...(own ? [button('unpublish', t('online.unpublish'))] : []),
-  ];
-  return { title: m.name, lines, buttons, status, focus: me ? 'ranked' : 'signIn' };
-}

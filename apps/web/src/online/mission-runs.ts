@@ -12,7 +12,7 @@ import type { RomMission } from '@awm/rom';
 import type { GameSetup } from '../game/session.js';
 import { t } from '../i18n/index.js';
 import { localJson } from '../storage.js';
-import { onlineErrorText } from '../ui/online/text.js';
+import { onlineErrorText, rejectedText } from '../ui/online/text.js';
 import { online } from './client.js';
 
 const TICKET_KEY = 'awm.missionRun';
@@ -92,7 +92,7 @@ export async function sendMissionRun(setup: GameSetup, log: readonly Action[], m
     const sub = { runId: ticket.runId, mission: content, cos: setup.cos, ...(setup.tagCos ? { tagCos: setup.tagCos } : {}), actions: [...log], timeMs };
     const res = await online().submitMissionRun(sub, (done, total) => report(t('online.checking', { pct: Math.floor((100 * done) / total) })));
     if (res.ok) report(res.position ? t('online.ranked_ok', { rank: res.position }) : t('online.checked'));
-    else report(res.reason === 'pending' ? t('missionBoard.tooLong') : t('online.rejected', { why: res.reason }));
+    else report(res.reason === 'pending' ? t('missionBoard.tooLong') : rejectedText(res.reason));
   } catch (e) {
     report(onlineErrorText(e));
   }

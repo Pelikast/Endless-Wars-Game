@@ -6,9 +6,9 @@
  * presses the field's button and ↑ ↓ leave it.
  */
 import { esc } from '../dom.js';
-import { hintsHtml } from '../page.js';
+import { hintsHtml, type Hint } from '../page.js';
 import { keepInView, markScroll } from './list.js';
-import { pickerHtml } from './parts.js';
+import { pickerHtml, tabsHtml } from './parts.js';
 
 export type FormLine =
   /** Already escaped. */
@@ -34,10 +34,14 @@ export interface FormButton {
   id: string;
   label: string;
   primary?: boolean;
+  /** Drawn greyed, and pressing it does nothing; the cursor still reaches it, so ← → stay as they are. */
+  disabled?: boolean;
 }
 
 export interface FormSpec {
   title: string;
+  /** Pages of one window, under its title: L / R or a tap turn them (the `tab` hook gives the new lines). */
+  tabs?: { tabs: { id: string; label: string }[]; current: string };
   lines: FormLine[];
   buttons: FormButton[];
   /** A line of news above the lines (an error, "sent"). */
@@ -48,6 +52,7 @@ export interface FormSpec {
 
 interface FormHooks {
   step(id: string, dir: 1 | -1): void;
+  tab?(id: string): void;
   /** A button was pressed; `values` holds every field's text by id. */
   press(id: string, values: Record<string, string>): void;
   close(): void;
@@ -79,6 +84,15 @@ function fieldHtml(line: Extract<FormLine, { kind: 'field' }>, k: number): strin
   return `<label class="ew-field" data-item="${k}"><span class="ew-picklabel">${esc(line.label)}</span>${control}</label>`;
 }
 
+/**
+ * The title, and under it the tabs; beside it when the screen is wide (style sheet), where a long
+ * title is cut: the whole of it is then its tooltip.
+ */
+function headHtml({ title, tabs }: FormSpec): string {
+  if (!tabs) return `<h2 class="ew-wintitle">${esc(title)}</h2>`;
+  return `<div class="ew-formtop"><h2 class="ew-wintitle" title="${esc(title)}">${esc(title)}</h2><div class="ew-formtabs">${tabsHtml(tabs.tabs, tabs.current)}</div></div>`;
+}
+
 export class FormWindow {
   private items: Item[] = [];
   private focus = 0;
@@ -97,12 +111,12 @@ export class FormWindow {
 
   /**
    * New lines (a value changed, an answer came): the text typed and the line
-   * chosen are kept. Another window (its title or first line changed) starts
-   * on its own first line.
+   * chosen are kept. Another window or tab (its title, tab or first line
+   * changed) starts on its own first line.
    */
   update(spec: FormSpec): void {
     const typed = this.values();
-    const same = spec.title === this.spec.title && spec.focus === this.spec.focus;
+    const same = spec.title === this.spec.title && spec.tabs?.current === this.spec.tabs?.current && spec.focus === this.spec.focus;
     const id = this.items[this.focus]?.id;
     this.spec = { ...spec, lines: spec.lines.map((l) => (l.kind === 'field' && l.id in typed ? { ...l, value: typed[l.id] ?? l.value } : l)) };
     this.render(same);
@@ -124,7 +138,8 @@ export class FormWindow {
   }
 
   hints(): string {
-    return hintsHtml(this.spec.lines.some((l) => l.kind === 'pick') ? ['move', 'change', 'ok', 'back'] : ['move', 'ok', 'back']);
+    const change: Hint[] = this.spec.lines.some((l) => l.kind === 'pick') ? ['change'] : [];
+    return hintsHtml(['move', ...change, 'ok', 'back', ...(this.spec.tabs ? (['tabs'] as const) : [])]);
   }
 
   /** Keys of the screen (a text field keeps its own: `onFieldKey`). */
@@ -141,7 +156,8 @@ export class FormWindow {
       if (item?.kind === 'pick') this.step(item.id, 1);
       else if (item?.kind === 'button') this.press(item.id);
       else if (item) this.moveTo(this.focus, false);
-    } else if (key === 'Escape' || key === 'Backspace') this.hooks.close();
+    } else if (key === 'PageUp' || key === 'PageDown') this.turnTab(key === 'PageDown' ? 1 : -1);
+    else if (key === 'Escape' || key === 'Backspace') this.hooks.close();
     return true;
   }
 
@@ -174,10 +190,14 @@ export class FormWindow {
       .join('');
     const status = spec.status ? `<p class="ew-ptext ew-status" role="status">${esc(spec.status)}</p>` : '';
     const bar = spec.buttons
-      .map((b) => `<button class="ew-cmd${b.primary ? ' primary' : ''}" data-cmd="${esc(b.id)}" data-item="${add('button', b.id)}">${esc(b.label)}</button>`)
+      .map(
+        (b) =>
+          `<button class="ew-cmd${b.primary ? ' primary' : ''}" data-cmd="${esc(b.id)}" data-item="${add('button', b.id)}"${b.disabled ? ' aria-disabled="true"' : ''}>${esc(b.label)}</button>`,
+      )
       .join('');
     const scroll = keepScroll ? this.body().scrollTop : 0;
-    this.el.innerHTML = `<h2 class="ew-wintitle">${esc(spec.title)}</h2><div class="ew-sheetbody ew-form">${status}${lines}</div><div class="ew-sheetbar">${bar}</div>`;
+    const tab = spec.tabs ? ` data-tab="${esc(spec.tabs.current)}"` : '';
+    this.el.innerHTML = `${headHtml(spec)}<div class="ew-sheetbody ew-form"${tab}>${status}${lines}</div><div class="ew-sheetbar">${bar}</div>`;
     const box = this.body();
     box.scrollTop = scroll;
     box.addEventListener('scroll', () => markScroll(box), { passive: true });
@@ -210,12 +230,25 @@ export class FormWindow {
     this.moveTo(first + ((this.focus - first + dir + n) % n));
   }
 
+  /** L / R: the next or previous tab, wrapping. */
+  private turnTab(dir: 1 | -1): void {
+    const { tabs, current } = this.spec.tabs ?? { tabs: [], current: '' };
+    const next = tabs[(tabs.findIndex((tab) => tab.id === current) + dir + tabs.length) % tabs.length];
+    if (next) this.pickTab(next.id);
+  }
+
+  private pickTab(id: string): void {
+    this.hooks.sound('ui:menuCursor');
+    this.hooks.tab?.(id);
+  }
+
   private step(id: string, dir: 1 | -1): void {
     this.hooks.sound('ui:menuCursor');
     this.hooks.step(id, dir);
   }
 
   private press(id: string): void {
+    if (this.spec.buttons.some((b) => b.id === id && b.disabled)) return;
     this.hooks.sound('ui:confirm');
     this.hooks.press(id, this.values());
   }
@@ -223,7 +256,11 @@ export class FormWindow {
   private onClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     const el = target.closest<HTMLElement>('[data-cmd]');
-    if (el?.dataset.cmd === 'step') {
+    if (el?.dataset.cmd === 'tab') {
+      // The window is drawn again here: the screen could no longer tell that the tap was in it, and would turn its own tabs.
+      e.stopPropagation();
+      this.pickTab(el.dataset.id ?? '');
+    } else if (el?.dataset.cmd === 'step') {
       const i = Number(el.dataset.id);
       const item = this.items[i];
       if (item?.kind !== 'pick') return;

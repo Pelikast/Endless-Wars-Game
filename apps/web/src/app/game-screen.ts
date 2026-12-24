@@ -18,7 +18,7 @@ import { unitPictures } from '../render/unit-picture.js';
 import { AI_SPEEDS, type SavedGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game/game-ui.js';
-import { onlineErrorText } from '../ui/online/text.js';
+import { onlineErrorText, rejectedText } from '../ui/online/text.js';
 import { reportSheetHtml, type ReportNews } from '../ui/options-saves.js';
 import { optionsSheetHtml } from '../ui/game/options-sheet.js';
 import { BoardDisplay } from './board-display.js';
@@ -367,7 +367,7 @@ export class GameScreen {
         timeMs: Date.now() - r.startedAt,
       }, (done, total) => this.ui.setResult(t('online.checking', { pct: Math.floor((100 * done) / total) })));
       if (res.ok) this.ui.setResult(res.rank ? t('online.ranked_ok', { rank: res.rank }) : t('online.checked'));
-      else this.ui.setResult(res.reason === 'pending' ? t('online.pending') : t('online.rejected', { why: res.reason }));
+      else this.ui.setResult(res.reason === 'pending' ? t('online.pending') : rejectedText(res.reason));
     } catch (e) {
       this.ui.setResult(onlineErrorText(e));
     }

@@ -297,7 +297,14 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-box.more-up::before { top: calc(var(--k) * 16); }
 .ew-box.more-down::after { bottom: calc(var(--k) * -6); background-image: var(--ew-cursor-d); }
 .ew-setup.more-up::before, .ew-setup.more-down::after { right: calc(50% - var(--k) * 4); }
-.ew-setup.more-down::after { bottom: calc(var(--k) * 18); }
+.ew-setup.more-down::after { bottom: 0; }
+/* With buttons, the "more below" arrow sits on top of their bar, however many rows it takes: at the body's end, over no button. */
+.ew-setup.more-down:has(> .ew-sheetbar:not(:empty))::after { content: none; }
+.ew-setup > .ew-sheetbar { position: relative; }
+.ew-setup.more-down > .ew-sheetbar:not(:empty)::before {
+  content: ''; position: absolute; z-index: 1; left: calc(50% - var(--k) * 4); bottom: calc(100% - var(--k) * 3); width: calc(var(--k) * 8); height: calc(var(--k) * 7); pointer-events: none;
+  background: var(--ew-cursor-d) 0 0 / 100% 100%; image-rendering: pixelated;
+}
 .ew-pickscreen .ew-band { gap: calc(var(--k) * 5); }
 /* Its body clips and scrolls; the window itself must not cut the arrow that says there is more. */
 .ew-preview { display: flex; flex-direction: column; }
@@ -372,17 +379,35 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-field.on::before { content: ''; position: absolute; left: calc(var(--k) * 2); top: calc(var(--k) * 4); width: calc(var(--k) * 7); height: calc(var(--k) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; image-rendering: pixelated; }
 .ew-field .ew-picklabel { color: var(--ew-dim); }
 .ew-field.on .ew-picklabel { color: var(--ew-paper); }
-/* 16 CSS pixels at least: iOS zooms into a smaller text field. */
-.ew-input {
+/* 16 CSS pixels at least: iOS zooms into a smaller text field. (Twice: the general rule for text inputs outweighs one class.) */
+.ew-input, .ew-pickscreen .ew-input {
   font: inherit; font-size: max(16px, 1em); line-height: calc(var(--k) * 12); color: var(--ew-paper); background: var(--ew-ink); border: 0; border-radius: 0; margin: 0;
   min-height: calc(var(--k) * 14); padding: 0 calc(var(--k) * 4); box-shadow: inset 0 var(--k) 0 #303868, inset 0 calc(var(--k) * -1) 0 #384070; -webkit-appearance: none; appearance: none; width: 100%; box-sizing: border-box;
 }
-textarea.ew-input { padding: calc(var(--k) * 2) calc(var(--k) * 4); resize: none; }
+textarea.ew-input, .ew-pickscreen textarea.ew-input { padding: calc(var(--k) * 2) calc(var(--k) * 4); resize: none; }
 .ew-input::placeholder { color: #586898; }
 .ew-input:focus { outline: var(--k) solid var(--ew-brass); outline-offset: 0; }
 .ew-form .ew-ptext { margin: calc(var(--k) * 2) 0; }
+.ew-formtop { flex: none; }
+.ew-formtabs { display: flex; flex: none; padding-bottom: calc(var(--k) * 4); }
+.ew-formtabs .ew-tab { flex: 1 0 auto; padding: 0 calc(var(--k) * 4); }
+.ew-pickscreen .ew-cmd[aria-disabled="true"] { color: #586898; background: var(--ew-ink); box-shadow: inset 0 calc(var(--k) * -1) 0 #303868; cursor: default; }
+.ew-pickscreen .ew-cmd.primary[aria-disabled="true"] { color: #8890b8 !important; background: #384070; box-shadow: none; }
+/* A window with tabs on a wide, short screen: the tabs beside the title, tighter buttons. */
+.ew-pickscreen:not(.tall) .ew-formtop { display: flex; align-items: flex-start; gap: calc(var(--k) * 4); }
+.ew-pickscreen:not(.tall) .ew-formtop .ew-wintitle { display: block; flex: 1; min-width: 0; line-height: calc(var(--k) * 16); text-overflow: ellipsis; }
+.ew-pickscreen:not(.tall) .ew-formtop ~ .ew-sheetbar { gap: calc(var(--k) * 2); }
+.ew-pickscreen:not(.tall) .ew-formtop ~ .ew-sheetbar .ew-cmd { padding: 0 calc(var(--k) * 3); }
+/* The map at the left of its facts, the ranked game below both; the marks two by two. */
+.ew-pickscreen:not(.tall) .ew-pagemini { float: left; margin-right: calc(var(--k) * 6); }
+.ew-pickscreen:not(.tall) .ew-pagemini ~ .ew-formhead { clear: both; }
+.ew-pickscreen:not(.tall) .ew-form[data-tab="map"] :is(.ew-pfacts, .ew-ptext, .ew-marks) { margin: 0; }
+.ew-pickscreen:not(.tall) .ew-form[data-tab="rate"] { display: grid; grid-template-columns: auto auto; align-content: start; }
+.ew-pickscreen:not(.tall) .ew-form[data-tab="rate"] > .ew-ptext { grid-column: 1 / -1; }
+.ew-pickscreen:not(.tall) .ew-form[data-tab="rate"] .ew-pickval output { min-width: calc(var(--k) * 32); }
+.ew-pickscreen:not(.tall) .ew-form[data-tab="rate"] .ew-pick .ew-step { width: calc(var(--k) * 10); }
 .ew-formhead { margin: calc(var(--k) * 6) 0 0; font: inherit; font-weight: normal; color: var(--ew-paper); border-bottom: var(--k) solid #384070; }
-.ew-pagemini { flex: none; padding: calc(var(--k) * 2) 0; }
+.ew-pagemini { flex: none; padding: calc(var(--k) * 2) var(--k); }
 .ew-form .ew-plist { margin: calc(var(--k) * 2) 0; }
 .ew-board .ew-me, .ew-board .ew-me b { color: var(--ew-brass); }
 .ew-marks { display: flex; flex-wrap: wrap; gap: 0 calc(var(--k) * 8); color: var(--ew-dim) !important; }

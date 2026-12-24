@@ -1,5 +1,4 @@
-import { hasBugVariant } from '../../game/setup-draft.js';
-import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import type { AiLevel } from '@awm/ai';
 import type { MapDef } from '@awm/engine';
 import { OnlineError, type MapSummary, type OnlineService, type PublishedMap } from '@awm/online';
 import type { SceneSource } from '../../brand/title-scene.js';
@@ -8,27 +7,23 @@ import { minimapHtml } from '../../render/thumbnail.js';
 import { esc } from '../dom.js';
 import { minimapTile } from '../setup/layout.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
-import type { Fit, Insets } from '../viewport.js';
+import { isTall, type Fit, type Insets } from '../viewport.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import { FilterBox } from './filters.js';
 import { onlineErrorText } from './text.js';
+import { loadBoard, loadMapPage, mapPageSpec, pressOnMap, stepOnMap, MAP_TABS, type MapPage, type MapPageActions, type MapTab } from './map-page.js';
 import {
   BASES,
   confirmsDeletion,
   deleteAccountSpec,
   mapFactsHtml,
-  mapPageSpec,
-  markOf,
-  MARK_STEPS,
   publishSpec,
-  rankedCos,
   renameSpec,
   searchSpec,
   signInSpec,
   SORTS,
   stepIn,
-  type MapPage,
   type Publishing,
   type Query,
 } from './windows.js';
@@ -122,11 +117,11 @@ export class OnlineScreen extends PickScreen {
     return this.run(() => this.loadResults());
   }
 
-  /** A map's page (`level`: the leaderboard shown, e.g. the one just played). */
+  /** A map's page; with `level` (the game just played) it opens on that leaderboard. */
   openMap(id: string, level?: AiLevel, fixBugs?: boolean): Promise<void> {
     if (level) this.level = level;
     if (fixBugs !== undefined) this.fixBugs = fixBugs;
-    return this.run(() => this.loadMap(id));
+    return this.run(() => this.loadMap(id, level ? 'board' : 'map'));
   }
 
   /** Publishing a map from the editor (`id`: its published id, for a new version); closing the window leaves. */
@@ -157,12 +152,11 @@ export class OnlineScreen extends PickScreen {
     this.results = { maps, mine };
   }
 
-  private async loadMap(id: string): Promise<void> {
-    const m = await this.service.get(id);
-    if (!m) throw new OnlineError('notFound');
+  /** Reads the page again: on the tab asked, else the one it was on, else its first. */
+  private async loadMap(id: string, tab?: MapTab): Promise<void> {
     const before = this.win?.kind === 'map' && this.win.page.map.id === id ? this.win.page : null;
-    const [rating, board] = await Promise.all([this.service.myRating(id), this.service.leaderboard(id, this.level, undefined, hasBugVariant(m.base) && this.fixBugs)]);
-    this.show({ kind: 'map', page: { map: m, level: this.level, fixBugs: hasBugVariant(m.base) && this.fixBugs, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: rating ?? {}, board } });
+    const want = { level: this.level, fixBugs: this.fixBugs, tab: tab ?? before?.tab ?? 'map' };
+    this.show({ kind: 'map', page: await loadMapPage(this.service, id, want, before) });
   }
 
   /** Runs a call to the service: "loading" meanwhile, its error as the status line. */
@@ -281,7 +275,9 @@ export class OnlineScreen extends PickScreen {
   /** The map at the largest whole size that leaves the window room for its text. */
   private minimap(map: MapDef): string {
     const box = this.sheetBox;
-    return minimapHtml(map, minimapTile(map, { w: box.w - 16, h: Math.max(32, Math.min(96, box.h / 4)) }));
+    // Wide, the facts stand beside the map: it leaves them most of the width.
+    const w = isTall(this.view.fit) ? box.w - 16 : box.w / 3;
+    return minimapHtml(map, minimapTile(map, { w, h: Math.max(32, Math.min(96, box.h / 4)) }));
   }
 
   /** Opens `win` (or shows it in the window already open). */
@@ -291,6 +287,7 @@ export class OnlineScreen extends PickScreen {
     this.openWindow((el) => {
       this.form = new FormWindow(el, this.spec(), {
         step: (id, dir) => this.step(id, dir),
+        tab: (id) => this.turnTab(id),
         press: (id, values) => this.press(id, values),
         close: () => this.closeWindow(),
         sound: this.online.sound,
@@ -317,29 +314,27 @@ export class OnlineScreen extends PickScreen {
     this.refresh(this.list.index);
   }
 
+  /** A tab of the map's page: the news of the one left goes with it. */
+  private turnTab(id: string): void {
+    if (this.win?.kind !== 'map') return;
+    this.win.page.tab = MAP_TABS.find((tab) => tab === id) ?? 'map';
+    this.status = '';
+    this.render();
+  }
+
   private step(id: string, dir: 1 | -1): void {
     const win = this.win;
     if (this.busy || !win) return;
     if (win.kind === 'search') {
       if (id === 'sort') win.draft.sort = stepIn(SORTS, win.draft.sort, dir);
       else win.draft.base = stepIn(BASES, win.draft.base, dir);
-    } else if (win.kind === 'map') {
+    } else if (win.kind === 'map' && stepOnMap(win.page, id, dir)) {
       const page = win.page;
-      const mark = markOf(id);
-      if (mark) {
-        // 0 = not given: that mark is left out when sending.
-        const { [mark]: old = 0, ...rest } = page.rating;
-        const n = stepIn(MARK_STEPS, old, dir);
-        page.rating = n ? { ...rest, [mark]: n } : rest;
-      } else if (id === 'co') page.co = stepIn(rankedCos(page.map), page.co ?? '', dir) || null;
-      else {
-        if (id === 'variant') this.fixBugs = page.fixBugs = !page.fixBugs;
-        else this.level = page.level = stepIn(AI_LEVELS, page.level, dir);
-        void this.run(async () => {
-          page.board = await this.service.leaderboard(page.map.id, page.level, undefined, page.fixBugs);
-        });
-        return;
-      }
+      // Remembered for the next map opened.
+      this.level = page.level;
+      this.fixBugs = page.fixBugs;
+      void this.run(() => loadBoard(this.service, page));
+      return;
     }
     this.render();
   }
@@ -347,7 +342,7 @@ export class OnlineScreen extends PickScreen {
   private press(id: string, values: Record<string, string>): void {
     const win = this.win;
     if (this.busy || !win) return;
-    if (win.kind === 'map') return this.pressOnMap(id, win.page);
+    if (win.kind === 'map') return pressOnMap(id, win.page, this.mapActions());
     if (id === 'privacy') return this.online.privacy();
     if (id === 'deleteAccount') return this.deleteAccount(values.name ?? '');
     if (id === 'search' && win.kind === 'search') {
@@ -365,8 +360,11 @@ export class OnlineScreen extends PickScreen {
       void this.run(async () => {
         await this.service.verifyCode(this.email, values.code ?? '');
         this.codeSent = false;
-        if (win.then) this.show(win.then);
-        else {
+        if (win.then) {
+          this.show(win.then);
+          // The page was read signed out: the player's own marks are missing.
+          if (win.then.kind === 'map') await this.loadMap(win.then.page.map.id);
+        } else {
           this.closeSheet();
           await this.loadResults();
         }
@@ -414,29 +412,22 @@ export class OnlineScreen extends PickScreen {
     });
   }
 
-  private pressOnMap(id: string, page: MapPage): void {
-    const m = page.map;
-    if (id === 'ranked') void this.run(() => this.online.playRanked(m, page.level, page.co, page.fixBugs));
-    else if (id === 'signIn') this.show({ kind: 'signin', then: { kind: 'map', page } });
-    else if (id === 'free') this.online.playFree(m);
-    else if (id === 'edit') this.online.edit(m);
-    else if (id === 'sendRating')
-      void this.run(async () => {
-        await this.service.rate(m.id, page.rating);
-        await this.loadMap(m.id);
-        this.status = t('online.ratedOk');
-      });
-    else if (id === 'report')
-      this.confirm('report', async () => {
-        await this.service.report(m.id, '');
-        this.status = t('online.reportedOk');
-      });
-    else if (id === 'unpublish')
-      this.confirm('unpublish', async () => {
-        await this.service.unpublish(m.id);
+  private mapActions(): MapPageActions {
+    return {
+      service: this.service,
+      playRanked: (...args) => this.online.playRanked(...args),
+      playFree: (m) => this.online.playFree(m),
+      edit: (m) => this.online.edit(m),
+      signIn: (page) => this.show({ kind: 'signin', then: { kind: 'map', page } }),
+      run: (f) => this.run(f),
+      confirm: (what, go) => this.confirm(what, go),
+      say: (status) => (this.status = status),
+      reload: (id) => this.loadMap(id),
+      unpublished: async () => {
         this.closeSheet();
         await this.loadResults();
-      });
+      },
+    };
   }
 
   /** Report and unpublish are asked first. */

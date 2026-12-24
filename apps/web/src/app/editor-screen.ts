@@ -1,6 +1,6 @@
 import type { Application } from 'pixi.js';
 import type { MapDef } from '@awm/engine';
-import { MapFileError, mapFileName, mapFileText, mapIssues, parseMapFile } from '../editor/doc.js';
+import { mapFileName, mapFileText, mapIssues, parseMapFile } from '../editor/doc.js';
 import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId, putMap } from '../editor/store.js';
 import type { GameSetup } from '../game/session.js';
@@ -92,7 +92,9 @@ export class EditorScreen {
           this.savedVersion = -1;
           return null;
         } catch (e) {
-          return t('editor.importError', { why: e instanceof MapFileError ? e.message : String(e) });
+          // Which check of the file failed is kept for a problem report, not shown.
+          console.error('map file not read', e);
+          return t('editor.importError');
         }
       },
       resized: () => this.refit(),
