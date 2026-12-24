@@ -1,10 +1,12 @@
 /**
  * A mission's leaderboard, in a window over the campaign screen: the computer level as a value picker
- * (← → walk the five levels), the best win of each player at that level and the player's own place
- * (L / R scroll it), then the button back to the game's setup. `missionBoardSpec` is pure; the window asks for the entries.
+ * (← → walk the levels that have a board), the best win of each player at that level and the player's own place
+ * (L / R scroll it), then the button back to the game's setup. `missionBoardSpec` and what the setup window says of
+ * the board (`countNote`) are pure; the window asks for the entries. A versus map has fewer levels and its own order.
  */
-import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import type { MissionLeaderboardEntry, Profile } from '@awm/online';
+import type { AiLevel } from '@awm/ai';
+import { isRankedGroup } from '@awm/engine';
+import { boardLevels, missionRunLevel, type GameSetup, type MissionContent, type MissionLeaderboardEntry, type Profile } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import { hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
@@ -18,6 +20,8 @@ import { FormWindow, type FormSpec } from '../widgets/form.js';
 
 export interface MissionBoardPage {
   name: string;
+  /** A versus map's board: no score, and played in the map's default settings only. */
+  versus: boolean;
   level: AiLevel;
   /** The variant shown (the original game's bugs fixed or not), and whether the mission offers the choice (AW1 and AW2 only). */
   fixBugs: boolean;
@@ -46,9 +50,23 @@ function entriesHtml(list: MissionLeaderboardEntry[], me: Profile | null): strin
 }
 
 /** What becomes of a game started now that cannot be sent at once (signed out, offline), or null when it can. */
-export function stateNote(state: MissionRunState): string | null {
+function stateNote(state: MissionRunState): string | null {
   return state === 'ready' ? null : t(state === 'offline' ? 'missionBoard.offline' : 'missionBoard.signIn');
 }
+
+/** Whether the game as set up counts for the leaderboard, and why not (`state`: whether it can be sent at once). */
+export function countNote(content: MissionContent, setup: GameSetup, state: MissionRunState): string {
+  const level = missionRunLevel(setup, content);
+  if (level) return stateNote(state) ?? t('missionBoard.counts', { level: t(`aiLevels.${level}`) });
+  if (setup.luckLockOff) return t('rules.luckLockOff');
+  return t(content.group === 'versus' ? 'missionBoard.versusChanged' : 'missionBoard.changed');
+}
+
+/** The computer levels the mission's board window walks (`boardLevels`; design maps never open one). */
+export const boardLevelsOf = (m: Pick<RomMission, 'group'>): readonly AiLevel[] => boardLevels(isRankedGroup(m.group) ? m.group : 'versus');
+
+/** The level the window opens at: the draft's computer's when it has a board, else Normal. */
+export const openingLevel = (m: Pick<RomMission, 'group'>, level: AiLevel | undefined): AiLevel => (level && boardLevelsOf(m).includes(level) ? level : 'normal');
 
 export function missionBoardSpec(p: MissionBoardPage): FormSpec {
   const note = stateNote(p.state);
@@ -59,7 +77,7 @@ export function missionBoardSpec(p: MissionBoardPage): FormSpec {
       { kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) },
       ...(p.canFix ? [variantLine(p.fixBugs)] : []),
       ...(p.entries ? [{ kind: 'text' as const, html: entriesHtml(p.entries, p.me) }] : []),
-      para(t('missionBoard.rule')),
+      para(t(p.versus ? 'missionBoard.versusRule' : 'missionBoard.rule')),
       ...(note ? [para(note)] : []),
     ],
     buttons: [{ id: 'setup', label: t('missionBoard.back'), primary: true }],
@@ -94,7 +112,7 @@ export class MissionBoardWindow {
     this.form = new FormWindow(el, this.spec(), {
       step: (id, dir) => {
         if (id === 'variant') this.fixBugs = !this.fixBugs;
-        else this.level = stepIn(AI_LEVELS, this.level, dir);
+        else this.level = stepIn(boardLevelsOf(mission), this.level, dir);
         void this.load();
       },
       press: () => hooks.back(),
@@ -125,7 +143,7 @@ export class MissionBoardWindow {
 
   private spec(): FormSpec {
     const { boards } = this;
-    return missionBoardSpec({ name: this.mission.name, level: this.level, fixBugs: this.fixBugs, canFix: hasBugVariant(this.mission.game), entries: this.entries, me: boards.me(), state: boards.state(), status: this.status });
+    return missionBoardSpec({ name: this.mission.name, versus: this.mission.group === 'versus', level: this.level, fixBugs: this.fixBugs, canFix: hasBugVariant(this.mission.game), entries: this.entries, me: boards.me(), state: boards.state(), status: this.status });
   }
 
   private async load(): Promise<void> {

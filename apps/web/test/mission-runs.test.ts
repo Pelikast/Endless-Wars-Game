@@ -3,16 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AI_REVISION, nextAiAction } from '@awm/ai';
 import type { Action } from '@awm/engine';
-import { checkMissionContent, missionContentOf, missionRunLevel, missionSetup, playAction, startGame, verifyMissionRun, type MissionLeaderboardEntry } from '@awm/online';
+import { checkMissionContent, missionContentOf, missionHash, missionRunLevel, missionSetup, playAction, startGame, verifyMissionRun, type MissionLeaderboardEntry } from '@awm/online';
 import { readRom, type RomMission } from '@awm/rom';
 import { draftFor, gameSetup, stepRow } from '../src/game/setup-draft.js';
 import { t } from '../src/i18n/index.js';
 import { online } from '../src/online/client.js';
 import { missionBoards, missionTicket, missionWaitingRun, rankedMissionSetup, ticketMatching } from '../src/online/mission-runs.js';
 import { keepAndSend } from '../src/app/run-queue.js';
-import { mission as m, playToWin, winClaim } from './won-games.js';
+import { mission as m, playToWin, versus, winClaim } from './won-games.js';
 import { esc } from '../src/ui/dom.js';
-import { missionBoardSpec } from '../src/ui/setup/mission-board.js';
+import { boardLevelsOf, countNote, missionBoardSpec, openingLevel } from '../src/ui/setup/mission-board.js';
+import { stepIn } from '../src/ui/online/windows.js';
 
 const romPath = (name: string) => fileURLToPath(new URL(`../../../roms/${name}`, import.meta.url));
 const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'];
@@ -101,7 +102,7 @@ describe('the setup window and the leaderboard window', () => {
 
   it('lists the best players, the player’s own place after a gap, and says why a game would not count', () => {
     const entry = (position: number, id: string, name: string): MissionLeaderboardEntry => ({ position, player: { id, name }, score: 280 - position, rank: 'S', days: 8, unitsLost: 1, timeMs: 61000, at: '', verified: true });
-    const page = { name: 'Mission', level: 'hard' as const, fixBugs: false, canFix: true, entries: [entry(1, 'a', 'Ann'), entry(2, 'b', '<b>Bob</b>'), entry(7, 'me', 'Me')], me: { id: 'me', name: 'Me' }, state: 'ready' as const, status: '' };
+    const page = { name: 'Mission', versus: false, level: 'hard' as const, fixBugs: false, canFix: true, entries: [entry(1, 'a', 'Ann'), entry(2, 'b', '<b>Bob</b>'), entry(7, 'me', 'Me')], me: { id: 'me', name: 'Me' }, state: 'ready' as const, status: '' };
     const spec = missionBoardSpec(page);
     expect(spec.lines[0]).toMatchObject({ kind: 'pick', id: 'level', value: t('aiLevels.hard') });
     const html = spec.lines.map((l) => (l.kind === 'text' ? l.html : '')).join('');
@@ -119,6 +120,49 @@ describe('the setup window and the leaderboard window', () => {
   });
 });
 
+describe('a versus map and its leaderboard', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const content = missionContentOf(versus)!;
+  const draft = draftFor(versus.id, versus.map, { base: versus.game });
+  const setup = gameSetup(draft, 1);
+  const at = (level: 'easy' | 'normal' | 'hard') => ({ ...setup, aiLevel: setup.map.players.map(() => level) });
+
+  it('walks only the levels that have a board, and opens at Normal from a higher one', () => {
+    const levels = boardLevelsOf(versus);
+    expect(levels).toEqual(['easy', 'normal']);
+    expect(stepIn(levels, 'normal', 1)).toBe('easy');
+    expect(stepIn(levels, 'easy', -1)).toBe('normal');
+    expect(boardLevelsOf(m)).toHaveLength(5);
+    expect(openingLevel(versus, 'impossible')).toBe('normal');
+    expect(openingLevel(versus, 'easy')).toBe('easy');
+    expect(openingLevel(versus, undefined)).toBe('normal');
+    expect(openingLevel(m, 'impossible')).toBe('impossible');
+  });
+
+  it('says whether the game counts, in the versus map’s own words', () => {
+    expect(countNote(content, setup, 'ready')).toBe(t('missionBoard.counts', { level: t('aiLevels.normal') }));
+    expect(countNote(content, setup, 'signedOut')).toBe(t('missionBoard.signIn'));
+    expect(countNote(content, at('hard'), 'ready')).toBe(t('missionBoard.versusChanged'));
+    expect(countNote(missionContentOf(m)!, gameSetup(stepRow(draftFor(m.id, m.map), { kind: 'co', player: 1 }, 1), 1), 'ready')).toBe(t('missionBoard.changed'));
+    expect(countNote(content, { ...setup, luckLockOff: true }, 'ready')).toBe(t('rules.luckLockOff'));
+  });
+
+  it('explains its order without score nor rank; a mission keeps its own rule', () => {
+    const page = { name: 'V', versus: true, level: 'normal' as const, fixBugs: false, canFix: false, entries: [], me: null, state: 'ready' as const, status: '' };
+    const html = (p: typeof page) => missionBoardSpec(p).lines.map((l) => (l.kind === 'text' ? l.html : '')).join('');
+    expect(html(page)).toContain(esc(t('missionBoard.versusRule')));
+    expect(html(page)).not.toContain(esc(t('missionBoard.rule')));
+    expect(html({ ...page, versus: false })).toContain(esc(t('missionBoard.rule')));
+  });
+
+  it('asks for the board of the map as this ROM gives it; a design map has none', async () => {
+    const read = vi.spyOn(online(), 'missionLeaderboard').mockResolvedValue([]);
+    await missionBoards().leaderboard(versus, 'normal');
+    expect(read).toHaveBeenCalledWith(versus.id, 'normal', { mapHash: await missionHash(content) });
+    expect(missionContentOf({ ...versus, group: 'design' })).toBeNull();
+  });
+});
+
 describe('a kept ticket', () => {
   const setup = gameSetup(draftFor(m.id, m.map, { base: m.game }), 7);
   const ticket = { runId: 'r', missionId: m.id, seed: 7, level: 'normal' as const, aiRevision: 3 };
@@ -133,7 +177,7 @@ describe('a kept ticket', () => {
   });
 
   it('shows the variant switch on the board only where the mission offers it', () => {
-    const page = { name: 'M', level: 'normal' as const, fixBugs: true, canFix: true, entries: [], me: null, state: 'ready' as const, status: '' };
+    const page = { name: 'M', versus: false, level: 'normal' as const, fixBugs: true, canFix: true, entries: [], me: null, state: 'ready' as const, status: '' };
     expect(missionBoardSpec(page).lines[1]).toMatchObject({ kind: 'pick', id: 'variant', value: t('setup.bugsFixed') });
     expect(missionBoardSpec({ ...page, canFix: false }).lines.some((l) => l.kind === 'pick' && l.id === 'variant')).toBe(false);
   });

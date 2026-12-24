@@ -1,6 +1,5 @@
-import type { AiLevel } from '@awm/ai';
 import { isRankedGroup, type GameId } from '@awm/engine';
-import { missionContentOf, missionRunLevel, type MissionContent } from '@awm/online';
+import { missionContentOf } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
@@ -16,7 +15,7 @@ import { parLines, rankHtml, recordLines } from '../rank.js';
 import type { Hint } from '../page.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { MissionBoardWindow, stateNote } from './mission-board.js';
+import { countNote, MissionBoardWindow, openingLevel } from './mission-board.js';
 import { PickScreen, type PickHooks } from './pick-screen.js';
 import { missionPreviewText, missionRow, missionsTitleHtml, seriesPreviewText, seriesRows } from './mission-rows.js';
 import { mapPreviewHtml } from './preview.js';
@@ -207,7 +206,7 @@ export class CampaignScreen extends PickScreen {
     this.openMission(m, draftFor(m.id, m.map, { base: m.game, humans: m.humans }));
   }
 
-  /** The setup window of a mission; a ranked one has its leaderboard and says whether the game counts for it. */
+  /** The setup window of a mission; one with a leaderboard shows it and says whether the game counts for it. */
   private openMission(m: RomMission, draft: SetupDraft): void {
     const team = m.map.players[0]?.team ?? 1;
     const mission = isRankedGroup(m.group);
@@ -215,23 +214,15 @@ export class CampaignScreen extends PickScreen {
     const goals = mission || hasOwnGoals(m.map) ? objectiveLines(m.map, team) : [];
     // The short window's objectives need no heading: they come first, under the mission's name.
     const notes = notesHtml(mission ? null : t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
-    // The versus maps' leaderboards have no screen yet: the window stays that of a free game.
-    const content = mission ? missionContentOf(m) : null;
-    const note = content ? { note: (d: SetupDraft) => this.boardNote(content, d) } : {};
+    // Null for a map without a leaderboard (Design Room). A versus map's window stays the full one of a free game.
+    const content = missionContentOf(m);
+    const note = content ? { note: (d: SetupDraft) => countNote(content, gameSetup(d, 0), this.campaign.boards.state()) } : {};
     this.openSetup(draft, { title: m.name, notes, playable: m.playable, mission, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
-  }
-
-  /** Whether the game as set up counts for the leaderboard, and why not. */
-  private boardNote(content: MissionContent, d: SetupDraft): string {
-    const setup = gameSetup(d, 0);
-    const level = missionRunLevel(setup, content);
-    if (!level) return t(setup.luckLockOff ? 'rules.luckLockOff' : 'missionBoard.changed');
-    return stateNote(this.campaign.boards.state()) ?? t('missionBoard.counts', { level: t(`aiLevels.${level}`) });
   }
 
   /** The leaderboard window, at the level the draft's computer plays; it goes back to the setup with the same draft. */
   private openBoard(m: RomMission, draft: SetupDraft): void {
-    const level: AiLevel = draft.aiLevel.find((_, i) => draft.ai[i]) ?? 'normal';
+    const level = openingLevel(m, draft.aiLevel.find((_, i) => draft.ai[i]));
     this.openWindow((el) => new MissionBoardWindow(el, m, level, draft.fixBugs && canFixBugs(draft), this.campaign.boards, {
       back: () => this.openMission(m, draft),
       sound: this.campaign.sound,
