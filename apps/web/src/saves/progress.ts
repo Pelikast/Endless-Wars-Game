@@ -59,6 +59,8 @@ function readSetup(v: unknown): Checked<GameSetup> {
   if (!isInteger(v.seed)) return fail('setup.seed');
   const aiRevision = revisionOf(v.aiRevision);
   if (aiRevision === null) return fail('setup.aiRevision');
+  // Not bounded by this version's revision: a newer client's save keeps its own.
+  if (v.rulesRevision !== undefined && !isCount(v.rulesRevision, 32767)) return fail('setup.rulesRevision');
   return { ok: true, value: { ...v, mapId: v.mapId, map: v.map, base, cos, seed: v.seed } };
 }
 
@@ -68,10 +70,13 @@ function readRanked(v: unknown): RankedGame | null {
   const t = v.ticket;
   const level = AI_LEVELS.find((l) => l === t.level);
   const aiRevision = revisionOf(t.aiRevision);
-  if (!isText(t.runId) || !isText(t.mapId) || !isCount(t.version) || !isInteger(t.seed) || !level || aiRevision === null) return null;
+  const device = v.device === true;
+  // A device's own ticket has no run yet.
+  const runId = device && t.runId === '' ? '' : isText(t.runId) ? t.runId : null;
+  if (runId === null || !isText(t.mapId) || !isCount(t.version) || !isInteger(t.seed) || !level || aiRevision === null) return null;
   // A ticket from before AI revisions was played against revision 0 (as `loadGame` reads it).
-  const ticket: RunTicket = { runId: t.runId, mapId: t.mapId, version: t.version, seed: t.seed, level, aiRevision: aiRevision ?? 0 };
-  return { ticket, startedAt: v.startedAt };
+  const ticket: RunTicket = { runId, mapId: t.mapId, version: t.version, seed: t.seed, level, aiRevision: aiRevision ?? 0, ...(t.fixBugs === true ? { fixBugs: true } : {}) };
+  return { ticket, startedAt: v.startedAt, ...(isText(v.user) ? { user: v.user } : {}), ...(device ? { device } : {}) };
 }
 
 /** A saved game (setup, actions, ranked ticket, start time) that replays with the engine and is not over. */

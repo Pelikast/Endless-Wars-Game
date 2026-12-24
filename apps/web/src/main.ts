@@ -14,6 +14,7 @@ import { fitKeyboard } from './app/keyboard-fit.js';
 import { pinPage } from './app/page-pin.js';
 import { openScreen } from './app/problem-report.js';
 import { pickBattle, pickTheme, refreshRoms, romBoot, updateStaleRoms } from './app/roms.js';
+import { startRunQueue } from './app/run-queue.js';
 import { followNotices, historyFollower, keyTarget, showHome, showImport, showTitle } from './app/screens.js';
 import { startUpdates, workerAvailable } from './app/updates.js';
 import { GamepadInput } from './input/gamepad.js';
@@ -93,6 +94,7 @@ async function boot(): Promise<void> {
   pixi.ticker.maxFPS = app.settings.fps;
   attachKeyboard(keyTarget);
   startCloudSaves();
+  startRunQueue();
   followNotices();
   startFrameLoop(pixi);
   followLayout(pixi);

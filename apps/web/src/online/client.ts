@@ -50,4 +50,8 @@ export function rememberPublished(localId: string, id: string | null): void {
 export interface RankedGame {
   ticket: RunTicket;
   startedAt: number;
+  /** Player the game was started by (absent: nobody signed in, or an older save). */
+  user?: string;
+  /** The ticket is this device's own (signed out or offline): no run yet (`runId` is empty), registered when sent. */
+  device?: true;
 }

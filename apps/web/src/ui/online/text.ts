@@ -36,6 +36,9 @@ export function rejectedText(reason: string): string {
   return t('online.rejected', { why: knownReason(reason) ?? untold(reason, 'online.errors.invalid') });
 }
 
+/** A leaderboard line's figures, saying when the server never checked them. */
+export const withVerification = (figures: string, verified: boolean): string => (verified ? figures : `${figures} · ${t('online.notVerified')}`);
+
 /** 754000 ms → "12:34". */
 export function formatTime(ms: number): string {
   const s = Math.round(ms / 1000);

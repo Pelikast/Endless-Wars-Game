@@ -356,6 +356,26 @@ Results of lot N (client only; engine, AI, online, ROM reader and server untouch
 - [ ] O5. *(medium)* On sign-in, everything waiting is sent once, in the background, resumed after a cut; records
   from before 0.4.0 as "not verified", after the verified ones; each verified score replaces its own.
 
+Results of lot O (server and database written and tested here, nothing deployed):
+- **O1, the 5 refusals** (each game replayed locally with every published version, no player identified). Four community
+  games were valid and wrongly refused: a replay longer than one call goes on from the actions stored in a `jsonb` column,
+  which changes the order of an object's keys, and the comparison was on texts, so **every resumed replay failed** at its
+  first computer action. Short games were resumed because the 1.5 s budget included waiting for the database. The fifth
+  (`aw1:129`) was played by a client of the 0.2 line still open on the device, against a 0.3.4 server.
+- **O1, the 37 started and never sent**: restarts, defeats and abandoned games leave the same trace as a loss, so the lost ones
+  cannot be counted. Real causes found in the client: one ticket kept at a time and erased before the send; no ticket when
+  offline or signed out.
+- **O2** (`20261224120000_kept_scores.sql`): `origin`, `device_key`, `played_at`, `rules`, `claim`, status `unverified`;
+  `start_device_run`, `start_device_mission_run`, `submit_old_records`; both boards gain `p_unverified` and `verified`.
+  Clients already installed get the same answers as before.
+- **O3, server side**: `RULES_REVISION` (1), raised with every new replay reference (a test holds them together). A game
+  started under older rules that no longer replays is kept as "not verified" with what the device found.
+- **O4, measured** (AI against AI, one computer action): Easy and Normal 5 to 14 ms on average, 70 ms at most, on every size up
+  to 46x28 with 4 armies (23 s of computing for 60 days, about 20 calls); Hard, Extreme and Impossible 0.2 to 5.6 s, more
+  than an edge function's 2 s. So versus boards exist at **Easy and Normal, on every map**, in default settings (COs included).
+- **Known limit, older than this lot**: for the same reason, a campaign or War Room game at Hard or above may not be
+  checkable on a large mission. Not changed here.
+
 #### Lot P: invitation, changelog, 0.4.0 — 1 session
 - [ ] P1. *(medium)* Signed out, at the end of each game that has a board (campaign, training, War Room, versus,
   community; not online battles): two lines and a button in the result window, never a window on top; "Do not ask

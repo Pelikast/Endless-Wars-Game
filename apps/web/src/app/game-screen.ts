@@ -10,20 +10,20 @@ import { startFocus } from '../game/focus.js';
 import { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
 import { Session, type GameSetup } from '../game/session.js';
-import { t } from '../i18n/index.js';
-import { online, type RankedGame } from '../online/client.js';
+import type { RankedGame } from '../online/client.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
 import { unitPictures } from '../render/unit-picture.js';
 import { AI_SPEEDS, type SavedGame } from '../settings.js';
 import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game/game-ui.js';
-import { onlineErrorText, rejectedText } from '../ui/online/text.js';
+import { onlineErrorText } from '../ui/online/text.js';
 import { reportSheetHtml, type ReportNews } from '../ui/options-saves.js';
 import { optionsSheetHtml } from '../ui/game/options-sheet.js';
 import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
-import { finishMission, followingMission } from './mission-end.js';
+import { finishMission, followingMission, reportTo } from './mission-end.js';
+import { finishMapRun } from './run-queue.js';
 import { MissionClock } from './mission-clock.js';
 import { errorLog } from './error-log.js';
 import { canSendReport, reportProblem } from './problem-report.js';
@@ -196,7 +196,7 @@ export class GameScreen {
     }
     const over = events.some((e) => e.type === 'gameOver');
     this.save(over, session.log.at(-1));
-    if (over && this.ranked) void this.submit(this.ranked);
+    if (over && this.ranked) void finishMapRun(session.setup, session.log, session.state, this.ranked, reportTo(session));
     const local = session instanceof Session ? session : null;
     if (over && local && !this.ranked) void this.rank(local);
     if (over && local && !this.ranked) void this.offerNext(local);
@@ -352,25 +352,6 @@ export class GameScreen {
   /** True while a dialogue scene shows or waits to (the computer waits too). */
   get talking(): boolean {
     return !!this.box || this.talk.active;
-  }
-
-  /** Sends the finished ranked game; the server replays it before ranking it. */
-  private async submit(r: RankedGame): Promise<void> {
-    const s = this.ctrl.session;
-    this.ui.setResult(t('online.submitting'));
-    try {
-      const res = await online().submitRun({
-        runId: r.ticket.runId,
-        cos: s.setup.cos,
-        ...(s.setup.tagCos ? { tagCos: s.setup.tagCos } : {}),
-        actions: s.log,
-        timeMs: Date.now() - r.startedAt,
-      }, (done, total) => this.ui.setResult(t('online.checking', { pct: Math.floor((100 * done) / total) })));
-      if (res.ok) this.ui.setResult(res.rank ? t('online.ranked_ok', { rank: res.rank }) : t('online.checked'));
-      else this.ui.setResult(res.reason === 'pending' ? t('online.pending') : rejectedText(res.reason));
-    } catch (e) {
-      this.ui.setResult(onlineErrorText(e));
-    }
   }
 
   /** Window or interface size changed. */

@@ -5,7 +5,7 @@
  */
 import type { AiLevel } from '@awm/ai';
 import type { Action, GameId, MapDef } from '@awm/engine';
-import { computerArmies, isMissionId, OnlineError, rankedSetup, type MatchSummary, type PublishedMap } from '@awm/online';
+import { computerArmies, isMissionId, OnlineError, RULES_REVISION, type MatchSummary, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
@@ -15,10 +15,11 @@ import { inProgressOf } from '../game/in-progress.js';
 import { restartOf } from '../game/restart.js';
 import type { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
-import { Session, type GameSetup } from '../game/session.js';
+import { randomSeed, Session, type GameSetup } from '../game/session.js';
 import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
 import { inviteOf, keepInvite } from '../online/invites.js';
+import { isUnreachable, startMapRun } from '../online/map-runs.js';
 import { matches } from '../online/matches.js';
 import { isMissionRun, missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
 import { mapPicture } from '../render/map-picture.js';
@@ -78,7 +79,8 @@ function showBoard(): void {
   dom.stage.hidden = false;
 }
 
-const randomSeed = () => (Math.random() * 2 ** 31) | 0;
+/** A game starting now says which rules it began with (`GameSetup.rulesRevision`); a resumed one keeps its own. */
+const starting = (setup: GameSetup): GameSetup => ({ ...setup, rulesRevision: RULES_REVISION });
 
 /**
  * Where a game is kept while it is played: the device's one slot, behind Continue (and from there
@@ -205,12 +207,12 @@ async function openBattle(id: string, known?: MatchSummary): Promise<void> {
   stop = watchBattle(game.ctrl);
 }
 
-/** A ranked game against the computer: the service hands out the seed, the game is sent when it ends. */
-async function playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs = false): Promise<void> {
-  const ticket = await online().startRun(m.id, level, fixBugs);
-  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co], undefined, ticket.fixBugs);
-  const ranked: RankedGame = { ticket, startedAt: Date.now() };
-  app.onlineReturn = { id: m.id, level, fixBugs: !!ticket.fixBugs };
+/** A ranked game against the computer: the service hands out the seed (else the device), the game is kept until it is sent. */
+async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map'>, level: AiLevel, co: string | null, fixBugs = false): Promise<void> {
+  const run = await startMapRun(m, level, co, fixBugs);
+  const setup = starting(run.setup);
+  const { ranked } = run;
+  app.onlineReturn = { id: m.id, level, fixBugs: !!ranked.ticket.fixBugs };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
   gameStarted();
   openSession(new Session(setup), ranked, ranked.startedAt, 'device');
@@ -460,7 +462,8 @@ function startGame(setup: GameSetup, slot: Slot = 'device'): void {
     });
 }
 
-function openGame(setup: GameSetup, slot: Slot): void {
+function openGame(chosen: GameSetup, slot: Slot): void {
+  const setup = starting(chosen);
   const session = new Session(setup);
   const startedAt = Date.now();
   if (slot === 'device') {
@@ -477,7 +480,13 @@ function openGame(setup: GameSetup, slot: Slot): void {
 async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slot): Promise<void> {
   const again = restartOf(setup, ranked, randomSeed());
   if (again.kind === 'local') return startGame(again.setup, slot);
-  const m = await online().get(again.mapId);
+  // Offline, the map as it was just played stands for the published one.
+  const m = await online()
+    .get(again.mapId)
+    .catch((e: unknown) => {
+      if (ranked && isUnreachable(e)) return { id: again.mapId, version: ranked.ticket.version, map: setup.map };
+      throw e;
+    });
   if (!m) throw new OnlineError('notFound');
   await playRanked(m, again.level, again.co, again.fixBugs);
 }

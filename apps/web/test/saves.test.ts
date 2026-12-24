@@ -38,6 +38,20 @@ describe('saved progress checks', () => {
     expect(readSavedGame({ ...game(1), ranked: { ticket, startedAt: 1 } })).toMatchObject({ ok: true, value: { ranked: { ticket: { ...ticket, aiRevision: 0 } } } });
   });
 
+  it('keeps a ranked game’s variant and where its ticket came from, so that Restart starts the same kind', () => {
+    const ticket = { runId: 'r', mapId: 'm', version: 1, seed: 4, level: 'hard', aiRevision: 1, fixBugs: true };
+    const read = (ranked: object) => readSavedGame({ ...game(1), ranked });
+    expect(read({ ticket, startedAt: 1, user: 'u1' })).toMatchObject({ ok: true, value: { ranked: { ticket: { fixBugs: true }, user: 'u1' } } });
+    // A device's own ticket has no run yet.
+    expect(read({ ticket: { ...ticket, runId: '' }, startedAt: 1, device: true })).toMatchObject({ ok: true, value: { ranked: { ticket: { runId: '' }, device: true } } });
+    expect(read({ ticket: { ...ticket, runId: '' }, startedAt: 1 })).toMatchObject({ ok: false, reason: 'game.ranked' });
+    const withRules = { ...game(1), setup: { ...setup(), rulesRevision: 3 } };
+    expect(readSavedGame(withRules)).toEqual({ ok: true, value: withRules });
+    expect(readSavedGame({ ...game(1), setup: { ...setup(), rulesRevision: -1 } })).toMatchObject({ ok: false, reason: 'setup.rulesRevision' });
+    const kept = { ...rec(200), level: 'hard' as const, fixBugs: false };
+    expect(readRecords({ 'aw2:1': kept })).toEqual({ ok: true, value: { 'aw2:1': kept } });
+  });
+
   it('refuses records with a damaged entry', () => {
     expect(readRecords({ 'aw2:1': rec(200) })).toEqual({ ok: true, value: { 'aw2:1': rec(200) } });
     expect(readRecords({ 'aw2:1': rec(200), 'aw2:2': { ...rec(1), rank: 'Z' } })).toMatchObject({ ok: false, reason: 'records.entry' });

@@ -1,39 +1,47 @@
 import { isRankedGroup, missionScore, scoringPlayer, wonBy } from '@awm/engine';
 import { tallyBattle } from '@awm/online';
 import { nextMissionSetup } from '../game/next-mission.js';
-import type { GameSession, GameSetup } from '../game/session.js';
-import { sendMissionRun } from '../online/mission-runs.js';
+import { randomSeed, type GameSession, type GameSetup } from '../game/session.js';
+import { missionTicket, missionWaitingRun } from '../online/mission-runs.js';
 import { recordsSaved } from './cloud-saves.js';
 import { app } from './context.js';
+import { keepAndSend } from './run-queue.js';
 import { keepRecord, loadRecords, recordable, recordOf } from '../records.js';
 import { loadMissions } from '../rom/store.js';
 import type { MissionResult } from '../ui/mission-result.js';
 
+/** The end window shows how the leaderboard takes a game, while that game is still on screen. */
+export const reportTo = (session: GameSession) => (text: string): void => {
+  const game = app.screens.game;
+  if (game?.ctrl.session === session) game.ui.setResult(text);
+};
+
 /**
- * A finished game of a ranked mission (campaign, training, War Room of a
- * ROM): its score, kept as the mission's record when it beats it (and the
- * setup is the mission's own, `recordable`), and sent to
- * the mission's leaderboard when the game was started for it. Null for other
- * maps and for defeats (the games give no rank then).
+ * A finished game of a mission of the player's ROMs. A victory with the mission's own setup is kept until
+ * its leaderboard has it (campaign, training, War Room and versus maps). On a ranked mission it also gets its
+ * score, kept as the mission's record when it beats it (and the setup is the mission's own, `recordable`);
+ * null for other maps, versus maps and defeats (the games give no rank then).
  */
 export async function finishMission(session: GameSession, startedAt: number, now: Date): Promise<MissionResult | null> {
   const { setup, state } = session;
+  // Before any wait: a new game would replace the kept ticket.
+  const ticket = missionTicket(setup);
   const mission = (await loadMissions()).find((m) => m.id === setup.mapId);
-  const rule = mission?.rank;
-  if (!mission || !rule || !isRankedGroup(mission.group)) return null;
+  if (!mission) return null;
   const player = scoringPlayer(mission.game, state);
   if (!wonBy(state, player)) return null;
   const tally = tallyBattle(setup, session.log);
-  const score = missionScore({ game: mission.game, group: mission.group, rule, state, tally, player });
+  const { rank: rule, group } = mission;
+  const score = rule && isRankedGroup(group) ? missionScore({ game: mission.game, group, rule, state, tally, player }) : null;
   const timeMs = now.getTime() - startedAt;
-  const rec = recordOf(score, state.day, tally.lost[player] ?? 0, timeMs, now);
+  const unitsLost = tally.lost[player] ?? 0;
+  const claim = { days: state.day, unitsLost, ...(score ? { score: score.total, rank: score.rank } : {}) };
+  const run = missionWaitingRun(setup, session.log, mission, { timeMs, at: now, claim }, ticket);
+  if (run) void keepAndSend(run, reportTo(session));
+  if (!score) return null;
+  const rec = recordOf(score, state.day, unitsLost, timeMs, now, { level: run?.level, fixBugs: !!setup.fixBugs });
   const best = recordable(setup, mission) && keepRecord(mission.id, rec);
   if (best) recordsSaved();
-  // The end window shows how the leaderboard took it, while this game is still on screen.
-  void sendMissionRun(setup, session.log, mission, timeMs, (text) => {
-    const game = app.screens.game;
-    if (game?.ctrl.session === session) game.ui.setResult(text);
-  });
   return { score, result: rec, record: best ? rec : loadRecords()[mission.id] ?? rec, best };
 }
 
@@ -47,5 +55,5 @@ export async function followingMission(session: GameSession): Promise<GameSetup 
   const missions = await loadMissions();
   const mission = missions.find((m) => m.id === setup.mapId);
   if (!mission || !wonBy(state, scoringPlayer(mission.game, state))) return null;
-  return nextMissionSetup(missions, setup, (Math.random() * 2 ** 31) | 0);
+  return nextMissionSetup(missions, setup, randomSeed());
 }

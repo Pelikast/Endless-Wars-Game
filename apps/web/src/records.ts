@@ -1,3 +1,4 @@
+import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { isRankedGroup, RANKS, type MissionScore, type Rank } from '@awm/engine';
 import { compareMissionResults, missionContentOf, missionRunLevel, type GameSetup, type MissionSource } from '@awm/online';
 import { localJson } from './storage.js';
@@ -16,6 +17,10 @@ export interface MissionRecord {
   timeMs: number;
   /** When it was set (ISO date). */
   at: string;
+  /** The computer's level in that game; absent: a record from before 0.4.0, whose game was never sent. */
+  level?: AiLevel;
+  /** The game had the original's bugs fixed (absent: before 0.4.0). */
+  fixBugs?: boolean;
 }
 
 /** Best results per mission id (`aw2:140:hard`), kept on this device only. */
@@ -33,7 +38,9 @@ function readRecord(v: unknown): MissionRecord | null {
   const rank = RANKS.find((k) => k === r.rank);
   if (!rank || typeof r.at !== 'string' || !NUMBERS.every((k) => count(r[k]))) return null;
   const n = (k: (typeof NUMBERS)[number]) => r[k] as number;
-  return { rank, score: n('score'), speed: n('speed'), power: n('power'), technique: n('technique'), days: n('days'), unitsLost: n('unitsLost'), timeMs: n('timeMs'), at: r.at };
+  const level = AI_LEVELS.find((l) => l === r.level);
+  const record = { rank, score: n('score'), speed: n('speed'), power: n('power'), technique: n('technique'), days: n('days'), unitsLost: n('unitsLost'), timeMs: n('timeMs'), at: r.at };
+  return { ...record, ...(level ? { level } : {}), ...(typeof r.fixBugs === 'boolean' ? { fixBugs: r.fixBugs } : {}) };
 }
 
 /** The records kept on this device; damaged entries are left out. */
@@ -54,10 +61,12 @@ export function beats(a: MissionRecord, b: MissionRecord): boolean {
   return compareMissionResults(a, b) < 0;
 }
 
-/** A victory's record. */
-export function recordOf(score: MissionScore, days: number, unitsLost: number, timeMs: number, at: Date): MissionRecord {
+/** A victory's record. `game`: how it was set up (no level: a setup that counts for no leaderboard). */
+export function recordOf(score: MissionScore, days: number, unitsLost: number, timeMs: number, at: Date, game: Pick<MissionRecord, 'level' | 'fixBugs'> = {}): MissionRecord {
   const { rank, total, speed, power, technique } = score;
-  return { rank, score: total, speed, power, technique, days, unitsLost, timeMs: Math.max(0, Math.round(timeMs)), at: at.toISOString() };
+  const { level, fixBugs } = game;
+  const record = { rank, score: total, speed, power, technique, days, unitsLost, timeMs: Math.max(0, Math.round(timeMs)), at: at.toISOString() };
+  return { ...record, ...(level ? { level } : {}), ...(fixBugs !== undefined ? { fixBugs } : {}) };
 }
 
 /**

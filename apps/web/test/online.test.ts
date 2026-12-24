@@ -5,6 +5,7 @@ import { setLanguage, t, LANGUAGES } from '../src/i18n/index.js';
 import { hasMark, mapPageSpec, stepOnMap, type MapPage, type MapTab } from '../src/ui/online/map-page.js';
 import { formatTime, onlineErrorText, rejectedText } from '../src/ui/online/text.js';
 import { confirmsDeletion, deleteAccountSpec, signInSpec } from '../src/ui/account.js';
+import { esc } from '../src/ui/dom.js';
 import { mapFactsHtml, publishSpec, searchSpec, stepIn } from '../src/ui/online/windows.js';
 import { privacySectionHtml } from '../src/ui/privacy.js';
 import { FormWindow, type FormSpec } from '../src/ui/widgets/form.js';
@@ -100,7 +101,9 @@ describe("a shared map's page", () => {
   });
 
   it('offers on the Map tab the game, by who looks at it', () => {
-    expect(ids(on('map', null))).toEqual(['signIn', 'free', 'edit']);
+    // Signed out, the game is played too: its score waits on the device for the sign-in.
+    expect(ids(on('map', null))).toEqual(['ranked', 'signIn', 'free', 'edit']);
+    expect(html(on('map', null))).toContain(esc(t('online.scoreWaits')));
     expect(picks(on('map', null))).toEqual(['level', 'variant', 'co']);
     // Only AW1 and AW2 maps have the original-or-fixed choice.
     expect(picks(on('map', null, { map: { ...published, base: 'awds' } }))).toEqual(['level', 'co']);
@@ -109,12 +112,13 @@ describe("a shared map's page", () => {
   });
 
   it('shows the board of the same level and variant, with the way into the game', () => {
-    const board = [{ rank: 1, player: bo, days: 9, unitsLost: 2, timeMs: 1000 } as NonNullable<MapPage['board']>[number]];
+    const board = [{ rank: 1, player: bo, days: 9, unitsLost: 2, timeMs: 1000, at: '', verified: true }];
     const spec = on('board', bo, { board });
     expect(picks(spec)).toEqual(['level', 'variant']);
     expect(ids(spec)).toEqual(['ranked']);
     expect(html(spec)).toContain('class="ew-me"');
-    expect(ids(on('board', null))).toEqual(['signIn']);
+    expect(ids(on('board', null))).toEqual(['ranked', 'signIn']);
+    expect(html(on('board', bo, { board: [{ ...board[0]!, verified: false }] }))).toContain(esc(t('online.notVerified')));
   });
 
   it('sends marks only once one is given', () => {

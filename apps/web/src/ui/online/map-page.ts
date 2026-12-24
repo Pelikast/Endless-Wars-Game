@@ -9,7 +9,7 @@ import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
 import { formButton as button, paraLine as para, textLine as text, type FormLine, type FormSpec } from '../widgets/form.js';
-import { formatTime } from './text.js';
+import { formatTime, withVerification } from './text.js';
 import { mapFactsHtml, stepIn, variantLine } from './windows.js';
 
 export const MAP_TABS = ['map', 'board', 'rate'] as const;
@@ -43,8 +43,8 @@ const markOf = (id: string): RatingKey | undefined => RATING_KEYS.find((k) => id
 /** The database takes a rating with at least one mark, any one of them. */
 export const hasMark = (rating: Rating): boolean => RATING_KEYS.some((k) => rating[k]);
 
-/** The way into a ranked game, or to the sign-in it needs. */
-const rankedButton = (me: Profile | null) => (me ? button('ranked', t('online.playRanked'), true) : button('signIn', t('online.signIn'), true));
+/** The way into a ranked game, and signed out to the sign-in that will send its score. */
+const rankedButtons = (me: Profile | null) => [button('ranked', t('online.playRanked'), true), ...(me ? [] : [button('signIn', t('online.signIn'))])];
 
 type Body = Pick<FormSpec, 'lines' | 'buttons' | 'focus'>;
 
@@ -61,18 +61,18 @@ function mapTab(p: MapPage, me: Profile | null, own: boolean, mini: string): Bod
     ...levelLines(p),
     { kind: 'pick', id: 'co', label: t('online.yourCo'), value: p.co ? coLabel(p.co) : t('home.noCo') },
   ];
-  if (!me) lines.push(para(t('online.signInToRank'), 'ew-ptext ew-dim'));
-  const buttons = [rankedButton(me), button('free', t('online.playFree')), button('edit', t('online.editCopy'))];
+  if (!me) lines.push(para(t('online.scoreWaits'), 'ew-ptext ew-dim'));
+  const buttons = [...rankedButtons(me), button('free', t('online.playFree')), button('edit', t('online.editCopy'))];
   if (own) buttons.push(button('unpublish', t('online.unpublish')));
   else if (me) buttons.push(button('report', t('online.report')));
-  return { lines, buttons, focus: me ? 'ranked' : 'signIn' };
+  return { lines, buttons, focus: 'ranked' };
 }
 
 function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string {
   if (!board?.length) return `<p class="ew-ptext ew-dim">${esc(t('online.noScores'))}</p>`;
   const rows = board
     .map((e) => {
-      const score = t('online.score', { days: e.days, lost: e.unitsLost, time: formatTime(e.timeMs) });
+      const score = withVerification(t('online.score', { days: e.days, lost: e.unitsLost, time: formatTime(e.timeMs) }), e.verified);
       return `<li${e.player.id === me?.id ? ' class="ew-me"' : ''}><b>${esc(`${e.rank}. ${e.player.name}`)}</b> <span class="ew-dim">${esc(score)}</span></li>`;
     })
     .join('');
@@ -81,7 +81,7 @@ function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string
 
 const boardTab = (p: MapPage, me: Profile | null): Body => ({
   lines: [...levelLines(p), text(boardHtml(p.board, me))],
-  buttons: [rankedButton(me)],
+  buttons: rankedButtons(me),
   focus: 'level',
 });
 

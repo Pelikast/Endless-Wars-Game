@@ -47,6 +47,12 @@ export interface GameSetup {
   fixBugs?: boolean;
   /** The mission's luck lock switched off (`GameState.luckLockOff`), in a free game only; absent or false: as the mission has it. */
   luckLockOff?: boolean;
+  /**
+   * `RULES_REVISION` of the client the game was started with, sent with its score so that the server tells a
+   * game of older rules from a wrong one. Set when a game starts, never on resume; absent: a save from before
+   * the revisions (sent as 0). The rules and the replay never read it.
+   */
+  rulesRevision?: number;
 }
 
 /** Rules a map plays with, once the player picked the base game. */

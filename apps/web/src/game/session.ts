@@ -4,6 +4,9 @@ import type { AiLevel, View } from '@awm/ai';
 
 export { rulesFor, type GameSetup } from '@awm/online';
 
+/** A new game's seed, when this device draws it. */
+export const randomSeed = (): number => (Math.random() * 2 ** 31) | 0;
+
 /**
  * Why the last action cannot be taken back: `none`, no action of the player on screen in this
  * turn (nor during the computer's, nor once the game is over); `once`, it was taken back already

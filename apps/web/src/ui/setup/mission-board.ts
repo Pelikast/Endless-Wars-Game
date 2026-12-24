@@ -11,7 +11,7 @@ import { t } from '../../i18n/index.js';
 import type { MissionBoards, MissionRunState } from '../../online/mission-runs.js';
 import { esc } from '../dom.js';
 import { hintsHtml } from '../page.js';
-import { onlineErrorText } from '../online/text.js';
+import { onlineErrorText, withVerification } from '../online/text.js';
 import { stepIn, variantLine } from '../online/windows.js';
 import { rankHtml, resultLine } from '../rank.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
@@ -40,12 +40,12 @@ function entriesHtml(list: MissionLeaderboardEntry[], me: Profile | null): strin
     // A versus map has neither rank nor score: nothing stands where they would.
     const rank = e.rank ? `${rankHtml(e.rank)} ` : '';
     const score = e.score === null ? '' : `<span>${esc(t('missionBoard.points', { score: e.score }))}</span> `;
-    return `${gap}<li${mine}><b>${esc(`${e.position}. ${e.player.name}`)}</b> ${rank}${score}<span class="ew-dim">${esc(resultLine(e))}</span></li>`;
+    return `${gap}<li${mine}><b>${esc(`${e.position}. ${e.player.name}`)}</b> ${rank}${score}<span class="ew-dim">${esc(withVerification(resultLine(e), e.verified))}</span></li>`;
   });
   return `<ol class="ew-plist ew-board">${rows.join('')}</ol>`;
 }
 
-/** Why a game started now would not count (signed out, offline), or null when it can. */
+/** What becomes of a game started now that cannot be sent at once (signed out, offline), or null when it can. */
 export function stateNote(state: MissionRunState): string | null {
   return state === 'ready' ? null : t(state === 'offline' ? 'missionBoard.offline' : 'missionBoard.signIn');
 }

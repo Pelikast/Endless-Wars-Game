@@ -8,7 +8,9 @@ import { readRom, type RomMission } from '@awm/rom';
 import { draftFor, gameSetup, stepRow } from '../src/game/setup-draft.js';
 import { t } from '../src/i18n/index.js';
 import { online } from '../src/online/client.js';
-import { missionBoards, rankedMissionSetup, sendMissionRun, ticketMatching } from '../src/online/mission-runs.js';
+import { missionBoards, missionTicket, missionWaitingRun, rankedMissionSetup, ticketMatching } from '../src/online/mission-runs.js';
+import { keepAndSend } from '../src/app/run-queue.js';
+import { mission as m, playToWin, winClaim } from './won-games.js';
 import { esc } from '../src/ui/dom.js';
 import { missionBoardSpec } from '../src/ui/setup/mission-board.js';
 
@@ -84,36 +86,6 @@ describe.skipIf(!ROMS.every((f) => existsSync(romPath(f))))('the ROMs’ mission
   });
 });
 
-/** A small ranked mission: two tanks against an infantry, Olaf for the computer, the player's CO to pick. */
-const m: RomMission = {
-    id: 'aw2:140',
-    game: 'aw2',
-    group: 'campaign',
-    index: 140,
-    name: 'Mission',
-    hard: false,
-    map: {
-      formatVersion: 1,
-      name: 'Mission',
-      width: 5,
-      height: 5,
-      tiles: Array.from({ length: 25 }, (_, i) => (i === 0 ? { terrain: 'hq' as const, owner: 0 } : i === 24 ? { terrain: 'hq' as const, owner: 1 } : { terrain: 'plain' as const })),
-      units: [
-        { type: 'tank', owner: 0, x: 0, y: 1 },
-        { type: 'tank', owner: 0, x: 1, y: 0 },
-        { type: 'infantry', owner: 1, x: 4, y: 3 },
-      ],
-      players: [{ army: 'orangeStar' }, { army: 'blueMoon', co: 'aw2:olaf' }],
-      rules: { base: 'aw2' },
-    },
-    coChoice: [0],
-    structures: [],
-    issues: [],
-    playable: true,
-    rank: { par: 5 },
-    reader: 19,
-  };
-
 describe('the setup window and the leaderboard window', () => {
   it('a changed level or CO takes the game off the leaderboard', () => {
     const content = missionContentOf(m)!;
@@ -137,6 +109,9 @@ describe('the setup window and the leaderboard window', () => {
     expect(html.indexOf('…')).toBeLessThan(html.indexOf('7. Me'));
     expect(html).toContain('class="ew-me"><b>7. Me</b>');
     expect(html).not.toContain(t('missionBoard.signIn'));
+    expect(html).not.toContain(t('online.notVerified'));
+    const unchecked = missionBoardSpec({ ...page, entries: [{ ...entry(1, 'a', 'Ann'), verified: false }] });
+    expect(unchecked.lines.map((l) => (l.kind === 'text' ? l.html : '')).join('')).toContain(esc(t('online.notVerified')));
     const signedOut = missionBoardSpec({ ...page, entries: [], me: null, state: 'signedOut' });
     const out = signedOut.lines.map((l) => (l.kind === 'text' ? l.html : '')).join('');
     expect(out).toContain(t('online.noScores'));
@@ -172,26 +147,24 @@ describe('a leaderboard game on the device', () => {
     vi.stubGlobal('localStorage', { getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => void (items[k] = v), removeItem: (k: string) => void delete items[k] });
     const draft = draftFor(m.id, m.map, { base: m.game });
     const chosen = gameSetup(draft, 1);
-    // Signed out: the game is played as set up, off the leaderboard.
-    expect(await rankedMissionSetup(chosen, m)).toBe(chosen);
+    // Signed out: the mission's own setup, with a seed and a revision of the device's, and no ticket.
+    const device = await rankedMissionSetup(chosen, m);
+    expect(device).toMatchObject({ aiRevision: AI_REVISION, aiLevel: ['normal', 'normal'] });
+    expect(missionTicket(device)).toBeNull();
+    // A changed setup counts for no leaderboard: it is played as it was set up.
+    const changed = gameSetup(stepRow(draft, { kind: 'co', player: 1 }, 1), 1);
+    expect(await rankedMissionSetup(changed, m)).toBe(changed);
     await online().verifyCode('ann@example.com', '1');
     const setup = await rankedMissionSetup(chosen, m);
-    expect(setup).not.toBe(chosen);
     expect(items['awm.missionRun']).toBeDefined();
-    let { rules, state } = startGame(setup);
-    const actions: Action[] = [];
-    for (let n = 0; n < 1000 && state.winnerTeam === null; n++) {
-      const r = playAction(state, rules, nextAiAction(state, rules, state.current === 0 ? 'hard' : 'normal'));
-      state = r.state;
-      actions.push(r.action);
-    }
+    const ticket = missionTicket(setup)!;
+    expect(ticket.user).toBe(online().user()!.id);
+    const { actions } = playToWin(setup);
+    const run = missionWaitingRun(setup, actions, m, { timeMs: 60000, at: new Date(), claim: winClaim(setup, actions) }, ticket)!;
     const lines: string[] = [];
-    await sendMissionRun(setup, actions, m, 60000, (line) => lines.push(line));
+    await keepAndSend(run, (line) => lines.push(line));
     expect(lines).toEqual([t('online.submitting'), t('online.ranked_ok', { rank: 1 })]);
     expect(items['awm.missionRun']).toBeUndefined();
-    // Sent once; a game without a ticket (another seed) is never sent.
-    await sendMissionRun(setup, actions, m, 60000, (line) => lines.push(line));
-    expect(lines).toHaveLength(2);
     expect(await online().missionLeaderboard(m.id, 'normal')).toMatchObject([{ position: 1, player: { name: 'ann' }, timeMs: 60000 }]);
     // The leaderboard window asks for the mission as this ROM gives it: the same mission with another
     // map (a version of the game where it differs) has its own, still empty.
