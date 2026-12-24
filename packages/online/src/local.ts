@@ -1,59 +1,18 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
-import { cleanName, compareRuns, isEmail, MAX_REPORT, OnlineError, ratingScore, signedIn, validOrThrow, type OnlineService } from './service.js';
-import { compareMissionResults, verifyMissionRun, type MissionBoardQuery, type MissionLeaderboardEntry, type MissionRunResult, type MissionRunScore, type MissionRunSubmission, type MissionRunTicket } from './mission-runs.js';
+import { checkClaim, refusal, type RunClaim } from './claims.js';
+import { mapBoard, missionBoard } from './local-boards.js';
+import type { LocalData, LocalStorageLike, StoredGame, StoredMap, StoredMissionRun, StoredRun } from './local-data.js';
+import { checkDeviceQuota, deviceDate, deviceRunOf, keepOldRecords } from './local-device.js';
+import { cleanName, isEmail, MAX_REPORT, OnlineError, ratingScore, signedIn, validOrThrow, type OnlineService } from './service.js';
+import { verifyMissionRun, type DeviceMissionRun, type MissionBoardQuery, type MissionLeaderboardEntry, type MissionRunResult, type MissionRunSubmission, type MissionRunTicket, type OldRecord } from './mission-runs.js';
 import { checkMissionContent, missionHash } from './missions.js';
+import { RULES_REVISION } from './rules-revision.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
-import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunScore, type RunSubmission, type RunTicket } from './types.js';
+import { RATING_KEYS, type DeviceRun, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
-interface StoredMap {
-  id: string;
-  /** null once the author deleted their account (the map stays, with no author). */
-  owner: string | null;
-  meta: MapMeta;
-  map: MapDef;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-interface StoredRun extends RunTicket {
-  user: string;
-  status: 'started' | 'verified' | 'rejected';
-  score?: RunScore;
-  timeMs?: number;
-  at?: string;
-}
-
-interface StoredMissionRun extends MissionRunTicket {
-  user: string;
-  status: 'started' | 'verified' | 'rejected';
-  /** `missionHash` of the mission it was played on. */
-  hash?: string;
-  score?: MissionRunScore;
-  timeMs?: number;
-  at?: string;
-}
-
-/** Everything a `LocalService` keeps (plain JSON, to save wherever suits). */
-export interface LocalData {
-  profiles: Record<string, Profile & { email: string }>;
-  current: string | null;
-  maps: Record<string, StoredMap>;
-  ratings: Record<string, Record<string, Rating>>;
-  runs: Record<string, StoredRun>;
-  reports: { map: string; user: string; reason: string }[];
-  next: number;
-  /** Leaderboard games on the ROMs' missions (absent in data kept before they existed). */
-  missionRuns?: Record<string, StoredMissionRun>;
-  /** Cloud saves per user id, then per slot (absent in data kept before cloud saves). */
-  saves?: Record<string, Partial<Record<CloudSave['slot'], CloudSave>>>;
-}
-
-export interface LocalStorageLike {
-  load(): LocalData | null;
-  save(d: LocalData): void;
-}
+export type { LocalData, LocalStorageLike } from './local-data.js';
 
 const empty = (): LocalData => ({ profiles: {}, current: null, maps: {}, ratings: {}, runs: {}, reports: [], next: 1 });
 
@@ -89,8 +48,26 @@ export class LocalService implements OnlineService {
   private newSeed(): number {
     return this.opts.seed?.() ?? Math.floor(Math.random() * 2 ** 31);
   }
-  /** A submitted game the checks refused: it cannot be sent again. */
-  private reject(run: { status: StoredRun['status'] }, reason: string): { ok: false; reason: string } {
+  /** The run a submission finishes, as the server's functions accept it: the player's own, still open, from rules this side knows. */
+  private openRun<R extends StoredGame>(runs: Record<string, R> | undefined, sub: { runId: string; rules?: number }): R {
+    const me = this.me();
+    // A newer client than the server: the run stays as it is, to be sent again.
+    if ((sub.rules ?? 0) > RULES_REVISION) throw new OnlineError('invalid', 'serverOlder');
+    const run = runs?.[sub.runId];
+    if (!run || run.user !== me.id) throw new OnlineError('notFound');
+    if (run.status !== 'started') throw new OnlineError('invalid', 'submitted');
+    return run;
+  }
+  /**
+   * A submitted game the checks refused: it cannot be sent again. Refused because the rules changed since it
+   * was started (`refusal`), its claimed result is kept as not verified.
+   */
+  private refuse(run: StoredGame, reason: string, sub: { rules?: number; timeMs: number }, claim: RunClaim | null): { ok: false; reason: string } {
+    if (claim && refusal(reason, sub.rules, claim) === 'unverified') {
+      Object.assign(run, { status: 'unverified', claim, timeMs: playedTime(sub.timeMs), at: this.now() });
+      this.save();
+      return { ok: false, reason: 'unverified' };
+    }
     run.status = 'rejected';
     this.save();
     return { ok: false, reason };
@@ -147,6 +124,7 @@ export class LocalService implements OnlineService {
     if (d.saves) delete d.saves[me.id];
     dropWhere(d.runs, (r) => r.user === me.id);
     dropWhere(d.missionRuns, (r) => r.user === me.id);
+    if (d.oldRecords) delete d.oldRecords[me.id];
     for (const m of Object.values(d.maps)) if (m.owner === me.id) m.owner = null;
     delete d.profiles[me.id];
     d.current = null;
@@ -268,37 +246,43 @@ export class LocalService implements OnlineService {
     const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     this.d.runs[run.runId] = run;
     this.save();
-    return ticketOf(run);
+    return runTicketOf(run);
+  }
+  /** The fields of a run registered now for a game the device already played. */
+  private deviceMark(g: { key: string; playedAt: string }) {
+    const now = this.now();
+    return { deviceKey: g.key, registeredAt: now, playedAt: deviceDate(g.playedAt, now) };
+  }
+  async startDeviceRun(g: DeviceRun): Promise<RunTicket> {
+    const me = this.me();
+    const kept = deviceRunOf(this.d.runs, me.id, g.key);
+    if (kept) return runTicketOf(kept);
+    const m = this.d.maps[g.mapId];
+    if (!m) throw new OnlineError('notFound');
+    if (m.version !== g.version) throw new OnlineError('invalid', 'version');
+    checkDeviceQuota(this.d.runs, me.id, this.now());
+    const { mapId, version, seed, level, aiRevision, fixBugs } = g;
+    const run: StoredRun = { runId: this.id('r'), mapId, version, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started', ...this.deviceMark(g) };
+    this.d.runs[run.runId] = run;
+    this.save();
+    return runTicketOf(run);
   }
   async submitRun(sub: RunSubmission): Promise<RunResult> {
-    const me = this.me();
-    const run = this.d.runs[sub.runId];
-    if (!run || run.user !== me.id) throw new OnlineError('notFound');
-    if (run.status !== 'started') throw new OnlineError('invalid', 'submitted');
+    const run = this.openRun(this.d.runs, sub);
+    const claim = givenClaim(sub.claim);
     const m = this.d.maps[run.mapId];
-    if (!m || m.version !== run.version) return this.reject(run, 'version');
+    if (!m || m.version !== run.version) return this.refuse(run, 'version', sub, claim);
     // Runs stored before AI revisions existed were played against revision 0.
     const r = verifyRun(run.mapId, m.map, run.seed, run.level, run.aiRevision ?? 0, sub, { fixBugs: run.fixBugs });
-    if (!r.ok) return this.reject(run, r.reason);
+    if (!r.ok) return this.refuse(run, r.reason, sub, claim);
     Object.assign(run, { status: 'verified', score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
     const board = await this.leaderboard(run.mapId, run.level, 1000, run.fixBugs);
-    const rank = r.value.won ? board.find((e) => e.player.id === me.id)?.rank ?? null : null;
+    const rank = r.value.won ? board.find((e) => e.player.id === run.user)?.rank ?? null : null;
     return { ok: true, score: r.value, rank };
   }
   async leaderboard(mapId: string, level: AiLevel, limit = 50, fixBugs = false): Promise<LeaderboardEntry[]> {
-    const m = this.d.maps[mapId];
-    if (!m) return [];
-    const best = new Map<string, WonRun>();
-    for (const r of Object.values(this.d.runs)) {
-      if (r.mapId !== mapId || r.level !== level || r.version !== m.version || !!r.fixBugs !== fixBugs || r.status !== 'verified' || !isWon(r)) continue;
-      const cur = best.get(r.user);
-      if (!cur || compareRuns(entry(r), entry(cur)) < 0) best.set(r.user, r);
-    }
-    return [...best.values()]
-      .sort((a, b) => compareRuns(entry(a), entry(b)))
-      .slice(0, limit)
-      .map((r, i) => ({ rank: i + 1, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, ...entry(r), at: r.at ?? '' }));
+    return mapBoard(this.d, mapId, level, limit, fixBugs);
   }
 
   async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {
@@ -306,48 +290,41 @@ export class LocalService implements OnlineService {
     const run: StoredMissionRun = { runId: this.id('q'), missionId, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     (this.d.missionRuns ??= {})[run.runId] = run;
     this.save();
-    return ticketOf(run);
+    return missionTicketOf(run);
+  }
+  async startDeviceMissionRun(g: DeviceMissionRun): Promise<MissionRunTicket> {
+    const me = this.me();
+    const runs = (this.d.missionRuns ??= {});
+    const kept = deviceRunOf(runs, me.id, g.key);
+    if (kept) return missionTicketOf(kept);
+    checkDeviceQuota(runs, me.id, this.now());
+    const { missionId, seed, level, aiRevision, fixBugs } = g;
+    const run: StoredMissionRun = { runId: this.id('q'), missionId, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started', ...this.deviceMark(g) };
+    runs[run.runId] = run;
+    this.save();
+    return missionTicketOf(run);
   }
   async submitMissionRun(sub: MissionRunSubmission): Promise<MissionRunResult> {
-    const me = this.me();
-    const run = this.d.missionRuns?.[sub.runId];
-    if (!run || run.user !== me.id) throw new OnlineError('notFound');
-    if (run.status !== 'started') throw new OnlineError('invalid', 'submitted');
+    const run = this.openRun(this.d.missionRuns, sub);
     const mission = checkMissionContent(sub.mission, run.missionId);
     if (!mission.ok) throw new OnlineError('invalid', `mission.${mission.reason}`);
+    const claim = givenClaim(sub.claim);
     const r = verifyMissionRun(mission.value, run.seed, run.level, run.aiRevision, sub, { fixBugs: run.fixBugs });
-    if (!r.ok) return this.reject(run, r.reason);
+    if (!r.ok) return this.refuse(run, r.reason, sub, claim);
     Object.assign(run, { status: 'verified', hash: await missionHash(mission.value), score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
     const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, { limit: 100, mapHash: run.hash, fixBugs: run.fixBugs }) : [];
-    return { ok: true, score: r.value, position: board.find((e) => e.player.id === me.id)?.position ?? null };
+    return { ok: true, score: r.value, position: board.find((e) => e.player.id === run.user)?.position ?? null };
   }
-  async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash, fixBugs = false }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
-    const done = Object.values(this.d.missionRuns ?? {}).filter((r) => r.missionId === missionId && r.status === 'verified');
-    // The asker's own content, else the mission as most players' ROMs give it (as the server's
-    // mission_leaderboard): players per hash; equal counts: the content verified first.
-    const contents = new Map<string, { users: Set<string>; first: string }>();
-    for (const r of done) {
-      if (!r.hash) continue;
-      const c = contents.get(r.hash) ?? { users: new Set<string>(), first: r.at ?? '' };
-      c.users.add(r.user);
-      if ((r.at ?? '') < c.first) c.first = r.at ?? '';
-      contents.set(r.hash, c);
-    }
-    // As the server's: which content is the common one is counted over every variant's games, the board over one variant's.
-    const content = mapHash ?? [...contents].sort(([, a], [, b]) => b.users.size - a.users.size || a.first.localeCompare(b.first))[0]?.[0];
-    const best = new Map<string, MissionLeaderboardEntry>();
-    for (const r of done) {
-      if (r.hash !== content || r.level !== level || r.aiRevision !== AI_REVISION || !!r.fixBugs !== fixBugs || !r.score?.won) continue;
-      const e = { position: 0, player: { id: r.user, name: this.d.profiles[r.user]?.name ?? '?' }, score: r.score.total, rank: r.score.rank, days: r.score.days, unitsLost: r.score.unitsLost, timeMs: r.timeMs ?? 0, at: r.at ?? '' };
-      const cur = best.get(r.user);
-      if (!cur || compareMissionResults(e, cur) < 0) best.set(r.user, e);
-    }
+  async missionLeaderboard(missionId: string, level: AiLevel, query: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
     const me = this.user()?.id;
-    return [...best.values()]
-      .sort(compareMissionResults)
-      .map((e, i) => ({ ...e, position: i + 1 }))
-      .filter((e) => e.position <= limit || e.player.id === me);
+    const limit = query.limit ?? 20;
+    return missionBoard(this.d, missionId, level, query).filter((e) => e.position <= limit || e.player.id === me);
+  }
+  async sendOldRecords(records: OldRecord[]): Promise<void> {
+    const me = this.me();
+    keepOldRecords(((this.d.oldRecords ??= {})[me.id] ??= {}), records, this.now());
+    this.save();
   }
 
   async listSaves(): Promise<CloudSave[]> {
@@ -379,17 +356,21 @@ function dropWhere<T>(rec: Record<string, T> | undefined, drop: (v: T) => boolea
   for (const [k, v] of Object.entries(rec)) if (drop(v)) delete rec[k];
 }
 
-/** The ticket handed back for a stored run (what the server's start_run answers). */
-function ticketOf<T extends { user: string; status: string }>(run: T): Omit<T, 'user' | 'status'> {
-  const { user: _u, status: _s, ...ticket } = run;
-  return ticket;
+/** The ticket handed back for a stored run (what the server's start functions answer). */
+function runTicketOf({ runId, mapId, version, seed, level, aiRevision, fixBugs }: StoredRun): RunTicket {
+  return { runId, mapId, version, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}) };
+}
+function missionTicketOf({ runId, missionId, seed, level, aiRevision, fixBugs }: StoredMissionRun): MissionRunTicket {
+  return { runId, missionId, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}) };
+}
+
+/** The claim sent with a game, checked as the server does before keeping anything (none: null). */
+function givenClaim(sent: unknown): RunClaim | null {
+  if (sent === undefined || sent === null) return null;
+  const claim = checkClaim(sent);
+  if (!claim) throw new OnlineError('invalid', 'claim');
+  return claim;
 }
 
 /** The time the device measured, as stored (a whole number of ms, 0 when missing or negative). */
 const playedTime = (ms: number) => Math.max(0, Math.round(ms) || 0);
-
-/** A verified run the player won: the only ones a leaderboard lists. */
-type WonRun = StoredRun & { score: RunScore };
-const isWon = (r: StoredRun): r is WonRun => !!r.score?.won;
-
-const entry = (r: WonRun) => ({ days: r.score.days, unitsLost: r.score.unitsLost, timeMs: r.timeMs ?? 0 });

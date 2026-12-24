@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
+import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import { missionScore, scoringPlayer, type Action, type MapDef } from '@awm/engine';
 import { readFileSync } from 'node:fs';
+import { asJsonb } from './jsonb.js';
 import {
+  boardLevels,
   canonicalJson,
   checkMissionContent,
+  compareMissionResults,
   LocalService,
   missionContentOf,
   missionHash,
@@ -99,7 +102,7 @@ describe('mission content', () => {
     expect(refused(c, 'aw2:141')).toBe('id');
     expect(refused({ ...c, id: 'aw2:140;x' }, 'aw2:140;x')).toBe('id');
     expect(refused({ ...c, game: 'aw1' })).toBe('game');
-    expect(refused({ ...c, group: 'versus' })).toBe('group');
+    expect(refused({ ...c, group: 'design' })).toBe('group');
     expect(refused({ ...c, rank: { par: 0 } })).toBe('rank');
     expect(refused({ ...c, rank: { par: 4, fullPower: 'yes' } })).toBe('rank');
     expect(refused({ ...c, reader: 0 })).toBe('reader');
@@ -125,7 +128,7 @@ describe('mission content', () => {
     const dumped = duel();
     dumped.units[0] = { ...dumped.units[0]!, x: 2 };
     expect(await missionHash(content(dumped))).not.toBe(await missionHash(c));
-    expect(await missionHash({ ...c, rank: { par: 5 } })).not.toBe(await missionHash(c));
+    expect(await missionHash({ ...c, group: 'campaign', rank: { par: 5 } })).not.toBe(await missionHash(c));
     expect(await missionHash(c)).toMatch(/^[0-9a-f]{64}$/);
   });
 });
@@ -215,6 +218,19 @@ describe('mission replays', () => {
     } while (!r.ok && r.reason === 'timeout' && calls < 1000);
     expect(calls).toBeGreaterThan(2);
     expect(r).toEqual(whole);
+  });
+
+  it('resumes a mission replay whose checkpoint and actions came back from a jsonb column, keys reordered', () => {
+    const map = river();
+    map.players = map.players.map((p, i) => ({ ...p, co: i ? 'aw2:olaf' : undefined }));
+    const c = content(map);
+    const { actions } = won(c, 3, 'easy');
+    const whole = verifyMissionRun(c, 3, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions });
+    const stopped = verifyMissionRun(c, 3, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions }, { deadline: 0, now: () => 1 });
+    if (stopped.ok || !('checkpoint' in stopped)) throw new Error('the replay did not stop');
+    const from = asJsonb(stopped.checkpoint);
+    expect(verifyMissionRun(c, 3, 'easy', AI_REVISION, { cos: ['aw2:andy'], actions: asJsonb(actions) }, { from })).toEqual(whole);
+    expect(whole.ok).toBe(true);
   });
 
   it('has the computer play an enemy army the original hands to the player (AW1’s first Field Training)', () => {
@@ -310,5 +326,64 @@ describe('LocalService mission leaderboards', () => {
     expect(await board(await missionHash(c))).toEqual(['ann']);
     expect(await board(await missionHash(oc))).toEqual(['bob', 'cy']);
     expect(await board('0'.repeat(64))).toEqual([]);
+  });
+});
+
+describe('versus maps', () => {
+  const versus = (map: MapDef = { ...duel(), players: [{ army: 'orangeStar' }, { army: 'blueMoon', co: 'aw1:max' }] }) => missionContentOf({ ...source(map), id: 'aw2:1', group: 'versus', rank: undefined })!;
+  const sent = (v: unknown) => checkMissionContent(JSON.parse(JSON.stringify(v)), 'aw2:1');
+
+  it('writes the default COs into the map, leaves none to pick and has no rank', () => {
+    const c = versus();
+    // The map's own CO (of any game); else one per army, in the base game.
+    expect(c.map.players.map((p) => p.co)).toEqual(['aw2:andy', 'aw1:max']);
+    expect(c).toMatchObject({ group: 'versus', coChoice: [] });
+    expect(c.rank).toBeUndefined();
+    expect(sent(c)).toEqual({ ok: true, value: c });
+    expect(sent({ ...c, rank: { par: 4 } })).toMatchObject({ ok: false, reason: 'rank' });
+    expect(sent({ ...c, coChoice: [0] })).toMatchObject({ ok: false, reason: 'slots' });
+    expect(sent({ ...content(), id: 'aw2:1', rank: undefined })).toMatchObject({ ok: false, reason: 'rank' });
+  });
+
+  it('counts only a game in the default settings, at Easy or Normal, in either variant', () => {
+    const c = versus();
+    const setup = missionSetup(c, 3, 'easy', AI_REVISION, [], undefined, true);
+    expect(missionRunLevel(setup, c)).toBe('easy');
+    expect(missionRunLevel({ ...setup, cos: ['aw2:sami', 'aw1:max'] }, c)).toBeNull();
+    expect(missionRunLevel({ ...setup, cos: ['aw2:andy', 'aw2:olaf'] }, c)).toBeNull();
+    expect(missionRunLevel({ ...setup, ai: [false, false] }, c)).toBeNull();
+    expect(missionRunLevel({ ...setup, tagCos: ['awds:sami', null] }, c)).toBeNull();
+  });
+
+  it('has no board past Normal: a replay there costs the server more CPU than a call gets', () => {
+    const c = versus();
+    expect(boardLevels(c.group)).toEqual(['easy', 'normal']);
+    expect(boardLevels(content().group)).toEqual(AI_LEVELS);
+    for (const level of AI_LEVELS.slice(2)) {
+      expect(missionRunLevel(missionSetup(c, 3, level, AI_REVISION, []), c), level).toBeNull();
+      expect(verifyMissionRun(c, 3, level, AI_REVISION, { cos: [], actions: [] }), level).toEqual({ ok: false, reason: 'level' });
+      expect(missionRunLevel(missionSetup(content(), 3, level, AI_REVISION, ['aw2:andy']), content()), level).toBe(level);
+    }
+  });
+
+  it('replays a game with neither score nor rank, ranked by days, losses, then time', async () => {
+    const c = versus();
+    const s = new LocalService(undefined, { seed: () => 5 });
+    await s.verifyCode('ann@example.com', '1');
+    const ticket = await s.startMissionRun('aw2:1', 'normal');
+    const game = won(c, ticket.seed, 'normal', []);
+    const res = await s.submitMissionRun({ runId: ticket.runId, mission: c, cos: game.setup.cos, actions: game.actions, timeMs: 10 });
+    expect(res).toEqual({ ok: true, position: 1, score: { won: true, days: game.state.day, unitsLost: game.state.stats.unitsLost[0] } });
+    expect(await s.missionLeaderboard('aw2:1', 'normal')).toMatchObject([{ position: 1, score: null, rank: null, verified: true }]);
+    const line = { score: null, days: 5, unitsLost: 1, timeMs: 10 };
+    expect(compareMissionResults(line, { ...line, days: 6 })).toBeLessThan(0);
+    expect(compareMissionResults(line, { ...line, unitsLost: 2 })).toBeLessThan(0);
+    expect(compareMissionResults(line, { ...line, timeMs: 9 })).toBeGreaterThan(0);
+  });
+});
+
+describe('the fingerprint of a ranked mission', () => {
+  it('stays what it was before versus maps (the server’s leaderboards are kept by it)', async () => {
+    expect(await missionHash(content())).toBe('b7e262e6f91adb69701622f7a97675fcada7626f769dbd439c0a61419d8ca40a');
   });
 });

@@ -1,8 +1,8 @@
 import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
-import type { MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
+import type { DeviceMissionRun, MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket, OldRecord } from './mission-runs.js';
 import type { CloudSave } from './saves.js';
-import type { LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
+import type { DeviceRun, LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
 import type { Checked } from './validate.js';
 
 /**
@@ -41,21 +41,38 @@ export interface OnlineService {
 
   /** Starts a ranked game against the computer: the server picks the seed. `fixBugs`: the variant with the original game's bugs fixed, which has its own leaderboard. */
   startRun(mapId: string, level: AiLevel, fixBugs?: boolean): Promise<RunTicket>;
-  /** Sends the finished game; the server replays it before ranking it (`onProgress`: actions checked so far, for long replays). */
+  /**
+   * Registers a game played without the server, with the device's own seed, before it is sent; the same
+   * `key` again returns the same run. Refused (`invalid`): `version` (the map changed), `tooMany` in a day.
+   */
+  startDeviceRun(game: DeviceRun): Promise<RunTicket>;
+  /**
+   * Sends the finished game; the server replays it before ranking it (`onProgress`: actions checked so far,
+   * for long replays). Refused as `invalid`/`serverOlder` while the server has older rules than the game:
+   * the run stays open, to be sent again. Answered `unverified` (final) when the rules changed since the
+   * game and its `claim` is kept as not verified.
+   */
   submitRun(sub: RunSubmission, onProgress?: (done: number, total: number) => void): Promise<RunResult>;
-  /** The best game of each player on a map at a level; `fixBugs`: the leaderboard of the variant with the original's bugs fixed (absent: the original's). */
+  /**
+   * The best game of each player on a map at a level, then the not verified ones of the players without one;
+   * `fixBugs`: the leaderboard of the variant with the original's bugs fixed (absent: the original's).
+   */
   leaderboard(mapId: string, level: AiLevel, limit?: number, fixBugs?: boolean): Promise<LeaderboardEntry[]>;
 
   /** Starts a leaderboard game on a mission of the player's ROM (`aw2:147:hard`): the server picks the seed. */
   startMissionRun(missionId: string, level: AiLevel, fixBugs?: boolean): Promise<MissionRunTicket>;
-  /** Sends the won mission game; the server replays and scores it before ranking it (`onProgress` as `submitRun`). */
+  /** `startDeviceRun` for a mission of the player's ROM. */
+  startDeviceMissionRun(game: DeviceMissionRun): Promise<MissionRunTicket>;
+  /** Sends the won mission game; the server replays and scores it before ranking it (`onProgress` and refusals as `submitRun`). */
   submitMissionRun(sub: MissionRunSubmission, onProgress?: (done: number, total: number) => void): Promise<MissionRunResult>;
   /**
    * The best game of each player on a mission at a level, with the current computer player, on one
    * content of the mission (`query.mapHash`, else the one most players' ROMs give): the first
-   * `query.limit`, and the signed-in player's own wherever it is.
+   * `query.limit`, and the signed-in player's own wherever it is. The not verified lines come last.
    */
   missionLeaderboard(missionId: string, level: AiLevel, query?: MissionBoardQuery): Promise<MissionLeaderboardEntry[]>;
+  /** Keeps, as not verified, the best results the device held from before games were sent (one per mission, the best). */
+  sendOldRecords(records: OldRecord[]): Promise<void>;
 
   /** The signed-in player's cloud saves (every slot they ever wrote). */
   listSaves(): Promise<CloudSave[]>;

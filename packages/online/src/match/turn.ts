@@ -1,6 +1,6 @@
 import { playerAt, type Action, type GameState, type Ruleset } from '@awm/engine';
 import { playAction } from '../game.js';
-import { canonicalJson } from '../missions.js';
+import { canonicalJson } from '../canonical.js';
 import { errorText, MAX_ACTIONS, type Checked } from '../validate.js';
 import { matchRules, seatsOf } from './lobby.js';
 import { stepsFor } from './steps.js';

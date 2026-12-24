@@ -1,21 +1,23 @@
 // Finishes a leaderboard game on a mission of a player's ROM: checks the mission the device sends, replays
 // the game on it with the engine (every computer move re-checked) and scores it here, never trusting the
 // device's score. The mission's map is ROM data: it is checked and hashed, never stored.
-import { admin, caller, CHECK_VIOLATION, fail, isUuid, json, serve } from '../_shared/http.ts';
-import { checkMissionContent, isCoList, MAX_ACTIONS, missionHash, sha256Hex, verifyMissionRun } from '../_shared/awm.js';
+// A replay longer than one call (BUDGET_MS) stops with a checkpoint the device carries back.
+import { admin, caller, fail, isUuid, json, serve } from '../_shared/http.ts';
+import { attachGame, BUDGET_MS, readGame, refusedRun, rulesRefusal, writePending } from '../_shared/runs.ts';
+import { checkMissionContent, missionHash, sha256Hex, verifyMissionRun } from '../_shared/awm.js';
 
-/** Edge functions get about 2 s of CPU: a longer replay stops with a checkpoint the device carries back. */
-const BUDGET_MS = 1500;
 /** Longest checkpoint carried back, in characters (a game's state is far smaller). */
 const MAX_CHECKPOINT = 8_000_000;
 
 serve(async (body, req) => {
-  const deadline = Date.now() + BUDGET_MS;
   const db = admin();
   const me = await caller(req, db);
   if (!me) return fail('signedOut', undefined, 401);
   if (!isUuid(body.runId)) return fail('notFound', undefined, 404);
   const runId = body.runId;
+  // Before the mission is checked: a newer client's mission may be one this server cannot read yet.
+  const newer = rulesRefusal(body.rules);
+  if (newer) return newer;
   const { data: run, error } = await db.from('mission_runs').select('*').eq('id', runId).maybeSingle();
   if (error) throw error;
   if (!run || run.user_id !== me) return fail('notFound', undefined, 404);
@@ -29,17 +31,13 @@ serve(async (body, req) => {
   let from: unknown;
 
   if (run.status === 'started') {
-    // First call: the game is attached and the run moves to "pending" in one conditional write,
-    // so a parallel call cannot attach other actions.
-    const actions = Array.isArray(body.actions) ? body.actions : null;
-    if (!actions || actions.length > MAX_ACTIONS || !isCoList(body.cos) || (body.tagCos !== undefined && !isCoList(body.tagCos))) return fail('invalid', 'actions');
-    const timeMs = Math.max(0, Math.min(2 ** 31 - 1, Math.round(Number(body.timeMs) || 0)));
-    const claim = { status: 'pending', actions, cos: body.cos, tag_cos: body.tagCos ?? null, time_ms: timeMs, map_hash: hash, reader: mission.value.reader };
-    const { data: claimed, error } = await db.from('mission_runs').update(claim).eq('id', runId).eq('status', 'started').select('id');
-    if (error?.code === CHECK_VIOLATION) return fail('invalid', 'actions');
-    if (error) throw error;
-    if (!claimed?.length) return fail('invalid', 'submitted');
-    Object.assign(run, claim);
+    // First call: the game is attached to the run, with the mission's fingerprint.
+    const game = readGame(body, body.tagCos ?? null);
+    if ('refused' in game) return game.refused;
+    const fields = { ...game.fields, map_hash: hash, reader: mission.value.reader };
+    const refused = await attachGame(db, 'mission_runs', runId, fields);
+    if (refused) return refused;
+    Object.assign(run, fields);
   } else {
     if (run.map_hash !== hash) return fail('invalid', 'mission');
     // Carrying on: the checkpoint must be the very one this function handed out (its hash is kept).
@@ -52,12 +50,9 @@ serve(async (body, req) => {
   }
   // From here the run is "pending": its stored actions are replayed, whatever this request carries.
 
-  /** Writes to the run while it is still pending (a parallel call may have finished it). */
-  const finish = async (fields: Record<string, unknown>) => {
-    const { error } = await db.from('mission_runs').update({ ...fields, checkpoint_hash: null, finished_at: new Date().toISOString() }).eq('id', runId).eq('status', 'pending');
-    if (error) throw error;
-  };
+  const finish = (fields: Record<string, unknown>) => writePending(db, 'mission_runs', runId, { ...fields, checkpoint_hash: null, finished_at: new Date().toISOString() });
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
+  const deadline = Date.now() + BUDGET_MS;
   const r = verifyMissionRun(mission.value, run.seed, run.level, run.ai_revision, sub, { deadline, fixBugs: run.fixed_bugs === true, ...(from ? { from } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     const checkpoint = JSON.stringify(r.checkpoint);
@@ -70,11 +65,13 @@ serve(async (body, req) => {
     return json({ ok: false, reason: 'pending', done: r.checkpoint.index, total: sub.actions.length, checkpoint });
   }
   if (!r.ok) {
-    await finish({ status: 'rejected', reason: r.reason.slice(0, 64) });
-    return json({ ok: false, reason: r.reason });
+    // Versus maps have neither score nor rank.
+    const out = refusedRun(run, r.reason, (c) => ({ days: c.days, units_lost: c.unitsLost, score: c.score ?? null, grade: c.rank ?? null }));
+    await finish(out.fields);
+    return json({ ok: false, reason: out.reason });
   }
   const s = r.value;
-  await finish({ status: 'verified', won: s.won, score: s.total, grade: s.rank, days: s.days, units_lost: s.unitsLost });
+  await finish({ status: 'verified', won: s.won, score: s.total ?? null, grade: s.rank ?? null, days: s.days, units_lost: s.unitsLost });
   let position: number | null = null;
   if (s.won) {
     const { data: board } = await db.rpc('mission_leaderboard', { p_mission: run.mission_id, p_level: run.level, p_ai_revision: run.ai_revision, p_limit: 100, p_map_hash: hash, p_fixed_bugs: run.fixed_bugs === true });

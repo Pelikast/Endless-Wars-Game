@@ -6,7 +6,7 @@
  * the device as before and never sent.
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import type { Action } from '@awm/engine';
+import { isRankedGroup, type Action } from '@awm/engine';
 import { isMissionId, missionContentOf, missionHash, missionRunLevel, missionSetup, type MissionLeaderboardEntry, type MissionRunTicket, type Profile } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import type { GameSetup } from '../game/session.js';
@@ -63,7 +63,8 @@ const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() 
  * for a leaderboard (its ticket kept until the end), else `setup` unchanged.
  */
 export async function rankedMissionSetup(setup: GameSetup, mission: RomMission): Promise<GameSetup> {
-  const content = missionContentOf(mission);
+  // Only the missions the games score are sent so far.
+  const content = isRankedGroup(mission.group) ? missionContentOf(mission) : null;
   const level = content && missionRunLevel(setup, content);
   if (!content || !level || missionRunState() !== 'ready') return setup;
   let ticket: MissionRunTicket;

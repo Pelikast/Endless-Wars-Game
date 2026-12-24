@@ -1,5 +1,6 @@
 import type { Action, GameId, MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
+import type { RunClaim } from './claims.js';
 
 /** Shapes exchanged with the online service (the same on every backend). */
 
@@ -89,6 +90,25 @@ export interface RunSubmission {
   actions: Action[];
   /** Time the player spent, as measured on the device (shown, never trusted to rank first). */
   timeMs: number;
+  /** `RULES_REVISION` the game was started with (absent: a client older than the revisions). */
+  rules?: number;
+  /** What the device found at the end, kept if the rules changed since and the replay refuses the game (`refusal`). */
+  claim?: RunClaim;
+}
+
+/**
+ * A game started without the server (signed out or offline): the device drew its seed. `key`, a UUID of
+ * the device's, names it: the same key is the same run.
+ */
+export interface DeviceRun {
+  key: string;
+  mapId: string;
+  version: number;
+  level: AiLevel;
+  seed: number;
+  aiRevision: number;
+  fixBugs?: boolean;
+  playedAt: string;
 }
 
 /** Score of a game once the server replayed it. */
@@ -110,4 +130,6 @@ export interface LeaderboardEntry {
   unitsLost: number;
   timeMs: number;
   at: string;
+  /** false: the result as the device claimed it, never replayed by the server (shown after every verified one). */
+  verified: boolean;
 }

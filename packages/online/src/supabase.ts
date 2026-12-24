@@ -1,7 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, signedIn, validOrThrow, type OnlineErrorCode, type OnlineService } from './service.js';
-import type { MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket } from './mission-runs.js';
+import type { DeviceMissionRun, MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket, OldRecord } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import {
   cloudSave,
@@ -24,7 +24,7 @@ import {
 } from './supabase-rows.js';
 import { checkProblemReport } from './problems.js';
 import { checkPublish, cleanMeta } from './validate.js';
-import { RATING_KEYS, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
+import { RATING_KEYS, type DeviceRun, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
 /** Project settings: the public URL and the anonymous key (public by design; never the service role key). */
 export interface SupabaseConfig {
@@ -53,6 +53,9 @@ const SUMMARY =
   'id,name,description,tags,base,custom,width,height,players,version,created_at,updated_at,plays,ratings,avg_fun,avg_balance,avg_looks,avg_difficulty,owner:profiles!maps_owner_fkey(id,name)';
 
 const SAVE_COLUMNS = 'slot,revision,format,data,updated_at';
+
+/** Most old records one call of `submit_old_records` takes. */
+const OLD_RECORDS_PER_CALL = 1000;
 
 /** What an edge function that replays a game answers; "pending": call again (`resume`) to carry on. */
 type ReplayAnswer = { ok: boolean; reason?: string; done?: number; total?: number };
@@ -293,13 +296,22 @@ export class SupabaseService implements OnlineService {
     }
   }
 
+  /** The one row a run-starting function answers. */
+  private async startedRow<R>(fn: string, args: object): Promise<R> {
+    const rows = await this.call<R[]>('POST', `/rest/v1/rpc/${fn}`, args, 'required');
+    const r = rows[0];
+    if (!r) throw new OnlineError('notFound');
+    return r;
+  }
+
   async startRun(mapId: string, level: AiLevel, fixBugs = false): Promise<RunTicket> {
     // The variant goes only when asked for: a server that predates `fixed_bugs` keeps answering the original's calls.
     const args = { p_map: mapId, p_level: level, p_ai_revision: AI_REVISION, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
-    const rows = await this.call<RunTicketRow[]>('POST', '/rest/v1/rpc/start_run', args, 'required');
-    const r = rows[0];
-    if (!r) throw new OnlineError('notFound');
-    return runTicket(r);
+    return runTicket(await this.startedRow<RunTicketRow>('start_run', args));
+  }
+  async startDeviceRun(g: DeviceRun): Promise<RunTicket> {
+    const args = { p_key: g.key, p_map: g.mapId, p_version: g.version, p_level: g.level, p_ai_revision: g.aiRevision, p_seed: g.seed, p_fixed_bugs: !!g.fixBugs, p_played_at: g.playedAt };
+    return runTicket(await this.startedRow<RunTicketRow>('start_device_run', args));
   }
   /** Calls an edge function that replays a game, again while it answers "pending" (each call gets a short CPU budget on the server). */
   private async untilReplayed<R extends ReplayAnswer>(fn: string, body: unknown, resume: (r: R) => unknown, onProgress?: (done: number, total: number) => void): Promise<R> {
@@ -314,17 +326,19 @@ export class SupabaseService implements OnlineService {
     return this.untilReplayed<RunResult>('submit-run', sub, () => ({ runId: sub.runId, resume: true }), onProgress);
   }
   async leaderboard(mapId: string, level: AiLevel, limit = 50, fixBugs = false): Promise<LeaderboardEntry[]> {
-    const args = { p_map: mapId, p_level: level, p_limit: limit, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+    // `p_unverified`: this client says of a line that it was not verified; older ones never ask for those.
+    const args = { p_map: mapId, p_level: level, p_limit: limit, p_unverified: true, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
     const rows = await this.call<LeaderboardRow[]>('POST', '/rest/v1/rpc/leaderboard', args);
     return rows.map(leaderboardEntry);
   }
 
   async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {
     const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
-    const rows = await this.call<MissionRunTicketRow[]>('POST', '/rest/v1/rpc/start_mission_run', args, 'required');
-    const r = rows[0];
-    if (!r) throw new OnlineError('notFound');
-    return missionRunTicket(r);
+    return missionRunTicket(await this.startedRow<MissionRunTicketRow>('start_mission_run', args));
+  }
+  async startDeviceMissionRun(g: DeviceMissionRun): Promise<MissionRunTicket> {
+    const args = { p_key: g.key, p_mission: g.missionId, p_level: g.level, p_ai_revision: g.aiRevision, p_seed: g.seed, p_fixed_bugs: !!g.fixBugs, p_played_at: g.playedAt };
+    return missionRunTicket(await this.startedRow<MissionRunTicketRow>('start_device_mission_run', args));
   }
   async submitMissionRun(sub: MissionRunSubmission, onProgress?: (done: number, total: number) => void): Promise<MissionRunResult> {
     // The server keeps only the hash of where a long replay stopped: the device carries the checkpoint back, with the mission.
@@ -334,9 +348,13 @@ export class SupabaseService implements OnlineService {
     return r;
   }
   async missionLeaderboard(missionId: string, level: AiLevel, { limit = 20, mapHash, fixBugs }: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
-    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit, ...(mapHash ? { p_map_hash: mapHash } : {}), ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, p_limit: limit, p_unverified: true, ...(mapHash ? { p_map_hash: mapHash } : {}), ...(fixBugs ? { p_fixed_bugs: true } : {}) };
     const rows = await this.call<MissionLeaderboardRow[]>('POST', '/rest/v1/rpc/mission_leaderboard', args);
     return rows.map(missionLeaderboardEntry);
+  }
+  async sendOldRecords(records: OldRecord[]): Promise<void> {
+    const rows = records.map((r) => ({ mission_id: r.missionId, score: r.score, grade: r.rank, days: r.days, units_lost: r.unitsLost, time_ms: r.timeMs, at: r.at }));
+    for (let i = 0; i < rows.length; i += OLD_RECORDS_PER_CALL) await this.call('POST', '/rest/v1/rpc/submit_old_records', { p_records: rows.slice(i, i + OLD_RECORDS_PER_CALL) }, 'required');
   }
 
   async listSaves(): Promise<CloudSave[]> {

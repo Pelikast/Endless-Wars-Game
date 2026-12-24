@@ -93,10 +93,12 @@ interface BoardRow {
   units_lost: number;
   time_ms: number | null;
   at: string;
+  /** Absent before the `kept_scores` migration: every line was verified then. */
+  verified?: boolean;
 }
 
 export type LeaderboardRow = BoardRow & { rank: number | string };
-export type MissionLeaderboardRow = BoardRow & { place: number | string; score: number; grade: MissionLeaderboardEntry['rank'] };
+export type MissionLeaderboardRow = BoardRow & { place: number | string; score: number | null; grade: MissionLeaderboardEntry['rank'] };
 
 export function mapSummary(r: MapRow): MapSummary {
   return {
@@ -129,7 +131,7 @@ export function missionRunTicket(r: MissionRunTicketRow): MissionRunTicket {
 }
 
 export function leaderboardEntry(r: LeaderboardRow): LeaderboardEntry {
-  return { rank: Number(r.rank), player: { id: r.user_id, name: r.name }, days: r.days, unitsLost: r.units_lost, timeMs: r.time_ms ?? 0, at: r.at };
+  return { rank: Number(r.rank), player: { id: r.user_id, name: r.name }, days: r.days, unitsLost: r.units_lost, timeMs: r.time_ms ?? 0, at: r.at, verified: r.verified ?? true };
 }
 
 export function missionLeaderboardEntry(r: MissionLeaderboardRow): MissionLeaderboardEntry {
@@ -142,6 +144,7 @@ export function missionLeaderboardEntry(r: MissionLeaderboardRow): MissionLeader
     unitsLost: r.units_lost,
     timeMs: r.time_ms ?? 0,
     at: r.at,
+    verified: r.verified ?? true,
   };
 }
 

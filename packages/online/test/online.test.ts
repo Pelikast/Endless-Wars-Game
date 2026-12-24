@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
 import type { Action, MapDef } from '@awm/engine';
 import { readFileSync } from 'node:fs';
+import { asJsonb } from './jsonb.js';
 import { checkPublish, isCoList, replayRanked, LocalService, MAX_MAP_CHARS, PUBLISH_LIMITS, OnlineError, playAction, rankedSetup, startGame, verifyRun, type LocalData, type RunCheckpoint } from '../src/index.js';
 
 const P = { terrain: 'plain' as const };
@@ -41,6 +42,8 @@ function playRanked(map: MapDef, seed: number, level: AiLevel, aiRevision = AI_R
   }
   return { actions, state, computer };
 }
+
+const river = () => JSON.parse(readFileSync(new URL('../../../apps/web/src/maps/river.json', import.meta.url), 'utf8')) as MapDef;
 
 describe('server checks', () => {
   it('bounds the CO lists a submitted game carries before they are stored', () => {
@@ -174,7 +177,7 @@ describe('server checks', () => {
   });
 
   it('carries a long replay on from its checkpoint, through JSON as the server keeps it', () => {
-    const map = JSON.parse(readFileSync(new URL('../../../apps/web/src/maps/river.json', import.meta.url), 'utf8')) as MapDef;
+    const map = river();
     const { actions } = playRanked(map, 3, 'normal');
     const whole = verifyRun('m', map, 3, 'normal', AI_REVISION, { cos: [null], actions });
     expect(whole.ok).toBe(true);
@@ -189,6 +192,31 @@ describe('server checks', () => {
     } while (!r.ok && r.reason === 'timeout' && calls < 1000);
     expect(calls).toBeGreaterThan(2);
     expect(r).toEqual(whole);
+  });
+
+  it('looks at the clock before every action but the first of a call, which it always plays', () => {
+    const { actions } = playRanked(duel(), 5, 'normal');
+    const stop = (from?: RunCheckpoint) => {
+      const r = verifyRun('m', duel(), 5, 'normal', AI_REVISION, { cos: [null], actions }, { deadline: 0, now: () => 1, ...(from ? { from } : {}) });
+      if (r.ok || !('checkpoint' in r)) throw new Error('the replay did not stop');
+      return r.checkpoint;
+    };
+    const first = stop();
+    expect(first.index).toBe(1);
+    expect(stop(first).index).toBe(2);
+  });
+
+  it('resumes a replay whose checkpoint and actions came back from a jsonb column, keys reordered', () => {
+    const map = river();
+    const { actions } = playRanked(map, 3, 'normal');
+    const whole = verifyRun('m', map, 3, 'normal', AI_REVISION, { cos: [null], actions });
+    const stopped = verifyRun('m', map, 3, 'normal', AI_REVISION, { cos: [null], actions }, { deadline: 0, now: () => 1 });
+    if (stopped.ok || !('checkpoint' in stopped)) throw new Error('the replay did not stop');
+    const stored = asJsonb(actions);
+    expect(JSON.stringify(stored)).not.toBe(JSON.stringify(actions));
+    const resumed = verifyRun('m', map, 3, 'normal', AI_REVISION, { cos: [null], actions: stored }, { from: asJsonb(stopped.checkpoint) });
+    expect(resumed).toEqual(whole);
+    expect(resumed.ok).toBe(true);
   });
 });
 

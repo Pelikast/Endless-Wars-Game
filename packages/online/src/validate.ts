@@ -15,6 +15,7 @@ import {
   type Ruleset,
 } from '@awm/engine';
 import { AI_LEVELS, AI_REVISION, nextAiAction, type AiLevel } from '@awm/ai';
+import { canonicalJson } from './canonical.js';
 import { fogTrap, rulesFor, startGame, type GameSetup } from './game.js';
 import type { MapMeta, RunScore, RunSubmission } from './types.js';
 
@@ -141,8 +142,12 @@ export function rankedSetup(
   };
 }
 
-/** Whether two actions are the same (the computer's expected action against the one recorded). */
-export const sameAction = (a: Action, b: Action): boolean => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * Whether two actions are the same (the computer's expected action against the one recorded), in any
+ * key order: the server reads a long replay's actions back from a `jsonb` column, which reorders them.
+ * The plain texts are compared first, as they usually match and a replay asks once per computer action.
+ */
+export const sameAction = (a: Action, b: Action): boolean => JSON.stringify(a) === JSON.stringify(b) || canonicalJson(a) === canonicalJson(b);
 
 /** Where a replay stopped on its deadline: the next action's index and the game before it (plain JSON, kept by the server). */
 export interface RunCheckpoint {
@@ -177,7 +182,7 @@ export type Replayed = Checked<GameState> | { ok: false; reason: 'timeout'; chec
  * revision recorded when the run started), so a modified device cannot weaken
  * its opponent. `deadline` stops long replays with the reason "timeout" and a
  * checkpoint; passing it back as `from` carries on from there (each call plays
- * at least 16 actions).
+ * at least one action).
  */
 export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: number, actions: readonly Action[], opts: ReplayOptions = {}, observe?: ReplayObserver): Replayed {
   let game: ReturnType<typeof startGame>;
@@ -199,7 +204,8 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   for (let i = start; i < actions.length; i++) {
     if (state.winnerTeam !== null) return { ok: false, reason: 'afterEnd' };
     if (state.day > MAX_DAYS) return { ok: false, reason: 'days' };
-    if (opts.deadline !== undefined && i > start && i % 16 === 0 && now() > opts.deadline) return { ok: false, reason: 'timeout', checkpoint: { index: i, state } };
+    // Every action: on a large map, a few actions of a searching level can spend the server's whole CPU budget.
+    if (opts.deadline !== undefined && i > start && now() > opts.deadline) return { ok: false, reason: 'timeout', checkpoint: { index: i, state } };
     const a = actions[i]!;
     if (!a || typeof a !== 'object') return { ok: false, reason: 'action', detail: String(i) };
     if (playerAt(state, state.current).ai) {

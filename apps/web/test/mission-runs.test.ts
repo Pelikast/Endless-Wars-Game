@@ -14,7 +14,9 @@ import { missionBoardSpec } from '../src/ui/setup/mission-board.js';
 
 const romPath = (name: string) => fileURLToPath(new URL(`../../../roms/${name}`, import.meta.url));
 const ROMS = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds'];
-const ranked = (file: string): RomMission[] => readRom(new Uint8Array(readFileSync(romPath(file)))).missions.filter((m) => missionContentOf(m));
+const withBoard = (file: string): RomMission[] => readRom(new Uint8Array(readFileSync(romPath(file)))).missions.filter((m) => missionContentOf(m));
+/** The missions their games score. */
+const ranked = (file: string): RomMission[] => withBoard(file).filter((m) => m.group !== 'versus');
 
 describe.skipIf(!ROMS.every((f) => existsSync(romPath(f))))('the ROMs’ missions on their leaderboards', () => {
   it('every ranked mission reaches the server intact, and its setup window starts on a game that counts at Normal', () => {
@@ -27,6 +29,34 @@ describe.skipIf(!ROMS.every((f) => existsSync(romPath(f))))('the ROMs’ mission
         expect(sent, m.id).toEqual({ ok: true, value: content });
         const draft = draftFor(m.id, m.map, { base: m.game, humans: m.humans });
         expect(missionRunLevel(gameSetup(draft, 1), content), m.id).toBe('normal');
+      }
+    }
+  });
+
+  it('every versus map reaches the server intact, and only its default settings count, at Easy and Normal', () => {
+    for (const file of ROMS) {
+      const versus = withBoard(file).filter((m) => m.group === 'versus');
+      expect(versus.length).toBeGreaterThan(50);
+      for (const m of versus) {
+        const content = missionContentOf(m)!;
+        const sent = checkMissionContent(JSON.parse(JSON.stringify(content)), m.id);
+        expect(sent, m.id).toEqual({ ok: true, value: content });
+        const draft = draftFor(m.id, m.map, { base: m.game, humans: m.humans });
+        const setup = gameSetup(draft, 1);
+        const level = (changed: Partial<typeof setup>) => missionRunLevel({ ...setup, ...changed }, content);
+        expect(level({}), m.id).toBe('normal');
+        expect(level({ aiLevel: setup.map.players.map(() => 'easy') }), m.id).toBe('easy');
+        expect(level({ aiLevel: setup.map.players.map(() => 'hard') }), m.id).toBeNull();
+        if (m.game !== 'awds') expect(level({ fixBugs: true }), m.id).toBe('normal');
+        // Another CO for the player or for an opponent, or a partner, is another game.
+        const other = (co: string | null) => (co === `${m.game}:max` ? `${m.game}:sami` : `${m.game}:max`);
+        for (let i = 0; i < m.map.players.length; i++) {
+          expect(level({ cos: setup.cos.map((co, k) => (k === i ? other(co) : co)) }), `${m.id} CO ${i}`).toBeNull();
+        }
+        if (m.game === 'awds') {
+          const tagCos = setup.map.players.map((_, k) => (setup.tagCos?.[k] ? null : 'awds:sami'));
+          expect(level({ tagCos }), `${m.id} partner`).toBeNull();
+        }
       }
     }
   });
@@ -98,7 +128,7 @@ describe('the setup window and the leaderboard window', () => {
   });
 
   it('lists the best players, the player’s own place after a gap, and says why a game would not count', () => {
-    const entry = (position: number, id: string, name: string): MissionLeaderboardEntry => ({ position, player: { id, name }, score: 280 - position, rank: 'S', days: 8, unitsLost: 1, timeMs: 61000, at: '' });
+    const entry = (position: number, id: string, name: string): MissionLeaderboardEntry => ({ position, player: { id, name }, score: 280 - position, rank: 'S', days: 8, unitsLost: 1, timeMs: 61000, at: '', verified: true });
     const page = { name: 'Mission', level: 'hard' as const, fixBugs: false, canFix: true, entries: [entry(1, 'a', 'Ann'), entry(2, 'b', '<b>Bob</b>'), entry(7, 'me', 'Me')], me: { id: 'me', name: 'Me' }, state: 'ready' as const, status: '' };
     const spec = missionBoardSpec(page);
     expect(spec.lines[0]).toMatchObject({ kind: 'pick', id: 'level', value: t('aiLevels.hard') });

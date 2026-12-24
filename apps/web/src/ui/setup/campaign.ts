@@ -215,7 +215,8 @@ export class CampaignScreen extends PickScreen {
     const goals = mission || hasOwnGoals(m.map) ? objectiveLines(m.map, team) : [];
     // The short window's objectives need no heading: they come first, under the mission's name.
     const notes = notesHtml(mission ? null : t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
-    const content = missionContentOf(m);
+    // The versus maps' leaderboards have no screen yet: the window stays that of a free game.
+    const content = mission ? missionContentOf(m) : null;
     const note = content ? { note: (d: SetupDraft) => this.boardNote(content, d) } : {};
     this.openSetup(draft, { title: m.name, notes, playable: m.playable, mission, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
   }

@@ -5,16 +5,10 @@
  */
 import { hasLuckLock, type GameId, type MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import { computerArmies } from '@awm/online';
-import { DEMO_MAPS } from '../maps/index.js';
-import { rulesFor, type GameSetup } from './session.js';
+import { coChoices, computerArmies, defaultCos } from '@awm/online';
+import type { GameSetup } from './session.js';
 
-/** CO keys a player can pick: every CO of every game ("aw2:andy", "awds:andy"...), base game first. */
-export function coChoices(base: GameId): string[] {
-  const { rules } = rulesFor(DEMO_MAPS.island, base);
-  const order = (k: string) => (k.startsWith(`${base}:`) ? 0 : 1);
-  return Object.keys(rules.cos).sort((a, b) => order(a) - order(b) || a.localeCompare(b));
-}
+export { coChoices };
 
 export interface SetupDraft {
   mapId: string;
@@ -50,21 +44,12 @@ export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBu
 /** Whether a game's rules have the fixed-bugs variant (its leaderboards are switched between the two). */
 export const hasBugVariant = (base: GameId): boolean => base === 'aw1' || base === 'aw2';
 
-/** One per army of `ARMIES`: each army's own commanding officer. */
-const DEFAULT_COS = ['andy', 'olaf', 'eagle', 'kanbei', 'sturm'];
-
-/** The COs the map gives, else the same CO in the base game, else a default per army. */
+/** The draft's COs as its map gives them (`defaultCos`), and the map's tag partners. */
 function withDefaultCos(d: SetupDraft): SetupDraft {
-  const choices = coChoices(d.base);
-  const cos = d.map.players.map((p, i) => {
-    const co = p.co;
-    const own = co && (choices.includes(co) ? co : choices.find((k) => k.endsWith(`:${co.split(':')[1]}`)));
-    return own ?? choices.find((k) => k.endsWith(`:${DEFAULT_COS[i % DEFAULT_COS.length]}`)) ?? null;
-  });
   // Tag partners are Dual Strike COs: kept whatever the base game, as the map gives them.
   const ds = coChoices('awds');
   const tagCos = d.map.players.map((p) => (p.tagCo && ds.includes(p.tagCo) ? p.tagCo : null));
-  return { ...d, cos, tagCos };
+  return { ...d, cos: defaultCos(d.map, d.base), tagCos };
 }
 
 /** Who the computer plays as the map itself says (the editor's test games), every army but the first where it says nothing. */

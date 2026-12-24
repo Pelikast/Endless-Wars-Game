@@ -1,5 +1,6 @@
 import { GAMES, type GameId, type MapDef } from '@awm/engine';
-import { canonicalJson, isMissionId, MAX_READER, romFreeMap, sha256Hex } from '../../missions.js';
+import { canonicalJson } from '../../canonical.js';
+import { isMissionId, MAX_READER, romFreeMap, sha256Hex } from '../../missions.js';
 import { isInt, isObject } from '../../validate.js';
 import type { MapFingerprint } from './types.js';
 

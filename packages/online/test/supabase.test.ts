@@ -69,7 +69,7 @@ describe('SupabaseService', () => {
       '/rest/v1/rpc/start_mission_run': () => [200, [{ run_id: 'q', mission_id: 'aw2:140', seed: 7, level: 'hard', ai_revision: 1 }]],
       '/functions/v1/submit-mission-run': () =>
         left-- > 0 ? [200, { ok: false, reason: 'pending', done: 5, total: 20, checkpoint: `c${left}` }] : [200, { ok: true, score: { won: true, total: 280 }, position: 3 }],
-      '/rest/v1/rpc/mission_leaderboard': () => [200, [{ place: 3, user_id: 'u1', name: 'ann', score: 280, grade: 'S', days: 8, units_lost: 1, time_ms: null, at: 'x' }]],
+      '/rest/v1/rpc/mission_leaderboard': () => [200, [{ place: 3, user_id: 'u1', name: 'ann', score: 280, grade: 'S', days: 8, units_lost: 1, time_ms: null, at: 'x', verified: true }]],
     });
     const s = new SupabaseService(cfg, store, http);
     expect(await s.startMissionRun('aw2:140', 'hard')).toEqual({ runId: 'q', missionId: 'aw2:140', seed: 7, level: 'hard', aiRevision: 1 });
@@ -78,11 +78,11 @@ describe('SupabaseService', () => {
     const sub = { runId: 'q', mission, cos: ['aw2:andy'], actions: [], timeMs: 5 };
     expect(await s.submitMissionRun(sub)).toEqual({ ok: true, score: { won: true, total: 280 }, position: 3 });
     expect(calls.slice(1, 4).map((c) => c.body)).toEqual([sub, { runId: 'q', resume: true, mission, checkpoint: 'c1' }, { runId: 'q', resume: true, mission, checkpoint: 'c0' }]);
-    expect(await s.missionLeaderboard('aw2:140', 'hard')).toEqual([{ position: 3, player: { id: 'u1', name: 'ann' }, score: 280, rank: 'S', days: 8, unitsLost: 1, timeMs: 0, at: 'x' }]);
+    expect(await s.missionLeaderboard('aw2:140', 'hard')).toEqual([{ position: 3, player: { id: 'u1', name: 'ann' }, score: 280, rank: 'S', days: 8, unitsLost: 1, timeMs: 0, at: 'x', verified: true }]);
     // The content most players have unless the device names its own ROM's.
-    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 20 });
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 20, p_unverified: true });
     await s.missionLeaderboard('aw2:140', 'hard', { limit: 5, mapHash: 'ab'.repeat(32) });
-    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 5, p_map_hash: 'ab'.repeat(32) });
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 5, p_unverified: true, p_map_hash: 'ab'.repeat(32) });
     // A replay still pending after every call: the checkpoint stays on the device's side of the service.
     left = 1000;
     expect(await s.submitMissionRun(sub)).toEqual({ ok: false, reason: 'pending', done: 5, total: 20 });
@@ -107,11 +107,11 @@ describe('SupabaseService', () => {
     expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_fixed_bugs: true });
     expect((await s.startMissionRun('aw2:140', 'hard')).fixBugs).toBeUndefined();
     await s.leaderboard('m', 'hard');
-    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_limit: 50 });
+    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_limit: 50, p_unverified: true });
     await s.leaderboard('m', 'hard', 10, true);
-    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_limit: 10, p_fixed_bugs: true });
+    expect(calls.at(-1)!.body).toEqual({ p_map: 'm', p_level: 'hard', p_limit: 10, p_unverified: true, p_fixed_bugs: true });
     await s.missionLeaderboard('aw2:140', 'hard', { fixBugs: true });
-    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 20, p_fixed_bugs: true });
+    expect(calls.at(-1)!.body).toEqual({ p_mission: 'aw2:140', p_level: 'hard', p_ai_revision: AI_REVISION, p_limit: 20, p_unverified: true, p_fixed_bugs: true });
   });
 
   it('maps rows and errors', async () => {
@@ -126,7 +126,7 @@ describe('SupabaseService', () => {
     expect(m).toMatchObject({ id: 'm1', owner: { name: 'Bob' }, averages: { fun: 4.5, balance: null, looks: 3 } });
     expect(calls[0]!.body).toMatchObject({ p_text: 'duel', p_sort: 'new', p_limit: 20 });
     expect(calls[0]!.headers.Authorization).toBe('Bearer anon');
-    expect(await s.leaderboard('m1', 'normal')).toEqual([{ rank: 1, player: { id: 'u2', name: 'Bob' }, days: 4, unitsLost: 1, timeMs: 9000, at: 't' }]);
+    expect(await s.leaderboard('m1', 'normal')).toEqual([{ rank: 1, player: { id: 'u2', name: 'Bob' }, days: 4, unitsLost: 1, timeMs: 9000, at: 't', verified: true }]);
     await expect(s.submitRun({ runId: 'r', cos: [], actions: [], timeMs: 0 })).rejects.toMatchObject({ code: 'signedOut' });
     await expect(s.publish({ formatVersion: 1 } as never, { description: '', tags: [] })).rejects.toBeInstanceOf(OnlineError);
   });
@@ -212,6 +212,52 @@ describe('SupabaseService', () => {
     expect(calls.every((c) => !c.url.includes('/auth/v1/logout'))).toBe(true);
     await expect(s.deleteAccount()).rejects.toMatchObject({ code: 'signedOut' });
     expect((await s.search({}))[0]!.owner).toBeNull();
+  });
+
+  it('registers device games, sends old records and reads the not verified lines', async () => {
+    const saved = JSON.stringify({ access: 'a1', refresh: 'r1', expires: 9e15, profile: { id: 'u1', name: 'ann' } });
+    const line = { user_id: 'u1', name: 'ann', days: 8, units_lost: 1, time_ms: 9, at: 'x', verified: false };
+    const { http, calls } = fake({
+      '/rest/v1/rpc/start_device_run': () => [200, [{ run_id: 'r', map_id: 'm', version: 2, seed: 7, level: 'hard', ai_revision: 1, fixed_bugs: false }]],
+      '/rest/v1/rpc/start_device_mission_run': () => [200, [{ run_id: 'q', mission_id: 'aw2:140', seed: 8, level: 'easy', ai_revision: 1, fixed_bugs: true }]],
+      '/rest/v1/rpc/submit_old_records': () => [200, 1000],
+      '/rest/v1/rpc/leaderboard': () => [200, [{ rank: 1, ...line }]],
+      '/rest/v1/rpc/mission_leaderboard': () => [200, [{ place: 1, score: null, grade: null, ...line }]],
+    });
+    const s = new SupabaseService(cfg, { get: () => saved, set: () => {} }, http);
+    const run = { key: 'k', mapId: 'm', version: 2, level: 'hard' as const, seed: 7, aiRevision: 1, playedAt: 't' };
+    expect(await s.startDeviceRun(run)).toEqual({ runId: 'r', mapId: 'm', version: 2, seed: 7, level: 'hard', aiRevision: 1 });
+    expect(calls.at(-1)!.body).toEqual({ p_key: 'k', p_map: 'm', p_version: 2, p_level: 'hard', p_ai_revision: 1, p_seed: 7, p_fixed_bugs: false, p_played_at: 't' });
+    const mission = { key: 'k2', missionId: 'aw2:140', level: 'easy' as const, seed: 8, aiRevision: 1, fixBugs: true, playedAt: 't' };
+    expect(await s.startDeviceMissionRun(mission)).toEqual({ runId: 'q', missionId: 'aw2:140', seed: 8, level: 'easy', aiRevision: 1, fixBugs: true });
+    expect(calls.at(-1)!.body).toEqual({ p_key: 'k2', p_mission: 'aw2:140', p_level: 'easy', p_ai_revision: 1, p_seed: 8, p_fixed_bugs: true, p_played_at: 't' });
+
+    // As many calls as the server's limit per call asks for, none for nothing to send.
+    const record = { missionId: 'aw2:140', score: 280, rank: 'S' as const, days: 8, unitsLost: 1, timeMs: 9, at: 't' };
+    await s.sendOldRecords(Array.from({ length: 1001 }, () => record));
+    const sent = calls.filter((c) => c.url.endsWith('submit_old_records')).map((c) => c.body!.p_records as unknown[]);
+    expect(sent.map((r) => r.length)).toEqual([1000, 1]);
+    expect(sent[1]![0]).toEqual({ mission_id: 'aw2:140', score: 280, grade: 'S', days: 8, units_lost: 1, time_ms: 9, at: 't' });
+    const before = calls.length;
+    await s.sendOldRecords([]);
+    expect(calls).toHaveLength(before);
+
+    expect(await s.leaderboard('m', 'hard')).toMatchObject([{ rank: 1, verified: false }]);
+    expect(await s.missionLeaderboard('aw2:1', 'hard')).toMatchObject([{ position: 1, score: null, rank: null, verified: false }]);
+  });
+
+  it('says why a device game is not registered, and when the server has older rules', async () => {
+    const saved = JSON.stringify({ access: 'a1', refresh: 'r1', expires: 9e15, profile: { id: 'u1', name: 'ann' } });
+    let answer: [number, unknown] = [400, { code: 'PT400', message: 'version' }];
+    const { http } = fake({ '/rest/v1/rpc/start_device_run': () => answer, '/functions/v1/submit-run': () => [400, { error: 'invalid', reason: 'serverOlder' }] });
+    const s = new SupabaseService(cfg, { get: () => saved, set: () => {} }, http);
+    const start = () => s.startDeviceRun({ key: 'k', mapId: 'm', version: 1, level: 'hard', seed: 7, aiRevision: 1, playedAt: 't' });
+    await expect(start()).rejects.toMatchObject({ code: 'invalid', reason: 'version' });
+    answer = [429, { code: 'PT429', message: 'tooMany' }];
+    await expect(start()).rejects.toMatchObject({ code: 'invalid', reason: 'tooMany' });
+    answer = [404, { code: 'PT404', message: 'notFound' }];
+    await expect(start()).rejects.toMatchObject({ code: 'notFound' });
+    await expect(s.submitRun({ runId: 'r', cos: [], actions: [], timeMs: 0 })).rejects.toMatchObject({ code: 'invalid', reason: 'serverOlder' });
   });
 
   it('falls back to the device when no project is configured', () => {

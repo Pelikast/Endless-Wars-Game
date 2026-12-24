@@ -1,50 +1,35 @@
 // Finishes a ranked game: replays it with the engine (and re-checks every computer move) before it reaches the leaderboard.
-import { admin, caller, CHECK_VIOLATION, fail, isUuid, json, serve } from '../_shared/http.ts';
-import { isCoList, MAX_ACTIONS, verifyRun } from '../_shared/awm.js';
-
-/**
- * Edge functions get about 2 s of CPU: a longer replay stops with a checkpoint
- * (status "pending") and the device calls again with `resume` to carry it on.
- */
-const BUDGET_MS = 1500;
+// A replay longer than one call (BUDGET_MS) stops with a checkpoint (status "pending"): the device calls
+// again with `resume` to carry it on.
+import { admin, caller, fail, isUuid, json, serve } from '../_shared/http.ts';
+import { attachGame, BUDGET_MS, readGame, refusedRun, rulesRefusal, writePending } from '../_shared/runs.ts';
+import { verifyRun } from '../_shared/awm.js';
 
 serve(async (body, req) => {
-  const deadline = Date.now() + BUDGET_MS;
   const db = admin();
   const me = await caller(req, db);
   if (!me) return fail('signedOut', undefined, 401);
   if (!isUuid(body.runId)) return fail('notFound', undefined, 404);
   const runId = body.runId;
+  const newer = rulesRefusal(body.rules);
+  if (newer) return newer;
   const { data: run, error } = await db.from('runs').select('*').eq('id', runId).maybeSingle();
   if (error) throw error;
   if (!run || run.user_id !== me) return fail('notFound', undefined, 404);
 
   if (run.status === 'started') {
-    // First call: the game is attached and the run moves to "pending" in one
-    // conditional write, so a parallel call cannot attach other actions, and a
-    // call the platform stops still leaves a game `verify:pending` can finish.
-    const actions = Array.isArray(body.actions) ? body.actions : null;
-    const cos = body.cos;
-    // Absent (or not a list, as before): no tag partners.
-    const tagCos = Array.isArray(body.tagCos) ? body.tagCos : null;
-    if (!actions || actions.length > MAX_ACTIONS || !isCoList(cos) || (tagCos && !isCoList(tagCos))) return fail('invalid', 'actions');
-    const timeMs = Math.max(0, Math.min(2 ** 31 - 1, Math.round(Number(body.timeMs) || 0)));
-    const claim = { status: 'pending', actions, cos, tag_cos: tagCos, time_ms: timeMs };
-    const { data: claimed, error } = await db.from('runs').update(claim).eq('id', runId).eq('status', 'started').select('id');
-    if (error?.code === CHECK_VIOLATION) return fail('invalid', 'actions');
-    if (error) throw error;
-    if (!claimed?.length) return fail('invalid', 'submitted');
-    Object.assign(run, claim);
+    // First call: the game is attached to the run. Partners absent (or not a list, as before): none.
+    const game = readGame(body, Array.isArray(body.tagCos) ? body.tagCos : null);
+    if ('refused' in game) return game.refused;
+    const refused = await attachGame(db, 'runs', runId, game.fields);
+    if (refused) return refused;
+    Object.assign(run, game.fields);
   } else if (run.status !== 'pending') {
     return fail('invalid', 'submitted');
   }
   // From here the run is "pending": its stored actions are replayed, whatever this request carries.
 
-  /** Writes to the run while it is still pending (a parallel call may have finished it). */
-  const write = async (fields: Record<string, unknown>) => {
-    const { error } = await db.from('runs').update(fields).eq('id', runId).eq('status', 'pending');
-    if (error) throw error;
-  };
+  const write = (fields: Record<string, unknown>) => writePending(db, 'runs', runId, fields);
   const finish = (fields: Record<string, unknown>) => write({ ...fields, finished_at: new Date().toISOString(), checkpoint: null });
 
   const { data: map, error: mapError } = await db.from('maps').select('data, version').eq('id', run.map_id).maybeSingle();
@@ -54,6 +39,7 @@ serve(async (body, req) => {
     return json({ ok: false, reason: 'version' });
   }
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
+  const deadline = Date.now() + BUDGET_MS;
   // ai_revision: the computer player the run was started against (0 for runs started before the column existed); fixed_bugs: the variant it was started in (only the row's own value counts, never the request's).
   const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, { deadline, fixBugs: run.fixed_bugs === true, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
@@ -61,8 +47,9 @@ serve(async (body, req) => {
     return json({ ok: false, reason: 'pending', done: r.checkpoint.index, total: sub.actions.length });
   }
   if (!r.ok) {
-    await finish({ status: 'rejected', reason: r.reason });
-    return json({ ok: false, reason: r.reason });
+    const out = refusedRun(run, r.reason, (c) => ({ days: c.days, units_lost: c.unitsLost }));
+    await finish(out.fields);
+    return json({ ok: false, reason: out.reason });
   }
   const s = r.value;
   await finish({ status: 'verified', won: s.won, days: s.days, units_lost: s.unitsLost, units_built: s.unitsBuilt, damage_dealt: s.damageDealt });

@@ -37,7 +37,10 @@ function entriesHtml(list: MissionLeaderboardEntry[], me: Profile | null): strin
     const gap = e.position > last + 1 ? '<li class="ew-dim" aria-hidden="true">…</li>' : '';
     last = e.position;
     const mine = me && e.player.id === me.id ? ' class="ew-me"' : '';
-    return `${gap}<li${mine}><b>${esc(`${e.position}. ${e.player.name}`)}</b> ${rankHtml(e.rank)} <span>${esc(t('missionBoard.points', { score: e.score }))}</span> <span class="ew-dim">${esc(resultLine(e))}</span></li>`;
+    // A versus map has neither rank nor score: nothing stands where they would.
+    const rank = e.rank ? `${rankHtml(e.rank)} ` : '';
+    const score = e.score === null ? '' : `<span>${esc(t('missionBoard.points', { score: e.score }))}</span> `;
+    return `${gap}<li${mine}><b>${esc(`${e.position}. ${e.player.name}`)}</b> ${rank}${score}<span class="ew-dim">${esc(resultLine(e))}</span></li>`;
   });
   return `<ol class="ew-plist ew-board">${rows.join('')}</ol>`;
 }

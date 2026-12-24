@@ -50,6 +50,7 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    - is an **owner's decision**, noted in `docs/PLAN.md` ("Decisions taken");
    - **invalidates the ranked games in progress** (to be told to the owner);
    - requires **redeploying the edge functions** (`CLAUDE.md`, "Production").
+   A new replay reference also raises `RULES_REVISION` (`packages/online/src/rules-revision.ts`), which tells games of older clients apart.
    Before touching `engine`, `ai` or `online`: rerun the golden references (§
    4).
 2. **Player data.** Formats stored on the device: `localStorage` `awm.settings`, `awm.save` (`SavedGame`; optional
@@ -126,7 +127,7 @@ Depending on the scope touched, in addition:
 
 | Touched | In addition |
 | --- | --- |
-| `engine`, `ai`, `online` | **replay golden reference** `scripts/golden/replay.ts` (see below) identical to the reference; otherwise it is a regression, or a rules change decided by the owner (then: new reference, note in `docs/PLAN.md`, redeployment of the edge functions) |
+| `engine`, `ai`, `online` | **replay golden reference** `scripts/golden/replay.ts` (see below) identical to the reference; otherwise it is a regression, or a rules change decided by the owner (then: new reference, `RULES_REVISION` raised by one, note in `docs/PLAN.md`, redeployment of the edge functions) |
 | `rom` | tests with the three ROMs (and, optionally, the three European ones `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds`: the tests that need them skip without them); the ROMs are in no code repository: everyone places their own in `roms/` (ignored by git); **extraction golden reference** `scripts/golden/extract.ts` identical, otherwise reader version incremented |
 | `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
 | `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; when online battles are touched, `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards) and, for battles between devices, `scripts/e2e/devices.cjs` (a 3-army map saved from the editor, two people and a computer army; both boards; the two scripts share `scripts/e2e/match-helpers.cjs`); screenshots in the scratchpad only |

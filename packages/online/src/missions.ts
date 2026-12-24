@@ -1,11 +1,13 @@
 import { GAMES, isRankedGroup, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
-import type { AiLevel } from '@awm/ai';
+import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import { canonicalJson } from './canonical.js';
+import { defaultCos } from './cos.js';
 import { rulesFor, type GameSetup } from './game.js';
 import { blockingIssue, checkMapFile, isInt, isKnownCo, isObject, MAX_MAP_CHARS, type Checked } from './validate.js';
 
 /**
- * The missions of the players' ROMs (campaign, training, War Room) as ranked
- * games: what of a mission the device sends to the server, how the server
+ * The missions of the players' ROMs as ranked games (campaign, training, War
+ * Room by the games' score; versus maps by days, losses and time): what of a mission the device sends to the server, how the server
  * checks and fingerprints it, and the one setup a leaderboard game is played
  * with. The server never keeps a mission's map (ROM data): it checks it,
  * replays the game on it and keeps only its hash.
@@ -18,12 +20,15 @@ export const isMissionId = (v: unknown): v is string => typeof v === 'string' &&
 /** Highest `ROM_READER_VERSION` accepted (it is only recorded). */
 export const MAX_READER = 1000;
 
+/** The games rank their campaign, training and War Room missions by a score; a versus map has none. */
+type MissionRanking = { group: RankedGroup; rank: RankRule } | { group: 'versus'; rank?: undefined };
+
 /** What a ranked game on a mission needs of it: the parts of the `RomMission` that change the game or its score. */
-export interface MissionContent {
+export type MissionContent = MissionParts & MissionRanking;
+
+interface MissionParts {
   id: string;
   game: GameId;
-  group: RankedGroup;
-  rank: RankRule;
   /** Without the ROM's dialogues and name (`romFreeMap`): they change neither the game nor its score. */
   map: MapDef;
   /** Player slots whose CO the player picks. */
@@ -47,6 +52,12 @@ export interface MissionSource {
   reader?: number;
 }
 
+/**
+ * The computer levels a mission has a leaderboard at. The server replays every computer action: on the versus
+ * maps one takes 9 to 14 ms on average at Easy and Normal (70 ms at most) whatever the map, and 0.2 to 5 s at
+ * Hard, Extreme and Impossible, more than the 2 s of CPU an edge function gets. So their boards stop at Normal.
+ */
+export const boardLevels = (group: MissionContent['group']): readonly AiLevel[] => (group === 'versus' ? ['easy', 'normal'] : AI_LEVELS);
 
 /** The map without the text a ROM gives it (dialogues, guidance, name), which the engine's rules never read. */
 export function romFreeMap(map: MapDef): MapDef {
@@ -54,11 +65,20 @@ export function romFreeMap(map: MapDef): MapDef {
   return { ...rest, name: '' };
 }
 
-/** The content of a mission that has a leaderboard (ranked, playable, read by a known reader), else null. */
+/** The map with the COs a game on it starts with written in (`defaultCos`), so that nothing of them is left to the device. */
+function bakeCos(map: MapDef, game: GameId): MapDef {
+  const cos = defaultCos(map, game);
+  return { ...map, players: map.players.map((p, i) => ({ ...p, co: cos[i] ?? undefined })) };
+}
+
+/** The content of a mission that has a leaderboard (ranked or versus, playable, read by a known reader), else null. */
 export function missionContentOf(m: MissionSource): MissionContent | null {
-  if (!m.playable || !m.rank || !m.reader || !isRankedGroup(m.group) || !isMissionId(m.id)) return null;
+  if (!m.playable || !m.reader || !isMissionId(m.id)) return null;
   const { id, game, group, rank, coChoice, humans, reader } = m;
-  return { id, game, group, rank, map: romFreeMap(m.map), coChoice, ...(humans?.length ? { humans } : {}), reader };
+  const content = { id, game, map: romFreeMap(m.map), ...(humans?.length ? { humans } : {}), reader };
+  // A versus map is ranked in its default settings only: its COs are part of it, none is left to pick.
+  if (group === 'versus') return { ...content, group, map: bakeCos(content.map, game), coChoice: [] };
+  return rank && isRankedGroup(group) ? { ...content, group, rank, coChoice } : null;
 }
 
 function checkRankRule(v: unknown): RankRule | null {
@@ -67,6 +87,14 @@ function checkRankRule(v: unknown): RankRule | null {
   const power = flag('fullPower');
   const technique = flag('fullTechnique');
   return power && technique ? { par: v.par, ...power, ...technique } : null;
+}
+
+/** The group of a sent mission with its rank rule: one for the groups the games rank, none for a versus map. */
+function checkRanking(group: unknown, rank: unknown): Checked<MissionRanking> {
+  if (group === 'versus') return rank === undefined ? { ok: true, value: { group } } : { ok: false, reason: 'rank' };
+  if (!isRankedGroup(group)) return { ok: false, reason: 'group' };
+  const rule = checkRankRule(rank);
+  return rule ? { ok: true, value: { group, rank: rule } } : { ok: false, reason: 'rank' };
 }
 
 /** Distinct player slots of a map of `players` armies. */
@@ -85,9 +113,8 @@ export function checkMissionContent(raw: unknown, id: string): Checked<MissionCo
   if (raw.id !== id || !isMissionId(id)) return bad('id');
   const game = GAMES.find((g) => g === raw.game);
   if (!game || id.split(':')[0] !== game) return bad('game');
-  if (!isRankedGroup(raw.group)) return bad('group');
-  const rank = checkRankRule(raw.rank);
-  if (!rank) return bad('rank');
+  const ranking = checkRanking(raw.group, raw.rank);
+  if (!ranking.ok) return bad(ranking.reason);
   if (!isInt(raw.reader, 1, MAX_READER)) return bad('reader');
   const text = isObject(raw.map) ? JSON.stringify(raw.map) : '';
   if (!text || text.length > MAX_MAP_CHARS) return bad('map');
@@ -99,18 +126,8 @@ export function checkMissionContent(raw: unknown, id: string): Checked<MissionCo
   if (blocking) return bad(`issue.${blocking.code}`, blocking.detail);
   const coChoice = checkSlots(raw.coChoice, map.players.length);
   const humans = raw.humans === undefined ? [] : checkSlots(raw.humans, map.players.length);
-  if (!coChoice || !humans) return bad('slots');
-  return { ok: true, value: { id, game, group: raw.group, rank, map, coChoice, ...(humans.length ? { humans } : {}), reader: raw.reader } };
-}
-
-/** JSON with every object's keys sorted (and undefined fields left out): the same text for the same content. */
-export function canonicalJson(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
-  if (isObject(v)) {
-    const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort();
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(v) ?? 'null';
+  if (!coChoice || !humans || (ranking.value.group === 'versus' && coChoice.length)) return bad('slots');
+  return { ok: true, value: { id, game, ...ranking.value, map, coChoice, ...(humans.length ? { humans } : {}), reader: raw.reader } };
 }
 
 /** SHA-256 of a text (UTF-8), in lowercase hexadecimal (Web Crypto: browsers, Deno and Node have it). */
@@ -189,8 +206,8 @@ export function checkMissionCos(c: Pick<MissionContent, 'game' | 'map' | 'coChoi
 
 /**
  * The level a game set up on the device counts for on the mission's leaderboard: the one of its computer
- * armies when the setup is the mission's own (`missionSetup`), else null (changed armies, levels or COs, or
- * the mission's luck lock switched off).
+ * armies when the setup is the mission's own (`missionSetup`) and the mission has a board at that level
+ * (`boardLevels`), else null (changed armies, levels or COs, or the mission's luck lock switched off).
  */
 export function missionRunLevel(setup: GameSetup, c: MissionContent): AiLevel | null {
   const n = c.map.players.length;
@@ -208,5 +225,5 @@ export function missionRunLevel(setup: GameSetup, c: MissionContent): AiLevel | 
     same(setup.cos, std.cos, null) &&
     same(setup.tagCos, std.tagCos, null) &&
     active.every((i) => (setup.aiLevel?.[i] ?? 'normal') === level);
-  return standard && checkMissionCos(c, setup) ? level : null;
+  return standard && boardLevels(c.group).includes(level) && checkMissionCos(c, setup) ? level : null;
 }

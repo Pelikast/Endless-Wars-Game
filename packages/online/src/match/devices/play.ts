@@ -1,4 +1,4 @@
-import { canonicalJson } from '../../missions.js';
+import { canonicalJson } from '../../canonical.js';
 import type { Checked } from '../../validate.js';
 import { seatsOf } from '../lobby.js';
 import { MISSED_TURNS_LIMIT } from '../turn.js';

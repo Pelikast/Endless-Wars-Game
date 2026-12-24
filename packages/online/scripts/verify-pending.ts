@@ -6,6 +6,7 @@
  */
 import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
+import { checkClaim, refusal } from '../src/claims.js';
 import { verifyRun } from '../src/validate.js';
 import type { RunSubmission } from '../src/types.js';
 
@@ -22,6 +23,9 @@ interface PendingRun {
   cos: RunSubmission['cos'] | null;
   tag_cos: RunSubmission['tagCos'] | null;
   actions: RunSubmission['actions'] | null;
+  /** Rules revision the game was started with, and what its device found (absent from older clients). */
+  rules: number | null;
+  claim: unknown;
 }
 
 const url = process.env.SUPABASE_URL;
@@ -37,7 +41,7 @@ const rest = async (path: string, init: RequestInit = {}): Promise<unknown> => {
   return res.status === 204 ? null : res.json();
 };
 
-const runs = (await rest('runs?status=eq.pending&order=created_at&limit=100&select=id,map_id,map_version,level,seed,ai_revision,fixed_bugs,cos,tag_cos,actions')) as PendingRun[];
+const runs = (await rest('runs?status=eq.pending&order=created_at&limit=100&select=id,map_id,map_version,level,seed,ai_revision,fixed_bugs,cos,tag_cos,actions,rules,claim')) as PendingRun[];
 let failed = 0;
 for (const run of runs) {
   try {
@@ -47,9 +51,14 @@ for (const run of runs) {
     if (!map || map.version !== run.map_version) fields = { status: 'rejected', reason: 'version' };
     else {
       const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] }, { fixBugs: run.fixed_bugs });
-      fields = r.ok
-        ? { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt }
-        : { status: 'rejected', reason: r.reason };
+      if (r.ok) fields = { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt };
+      else {
+        const claim = checkClaim(run.claim);
+        fields =
+          claim && refusal(r.reason, run.rules, claim) === 'unverified'
+            ? { status: 'unverified', reason: r.reason, won: true, days: claim.days, units_lost: claim.unitsLost }
+            : { status: 'rejected', reason: r.reason };
+      }
     }
     // Same columns the submit-run function sets; only a game still pending is written (the device may have finished it meanwhile).
     Object.assign(fields, { checkpoint: null, finished_at: new Date().toISOString() });

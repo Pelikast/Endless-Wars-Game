@@ -1,7 +1,8 @@
 import { applyAction, missionScore, scoringPlayer, startTally, tallyEvents, unitOwners, wonBy, type Action, type BattleTally, type MissionScore, type Rank } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
+import type { RunClaim } from './claims.js';
 import { fogTrap, startGame, type GameSetup } from './game.js';
-import { checkMissionCos, missionSetup, type MissionContent } from './missions.js';
+import { boardLevels, checkMissionCos, missionSetup, type MissionContent } from './missions.js';
 import type { Profile } from './types.js';
 import { checkRunInputs, errorText, replayRanked, type Checked, type ReplayOptions, type RunCheckpoint, type RunVariant } from './validate.js';
 
@@ -34,14 +35,46 @@ export interface MissionRunSubmission {
   actions: Action[];
   /** Time the player spent, as measured on the device (the last tie-break, never the score). */
   timeMs: number;
+  /** `RULES_REVISION` the game was started with (absent: a client older than the revisions). */
+  rules?: number;
+  /** What the device found at the end, kept if the rules changed since and the replay refuses the game (`refusal`). */
+  claim?: RunClaim;
 }
 
-/** A mission game's score, as the server's replay finds it. */
-export interface MissionRunScore extends MissionScore {
+/**
+ * A mission game started without the server (signed out or offline): the device drew its seed. `key`, a
+ * UUID of the device's, names it: the same key is the same run.
+ */
+export interface DeviceMissionRun {
+  key: string;
+  missionId: string;
+  level: AiLevel;
+  seed: number;
+  aiRevision: number;
+  fixBugs?: boolean;
+  playedAt: string;
+}
+
+/** A mission's best result kept on a device from before version 0.4.0, without its game nor level: never verifiable. */
+export interface OldRecord {
+  missionId: string;
+  score: number;
+  rank: Rank;
+  days: number;
+  unitsLost: number;
+  timeMs: number;
+  at: string;
+}
+
+/** How a mission game ended. */
+interface MissionOutcome {
   won: boolean;
   days: number;
   unitsLost: number;
 }
+
+/** A mission game's result, as the server's replay finds it: with the games' score where they rank the mission, none on a versus map. */
+export type MissionRunScore = MissionOutcome & (MissionScore | Partial<Record<keyof MissionScore, undefined>>);
 
 /** `position`: the player's place on the leaderboard (null when not among the first hundred). */
 export type MissionRunResult = { ok: true; score: MissionRunScore; position: number | null } | { ok: false; reason: string; done?: number; total?: number };
@@ -64,12 +97,15 @@ export interface MissionBoardQuery {
 export interface MissionLeaderboardEntry {
   position: number;
   player: Profile;
-  score: number;
-  rank: Rank;
+  /** null on a versus map. */
+  score: number | null;
+  rank: Rank | null;
   days: number;
   unitsLost: number;
   timeMs: number;
   at: string;
+  /** false: the result as the device claimed it, never replayed by the server (shown after every verified one). */
+  verified: boolean;
 }
 
 /** Where a mission replay stopped on its deadline: the score's counts go with the game (the server keeps only their hash). */
@@ -79,9 +115,9 @@ export interface MissionCheckpoint extends RunCheckpoint {
 
 export type MissionRunCheck = Checked<MissionRunScore> | { ok: false; reason: 'timeout'; checkpoint: MissionCheckpoint };
 
-/** Leaderboard order, as the device's records: higher score, then fewer days, fewer units lost, less time. */
+/** Leaderboard order, as the device's records: higher score (none on a versus map), then fewer days, fewer units lost, less time. */
 export function compareMissionResults(a: Pick<MissionLeaderboardEntry, 'score' | 'days' | 'unitsLost' | 'timeMs'>, b: Pick<MissionLeaderboardEntry, 'score' | 'days' | 'unitsLost' | 'timeMs'>): number {
-  return b.score - a.score || a.days - b.days || a.unitsLost - b.unitsLost || a.timeMs - b.timeMs;
+  return (b.score ?? 0) - (a.score ?? 0) || a.days - b.days || a.unitsLost - b.unitsLost || a.timeMs - b.timeMs;
 }
 
 /** Replays a game's actions to count what the score needs. */
@@ -97,7 +133,7 @@ export function tallyBattle(setup: GameSetup, log: readonly Action[]): BattleTal
 
 /**
  * Replays a submitted mission game (`replayRanked`: every move legal, every computer move the AI's own) on
- * the mission's setup (`missionSetup`) and scores it as the mission's game does.
+ * the mission's setup (`missionSetup`) and scores it as the mission's game does (a versus map: no score).
  */
 export function verifyMissionRun(
   c: MissionContent,
@@ -109,6 +145,7 @@ export function verifyMissionRun(
 ): MissionRunCheck {
   const bad = checkRunInputs(level, aiRevision, sub);
   if (bad) return { ok: false, reason: bad };
+  if (!boardLevels(c.group).includes(level)) return { ok: false, reason: 'level' };
   const setup = missionSetup(c, seed, level, aiRevision, sub.cos, sub.tagCos, opts.fixBugs);
   if (!checkMissionCos(c, setup)) return { ok: false, reason: 'co' };
   let tally: BattleTally;
@@ -121,6 +158,8 @@ export function verifyMissionRun(
   if (!r.ok) return 'checkpoint' in r ? { ok: false, reason: 'timeout', checkpoint: { ...r.checkpoint, tally } } : r;
   const state = r.value;
   const player = scoringPlayer(c.game, state);
+  const outcome = { won: wonBy(state, player), days: state.day, unitsLost: tally.lost[player] ?? 0 };
+  if (c.group === 'versus') return { ok: true, value: outcome };
   const score = missionScore({ game: c.game, group: c.group, rule: c.rank, state, tally, player });
-  return { ok: true, value: { ...score, won: wonBy(state, player), days: state.day, unitsLost: tally.lost[player] ?? 0 } };
+  return { ok: true, value: { ...score, ...outcome } };
 }

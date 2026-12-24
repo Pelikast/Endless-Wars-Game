@@ -9,17 +9,21 @@ everything on the device (`LocalService`, same checks).
 - `migrations/`: tables, access rules (RLS), SQL functions (`start_run`, `leaderboard`, `search_maps`,
   `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`; for online
   battles `match_load`, `match_create`, `match_commit`, `match_refusal`, and `match_cancel` / `match_leave` for a battle
-  cancelled or left before it starts, migration `20261219150000`), and
+  cancelled or left before it starts, migration `20261219150000`; for games played without the server and old records
+  `start_device_run`, `start_device_mission_run` and `submit_old_records`, migration `20261224120000`, see "Ranked
+  games" below), and
   the `moderation` schema (owner's functions, called by `scripts/moderate.sh`, never by the app). A migration is
   applied **before** publishing the client that depends on it.
 - `functions/publish-map`, `functions/submit-run`: edge functions (Deno). They run the engine's
   checks (`packages/online/src/validate.ts`): `checkPublish` (file reading, custom rules, blocking
   problems) and `verifyRun` (the game is replayed, every computer move must be exactly the one the
-  AI plays, the seed comes from the server).
+  AI plays, the seed comes from the server, or from the device for a game registered as played on it).
+- `functions/_shared/runs.ts`: what `submit-run` and `submit-mission-run` share (the fields kept from the first call,
+  the conditional writes, what a refused replay leaves, the replay's time budget).
 - `functions/submit-mission-run`: end of a ranked game on a ROM mission (campaign, training, War Room).
   The device sends the mission (`checkMissionContent`: every field checked, the map re-read by the
   engine), the function replays the game (`verifyMissionRun`) and computes the score and rank itself with
-  the games' formulas (`packages/engine/src/score.ts`). A mission's map is ROM data: it is **never kept**,
+  the games' formulas (`packages/engine/src/score.ts`; a versus map has neither). A mission's map is ROM data: it is **never kept**,
   only its fingerprint (sha-256 of the canonical JSON) and the reader version. A long replay stops at a
   resume point handed back to the device, which sends it back with the mission; the server keeps only its
   fingerprint and refuses any other resume point.
@@ -41,10 +45,12 @@ everything on the device (`LocalService`, same checks).
 - `functions/_shared/awm.js`: engine + checks in one file, **generated** by `npm run build:functions` (not
   committed).
 - `tests/`: `npm run test:sql` loads the migrations into a disposable local PostgreSQL and checks the
-  access rules (`tests.sql`), account deletion (`account-deletion.sql`), the publication limit and
+  access rules (`tests.sql`), games registered by the device, unverified games, old records and their boards
+  (`kept-scores.sql`), account deletion (`account-deletion.sql`), the publication limit and
   moderation (`moderation.sql`), problem reports (`problem-reports.sql`), online battles and push subscriptions
   (`matches.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
-  battle through the database's functions with the edge function's own code (`match-play.ts`); PostgreSQL 16 must be
+  battle through the database's functions with the edge function's own code (`match-play.ts`) and resumes a ranked
+  replay from the actions and checkpoint the database holds (`runs-play.ts`); PostgreSQL 16 must be
   installed. `scripts/match-e2e.ts` plays one against the project itself (needs `SUPABASE_SERVICE_ROLE_KEY`).
 
 ## Setup (owner)
@@ -86,9 +92,43 @@ everything on the device (`LocalService`, same checks).
    The anon key is public by nature (the RLS rules protect the data). The **service_role** key
    never goes in the repository or in the app: the edge functions receive it automatically from
    Supabase.
-5. Long games: an edge function has about 2 s of CPU. A game too long to replay stays "pending";
+5. Long games: an edge function has about 2 s of CPU (a replay stops after 1.2 s, counted from its start, and the
+   device calls again). A game too long to replay stays "pending";
    `SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npm run verify:pending` finishes them (to be run by
    hand or on a scheduled task, on a trusted machine).
+
+## Updating a project in service
+
+In this order, so that nothing in use breaks: **1. the migration** (installed clients and edge functions keep
+working with it: new parameters have defaults and new columns are optional), **2. the edge functions**
+(`npm run build:functions`, then `bash scripts/deploy-functions.sh`), **3. the client**. A client newer than the
+server is answered `serverOlder`: its run is left untouched and it sends it again later.
+
+## Ranked games: statuses, device games, old records
+
+Tables `runs` (community maps) and `mission_runs` (ROM missions). `status`:
+
+| status | meaning |
+|---|---|
+| `started` | registered, seed known, no game yet |
+| `pending` | game attached, replay under way |
+| `verified` | replayed by the server |
+| `rejected` | refused by the replay (`reason`) |
+| `unverified` | a claimed win the server cannot check |
+
+`origin`: `server` (seed drawn by `start_run` / `start_mission_run`), `device`, or `record` (missions only).
+
+- **Unverified after a change of rules.** The device sends `rules` (the `RULES_REVISION` the game was started with;
+  none: 0) and `claim` (days, units lost, score and rank). When a game started under older rules is refused for a
+  reason such a change explains (`refusal` in `packages/online`), it is kept as `unverified` with the claim's figures
+  and the answer is `unverified`. A community map changed since the game started stays `rejected` (`version`).
+- **Device games** (signed out or offline): the device draws the seed and a UUID key, then registers the game with
+  `start_device_run` / `start_device_mission_run` and sends it as usual. The same key by the same player returns the
+  same run, so retries are safe. Signed-in players only, 100 a day per player in each table, apart from the 60 an hour
+  of server games. A hidden or changed map is refused (`notFound`, `version`); `played_at` is never in the future.
+- **Old records** (best results kept on a device from before 0.4.0, with no game): `submit_old_records` takes up to
+  1000, keeps one `unverified` line per player and mission, without a level, replaced only by a better one; an invalid
+  entry is skipped, not the whole call.
 
 ## Leaderboard rules
 
@@ -96,13 +136,18 @@ everything on the device (`LocalService`, same checks).
   are the computer with the map's CO; the base game is the map's.
 - Order: fewer days, then fewer units lost, then the time measured on the device. Best game of each
   player only. Publishing a new version starts again from an empty leaderboard.
+- Unverified lines are returned only when asked for (`p_unverified`, so that older clients never show one without
+  saying so), after every verified one (column `verified`), and only for a player with no verified line on that board.
+  On a mission they show whatever their content and AI revision; a record shows at Normal, original variant. They do
+  not count as plays and do not choose the majority content.
 - ROM missions (`mission_runs`): one leaderboard per mission (`aw2:147:hard`), per computer level and per AI
   revision (`AI_REVISION`, only the current one is shown). The game must have the mission's setup (the
   mission's armies, COs and partners; the player chooses their CO only where the game lets them choose,
-  among those of that game; all computers at the same level) and the seed given by `start_mission_run` (60
-  per hour and per player). Order: the game's score, then fewer days, units lost, then time; best victory of
-  each player. Only games played on the mission as most players have it count (majority fingerprint, counted
-  in players): another version of the ROM or a modified ROM is kept but not shown.
+  among those of that game; all computers at the same level) and the seed of the run: given by
+  `start_mission_run` (60 per hour and per player) or registered by the device (see above). Order: the game's
+  score, then fewer days, units lost, then time; best victory of each player. Versus maps have no score: days,
+  then units lost, then time. Only games played on the mission as most players have it count (majority
+  fingerprint, counted in players): another version of the ROM or a modified ROM is kept but not shown.
 - "Best rated": average of Fun, Balance and Appearance, pulled towards 3 while there are few ratings
   (Bayesian average, 5 fictitious ratings at 3). Difficulty is displayed, not ranked.
 - 5 "open" reports hide a map (its creator still sees it) until the owner decides (see

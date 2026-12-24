@@ -1,4 +1,4 @@
-import { RANKS, type MissionScore, type Rank } from '@awm/engine';
+import { isRankedGroup, RANKS, type MissionScore, type Rank } from '@awm/engine';
 import { compareMissionResults, missionContentOf, missionRunLevel, type GameSetup, type MissionSource } from '@awm/online';
 import { localJson } from './storage.js';
 
@@ -66,7 +66,8 @@ export function recordOf(score: MissionScore, days: number, unitsLost: number, t
  * Advanced options (an enemy played by hand can resign), the result shows its score but is not kept.
  */
 export function recordable(setup: GameSetup, mission: MissionSource): boolean {
-  const content = missionContentOf(mission);
+  // A versus map has a leaderboard but no score: no record of its own here.
+  const content = isRankedGroup(mission.group) ? missionContentOf(mission) : null;
   return content !== null && missionRunLevel(setup, content) !== null;
 }
 
