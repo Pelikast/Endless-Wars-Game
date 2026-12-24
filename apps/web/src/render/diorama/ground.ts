@@ -28,6 +28,19 @@ export function paintGround(atlas: HTMLCanvasElement, layer: Container, tileSize
   }
 }
 
+/**
+ * Whether pixel `i` of `water` (`w` wide) stands alone against at least six of its eight
+ * neighbours: a few colours the shores' sand and cliffs share with the water would else
+ * sprinkle it over them (and their land's colours over the water). Pixels on the map's sides stay.
+ */
+function isStray(water: Uint8Array, w: number, i: number): boolean {
+  const x = i % w;
+  if (x === 0 || x === w - 1 || i < w || i >= water.length - w) return false;
+  let others = 0;
+  for (const n of [i - w - 1, i - w, i - w + 1, i - 1, i + 1, i + w - 1, i + w, i + w + 1]) if (water[n] !== water[i]) others++;
+  return others >= 6;
+}
+
 /** A colour of the picture as one number. */
 const rgbAt = (d: Uint8ClampedArray, o: number) => (d[o]! << 16) | (d[o + 1]! << 8) | d[o + 2]!;
 
@@ -68,15 +81,21 @@ export function liquidPixels(d: Uint8ClampedArray, s: Pick<GameState, 'width' | 
     }
   }
   for (const rgb of dry) wet.delete(rgb);
-  const pixels = new Uint8Array(pxW * h * TILE_PX);
+  const found = new Uint8Array(pxW * h * TILE_PX);
+  for (let ty = 0; ty < h; ty++) {
+    for (let tx = 0; tx < w; tx++) {
+      if (mayShowWater(terrain(tx, ty)!)) eachPixel(tx, ty, (rgb, i) => (found[i] = wet.has(rgb) ? 1 : 0));
+    }
+  }
+  const pixels = found.slice();
   let shown = 0;
   let warm = 0;
   for (let ty = 0; ty < h; ty++) {
     for (let tx = 0; tx < w; tx++) {
       if (!mayShowWater(terrain(tx, ty)!)) continue;
       eachPixel(tx, ty, (rgb, i) => {
-        if (!wet.has(rgb)) return;
-        pixels[i] = 1;
+        if (isStray(found, pxW, i)) pixels[i] = found[i]! ^ 1;
+        if (!pixels[i]) return;
         shown++;
         if (isWarm(rgb)) warm++;
       });

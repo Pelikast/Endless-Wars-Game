@@ -57,13 +57,15 @@ export interface VoxelMesh {
 }
 
 /**
- * The tile (x, y) a standing drawing belongs to, from its west and south edges (tiles): the one its
- * bottom-left pixel stands on. The edges lie on tile lines, up to the float error of a zoom that is
+ * The tile (x, y) a standing drawing belongs to, from its west and south edges and its width
+ * (tiles): the one under the middle of its bottom edge. Dual Strike's cannons are drawn 4 tiles wide
+ * on a footprint of 3: their west edge is over the tile next to it, off the map at its west side.
+ * The edges lie on tile lines, up to the float error of a zoom that is
  * not a whole number (64 / 3 pixels per tile on a phone): `Math.ceil` alone put a drawing whose
  * edge came out a hair past its line on the tile below, wrong for its kind and its unit.
  */
-export function drawingTile(left: number, front: number): [number, number] {
-  return [Math.floor(left + 0.01), Math.ceil(front - 0.01) - 1];
+export function drawingTile(left: number, front: number, width: number): [number, number] {
+  return [Math.floor(left + width / 2 - 0.01), Math.ceil(front - 0.01) - 1];
 }
 
 /** One column of the drawing as voxels: per depth z (pixels back from the front), voxels [base, top) and the depth its colours come from. */

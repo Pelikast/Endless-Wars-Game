@@ -4,7 +4,8 @@ import type { TerrainId } from '@awm/engine';
  * The diorama's relief, pure: heights of the ground (1 = a tile's width) from the map's terrain
  * and from where the ground pictures show water. Plains lie at 0, roads a little below, woods and
  * mountains on low mounds (their height is their drawings', made volumes: `voxels.ts`); the sea, rivers and the water around coasts and reefs sink below the
- * water's surface, deeper away from the land, so beaches slope gently down to it.
+ * water's surface, deeper away from the land, so beaches slope gently down to it. The surface's
+ * own outline is not the relief's: it is the pictures' water, pixel for pixel (`shore`).
  */
 
 /** Ground pixels per tile in the pictures (the games' 16x16 blocks). */
@@ -13,11 +14,16 @@ export const TILE_PX = 16;
 export const SUBDIVISIONS = 4;
 /** Height of the water's surface. */
 export const WATER_LEVEL = -0.07;
+/** The bed of the vertices where water meets land: just under the surface, so banks step down to it. */
+const BANK_FLOOR = WATER_LEVEL - 0.03;
 /** The sea floor near the shore and far from it. */
 const SHORE_FLOOR = -0.26;
 const DEEP_FLOOR = -0.5;
 /** Reach of a tile's mound from its middle, in tiles. */
 const MOUND = 0.85;
+/** What the ground around a vertex holds (bits). */
+const WET = 1;
+const DRY = 2;
 /** Vertices from the shore over which the sea floor goes from shallow to deep. */
 const DEEPENING = 10;
 
@@ -46,8 +52,8 @@ export interface Relief {
   cols: number;
   rows: number;
   heights: Float32Array;
-  /** Per vertex, how much of the ground around it is water (0 to 1). */
-  water: Float32Array;
+  /** Per ground pixel (`TILE_PX` per tile), `shoreDistance` of the pictures' water. */
+  shore: Uint8Array;
 }
 
 /**
@@ -57,19 +63,18 @@ export interface Relief {
 export function buildRelief(width: number, height: number, terrains: readonly TerrainId[], water: Uint8Array): Relief {
   const cols = width * SUBDIVISIONS + 1;
   const rows = height * SUBDIVISIONS + 1;
-  const wet = waterAtVertices(width, height, water, cols, rows);
-  const depth = distanceFromShore(wet, cols, rows);
+  const around = aroundVertices(width, height, water, cols, rows);
+  const depth = distanceFromShore(around, cols, rows);
   const heights = new Float32Array(cols * rows);
   for (let vy = 0; vy < rows; vy++) {
     for (let vx = 0; vx < cols; vx++) {
       const i = vy * cols + vx;
-      const land = landAt(width, height, terrains, vx / SUBDIVISIONS, vy / SUBDIVISIONS);
-      const floor = SHORE_FLOOR + (DEEP_FLOOR - SHORE_FLOOR) * Math.min(1, depth[i]! / DEEPENING);
-      const w = wet[i]!;
-      heights[i] = land * (1 - w) + floor * w;
+      if (around[i] === WET) heights[i] = SHORE_FLOOR + (DEEP_FLOOR - SHORE_FLOOR) * Math.min(1, depth[i]! / DEEPENING);
+      else if (around[i] === DRY) heights[i] = landAt(width, height, terrains, vx / SUBDIVISIONS, vy / SUBDIVISIONS);
+      else heights[i] = BANK_FLOOR;
     }
   }
-  return { cols, rows, heights, water: wet };
+  return { cols, rows, heights, shore: shoreDistance(water, width * TILE_PX, height * TILE_PX) };
 }
 
 /** Height of the relief at (x, z) in tiles, between its vertices. */
@@ -84,55 +89,67 @@ export function heightAt(r: Relief, x: number, z: number): number {
   return (h(0, 0) * (1 - tx) + h(1, 0) * tx) * (1 - tz) + (h(0, 1) * (1 - tx) + h(1, 1) * tx) * tz;
 }
 
-/** The share of water pixels around each vertex, softened once so coasts slope instead of stepping. */
-function waterAtVertices(width: number, height: number, water: Uint8Array, cols: number, rows: number): Float32Array {
+/**
+ * Whether each vertex's cells (the ground between it and its neighbours) hold water, dry land or
+ * both: every corner of a cell with a water pixel lies under the surface, so that pixel does too,
+ * however narrow the river. Off the map there is nothing: the map's sides are no shore.
+ */
+function aroundVertices(width: number, height: number, water: Uint8Array, cols: number, rows: number): Uint8Array {
   const pxW = width * TILE_PX;
   const pxH = height * TILE_PX;
   const step = TILE_PX / SUBDIVISIONS;
-  const raw = new Float32Array(cols * rows);
+  const out = new Uint8Array(cols * rows);
   for (let vy = 0; vy < rows; vy++) {
     for (let vx = 0; vx < cols; vx++) {
-      let n = 0;
-      let wetPx = 0;
-      for (let py = vy * step - step / 2; py < vy * step + step / 2; py++) {
-        for (let px = vx * step - step / 2; px < vx * step + step / 2; px++) {
-          // Off the map, the nearest pixel on its edge.
-          const cx = Math.min(pxW - 1, Math.max(0, px));
-          const cy = Math.min(pxH - 1, Math.max(0, py));
-          wetPx += water[cy * pxW + cx]!;
-          n++;
-        }
+      let bits = 0;
+      for (let py = Math.max(0, (vy - 1) * step); py < Math.min(pxH, (vy + 1) * step); py++) {
+        for (let px = Math.max(0, (vx - 1) * step); px < Math.min(pxW, (vx + 1) * step); px++) bits |= water[py * pxW + px] ? WET : DRY;
       }
-      raw[vy * cols + vx] = wetPx / n;
-    }
-  }
-  const out = new Float32Array(cols * rows);
-  for (let vy = 0; vy < rows; vy++) {
-    for (let vx = 0; vx < cols; vx++) {
-      let sum = 0;
-      let n = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const x = vx + dx;
-          const y = vy + dy;
-          if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
-          const k = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1;
-          sum += raw[y * cols + x]! * k;
-          n += k;
-        }
-      }
-      out[vy * cols + vx] = sum / n;
+      out[vy * cols + vx] = bits;
     }
   }
   return out;
 }
 
-/** Vertices to the nearest mostly dry vertex (a city-block walk), for the sea floor's slope. */
-function distanceFromShore(wet: Float32Array, cols: number, rows: number): Float32Array {
+/**
+ * Per pixel of `water` (`w` x `h`): 0 on land, else the pixels to the nearest land, from 1 against
+ * it (a 3-4 chamfer, near enough to round; 255 at most). Off the map counts as more water.
+ */
+function shoreDistance(water: Uint8Array, w: number, h: number): Uint8Array {
+  const far = 255 * 3;
+  const d = new Uint16Array(w * h);
+  for (let i = 0; i < d.length; i++) d[i] = water[i] ? far : 0;
+  // Two sweeps, the second from the other end: each takes the neighbours already passed (`s` flips them).
+  for (const s of [1, -1]) {
+    for (let y = s > 0 ? 0 : h - 1; y >= 0 && y < h; y += s) {
+      for (let x = s > 0 ? 0 : w - 1; x >= 0 && x < w; x += s) {
+        const i = y * w + x;
+        let v = d[i]!;
+        if (!v) continue;
+        const before = x - s >= 0 && x - s < w;
+        const after = x + s >= 0 && x + s < w;
+        if (before) v = Math.min(v, d[i - s]! + 3);
+        if (y - s >= 0 && y - s < h) {
+          const up = i - s * w;
+          v = Math.min(v, d[up]! + 3);
+          if (before) v = Math.min(v, d[up - s]! + 4);
+          if (after) v = Math.min(v, d[up + s]! + 4);
+        }
+        d[i] = v;
+      }
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < d.length; i++) out[i] = Math.ceil(d[i]! / 3);
+  return out;
+}
+
+/** Vertices to the nearest one with land around it (a city-block walk), for the sea floor's slope. */
+function distanceFromShore(around: Uint8Array, cols: number, rows: number): Float32Array {
   const d = new Float32Array(cols * rows).fill(Infinity);
   const queue: number[] = [];
   for (let i = 0; i < d.length; i++) {
-    if (wet[i]! < 0.5) {
+    if (around[i] !== WET) {
       d[i] = 0;
       queue.push(i);
     }

@@ -114,7 +114,7 @@ export class SceneryCards {
       const h = (sprite.texture.frame.height * Math.abs(sprite.scale.y)) / size;
       const left = x / size;
       const front = y / size + h;
-      const [tx, ty] = drawingTile(left, front);
+      const [tx, ty] = drawingTile(left, front, w);
       if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
       const deck = this.deck(sprite.texture);
       if (!deck) continue;

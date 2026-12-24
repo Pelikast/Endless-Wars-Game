@@ -1,9 +1,10 @@
-import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, Mesh, PlaneGeometry, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, Mesh, NearestFilter, PlaneGeometry, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three';
 import type { Weather } from '@awm/engine';
-import { SUBDIVISIONS, WATER_LEVEL, type Relief } from './relief.js';
+import { SUBDIVISIONS, TILE_PX, WATER_LEVEL, type Relief } from './relief.js';
 
 /**
- * The water's surface over the sunken sea and rivers: see-through where it is shallow (the games'
+ * The water's surface over the sunken sea and rivers, cut to the pixels the ground's picture shows
+ * as water (never over land, however narrow the river): see-through where it is shallow (the games'
  * own water shows below), deeper blue further out, a slow swell, the sky's reflection at grazing
  * angles, the sun's glints, and foam that runs onto the shores. Its pattern follows the games'
  * pixel grid (16 per tile), so it stays pixel art up close.
@@ -23,6 +24,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform sampler2D uHeights;
+uniform sampler2D uShore;
 uniform vec2 uGrid;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
@@ -35,9 +37,13 @@ varying vec2 vGround;
 uniform vec3 uHull;
 #endif
 void main() {
-  float depth = ${WATER_LEVEL.toFixed(3)} - texture2D(uHeights, (vGround * ${SUBDIVISIONS.toFixed(1)} + 0.5) / uGrid).r;
-  if (depth <= 0.0) discard;
-  vec2 px = (floor(vGround * 16.0) + 0.5) / 16.0;
+  // Everything is read at the middle of the games' pixel: the outline and the colours step like the pictures.
+  vec2 cell = floor(vGround * ${TILE_PX.toFixed(1)});
+  vec2 px = (cell + 0.5) / ${TILE_PX.toFixed(1)};
+  // Pixels from the shore, 0 on land.
+  float shore = texture2D(uShore, px / ((uGrid - 1.0) / ${SUBDIVISIONS.toFixed(1)})).r * 255.0;
+  if (shore < 0.5) discard;
+  float depth = ${WATER_LEVEL.toFixed(3)} - texture2D(uHeights, (px * ${SUBDIVISIONS.toFixed(1)} + 0.5) / uGrid).r;
   float swell = sin(px.x * 1.7 + uTime * 0.9) * cos(px.y * 1.3 - uTime * 0.7);
   float ripple = sin((px.x + px.y) * 3.1 - uTime * 1.6);
   vec3 n = normalize(vec3(0.07 * swell + 0.035 * ripple, 1.0, 0.07 * cos(px.x * 1.1 - uTime * 0.8) + 0.035 * ripple));
@@ -48,15 +54,15 @@ void main() {
   col = mix(col, uSky, 0.12 + 0.55 * fresnel);
   float glint = pow(max(dot(reflect(-uSunDir, n), v), 0.0), 48.0);
   col += uSunColor * smoothstep(0.35, 0.8, glint) * 0.3;
-  // Foam: a band along the shore and rings rolling in, cut in the games' pixels.
-  float shore = 1.0 - smoothstep(0.0, 0.03, depth);
-  float rings = step(0.78, fract(depth * 16.0 - uTime * 0.3 + 0.12 * swell)) * (1.0 - smoothstep(0.02, 0.13, depth));
-  float foam = max(step(0.55, shore), rings);
+  // Foam: the pixel against the shore and thin lines rolling in to it, few enough pixels that a
+  // river one tile wide keeps its own drawing.
+  float edge = step(shore, 1.5) * (0.55 + 0.2 * swell);
+  float rings = step(0.8, fract(shore * 0.2 + uTime * 0.25 + 0.1 * swell)) * step(1.5, shore) * step(shore, 4.5);
+  float foam = max(edge, rings * 0.45);
 #ifdef OPEN_SEA
   // The open sea of a battle: a deep blue, crests of light pixels rolling across in short dashes,
   // and rings spreading from the hull of the ship that floats on it.
   col = mix(col, uDeep * 0.85, 0.35);
-  vec2 cell = floor(vGround * 16.0);
   float row = cell.y + floor(sin(cell.y * 0.37) * 3.0);
   float dash = floor((cell.x + uTime * (4.0 + mod(row, 3.0))) / (3.0 + mod(row, 4.0)));
   float crest = step(0.94, fract(sin(dash * 12.9898 + row * 78.233) * 43758.5453)) * step(0.2, swell + 0.5);
@@ -82,6 +88,7 @@ const SKIES: Record<Weather, number> = { clear: 0xb8d0f0, rain: 0x7888a0, snow: 
 export class Water {
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   private heights: DataTexture | null = null;
+  private shore: DataTexture | null = null;
 
   /** `openSea`: a battle's sea, with crests rolling across and rings around a hull (`hull`). */
   constructor(openSea = false) {
@@ -94,6 +101,7 @@ export class Water {
       uniforms: {
         uTime: { value: 0 },
         uHeights: { value: null },
+        uShore: { value: null },
         uGrid: { value: new Vector2(1, 1) },
         uShallow: { value: new Color(0x3890c8) },
         uDeep: { value: new Color(0x1c4c94) },
@@ -111,6 +119,7 @@ export class Water {
   /** Lays the water over `relief` (a `width` x `height` board). */
   build(relief: Relief, width: number, height: number): void {
     this.heights?.dispose();
+    this.shore?.dispose();
     // Half floats: filtered smoothly on every WebGL 2 device (full floats are not, on many phones).
     const half = new Uint16Array(relief.heights.length);
     for (let i = 0; i < half.length; i++) half[i] = DataUtils.toHalfFloat(relief.heights[i]!);
@@ -119,8 +128,14 @@ export class Water {
     t.minFilter = LinearFilter;
     t.needsUpdate = true;
     this.heights = t;
+    const shore = new DataTexture(relief.shore, width * TILE_PX, height * TILE_PX, RedFormat);
+    shore.magFilter = NearestFilter;
+    shore.minFilter = NearestFilter;
+    shore.needsUpdate = true;
+    this.shore = shore;
     const u = this.mesh.material.uniforms;
     u['uHeights']!.value = t;
+    u['uShore']!.value = shore;
     (u['uGrid']!.value as Vector2).set(relief.cols, relief.rows);
     this.mesh.scale.set(width, height, 1);
     this.mesh.position.set(width / 2, WATER_LEVEL, height / 2);
@@ -139,6 +154,7 @@ export class Water {
 
   dispose(): void {
     this.heights?.dispose();
+    this.shore?.dispose();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
   }

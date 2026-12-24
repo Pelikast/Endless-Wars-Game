@@ -47,6 +47,49 @@ describe('diorama relief', () => {
   });
 });
 
+describe('diorama water outline', () => {
+  /**
+   * A 6 x 5 map's water pixels as the pictures draw them: a river 10 pixels wide crossing to a mouth
+   * in the sea (the east column), a pond one tile wide and one on the map's west side.
+   */
+  const width = 6;
+  const height = 5;
+  const pxW = width * TILE_PX;
+  const pxH = height * TILE_PX;
+  const water = new Uint8Array(pxW * pxH);
+  const fill = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = y0; y < y1; y++) water.fill(1, y * pxW + x0, y * pxW + x1);
+  };
+  fill(0, 19, 80, 29);
+  fill(80, 0, pxW, pxH);
+  fill(35, 51, 45, 61);
+  fill(0, 68, 7, 76);
+  const terrains = new Array<TerrainId>(width * height).fill('plain');
+  const relief = buildRelief(width, height, terrains, water);
+  const centre = (i: number): [number, number] => [((i % pxW) + 0.5) / TILE_PX, (Math.floor(i / pxW) + 0.5) / TILE_PX];
+
+  it('lays every water pixel under the surface, and no land further than the bank from it', () => {
+    const near = (i: number) => {
+      const [x, y] = [i % pxW, Math.floor(i / pxW)];
+      for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) if (water[(y + dy) * pxW + x + dx] && x + dx >= 0 && x + dx < pxW) return true;
+      return false;
+    };
+    for (let i = 0; i < water.length; i++) {
+      if (water[i]) expect(heightAt(relief, ...centre(i))).toBeLessThan(WATER_LEVEL);
+      else if (!near(i)) expect(heightAt(relief, ...centre(i))).toBeGreaterThan(WATER_LEVEL);
+    }
+  });
+
+  it('outlines the surface on the water pixels and counts the pixels from the shore', () => {
+    for (let i = 0; i < water.length; i++) expect(relief.shore[i]! > 0).toBe(water[i] === 1);
+    const at = (x: number, y: number) => relief.shore[y * pxW + x]!;
+    expect([at(8, 19), at(8, 20), at(8, 23), at(8, 24), at(8, 28)]).toEqual([1, 2, 5, 5, 1]);
+    // The map's side is not a shore: the pond against it goes on beyond.
+    expect(at(0, 71)).toBe(at(0, 72));
+    expect(at(0, 71)).toBeGreaterThan(at(6, 71));
+  });
+});
+
 describe("the ground's sea and rivers", () => {
   /** The ground picture of `m` (RGBA), its plains in grass and its sea tiles in `sea`'s colours, alternating by pixel. */
   function picture(m: ReturnType<typeof map>, sea: number[]): Uint8ClampedArray {
@@ -67,6 +110,18 @@ describe("the ground's sea and rivers", () => {
     const liquid = liquidPixels(picture(m, [0x3a78d0, 0x63a9ee, 0xf0f8f8]), state);
     expect(liquid.lava).toBe(false);
     expect(Array.from(liquid.pixels)).toEqual(Array.from(m.water));
+  });
+
+  it('drops the stray pixels of a shore the pictures share with the water', () => {
+    const d = picture(m, [0x3a78d0]);
+    const pxW = m.w * TILE_PX;
+    // A dotted line of water's colour on the sand of a coast tile, a speck of another colour in the water.
+    const stray = [TILE_PX * pxW + 4, TILE_PX * pxW + 7];
+    const speck = (2 * TILE_PX + 8) * pxW + 3 * TILE_PX;
+    for (const i of stray) d.set([0x3a, 0x78, 0xd0], i * 4);
+    d.set([1, 2, 3], speck * 4);
+    const coast = { ...state, tiles: state.tiles.map((t, i) => (i === m.w ? { ...t, terrain: 'shoal' as const } : t)) };
+    expect(Array.from(liquidPixels(d, coast).pixels)).toEqual(Array.from(m.water));
   });
 
   it("tells Dual Strike's wasteland lava from water (it must not sink under the water's surface)", () => {
@@ -267,11 +322,18 @@ describe('scenery voxels', () => {
     const top = 12 * size;
     const front = (top + 32 * (size / 16)) / size;
     expect(Math.ceil(front) - 1).not.toBe(13);
-    expect(drawingTile(5, front)).toEqual([5, 13]);
-    expect(drawingTile(4.9999999, 14)).toEqual([5, 13]);
+    expect(drawingTile(5, front, 1)).toEqual([5, 13]);
+    expect(drawingTile(4.9999999, 14, 1)).toEqual([5, 13]);
+    expect(drawingTile(5.0000001, 14, 2)).toEqual([5, 13]);
   });
 
-    it('leaves out the painted shadow and the transparent pixels', () => {
+  it('keeps a drawing wider than its footprint on it, at the west edge of the map too', () => {
+    // Dual Strike's Black Cannon: 64 pixels wide, centred on 3 tiles.
+    expect(drawingTile(-0.5, 13, 4)).toEqual([1, 12]);
+    expect(drawingTile(16.5, 13, 4)).toEqual([18, 12]);
+  });
+
+  it('leaves out the painted shadow and the transparent pixels', () => {
     const { rgba, w, h } = drawing(['..', 'ss']);
     const shadow = [rgba[8]!, rgba[9]!, rgba[10]!] as const;
     expect(voxelize(rgba, w, h, 'building', [shadow]).indices.length).toBe(0);

@@ -46,7 +46,7 @@ export class Scenery {
     for (const { sprite, x, y } of standing) {
       const left = x / size;
       const front = (y + sprite.texture.frame.height * sprite.scale.y) / size;
-      const [tx, ty] = drawingTile(left, front);
+      const [tx, ty] = drawingTile(left, front, (sprite.texture.frame.width * Math.abs(sprite.scale.x)) / size);
       if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
       // A picture painted finer than the board's pixels (a com tower's letter on its city) is read at them.
       const model = this.model(sprite.texture, kindOf(terrainAt(ty * width + tx)), (Math.abs(sprite.scale.x) * TILE_PX) / size);

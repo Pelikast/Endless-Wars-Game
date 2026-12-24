@@ -63,15 +63,15 @@ describe('the marks the themes draw over the terrain', () => {
   it('stand on the tile they mark, in whole board pixels', () => {
     expect(markFrame({ left: 4.25, top: 4.75, right: 16, bottom: 15.5 })).toEqual({ x: 4, y: 4, w: 12, h: 12 });
     for (const size of [16, 24, 32, 48]) {
-      // The HD-2D board stands a picture on the tile of its bottom-left corner (`drawingTile`).
+      // The HD-2D board stands a picture on the tile under the middle of its bottom edge (`drawingTile`).
       for (const st of [structure({}), structure({ x: 5, y: 1, width: 3, height: 3 }), structure({ x: 0, y: 0, width: 1, height: 1 })]) {
         const [tx, ty] = structureHpTile(st);
         const f = markFrame(structureHpBox(size));
-        expect(drawingTile((tx * size + f.x) / size, (ty * size + f.y + f.h) / size)).toEqual([tx, ty]);
+        expect(drawingTile((tx * size + f.x) / size, (ty * size + f.y + f.h) / size, f.w / size)).toEqual([tx, ty]);
         expect([tx, ty]).toEqual([st.x + Math.floor(st.width / 2), st.y + st.height - 1]);
       }
       const badge = propertyBadge('comTower', null, 3 * size, 5 * size, size)!;
-      expect(drawingTile(badge.x / size, (badge.y + badge.height) / size)).toEqual([3, 5]);
+      expect(drawingTile(badge.x / size, (badge.y + badge.height) / size, badge.width / size)).toEqual([3, 5]);
     }
   });
 

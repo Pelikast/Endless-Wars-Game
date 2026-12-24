@@ -39,6 +39,8 @@ export class Terrain {
   private meshes: Mesh[] = [];
   private paintedFor: Container | null = null;
   private reliefKey = '';
+  /** The water's pixels the relief was built from. */
+  private water: Uint8Array = new Uint8Array(0);
   /** Per tile, the top of its plinth (none: -Infinity). */
   private plinthTop = new Float32Array(0);
   private width = 0;
@@ -67,11 +69,14 @@ export class Terrain {
     const picture = this.atlas.getContext('2d')!.getImageData(0, 0, width, height).data;
     const liquid = liquidPixels(picture, s);
     this.paintGlow(picture, liquid, width, height);
-    const key = `${s.tiles.map((t) => t.terrain).join()}|${liquid.lava}`;
-    if (key !== this.reliefKey) {
+    // Lava neither sinks nor takes the water's surface: it lies flat and glows.
+    const water = liquid.lava ? new Uint8Array(liquid.pixels.length) : liquid.pixels;
+    const key = s.tiles.map((t) => t.terrain).join();
+    // The water's outline is the pictures' own: new pictures may draw it elsewhere on the same terrain.
+    if (key !== this.reliefKey || water.length !== this.water.length || water.some((v, i) => v !== this.water[i])) {
       this.reliefKey = key;
-      // Lava neither sinks nor takes the water's surface: it lies flat and glows.
-      this.build(s, liquid.lava ? new Uint8Array(liquid.pixels.length) : liquid.pixels);
+      this.water = water;
+      this.build(s, water);
     }
     return true;
   }
