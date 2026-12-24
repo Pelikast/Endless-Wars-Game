@@ -321,15 +321,15 @@ Results of lot M (`docs/research/README.md` for the drawings, `docs/research/emu
 - `ART_VERSION` 10: players load their ROMs again, as for `ROM_READER_VERSION` 32 (one reload for the whole 0.4.0).
 
 #### Lot N: menus and screens — 1 session (skill `pixel-art-ui`)
-- [ ] N1. *(medium)* Options in a game: tabs, one short page each without scrolling on a phone: Sound, Game, Display,
+- [x] N1. *(medium)* Options in a game: tabs, one short page each without scrolling on a phone: Sound, Game, Display,
   Report a problem; L/R and arrows. The Options screen of the main menu keeps its look.
-- [ ] N2. *(low)* Restart leaves the Quit submenu: just above Quit in the game menu, same confirmation, absent from
+- [x] N2. *(low)* Restart leaves the Quit submenu: just above Quit in the game menu, same confirmation, absent from
   online battles. (Main menu and campaign screens untouched.)
-- [ ] N3. *(medium)* Community maps: a small middle box with Sort, Game, Search; the bottom box holds the maps only.
-- [ ] N4. *(medium)* A map's page: tabs or sub-windows Map / Leaderboard / Rate; the send button active from the first
+- [x] N3. *(medium)* Community maps: a small middle box with Sort, Game, Search; the bottom box holds the maps only.
+- [x] N4. *(medium)* A map's page: tabs or sub-windows Map / Leaderboard / Rate; the send button active from the first
   mark, a clear message otherwise; every server error through `onlineErrorText`, never the raw text (all windows).
 - [ ] N5. *(medium)* "Account" tab moved to Options; every "sign in" link leads there.
-- [ ] N6. *(low)* Credits: thanks to Fidel, 6 languages.
+- [x] N6. *(low)* Credits: thanks to Fidel, 6 languages.
 
 #### Lot O: shared scores, server and sending — 1 session, 2 if the versus boards need it
 - [ ] O1. *(high)* Why runs are lost: the 37 started and never sent, the 5 `aiMismatch`.
