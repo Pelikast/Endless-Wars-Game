@@ -105,5 +105,5 @@ Everything is judged against two variants: **original** (default, bugs included)
   12,6), 158 (Infantry 15,7). Losing a whole group loses, normal only: 135 (12 units), 139 (13 units). Day limits: won on day 6
   (133), 10 (150), 8 (158); lost on day 15 (151). No rout for either side on 156.
 - **24/12/2026** (on 0.4.0): they quote the community's note on profile bytes `+0x00` to `+0x03` (forums.warsworldnews.com, post
-  417223; not opened, only their quotation read). It agrees with 0.4.0, see "Rules answered". No code changed. Open for the
-  owner: whether "bugs fixed" should count the neutral properties, as the byte seems meant to.
+  417223; not opened, only their quotation read). It agrees with 0.4.0, see "Rules answered". No code changed. Owner's
+  decision the same day: counting the neutral properties becomes one of the fixes, each with its own switch (0.4.1, lot Q).

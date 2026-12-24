@@ -460,6 +460,65 @@ Design (orchestrator; the owner's answers may change it):
 - [x] R4. *(medium)* Screen: first entry of the main menu, tabs Today and Previous challenges, level, board, marks; 6 languages.
 - [x] R5. Full checks, changelog, migration, functions, stock sent, 0.4.1 published on both repositories, live check.
 
+### Version 0.4.2: lots S, T and U (owner, 26/12/2026)
+
+The owner asked for these points "in 0.4.1", which was already online: a published version never changes, so they go out as 0.4.2.
+
+#### Lot S: the original's bugs fixed one by one (owner, 24/12/2026; planned then as "lot Q" on a branch that never reached `production`, hence missed by 0.4.1)
+
+**Owner's request**: the advanced option "Fix the original game's bugs" opens a submenu where each bug is switched on or off on
+its own. **The leaderboards stay the two of today, no more**: no fix on (the cartridge's behaviour) = the normal board; one fix
+on or more, whichever they are = the "bugs fixed" board. A fix of the neutral properties ratio is added to the list.
+
+The bugs (what `GameState.fixBugs` switches as one block today, plus one):
+
+| fix | games | where |
+| --- | --- | --- |
+| soldiers that do not fire (sign error of the fire test) | AW1 | `ai/gba/context.ts` `soldierFires` |
+| attack score wrapped on 16 bits | AW1, AW2 | `ai/gba/attack.ts` |
+| phantom soldier (cargo counted where it boarded) | AW1, AW2 (mode 4); AW1 (threats) | `ai/gba/modes.ts`, `ai/gba/threat.ts` |
+| Landers' inverted armed-unit counter | AW1 | `ai/gba/zones.ts` `ARMED_COUNTERS` |
+| guard of a protected unit dropped by a join | AW1 | `engine/objectives.ts` `joinGuards` |
+| **new**: soldier cap, neutral properties never counted (profile byte `+0x01`) | AW1, AW2 | `ai/gba/build.ts` `NEUTRAL_HOLDINGS` |
+
+The luck lock stays its own option (a rule, not a bug). Not reproduced, so nothing to fix: the last two of a group lost as a
+transport and its cargo (lot L).
+
+- [ ] S1. *(high)* Engine and AI: one optional field with the list of fixes that are on, each test reading its own; each fix tested
+  alone. **`fixBugs: true` of an earlier version means the first five, never the sixth**: saved games, waiting runs, tickets
+  and stored replays must still play the same. With no fix, `golden:replay` identical. `AI_REVISION` stays 1.
+- [ ] S2. *(high)* Online: the server must replay with the exact list, so the list travels with the run, checked (known ids of that
+  game, no duplicate), and is kept wherever a run waits (checkpoint, pending, "not verified", device queue). The board only
+  reads "none" or "at least one": the ticket's `fixed_bugs` must agree with the list, else the run is refused. Look first
+  whether the list needs a column (new migration, optional, with SQL tests) or fits what is already stored. An older client that
+  sends no list gets the first five.
+- [ ] S3. *(medium, skill `pixel-art-ui`)* Setup window: the line opens the submenu, one line per bug of the chosen game with its help
+  text, all off by default, and says how many are on; the note that one fix is enough to change board. The same choice
+  for a ranked game from an online map's page. The rules sheet in play names the fixes that are on; Restart, Next mission and the
+  waiting runs keep the list. 6 languages.
+#### Lot T: the computer player
+- [ ] T1. *(high)* AW1 and AW2 "Normal" closer to the originals (letter H): the threat bitmap by type masks (AW1 `0x08068F64`, AW2
+  `0x080625B8`: Infantry never a threat, the APC one, machine guns not counted), AW2's Lander census `0x080583DC` (cargo read at its
+  boarding tile), the sector grids (cargo, weapon 0 only; AW2 `0x080627F4`, AW1 `0x080692E8`). See J1 and J3 above.
+- [ ] T2. *(high)* Amphibious operations (letter E) at Hard, Extreme and Impossible: on island maps the computer plans a crossing
+  (Landers and troops bought together, boarding, crossing, landing near its targets). **Normal and Easy stay the originals' own
+  players.** `AI_REVISION` stays 1 (the mission boards are kept by revision); `RULES_REVISION` goes up by one with the new replay reference.
+- [ ] T3. The challenges in stock tried again with the new player (AW1 and AW2 above all), then one year of stock.
+
+#### Lot U: two small fixes of the menus
+- [ ] U1. *(medium)* The browser's Back on "How to get my game's file?" (first visit) and on Privacy opened from Account (letter J; `BUGS.md` R2, R4).
+- [ ] U2. *(low)* "A game is in progress… Replace it?" also asked from a community map's page (letter K).
+- [ ] V. Full checks, changelog, migration and functions, version 0.4.2.
+
+### Later versions (owner's word of 26/12/2026; letters of the list given that day)
+**Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
+remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).
+**To do in a later version, no order yet:** C, AW1's and AW2's own battle screens; D, Dual Strike's Survival and Combat modes; F, public
+profiles and comments; G, Japanese ROMs; I, a faster showing of the opponents' turns online; L, a "Whole map" button and dialogues in pages in the editor;
+M, the empty band at the bottom of the menus on phones; N, the rank and level measures run again.
+**Closed:** O (a unit that could not enter a mini-cannon's zone: the reader never wrote back, most likely the destroyed pipeline corrected in 0.3.7); P
+(the test notification: works).
+
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
 
