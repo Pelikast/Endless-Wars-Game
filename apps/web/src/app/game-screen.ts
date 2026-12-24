@@ -20,7 +20,7 @@ import { DialogueBox, portraitSource } from '../ui/dialogue-box.js';
 import { GameUI } from '../ui/game/game-ui.js';
 import { onlineErrorText } from '../ui/online/text.js';
 import { reportSheetHtml, type ReportNews } from '../ui/options-saves.js';
-import { optionsSheetHtml } from '../ui/options-ui.js';
+import { optionsSheetHtml } from '../ui/game/options-sheet.js';
 import { BoardDisplay } from './board-display.js';
 import { app, dom, music } from './context.js';
 import { finishMission, followingMission } from './mission-end.js';
@@ -133,7 +133,7 @@ export class GameScreen {
     this.board = new BoardView(app.theme, this.camera, this.ctrl, app.battleKit?.weather);
     pixi.stage.addChild(this.board.root);
     this.ui = new GameUI(dom.ui, this.ctrl, app.theme, {
-      settingsHtml: () => optionsSheetHtml(app.settings, reportSheetHtml(canSendReport(), this.reportNews)),
+      settingsHtml: (tab) => optionsSheetHtml(app.settings, tab, reportSheetHtml(canSendReport(), this.reportNews)),
       onSettingsClick: (el) => this.sheetClick(el),
       quit: () => hooks.leave(),
       hd2d: () => this.display.hd2d,

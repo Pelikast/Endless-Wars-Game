@@ -26,18 +26,3 @@
 .ew-sheetbar:empty { display: none; }
 /* Each button at least as wide as its label: two long ones (Delete my account) go on two rows rather than being cut. */
 .ew-sheetbar .ew-cmd { flex: 1 0 auto; max-width: 100%; }
-
-/* The settings sheet during a game (optionsSheetHtml): the lines of Options, the advanced ones under their title.
-   Its lines are not rows of a fixed height: a long name takes two lines rather than being cut. */
-.ew-sheet h2 { margin: calc(var(--u) * 6) 0 calc(var(--u) * 2); font: inherit; font-weight: normal; color: var(--ew-dim); }
-.ew-sheet .ew-opts { display: grid; gap: var(--u); }
-.ew-sheet .ew-setting { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 4); min-height: calc(var(--u) * 16); padding: 0 0 0 calc(var(--u) * 12); }
-.ew-sheet .ew-setting:focus-within { background: #384878; color: var(--ew-paper); }
-.ew-sheet .ew-setting:focus-within::before { content: ''; position: absolute; left: calc(var(--u) * 2); top: calc(50% - var(--u) * 4); width: calc(var(--u) * 7); height: calc(var(--u) * 8); background: var(--ew-cursor) 0 0 / 100% 100%; image-rendering: pixelated; }
-.ew-sheet .ew-name { flex: 1; min-width: 0; line-height: calc(var(--u) * 12); overflow-wrap: anywhere; }
-.ew-sheet .ew-pickval { display: flex; align-items: center; flex: none; }
-.ew-sheet .ew-pickval output { min-width: calc(var(--u) * 32); text-align: center; color: var(--ew-brass); white-space: nowrap; }
-/* Report a problem, under the settings: what the report holds, the last one's news, then Send and Save a file side by side. */
-.ew-sheet .ew-ptext { line-height: calc(var(--u) * 12); overflow: visible; }
-.ew-reportbar { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
-.ew-reportbar button { flex: 1; }

@@ -250,11 +250,6 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 @keyframes ew-strip { from { transform: scaleY(1); } to { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .ew-wipe { display: none; } }
 
-/* The settings window during a game (optionsSheetHtml): the Options lines in a console window. */
-.box.sheet:has(> .ew-sheet) { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; max-width: 600px; }
-.ew-sheet { min-height: 0; padding: 0; background: none; }
-.ew-sheet h1 { margin: 0 0 calc(var(--u) * 4); font: inherit; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 16); color: var(--ew-paper); font-weight: normal; }
-.ew-sheet button[data-cmd="closeModal"] { margin-top: calc(var(--u) * 4); width: 100%; }
 /* Landscape: the phrase may take two lines; the footer goes to the hints' place, only where the hints are hidden (touch). */
 .ew-menufoot.low { display: none; }
 @media (pointer: coarse) and (hover: none) { .ew-menufoot.low { display: flex; } }

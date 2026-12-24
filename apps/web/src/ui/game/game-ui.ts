@@ -15,6 +15,7 @@ import { gameIconStyle } from './icons.js';
 import { aiTurnHtml, menuHtml, targetHtml, theirTurnHtml } from './menus.js';
 import { keepInView } from '../widgets/list.js';
 import { rulesSheetHtml } from './rules-sheet.js';
+import { OptionsSheet, type SheetTab } from './options-sheet.js';
 import { infoHtml, objectivesHtml, turnHtml, viewerTeam } from './sheets.js';
 import { gameScale, gameStyle } from './scale.js';
 import { tileCardHtml } from './tile-card.js';
@@ -23,7 +24,8 @@ import { playerAt, type GameView } from './view.js';
 type Modal = 'rules' | 'settings' | null;
 
 interface GameUiHooks {
-  settingsHtml(): string;
+  /** The settings window on that tab (`optionsSheetHtml`). */
+  settingsHtml(tab: SheetTab): string;
   onSettingsClick(el: HTMLElement): void;
   quit(): void;
   /** Play again on the result screen; absent, it is not offered (an online battle). */
@@ -65,6 +67,7 @@ export class GameUI {
   /** The tiles the panel must leave in sight, for a controller version. */
   private sight: { version: number; tiles: Tile[] } = { version: -1, tiles: [] };
   private readonly view: GameView;
+  private readonly options = new OptionsSheet();
   /** The press under way began on the interface (not on the board under it). */
   private pressedHere = false;
 
@@ -259,13 +262,12 @@ export class GameUI {
 
   private renderModal(): void {
     const { session } = this.ctrl;
-    let html = '';
-    if (this.modal === 'rules') html = rulesSheetHtml(objectivesHtml(this.view, viewerTeam(session.state), true), session.rules, session.exactRules, session.state);
-    else if (this.modal === 'settings') html = `<div class="gm-screen" data-cmd="closeModal"><div class="gm-optsheet">${this.hooks.settingsHtml()}</div></div>`;
-    // The button that had the focus keeps it when the sheet is drawn again (a setting changed).
-    const buttons = () => [...this.els.modal.querySelectorAll<HTMLElement>('button')];
-    const at = buttons().indexOf(document.activeElement as HTMLElement);
-    if (setHtml(this.els.modal, html) && html) (buttons()[Math.max(0, at)] ?? buttons()[0])?.focus({ preventScroll: true });
+    if (this.modal === 'settings') {
+      this.options.draw(this.els.modal, this.hooks.settingsHtml(this.options.tab));
+      return;
+    }
+    const html = this.modal === 'rules' ? rulesSheetHtml(objectivesHtml(this.view, viewerTeam(session.state), true), session.rules, session.exactRules, session.state) : '';
+    if (setHtml(this.els.modal, html)) this.els.modal.querySelector('button')?.focus({ preventScroll: true });
   }
 
   private renderToast(): void {
@@ -286,13 +288,17 @@ export class GameUI {
   /** Keys for the screens above the board; true when used. */
   modalKey(key: string): boolean {
     if (this.modal) {
-      return focusNav(this.els.modal, key, () => this.closeModal()) || true;
+      const close = () => this.closeModal();
+      if (this.modal === 'settings') this.options.key(this.els.modal, key, { redraw: () => this.render(), close });
+      else focusNav(this.els.modal, key, close);
+      return true;
     }
     if (this.ctrl.mode.kind === 'gameOver') return focusNav(this.els.overlay, key) || true;
     return false;
   }
 
   openModal(m: Modal): void {
+    if (m === 'settings') this.options.open();
     this.modal = m;
     this.render();
   }
@@ -356,6 +362,10 @@ export class GameUI {
         break;
       case 'closeModal':
         this.closeModal();
+        break;
+      case 'tab':
+        this.options.select(el.dataset.id ?? '');
+        this.render();
         break;
       case 'replay':
         this.hooks.replay?.();

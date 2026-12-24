@@ -27,6 +27,7 @@ import './ui/setup/replace.css';
 import './ui/privacy.css';
 import './ui/first-visit.css';
 import './ui/game/game.css';
+import './ui/game/options-sheet.css';
 import './board.css';
 
 watchErrors(window, errorLog, () => openScreen(app.screens));
