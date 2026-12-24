@@ -253,15 +253,18 @@ for (const { name, file } of KITS) {
 
 describe("the games' own maps", () => {
   const files = ['AdvanceWars1.gba', 'AdvanceWars2.gba', 'AdvanceWars3.nds', 'AdvanceWars1-EU.gba', 'AdvanceWars2-EU.gba', 'AdvanceWars3-EU.nds'];
-  it.each(files.filter((f) => existsSync(rom(f))))('%s: drawn as without the shapes, with no composed block', (file) => {
-    const { art, missions } = read(file);
-    const { shapes, ...plain } = art!;
-    expect(shapes).toBeDefined();
-    for (const { id, map } of missions) {
-      const terrainAt = (i: number) => map.tiles[i]!.terrain;
-      const ids = terrainBlocks(art!, map.width, map.height, terrainAt);
-      expect(ids, id).toEqual(terrainBlocks(plain, map.width, map.height, terrainAt));
-      expect(Math.max(...ids), id).toBeLessThan(0x400);
-    }
-  });
+  for (const file of files) {
+    // Skipped rather than left out: a suite with no test at all is a failure where there is no ROM.
+    it.skipIf(!existsSync(rom(file)))(`${file}: drawn as without the shapes, with no composed block`, () => {
+      const { art, missions } = read(file);
+      const { shapes, ...plain } = art!;
+      expect(shapes).toBeDefined();
+      for (const { id, map } of missions) {
+        const terrainAt = (i: number) => map.tiles[i]!.terrain;
+        const ids = terrainBlocks(art!, map.width, map.height, terrainAt);
+        expect(ids, id).toEqual(terrainBlocks(plain, map.width, map.height, terrainAt));
+        expect(Math.max(...ids), id).toBeLessThan(0x400);
+      }
+    });
+  }
 });

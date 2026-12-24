@@ -136,7 +136,7 @@ Depending on the scope touched, in addition:
 | `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
 | `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; when online battles are touched, `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards) and, for battles between devices, `scripts/e2e/devices.cjs` (a 3-army map saved from the editor, two people and a computer army; both boards; the two scripts share `scripts/e2e/match-helpers.cjs`); screenshots in the scratchpad only |
 | end of session | complete `npm test`, `npm run build`, republication of `awm-embed.html` to the artifact (CLAUDE.md) |
-| publication to production | version of `apps/web/package.json` (and its line in `package-lock.json`) incremented: last figure for a fix, as `CLAUDE.md` says; its lines and date in `apps/web/src/changelog/` (the build fails without them); both repositories moved to the same commit |
+| publication to production | version of `apps/web/package.json` (and its line in `package-lock.json`) incremented: last figure for a fix, as `CLAUDE.md` says; its lines and date in `apps/web/src/changelog/` (the build fails without them); both repositories moved to the same commit; before the push, `npm test` once more in a fresh clone without `roms/`, as the public CI runs it (a suite left with no test fails only there) |
 
 The golden references (`scripts/golden/*.ts`) hash the AI-vs-AI games and the result of `readRom`; their
 references are in `scripts/golden/reference/` (text, no ROM data). Command: `npm run -s golden:replay >
