@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
+import { changelogFile } from './src/changelog/index.js';
+import { compareVersions } from './src/changelog/read.js';
 import { LANGUAGES } from './src/i18n/index.js';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
@@ -18,6 +20,24 @@ async function pushHandlers(): Promise<string> {
 }
 
 /**
+ * Writes the changes of every version beside the worker: a page running the version before reads
+ * them there before it reloads (app/updates.ts). A release without its entry stops the build.
+ */
+function changelog(): Plugin {
+  return {
+    name: 'awm-changelog',
+    apply: 'build',
+    buildStart() {
+      const newest = changelogFile().releases.map((r) => r.version).sort(compareVersions).at(-1);
+      if (newest !== version) throw new Error(`src/changelog ends at ${newest}, package.json says ${version}`);
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'changelog.json', source: JSON.stringify(changelogFile()) });
+    },
+  };
+}
+
+/**
  * Writes the service worker with the list of every built file, so the game
  * works offline from the first visit, and the battle notices' handlers.
  */
@@ -26,7 +46,8 @@ function serviceWorker(): Plugin {
     name: 'awm-service-worker',
     apply: 'build',
     async generateBundle(_, bundle) {
-      const files = ['./', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', ...Object.keys(bundle).map((f) => `./${f}`)];
+      // A set: the changelog is also in the bundle when its plugin ran first, and `addAll` refuses a file listed twice.
+      const files = [...new Set(['./', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './changelog.json', ...Object.keys(bundle).map((f) => `./${f}`)])];
       const version = Date.now().toString(36);
       this.emitFile({
         type: 'asset',
@@ -68,7 +89,7 @@ export default defineConfig(({ mode }) => ({
   // Relative paths: the build runs from any folder (GitHub Pages, a sub-path, a single file).
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD__: JSON.stringify(built) },
-  plugins: mode === 'single' ? [] : [serviceWorker()],
+  plugins: mode === 'single' ? [] : [changelog(), serviceWorker()],
   build: {
     outDir: mode === 'single' ? 'dist-single' : 'dist',
     target: 'es2022',

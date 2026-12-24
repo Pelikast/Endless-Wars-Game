@@ -5,10 +5,14 @@
  * which keeps the imported games: Safari may clear a site's data after some
  * weeks without a visit unless it is installed).
  */
+import { language } from '../i18n/index.js';
 import { localJson } from '../storage.js';
+import { changesQuestion } from '../ui/changes-window.js';
 import { isIos, isStandalone } from '../ui/import-screen.js';
 import { bannerFor, bannerHtml } from '../ui/menu-banner.js';
-import { dom } from './context.js';
+import { APP_VERSION } from '../ui/title-screen.js';
+import { app, dom } from './context.js';
+import { fetchChanges } from './updates.js';
 
 /** Set once the player closed the install hint (a new key: ENGINEERING § 2). */
 const installHint = localJson<'dismissed'>('awm-install-hint');
@@ -38,10 +42,25 @@ const touchScreen = () => typeof matchMedia === 'function' && matchMedia('(point
 function onClick(e: MouseEvent): void {
   const cmd = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]')?.dataset.cmd;
   if (cmd === 'reload') location.reload();
+  else if (cmd === 'changes') void showChanges();
   else if (cmd === 'dismissBanner') {
     installHint.save('dismissed');
     removeBanner();
   }
+}
+
+/** The window of the new version's changes, in place of the banner, which comes back once it is closed. */
+async function showChanges(): Promise<void> {
+  const menu = app.screens.menu;
+  if (!menu) return;
+  removeBanner();
+  const releases = await fetchChanges(APP_VERSION, language());
+  // Another screen opened meanwhile: the next main menu shows the banner again.
+  if (app.screens.menu !== menu) return;
+  menu.ask(changesQuestion(releases, language()), (id) => {
+    if (id === 'reload') location.reload();
+    else if (onMenu) showMenuBanner(onMenu.imported);
+  });
 }
 
 function removeBanner(): void {

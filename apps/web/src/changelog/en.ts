@@ -1,0 +1,101 @@
+/** The changes of each version, in English: the reference the other languages follow line for line. */
+export const en = {
+  '0.4.0': [
+    "Your scores are no longer lost: a win waits on your device and is sent when you sign in or come back online. Your records from before this version are sent too, marked \"not verified\".",
+    "Versus maps have their own leaderboards, at Easy and Medium.",
+    "AW1 missions end as in the original: units to protect, day limits and victory scenes.",
+    "Rivers, roads, pipes and coasts join properly on every map, in the graphics of all three games.",
+    "Units face the way they move, and the Black Cannon can face left and right.",
+    "Clearer menus: options in tabs, Restart within reach, filters for community maps, and your account in Options.",
+    "This list of changes, in the Credits.",
+    "Load your ROMs again to get the new drawings and mission endings.",
+  ],
+  '0.3.7': [
+    "In AW1 and AW2, the computer sees through fog as in the original, except into woods and reefs.",
+    "Joining units in AW1 follows the original's rules.",
+    "In AW2, a destroyed pipeline can be crossed.",
+  ],
+  '0.3.6': [
+    "The computer hunts submarines and carries out attacks closer to the original in AW1 and AW2.",
+    "AW1's fixed luck in some missions has its own option.",
+    "HP badges no longer vanish on the HD-2D board.",
+  ],
+  '0.3.5': [
+    "Maps can have five armies.",
+    "The build menu scrolls with a gamepad.",
+    "The editor's size fields are no longer hidden by the keyboard of a phone held sideways.",
+  ],
+  '0.3.4': [
+    "The computer plays with the original games' bugs by default; an option fixes them, with leaderboards of its own.",
+    "Random weather, on Captain Drake! and in the editor.",
+  ],
+  '0.3.3': [
+    "AW1's enemy armies attack from the first day, as in the original.",
+    "In AW1, ships no longer block their own ports.",
+  ],
+  '0.3.2': [
+    "An online battle that has not started can be cancelled or left.",
+  ],
+  '0.3.1': [
+    "Online battles have their own place in the main menu.",
+    "An army meant for the computer can be given to a player.",
+  ],
+  '0.3.0': [
+    "Online battles on the maps of your ROMs, with computer armies and teams.",
+    "Join a battle with a simple code.",
+  ],
+  '0.2.3': [
+    "The computer of AW1 and AW2 attacks and buys units more like the original.",
+    "Selecting a cannon always shows its firing zone.",
+  ],
+  '0.2.2': [
+    "AW2's headquarters and buildings are drawn correctly.",
+    "AW2's hard campaign follows the order of the game.",
+  ],
+  '0.2.1': [
+    "The War Room and versus maps are easier to find in the campaign screen.",
+    "Lists follow the cursor when you play with a gamepad.",
+  ],
+  '0.2.0': [
+    "Online battles: play against other people, each in turn, with a notification when it is your turn.",
+  ],
+  '0.1.12': [
+    "Preparation of online battles.",
+  ],
+  '0.1.11': [
+    "Preparation of online battles: notifications.",
+  ],
+  '0.1.10': [
+    "In AW1 and AW2, the computer's damaged units stay in their cities to be repaired, and keep firing from there.",
+  ],
+  '0.1.9': [
+    "The computer of AW1 chooses its attacks as in the original.",
+  ],
+  '0.1.8': [
+    "The last mission scenes without a known moment can be read in the mission's notes.",
+  ],
+  '0.1.7': [
+    "DS: the Black Onyx of Crystal Calamity.",
+  ],
+  '0.1.6': [
+    "DS: the time limit of Reclaim the Skies and Crystal Calamity.",
+  ],
+  '0.1.5': [
+    "DS: the Black Arc's strike in Victory or Death! and the Oozium of Means to an End.",
+  ],
+  '0.1.4': [
+    "DS mission scenes play at the right moment.",
+  ],
+  '0.1.3': [
+    "AW2 mission scenes play at the right moment.",
+  ],
+  '0.1.2': [
+    "AW1's Field Training guides you step by step, as in the original.",
+  ],
+  '0.1.1': [
+    "The enemy plays in AW1's first Field Training missions.",
+  ],
+  '0.1.0': [
+    "First public version: the campaigns of AW1, AW2 and DS from your own ROMs, the map editor, community maps and leaderboards.",
+  ],
+} as const;

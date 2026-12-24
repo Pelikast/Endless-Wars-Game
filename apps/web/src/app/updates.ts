@@ -6,6 +6,21 @@
  * reload brings the new version (a game in progress is never interrupted; its
  * device save brings it back after the reload anyway).
  */
+import { newerThan, readReleases, type Release } from '../changelog/read.js';
+
+/**
+ * What came after the `running` version, asked of the server (the new worker answers with the new
+ * build's file); none when the file cannot be read or holds nothing newer.
+ */
+export async function fetchChanges(running: string, lang: string, http: typeof fetch = fetch): Promise<Release[]> {
+  try {
+    const res = await http('./changelog.json', { cache: 'no-cache' });
+    return res.ok ? newerThan(readReleases(await res.json(), lang), running) : [];
+  } catch {
+    // Offline without the file, or not JSON: the window says there is no list and still offers Reload.
+    return [];
+  }
+}
 
 /**
  * Whether this page has the service worker: the built game served over http(s); not the development

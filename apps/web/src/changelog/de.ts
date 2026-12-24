@@ -1,0 +1,103 @@
+/** The changes of each version, in German (en.ts says the shape). */
+import type { Notes } from './types.js';
+
+export const de: Notes = {
+  '0.4.0': [
+    "Deine Punktzahlen gehen nicht mehr verloren: Ein Sieg wartet auf deinem Gerät und wird gesendet, wenn du dich anmeldest oder wieder online bist. Auch deine Rekorde von vor dieser Version werden gesendet, als „ungeprüft“ markiert.",
+    "Versus-Karten haben eigene Ranglisten, auf Leicht und Mittel.",
+    "AW1-Missionen enden wie im Original: zu schützende Einheiten, Tageslimits und Siegesszenen.",
+    "Flüsse, Straßen, Rohre und Küsten schließen auf jeder Karte richtig an, in der Grafik aller drei Spiele.",
+    "Einheiten blicken in ihre Fahrtrichtung, und die Black Cannon kann nach links und rechts zeigen.",
+    "Klarere Menüs: Optionen in Reitern, „Neu beginnen“ griffbereit, Filter für Community-Karten und dein Konto in den Optionen.",
+    "Diese Liste der Änderungen, unter „Mitwirkende“.",
+    "Lade deine ROMs neu, um die neuen Zeichnungen und Missionsenden zu erhalten.",
+  ],
+  '0.3.7': [
+    "In AW1 und AW2 sieht der Computer wie im Original durch den Nebel, außer in Wälder und Riffe.",
+    "Das Vereinen von Einheiten folgt in AW1 den Regeln des Originals.",
+    "In AW2 kann eine zerstörte Rohrleitung überquert werden.",
+  ],
+  '0.3.6': [
+    "Der Computer jagt U-Boote und führt Angriffe in AW1 und AW2 näher am Original aus.",
+    "Das feste Glück mancher AW1-Missionen hat eine eigene Option.",
+    "Die KP-Anzeigen verschwinden auf dem HD-2D-Spielfeld nicht mehr.",
+  ],
+  '0.3.5': [
+    "Karten können fünf Armeen haben.",
+    "Das Baumenü lässt sich mit dem Gamepad durchblättern.",
+    "Die Größenfelder des Editors werden nicht mehr von der Tastatur eines quer gehaltenen Handys verdeckt.",
+  ],
+  '0.3.4': [
+    "Der Computer spielt standardmäßig mit den Fehlern der Originalspiele; eine Option behebt sie, mit eigenen Ranglisten.",
+    "Zufälliges Wetter, auf Captain Drake! und im Editor.",
+  ],
+  '0.3.3': [
+    "Die feindlichen Armeen in AW1 greifen wie im Original vom ersten Tag an an.",
+    "In AW1 blockieren Schiffe nicht mehr ihre eigenen Häfen.",
+  ],
+  '0.3.2': [
+    "Eine noch nicht begonnene Online-Schlacht kann abgebrochen oder verlassen werden.",
+  ],
+  '0.3.1': [
+    "Online-Schlachten haben ihren eigenen Platz im Hauptmenü.",
+    "Eine für den Computer gedachte Armee kann einem Spieler gegeben werden.",
+  ],
+  '0.3.0': [
+    "Online-Schlachten auf den Karten deiner ROMs, mit Computerarmeen und Teams.",
+    "Tritt einer Schlacht mit einem einfachen Code bei.",
+  ],
+  '0.2.3': [
+    "Der Computer in AW1 und AW2 greift an und kauft Einheiten mehr wie im Original.",
+    "Wählst du eine Kanone aus, siehst du immer ihren Feuerbereich.",
+  ],
+  '0.2.2': [
+    "Hauptquartier und Gebäude von AW2 werden richtig gezeichnet.",
+    "Die schwere Kampagne von AW2 folgt der Reihenfolge des Spiels.",
+  ],
+  '0.2.1': [
+    "Kriegsraum und Versus-Karten sind im Kampagnenbildschirm leichter zu finden.",
+    "Listen folgen dem Cursor, wenn du mit einem Gamepad spielst.",
+  ],
+  '0.2.0': [
+    "Online-Schlachten: Spiele reihum gegen andere, mit einer Benachrichtigung, wenn du am Zug bist.",
+  ],
+  '0.1.12': [
+    "Vorbereitung der Online-Schlachten.",
+  ],
+  '0.1.11': [
+    "Vorbereitung der Online-Schlachten: Benachrichtigungen.",
+  ],
+  '0.1.10': [
+    "In AW1 und AW2 bleiben beschädigte Einheiten des Computers zur Reparatur in ihren Städten und feuern von dort weiter.",
+  ],
+  '0.1.9': [
+    "Der Computer in AW1 wählt seine Angriffe wie im Original.",
+  ],
+  '0.1.8': [
+    "Die letzten Missionsszenen ohne bekannten Zeitpunkt kannst du in den Notizen der Mission lesen.",
+  ],
+  '0.1.7': [
+    "DS: der Black Onyx aus Crystal Calamity.",
+  ],
+  '0.1.6': [
+    "DS: das Zeitlimit von Reclaim the Skies und Crystal Calamity.",
+  ],
+  '0.1.5': [
+    "DS: der Schlag des Black Arc in Victory or Death! und das Oozium aus Means to an End.",
+  ],
+  '0.1.4': [
+    "Die Missionsszenen von DS laufen im richtigen Moment ab.",
+  ],
+  '0.1.3': [
+    "Die Missionsszenen von AW2 laufen im richtigen Moment ab.",
+  ],
+  '0.1.2': [
+    "Das Training von AW1 führt dich Schritt für Schritt, wie im Original.",
+  ],
+  '0.1.1': [
+    "Der Gegner spielt in den ersten Trainingsmissionen von AW1 mit.",
+  ],
+  '0.1.0': [
+    "Erste öffentliche Version: die Kampagnen von AW1, AW2 und DS aus deinen eigenen ROMs, der Karteneditor, Community-Karten und Ranglisten.",
+  ],
+};

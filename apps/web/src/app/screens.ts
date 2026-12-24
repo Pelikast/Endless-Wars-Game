@@ -546,8 +546,8 @@ function openFromHistory(next: Screen): void {
 export const historyFollower: HistoryFollower = {
   open: openFromHistory,
   stepBack: () => {
-    const { campaign, maps, options, credits, online: onlineScreen, battles } = app.screens;
-    return (campaign ?? maps ?? options ?? credits ?? onlineScreen ?? battles)?.stepBack() ?? false;
+    const { menu, campaign, maps, options, credits, online: onlineScreen, battles } = app.screens;
+    return (menu ?? campaign ?? maps ?? options ?? credits ?? onlineScreen ?? battles)?.stepBack() ?? false;
   },
 };
 

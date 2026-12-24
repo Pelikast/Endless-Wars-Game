@@ -1,0 +1,103 @@
+/** The changes of each version, in Portuguese (en.ts says the shape). */
+import type { Notes } from './types.js';
+
+export const pt: Notes = {
+  '0.4.0': [
+    "As tuas pontuações já não se perdem: uma vitória espera no teu dispositivo e é enviada quando inicias sessão ou voltas a ter ligação. Os teus recordes anteriores a esta versão também são enviados, marcados como «não verificado».",
+    "Os mapas versus têm classificações próprias, em Fácil e Média.",
+    "As missões do AW1 terminam como no original: unidades a proteger, limites de dias e cenas de vitória.",
+    "Rios, estradas, tubos e costas unem-se bem em todos os mapas, com os gráficos dos três jogos.",
+    "As unidades olham para onde se movem, e o Canhão negro pode apontar para a esquerda e para a direita.",
+    "Menus mais claros: opções em abas, Recomeçar à mão, filtros para os mapas da comunidade e a tua conta nas Opções.",
+    "Esta lista de alterações, nos Créditos.",
+    "Volta a carregar as tuas ROMs para teres os novos desenhos e finais de missão.",
+  ],
+  '0.3.7': [
+    "No AW1 e no AW2, o computador vê através do nevoeiro como no original, exceto nos bosques e nos recifes.",
+    "A união de unidades no AW1 segue as regras do original.",
+    "No AW2, um tubo destruído pode ser atravessado.",
+  ],
+  '0.3.6': [
+    "O computador caça submarinos e ataca de forma mais próxima do original no AW1 e no AW2.",
+    "A sorte fixa de algumas missões do AW1 tem a sua própria opção.",
+    "Os indicadores de PV já não desaparecem no tabuleiro HD-2D.",
+  ],
+  '0.3.5': [
+    "Os mapas podem ter cinco exércitos.",
+    "O menu de construção desloca-se com um comando.",
+    "Os campos de tamanho do editor já não ficam tapados pelo teclado de um telemóvel na horizontal.",
+  ],
+  '0.3.4': [
+    "Por padrão, o computador joga com os bugs dos jogos originais; uma opção corrige-os, com classificações próprias.",
+    "Tempo aleatório, em Captain Drake! e no editor.",
+  ],
+  '0.3.3': [
+    "Os exércitos inimigos do AW1 atacam desde o primeiro dia, como no original.",
+    "No AW1, os navios já não bloqueiam os próprios portos.",
+  ],
+  '0.3.2': [
+    "Uma batalha online que ainda não começou pode ser cancelada ou abandonada.",
+  ],
+  '0.3.1': [
+    "As batalhas online têm o seu lugar no menu principal.",
+    "Um exército destinado ao computador pode ser dado a um jogador.",
+  ],
+  '0.3.0': [
+    "Batalhas online nos mapas das tuas ROMs, com exércitos do computador e equipas.",
+    "Entra numa batalha com um código simples.",
+  ],
+  '0.2.3': [
+    "O computador do AW1 e do AW2 ataca e compra unidades de forma mais parecida com o original.",
+    "Selecionar um canhão mostra sempre a sua zona de tiro.",
+  ],
+  '0.2.2': [
+    "O quartel-general e os edifícios do AW2 são desenhados corretamente.",
+    "A campanha difícil do AW2 segue a ordem do jogo.",
+  ],
+  '0.2.1': [
+    "A Sala de guerra e os mapas versus são mais fáceis de encontrar no ecrã das campanhas.",
+    "As listas seguem o cursor quando jogas com um comando.",
+  ],
+  '0.2.0': [
+    "Batalhas online: joga contra outras pessoas, à vez, com uma notificação quando é a tua vez.",
+  ],
+  '0.1.12': [
+    "Preparação das batalhas online.",
+  ],
+  '0.1.11': [
+    "Preparação das batalhas online: notificações.",
+  ],
+  '0.1.10': [
+    "No AW1 e no AW2, as unidades danificadas do computador ficam nas suas cidades para serem reparadas e continuam a disparar de lá.",
+  ],
+  '0.1.9': [
+    "O computador do AW1 escolhe os ataques como no original.",
+  ],
+  '0.1.8': [
+    "As últimas cenas de missão sem um momento conhecido podem ler-se nas notas da missão.",
+  ],
+  '0.1.7': [
+    "DS: o Black Onyx de Crystal Calamity.",
+  ],
+  '0.1.6': [
+    "DS: o limite de tempo de Reclaim the Skies e Crystal Calamity.",
+  ],
+  '0.1.5': [
+    "DS: o ataque do Black Arc em Victory or Death! e o Oozium de Means to an End.",
+  ],
+  '0.1.4': [
+    "As cenas das missões DS aparecem no momento certo.",
+  ],
+  '0.1.3': [
+    "As cenas das missões do AW2 aparecem no momento certo.",
+  ],
+  '0.1.2': [
+    "O Treino do AW1 guia-te passo a passo, como no original.",
+  ],
+  '0.1.1': [
+    "O inimigo joga nas primeiras missões de Treino do AW1.",
+  ],
+  '0.1.0': [
+    "Primeira versão pública: as campanhas do AW1, AW2 e DS a partir das tuas próprias ROMs, o editor de mapas, os mapas da comunidade e as classificações.",
+  ],
+};

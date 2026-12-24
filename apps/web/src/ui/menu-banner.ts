@@ -28,14 +28,13 @@ export function bannerFor(s: BannerState): Banner | null {
   return s.imported && s.touch && !s.standalone && !s.installDismissed ? 'install' : null;
 }
 
-/** The banner's window (`data-cmd`: reload, dismissBanner); `ios`: Safari's steps rather than other browsers'. */
+/** The banner's window (`data-cmd`: changes, reload, dismissBanner); `ios`: Safari's steps rather than other browsers'. */
 export function bannerHtml(banner: Banner, ios: boolean): string {
   // The button beside the last lines: the window stays a few lines high over the menu.
-  const row = (text: string, cmd: string, key: string, primary: boolean) =>
-    `<div class="ew-bannerrow"><p>${esc(text)}</p><button class="ew-btn${primary ? ' primary' : ''}" data-cmd="${cmd}">${esc(t(key))}</button></div>`;
+  const button = (cmd: string, key: string, primary: boolean) => `<button class="ew-btn${primary ? ' primary' : ''}" data-cmd="${cmd}">${esc(t(key))}</button>`;
   const body =
     banner === 'update'
-      ? row(t('update.ready'), 'reload', 'update.reload', true)
-      : `<p class="ew-lead">${esc(t('welcome.install'))}</p>${row(t(ios ? 'welcome.ios' : 'welcome.other'), 'dismissBanner', 'welcome.dismiss', false)}`;
+      ? `<p class="ew-lead">${esc(t('update.ready'))}</p><div class="ew-bannerrow ew-updatebtns">${button('changes', 'update.changes', false)}${button('reload', 'update.reload', true)}</div>`
+      : `<p class="ew-lead">${esc(t('welcome.install'))}</p><div class="ew-bannerrow"><p>${esc(t(ios ? 'welcome.ios' : 'welcome.other'))}</p>${button('dismissBanner', 'welcome.dismiss', false)}</div>`;
   return `<div class="ew ew-banner" style="${consoleStyle()}"><section class="ew-win" role="status">${body}</section></div>`;
 }

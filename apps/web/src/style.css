@@ -366,6 +366,17 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ew-modal { position: absolute; inset: 0; z-index: 3; background: rgb(24 24 48 / 0.5); }
 .ew-choice { display: flex; flex-direction: column; }
 .ew-ctext { margin: 0 0 calc(var(--k) * 4); color: var(--ew-paper); line-height: calc(var(--k) * 12); overflow-y: auto; }
+/* A long text in a question's window: it scrolls, the title and the buttons stay. */
+.ew-cbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; line-height: calc(var(--k) * 12); margin-bottom: calc(var(--k) * 4); }
+.ew-cbody::-webkit-scrollbar { display: none; }
+.ew-cbody p { margin: 0; }
+/* "More below" beside the buttons (at their left, which is free), not over them. */
+.ew-choice.more-down::after { right: auto; left: calc(var(--k) * 6); bottom: calc(var(--k) * 12); }
+/* Upright, a finger turns the Credits' tabs and scrolls their text; the plate has no room for those hints. */
+.ew-credits.tall .ew-band span:nth-child(n + 4) { display: none; }
+.ew-changes li { position: relative; padding-left: calc(var(--k) * 8); }
+.ew-changes li::before { content: ''; position: absolute; left: var(--k); top: calc(var(--k) * 5); width: calc(var(--k) * 2); height: calc(var(--k) * 2); background: var(--ew-brass); }
+.ew-changes li + li { margin-top: calc(var(--k) * 2); }
 .ew-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--k) * 4); margin-top: auto; }
 .ew-choice .ew-cmd { font: inherit; color: var(--ew-text); border: 0; border-radius: 0; margin: 0; min-height: 0; -webkit-tap-highlight-color: transparent; }
 .ew-choice .ew-cmd:focus-visible { outline: var(--k) solid var(--ew-brass); outline-offset: calc(var(--k) * -1); }

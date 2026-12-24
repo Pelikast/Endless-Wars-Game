@@ -232,7 +232,7 @@ export abstract class PickScreen extends ConsoleScreen {
     if (this.choice) return this.choice.key(key);
     if (this.sheet) return this.sheet.key(key);
     if (this.head?.key(key)) return true;
-    if (key === 'PageUp' || key === 'PageDown') this.stepTab(key === 'PageDown' ? 1 : -1);
+    if (key === 'PageUp' || key === 'PageDown') this.page(key === 'PageDown' ? 1 : -1);
     else if (key === 'ArrowLeft' || key === 'ArrowRight') this.side(key === 'ArrowRight' ? 1 : -1);
     else if (key === 'Escape' || key === 'Backspace') {
       this.hooks.sound('ui:close');
@@ -266,14 +266,20 @@ export abstract class PickScreen extends ConsoleScreen {
     markTabScroll(row);
   }
 
+  /** L / R: the tabs by default. */
+  protected page(dir: 1 | -1): void {
+    this.stepTab(dir);
+  }
+
+  protected scrollPreview(dir: 1 | -1): void {
+    const body = this.part('.ew-pbody');
+    body.scrollTop += dir * Math.max(8, body.clientHeight - 16);
+  }
+
   private stepTab(dir: 1 | -1): void {
     const { tabs, current } = this.tabs();
-    if (tabs.length < 2) {
-      // No tabs: L / R scroll a long preview (the credits).
-      const body = this.part('.ew-pbody');
-      body.scrollTop += dir * Math.max(8, body.clientHeight - 16);
-      return;
-    }
+    // No tabs: L / R scroll a long preview.
+    if (tabs.length < 2) return this.scrollPreview(dir);
     const i = tabs.findIndex((tab) => tab.id === current);
     const next = tabs[(i + dir + tabs.length) % tabs.length];
     if (!next) return;

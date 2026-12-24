@@ -1,5 +1,8 @@
 import type { SceneSource } from '../brand/title-scene.js';
-import { t } from '../i18n/index.js';
+import { changelogFile } from '../changelog/index.js';
+import { readReleases, type Release } from '../changelog/read.js';
+import { language, t } from '../i18n/index.js';
+import { releaseDate, releaseHtml } from './changelog-html.js';
 import { esc } from './dom.js';
 import type { Hint } from './page.js';
 import { PickScreen, type ScreenHooks } from './setup/pick-screen.js';
@@ -33,14 +36,20 @@ interface CreditsHooks extends ScreenHooks {
 
 const list = (items: string[]) => `<ul class="ew-plist">${items.join('')}</ul>`;
 
+type Tab = 'credits' | 'news';
+
 /**
  * Credits: the one screen that names the original games, their makers and
  * the notice that this is an unofficial fan game. Five rows (this game, the
  * original games, thanks, the source code and privacy and rules; A opens the
  * last two), the text of the chosen one in the preview, which L / R scroll
- * when it is long.
+ * when it is long. A second tab, What's new, lists the versions and their
+ * changes; ← → turn the tabs.
  */
 export class CreditsScreen extends PickScreen {
+  private tab: Tab = 'credits';
+  private releases: Release[] = [];
+
   constructor(
     root: HTMLElement,
     platform: 'gba' | 'nds',
@@ -53,16 +62,31 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected tabs() {
-    return { tabs: [{ id: 'credits', label: t('mainMenu.entries.credits') }], current: 'credits' };
+    const tabs: { id: Tab; label: string }[] = [
+      { id: 'credits', label: t('mainMenu.entries.credits') },
+      { id: 'news', label: t('credits.news') },
+    ];
+    return { tabs, current: this.tab };
   }
 
-  protected pickTab(): void {}
+  protected pickTab(id: string): void {
+    this.tab = id === 'news' ? 'news' : 'credits';
+    this.refresh(0);
+  }
+
+  protected override page(dir: 1 | -1): void {
+    this.scrollPreview(dir);
+  }
 
   protected title(): string {
-    return esc(t('mainMenu.entries.credits'));
+    return esc(t(this.tab === 'news' ? 'credits.news' : 'mainMenu.entries.credits'));
   }
 
   protected rows(): ListRow[] {
+    if (this.tab === 'news') {
+      this.releases = readReleases(changelogFile(), language());
+      return this.releases.map((r) => ({ html: `<span class="ew-name">${esc(r.version)}</span><span class="ew-num">${esc(releaseDate(r.date, language()))}</span>` }));
+    }
     const label: Record<Section, string> = {
       about: `Endless Wars v${APP_VERSION} · ${APP_BUILD}`,
       games: t('credits.games'),
@@ -74,6 +98,10 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected preview(i: number): string {
+    if (this.tab === 'news') {
+      const release = this.releases[i];
+      return release ? releaseHtml(release, language()) : '';
+    }
     switch (SECTIONS[i]) {
       case 'games':
         return `${list(GAMES.map((g) => `<li>${esc(g)}</li>`))}<p class="ew-ptext ew-dim">${esc(t('credits.trademarks'))}</p>`;
@@ -92,11 +120,12 @@ export class CreditsScreen extends PickScreen {
   }
 
   protected hints(): Hint[] {
-    return ['move', 'ok', 'back', 'scroll'];
+    // A version has nothing to open.
+    return this.tab === 'news' ? ['move', 'back', 'turn', 'scroll'] : ['move', 'ok', 'back', 'turn', 'scroll'];
   }
 
   protected open(i: number): void {
-    const section = SECTIONS[i];
+    const section = this.tab === 'credits' ? SECTIONS[i] : undefined;
     if (!section || !OPENS.has(section)) return;
     this.credits.sound('ui:confirm');
     if (section === 'privacy') this.credits.privacy();

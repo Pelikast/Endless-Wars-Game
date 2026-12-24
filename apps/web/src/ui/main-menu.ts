@@ -7,6 +7,7 @@ import { ConsoleScreen } from './console-screen.js';
 import { hintsHtml } from './page.js';
 import { APP_VERSION } from './title-screen.js';
 import { isTall, type Fit, type Insets } from './viewport.js';
+import { ChoiceBox, type Question } from './widgets/choice.js';
 import { boxCss, place, type Box } from './widgets/parts.js';
 
 /** One entry of the menu window, in logical pixels (a 16-pixel touch row is 32 CSS pixels or more on phones). */
@@ -67,6 +68,8 @@ export class MainMenu extends ConsoleScreen {
   private logo: LogoView;
   private index = 0;
   private logoAt = { x: 0, y: 0 };
+  /** A window open over the menu: it takes the keys and its own clicks. */
+  private window: ChoiceBox | null = null;
 
   constructor(
     root: HTMLElement,
@@ -107,8 +110,30 @@ export class MainMenu extends ConsoleScreen {
     if (n > 0) item.insertAdjacentHTML('beforeend', ` <b class="ew-badge" aria-label="${esc(t('match.badge', { n }))}">${n}</b>`);
   }
 
+  /** Opens a window over the menu; `answer` gets the choice (null: closed). */
+  ask(q: Question, answer: (id: string | null) => void): void {
+    this.window?.destroy();
+    this.window = new ChoiceBox(this.screen, q, {
+      pick: (id) => {
+        this.closeWindow();
+        answer(id);
+      },
+      sound: this.hooks.sound,
+    });
+    this.window.layout(this.view.fit);
+    this.showHints();
+  }
+
+  /** The browser's Back closes a window first, as Escape does; false without one. */
+  stepBack(): boolean {
+    if (this.gone || !this.window) return false;
+    this.key('Escape');
+    return true;
+  }
+
   /** Keyboard and gamepad (shared handlers). */
   key(key: string): boolean {
+    if (this.window) return this.window.key(key);
     const n = this.entries.length;
     if (key === 'ArrowDown' || key === 'ArrowRight') this.select((this.index + 1) % n);
     else if (key === 'ArrowUp' || key === 'ArrowLeft') this.select((this.index + n - 1) % n);
@@ -123,8 +148,21 @@ export class MainMenu extends ConsoleScreen {
   }
 
   override destroy(): void {
+    this.window?.destroy();
     super.destroy();
     this.logo.destroy();
+  }
+
+  private closeWindow(): void {
+    this.window?.destroy();
+    this.window = null;
+    this.showHints();
+    this.select(this.index, false);
+  }
+
+  private showHints(): void {
+    const band = this.el.querySelector<HTMLElement>('.ew-band');
+    if (band) band.innerHTML = this.window?.hints() ?? hintsHtml(['move', 'ok', 'back']);
   }
 
   private select(i: number, sound = true): void {
@@ -181,6 +219,7 @@ export class MainMenu extends ConsoleScreen {
     const band = this.el.querySelector<HTMLElement>('.ew-band');
     band?.toggleAttribute('hidden', l.tall);
     place(band, { bottom: insets.bottom, 'padding-left': 6 + insets.left });
+    this.window?.layout(fit);
     return l.plate;
   }
 

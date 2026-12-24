@@ -56,3 +56,10 @@
 .ew-bannerrow p { flex: 1; }
 .ew-bannerrow .ew-btn { flex: none; }
 .ew-notifybtns { justify-content: flex-end; margin-top: calc(var(--u) * 4); }
+/* The new version's two buttons stay on one row (a long label wraps inside its button): the banner keeps clear of the entries. */
+.ew-updatebtns { justify-content: flex-end; margin-top: calc(var(--u) * 4); }
+.ew-updatebtns .ew-btn { flex: 0 1 auto; padding: 0; line-height: calc(var(--u) * 10); }
+/* A phone held sideways: narrower, so it sits beside the menu's window rather than over it. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .ew.ew-banner { width: min(calc(100% - var(--u) * 8), calc(var(--u) * 164)); }
+}

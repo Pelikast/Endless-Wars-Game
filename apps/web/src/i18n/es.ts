@@ -62,6 +62,7 @@ export const es: Messages = {
     },
   },
   credits: {
+    news: 'Novedades',
     notice: 'Juego de fans no oficial y gratuito, sin relación con Nintendo ni Intelligent Systems. Necesita tus propias copias de los juegos.',
     games: 'Juegos originales',
     trademarks: 'Advance Wars es una marca de Nintendo. Los juegos fueron creados por Intelligent Systems y publicados por Nintendo. Sus gráficos, música y textos se leen en este dispositivo desde tus propias copias; nada de ellos se copia en Endless Wars.',
@@ -988,6 +989,9 @@ export const es: Messages = {
   update: {
     ready: "Nueva versión lista.",
     reload: "Recargar",
+    changes: "Ver los cambios",
+    close: "Cerrar",
+    none: "No hay lista de cambios que mostrar para esta versión.",
   },
   saves: {
     tab: 'Guardado',
