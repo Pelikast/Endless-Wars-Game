@@ -144,6 +144,12 @@ ranked games, leaderboards (one per level) and replay are those of a shared map.
   the caller has won), and reports never hide it (they are recorded; `moderate.sh hide` still works).
 - One person against one computer. `submit-run` accepts only the map's own CO and tag partner (`challengeCo`), in the
   original variant (`challengeVariant`).
+- **Making the maps** (`packages/mapgen`): seeds drawn at random, each map tried by the computer (about two minutes a map
+  kept; several processes may add to one file), then put in an order where the days differ.
+  ```sh
+  npm run -s daily:gather -- seeds.jsonl --minutes 60           # outside the repository
+  npm run -s daily:gather -- seeds.jsonl --order challenges.json
+  ```
 - **Stocking it** (service role, ahead of time): a JSON array of maps in play order (army 1 a person, army 2
   `"ai": true`, both with a `co`) and the first day.
   ```sh

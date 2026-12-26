@@ -435,7 +435,7 @@ add go in lot S, below, when they have answered.
 - **Shared maps**: `runs`, `ratings`, `leaderboard` and `submit-run` already do what a daily challenge needs; the map page
   (`ui/online/map-page.ts`) has the three tabs.
 
-#### Lot Q: fixes — in progress
+#### Lot Q: fixes — done
 - [x] Q1. *(high)* Unload as in the games: what the three originals do when a hidden unit holds the drop tile (ROM, emulator),
   the same in the engine; one entry per carried unit in the order menu, the dropped unit shown on its tile, Cancel takes back one step.
 - [x] Q2. *(high)* (Dual Strike too; AW2 was right) AW1: each campaign mission starts with its original CO, read from the ROM. The boards are kept: the default
@@ -444,7 +444,7 @@ add go in lot S, below, when they have answered.
 - [x] Q4. *(high)* Battles on an iPhone: pieces of pixels that jump. Find the cause (WebKit, three times density, depth between panels), measure, fix.
 - [x] Q5. *(medium)* Community maps, upright: the top window takes much less height without scrolling; the list gets the room.
 
-#### Lot R: challenge of the day
+#### Lot R: challenge of the day — done (the stock goes on being filled)
 Design (orchestrator; the owner's answers may change it):
 - A challenge is a row of `maps` with a date (`daily_on`, unique): marks, ranked games, boards per level and the server's replay are
   those of the shared maps. It is out of every list and search, and hidden by RLS until its time: 4:00 in Paris, the same instant for everyone.
@@ -455,10 +455,10 @@ Design (orchestrator; the owner's answers may change it):
 - Name: the date, written the way of the player's language (`Intl`), from `daily_on`.
 - [x] R1. *(high)* Generator: small and medium maps, several families (land, river, coast, islands, mountains, pre-deployed,
   fog, weather, the three games' rules), reachability and balance checks, a measure of variety from one day to the next.
-- [ ] R2. *(high)* Trials by the computer, thresholds, one year of stock; a sheet of maps for the owner to look at.
+- [ ] R2. *(high)* Trials by the computer, thresholds (done), a sheet of maps for the owner to look at (sent); one year of stock: 50 days sent on 26/12/2026 (to 13/02/2027), the rest follows.
 - [x] R3. *(high)* Migration (`daily_on`, RLS, `search_maps`, `start_run`), fixed COs in `submit-run`, SQL tests, service and local service.
 - [x] R4. *(medium)* Screen: first entry of the main menu, tabs Today and Previous challenges, level, board, marks; 6 languages.
-- [ ] R5. Full checks, changelog, migration, functions, stock sent, 0.4.1 published on both repositories, live check.
+- [x] R5. Full checks, changelog, migration, functions, stock sent, 0.4.1 published on both repositories, live check.
 
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
