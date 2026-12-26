@@ -208,7 +208,7 @@ async function openBattle(id: string, known?: MatchSummary): Promise<void> {
 }
 
 /** A ranked game against the computer: the service hands out the seed (else the device), the game is kept until it is sent. */
-async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map'>, level: AiLevel, co: string | null, fixBugs = false): Promise<void> {
+async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dailyOn'>, level: AiLevel, co: string | null, fixBugs = false): Promise<void> {
   const run = await startMapRun(m, level, co, fixBugs);
   const setup = starting(run.setup);
   const { ranked } = run;

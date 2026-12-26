@@ -2,7 +2,7 @@ import type { MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import type { DeviceMissionRun, MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket, OldRecord } from './mission-runs.js';
 import type { CloudSave } from './saves.js';
-import type { DeviceRun, LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
+import type { ChallengeQuery, ChallengeSummary, DeviceRun, LeaderboardEntry, MapMeta, MapQuery, MapSummary, Profile, PublishedMap, Rating, RunResult, RunSubmission, RunTicket } from './types.js';
 import type { Checked } from './validate.js';
 
 /**
@@ -35,6 +35,12 @@ export interface OnlineService {
   unpublish(id: string): Promise<void>;
   search(q: MapQuery): Promise<MapSummary[]>;
   get(id: string): Promise<PublishedMap | null>;
+  /**
+   * The challenges of the day open now, newest first (the first is today's, `challengeDay`, when the server
+   * holds it); `get`, marks, ranked games and leaderboards work on them as on shared maps. `search` never
+   * returns one, and nothing gives one before its opening.
+   */
+  challenges(q?: ChallengeQuery): Promise<ChallengeSummary[]>;
   rate(id: string, rating: Rating): Promise<void>;
   myRating(id: string): Promise<Rating | null>;
   report(id: string, reason: string): Promise<void>;

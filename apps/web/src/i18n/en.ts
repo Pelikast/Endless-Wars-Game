@@ -786,6 +786,8 @@ export const en = {
       noName: 'Give the map a name before publishing it.',
       ownMap: 'You cannot rate your own map.',
       rating: 'Marks go from 1 to 5.',
+      challengeCo: 'The challenge of the day is played with the COs of its map.',
+      challengeVariant: 'The challenge of the day is played with the original game’s rules, bugs included.',
       tooMany: 'Too many attempts: try again later.',
       submitted: 'This game was already sent.',
       unverified: 'The rules changed since this game began: it is listed as not verified.',

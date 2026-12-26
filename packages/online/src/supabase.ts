@@ -4,12 +4,14 @@ import { cleanName, isEmail, MAX_REPORT, OnlineError, signedIn, validOrThrow, ty
 import type { DeviceMissionRun, MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket, OldRecord } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import {
+  challengeSummary,
   cloudSave,
   leaderboardEntry,
   mapSummary,
   missionLeaderboardEntry,
   missionRunTicket,
   runTicket,
+  type ChallengeRow,
   type ErrorBody,
   type LeaderboardRow,
   type MapRow,
@@ -24,7 +26,7 @@ import {
 } from './supabase-rows.js';
 import { checkProblemReport } from './problems.js';
 import { checkPublish, cleanMeta } from './validate.js';
-import { RATING_KEYS, type DeviceRun, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
+import { RATING_KEYS, type ChallengeQuery, type ChallengeSummary, type DeviceRun, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
 /** Project settings: the public URL and the anonymous key (public by design; never the service role key). */
 export interface SupabaseConfig {
@@ -265,9 +267,23 @@ export class SupabaseService implements OnlineService {
     });
     return rows.map(mapSummary);
   }
+  /** The row of one map with its tiles; `daily_on` is left out on a server that predates the challenges. */
+  private async mapRows(id: string): Promise<MapWithDataRow[]> {
+    const read = (columns: string) => this.call<MapWithDataRow[]>('GET', `/rest/v1/maps?id=eq.${encodeURIComponent(id)}&select=${columns}`);
+    try {
+      return await read(`${SUMMARY},daily_on,data`);
+    } catch (e) {
+      if (e instanceof OnlineError && e.code === 'invalid' && e.reason?.includes('daily_on')) return read(`${SUMMARY},data`);
+      throw e;
+    }
+  }
   async get(id: string): Promise<PublishedMap | null> {
-    const rows = await this.call<MapWithDataRow[]>('GET', `/rest/v1/maps?id=eq.${encodeURIComponent(id)}&select=${SUMMARY},data`);
-    return rows[0] ? { ...mapSummary(rows[0]), map: rows[0].data } : null;
+    const row = (await this.mapRows(id))[0];
+    return row ? { ...mapSummary(row), map: row.data } : null;
+  }
+  async challenges({ limit = 30, offset = 0 }: ChallengeQuery = {}): Promise<ChallengeSummary[]> {
+    const rows = await this.call<ChallengeRow[]>('POST', '/rest/v1/rpc/daily_challenges', { p_limit: limit, p_offset: offset });
+    return rows.map(challengeSummary).filter((c) => c !== null);
   }
   async rate(id: string, rating: Rating): Promise<void> {
     const me = signedIn(this);

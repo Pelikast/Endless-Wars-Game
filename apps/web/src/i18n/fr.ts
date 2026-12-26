@@ -794,6 +794,8 @@ export const fr: Messages = {
       noName: 'Donne un nom à la carte avant de la publier.',
       ownMap: 'Tu ne peux pas noter ta propre carte.',
       rating: 'Les notes vont de 1 à 5.',
+      challengeCo: 'Le défi du jour se joue avec les CO de sa carte.',
+      challengeVariant: 'Le défi du jour se joue avec les règles du jeu d’origine, bugs compris.',
       tooMany: 'Trop d’essais : réessaie plus tard.',
       submitted: 'Cette partie a déjà été envoyée.',
       unverified: 'Les règles ont changé depuis le début de cette partie : elle est classée comme non vérifiée.',

@@ -243,6 +243,13 @@ describe('a signed-out victory', () => {
     expect(await board(s, versus.id)).toMatchObject([{ verified: true, score: null, rank: null }]);
   });
 
+  it('on a challenge of the day takes the COs of its map and the original variant, whatever is asked', async () => {
+    const [person, computer] = mission.map.players;
+    const map = { ...mission.map, players: [{ ...person!, co: 'awds:andy', tagCo: 'awds:max' }, computer!], rules: { base: 'awds' as const } };
+    const { setup, ranked } = await startMapRun({ id: 'm1', version: 1, map, dailyOn: '2027-01-10' }, 'normal', 'awds:sami', true);
+    expect([setup.cos[0], setup.tagCos?.[0], setup.fixBugs, ranked.ticket.fixBugs]).toEqual(['awds:andy', 'awds:max', undefined, undefined]);
+  });
+
   it('on a community map is played with the device’s ticket and sent at sign-in', async () => {
     // Nobody is signed in on the app's service: the map's seed is the device's.
     const map = { id: 'm1', version: 1, map: mission.map };

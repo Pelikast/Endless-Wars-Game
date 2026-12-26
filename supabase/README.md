@@ -7,7 +7,8 @@ everything on the device (`LocalService`, same checks).
 ## Contenu
 
 - `migrations/`: tables, access rules (RLS), SQL functions (`start_run`, `leaderboard`, `search_maps`,
-  `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`; for online
+  `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`,
+  `daily_challenges` (see "Challenge of the day"); for online
   battles `match_load`, `match_create`, `match_commit`, `match_refusal`, and `match_cancel` / `match_leave` for a battle
   cancelled or left before it starts, migration `20261219150000`; for games played without the server and old records
   `start_device_run`, `start_device_mission_run` and `submit_old_records`, migration `20261224120000`, see "Ranked
@@ -48,7 +49,7 @@ everything on the device (`LocalService`, same checks).
   access rules (`tests.sql`), games registered by the device, unverified games, old records and their boards
   (`kept-scores.sql`), account deletion (`account-deletion.sql`), the publication limit and
   moderation (`moderation.sql`), problem reports (`problem-reports.sql`), online battles and push subscriptions
-  (`matches.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
+  (`matches.sql`), the challenges of the day (`daily.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
   battle through the database's functions with the edge function's own code (`match-play.ts`) and resumes a ranked
   replay from the actions and checkpoint the database holds (`runs-play.ts`); PostgreSQL 16 must be
   installed. `scripts/match-e2e.ts` plays one against the project itself, and `scripts/runs-e2e.ts` sends ranked games to it,
@@ -130,6 +131,29 @@ Tables `runs` (community maps) and `mission_runs` (ROM missions). `status`:
 - **Old records** (best results kept on a device from before 0.4.0, with no game): `submit_old_records` takes up to
   1000, keeps one `unverified` line per player and mission, without a level, replaced only by a better one; an invalid
   entry is skipped, not the whole call.
+
+## Challenge of the day
+
+A challenge is a row of `maps` with a day (`daily_on`, one per day; migration `20261227120000`), so its marks,
+ranked games, leaderboards (one per level) and replay are those of a shared map.
+
+- It opens at **4:00 in Paris** (`daily_opening`; summer time included), the same instant for everyone, and the older
+  ones stay playable. Before that, nobody but the service role sees it: row level security, `start_run`,
+  `start_device_run`, `leaderboard`, marks, reports and the `match` function all refuse it.
+- It has no author, is never returned by `search_maps` (the list is `daily_challenges`, newest first, with the levels
+  the caller has won), and reports never hide it (they are recorded; `moderate.sh hide` still works).
+- One person against one computer. `submit-run` accepts only the map's own CO and tag partner (`challengeCo`), in the
+  original variant (`challengeVariant`).
+- **Stocking it** (service role, ahead of time): a JSON array of maps in play order (army 1 a person, army 2
+  `"ai": true`, both with a `co`) and the first day.
+  ```sh
+  npm run -s daily:stock -- challenges.json 2027-01-01          # dry run: checks the maps, sends nothing
+  SUPABASE_SERVICE_ROLE_KEY=… npm run -s daily:stock -- challenges.json 2027-01-01 --send
+  SUPABASE_SERVICE_ROLE_KEY=… npm run -s daily:stock -- --status   # how many days are left
+  ```
+  Map `i` of the file is the challenge of the first day + `i`; a day already stocked is never replaced, so the same
+  file can be sent again after a failure. The file and the stock are secrets until their days open: never commit them.
+  A map sent can only be changed by hand (there is no command to replace a day).
 
 ## Leaderboard rules
 

@@ -23,7 +23,8 @@
     "golden:extract": "vite-node scripts/golden/extract.ts",
     "golden:soak": "vite-node scripts/golden/soak.ts",
     "rom:probe": "vite-node scripts/rom-probe.ts",
-    "replay:report": "vite-node scripts/replay-report.ts"
+    "replay:report": "vite-node scripts/replay-report.ts",
+    "daily:stock": "vite-node scripts/daily-stock.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

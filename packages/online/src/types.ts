@@ -47,10 +47,25 @@ export interface MapSummary {
   ratings: number;
   /** Average of each mark (null while nobody gave it). */
   averages: Record<RatingKey, number | null>;
+  /** A challenge of the day: the day it opened, 'YYYY-MM-DD' (absent: a shared map). */
+  dailyOn?: string;
 }
 
 export interface PublishedMap extends MapSummary {
   map: MapDef;
+}
+
+/** A challenge of the day as listed: it has no author (`owner` null). */
+export interface ChallengeSummary extends MapSummary {
+  dailyOn: string;
+  /** Levels at which the signed-in player has a verified win, easiest first. */
+  wonLevels: AiLevel[];
+}
+
+/** A page of the challenges, newest first: `limit` at most 60 (30 when absent). */
+export interface ChallengeQuery {
+  limit?: number;
+  offset?: number;
 }
 
 export type MapSort = 'top' | 'new' | 'plays';

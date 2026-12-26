@@ -46,11 +46,12 @@ let failed = 0;
 for (const run of runs) {
   try {
     const id = encodeURIComponent(run.id);
-    const [map] = (await rest(`maps?id=eq.${encodeURIComponent(run.map_id)}&select=data,version`)) as { data: MapDef; version: number }[];
+    const [map] = (await rest(`maps?id=eq.${encodeURIComponent(run.map_id)}&select=data,version,daily_on`)) as { data: MapDef; version: number; daily_on: string | null }[];
     let fields: Record<string, unknown>;
     if (!map || map.version !== run.map_version) fields = { status: 'rejected', reason: 'version' };
     else {
-      const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] }, { fixBugs: run.fixed_bugs });
+      const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
+      const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, { fixBugs: run.fixed_bugs, challenge: !!map.daily_on });
       if (r.ok) fields = { status: 'verified', won: r.value.won, days: r.value.days, units_lost: r.value.unitsLost, units_built: r.value.unitsBuilt, damage_dealt: r.value.damageDealt };
       else {
         const claim = checkClaim(run.claim);

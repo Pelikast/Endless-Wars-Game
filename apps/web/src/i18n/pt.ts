@@ -788,6 +788,8 @@ export const pt: Messages = {
       noName: 'Dá um nome ao mapa antes de o publicar.',
       ownMap: 'Não podes avaliar o teu próprio mapa.',
       rating: 'As notas vão de 1 a 5.',
+      challengeCo: 'O desafio do dia joga-se com os CO do seu mapa.',
+      challengeVariant: 'O desafio do dia joga-se com as regras do jogo original, erros incluídos.',
       tooMany: 'Demasiadas tentativas: tenta mais tarde.',
       submitted: 'Este jogo já foi enviado.',
       unverified: 'As regras mudaram desde o início desta partida: aparece como não verificada.',

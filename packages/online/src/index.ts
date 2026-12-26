@@ -6,6 +6,8 @@ export * from './rules-revision.js';
 export * from './claims.js';
 export * from './cos.js';
 export * from './service.js';
+export * from './daily.js';
+export * from './daily-stock.js';
 export * from './local.js';
 export * from './supabase.js';
 export * from './saves.js';

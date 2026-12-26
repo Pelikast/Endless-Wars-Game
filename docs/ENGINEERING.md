@@ -60,6 +60,7 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    `awm-published`, `awm.missionRun` (ticket of a ranked mission game in progress; optional field `user`, the player it was handed to, since 24/12/2026), `awm-install-hint` (install tip
    already dismissed), `awm-old-records` (since 24/12/2026: mission id → `at` of each record from before 0.4.0 already sent to the leaderboards);
    since 24/12/2026 also the optional fields `setup.rulesRevision` and `ranked.user` / `ranked.device` in `awm.save`, `level` and `fixBugs` in an `awm.records` entry (absent: a record from before 0.4.0);
+   optional field `dailyOn` on a map of `awm-online-local` since 26/12/2026 (a challenge of the day kept on the device);
    IndexedDB `awm-runs` (store `waiting`, key `key`: won games waiting for their leaderboard, 40 at most, since 24/12/2026); IndexedDB `awm-maps`, `awm-rom` (`roms`, `romBytes`), `awm-match-seen` (`views`: the last view of each online battle presented to each player, keyed `<battle>/<player>`, the 30 most recent, since 17/12/2026); OPFS; `MapDef`/`.awm.json`
    (`formatVersion`); `GameState` (save and server resume point `runs.checkpoint`); ROM kits (`ArtKit`, `SoundKit`,
    `BattleKit`, `UiKit`, `RomMission`). No field is removed or renamed; an **optional** field is added with a default

@@ -1,9 +1,10 @@
 import type { GameId, MapDef } from '@awm/engine';
-import type { AiLevel } from '@awm/ai';
+import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import { isDay } from './daily.js';
 import type { MissionLeaderboardEntry, MissionRunTicket } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import type { OnlineErrorCode } from './service.js';
-import type { LeaderboardEntry, MapSummary, RatingKey, RunTicket } from './types.js';
+import type { ChallengeSummary, LeaderboardEntry, MapSummary, RatingKey, RunTicket } from './types.js';
 
 /**
  * What the Supabase project answers, as its schema (supabase/migrations) and GoTrue define it, and the
@@ -32,7 +33,12 @@ export interface MapRow {
   avg_balance: number | null;
   avg_looks: number | null;
   avg_difficulty: number | null;
+  /** A challenge's day; absent before the `daily_challenges` migration and where it is not asked for. */
+  daily_on?: string | null;
 }
+
+/** A line of `daily_challenges`: a challenge has no owner. */
+export type ChallengeRow = Omit<MapRow, 'owner'> & { won_levels: string[] | null };
 
 export type MapWithDataRow = MapRow & { data: MapDef };
 
@@ -119,7 +125,14 @@ export function mapSummary(r: MapRow): MapSummary {
     plays: r.plays ?? 0,
     ratings: r.ratings ?? 0,
     averages: { fun: r.avg_fun ?? null, balance: r.avg_balance ?? null, looks: r.avg_looks ?? null, difficulty: r.avg_difficulty ?? null },
+    ...(isDay(r.daily_on) ? { dailyOn: r.daily_on } : {}),
   };
+}
+
+/** A listed challenge; null for a row without its day (left out of the list). */
+export function challengeSummary(r: ChallengeRow): ChallengeSummary | null {
+  if (!isDay(r.daily_on)) return null;
+  return { ...mapSummary({ ...r, owner: null }), dailyOn: r.daily_on, wonLevels: AI_LEVELS.filter((l) => r.won_levels?.includes(l)) };
 }
 
 export function runTicket(r: RunTicketRow): RunTicket {

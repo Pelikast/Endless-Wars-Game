@@ -8,6 +8,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { admin, caller, fail, json, serve } from '../_shared/http.ts';
 import {
+  challengeIsOpen,
   checkMatchMap,
   checkMatchRequest,
   createDevicesMatch,
@@ -48,9 +49,11 @@ async function refusal(db: SupabaseClient, me: string, isNew: boolean): Promise<
 
 /** A published map a battle may be played on: visible to the caller, and checked as for publication (`checkMatchMap`). */
 async function publishedMap(db: SupabaseClient, me: string, mapId: string): Promise<{ ok: true; map: unknown } | { ok: false; answer: Response }> {
-  const { data, error } = await db.from('maps').select('data, hidden, owner').eq('id', mapId).maybeSingle();
+  const { data, error } = await db.from('maps').select('data, hidden, owner, daily_on').eq('id', mapId).maybeSingle();
   if (error) throw error;
-  if (!data || (data.hidden && data.owner !== me)) return { ok: false, answer: fail('notFound', undefined, 404) };
+  // A challenge of the day not open yet is nobody's to see, a battle's players included.
+  const unopened = !!data?.daily_on && !challengeIsOpen(data.daily_on, new Date());
+  if (!data || unopened || (data.hidden && data.owner !== me)) return { ok: false, answer: fail('notFound', undefined, 404) };
   const checked = checkMatchMap(data.data);
   return checked.ok ? { ok: true, map: checked.value } : { ok: false, answer: fail('invalid', checked.reason) };
 }

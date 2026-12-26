@@ -1,6 +1,7 @@
 import type { MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { checkClaim, refusal, type RunClaim } from './claims.js';
+import { checkChallengeStart, isShown, listChallenges, newChallenge } from './local-daily.js';
 import { mapBoard, missionBoard } from './local-boards.js';
 import type { LocalData, LocalStorageLike, StoredGame, StoredMap, StoredMissionRun, StoredRun } from './local-data.js';
 import { checkDeviceQuota, deviceDate, deviceRunOf, keepOldRecords } from './local-device.js';
@@ -10,7 +11,7 @@ import { checkMissionContent, missionHash } from './missions.js';
 import { RULES_REVISION } from './rules-revision.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import { checkPublish, cleanMeta, verifyRun } from './validate.js';
-import { RATING_KEYS, type DeviceRun, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
+import { RATING_KEYS, type ChallengeQuery, type ChallengeSummary, type DeviceRun, type LeaderboardEntry, type MapMeta, type MapQuery, type MapSummary, type Profile, type PublishedMap, type Rating, type RunResult, type RunSubmission, type RunTicket } from './types.js';
 
 export type { LocalData, LocalStorageLike } from './local-data.js';
 
@@ -32,8 +33,16 @@ export class LocalService implements OnlineService {
     this.d = storage?.load() ?? empty();
   }
 
+  private date() {
+    return this.opts.now?.() ?? new Date();
+  }
   private now() {
-    return (this.opts.now?.() ?? new Date()).toISOString();
+    return this.date().toISOString();
+  }
+  /** The map of this id, unless it is a challenge not open yet (hidden by the server's rules). */
+  private shown(id: string): StoredMap | undefined {
+    const m = this.d.maps[id];
+    return m && isShown(m, this.date()) ? m : undefined;
   }
   private id(prefix: string) {
     return `${prefix}${this.d.next++}`;
@@ -158,6 +167,7 @@ export class LocalService implements OnlineService {
       plays: players.size,
       ratings: marks.length,
       averages,
+      ...(m.dailyOn ? { dailyOn: m.dailyOn } : {}),
     };
   }
 
@@ -167,7 +177,7 @@ export class LocalService implements OnlineService {
     const now = this.now();
     let m: StoredMap;
     if (id) {
-      const old = this.d.maps[id];
+      const old = this.shown(id);
       if (!old) throw new OnlineError('notFound');
       if (old.owner !== me.id) throw new OnlineError('notOwner');
       m = { ...old, map: checked, meta: cleanMeta(meta), version: old.version + 1, updatedAt: now };
@@ -180,7 +190,7 @@ export class LocalService implements OnlineService {
   }
   async unpublish(id: string): Promise<void> {
     const me = this.me();
-    const m = this.d.maps[id];
+    const m = this.shown(id);
     if (!m) throw new OnlineError('notFound');
     if (m.owner !== me.id) throw new OnlineError('notOwner');
     delete this.d.maps[id];
@@ -190,6 +200,7 @@ export class LocalService implements OnlineService {
   async search(q: MapQuery): Promise<MapSummary[]> {
     const words = (q.text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
     let list = Object.values(this.d.maps)
+      .filter((m) => !m.dailyOn)
       .map((m) => this.summary(m))
       .filter((s) => {
         if (q.base && s.base !== q.base) return false;
@@ -207,12 +218,25 @@ export class LocalService implements OnlineService {
     return list.slice(offset, offset + Math.min(q.limit ?? 20, 50));
   }
   async get(id: string): Promise<PublishedMap | null> {
-    const m = this.d.maps[id];
+    const m = this.shown(id);
     return m ? { ...this.summary(m), map: structuredClone(m.map) } : null;
+  }
+  async challenges(q: ChallengeQuery = {}): Promise<ChallengeSummary[]> {
+    return listChallenges(this.d, this.user()?.id, this.date(), (m) => this.summary(m), q);
+  }
+  /**
+   * Keeps a challenge on this device, as `scripts/daily-stock.ts` stocks the server (tests and development:
+   * not part of the service). One per day; it shows from its opening on.
+   */
+  putChallenge(day: string, map: MapDef): MapSummary {
+    const m = newChallenge(this.d.maps, this.id('m'), day, map, this.now());
+    this.d.maps[m.id] = m;
+    this.save();
+    return this.summary(m);
   }
   async rate(id: string, rating: Rating): Promise<void> {
     const me = this.me();
-    const m = this.d.maps[id];
+    const m = this.shown(id);
     if (!m) throw new OnlineError('notFound');
     if (m.owner === me.id) throw new OnlineError('invalid', 'ownMap');
     const clean: Rating = {};
@@ -232,7 +256,7 @@ export class LocalService implements OnlineService {
   }
   async report(id: string, reason: string): Promise<void> {
     const me = this.me();
-    if (!this.d.maps[id]) throw new OnlineError('notFound');
+    if (!this.shown(id)) throw new OnlineError('notFound');
     // One report per person and map, as on the server (a second one is ignored).
     if (this.d.reports.some((r) => r.map === id && r.user === me.id)) return;
     this.d.reports.push({ map: id, user: me.id, reason: reason.slice(0, MAX_REPORT) });
@@ -241,8 +265,9 @@ export class LocalService implements OnlineService {
 
   async startRun(mapId: string, level: AiLevel, fixBugs = false): Promise<RunTicket> {
     const me = this.me();
-    const m = this.d.maps[mapId];
+    const m = this.shown(mapId);
     if (!m) throw new OnlineError('notFound');
+    checkChallengeStart(m, fixBugs);
     const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     this.d.runs[run.runId] = run;
     this.save();
@@ -257,9 +282,10 @@ export class LocalService implements OnlineService {
     const me = this.me();
     const kept = deviceRunOf(this.d.runs, me.id, g.key);
     if (kept) return runTicketOf(kept);
-    const m = this.d.maps[g.mapId];
+    const m = this.shown(g.mapId);
     if (!m) throw new OnlineError('notFound');
     if (m.version !== g.version) throw new OnlineError('invalid', 'version');
+    checkChallengeStart(m, g.fixBugs);
     checkDeviceQuota(this.d.runs, me.id, this.now());
     const { mapId, version, seed, level, aiRevision, fixBugs } = g;
     const run: StoredRun = { runId: this.id('r'), mapId, version, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started', ...this.deviceMark(g) };
@@ -273,7 +299,7 @@ export class LocalService implements OnlineService {
     const m = this.d.maps[run.mapId];
     if (!m || m.version !== run.version) return this.refuse(run, 'version', sub, claim);
     // Runs stored before AI revisions existed were played against revision 0.
-    const r = verifyRun(run.mapId, m.map, run.seed, run.level, run.aiRevision ?? 0, sub, { fixBugs: run.fixBugs });
+    const r = verifyRun(run.mapId, m.map, run.seed, run.level, run.aiRevision ?? 0, sub, { fixBugs: run.fixBugs, challenge: !!m.dailyOn });
     if (!r.ok) return this.refuse(run, r.reason, sub, claim);
     Object.assign(run, { status: 'verified', score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
@@ -282,7 +308,7 @@ export class LocalService implements OnlineService {
     return { ok: true, score: r.value, rank };
   }
   async leaderboard(mapId: string, level: AiLevel, limit = 50, fixBugs = false): Promise<LeaderboardEntry[]> {
-    return mapBoard(this.d, mapId, level, limit, fixBugs);
+    return this.shown(mapId) ? mapBoard(this.d, mapId, level, limit, fixBugs) : [];
   }
 
   async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {

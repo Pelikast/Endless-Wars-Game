@@ -32,7 +32,7 @@ serve(async (body, req) => {
   const write = (fields: Record<string, unknown>) => writePending(db, 'runs', runId, fields);
   const finish = (fields: Record<string, unknown>) => write({ ...fields, finished_at: new Date().toISOString(), checkpoint: null });
 
-  const { data: map, error: mapError } = await db.from('maps').select('data, version').eq('id', run.map_id).maybeSingle();
+  const { data: map, error: mapError } = await db.from('maps').select('data, version, daily_on').eq('id', run.map_id).maybeSingle();
   if (mapError) throw mapError;
   if (!map || map.version !== run.map_version) {
     await finish({ status: 'rejected', reason: 'version' });
@@ -41,7 +41,9 @@ serve(async (body, req) => {
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
   const deadline = Date.now() + BUDGET_MS;
   // ai_revision: the computer player the run was started against (0 for runs started before the column existed); fixed_bugs: the variant it was started in (only the row's own value counts, never the request's).
-  const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, { deadline, fixBugs: run.fixed_bugs === true, ...(run.checkpoint ? { from: run.checkpoint } : {}) });
+  // daily_on: a challenge of the day, whose COs the map fixes.
+  const options = { deadline, fixBugs: run.fixed_bugs === true, challenge: map.daily_on !== null, ...(run.checkpoint ? { from: run.checkpoint } : {}) };
+  const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, options);
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     await write({ checkpoint: r.checkpoint });
     return json({ ok: false, reason: 'pending', done: r.checkpoint.index, total: sub.actions.length });

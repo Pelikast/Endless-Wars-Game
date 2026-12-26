@@ -14,6 +14,8 @@ export interface StoredMap {
   version: number;
   createdAt: string;
   updatedAt: string;
+  /** A challenge of the day ('YYYY-MM-DD'), with no owner (absent: a shared map). */
+  dailyOn?: string;
 }
 
 /** A started game, whatever it is played on: who plays it, how it ended and where it came from. */

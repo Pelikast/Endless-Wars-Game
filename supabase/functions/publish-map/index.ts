@@ -1,6 +1,6 @@
 // Publishes a map or a new version of one: the engine's checks run here, then the row is written with the service role.
 import { admin, caller, CHECK_VIOLATION, fail, isUuid, json, serve, TOO_MANY } from '../_shared/http.ts';
-import { checkPublish, cleanMeta } from '../_shared/awm.js';
+import { checkPublish, cleanMeta, mapColumns } from '../_shared/awm.js';
 
 serve(async (body, req) => {
   const db = admin();
@@ -18,18 +18,7 @@ serve(async (body, req) => {
   if (!checked.ok) return fail('invalid', checked.reason);
   const map = checked.value;
   const meta = cleanMeta(body.meta as Parameters<typeof cleanMeta>[0]);
-  const row = {
-    name: map.name,
-    description: meta.description,
-    tags: meta.tags,
-    base: map.rules.base,
-    custom: !!map.rules.custom,
-    width: map.width,
-    height: map.height,
-    players: map.players.length,
-    data: map,
-    updated_at: new Date().toISOString(),
-  };
+  const row = { ...mapColumns(map, meta), updated_at: new Date().toISOString() };
   const written = async (q: PromiseLike<{ data: { id: string } | null; error: { code?: string; message: string } | null }>) => {
     const { data, error } = await q;
     if (error?.code === CHECK_VIOLATION) return fail('invalid', 'size');

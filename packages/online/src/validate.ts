@@ -113,6 +113,21 @@ export function checkPublish(map: unknown): Checked<MapDef> {
   return { ok: true, value: parsed };
 }
 
+/** The row of the `maps` table a checked map and what its creator wrote give (publication, challenge stock). */
+export function mapColumns(map: MapDef, meta: MapMeta) {
+  return {
+    name: map.name,
+    description: meta.description,
+    tags: meta.tags,
+    base: map.rules.base,
+    custom: !!map.rules.custom,
+    width: map.width,
+    height: map.height,
+    players: map.players.length,
+    data: map,
+  };
+}
+
 /**
  * The setup of a ranked game: player 1 (index 0) is the person, every other
  * army is the computer at the ticket's level and AI revision with the map's
@@ -263,7 +278,19 @@ export function checkRunInputs(level: AiLevel, aiRevision: number, sub: Pick<Run
   return null;
 }
 
-/** Replays a submitted ranked game on a shared map (`replayRanked`) and scores it. */
+/**
+ * Why a ranked game on a challenge of the day is refused, or null. The map fixes the person's CO and tag
+ * partner (the computer's are always the map's), and only the original variant counts, so that a challenge
+ * has one leaderboard per level.
+ */
+function challengeRefusal(map: MapDef, sub: Pick<RunSubmission, 'cos' | 'tagCos'>, fixBugs?: boolean): 'challengeVariant' | 'challengeCo' | null {
+  if (fixBugs) return 'challengeVariant';
+  const own = map.players[0];
+  const same = (sub.cos[0] ?? null) === (own?.co ?? null) && (sub.tagCos?.[0] ?? null) === (own?.tagCo ?? null);
+  return same ? null : 'challengeCo';
+}
+
+/** Replays a submitted ranked game on a shared map (`replayRanked`) and scores it; `challenge`: the map is a challenge of the day. */
 export function verifyRun(
   mapId: string,
   map: MapDef,
@@ -271,9 +298,9 @@ export function verifyRun(
   level: AiLevel,
   aiRevision: number,
   sub: Pick<RunSubmission, 'cos' | 'tagCos' | 'actions'>,
-  opts: ReplayOptions & RunVariant = {},
+  opts: ReplayOptions & RunVariant & { challenge?: boolean } = {},
 ): RunCheck {
-  const bad = checkRunInputs(level, aiRevision, sub);
+  const bad = checkRunInputs(level, aiRevision, sub) ?? (opts.challenge ? challengeRefusal(map, sub, opts.fixBugs) : null);
   if (bad) return { ok: false, reason: bad };
   const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos, opts.fixBugs);
   const humanCo = setup.cos[0];

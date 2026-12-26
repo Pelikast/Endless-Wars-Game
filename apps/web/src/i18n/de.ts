@@ -788,6 +788,8 @@ export const de: Messages = {
       noName: 'Gib der Karte vor dem Veröffentlichen einen Namen.',
       ownMap: 'Du kannst deine eigene Karte nicht bewerten.',
       rating: 'Bewertungen gehen von 1 bis 5.',
+      challengeCo: 'Die Herausforderung des Tages wird mit den COs ihrer Karte gespielt.',
+      challengeVariant: 'Die Herausforderung des Tages wird mit den Regeln des Originalspiels gespielt, Fehler inbegriffen.',
       tooMany: 'Zu viele Versuche: Versuche es später erneut.',
       submitted: 'Dieses Spiel wurde bereits gesendet.',
       unverified: 'Die Regeln haben sich seit Beginn dieser Partie geändert: Sie steht als ungeprüft in der Liste.',

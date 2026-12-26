@@ -23,18 +23,24 @@ async function serverTicket(mapId: string, level: AiLevel, fixBugs: boolean): Pr
   }
 }
 
-/** A ranked game starting on a map: its setup and what is kept of it until it ends. */
+/**
+ * A ranked game starting on a map: its setup and what is kept of it until it ends. On a challenge of the
+ * day the map fixes the COs and the original variant, whatever is asked (the server's replay refuses else).
+ */
 export async function startMapRun(
-  m: Pick<PublishedMap, 'id' | 'version' | 'map'>,
+  m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dailyOn'>,
   level: AiLevel,
-  co: string | null,
-  fixBugs: boolean,
+  chosen: string | null,
+  wantFixed: boolean,
 ): Promise<{ setup: GameSetup; ranked: RankedGame }> {
+  const own = m.dailyOn ? m.map.players[0] : undefined;
+  const co = m.dailyOn ? own?.co ?? null : chosen;
+  const fixBugs = !m.dailyOn && wantFixed;
   const handed = await serverTicket(m.id, level, fixBugs);
   const ticket = handed ?? { runId: '', mapId: m.id, version: m.version, seed: randomSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}) };
   const user = online().user()?.id;
   const ranked: RankedGame = { ticket, startedAt: Date.now(), ...(user ? { user } : {}), ...(handed ? {} : { device: true }) };
-  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co], undefined, ticket.fixBugs);
+  const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co], own ? [own.tagCo ?? null] : undefined, ticket.fixBugs);
   return { setup, ranked };
 }
 
