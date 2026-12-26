@@ -24,7 +24,10 @@
     "golden:soak": "vite-node scripts/golden/soak.ts",
     "rom:probe": "vite-node scripts/rom-probe.ts",
     "replay:report": "vite-node scripts/replay-report.ts",
-    "daily:stock": "vite-node scripts/daily-stock.ts"
+    "daily:stock": "vite-node scripts/daily-stock.ts",
+    "daily:trial": "vite-node scripts/daily/trial.ts",
+    "daily:sheet": "vite-node scripts/daily/sheet.ts",
+    "daily:gather": "vite-node scripts/daily/gather.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

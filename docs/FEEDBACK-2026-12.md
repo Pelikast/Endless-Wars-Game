@@ -453,7 +453,7 @@ Design (orchestrator; the owner's answers may change it):
   balance. The stock (one year) waits on the server; the seeds are drawn at random, so nobody can compute the next map.
 - One person against one computer, COs drawn and fixed (checked by the server), level free, one board per level.
 - Name: the date, written the way of the player's language (`Intl`), from `daily_on`.
-- [ ] R1. *(high)* Generator: small and medium maps, several families (land, river, coast, islands, mountains, pre-deployed,
+- [x] R1. *(high)* Generator: small and medium maps, several families (land, river, coast, islands, mountains, pre-deployed,
   fog, weather, the three games' rules), reachability and balance checks, a measure of variety from one day to the next.
 - [ ] R2. *(high)* Trials by the computer, thresholds, one year of stock; a sheet of maps for the owner to look at.
 - [x] R3. *(high)* Migration (`daily_on`, RLS, `search_maps`, `start_run`), fixed COs in `submit-run`, SQL tests, service and local service.

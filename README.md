@@ -68,6 +68,7 @@ Known gaps and plans: [`docs/BUGS.md`](docs/BUGS.md), [`docs/RELEASE.md`](docs/R
 | `packages/ai` | The computer opponent (`gba/` and `ds/` follow the original games' AI). Deterministic. |
 | `packages/rom` | Readers for the GBA and DS ROMs: maps, scripts, art, sound, save files. |
 | `packages/online` | The online service interface and the checks the client and the server share (replays). |
+| `packages/mapgen` | The challenge of the day: maps generated from a seed, checked, then tried by the computer. |
 | `supabase/` | Database schema, row-level security, and the edge functions that verify ranked games. |
 | `apps/web` | The game client (PWA): rendering (PixiJS, three.js), audio, editor, interface, six languages. |
 | `tools/extract` | Python scripts that extracted the rule numbers in `packages/engine/data` from the ROMs. |
