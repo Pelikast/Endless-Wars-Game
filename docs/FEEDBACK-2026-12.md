@@ -441,7 +441,7 @@ add go in lot S, below, when they have answered.
 - [x] Q2. *(high)* (Dual Strike too; AW2 was right) AW1: each campaign mission starts with its original CO, read from the ROM. The boards are kept: the default
   CO stays out of the mission's fingerprint.
 - [x] Q3. *(medium)* The carried units (picture, HP) on the plate of the unit under the cursor, and in the info sheet; an enemy's only when the games show it.
-- [ ] Q4. *(high)* Battles on an iPhone: pieces of pixels that jump. Find the cause (WebKit, three times density, depth between panels), measure, fix.
+- [x] Q4. *(high)* Battles on an iPhone: pieces of pixels that jump. Find the cause (WebKit, three times density, depth between panels), measure, fix.
 - [x] Q5. *(medium)* Community maps, upright: the top window takes much less height without scrolling; the list gets the room.
 
 #### Lot R: challenge of the day

@@ -8,6 +8,7 @@ export const de: Notes = {
     "Die Karte eines Transporters zeigt die Einheiten an Bord.",
     "Jede Kampagnenmission beginnt mit ihrem ursprünglichen Kommandanten.",
     "Die Liste der Community-Karten hat mehr Platz.",
+    "HD-2D-Kämpfe: Explosionen, Blitze und Teile von Einheiten springen und flackern nicht mehr, und die HP-Tafeln bleiben ruhig.",
   ],
   '0.4.0': [
     "Deine Punktzahlen gehen nicht mehr verloren: Ein Sieg wartet auf deinem Gerät und wird gesendet, wenn du dich anmeldest oder wieder online bist. Auch deine Rekorde von vor dieser Version werden gesendet, als „ungeprüft“ markiert.",

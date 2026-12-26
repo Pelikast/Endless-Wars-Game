@@ -8,6 +8,7 @@ export const fr: Notes = {
     "La fiche d’un transport montre les unités à son bord.",
     "Chaque mission de campagne commence avec son CO d’origine.",
     "La liste des cartes communautaires a plus de place.",
+    "Combats HD-2D : les explosions, les éclairs et les morceaux d’unités ne sautent plus et ne clignotent plus, et les panneaux de PV restent en place.",
   ],
   '0.4.0': [
     "Tes scores ne se perdent plus : une victoire attend sur ton appareil et part quand tu te connectes ou reviens en ligne. Tes records d’avant cette version partent aussi, marqués « non vérifié ».",

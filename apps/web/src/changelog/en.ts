@@ -6,6 +6,7 @@ export const en = {
     "A transport's card shows the units it carries.",
     "Every campaign mission starts on its original commander.",
     "The list of community maps has more room.",
+    "HD-2D battles: explosions, flashes and parts of units no longer jump or flicker, and the HP panels stay still.",
   ],
   '0.4.0': [
     "Your scores are no longer lost: a win waits on your device and is sent when you sign in or come back online. Your records from before this version are sent too, marked \"not verified\".",

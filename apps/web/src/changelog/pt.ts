@@ -8,6 +8,7 @@ export const pt: Notes = {
     "A ficha de um transporte mostra as unidades a bordo.",
     "Cada missão de campanha começa com o seu comandante original.",
     "A lista dos mapas da comunidade tem mais espaço.",
+    "Combates HD-2D: as explosões, os clarões e as partes das unidades já não saltam nem piscam, e os painéis de PV ficam quietos.",
   ],
   '0.4.0': [
     "As tuas pontuações já não se perdem: uma vitória espera no teu dispositivo e é enviada quando inicias sessão ou voltas a ter ligação. Os teus recordes anteriores a esta versão também são enviados, marcados como «não verificado».",

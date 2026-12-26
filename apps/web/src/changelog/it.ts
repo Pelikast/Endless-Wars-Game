@@ -8,6 +8,7 @@ export const it: Notes = {
     "La scheda di un trasporto mostra le unità a bordo.",
     "Ogni missione della campagna comincia con il suo comandante originale.",
     "L’elenco delle mappe della community ha più spazio.",
+    "Battaglie HD-2D: esplosioni, lampi e parti delle unità non saltano e non lampeggiano più, e i pannelli dei PV restano fermi.",
   ],
   '0.4.0': [
     "I tuoi punteggi non si perdono più: una vittoria resta in attesa sul tuo dispositivo e viene inviata quando accedi o torni online. Vengono inviati anche i tuoi record precedenti a questa versione, segnati come «non verificato».",
