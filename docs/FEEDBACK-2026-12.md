@@ -457,7 +457,7 @@ Design (orchestrator; the owner's answers may change it):
   fog, weather, the three games' rules), reachability and balance checks, a measure of variety from one day to the next.
 - [ ] R2. *(high)* Trials by the computer, thresholds, one year of stock; a sheet of maps for the owner to look at.
 - [x] R3. *(high)* Migration (`daily_on`, RLS, `search_maps`, `start_run`), fixed COs in `submit-run`, SQL tests, service and local service.
-- [ ] R4. *(medium)* Screen: first entry of the main menu, tabs Today and Previous challenges, level, board, marks; 6 languages.
+- [x] R4. *(medium)* Screen: first entry of the main menu, tabs Today and Previous challenges, level, board, marks; 6 languages.
 - [ ] R5. Full checks, changelog, migration, functions, stock sent, 0.4.1 published on both repositories, live check.
 
 ### Lot H (later): map editor
