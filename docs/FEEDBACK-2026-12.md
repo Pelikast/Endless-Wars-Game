@@ -418,6 +418,48 @@ Results of lot P (the owner answered "Oui" to its launch, publication included, 
   for the functions, and the owner allowed each.
 - Left as is: the new-version note is out of reach of the keyboard and the gamepad, as before (the menu takes every key).
 
+### Version 0.4.1: lots Q and R (asked by the owner on 26/12/2026, session 118)
+The owner asked for six points, then publication as 0.4.1 once all are done. The leftovers of earlier lots they choose to
+add go in lot S, below, when they have answered.
+
+#### Findings (26/12/2026; do not look up again)
+- **Unload**: `game/orders.ts` and `game/controller.ts` hold the drops back until all are chosen. A tap beside the blue
+  tiles, or Cancel, throws away every drop already chosen (`drops: []`) and goes back to the first menu; which unit is
+  being dropped is said nowhere. `dropTiles` leaves out only the units in sight, so a tile under a hidden enemy is offered, then
+  the engine refuses the whole order (`drop tile occupied`, `refused.dropOccupied`).
+- **AW1's COs**: every campaign entry has CO 0 in the player's slot (`coChoice`), and `aw1.ts` then writes
+  `DEFAULT_CO[army]`, Andy, on all 34 missions. The missions met several times (Max Strikes!, Captain Drake!, Naval Clash!, Wings of
+  Victory!, Battle Mystery!) are one map per CO in the original: the CO comes from the campaign's own progress, not
+  from the map table. AW2 and Dual Strike name theirs.
+- **Cargo**: only listed as text in the info sheet (`ui/game/sheets.ts`); the plate at the bottom (`ui/game/tile-card.ts`) says nothing.
+- **Shared maps**: `runs`, `ratings`, `leaderboard` and `submit-run` already do what a daily challenge needs; the map page
+  (`ui/online/map-page.ts`) has the three tabs.
+
+#### Lot Q: fixes — in progress
+- [ ] Q1. *(high)* Unload as in the games: what the three originals do when a hidden unit holds the drop tile (ROM, emulator),
+  the same in the engine; one entry per carried unit in the order menu, the dropped unit shown on its tile, Cancel takes back one step.
+- [ ] Q2. *(high)* AW1: each campaign mission starts with its original CO, read from the ROM. The boards are kept: the default
+  CO stays out of the mission's fingerprint.
+- [ ] Q3. *(medium)* The carried units (picture, HP) on the plate of the unit under the cursor, and in the info sheet; an enemy's only when the games show it.
+- [ ] Q4. *(high)* Battles on an iPhone: pieces of pixels that jump. Find the cause (WebKit, three times density, depth between panels), measure, fix.
+- [ ] Q5. *(medium)* Community maps, upright: the top window takes much less height without scrolling; the list gets the room.
+
+#### Lot R: challenge of the day
+Design (orchestrator; the owner's answers may change it):
+- A challenge is a row of `maps` with a date (`daily_on`, unique): marks, ranked games, boards per level and the server's replay are
+  those of the shared maps. It is out of every list and search, and hidden by RLS until its time: 4:00 in Paris, the same instant for everyone.
+- Maps come from a generator run **ahead of time** (`packages/mapgen`, `scripts/`), not at 4:00: each one is kept only after the
+  computer has played it on both sides, so that every challenge online has been won from the player's seat, within bounds of
+  balance. The stock (one year) waits on the server; the seeds are drawn at random, so nobody can compute the next map.
+- One person against one computer, COs drawn and fixed (checked by the server), level free, one board per level.
+- Name: the date, written the way of the player's language (`Intl`), from `daily_on`.
+- [ ] R1. *(high)* Generator: small and medium maps, several families (land, river, coast, islands, mountains, pre-deployed,
+  fog, weather, the three games' rules), reachability and balance checks, a measure of variety from one day to the next.
+- [ ] R2. *(high)* Trials by the computer, thresholds, one year of stock; a sheet of maps for the owner to look at.
+- [ ] R3. *(high)* Migration (`daily_on`, RLS, `search_maps`, `start_run`), fixed COs in `submit-run`, SQL tests, service and local service.
+- [ ] R4. *(medium)* Screen: first entry of the main menu, tabs Today and Previous challenges, level, board, marks; 6 languages.
+- [ ] R5. Full checks, changelog, migration, functions, stock sent, 0.4.1 published on both repositories, live check.
+
 ### Lot H (later): map editor
 Larger maps (the ROMs' largest), a clearer interface; a mock-up first.
 
