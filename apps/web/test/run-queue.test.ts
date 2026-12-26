@@ -253,7 +253,7 @@ describe('a signed-out victory', () => {
   it('on a community map is played with the device’s ticket and sent at sign-in', async () => {
     // Nobody is signed in on the app's service: the map's seed is the device's.
     const map = { id: 'm1', version: 1, map: mission.map };
-    const { setup, ranked } = await startMapRun(map, 'normal', null, false);
+    const { setup, ranked } = await startMapRun(map, 'normal', null, undefined);
     expect(ranked).toMatchObject({ device: true, ticket: { runId: '', mapId: 'm1', version: 1, aiRevision: AI_REVISION } });
     const s = server();
     await signIn(s, 'maker');
@@ -303,11 +303,22 @@ describe('the games the queue holds', () => {
     } as WaitingRun;
   };
 
+  it('read back with their fixes, as a list or the `true` of earlier versions; anything else is a damaged entry', () => {
+    const fixesOf = (fixBugs: unknown) => {
+      const read = readWaitingRun({ ...entry(), fixBugs });
+      return read ? read.fixBugs : 'damaged';
+    };
+    expect(fixesOf(true)).toBe(true);
+    expect(fixesOf(['neutralCap', 'scoreWrap'])).toEqual(['scoreWrap', 'neutralCap']);
+    for (const none of [undefined, false, []]) expect(fixesOf(none)).toBeUndefined();
+    for (const bad of ['scoreWrap', 1, ['unknown'], {}]) expect(fixesOf(bad)).toBe('damaged');
+  });
+
   it('are the best of each board among those without a run', () => {
     const kept = [entry({ key: 'a' })];
     expect(placeRun(kept, entry({ key: 'b', days: 7 }))).toEqual({ add: true, drop: ['a'] });
     expect(placeRun(kept, entry({ key: 'b', days: 9 }))).toEqual({ add: false, drop: [] });
-    for (const other of [{ level: 'hard' as const }, { fixBugs: true }, { user: 'ann' }, { version: 2 }, { rules: RULES_REVISION - 1 }])
+    for (const other of [{ level: 'hard' as const }, { fixBugs: true as const }, { user: 'ann' }, { version: 2 }, { rules: RULES_REVISION - 1 }])
       expect(placeRun(kept, entry({ key: 'b', days: 9, ...other }))).toEqual({ add: true, drop: [] });
     // A run the server handed out waits for its game, whatever else there is.
     expect(placeRun(kept, entry({ key: 'b', days: 9, runId: 'r', handed: true }))).toEqual({ add: true, drop: [] });

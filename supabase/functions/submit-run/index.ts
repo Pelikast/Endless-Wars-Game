@@ -3,7 +3,7 @@
 // again with `resume` to carry it on.
 import { admin, caller, fail, isUuid, json, serve } from '../_shared/http.ts';
 import { attachGame, BUDGET_MS, readGame, refusedRun, rulesRefusal, writePending } from '../_shared/runs.ts';
-import { verifyRun } from '../_shared/awm.js';
+import { rowBugFixes, verifyRun } from '../_shared/awm.js';
 
 serve(async (body, req) => {
   const db = admin();
@@ -40,9 +40,9 @@ serve(async (body, req) => {
   }
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
   const deadline = Date.now() + BUDGET_MS;
-  // ai_revision: the computer player the run was started against (0 for runs started before the column existed); fixed_bugs: the variant it was started in (only the row's own value counts, never the request's).
+  // ai_revision: the computer player the run was started against (0 for runs started before the column existed); bug_fixes (or fixed_bugs for a run without a list): the fixes it was started with (only the row's own values count, never the request's).
   // daily_on: a challenge of the day, whose COs the map fixes.
-  const options = { deadline, fixBugs: run.fixed_bugs === true, challenge: map.daily_on !== null, ...(run.checkpoint ? { from: run.checkpoint } : {}) };
+  const options = { deadline, fixBugs: rowBugFixes(run), challenge: map.daily_on !== null, ...(run.checkpoint ? { from: run.checkpoint } : {}) };
   const r = verifyRun(run.map_id, map.data, run.seed, run.level, run.ai_revision ?? 0, sub, options);
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     await write({ checkpoint: r.checkpoint });

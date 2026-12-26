@@ -1,44 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, unitById, type UnitTypeId } from '@awm/engine';
-import { newActor, newTurn, type Actor } from '../../src/gba/context.js';
+import { unitById } from '@awm/engine';
+import type { Actor } from '../../src/gba/context.js';
 import { FALLBACK, modeGoal, runMode, searchFlood } from '../../src/gba/modes.js';
 import { threatOf } from '../../src/gba/threat.js';
-import { board, idx, type Board } from './setup.js';
+import { drivenAway, idx } from './setup.js';
 
 /**
  * The phantom soldier of the GBA games: a unit on board keeps the coordinates of
  * its boarding tile, and the lists without a carried test still see it there.
  */
-
-const rows = ['. . . . . . . . . . . . . .', '. . . . . . . . . . . . . .'];
-const wooded = [rows[0]!, '. . . . . . . . . F . . . .'];
-
-interface Scenario {
-  base: 'aw1' | 'aw2';
-  /** The computer's unit that decides, at (0,1). */
-  actor: UnitTypeId;
-  cargo: 'infantry' | 'mech';
-  fixBugs?: boolean;
-  fog?: boolean;
-  /** One more computer Infantry, the only one near enough to see anything far off in fog. */
-  scout?: [number, number];
-}
-
-/** The enemy soldier boards the APC at (9,1) from (8,1), the APC drives to (13,1), and the computer's turn starts. */
-function drivenAway({ base, actor, cargo, fixBugs, fog, scout }: Scenario): { b: Board; a: Actor } {
-  const units: [UnitTypeId, number, number, number][] = [[actor, 0, 0, 1], [cargo, 1, 8, 1], ['apc', 1, 9, 1]];
-  if (scout) units.push(['infantry', 0, ...scout]);
-  // In fog the boarding tile is a wood: on open ground the computer would see it without any scout.
-  const b = board(fog ? wooded : rows, units, { rules: { base }, fog: fog ?? false });
-  if (fixBugs) b.s.fixBugs = true;
-  applyAction(b.s, b.rules, { type: 'endTurn' });
-  applyAction(b.s, b.rules, { type: 'move', unit: 2, path: [[9, 1]], then: { type: 'load' } });
-  applyAction(b.s, b.rules, { type: 'move', unit: 3, path: [[10, 1], [11, 1], [12, 1], [13, 1]], then: { type: 'wait' } });
-  applyAction(b.s, b.rules, { type: 'endTurn' });
-  const a = newActor(newTurn(b.s, b.rules, base), unitById(b.s, 1)!, 0);
-  a.roll = 99;
-  return { b, a };
-}
 
 const goalOf = (a: Actor) => modeGoal(a, searchFlood(a), false);
 

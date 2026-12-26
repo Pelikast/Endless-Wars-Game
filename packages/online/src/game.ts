@@ -4,9 +4,11 @@ import {
   createGame,
   GAME_RULES,
   resolveRuleset,
+  setBugFixes,
   unitById,
   walkPath,
   type Action,
+  type BugFixes,
   type GameEvent,
   type GameId,
   type GameState,
@@ -43,8 +45,8 @@ export interface GameSetup {
   seed: number;
   /** The computer player's revision (AI_REVISION of @awm/ai): a ranked game keeps the one it started with; absent: the latest. */
   aiRevision?: number;
-  /** The owner's "fix the original game's bugs" variant (`GameState.fixBugs`); absent or false: the original, bugs included. */
-  fixBugs?: boolean;
+  /** The original games' bugs the player asked to have fixed (`GameState.fixBugs`); absent: the original, bugs included. */
+  fixBugs?: BugFixes;
   /** The mission's luck lock switched off (`GameState.luckLockOff`), in a free game only; absent or false: as the mission has it. */
   luckLockOff?: boolean;
   /**
@@ -82,8 +84,8 @@ export function startGame(setup: GameSetup): { rules: Ruleset; exact: Ruleset; s
   const { rules, exact } = rulesFor(map, setup.base);
   const state = createGame(map, rules, setup.seed);
   if (setup.aiRevision !== undefined) state.aiRevision = setup.aiRevision;
-  // Only when true: the state of a game without these options stays as it always was.
-  if (setup.fixBugs) state.fixBugs = true;
+  // Only when asked: the state of a game without these options stays as it always was.
+  setBugFixes(state, setup.fixBugs, setup.base);
   if (setup.luckLockOff) state.luckLockOff = true;
   return { rules, exact, state };
 }

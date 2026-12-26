@@ -1,5 +1,5 @@
 /** What the Supabase edge functions need (bundled into supabase/functions/_shared/awm.js by `npm run build:functions`). */
-export { checkPublish, cleanMeta, isCoList, mapColumns, verifyRun, MAX_ACTIONS } from './validate.js';
+export { checkPublish, cleanMeta, isCoList, mapColumns, rowBugFixes, verifyRun, MAX_ACTIONS } from './validate.js';
 export { challengeIsOpen } from './daily.js';
 export { cleanName } from './service.js';
 export { checkMissionContent, missionHash, sha256Hex } from './missions.js';

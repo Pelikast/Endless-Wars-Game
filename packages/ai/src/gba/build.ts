@@ -1,8 +1,8 @@
-import { playerAt, unitCost, unitStats, type Action, type Unit, type UnitTypeId } from '@awm/engine';
+import { fixesBug, playerAt, unitCost, unitStats, type Action, type Unit, type UnitTypeId } from '@awm/engine';
 import { DS_TYPES } from '../ds/kinds.js';
 import { buildStream, type DsRng } from '../ds/random.js';
 import { counterPurchase } from './build-counter.js';
-import { aiClass, isEnemy, rowOf, searchClass, type Turn } from './context.js';
+import { aiClass, holdings, isEnemy, rowOf, searchClass, type Turn } from './context.js';
 import { chooseFactory, factoryKind, freeFactories, type Factory, type FactoryKind } from './factory.js';
 import { modeOf } from './profile.js';
 
@@ -25,7 +25,8 @@ const MAX_UNITS = 64;
 /**
  * The neutral army's holdings as the soldier cap reads them: sub_08061DA8(0) (AW1 0x080687C4) adds 1 to the counters
  * +0x0C..+0x0F of army record 0, which neither game ever fills (the emulator reads 0, 0, 0, 0 on Ring Islands and The
- * Trident beside 39 and 29 neutral properties at +0x10 or +0x11), so the neutral properties of the map never count.
+ * Trident beside 39 and 29 neutral properties at +0x10 or +0x11), so the neutral properties of the map never count,
+ * unless the game has this bug fixed (`neutralCap`): then they are counted as an army's own.
  */
 const NEUTRAL_HOLDINGS = 1;
 
@@ -59,13 +60,14 @@ function mechChance(t: Turn): number {
 /**
  * sub_08060894 (needs a free base): no soldier once the army has
  * `profile[0x00]` soldiers, more than `[0x02]` % of its units and more than
- * `[0x01]` % of the neutral holdings (always 1); else Mech when `rand % 100 < mech`.
+ * `[0x01]` % of the neutral holdings (1 in the games); else Mech when `rand % 100 < mech`.
  */
 function soldier(m: Market, mech: number, rng: DsRng): UnitTypeId | null {
   const { profile } = m.t;
   if (!hasFactory(m, 'base')) return null;
   const soldiers = classCount(m, 'foot');
-  if (soldiers >= profile.minSoldiers && div(soldiers * 100, m.own.length) > profile.soldierShare && div(soldiers * 100, NEUTRAL_HOLDINGS) > profile.soldiersPerFreeProperty) return null;
+  const neutral = fixesBug(m.t.s, 'neutralCap') ? holdings(m.t, null) : NEUTRAL_HOLDINGS;
+  if (soldiers >= profile.minSoldiers && div(soldiers * 100, m.own.length) > profile.soldierShare && div(soldiers * 100, neutral) > profile.soldiersPerFreeProperty) return null;
   return rng.below(100) < mech ? 'mech' : 'infantry';
 }
 

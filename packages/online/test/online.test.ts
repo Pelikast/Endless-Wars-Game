@@ -292,7 +292,7 @@ describe('LocalService', () => {
     expect(original.fixBugs).toBeUndefined();
     const fixed = await s.startRun(pub.id, 'normal', true);
     expect(fixed.fixBugs).toBe(true);
-    const play = (seed: number, fixBugs: boolean) => {
+    const play = (seed: number, fixBugs?: true) => {
       let { rules, state } = startGame({ ...rankedSetup('m', duel(), seed, 'normal', AI_REVISION, [null], undefined, fixBugs), mapId: 'm' });
       const actions: Action[] = [];
       for (let n = 0; n < 2000 && state.winnerTeam === null; n++) {
@@ -305,7 +305,7 @@ describe('LocalService', () => {
     expect(await s.submitRun({ runId: fixed.runId, cos: [null], actions: play(fixed.seed, true), timeMs: 10 })).toMatchObject({ ok: true, rank: 1 });
     expect(await s.leaderboard(pub.id, 'normal')).toEqual([]);
     expect(await s.leaderboard(pub.id, 'normal', 50, true)).toHaveLength(1);
-    expect(await s.submitRun({ runId: original.runId, cos: [null], actions: play(original.seed, false), timeMs: 10 })).toMatchObject({ ok: true, rank: 1 });
+    expect(await s.submitRun({ runId: original.runId, cos: [null], actions: play(original.seed), timeMs: 10 })).toMatchObject({ ok: true, rank: 1 });
     expect(await s.leaderboard(pub.id, 'normal')).toHaveLength(1);
     expect(await s.leaderboard(pub.id, 'normal', 50, true)).toHaveLength(1);
   });

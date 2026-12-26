@@ -228,7 +228,7 @@ describe('SupabaseService', () => {
     const run = { key: 'k', mapId: 'm', version: 2, level: 'hard' as const, seed: 7, aiRevision: 1, playedAt: 't' };
     expect(await s.startDeviceRun(run)).toEqual({ runId: 'r', mapId: 'm', version: 2, seed: 7, level: 'hard', aiRevision: 1 });
     expect(calls.at(-1)!.body).toEqual({ p_key: 'k', p_map: 'm', p_version: 2, p_level: 'hard', p_ai_revision: 1, p_seed: 7, p_fixed_bugs: false, p_played_at: 't' });
-    const mission = { key: 'k2', missionId: 'aw2:140', level: 'easy' as const, seed: 8, aiRevision: 1, fixBugs: true, playedAt: 't' };
+    const mission = { key: 'k2', missionId: 'aw2:140', level: 'easy' as const, seed: 8, aiRevision: 1, fixBugs: true as const, playedAt: 't' };
     expect(await s.startDeviceMissionRun(mission)).toEqual({ runId: 'q', missionId: 'aw2:140', seed: 8, level: 'easy', aiRevision: 1, fixBugs: true });
     expect(calls.at(-1)!.body).toEqual({ p_key: 'k2', p_mission: 'aw2:140', p_level: 'easy', p_ai_revision: 1, p_seed: 8, p_fixed_bugs: true, p_played_at: 't' });
 

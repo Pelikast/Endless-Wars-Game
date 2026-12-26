@@ -1,3 +1,4 @@
+import { fixesBug } from './bug-fixes.js';
 import { fail } from './errors.js';
 import type { Army, PlayerIndex, UnitTypeId, Weather } from './ids.js';
 import { sameTeam } from './query.js';
@@ -135,7 +136,7 @@ export function joinGuards(s: GameState, rules: Ruleset, mover: number, standing
     if (!moving && !held) return;
     // The units destroyed before must go too: a guard emptied by a join is no defeat.
     const left = ids.filter((id) => id !== mover && id !== standing && unitById(s, id));
-    if (moving || s.fixBugs) left.push(standing);
+    if (moving || fixesBug(s, 'joinGuard')) left.push(standing);
     if (s.objectiveGroups?.[i]) s.objectiveGroups[i] = left.length ? left : null;
     else s.objectiveUnits[i] = left[0] ?? null;
   });

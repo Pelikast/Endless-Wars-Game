@@ -3,7 +3,7 @@
  * base game, who plays each army and their COs, as rows of values that
  * ← → walk through. Pure: the screens only show it and send the steps.
  */
-import { hasLuckLock, type GameId, type MapDef } from '@awm/engine';
+import { bugFixesOf, hasLuckLock, normaliseBugFixes, type BugFixId, type GameId, type MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { coChoices, computerArmies, defaultCos } from '@awm/online';
 import type { RomMission } from '@awm/rom';
@@ -20,8 +20,8 @@ export interface SetupDraft {
   /** Who plays each army: true for the computer. */
   ai: boolean[];
   aiLevel: AiLevel[];
-  /** The "fix the original game's bugs" variant (`GameSetup.fixBugs`): only offered where `canFixBugs`. */
-  fixBugs: boolean;
+  /** The original games' bugs to fix (`GameSetup.fixBugs`), none for the original: only offered where `canFixBugs`. */
+  fixBugs: readonly BugFixId[];
   /** The mission's luck lock, on as its script has it (`GameSetup.luckLockOff` when off): only offered where `hasLuckLock`. */
   luckLock: boolean;
 }
@@ -37,13 +37,13 @@ export interface SetupRow {
 }
 
 /**
- * Whether the variant with the original game's bugs fixed can be asked for: the bugs are those of the
- * Advance Wars 1 and 2 computer player, so it needs one of those games' rules and a computer army.
+ * Whether fixes of the original game's bugs can be asked for: the bugs are those of the Advance Wars 1
+ * and 2 computer player, so it needs one of those games' rules and a computer army.
  */
 export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBugVariant(d.base) && d.ai.some(Boolean);
 
-/** Whether a game's rules have the fixed-bugs variant (its leaderboards are switched between the two). */
-export const hasBugVariant = (base: GameId): boolean => base === 'aw1' || base === 'aw2';
+/** Whether a game's rules have bugs to fix, and so a "bugs fixed" leaderboard beside the original's. */
+export const hasBugVariant = (base: GameId): boolean => bugFixesOf(base).length > 0;
 
 /** The draft's COs as its map gives them (`defaultCos`, `startCos` in their place), and the map's tag partners. */
 function withDefaultCos(d: SetupDraft, startCos: RomMission['startCos']): SetupDraft {
@@ -74,7 +74,7 @@ interface DraftOptions {
 export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [], startCos }: DraftOptions = {}): SetupDraft {
   const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
   const ai = computerArmies(map, humans);
-  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: false, luckLock: true }, startCos);
+  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: [], luckLock: true }, startCos);
 }
 
 /** A fresh draft for a mission of the player's ROM, as the original sets it up. */
@@ -139,7 +139,7 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
     case 'tag':
       return d.tagCos[row.player] ?? '';
     case 'fixBugs':
-      return d.fixBugs ? 'fixed' : 'original';
+      return d.fixBugs.length ? 'fixed' : 'original';
     case 'luckLock':
       return d.luckLock ? 'on' : 'off';
   }
@@ -162,7 +162,7 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
     case 'tag':
       return { ...d, tagCos: at(d.tagCos, value || null) };
     case 'fixBugs':
-      return { ...d, fixBugs: value === 'fixed' };
+      return { ...d, fixBugs: value === 'fixed' ? bugFixesOf(d.base) : [] };
     case 'luckLock':
       return { ...d, luckLock: value === 'on' };
   }
@@ -175,16 +175,19 @@ export function stepRow(d: SetupDraft, row: SetupRow, dir: 1 | -1): SetupDraft {
   return setRow(d, row, values[(i + dir + values.length) % values.length] ?? '');
 }
 
-export const gameSetup = (d: SetupDraft, seed: number): GameSetup => ({
-  mapId: d.mapId,
-  map: d.map,
-  base: d.base,
-  cos: d.cos,
-  tagCos: d.tagCos,
-  ai: d.ai,
-  aiLevel: d.aiLevel,
-  seed,
-  // Only when asked and offered: a setup without these options stays what it always was.
-  ...(d.fixBugs && canFixBugs(d) ? { fixBugs: true } : {}),
-  ...(!d.luckLock && hasLuckLock(d.map, d.base) ? { luckLockOff: true } : {}),
-});
+export function gameSetup(d: SetupDraft, seed: number): GameSetup {
+  const fixBugs = canFixBugs(d) ? normaliseBugFixes(d.fixBugs, d.base) : undefined;
+  return {
+    mapId: d.mapId,
+    map: d.map,
+    base: d.base,
+    cos: d.cos,
+    tagCos: d.tagCos,
+    ai: d.ai,
+    aiLevel: d.aiLevel,
+    seed,
+    // Only when asked and offered: a setup without these options stays what it always was.
+    ...(fixBugs ? { fixBugs } : {}),
+    ...(!d.luckLock && hasLuckLock(d.map, d.base) ? { luckLockOff: true } : {}),
+  };
+}

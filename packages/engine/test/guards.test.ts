@@ -183,6 +183,19 @@ describe("AW1's join", () => {
       expect(g.s.winnerTeam).toBeNull();
     });
 
+    it(`drops it still with every other fix on, and keeps it with the join's alone (${what})`, () => {
+      for (const [fixBugs, kept] of [
+        [['soldierFire', 'scoreWrap', 'phantomCargo', 'landerCount', 'neutralCap'], false],
+        [['joinGuard'], true],
+      ] as const) {
+        const g = pair(guard(1));
+        g.s.fixBugs = fixBugs;
+        join(g, 2, 2, 3, 2);
+        enemyKills(g, 3, 2);
+        expect(g.s.winnerTeam !== null).toBe(kept);
+      }
+    });
+
     it(`keeps the standing unit's guard with the bugs fixed (${what})`, () => {
       const g = pair(guard(1));
       g.s.fixBugs = true;

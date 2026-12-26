@@ -1,5 +1,5 @@
 import { AI_LEVELS, AI_REVISION } from '@awm/ai';
-import { GAMES, withoutRomDialogues, type Action, type MapDef } from '@awm/engine';
+import { GAMES, readBugFixes, withoutRomDialogues, type Action, type MapDef } from '@awm/engine';
 import { MAX_ACTIONS, type Checked, type RunTicket, type SaveSlot, isDay } from '@awm/online';
 import { Session, type GameSetup } from '../game/session.js';
 import type { RankedGame } from '../online/client.js';
@@ -61,6 +61,9 @@ function readSetup(v: unknown): Checked<GameSetup> {
   if (aiRevision === null) return fail('setup.aiRevision');
   // Not bounded by this version's revision: a newer client's save keeps its own.
   if (v.rulesRevision !== undefined && !isCount(v.rulesRevision, 32767)) return fail('setup.rulesRevision');
+  // Only its shape: a fix this version does not know is a newer client's, and stays with its save.
+  const { fixBugs } = v;
+  if (fixBugs !== undefined && typeof fixBugs !== 'boolean' && !(Array.isArray(fixBugs) && fixBugs.every((id) => isText(id)))) return fail('setup.fixBugs');
   return { ok: true, value: { ...v, mapId: v.mapId, map: v.map, base, cos, seed: v.seed } };
 }
 
@@ -75,7 +78,8 @@ function readRanked(v: unknown): RankedGame | null {
   const runId = device && t.runId === '' ? '' : isText(t.runId) ? t.runId : null;
   if (runId === null || !isText(t.mapId) || !isCount(t.version) || !isInteger(t.seed) || !level || aiRevision === null) return null;
   // A ticket from before AI revisions was played against revision 0 (as `loadGame` reads it).
-  const ticket: RunTicket = { runId, mapId: t.mapId, version: t.version, seed: t.seed, level, aiRevision: aiRevision ?? 0, ...(t.fixBugs === true ? { fixBugs: true } : {}) };
+  const fixBugs = readBugFixes(t.fixBugs);
+  const ticket: RunTicket = { runId, mapId: t.mapId, version: t.version, seed: t.seed, level, aiRevision: aiRevision ?? 0, ...(fixBugs ? { fixBugs } : {}) };
   return { ticket, startedAt: v.startedAt, ...(isText(v.user) ? { user: v.user } : {}), ...(device ? { device } : {}), ...(isDay(v.dailyOn) ? { dailyOn: v.dailyOn } : {}) };
 }
 

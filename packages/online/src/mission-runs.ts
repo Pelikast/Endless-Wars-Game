@@ -1,4 +1,4 @@
-import { applyAction, missionScore, scoringPlayer, startTally, tallyEvents, unitOwners, wonBy, type Action, type BattleTally, type MissionScore, type Rank } from '@awm/engine';
+import { applyAction, bugFixesFit, missionScore, scoringPlayer, startTally, tallyEvents, unitOwners, wonBy, type Action, type BattleTally, type BugFixes, type MissionScore, type Rank } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import type { RunClaim } from './claims.js';
 import { fogTrap, startGame, type GameSetup } from './game.js';
@@ -21,8 +21,8 @@ export interface MissionRunTicket {
   level: AiLevel;
   /** The computer player's revision the game is played and checked with (AI_REVISION of @awm/ai). */
   aiRevision: number;
-  /** The game's variant: the original game's bugs fixed, with a leaderboard of its own. Absent: the original (tickets of older servers and clients). */
-  fixBugs?: boolean;
+  /** The original games' bugs the run has fixed, any of which puts it on the "bugs fixed" leaderboard. Absent: the original. */
+  fixBugs?: BugFixes;
 }
 
 /** A won mission game sent to its leaderboard. */
@@ -51,7 +51,7 @@ export interface DeviceMissionRun {
   level: AiLevel;
   seed: number;
   aiRevision: number;
-  fixBugs?: boolean;
+  fixBugs?: BugFixes;
   playedAt: string;
 }
 
@@ -146,6 +146,7 @@ export function verifyMissionRun(
   const bad = checkRunInputs(level, aiRevision, sub);
   if (bad) return { ok: false, reason: bad };
   if (!boardLevels(c.group).includes(level)) return { ok: false, reason: 'level' };
+  if (!bugFixesFit(opts.fixBugs, c.game)) return { ok: false, reason: 'bugFixes' };
   const setup = missionSetup(c, seed, level, aiRevision, sub.cos, sub.tagCos, opts.fixBugs);
   if (!checkMissionCos(c, setup)) return { ok: false, reason: 'co' };
   let tally: BattleTally;

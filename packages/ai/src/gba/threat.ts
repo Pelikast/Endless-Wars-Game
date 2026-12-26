@@ -1,4 +1,4 @@
-import { attackRange, inBounds, movePoints, tileIndex, unitStats, type Unit } from '@awm/engine';
+import { attackRange, fixesBug, inBounds, movePoints, tileIndex, unitStats, type Unit } from '@awm/engine';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { bestBaseDamage } from '../ds/score.js';
 import { visibleEnemies, type Actor, type Turn } from './context.js';
@@ -76,7 +76,7 @@ export function threatOf(a: Actor): Uint8Array {
   const out = new Uint8Array(a.t.s.width * a.t.s.height);
   a.threat = out;
   if (a.t.options.fearless) return out;
-  for (const e of visibleEnemies(a.t, a.t.game === 'aw1' && !a.t.s.fixBugs)) {
+  for (const e of visibleEnemies(a.t, a.t.game === 'aw1' && !fixesBug(a.t.s, 'phantomCargo'))) {
     if (bestBaseDamage(a.t.rules, e.type, { type: a.u.type, dived: false }) <= 0 || !withinReach(a, e)) continue;
     const tiles = hitTiles(a.t, e);
     for (let i = 0; i < out.length; i++) if (tiles[i]) out[i] = 1;

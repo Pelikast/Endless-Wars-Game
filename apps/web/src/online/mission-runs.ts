@@ -5,7 +5,7 @@
  * which replays and scores it, has answered. A changed setup is played and recorded on the device only.
  */
 import { AI_LEVELS, AI_REVISION, type AiLevel } from '@awm/ai';
-import type { Action } from '@awm/engine';
+import { normaliseBugFixes, readBugFixes, type Action, type BugFixes } from '@awm/engine';
 import { isMissionId, missionContentOf, missionHash, missionRunLevel, missionSetup, type MissionLeaderboardEntry, type MissionRunTicket, type Profile, type RunClaim } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import { randomSeed, type GameSetup } from '../game/session.js';
@@ -39,15 +39,19 @@ function keptTicket(): KeptTicket | null {
   const ok = typeof r.runId === 'string' && isMissionId(r.missionId) && Number.isInteger(r.seed) && Number.isInteger(r.aiRevision) && level;
   if (!ok) return null;
   const ticket = { runId: r.runId as string, missionId: r.missionId as string, seed: r.seed as number, level, aiRevision: r.aiRevision as number };
-  return { ...ticket, ...(r.fixBugs === true ? { fixBugs: true } : {}), ...(typeof r.user === 'string' ? { user: r.user } : {}) };
+  const fixBugs = readBugFixes(r.fixBugs);
+  return { ...ticket, ...(fixBugs ? { fixBugs } : {}), ...(typeof r.user === 'string' ? { user: r.user } : {}) };
 }
 
+/** The fixes as a text two games can be compared by. */
+const fixesKey = (fixBugs: BugFixes | undefined) => JSON.stringify(normaliseBugFixes(fixBugs) ?? null);
+
 /**
- * The kept ticket when `setup` is the game it was handed out for (same mission, seed, revision and variant), else
+ * The kept ticket when `setup` is the game it was handed out for (same mission, seed, revision and fixes), else
  * null. A game with the luck lock switched off is a free game: no ticket is its own.
  */
 export function ticketMatching<T extends MissionRunTicket>(ticket: T | null, setup: GameSetup): T | null {
-  const same = ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision && !!ticket.fixBugs === !!setup.fixBugs;
+  const same = ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision && fixesKey(ticket.fixBugs) === fixesKey(setup.fixBugs);
   return same && !setup.luckLockOff ? ticket : null;
 }
 
@@ -66,7 +70,7 @@ export function forgetTicket(runId: string): void {
 const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
 
 /** The server's ticket for a game starting now, kept for its end; null when none came. */
-async function serverTicket(missionId: string, level: AiLevel, fixBugs: boolean | undefined): Promise<MissionRunTicket | null> {
+async function serverTicket(missionId: string, level: AiLevel, fixBugs: BugFixes | undefined): Promise<MissionRunTicket | null> {
   const user = online().user()?.id;
   if (!user || missionRunState() !== 'ready') return null;
   try {

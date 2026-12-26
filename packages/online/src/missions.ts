@@ -1,4 +1,4 @@
-import { GAMES, isRankedGroup, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
+import { GAMES, isRankedGroup, normaliseBugFixes, type BugFixes, type GameId, type MapDef, type RankedGroup, type RankRule } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { canonicalJson } from './canonical.js';
 import { defaultCos } from './cos.js';
@@ -174,8 +174,9 @@ export function missionSetup(
   aiRevision: number,
   cos: readonly (string | null)[],
   tagCos?: readonly (string | null)[],
-  fixBugs?: boolean,
+  fixBugs?: BugFixes,
 ): GameSetup {
+  const fixes = normaliseBugFixes(fixBugs, c.game);
   const { map } = c;
   const ai = computerArmies(map, c.humans);
   const chosen = (i: number) => c.coChoice.includes(i) && !ai[i];
@@ -189,7 +190,7 @@ export function missionSetup(
     aiLevel: map.players.map(() => level),
     seed,
     aiRevision,
-    ...(fixBugs ? { fixBugs } : {}),
+    ...(fixes ? { fixBugs: fixes } : {}),
   };
 }
 

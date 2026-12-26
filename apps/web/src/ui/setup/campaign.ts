@@ -223,7 +223,7 @@ export class CampaignScreen extends PickScreen {
   /** The leaderboard window, at the level the draft's computer plays; it goes back to the setup with the same draft. */
   private openBoard(m: RomMission, draft: SetupDraft): void {
     const level = openingLevel(m, draft.aiLevel.find((_, i) => draft.ai[i]));
-    this.openWindow((el) => new MissionBoardWindow(el, m, level, draft.fixBugs && canFixBugs(draft), this.campaign.boards, {
+    this.openWindow((el) => new MissionBoardWindow(el, m, level, draft.fixBugs.length > 0 && canFixBugs(draft), this.campaign.boards, {
       back: () => this.openMission(m, draft),
       sound: this.campaign.sound,
       changed: () => this.showHints(),

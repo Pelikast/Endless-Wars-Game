@@ -1,6 +1,7 @@
 import {
   actingVision,
   canSeeUnit,
+  fixesBug,
   isProperty,
   playerAt,
   powerIndex,
@@ -176,10 +177,10 @@ export const fires = (a: Actor) => firesAnyway(a) || a.row.risk > a.roll;
  * (0x08064C44) has the comparison reversed: 0x08064C66 compares `row[0]` with
  * the roll and takes `blo` to the attack, so it fires when `row[0] < roll`
  * (row[0] = 100 never fires, 90 fires on rolls 91-99). A sign error of the
- * original game, reproduced as is unless the game asks for its bugs fixed
- * (`GameState.fixBugs`): then AW2's test serves both games.
+ * original game, reproduced as is unless the game has this bug fixed
+ * (`soldierFire`): then AW2's test serves both games.
  */
-export const soldierFires = (a: Actor) => firesAnyway(a) || (a.t.game === 'aw1' && !a.t.s.fixBugs ? a.row.risk < a.roll : a.row.risk > a.roll);
+export const soldierFires = (a: Actor) => firesAnyway(a) || (a.t.game === 'aw1' && !fixesBug(a.t.s, 'soldierFire') ? a.row.risk < a.roll : a.row.risk > a.roll);
 
 /** A unit's service state (service.md § 1), which the engine steps as its computer army's turn starts (engine gbaai.ts `stepGbaServiceStates`). */
 export const serviceOf = (u: Unit): Service => u.aiService ?? 'none';
@@ -218,8 +219,8 @@ export function visibleEnemies(t: Turn, aboard: boolean): Unit[] {
   );
 }
 
-/** Army bytes +0x0C..+0x0F plus one (sub_08061DA8, sub_08061CF8) [inferred: its cities, bases, airports and ports]. */
-export function holdings(t: Turn, owner: number): number {
+/** Army bytes +0x0C..+0x0F plus one (sub_08061DA8, sub_08061CF8) [inferred: its cities, bases, airports and ports]; `null`: the neutral ones. */
+export function holdings(t: Turn, owner: number | null): number {
   let n = 1;
   for (const tile of t.s.tiles) if (tile.owner === owner && HELD.has(tile.terrain)) n++;
   return n;

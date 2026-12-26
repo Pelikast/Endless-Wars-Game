@@ -4,7 +4,7 @@
 // A replay longer than one call (BUDGET_MS) stops with a checkpoint the device carries back.
 import { admin, caller, fail, isUuid, json, serve } from '../_shared/http.ts';
 import { attachGame, BUDGET_MS, readGame, refusedRun, rulesRefusal, writePending } from '../_shared/runs.ts';
-import { checkMissionContent, missionHash, sha256Hex, verifyMissionRun } from '../_shared/awm.js';
+import { checkMissionContent, missionHash, rowBugFixes, sha256Hex, verifyMissionRun } from '../_shared/awm.js';
 
 /** Longest checkpoint carried back, in characters (a game's state is far smaller). */
 const MAX_CHECKPOINT = 8_000_000;
@@ -53,7 +53,7 @@ serve(async (body, req) => {
   const finish = (fields: Record<string, unknown>) => writePending(db, 'mission_runs', runId, { ...fields, checkpoint_hash: null, finished_at: new Date().toISOString() });
   const sub = { cos: run.cos ?? [], tagCos: run.tag_cos ?? undefined, actions: run.actions ?? [] };
   const deadline = Date.now() + BUDGET_MS;
-  const r = verifyMissionRun(mission.value, run.seed, run.level, run.ai_revision, sub, { deadline, fixBugs: run.fixed_bugs === true, ...(from ? { from } : {}) });
+  const r = verifyMissionRun(mission.value, run.seed, run.level, run.ai_revision, sub, { deadline, fixBugs: rowBugFixes(run), ...(from ? { from } : {}) });
   if (!r.ok && r.reason === 'timeout' && 'checkpoint' in r) {
     const checkpoint = JSON.stringify(r.checkpoint);
     const next = await sha256Hex(checkpoint);

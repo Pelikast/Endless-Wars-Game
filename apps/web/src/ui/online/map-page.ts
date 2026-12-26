@@ -3,6 +3,7 @@
  * player's marks), what each holds (pure: state → `FormSpec`), and what its pickers and buttons do.
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
+import { bugFixesOf, enabledBugFixes, type BugFixId } from '@awm/engine';
 import { OnlineError, RATING_KEYS, type LeaderboardEntry, type OnlineService, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
 import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
@@ -21,8 +22,8 @@ export interface MapPage {
   tab: MapTab;
   /** Level, variant and CO are one state: the Map tab's ranked game and the Leaderboard tab read the same. */
   level: AiLevel;
-  /** The original game's bugs fixed; only AW1 and AW2 maps have the choice. */
-  fixBugs: boolean;
+  /** The original game's bugs to fix (any: the "bugs fixed" leaderboard); only AW1 and AW2 maps have the choice. */
+  fixBugs: readonly BugFixId[];
   co: string | null;
   /** The player's own marks, sent with "Send my marks". */
   rating: Rating;
@@ -52,7 +53,7 @@ type Body = Pick<FormSpec, 'lines' | 'buttons' | 'focus'>;
 const hasVariant = (m: PublishedMap) => !m.dailyOn && hasBugVariant(m.base);
 
 export function levelLines(p: MapPage): FormLine[] {
-  return [{ kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) }, ...(hasVariant(p.map) ? [variantLine(p.fixBugs)] : [])];
+  return [{ kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) }, ...(hasVariant(p.map) ? [variantLine(p.fixBugs.length > 0)] : [])];
 }
 
 /** `mini` is the minimap (html), drawn by the screen for the window's size. */
@@ -108,17 +109,17 @@ export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status
 
 /** Reads the leaderboard of the page's level and variant. */
 export async function loadBoard(service: Pick<OnlineService, 'leaderboard'>, p: MapPage): Promise<void> {
-  p.board = await service.leaderboard(p.map.id, p.level, undefined, p.fixBugs);
+  p.board = await service.leaderboard(p.map.id, p.level, undefined, p.fixBugs.length > 0);
 }
 
 /**
  * Reads the page of the map `id` on `tab`; `before`: the same page as it was, whose CO choice is
  * kept. Only AW1 and AW2 maps have a variant.
  */
-export async function loadMapPage(service: OnlineService, id: string, want: { level: AiLevel; fixBugs: boolean; tab: MapTab }, before: MapPage | null): Promise<MapPage> {
+export async function loadMapPage(service: OnlineService, id: string, want: { level: AiLevel; fixBugs: readonly BugFixId[]; tab: MapTab }, before: MapPage | null): Promise<MapPage> {
   const m = await service.get(id);
   if (!m) throw new OnlineError('notFound');
-  const page: MapPage = { ...want, map: m, fixBugs: hasVariant(m) && want.fixBugs, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: {}, board: null };
+  const page: MapPage = { ...want, map: m, fixBugs: hasVariant(m) ? enabledBugFixes(want.fixBugs, m.base) : [], co: before ? before.co : (m.map.players[0]?.co ?? null), rating: {}, board: null };
   const [rating] = await Promise.all([service.myRating(id), loadBoard(service, page)]);
   page.rating = rating ?? {};
   return page;
@@ -134,7 +135,7 @@ export function stepOnMap(p: MapPage, id: string, dir: 1 | -1): boolean {
     p.rating = n ? { ...rest, [mark]: n } : rest;
   } else if (id === 'co') p.co = stepIn(rankedCos(p.map), p.co ?? '', dir) || null;
   else {
-    if (id === 'variant') p.fixBugs = !p.fixBugs;
+    if (id === 'variant') p.fixBugs = p.fixBugs.length ? [] : bugFixesOf(p.map.base);
     else p.level = stepIn(AI_LEVELS, p.level, dir);
     return true;
   }
@@ -144,7 +145,7 @@ export function stepOnMap(p: MapPage, id: string, dir: 1 | -1): boolean {
 /** What the page's buttons need from the screen. */
 export interface MapPageActions {
   service: Pick<OnlineService, 'rate' | 'report' | 'unpublish'>;
-  playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: boolean): Promise<void>;
+  playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: readonly BugFixId[]): Promise<void>;
   playFree(m: PublishedMap): void;
   edit(m: PublishedMap): void;
   /** Starts a game on `m`, asked first when another is in progress. */

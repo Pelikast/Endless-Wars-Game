@@ -1,12 +1,17 @@
 import {
   applyAction,
+  bugFixesFit,
   mapIssues,
   MapFileError,
+  normaliseBugFixes,
   parseMapFile,
   playerAt,
+  setBugFixes,
   unitOwners,
   withoutRomDialogues,
   type Action,
+  type BugFixId,
+  type BugFixes,
   type GameEvent,
   type GameId,
   type GameState,
@@ -141,8 +146,9 @@ export function rankedSetup(
   aiRevision: number,
   cos: (string | null)[],
   tagCos?: (string | null)[],
-  fixBugs?: boolean,
+  fixBugs?: BugFixes,
 ): GameSetup {
+  const fixes = normaliseBugFixes(fixBugs, map.rules.base);
   return {
     mapId,
     map,
@@ -153,7 +159,7 @@ export function rankedSetup(
     aiLevel: map.players.map(() => level),
     seed,
     aiRevision,
-    ...(fixBugs ? { fixBugs } : {}),
+    ...(fixes ? { fixBugs: fixes } : {}),
   };
 }
 
@@ -179,9 +185,18 @@ export interface ReplayOptions {
   from?: RunCheckpoint;
 }
 
-/** The variant a ranked game is played in, as its ticket records it: `fixBugs` fixes the original game's bugs (`GameState.fixBugs`). */
+/** The variant a ranked game is played in, as its ticket records it: the original games' bugs it has fixed (`GameState.fixBugs`). */
 export interface RunVariant {
-  fixBugs?: boolean;
+  fixBugs?: BugFixes;
+}
+
+/**
+ * The fixes of a stored run: its list (`bug_fixes`), else what `fixed_bugs` alone stood for before that
+ * column (and still does for a client that sends no list). Never the request's: only the server's row counts.
+ */
+export function rowBugFixes(row: { fixed_bugs?: boolean | null; bug_fixes?: readonly BugFixId[] | null }): BugFixes | undefined {
+  if (row.bug_fixes?.length) return row.bug_fixes;
+  return row.fixed_bugs ? true : undefined;
 }
 
 /** Sees each action the replay plays: unit owners before it, its events, the game after it. */
@@ -211,8 +226,7 @@ export function replayRanked(setup: GameSetup, level: AiLevel, aiRevision: numbe
   const state = opts.from?.state ?? game.state;
   // A checkpoint written before revisions existed carries none: the run's own revision decides, as its variant does.
   state.aiRevision = aiRevision;
-  if (setup.fixBugs) state.fixBugs = true;
-  else delete state.fixBugs;
+  setBugFixes(state, setup.fixBugs, setup.base);
   // A ranked game always plays with the mission's luck lock, whatever the setup or the checkpoint says.
   delete state.luckLockOff;
   const now = opts.now ?? Date.now;
@@ -283,8 +297,8 @@ export function checkRunInputs(level: AiLevel, aiRevision: number, sub: Pick<Run
  * partner (the computer's are always the map's), and only the original variant counts, so that a challenge
  * has one leaderboard per level.
  */
-function challengeRefusal(map: MapDef, sub: Pick<RunSubmission, 'cos' | 'tagCos'>, fixBugs?: boolean): 'challengeVariant' | 'challengeCo' | null {
-  if (fixBugs) return 'challengeVariant';
+function challengeRefusal(map: MapDef, sub: Pick<RunSubmission, 'cos' | 'tagCos'>, fixBugs?: BugFixes): 'challengeVariant' | 'challengeCo' | null {
+  if (normaliseBugFixes(fixBugs)) return 'challengeVariant';
   const own = map.players[0];
   const same = (sub.cos[0] ?? null) === (own?.co ?? null) && (sub.tagCos?.[0] ?? null) === (own?.tagCo ?? null);
   return same ? null : 'challengeCo';
@@ -302,6 +316,8 @@ export function verifyRun(
 ): RunCheck {
   const bad = checkRunInputs(level, aiRevision, sub) ?? (opts.challenge ? challengeRefusal(map, sub, opts.fixBugs) : null);
   if (bad) return { ok: false, reason: bad };
+  // The server's start functions know the fixes, not the map's rules: a fix of another game is refused here.
+  if (!bugFixesFit(opts.fixBugs, map.rules.base)) return { ok: false, reason: 'bugFixes' };
   const setup = rankedSetup(mapId, map, seed, level, aiRevision, sub.cos, sub.tagCos, opts.fixBugs);
   const humanCo = setup.cos[0];
   const humanTag = setup.tagCos?.[0];

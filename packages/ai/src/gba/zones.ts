@@ -1,4 +1,4 @@
-import { tileIndex, unitById, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
+import { fixesBug, tileIndex, unitById, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
 import { phantom } from '../ds/kinds.js';
 import { fillMoves, isShore } from '../ds/range.js';
 import { isEnemy, isListed, searchClass, serviceOf, teamOwned, type GbaGame, type Turn } from './context.js';
@@ -108,7 +108,7 @@ const ARMED_COUNTERS: Record<GbaGame, { properties: (soldier: boolean) => boolea
 function census(t: Turn, plane: Int16Array): Census {
   const c: Census = { armed: 0, armedForEnemies: 0, soldiers: 0, enemies: 0, value: 0, supplying: 0 };
   const counts = ARMED_COUNTERS[t.game];
-  const forEnemies = t.s.fixBugs ? ARMED_COUNTERS.aw2.enemies : counts.enemies;
+  const forEnemies = fixesBug(t.s, 'landerCount') ? ARMED_COUNTERS.aw2.enemies : counts.enemies;
   for (const u of t.s.units) {
     if (plane[standing(t, u)]! < 0) continue;
     const st = unitStats(t.rules, u.type);

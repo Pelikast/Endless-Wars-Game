@@ -56,8 +56,9 @@ describe('next mission', () => {
     const fresh = gameSetup(draftFor('aw2:2', island, { base: 'aw2', levels: island.players.map(() => 'hard') }), 42);
     expect(next).toEqual(fresh);
     expect(nextMissionSetup(list, { ...played, mapId: 'aw2:5' }, 42)).toBeNull();
-    // The game's variant carries over.
-    expect(nextMissionSetup(list, { ...played, fixBugs: true }, 42)).toMatchObject({ fixBugs: true });
+    // The game's fixes carry over, those of an earlier version's `true` spelled out.
+    expect(nextMissionSetup(list, { ...played, fixBugs: ['neutralCap'] }, 42)).toMatchObject({ fixBugs: ['neutralCap'] });
+    expect(nextMissionSetup(list, { ...played, fixBugs: true }, 42)).toMatchObject({ fixBugs: ['scoreWrap', 'phantomCargo'] });
     // So does the luck lock switched off, where the next mission has one.
     const locked = list.map((m) => ({ ...m, map: { ...island, luckLock: { day: 1, player: 0 } } }));
     expect(nextMissionSetup(locked, { ...played, luckLockOff: true }, 42)).toMatchObject({ luckLockOff: true });

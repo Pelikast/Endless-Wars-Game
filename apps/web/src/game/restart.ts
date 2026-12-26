@@ -1,4 +1,5 @@
 import type { AiLevel } from '@awm/ai';
+import type { BugFixes } from '@awm/engine';
 import type { RankedGame } from '../online/client.js';
 import type { GameSetup } from './session.js';
 
@@ -8,9 +9,9 @@ import type { GameSetup } from './session.js';
  * on a community map asks the server for a new run on the same map, level and CO, which issues
  * the new seed, as the game began.
  */
-export type Restart = { kind: 'local'; setup: GameSetup } | { kind: 'ranked'; mapId: string; level: AiLevel; co: string | null; fixBugs: boolean };
+export type Restart = { kind: 'local'; setup: GameSetup } | { kind: 'ranked'; mapId: string; level: AiLevel; co: string | null; fixBugs: BugFixes | undefined };
 
 export function restartOf(setup: GameSetup, ranked: RankedGame | null, seed: number): Restart {
-  if (ranked) return { kind: 'ranked', mapId: ranked.ticket.mapId, level: ranked.ticket.level, co: setup.cos[0] ?? null, fixBugs: !!ranked.ticket.fixBugs };
+  if (ranked) return { kind: 'ranked', mapId: ranked.ticket.mapId, level: ranked.ticket.level, co: setup.cos[0] ?? null, fixBugs: ranked.ticket.fixBugs };
   return { kind: 'local', setup: { ...setup, seed } };
 }

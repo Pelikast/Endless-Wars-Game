@@ -52,6 +52,21 @@ describe('saved progress checks', () => {
     expect(readRecords({ 'aw2:1': kept })).toEqual({ ok: true, value: { 'aw2:1': kept } });
   });
 
+  it('keeps a game’s fixes as written, a list or the `true` of earlier versions', () => {
+    const withFixes = (fixBugs: unknown) => readSavedGame({ ...game(1), setup: { ...setup(), fixBugs } });
+    for (const fixBugs of [true, false, ['scoreWrap'], ['aFixOfALaterVersion']]) expect(withFixes(fixBugs)).toEqual({ ok: true, value: { ...game(1), setup: { ...setup(), fixBugs } } });
+    for (const fixBugs of ['scoreWrap', 3, [3], [null], {}]) expect(withFixes(fixBugs)).toMatchObject({ ok: false, reason: 'setup.fixBugs' });
+    const ticket = { runId: 'r', mapId: 'm', version: 1, seed: 4, level: 'hard', aiRevision: 1 };
+    const readTicket = (fixBugs: unknown) => {
+      const read = readSavedGame({ ...game(1), ranked: { ticket: { ...ticket, fixBugs }, startedAt: 1 } });
+      return read.ok ? read.value.ranked!.ticket.fixBugs : read.reason;
+    };
+    expect(readTicket(true)).toBe(true);
+    expect(readTicket(['neutralCap', 'scoreWrap'])).toEqual(['scoreWrap', 'neutralCap']);
+    expect(readTicket([])).toBeUndefined();
+    expect(readTicket(['unknown'])).toBeUndefined();
+  });
+
   it('refuses records with a damaged entry', () => {
     expect(readRecords({ 'aw2:1': rec(200) })).toEqual({ ok: true, value: { 'aw2:1': rec(200) } });
     expect(readRecords({ 'aw2:1': rec(200), 'aw2:2': { ...rec(1), rank: 'Z' } })).toMatchObject({ ok: false, reason: 'records.entry' });

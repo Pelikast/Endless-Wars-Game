@@ -127,7 +127,7 @@ describe.each(['aw1', 'aw2'] as const)('%s attack score as the candidate list st
     expect(raw).toBeGreaterThan(0xffff);
     b.s.fixBugs = true;
     expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(raw);
-    b.s.fixBugs = false;
+    delete b.s.fixBugs;
     expect(scoreAttack(a, idx(b, 1, 0), b.s.units[1]!)).toBe(stored(raw));
   });
 

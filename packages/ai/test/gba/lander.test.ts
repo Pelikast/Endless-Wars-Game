@@ -108,7 +108,7 @@ describe('GBA AI Lander zones: the armed-unit counters (sub_08058318; AW1 0x0805
   const lands = (game: 'aw1' | 'aw2', mode: number, type: UnitTypeId, others: ReturnType<typeof place>[] = [], fixBugs = false) => {
     const own = Array.from({ length: 6 }, (_, i) => place(type, 0, 7 + i, 1));
     const b = board(shores, [], { rules: { base: game }, units: [place('lander', 0, 3, 0, 0, [{ type: 'tank', aiMode: mode }]), ...own, ...others] });
-    b.s.fixBugs = fixBugs;
+    if (fixBugs) b.s.fixBugs = true;
     const out = landerStep(b.actor(1, 99));
     return out !== null && out !== STAY && out.then.type === 'unload';
   };

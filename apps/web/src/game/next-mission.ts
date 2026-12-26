@@ -5,6 +5,7 @@
  * screen would, at the difficulty the player just won at. Pure.
  */
 import type { AiLevel } from '@awm/ai';
+import { enabledBugFixes } from '@awm/engine';
 import type { RomMission } from '@awm/rom';
 import { missionsOf } from './campaign-list.js';
 import type { GameSetup } from './session.js';
@@ -31,5 +32,5 @@ export function nextMissionSetup(missions: RomMission[], played: GameSetup, seed
   const level = playedLevel(played);
   const draft = missionDraft(next, next.map.players.map(() => level));
   // The game's options carry over (dropped by `gameSetup` where the next mission does not offer them).
-  return gameSetup({ ...draft, fixBugs: !!played.fixBugs, luckLock: !played.luckLockOff }, seed);
+  return gameSetup({ ...draft, fixBugs: enabledBugFixes(played.fixBugs, next.game), luckLock: !played.luckLockOff }, seed);
 }

@@ -358,7 +358,9 @@ describe('the fixed-bugs variant of the setup', () => {
     expect(rowChoices(draft, row)).toEqual(['original', 'fixed']);
     const fixed = stepRow(draft, row, 1);
     expect(rowValue(fixed, row)).toBe('fixed');
-    expect(gameSetup(fixed, 1)).toMatchObject({ fixBugs: true });
+    // Until each fix has its own switch, "fixed" is all those of the game's rules.
+    expect(gameSetup(fixed, 1).fixBugs).toEqual(['scoreWrap', 'phantomCargo', 'neutralCap']);
+    expect(gameSetup({ ...draft, fixBugs: ['neutralCap', 'soldierFire', 'neutralCap'] }, 1).fixBugs).toEqual(['neutralCap']);
     expect(gameSetup({ ...fixed, base: 'awds' }, 1)).not.toHaveProperty('fixBugs');
     expect(gameSetup({ ...fixed, ai: [false, false] }, 1)).not.toHaveProperty('fixBugs');
     expect(rowValue(stepRow(fixed, row, 1), row)).toBe('original');

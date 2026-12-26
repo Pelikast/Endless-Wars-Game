@@ -484,10 +484,10 @@ The bugs (what `GameState.fixBugs` switches as one block today, plus one):
 The luck lock stays its own option (a rule, not a bug). Not reproduced, so nothing to fix: the last two of a group lost as a
 transport and its cargo (lot L).
 
-- [ ] S1. *(high)* Engine and AI: one optional field with the list of fixes that are on, each test reading its own; each fix tested
+- [x] S1. *(high)* Engine and AI: one optional field with the list of fixes that are on, each test reading its own; each fix tested
   alone. **`fixBugs: true` of an earlier version means the first five, never the sixth**: saved games, waiting runs, tickets
   and stored replays must still play the same. With no fix, `golden:replay` identical. `AI_REVISION` stays 1.
-- [ ] S2. *(high)* Online: the server must replay with the exact list, so the list travels with the run, checked (known ids of that
+- [x] S2. *(high)* Online: the server must replay with the exact list, so the list travels with the run, checked (known ids of that
   game, no duplicate), and is kept wherever a run waits (checkpoint, pending, "not verified", device queue). The board only
   reads "none" or "at least one": the ticket's `fixed_bugs` must agree with the list, else the run is refused. Look first
   whether the list needs a column (new migration, optional, with SQL tests) or fits what is already stored. An older client that

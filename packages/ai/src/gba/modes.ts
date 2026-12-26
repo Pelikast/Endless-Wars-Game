@@ -1,4 +1,4 @@
-import { attackRange, isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { attackRange, fixesBug, isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { aiClass, holdings, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
@@ -126,11 +126,11 @@ const HUNT_DAMAGE = { aw1: 42, aw2: 50 } as const;
 /**
  * Mode 4: the nearest enemy unit the army sees that the unit hits for at least HUNT_DAMAGE (sub_0805EF9C).
  * Neither game's list (AW1 0x08060A5C, AW2 0x08059C60) reads a unit's flag byte, so the phantom of a carried
- * unit is hunted too unless the game asks for its bugs fixed.
+ * unit is hunted too unless the game has this bug fixed (`phantomCargo`).
  */
 function huntGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
-  const list = visibleEnemies(a.t, !s.fixBugs)
+  const list = visibleEnemies(a.t, !fixesBug(s, 'phantomCargo'))
     .filter((e) => plane[tileIndex(s, e.x, e.y)]! > 0 && baseDamage(a.t, a.u, e) >= HUNT_DAMAGE[a.t.game])
     .map((e) => ({ idx: tileIndex(s, e.x, e.y), d: plane[tileIndex(s, e.x, e.y)]! }));
   return nearest(list)?.idx ?? FALLBACK;

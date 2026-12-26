@@ -1,4 +1,4 @@
-import type { Action, GameId, MapDef } from '@awm/engine';
+import type { Action, BugFixes, GameId, MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import type { RunClaim } from './claims.js';
 
@@ -92,8 +92,8 @@ export interface RunTicket {
   level: AiLevel;
   /** The computer player's revision this game is played and checked with (AI_REVISION of @awm/ai); 0 for runs started before revisions existed. */
   aiRevision: number;
-  /** The game's variant: the original game's bugs fixed, with a leaderboard of its own. Absent: the original (tickets of older servers and clients). */
-  fixBugs?: boolean;
+  /** The original games' bugs the run has fixed, any of which puts it on the "bugs fixed" leaderboard. Absent: the original. */
+  fixBugs?: BugFixes;
 }
 
 /** A finished ranked game sent for checking. */
@@ -122,7 +122,7 @@ export interface DeviceRun {
   level: AiLevel;
   seed: number;
   aiRevision: number;
-  fixBugs?: boolean;
+  fixBugs?: BugFixes;
   playedAt: string;
 }
 

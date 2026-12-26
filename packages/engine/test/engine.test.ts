@@ -196,7 +196,7 @@ describe('join', () => {
       ],
     });
     const s = createGame(map, rules, 1);
-    s.fixBugs = fixBugs;
+    if (fixBugs) s.fixBugs = true;
     const [u, o] = s.units;
     const funds = s.players[0]!.funds;
     applyAction(s, rules, { type: 'move', unit: u!.id, path: [[1, 0]], then: { type: 'join' } });

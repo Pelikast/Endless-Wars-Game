@@ -1,4 +1,4 @@
-import { attackRange, battleSides, inBounds, isProperty, playerAt, resolveBattleWith, rollingLuck, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit, type UnitTypeId } from '@awm/engine';
+import { attackRange, battleSides, fixesBug, inBounds, isProperty, playerAt, resolveBattleWith, rollingLuck, seamWeapon, shownHp, structureAt, structureWeapon, tileIndex, type Unit, type UnitTypeId } from '@awm/engine';
 import { strayPick } from '../level-options.js';
 import { movedTo } from '../options.js';
 import type { Outcome, Plan } from '../ds/context.js';
@@ -99,8 +99,8 @@ function multiplier(a: Actor, e: Unit): number {
  * into 0, and the pick reads it back with `ldrh`: it wraps modulo 65536.
  * A level that takes any trade (level-options.ts) is ours, not the ROM's: it
  * counts only the same raw damage dealt (so a hurt target keeps its
- * priority), with no cut-off, no loss and no wrap. A game that asks for
- * the original's bugs fixed (`GameState.fixBugs`) keeps the whole score too.
+ * priority), with no cut-off, no loss and no wrap. A game that has the
+ * wrap fixed (`scoreWrap`) keeps the whole score too.
  */
 export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   const { s, rules } = a.t;
@@ -120,7 +120,7 @@ export function scoreAttack(a: Actor, stand: number, e: Unit): number | null {
   if (lost >= a.row.risk) return 0;
   const weight = a.t.game === 'aw1' ? AW1_LOSS_WEIGHT[aw1Class(a.u.type)] : 6;
   const score = Math.max(0, dealt * factor - weight * lost);
-  return s.fixBugs ? score : score & 0xffff;
+  return fixesBug(s, 'scoreWrap') ? score : score & 0xffff;
 }
 
 /** sub_08058744: tiles a direct unit can hit after moving (reach and one ring), or an indirect one's fire range from where it stands. */

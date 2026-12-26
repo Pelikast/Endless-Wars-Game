@@ -3,7 +3,7 @@
  * device's own when signed out or offline) and what its end leaves to send.
  */
 import { AI_REVISION, type AiLevel } from '@awm/ai';
-import { playerAt, type Action, type GameState } from '@awm/engine';
+import { normaliseBugFixes, playerAt, type Action, type BugFixes, type GameState } from '@awm/engine';
 import { OnlineError, rankedSetup, type PublishedMap, type RunTicket } from '@awm/online';
 import { randomSeed, type GameSetup } from '../game/session.js';
 import { online, type RankedGame } from './client.js';
@@ -13,7 +13,7 @@ import { playedRun, type MapWaitingRun } from './run-entry.js';
 export const isUnreachable = (e: unknown): boolean => e instanceof OnlineError && (e.code === 'network' || e.code === 'signedOut');
 
 /** The server's ticket for the signed-in player; null when nobody is signed in or it cannot be reached. */
-async function serverTicket(mapId: string, level: AiLevel, fixBugs: boolean): Promise<RunTicket | null> {
+async function serverTicket(mapId: string, level: AiLevel, fixBugs: BugFixes | undefined): Promise<RunTicket | null> {
   if (!online().user()) return null;
   try {
     return await online().startRun(mapId, level, fixBugs);
@@ -26,16 +26,17 @@ async function serverTicket(mapId: string, level: AiLevel, fixBugs: boolean): Pr
 /**
  * A ranked game starting on a map: its setup and what is kept of it until it ends. On a challenge of the
  * day the map fixes the COs and the original variant, whatever is asked (the server's replay refuses else).
+ * `wanted`: the original games' bugs to fix.
  */
 export async function startMapRun(
   m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dailyOn'>,
   level: AiLevel,
   chosen: string | null,
-  wantFixed: boolean,
+  wanted: BugFixes | undefined,
 ): Promise<{ setup: GameSetup; ranked: RankedGame }> {
   const own = m.dailyOn ? m.map.players[0] : undefined;
   const co = m.dailyOn ? own?.co ?? null : chosen;
-  const fixBugs = !m.dailyOn && wantFixed;
+  const fixBugs = m.dailyOn ? undefined : normaliseBugFixes(wanted, m.map.rules.base);
   const handed = await serverTicket(m.id, level, fixBugs);
   const ticket = handed ?? { runId: '', mapId: m.id, version: m.version, seed: randomSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}) };
   const user = online().user()?.id;

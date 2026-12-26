@@ -1,10 +1,11 @@
-import type { GameId, MapDef } from '@awm/engine';
+import type { BugFixId, GameId, MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { isDay } from './daily.js';
 import type { MissionLeaderboardEntry, MissionRunTicket } from './mission-runs.js';
 import { checkCloudSave, type CloudSave } from './saves.js';
 import type { OnlineErrorCode } from './service.js';
 import type { ChallengeSummary, LeaderboardEntry, MapSummary, RatingKey, RunTicket } from './types.js';
+import { rowBugFixes } from './validate.js';
 
 /**
  * What the Supabase project answers, as its schema (supabase/migrations) and GoTrue define it, and the
@@ -80,6 +81,8 @@ export interface RunTicketRow {
   ai_revision: number;
   /** Absent before the `fixed_bugs` migration. */
   fixed_bugs?: boolean;
+  /** Null for a run without a list (no fix, or an older client's `fixed_bugs`); absent before the `bug_fixes` migration. */
+  bug_fixes?: BugFixId[] | null;
 }
 
 export interface MissionRunTicketRow {
@@ -89,6 +92,7 @@ export interface MissionRunTicketRow {
   level: AiLevel;
   ai_revision: number;
   fixed_bugs?: boolean;
+  bug_fixes?: BugFixId[] | null;
 }
 
 /** A leaderboard line: `rank` / `place` come as bigint text from row_number(). */
@@ -136,11 +140,13 @@ export function challengeSummary(r: ChallengeRow): ChallengeSummary | null {
 }
 
 export function runTicket(r: RunTicketRow): RunTicket {
-  return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level, aiRevision: r.ai_revision, ...(r.fixed_bugs ? { fixBugs: true } : {}) };
+  const fixBugs = rowBugFixes(r);
+  return { runId: r.run_id, mapId: r.map_id, version: r.version, seed: r.seed, level: r.level, aiRevision: r.ai_revision, ...(fixBugs ? { fixBugs } : {}) };
 }
 
 export function missionRunTicket(r: MissionRunTicketRow): MissionRunTicket {
-  return { runId: r.run_id, missionId: r.mission_id, seed: r.seed, level: r.level, aiRevision: r.ai_revision, ...(r.fixed_bugs ? { fixBugs: true } : {}) };
+  const fixBugs = rowBugFixes(r);
+  return { runId: r.run_id, missionId: r.mission_id, seed: r.seed, level: r.level, aiRevision: r.ai_revision, ...(fixBugs ? { fixBugs } : {}) };
 }
 
 export function leaderboardEntry(r: LeaderboardRow): LeaderboardEntry {

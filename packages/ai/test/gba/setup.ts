@@ -1,4 +1,4 @@
-import { createGame, GAME_RULES, resolveRuleset, type GameState, type GbaAiProfile, type MapDef, type Ruleset, type UnitTypeId } from '@awm/engine';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, unitById, type GameState, type GbaAiProfile, type MapDef, type Ruleset, type BugFixes, type UnitTypeId } from '@awm/engine';
 import { newActor, newTurn, type Actor, type Turn } from '../../src/gba/context.js';
 import { DEFAULT_PROFILE } from '../../src/gba/defaults.js';
 import { DsRng } from '../../src/ds/random.js';
@@ -42,3 +42,34 @@ export class NoLuck extends DsRng {
 }
 
 export const idx = (b: Board, x: number, y: number) => y * b.s.width + x;
+
+const rows = ['. . . . . . . . . . . . . .', '. . . . . . . . . . . . . .'];
+const wooded = [rows[0]!, '. . . . . . . . . F . . . .'];
+
+/** `drivenAway`: what differs between its cases. */
+interface Scenario {
+  base: 'aw1' | 'aw2';
+  /** The computer's unit that decides, at (0,1). */
+  actor: UnitTypeId;
+  cargo: 'infantry' | 'mech';
+  fixBugs?: BugFixes | false;
+  fog?: boolean;
+  /** One more computer Infantry, the only one near enough to see anything far off in fog. */
+  scout?: [number, number];
+}
+
+/** The phantom soldier's board: the enemy soldier boards the APC at (9,1) from (8,1), the APC drives to (13,1), and the computer's turn starts. */
+export function drivenAway({ base, actor, cargo, fixBugs, fog, scout }: Scenario): { b: Board; a: Actor } {
+  const units: [UnitTypeId, number, number, number][] = [[actor, 0, 0, 1], [cargo, 1, 8, 1], ['apc', 1, 9, 1]];
+  if (scout) units.push(['infantry', 0, ...scout]);
+  // In fog the boarding tile is a wood: on open ground the computer would see it without any scout.
+  const b = board(fog ? wooded : rows, units, { rules: { base }, fog: fog ?? false });
+  if (fixBugs) b.s.fixBugs = fixBugs;
+  applyAction(b.s, b.rules, { type: 'endTurn' });
+  applyAction(b.s, b.rules, { type: 'move', unit: 2, path: [[9, 1]], then: { type: 'load' } });
+  applyAction(b.s, b.rules, { type: 'move', unit: 3, path: [[10, 1], [11, 1], [12, 1], [13, 1]], then: { type: 'wait' } });
+  applyAction(b.s, b.rules, { type: 'endTurn' });
+  const a = newActor(newTurn(b.s, b.rules, base), unitById(b.s, 1)!, 0);
+  a.roll = 99;
+  return { b, a };
+}

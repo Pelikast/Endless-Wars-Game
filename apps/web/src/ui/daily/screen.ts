@@ -118,7 +118,7 @@ export class DailyScreen extends PickScreen {
   private async loadPage(id: string, tab?: MapTab): Promise<void> {
     const before = this.shown?.map.id === id ? this.shown : null;
     const asked = this.tab;
-    const page = await loadMapPage(this.service, id, { level: this.level, fixBugs: false, tab: tab ?? before?.tab ?? 'map' }, before);
+    const page = await loadMapPage(this.service, id, { level: this.level, fixBugs: [], tab: tab ?? before?.tab ?? 'map' }, before);
     this.maps.set(id, page.map);
     // The other tab was picked while the page was read: that choice stands.
     if (!this.gone && this.tab === asked) this.show(page);

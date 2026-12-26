@@ -100,8 +100,8 @@ describe('the screen', () => {
   it('a page has Play and the level, no CO, variant, copy or free game', async () => {
     const s = await service(['2026-12-27']);
     const [c] = await s.challenges();
-    const page: MapPage = await loadMapPage(s, c!.id, { level: 'hard', fixBugs: true, tab: 'map' }, null);
-    expect(page.fixBugs).toBe(false);
+    const page: MapPage = await loadMapPage(s, c!.id, { level: 'hard', fixBugs: ['scoreWrap'], tab: 'map' }, null);
+    expect(page.fixBugs).toEqual([]);
     const spec = challengeSpec(page, null, '', { mini: '', portrait: () => null, won: null, now: NOW, wide: false });
     expect(spec.title).toBe(`Daily challenge ${ownDay}`);
     expect(spec.buttons.map((b) => b.id)).toEqual(['ranked', 'signIn']);
@@ -114,7 +114,7 @@ describe('the screen', () => {
     const s = await service(['2026-12-27']);
     const [c] = await s.challenges();
     const m = (await s.get(c!.id))!;
-    const { setup, ranked } = await startMapRun(m, 'normal', null, false);
+    const { setup, ranked } = await startMapRun(m, 'normal', null, undefined);
     expect(ranked.dailyOn).toBe('2026-12-27');
     const saved = { setup, log: [], ranked, startedAt: ranked.startedAt };
     const g = inProgressOf(saved, () => false)!;

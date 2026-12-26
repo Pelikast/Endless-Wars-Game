@@ -199,7 +199,7 @@ describe('restart', () => {
 
   it('asks the server again for a ranked game, on the same map, level and CO', () => {
     const ranked = { ticket: { runId: 'r', mapId: 'm1', seed: 5, level: 'hard', aiRevision: 1 }, startedAt: 0 } as RankedGame;
-    expect(restartOf(setup(DEMO_MAPS.island, { cos: ['awds:sami', null] }), ranked, 99)).toEqual({ kind: 'ranked', mapId: 'm1', level: 'hard', co: 'awds:sami', fixBugs: false });
+    expect(restartOf(setup(DEMO_MAPS.island, { cos: ['awds:sami', null] }), ranked, 99)).toEqual({ kind: 'ranked', mapId: 'm1', level: 'hard', co: 'awds:sami' });
     const fixed = { ticket: { ...ranked.ticket, fixBugs: true }, startedAt: 0 } as RankedGame;
     expect(restartOf(setup(DEMO_MAPS.island, {}), fixed, 99)).toMatchObject({ kind: 'ranked', fixBugs: true });
   });

@@ -35,7 +35,7 @@ export const GBA_AI_MODE_COUNT = 10;
 export const GBA_AI_ARMY_FIELDS = {
   /** Soldier quotas apply only from this many soldiers (sub_08060894); the foot claim limit when `soldiers / footClaimDivisor` is 0 (sub_0805DFF4). */
   minSoldiers: 0x00,
-  /** No soldier bought when `soldiers × 100 / (neutral properties + 1)` exceeds it (sub_08060894). */
+  /** No soldier bought when `soldiers × 100 / (neutral holdings)` exceeds it (sub_08060894): 1 in the games, `neutral properties + 1` with `neutralCap` fixed. */
   soldiersPerFreeProperty: 0x01,
   /** … and `soldiers × 100 / units` exceeds it. */
   soldierShare: 0x02,

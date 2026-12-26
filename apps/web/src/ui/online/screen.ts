@@ -1,5 +1,5 @@
 import type { AiLevel } from '@awm/ai';
-import type { MapDef } from '@awm/engine';
+import type { BugFixId, MapDef } from '@awm/engine';
 import { OnlineError, type MapSummary, type OnlineService, type PublishedMap } from '@awm/online';
 import type { SceneSource } from '../../brand/title-scene.js';
 import type { InProgressGame } from '../../game/in-progress.js';
@@ -28,7 +28,7 @@ import {
 
 interface OnlineHooks extends ScreenHooks {
   /** Starts a ranked game on a published map (the service hands out the seed). */
-  playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: boolean): Promise<void>;
+  playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: readonly BugFixId[]): Promise<void>;
   /** The game in progress that a start would replace, or null. */
   inProgress(): InProgressGame | null;
   /** Plays the map freely (its own setup, not ranked). */
@@ -63,7 +63,7 @@ export class OnlineScreen extends PickScreen {
   private query: Query = { text: '', sort: 'top', base: '' };
   private results: Record<'maps' | 'mine', MapSummary[] | null> = { maps: null, mine: null };
   private level: AiLevel = 'normal';
-  private fixBugs = false;
+  private fixBugs: readonly BugFixId[] = [];
   private publishing: Publishing | null = null;
   private win: Win | null = null;
   private form: FormWindow | null = null;
@@ -136,7 +136,7 @@ export class OnlineScreen extends PickScreen {
   }
 
   /** A map's page; with `level` (the game just played) it opens on that leaderboard. */
-  openMap(id: string, level?: AiLevel, fixBugs?: boolean): Promise<void> {
+  openMap(id: string, level?: AiLevel, fixBugs?: readonly BugFixId[]): Promise<void> {
     if (level) this.level = level;
     if (fixBugs !== undefined) this.fixBugs = fixBugs;
     return this.run(() => this.loadMap(id, level ? 'board' : 'map'));

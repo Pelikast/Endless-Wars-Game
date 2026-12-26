@@ -31,7 +31,7 @@ const published: PublishedMap = {
   averages: { fun: null, balance: null, looks: null, difficulty: null },
   map,
 };
-const page: MapPage = { map: published, tab: 'map', level: 'normal', fixBugs: false, co: null, rating: { fun: 3 }, board: [] };
+const page: MapPage = { map: published, tab: 'map', level: 'normal', fixBugs: [], co: null, rating: { fun: 3 }, board: [] };
 const ids = (spec: { buttons: { id: string }[] }) => spec.buttons.map((b) => b.id);
 const picks = (spec: ReturnType<typeof mapPageSpec>) => spec.lines.flatMap((l) => (l.kind === 'pick' ? [l.id] : []));
 
@@ -160,7 +160,8 @@ describe("a shared map's page", () => {
     expect(stepOnMap(p, 'co', 1)).toBe(false);
     expect(stepOnMap(p, 'level', 1)).toBe(true);
     expect(stepOnMap(p, 'variant', 1)).toBe(true);
-    expect(p.fixBugs).toBe(true);
+    // AW2 rules have three bugs to fix.
+    expect(p.fixBugs).toEqual(['scoreWrap', 'phantomCargo', 'neutralCap']);
   });
 });
 

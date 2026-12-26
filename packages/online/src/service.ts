@@ -1,4 +1,4 @@
-import type { MapDef } from '@awm/engine';
+import type { BugFixes, MapDef } from '@awm/engine';
 import type { AiLevel } from '@awm/ai';
 import type { DeviceMissionRun, MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket, OldRecord } from './mission-runs.js';
 import type { CloudSave } from './saves.js';
@@ -45,8 +45,12 @@ export interface OnlineService {
   myRating(id: string): Promise<Rating | null>;
   report(id: string, reason: string): Promise<void>;
 
-  /** Starts a ranked game against the computer: the server picks the seed. `fixBugs`: the variant with the original game's bugs fixed, which has its own leaderboard. */
-  startRun(mapId: string, level: AiLevel, fixBugs?: boolean): Promise<RunTicket>;
+  /**
+   * Starts a ranked game against the computer: the server picks the seed. `fixBugs`: the original games' bugs
+   * to fix, any of which makes it count on the "bugs fixed" leaderboard. Refused (`invalid`, `bugFixes`): an
+   * unknown fix.
+   */
+  startRun(mapId: string, level: AiLevel, fixBugs?: BugFixes): Promise<RunTicket>;
   /**
    * Registers a game played without the server, with the device's own seed, before it is sent; the same
    * `key` again returns the same run. Refused (`invalid`): `version` (the map changed), `tooMany` in a day.
@@ -66,7 +70,7 @@ export interface OnlineService {
   leaderboard(mapId: string, level: AiLevel, limit?: number, fixBugs?: boolean): Promise<LeaderboardEntry[]>;
 
   /** Starts a leaderboard game on a mission of the player's ROM (`aw2:147:hard`): the server picks the seed. */
-  startMissionRun(missionId: string, level: AiLevel, fixBugs?: boolean): Promise<MissionRunTicket>;
+  startMissionRun(missionId: string, level: AiLevel, fixBugs?: BugFixes): Promise<MissionRunTicket>;
   /** `startDeviceRun` for a mission of the player's ROM. */
   startDeviceMissionRun(game: DeviceMissionRun): Promise<MissionRunTicket>;
   /** Sends the won mission game; the server replays and scores it before ranking it (`onProgress` and refusals as `submitRun`). */

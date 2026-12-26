@@ -1,4 +1,4 @@
-import type { MapDef } from '@awm/engine';
+import { bugFixesFit, normaliseBugFixes, type BugFixes, type MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { checkClaim, refusal, type RunClaim } from './claims.js';
 import { checkChallengeStart, isShown, listChallenges, newChallenge } from './local-daily.js';
@@ -263,10 +263,11 @@ export class LocalService implements OnlineService {
     this.save();
   }
 
-  async startRun(mapId: string, level: AiLevel, fixBugs = false): Promise<RunTicket> {
+  async startRun(mapId: string, level: AiLevel, wanted?: BugFixes): Promise<RunTicket> {
     const me = this.me();
     const m = this.shown(mapId);
     if (!m) throw new OnlineError('notFound');
+    const fixBugs = startedFixes(wanted);
     checkChallengeStart(m, fixBugs);
     const run: StoredRun = { runId: this.id('r'), mapId, version: m.version, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     this.d.runs[run.runId] = run;
@@ -285,9 +286,10 @@ export class LocalService implements OnlineService {
     const m = this.shown(g.mapId);
     if (!m) throw new OnlineError('notFound');
     if (m.version !== g.version) throw new OnlineError('invalid', 'version');
-    checkChallengeStart(m, g.fixBugs);
+    const fixBugs = startedFixes(g.fixBugs);
+    checkChallengeStart(m, fixBugs);
     checkDeviceQuota(this.d.runs, me.id, this.now());
-    const { mapId, version, seed, level, aiRevision, fixBugs } = g;
+    const { mapId, version, seed, level, aiRevision } = g;
     const run: StoredRun = { runId: this.id('r'), mapId, version, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started', ...this.deviceMark(g) };
     this.d.runs[run.runId] = run;
     this.save();
@@ -303,7 +305,7 @@ export class LocalService implements OnlineService {
     if (!r.ok) return this.refuse(run, r.reason, sub, claim);
     Object.assign(run, { status: 'verified', score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
-    const board = await this.leaderboard(run.mapId, run.level, 1000, run.fixBugs);
+    const board = await this.leaderboard(run.mapId, run.level, 1000, !!run.fixBugs);
     const rank = r.value.won ? board.find((e) => e.player.id === run.user)?.rank ?? null : null;
     return { ok: true, score: r.value, rank };
   }
@@ -311,8 +313,9 @@ export class LocalService implements OnlineService {
     return this.shown(mapId) ? mapBoard(this.d, mapId, level, limit, fixBugs) : [];
   }
 
-  async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {
+  async startMissionRun(missionId: string, level: AiLevel, wanted?: BugFixes): Promise<MissionRunTicket> {
     const me = this.me();
+    const fixBugs = startedFixes(wanted);
     const run: StoredMissionRun = { runId: this.id('q'), missionId, seed: this.newSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started' };
     (this.d.missionRuns ??= {})[run.runId] = run;
     this.save();
@@ -323,8 +326,9 @@ export class LocalService implements OnlineService {
     const runs = (this.d.missionRuns ??= {});
     const kept = deviceRunOf(runs, me.id, g.key);
     if (kept) return missionTicketOf(kept);
+    const fixBugs = startedFixes(g.fixBugs);
     checkDeviceQuota(runs, me.id, this.now());
-    const { missionId, seed, level, aiRevision, fixBugs } = g;
+    const { missionId, seed, level, aiRevision } = g;
     const run: StoredMissionRun = { runId: this.id('q'), missionId, seed, level, aiRevision, ...(fixBugs ? { fixBugs } : {}), user: me.id, status: 'started', ...this.deviceMark(g) };
     runs[run.runId] = run;
     this.save();
@@ -339,7 +343,7 @@ export class LocalService implements OnlineService {
     if (!r.ok) return this.refuse(run, r.reason, sub, claim);
     Object.assign(run, { status: 'verified', hash: await missionHash(mission.value), score: r.value, timeMs: playedTime(sub.timeMs), at: this.now() });
     this.save();
-    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, { limit: 100, mapHash: run.hash, fixBugs: run.fixBugs }) : [];
+    const board = r.value.won ? await this.missionLeaderboard(run.missionId, run.level, { limit: 100, mapHash: run.hash, fixBugs: !!run.fixBugs }) : [];
     return { ok: true, score: r.value, position: board.find((e) => e.player.id === run.user)?.position ?? null };
   }
   async missionLeaderboard(missionId: string, level: AiLevel, query: MissionBoardQuery = {}): Promise<MissionLeaderboardEntry[]> {
@@ -380,6 +384,12 @@ export class LocalService implements OnlineService {
 function dropWhere<T>(rec: Record<string, T> | undefined, drop: (v: T) => boolean): void {
   if (!rec) return;
   for (const [k, v] of Object.entries(rec)) if (drop(v)) delete rec[k];
+}
+
+/** The fixes a new run keeps, as the server's start functions (`run_bug_fixes`): known ones only, each once, in the table's order. */
+function startedFixes(fixBugs: BugFixes | undefined): BugFixes | undefined {
+  if (!bugFixesFit(fixBugs)) throw new OnlineError('invalid', 'bugFixes');
+  return normaliseBugFixes(fixBugs);
 }
 
 /** The ticket handed back for a stored run (what the server's start functions answer). */

@@ -12,7 +12,8 @@ everything on the device (`LocalService`, same checks).
   battles `match_load`, `match_create`, `match_commit`, `match_refusal`, and `match_cancel` / `match_leave` for a battle
   cancelled or left before it starts, migration `20261219150000`; for games played without the server and old records
   `start_device_run`, `start_device_mission_run` and `submit_old_records`, migration `20261224120000`, see "Ranked
-  games" below), and
+  games" below; for the original games' bugs fixed one by one the column `bug_fixes` and its list in the four start
+  functions, migration `20261228120000`), and
   the `moderation` schema (owner's functions, called by `scripts/moderate.sh`, never by the app). A migration is
   applied **before** publishing the client that depends on it.
 - `functions/publish-map`, `functions/submit-run`: edge functions (Deno). They run the engine's
@@ -49,7 +50,7 @@ everything on the device (`LocalService`, same checks).
   access rules (`tests.sql`), games registered by the device, unverified games, old records and their boards
   (`kept-scores.sql`), account deletion (`account-deletion.sql`), the publication limit and
   moderation (`moderation.sql`), problem reports (`problem-reports.sql`), online battles and push subscriptions
-  (`matches.sql`), the challenges of the day (`daily.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
+  (`matches.sql`), the challenges of the day (`daily.sql`), the fixes of the original's bugs (`bug-fixes.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
   battle through the database's functions with the edge function's own code (`match-play.ts`) and resumes a ranked
   replay from the actions and checkpoint the database holds (`runs-play.ts`); PostgreSQL 16 must be
   installed. `scripts/match-e2e.ts` plays one against the project itself, and `scripts/runs-e2e.ts` sends ranked games to it,
@@ -132,6 +133,18 @@ Tables `runs` (community maps) and `mission_runs` (ROM missions). `status`:
   1000, keeps one `unverified` line per player and mission, without a level, replaced only by a better one; an invalid
   entry is skipped, not the whole call.
 
+## The original games' bugs fixed one by one
+
+A run keeps the fixes it was started with in `bug_fixes` (ids of `BugFixId`, `packages/engine/src/bug-fixes.ts`, in that
+table's order; the SQL function `known_bug_fixes` holds the same list, so a new fix needs a new migration before the
+functions that know it). The leaderboards stay the two of `fixed_bugs`: no fix, or one or more.
+
+- The start functions take an optional `p_bug_fixes` beside `p_fixed_bugs`, which must agree with it (`bugFixes`), and
+  refuse an unknown id. The edge functions replay the run with the list of its row, never the request's, and refuse a
+  fix that the map's rules do not have (`bugFixes`).
+- A run without a list (before the migration, or a client that sends none) with `fixed_bugs` has the five fixes of the
+  versions before 0.4.2, never the sixth (`rowBugFixes`).
+
 ## Challenge of the day
 
 A challenge is a row of `maps` with a day (`daily_on`, one per day; migration `20261227120000`), so its marks,
@@ -143,7 +156,7 @@ ranked games, leaderboards (one per level) and replay are those of a shared map.
 - It has no author, is never returned by `search_maps` (the list is `daily_challenges`, newest first, with the levels
   the caller has won), and reports never hide it (they are recorded; `moderate.sh hide` still works).
 - One person against one computer. `submit-run` accepts only the map's own CO and tag partner (`challengeCo`), in the
-  original variant (`challengeVariant`).
+  original variant, with no fix (`challengeVariant`).
 - **Making the maps** (`packages/mapgen`): seeds drawn at random, each map tried by the computer (about two minutes a map
   kept; several processes may add to one file), then put in an order where the days differ.
   ```sh

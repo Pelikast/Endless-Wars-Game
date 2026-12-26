@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { PublishedMap } from '@awm/online';
 import { setLanguage, t } from '../src/i18n/index.js';
 import { pressOnMap, type MapPage, type MapPageActions } from '../src/ui/online/map-page.js';
 import { replaceAsk } from '../src/ui/setup/sheet.js';
@@ -9,7 +10,7 @@ setLanguage('en');
 
 describe('starting a game from a community map’s page', () => {
   it('goes through the question about the game in progress, ranked or free', () => {
-    const page = { map: { id: 'm' }, level: 'normal', co: null, fixBugs: false } as MapPage;
+    const page = { map: { id: 'm' } as PublishedMap, level: 'normal', co: null, fixBugs: [], tab: 'map', rating: {}, board: null } satisfies MapPage;
     const asked: (() => void)[] = [];
     const playRanked = vi.fn(async () => {});
     const playFree = vi.fn();

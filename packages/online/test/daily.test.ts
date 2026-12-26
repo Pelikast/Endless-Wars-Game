@@ -121,7 +121,7 @@ describe('a ranked game on a challenge', () => {
     const map = duel();
     const actions = play(map, 5);
     const sub = { cos: ['aw2:andy', 'aw2:olaf'], actions };
-    const verify = (cos: (string | null)[], extra: { tagCos?: (string | null)[]; fixBugs?: boolean } = {}) =>
+    const verify = (cos: (string | null)[], extra: { tagCos?: (string | null)[]; fixBugs?: true } = {}) =>
       verifyRun('m', map, 5, 'easy', AI_REVISION, { cos, actions, ...(extra.tagCos ? { tagCos: extra.tagCos } : {}) }, { challenge: true, fixBugs: extra.fixBugs });
     expect(verify(sub.cos)).toMatchObject({ ok: true, value: { won: true } });
     expect(verify(['aw2:max'])).toEqual({ ok: false, reason: 'challengeCo' });

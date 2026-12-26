@@ -4,7 +4,7 @@
  * original variant.
  */
 import { AI_LEVELS } from '@awm/ai';
-import type { MapDef } from '@awm/engine';
+import type { BugFixes, MapDef } from '@awm/engine';
 import { challengeIsOpen, checkChallenge, isDay } from './daily.js';
 import type { LocalData, StoredMap } from './local-data.js';
 import { OnlineError, validOrThrow } from './service.js';
@@ -27,7 +27,7 @@ export function newChallenge(maps: LocalData['maps'], id: string, day: string, m
 }
 
 /** A challenge is ranked in the original variant only. */
-export function checkChallengeStart(m: StoredMap, fixBugs: boolean | undefined): void {
+export function checkChallengeStart(m: StoredMap, fixBugs: BugFixes | undefined): void {
   if (m.dailyOn && fixBugs) throw new OnlineError('invalid', 'challengeVariant');
 }
 

@@ -3,7 +3,7 @@
  * back, and which entries the queue holds (pure: no storage, no DOM).
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import type { Action } from '@awm/engine';
+import { isBugFixes, readBugFixes, type Action, type BugFixes } from '@awm/engine';
 import {
   checkClaim,
   checkMissionContent,
@@ -28,7 +28,7 @@ interface RunCommon {
   level: AiLevel;
   seed: number;
   aiRevision: number;
-  fixBugs?: boolean;
+  fixBugs?: BugFixes;
   /** `RULES_REVISION` the game was started with (0: before the revisions). */
   rules: number;
   cos: (string | null)[];
@@ -50,7 +50,7 @@ export function playedRun(setup: GameSetup, actions: readonly Action[], end: { t
   return {
     key: crypto.randomUUID(),
     seed: setup.seed,
-    ...(setup.fixBugs ? { fixBugs: true } : {}),
+    ...(setup.fixBugs ? { fixBugs: setup.fixBugs } : {}),
     rules: setup.rulesRevision ?? 0,
     cos: setup.cos,
     ...(setup.tagCos ? { tagCos: setup.tagCos } : {}),
@@ -82,8 +82,9 @@ function readCommon(v: Record<string, unknown>): RunCommon | null {
   if (!level || !claim || typeof seed !== 'number' || !Number.isSafeInteger(seed) || !isCount(aiRevision, MAX_REVISION) || !isCount(rules, MAX_REVISION)) return null;
   if (!isCoList(cos) || (tagCos !== undefined && !isCoList(tagCos))) return null;
   if (!Array.isArray(actions) || actions.length > MAX_ACTIONS || !actions.every(isAction)) return null;
-  if (!isCount(timeMs) || !isText(playedAt, 40) || !isCount(tries) || (fixBugs !== undefined && typeof fixBugs !== 'boolean')) return null;
-  return { key, user, runId, handed, level, seed, aiRevision, ...(fixBugs ? { fixBugs } : {}), rules, cos, ...(tagCos ? { tagCos } : {}), actions, timeMs, playedAt, claim, tries };
+  if (!isCount(timeMs) || !isText(playedAt, 40) || !isCount(tries) || (fixBugs !== undefined && fixBugs !== false && !isBugFixes(fixBugs))) return null;
+  const fixes = readBugFixes(fixBugs);
+  return { key, user, runId, handed, level, seed, aiRevision, ...(fixes ? { fixBugs: fixes } : {}), rules, cos, ...(tagCos ? { tagCos } : {}), actions, timeMs, playedAt, claim, tries };
 }
 
 /** A stored entry, or null when it is damaged (storage is not trusted). */

@@ -4,7 +4,7 @@
  * on view, records the move in the browser history (`enter`) and opens its own.
  */
 import type { AiLevel } from '@awm/ai';
-import type { Action, GameId, MapDef } from '@awm/engine';
+import { enabledBugFixes, type Action, type BugFixes, type GameId, type MapDef } from '@awm/engine';
 import { computerArmies, isMissionId, OnlineError, RULES_REVISION, type MatchSummary, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
@@ -232,11 +232,11 @@ async function openBattle(id: string, known?: MatchSummary): Promise<void> {
 }
 
 /** A ranked game against the computer: the service hands out the seed (else the device), the game is kept until it is sent. */
-async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dailyOn'>, level: AiLevel, co: string | null, fixBugs = false): Promise<void> {
+async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dailyOn'>, level: AiLevel, co: string | null, fixBugs?: BugFixes): Promise<void> {
   const run = await startMapRun(m, level, co, fixBugs);
   const setup = starting(run.setup);
   const { ranked } = run;
-  app.onlineReturn = { id: m.id, level, fixBugs: !!ranked.ticket.fixBugs, daily: !!m.dailyOn };
+  app.onlineReturn = { id: m.id, level, fixBugs: enabledBugFixes(ranked.ticket.fixBugs, m.map.rules.base), daily: !!m.dailyOn };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
   gameStarted();
   openSession(new Session(setup), ranked, ranked.startedAt, 'device');

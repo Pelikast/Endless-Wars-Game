@@ -1,7 +1,7 @@
 /** What the `app/` modules share: the page roots, the music and the one app state object. */
 import type { Application } from 'pixi.js';
 import type { AiLevel } from '@awm/ai';
-import type { GameId } from '@awm/engine';
+import type { BugFixId, GameId } from '@awm/engine';
 import type { ArtKit, BattleKit } from '@awm/rom';
 import { Music } from '../audio/music.js';
 import type { SceneSource } from '../brand/title-scene.js';
@@ -73,7 +73,7 @@ export interface AppState {
   /** The main menu's entry last opened: the cursor comes back to it. */
   lastEntry: MenuEntry | null;
   /** Published map a ranked or free game was started from: leaving the game goes back to its page. */
-  onlineReturn: { id: string; level?: AiLevel; fixBugs?: boolean; daily?: boolean } | null;
+  onlineReturn: { id: string; level?: AiLevel; fixBugs?: readonly BugFixId[]; daily?: boolean } | null;
   /** The editor a map is being tested from: leaving the game goes back to it, with its history. */
   editorReturn: { id: string; editor: Editor } | null;
 }

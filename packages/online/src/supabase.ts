@@ -1,4 +1,4 @@
-import type { MapDef } from '@awm/engine';
+import { normaliseBugFixes, type BugFixes, type MapDef } from '@awm/engine';
 import { AI_REVISION, type AiLevel } from '@awm/ai';
 import { cleanName, isEmail, MAX_REPORT, OnlineError, signedIn, validOrThrow, type OnlineErrorCode, type OnlineService } from './service.js';
 import type { DeviceMissionRun, MissionBoardQuery, MissionLeaderboardEntry, MissionRunResult, MissionRunSubmission, MissionRunTicket, OldRecord } from './mission-runs.js';
@@ -61,6 +61,16 @@ const OLD_RECORDS_PER_CALL = 1000;
 
 /** What an edge function that replays a game answers; "pending": call again (`resume`) to carry on. */
 type ReplayAnswer = { ok: boolean; reason?: string; done?: number; total?: number };
+
+/**
+ * What a start function is sent of the fixes, nothing when there is none: `p_fixed_bugs` (the board; alone,
+ * `true`, the fixes of an older game) and the list beside it when there is one.
+ */
+function variantArgs(wanted: BugFixes | undefined) {
+  const fixBugs = normaliseBugFixes(wanted);
+  if (!fixBugs) return {};
+  return { p_fixed_bugs: true, ...(fixBugs === true ? {} : { p_bug_fixes: fixBugs }) };
+}
 
 /** A session read back from the store, or null when it is missing or not in the expected shape. */
 function readSession(saved: string | null | undefined): AuthSession | null {
@@ -320,13 +330,12 @@ export class SupabaseService implements OnlineService {
     return r;
   }
 
-  async startRun(mapId: string, level: AiLevel, fixBugs = false): Promise<RunTicket> {
-    // The variant goes only when asked for: a server that predates `fixed_bugs` keeps answering the original's calls.
-    const args = { p_map: mapId, p_level: level, p_ai_revision: AI_REVISION, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+  async startRun(mapId: string, level: AiLevel, fixBugs?: BugFixes): Promise<RunTicket> {
+    const args = { p_map: mapId, p_level: level, p_ai_revision: AI_REVISION, ...variantArgs(fixBugs) };
     return runTicket(await this.startedRow<RunTicketRow>('start_run', args));
   }
   async startDeviceRun(g: DeviceRun): Promise<RunTicket> {
-    const args = { p_key: g.key, p_map: g.mapId, p_version: g.version, p_level: g.level, p_ai_revision: g.aiRevision, p_seed: g.seed, p_fixed_bugs: !!g.fixBugs, p_played_at: g.playedAt };
+    const args = { p_key: g.key, p_map: g.mapId, p_version: g.version, p_level: g.level, p_ai_revision: g.aiRevision, p_seed: g.seed, p_fixed_bugs: false, ...variantArgs(g.fixBugs), p_played_at: g.playedAt };
     return runTicket(await this.startedRow<RunTicketRow>('start_device_run', args));
   }
   /** Calls an edge function that replays a game, again while it answers "pending" (each call gets a short CPU budget on the server). */
@@ -348,12 +357,12 @@ export class SupabaseService implements OnlineService {
     return rows.map(leaderboardEntry);
   }
 
-  async startMissionRun(missionId: string, level: AiLevel, fixBugs = false): Promise<MissionRunTicket> {
-    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, ...(fixBugs ? { p_fixed_bugs: true } : {}) };
+  async startMissionRun(missionId: string, level: AiLevel, fixBugs?: BugFixes): Promise<MissionRunTicket> {
+    const args = { p_mission: missionId, p_level: level, p_ai_revision: AI_REVISION, ...variantArgs(fixBugs) };
     return missionRunTicket(await this.startedRow<MissionRunTicketRow>('start_mission_run', args));
   }
   async startDeviceMissionRun(g: DeviceMissionRun): Promise<MissionRunTicket> {
-    const args = { p_key: g.key, p_mission: g.missionId, p_level: g.level, p_ai_revision: g.aiRevision, p_seed: g.seed, p_fixed_bugs: !!g.fixBugs, p_played_at: g.playedAt };
+    const args = { p_key: g.key, p_mission: g.missionId, p_level: g.level, p_ai_revision: g.aiRevision, p_seed: g.seed, p_fixed_bugs: false, ...variantArgs(g.fixBugs), p_played_at: g.playedAt };
     return missionRunTicket(await this.startedRow<MissionRunTicketRow>('start_device_mission_run', args));
   }
   async submitMissionRun(sub: MissionRunSubmission, onProgress?: (done: number, total: number) => void): Promise<MissionRunResult> {

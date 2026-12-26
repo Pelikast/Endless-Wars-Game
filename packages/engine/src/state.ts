@@ -1,3 +1,4 @@
+import type { BugFixes } from './bug-fixes.js';
 import type { CoDef, PowerState } from './co.js';
 import type { MapDialogue } from './dialogue.js';
 import type { PlayerIndex, TerrainId, UnitTypeId, Weather, Landscape } from './ids.js';
@@ -223,14 +224,14 @@ export interface GameState {
    */
   luckLockOff?: boolean;
   /**
-   * The owner's "fix the original game's bugs" variant: the computer plays the GBA AI without the
-   * original's bugs, AW1's soldier fire-test sign error and the 16-bit wrap of its attack score among
-   * them (packages/ai), and the engine keeps the guard of a unit that AW1's join would silently drop
-   * (objectives.ts `joinGuards`). The luck lock is a rule, not a bug: untouched (games saved before 0.3.6
-   * with the variant had it lifted, and have it from now on; nothing stored is migrated). Absent or false:
-   * the original with its bugs. Ranked games of the variant have their own leaderboards.
+   * The bugs of the original games the player asked to have fixed, each on its own (bug-fixes.ts, read
+   * with `fixesBug`): the computer then plays the GBA AI without them (packages/ai), and the engine keeps
+   * the guard of a unit that AW1's join would silently drop (objectives.ts `joinGuards`). The luck lock is
+   * a rule, not a bug: untouched (games saved before 0.3.6 with the fixes had it lifted, and have it from
+   * now on; nothing stored is migrated). Absent: the original with its bugs. A ranked game with any fix
+   * counts on the "bugs fixed" leaderboard.
    */
-  fixBugs?: boolean;
+  fixBugs?: BugFixes;
   /** The map's battle satellite (satellite.ts); absent: none. */
   satellite?: SatelliteState;
   /** The real-time limit no longer counts (Dual Strike's op 90 limit cleared by op 91: the satellite fell). */
