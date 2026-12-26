@@ -27,6 +27,7 @@ import type { RomLanguage } from './types.js';
  */
 
 const OP = {
+  call: 0x00,
   end: 0x04,
   view: 0x14,
   open: 0x17,
@@ -99,8 +100,11 @@ export interface GbaScriptOpts {
   language?: RomLanguage;
   /** AW2: the state scenes' test functions (`findAw2StateTests`). */
   stateTests?: StateTests;
-  /** Other op 0x1e functions read as answering true (AW1's victory test). */
-  answersTrue?: (fn: number) => boolean;
+  /**
+   * Other branches of op 0x1e read as taken (AW1's victory and CO tests): `fn` is the branch's function,
+   * `called` the one the command before it called, whose answer the branch may read.
+   */
+  answersTrue?: (fn: number, called: number | null) => boolean;
 }
 
 type StateTests = ReadonlyMap<number, DialogueWhen>;
@@ -135,12 +139,14 @@ export interface Step {
  */
 export function* walkScript(rom: GbaRom, start: number, o: Pick<GbaScriptOpts, 'hard' | 'hardTest' | 'answersTrue'>): Generator<Step> {
   const seen = new Set<number>();
+  let called: number | null = null;
   for (let pc = start, steps = 0; rom.isPtr(pc) && steps < MAX_STEPS && !seen.has(pc); steps++) {
     seen.add(pc);
     const c = commandAt(rom, rom.off(pc));
     if (!c || endsScript(c.op)) return;
     yield { c, pc };
-    const taken = c.op === OP.branch && ((o.hard && c.b === o.hardTest) || o.answersTrue?.(c.b));
+    const taken = c.op === OP.branch && ((o.hard && c.b === o.hardTest) || o.answersTrue?.(c.b, called));
+    called = c.op === OP.call ? c.ptr : null;
     pc = c.op === OP.jump || taken ? c.ptr : pc + COMMAND_SIZE;
   }
 }
@@ -149,6 +155,8 @@ export function* walkScript(rom: GbaRom, start: number, o: Pick<GbaScriptOpts, '
 export interface GbaScene {
   at: { day: number; player: number } | null;
   lines: DialogueLine[];
+  /** The address of the command saying each line: which lines two paths of a script share. */
+  from: number[];
 }
 
 /**
@@ -157,14 +165,18 @@ export interface GbaScene {
  * a later turn than the first. The window and its pictures carry over from one scene to the next, as in the game.
  */
 export function readGbaScenes(rom: GbaRom, start: number, o: GbaScriptOpts): GbaScene[] {
-  const scenes: GbaScene[] = [{ at: null, lines: [] }];
+  const scenes: GbaScene[] = [{ at: null, lines: [], from: [] }];
   const w: Walk = { face: null, mood: 0, right: null, focus: null, marks: [], until: [], song: null };
   for (const { c, pc } of walkScript(rom, start, o)) {
     w.until = w.until.filter((u) => pc < u.end);
-    if (c.op === OP.waitTurn) scenes.push({ at: { day: c.a >>> 16, player: c.a & 0xffff }, lines: [] });
+    if (c.op === OP.waitTurn) scenes.push({ at: { day: c.a >>> 16, player: c.a & 0xffff }, lines: [], from: [] });
     else if (c.op === OP.text) {
       const line = sayText(rom, c, w, o);
-      if (line) scenes[scenes.length - 1]!.lines.push(line);
+      if (line) {
+        const scene = scenes[scenes.length - 1]!;
+        scene.lines.push(line);
+        scene.from.push(pc);
+      }
     } else runCommand(c, pc, w, o);
   }
   return scenes;

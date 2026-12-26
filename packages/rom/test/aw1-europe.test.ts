@@ -47,9 +47,10 @@ describe.skipIf(!existsSync(EU))('Advance Wars, European ROM', () => {
       expect(info.missions.filter((m) => m.map.players.some((p) => p.gbaAiProfile)).length).toBe(197);
       // Field Training's start scenes are its guidance now (14 fewer scenes); the campaign scenes after a turn
       // wait (op 0x35) are their own turn scenes; every end script gives a victory scene and a defeat scene.
+      // The lines include those said to one CO only (the branches on the player's CO).
       expect(info.missions.reduce((n, m) => n + (m.map.dialogues?.length ?? 0), 0)).toBe(294);
       expect(info.missions.filter((m) => m.map.guide).length).toBe(14);
-      expect(lines(info).length).toBe(1560);
+      expect(lines(info).length).toBe(1671);
       expect(info.missions.map(withoutTexts)).toEqual(read('en').missions.map(withoutTexts));
     }
   });

@@ -62,6 +62,28 @@ describe('AW1 end script', () => {
   });
 });
 
+describe('AW1 briefing told to the CO played', () => {
+  const CO_TEST = 0x60;
+  /** AW1's test of the first player's CO for Max (US 0x080379AC). */
+  const IS_MAX = [0x04, 0x48, 0x00, 0x68, 0x85, 0x30, 0x00, 0x78, 0x02, 0x28, 0x02, 0xd1];
+  const call = [0x00, BASE + CO_TEST + 1, 0, 0];
+
+  it('marks the lines of each branch with its CO, and leaves the shared ones plain', () => {
+    const rom = synthetic((at, text) => [
+      open, say(text('all')), call, [0x1e, at(7), 0, BASE + 0x10], say(text('other')), [0x1d, at(8), 0, 0], stop, say(text('max')), say(text('bye')), stop,
+    ]);
+    rom.bytes.set(IS_MAX, CO_TEST);
+    const max = { player: 0, cos: ['aw1:max'] };
+    const [start] = readAw1Dialogues(rom, BASE + 0x80, null, opts).dialogues;
+    expect(start?.lines.map((l) => [l.text, l.if])).toEqual([
+      ['all', undefined],
+      ['max', [max]],
+      ['other', [{ ...max, not: true }]],
+      ['bye', undefined],
+    ]);
+  });
+});
+
 const romPath = (name: string) => fileURLToPath(new URL(`../../../roms/${name}`, import.meta.url));
 const US = romPath('AdvanceWars1.gba');
 const EU = romPath('AdvanceWars1-EU.gba');
@@ -88,7 +110,9 @@ describe.skipIf(!existsSync(US))('AW1 end scenes (North American ROM)', () => {
   });
 
   it('reads the victory scene and the defeat advice of pinned missions', () => {
-    const lines = (id: string) => ends(us.find((m) => m.id === id)!).map((d) => d.lines.length);
+    // As Andy hears them: the lines of another CO's branch are not counted.
+    const andys = (d: MapDialogue) => d.lines.filter((l) => (l.if ?? []).every((c) => (c.cos[0] === 'aw1:andy') !== !!c.not));
+    const lines = (id: string) => ends(us.find((m) => m.id === id)!).map((d) => andys(d).length);
     expect(PINNED.map(([id]) => [id, lines(id)])).toEqual(PINNED);
   });
 

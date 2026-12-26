@@ -32,6 +32,8 @@ export const F = {
   maps: 0x44,
   units: 0x4c,
   cos: 0x54,
+  /** The COs the CO screen offers, ids ended by 0 (MapHeader.coList); 0: every CO. */
+  coList: 0x20,
   armies: 0x88,
   teams: 0x8d,
 } as const;

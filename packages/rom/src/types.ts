@@ -75,10 +75,10 @@ export interface RomMission {
   /** Player slots (0-based) whose CO is picked by the player in the original game. */
   coChoice: number[];
   /**
-   * The CO the original starts the player (slot 0) with, where its map table names none (AW1 campaign). Outside
-   * `map`, whose COs a mission's leaderboard fingerprints.
+   * The COs the original's CO screen starts on, by player slot, where its map table names none (null: the map's).
+   * Outside `map`, whose COs a mission's leaderboard fingerprints.
    */
-  playerCo?: string;
+  startCos?: (string | null)[];
   /** Other player slots (0-based) the player commands in the original game (AW1 The Final Battle!, the allies of the AW2 and DS campaigns). */
   humans?: number[];
   /** Tag partner CO per player slot (Dual Strike), engine format; null: none. */

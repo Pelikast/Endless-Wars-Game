@@ -33,6 +33,9 @@ export const DS_DEFAULT_CO: Record<string, string> = {
   blackHole: 'hawke',
 };
 
+/** The front COs a new save's CO screen starts on for slots 1-4 (`gCoPicksDefault`, ARM9 0x02167d24 in the US ROM). */
+const NEW_SAVE_PICKS = ['jake', 'sasha', 'javier', 'grimm'];
+
 const WEATHERS: Weather[] = ['clear', 'snow', 'rain', 'sandstorm'];
 
 /** Terrain ids 0..22 (enum TerrainId); 9 is the body of a large object. */
@@ -238,6 +241,38 @@ function pickDialogueCos(players: MapDef['players'], coChoice: number[], dialogu
   }
 }
 
+/** The COs the CO screen offers on the map of entry `e`: its header list, or every CO without one. */
+function offeredCos(ov: GbaRom, e: number, code: DsCode): string[] {
+  const list = ov.u32(e + F.coList);
+  const image = code.at(list);
+  const ids: number[] = [];
+  for (let i = 0; image && i < DS_COS.length; i++) {
+    const id = image.u8(image.off(list) + i) & 0x7f;
+    if (!id) break;
+    ids.push(id);
+  }
+  const offered = ids.length ? ids.map((id) => DS_COS[id]) : DS_COS;
+  return offered.flatMap((co) => (co ? [`awds:${co}`] : []));
+}
+
+/**
+ * The CO the original's screen starts on for each army of `picked`, in slot order (Map_SetupPlayerCos,
+ * PickFreeCo): the new save's pick of the slot when the map offers it and no army the player commands has
+ * it, else the first such CO offered. The original then remembers the last CO played in the slot, which a
+ * mission alone cannot tell; a tag partner is left to the player.
+ */
+function startCos(players: MapDef['players'], picked: number[], commanded: number[], offered: string[]): (string | null)[] {
+  const taken = new Set(commanded.filter((s) => !picked.includes(s)).map((s) => players[s]?.co));
+  return players.map((_, s) => {
+    if (!picked.includes(s)) return null;
+    const free = offered.filter((co) => !taken.has(co));
+    const own = `awds:${NEW_SAVE_PICKS[s]}`;
+    const co = free.includes(own) ? own : (free[0] ?? null);
+    if (co) taken.add(co);
+    return co;
+  });
+}
+
 /** What of the campaign script the engine cannot play. The day counter means what the script does on that day; without a script for it, say so. */
 function scriptIssues(script: DsScript | null, campaign: boolean, dayLimit: number): MissionIssue[] {
   const issues: MissionIssue[] = [];
@@ -326,6 +361,8 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
   // SetupMapRules: in the campaign the computer plays only the map's last slot; the player commands
   // every other army, the allies too (no campaign script hands one to the computer).
   const humans = campaign ? players.map((_, s) => s).filter((s) => s > 0 && s < playerCount - 1) : [];
+  // Versus maps have no CO of their own: the armies' defaults are what the original's Versus starts on.
+  const picked = g === 'versus' ? [] : coChoice.filter((s) => s === 0 || humans.includes(s));
   return {
     id: `awds:${id}${hard ? ':hard' : ''}`,
     game: 'awds',
@@ -335,6 +372,7 @@ function readEntry(ov: GbaRom, e: number, info: EntryInfo): RomMission | null {
     hard,
     map,
     coChoice,
+    ...(picked.length ? { startCos: startCos(players, picked, [0, ...humans], offeredCos(ov, e, info.code)) } : {}),
     ...(humans.length ? { humans } : {}),
     ...(tagCos.some(Boolean) ? { tagCos } : {}),
     structures,

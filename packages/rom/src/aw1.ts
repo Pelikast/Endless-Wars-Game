@@ -320,9 +320,9 @@ function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScr
 }
 
 /** The player's side beyond the map: the CO the campaign starts them with, the other armies its script gives them. */
-function playerOf(setup: SetupScript, playerCo: string | undefined, playerCount: number): Pick<RomMission, 'playerCo' | 'humans'> {
+function playerOf(setup: SetupScript, playerCo: string | undefined, playerCount: number): Pick<RomMission, 'startCos' | 'humans'> {
   const humans = setup.humans.filter((p) => p > 1 && p <= playerCount).map((p) => p - 1);
-  return { ...(playerCo ? { playerCo } : {}), ...(humans.length ? { humans } : {}) };
+  return { ...(playerCo ? { startCos: [playerCo] } : {}), ...(humans.length ? { humans } : {}) };
 }
 
 /** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */
