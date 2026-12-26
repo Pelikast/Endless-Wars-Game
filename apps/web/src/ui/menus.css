@@ -51,3 +51,22 @@
 .ew-pickscreen:not(.tall) .no-game .ew-filter-base .ew-name,
 .ew-pickscreen:not(.tall) .no-sort .ew-filter-sort .ew-name,
 .ew-pickscreen:not(.tall) .no-search .ew-filter-search .ew-name { display: none; }
+
+/* A shared map's summary above a list (ui/online/windows.ts `mapSummaryHtml`): fixed line counts, long texts end in an ellipsis. */
+.ew-summary { container-type: inline-size; line-height: calc(var(--k) * 10); }
+.ew-summary p, .ew-summarks { margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ew-summary .ew-sumhead { display: flex; align-items: baseline; gap: calc(var(--k) * 6); }
+.ew-sumhead .ew-pname, .ew-sumhead .ew-dim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The author gives way first, but keeps a third of the line. */
+.ew-sumhead .ew-pname { flex: 0 1 auto; max-width: 66%; margin-top: 0 !important; }
+.ew-sumhead .ew-dim { flex: 1 1 0; min-width: 0; }
+.ew-summary .ew-sumtext { height: calc(var(--k) * 20); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ew-paper); }
+.ew-summarks { display: flex; justify-content: space-between; gap: calc(var(--k) * 3); list-style: none; margin-top: calc(var(--k) * 2) !important; }
+.ew-summarks li { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ew-summarks b { font-weight: normal; color: var(--ew-paper); }
+.ew-sumcounts { display: flex; gap: calc(var(--k) * 6); }
+/* A narrow window (beside the list, or a small phone): the marks two by two, the description on one line instead. */
+@container (max-width: 17em) {
+  .ew-summarks { display: grid; grid-template-columns: 1fr 1fr; margin-top: 0 !important; }
+  .ew-summary .ew-sumtext { height: calc(var(--k) * 10); -webkit-line-clamp: 1; }
+}

@@ -65,19 +65,43 @@ export function publishSpec(p: Publishing, remote: boolean, status: string): For
   };
 }
 
-/** Name (`named`; a page has it as its title), author, size, game, version and the marks of a shared map. */
-export function mapFactsHtml(m: MapSummary, named = true): string {
-  const facts = [t('online.by', { name: m.owner?.name ?? t('account.deletedPlayer') }), t('home.size', { w: m.width, h: m.height }), t(`games.${m.base}`), t('online.version', { n: m.version })];
-  const marks = [m.custom ? t('home.customBadge') : '', ...m.tags.map((x) => `#${x}`)].filter(Boolean);
+const authorText = (m: MapSummary) => t('online.by', { name: m.owner?.name ?? t('account.deletedPlayer') });
+const marksText = (m: MapSummary) => [m.custom ? t('home.customBadge') : '', ...m.tags.map((x) => `#${x}`)].filter(Boolean);
+const countsHtml = (m: MapSummary) => [t('online.ratingsCount', { n: m.ratings }), t('online.plays', { n: m.plays })].map((c) => `<span>${esc(c)}</span>`).join('');
+const average = (v: number | null) => (v === null ? '—' : v.toFixed(1));
+
+/** A shared map's page: author, size, game, version, marks and the whole description (its name is the window's title). */
+export function mapFactsHtml(m: MapSummary): string {
+  const facts = [authorText(m), t('home.size', { w: m.width, h: m.height }), t(`games.${m.base}`), t('online.version', { n: m.version })];
   const avg = RATING_KEYS.map((k) => {
     const v = m.averages[k];
-    return `<li>${esc(t(`online.marks.${k}`))} <b>${esc(v === null ? '—' : `${v.toFixed(1)} / 5`)}</b></li>`;
+    return `<li>${esc(t(`online.marks.${k}`))} <b>${esc(v === null ? '—' : `${average(v)} / 5`)}</b></li>`;
   }).join('');
-  return `${named ? `<p class="ew-pname">${esc(m.name)}</p>` : ''}
-    <p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}${marks.map((x) => `<span class="ew-mark">${esc(x)}</span>`).join('')}</p>
+  return `<p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}${marksText(m).map((x) => `<span class="ew-mark">${esc(x)}</span>`).join('')}</p>
     ${m.description ? `<p class="ew-ptext">${esc(m.description)}</p>` : ''}
     <ul class="ew-plist ew-marks">${avg}</ul>
-    <p class="ew-pfacts"><span>${esc(t('online.ratingsCount', { n: m.ratings }))}</span><span>${esc(t('online.plays', { n: m.plays }))}</span></p>`;
+    <p class="ew-pfacts">${countsHtml(m)}</p>`;
+}
+
+/**
+ * The same facts above a list, in a block of fixed height (menus.css): one line each for the name and author,
+ * the facts, the four marks and the counts, two for the tags and description (the page has the whole text).
+ * `note` (the screen's status) takes the description's place, so that nothing is pushed out of the window.
+ */
+export function mapSummaryHtml(m: MapSummary, note = ''): string {
+  const facts = [t('home.size', { w: m.width, h: m.height }), t(`games.${m.base}`), t('online.version', { n: m.version })];
+  const tags = marksText(m).map((x) => `<span class="ew-mark">${esc(x)}</span> `).join('');
+  const avg = RATING_KEYS.map((k) => {
+    const full = `${t(`online.marks.${k}`)} ${average(m.averages[k])}`;
+    return `<li title="${esc(full)}" aria-label="${esc(full)}">${esc(t(`online.marksShort.${k}`))} <b>${esc(average(m.averages[k]))}</b></li>`;
+  }).join('');
+  return `<div class="ew-summary">
+    <p class="ew-sumhead"><span class="ew-pname">${esc(m.name)}</span><span class="ew-dim">${esc(authorText(m))}</span></p>
+    <p class="ew-sumline ew-dim">${esc(facts.join(' · '))}</p>
+    ${note ? `<p class="ew-sumtext ew-status" role="status">${esc(note)}</p>` : `<p class="ew-sumtext">${tags}${esc(m.description)}</p>`}
+    <ul class="ew-summarks ew-dim">${avg}</ul>
+    <p class="ew-sumline ew-sumcounts ew-dim">${countsHtml(m)}</p>
+  </div>`;
 }
 
 /** The Original / Bugs fixed switch of a leaderboard (the two variants never share one). */

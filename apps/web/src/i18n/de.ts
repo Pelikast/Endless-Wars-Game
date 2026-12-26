@@ -733,6 +733,7 @@ export const de: Messages = {
     version: 'Version {n}',
     ratingsCount: '{n} {n:Bewertung|Bewertungen}',
     marks: { fun: 'Spaß', balance: 'Balance', looks: 'Aussehen', difficulty: 'Schwierigkeit' },
+    marksShort: { fun: 'Spaß', balance: 'Bal.', looks: 'Optik', difficulty: 'Schw.' },
     ranked: 'Ranglistenspiel',
     rankedHint: 'Du spielst Armee 1 gegen den Computer (KOs der Karte). Das Spiel wird auf dem Server nachgespielt, bevor es in die Rangliste kommt: weniger Tage, dann weniger verlorene Einheiten, dann die Zeit.',
     yourCo: 'Dein KO',

@@ -16,7 +16,7 @@ import { mapPreviewHtml } from '../setup/preview.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
 import type { BattleMap, BattleMapSources } from './battle-windows.js';
-import { mapFactsHtml } from './windows.js';
+import { mapSummaryHtml } from './windows.js';
 import { onlineErrorText } from './text.js';
 
 /** What the chooser reads from: the device's maps and ROM missions, and the community's. */
@@ -156,7 +156,7 @@ export class MapChooser {
     const summary = this.community.state === 'ready' ? this.community.list[i] : undefined;
     if (!summary) return '';
     const full = this.read(summary.id);
-    if (!full) return mapFactsHtml(summary);
+    if (!full) return mapSummaryHtml(summary);
     return mapPreviewHtml(full.map, { name: summary.name, sub: t('online.by', { name: summary.owner?.name ?? t('account.deletedPlayer') }), marks: [], lines: [armiesText(full.map)] }, box, color);
   }
 

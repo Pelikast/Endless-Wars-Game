@@ -6,7 +6,7 @@ import { hasMark, mapPageSpec, stepOnMap, type MapPage, type MapTab } from '../s
 import { formatTime, onlineErrorText, rejectedText } from '../src/ui/online/text.js';
 import { confirmsDeletion, deleteAccountSpec, signInSpec } from '../src/ui/account.js';
 import { esc } from '../src/ui/dom.js';
-import { mapFactsHtml, publishSpec, searchSpec, stepIn } from '../src/ui/online/windows.js';
+import { mapFactsHtml, mapSummaryHtml, publishSpec, searchSpec, stepIn } from '../src/ui/online/windows.js';
 import { privacySectionHtml } from '../src/ui/privacy.js';
 import { FormWindow, type FormSpec } from '../src/ui/widgets/form.js';
 
@@ -54,6 +54,20 @@ describe('online windows', () => {
     expect(s.lines[0]).toMatchObject({ kind: 'field', id: 'q', value: 'naval' });
     const p = publishSpec({ map, localId: 'x', id: 'm1', description: 'd', tags: 't' }, true, '');
     expect(p.lines.filter((l) => l.kind === 'field').map((l) => (l.kind === 'field' ? l.value : ''))).toEqual(['d', 't']);
+  });
+
+  it('sums a map up above a list: short marks, the status in the description place, everything escaped', () => {
+    const m = { ...published, name: '<b>x</b>', description: 'Long <text>', tags: ['sea'], averages: { ...published.averages, fun: 4, difficulty: null } };
+    const html = mapSummaryHtml(m);
+    expect(html).toContain('&#60;b&#62;x&#60;/b&#62;');
+    expect(html).toContain('Long &#60;text&#62;');
+    expect(html).toContain('#sea');
+    expect(html).toContain('Fun <b>4.0</b>');
+    expect(html).toContain('aria-label="Difficulty —"');
+    expect(html).not.toContain('/ 5');
+    const busy = mapSummaryHtml(m, 'Loading…');
+    expect(busy).toContain('role="status">Loading…');
+    expect(busy).not.toContain('Long');
   });
 
   it("names a deleted author's map as by a deleted player, which nobody owns", () => {

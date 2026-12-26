@@ -731,6 +731,7 @@ export const en = {
     version: 'version {n}',
     ratingsCount: '{n} {n:mark|marks}',
     marks: { fun: 'Fun', balance: 'Balance', looks: 'Looks', difficulty: 'Difficulty' },
+    marksShort: { fun: 'Fun', balance: 'Bal.', looks: 'Looks', difficulty: 'Diff.' },
     ranked: 'Ranked game',
     rankedHint: 'You play army 1 against the computer (the map’s COs). The game is replayed on the server before it enters the leaderboard: fewest days, then fewest units lost, then time.',
     yourCo: 'Your CO',

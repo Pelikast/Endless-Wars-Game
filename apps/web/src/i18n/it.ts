@@ -733,6 +733,7 @@ export const it: Messages = {
     version: 'versione {n}',
     ratingsCount: '{n} {n:voto|voti}',
     marks: { fun: 'Divertimento', balance: 'Equilibrio', looks: 'Aspetto', difficulty: 'Difficoltà' },
+    marksShort: { fun: 'Div.', balance: 'Equil.', looks: 'Asp.', difficulty: 'Diff.' },
     ranked: 'Partita classificata',
     rankedHint: 'Giochi l’esercito 1 contro il computer (UC della mappa). La partita viene rigiocata sul server prima di entrare in classifica: meno giorni, poi meno unità perse, poi il tempo.',
     yourCo: 'Il tuo UC',

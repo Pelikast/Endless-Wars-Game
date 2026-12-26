@@ -55,7 +55,7 @@ function levelLines(p: MapPage): FormLine[] {
 /** `mini` is the minimap (html), drawn by the screen for the window's size. */
 function mapTab(p: MapPage, me: Profile | null, own: boolean, mini: string): Body {
   const lines: FormLine[] = [
-    text(`<div class="ew-mini ew-pagemini">${mini}</div>${mapFactsHtml(p.map, false)}`),
+    text(`<div class="ew-mini ew-pagemini">${mini}</div>${mapFactsHtml(p.map)}`),
     text(`<h3 class="ew-formhead">${esc(t('online.ranked'))}</h3>`),
     para(t('online.rankedHint'), 'ew-ptext ew-dim'),
     ...levelLines(p),

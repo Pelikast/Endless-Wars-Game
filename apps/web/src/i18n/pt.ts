@@ -733,6 +733,7 @@ export const pt: Messages = {
     version: 'versão {n}',
     ratingsCount: '{n} {n:nota|notas}',
     marks: { fun: 'Diversão', balance: 'Equilíbrio', looks: 'Aspeto', difficulty: 'Dificuldade' },
+    marksShort: { fun: 'Div.', balance: 'Equil.', looks: 'Asp.', difficulty: 'Dif.' },
     ranked: 'Jogo classificado',
     rankedHint: 'Jogas com o exército 1 contra o computador (OC do mapa). O jogo é repetido no servidor antes de entrar na classificação: menos dias, depois menos unidades perdidas, depois o tempo.',
     yourCo: 'O teu OC',

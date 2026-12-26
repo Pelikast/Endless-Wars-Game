@@ -16,7 +16,7 @@ import type { OnlinePlace, OnlineTab } from './sign-in-return.js';
 import { loadBoard, loadMapPage, mapPageSpec, pressOnMap, stepOnMap, MAP_TABS, type MapPage, type MapPageActions, type MapTab } from './map-page.js';
 import {
   BASES,
-  mapFactsHtml,
+  mapSummaryHtml,
   publishSpec,
   searchSpec,
   SORTS,
@@ -54,6 +54,8 @@ type Win = { kind: 'search'; draft: Query } | { kind: 'publish' } | { kind: 'map
  * fields. Signing in happens on Options, which leads back here.
  */
 export class OnlineScreen extends PickScreen {
+  /** A map's summary is five short blocks: the list takes the height left. */
+  protected override previewMax = 80;
   private tab: OnlineTab = 'maps';
   private query: Query = { text: '', sort: 'top', base: '' };
   private results: Record<'maps' | 'mine', MapSummary[] | null> = { maps: null, mine: null };
@@ -229,7 +231,7 @@ export class OnlineScreen extends PickScreen {
     const head = status ? `<p class="ew-ptext ew-status" role="status">${esc(status)}</p>` : '';
     const local = this.service.remote ? '' : `<p class="ew-ptext ew-dim">${esc(t('online.localOnly'))}</p>`;
     const me = this.service.user();
-    if (e?.kind === 'map' && !this.filters.focus) return head + mapFactsHtml(e.map);
+    if (e?.kind === 'map' && !this.filters.focus) return mapSummaryHtml(e.map, status);
     const filter = this.filters.focus;
     if (filter || e?.kind === 'none') {
       // Nothing found: one sentence on what to do; else what the filter does.

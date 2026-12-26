@@ -739,6 +739,7 @@ export const fr: Messages = {
     version: 'version {n}',
     ratingsCount: '{n} {n:note|notes}',
     marks: { fun: 'Plaisir', balance: 'Équilibre', looks: 'Apparence', difficulty: 'Difficulté' },
+    marksShort: { fun: 'Plaisir', balance: 'Équil.', looks: 'Look', difficulty: 'Diff.' },
     ranked: 'Partie classée',
     rankedHint: 'Tu joues l’armée 1 contre l’ordinateur (COs de la carte). La partie est rejouée sur le serveur avant d’entrer au classement : moins de jours, puis moins d’unités perdues, puis le temps.',
     yourCo: 'Ton CO',

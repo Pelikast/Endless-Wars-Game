@@ -733,6 +733,7 @@ export const es: Messages = {
     version: 'versión {n}',
     ratingsCount: '{n} {n:nota|notas}',
     marks: { fun: 'Diversión', balance: 'Equilibrio', looks: 'Aspecto', difficulty: 'Dificultad' },
+    marksShort: { fun: 'Diver.', balance: 'Equil.', looks: 'Asp.', difficulty: 'Dif.' },
     ranked: 'Partida clasificatoria',
     rankedHint: 'Juegas el ejército 1 contra el ordenador (los OJ del mapa). La partida se vuelve a jugar en el servidor antes de entrar en la clasificación: menos días, luego menos unidades perdidas, luego el tiempo.',
     yourCo: 'Tu OJ',
