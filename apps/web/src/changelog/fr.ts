@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const fr: Notes = {
+  '0.4.1': [
+    "Défi du jour, dans le menu principal : chaque jour à 4 h (heure de Paris), une nouvelle carte avec les deux CO tirés au sort, un classement par difficulté, et les défis précédents toujours jouables.",
+    "Déchargement comme dans les jeux d’origine : une ligne par unité transportée, chacune montrée sur sa case avant de valider. Un ennemi que tu ne voyais pas, dans le brouillard ou sous l’eau, piège l’unité au lieu de causer une erreur.",
+    "La fiche d’un transport montre les unités à son bord.",
+    "Chaque mission de campagne commence avec son CO d’origine.",
+    "La liste des cartes communautaires a plus de place.",
+  ],
   '0.4.0': [
     "Tes scores ne se perdent plus : une victoire attend sur ton appareil et part quand tu te connectes ou reviens en ligne. Tes records d’avant cette version partent aussi, marqués « non vérifié ».",
     "Les cartes versus ont leurs propres classements, en Facile et Moyen.",

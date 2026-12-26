@@ -1,5 +1,12 @@
 /** The changes of each version, in English: the reference the other languages follow line for line. */
 export const en = {
+  '0.4.1': [
+    "Daily challenge, in the main menu: every day at 4:00 (Paris time), a new map with both commanders drawn at random, one leaderboard per difficulty, and the previous challenges still playable.",
+    "Unloading as in the original games: one entry per carried unit, each one shown on its tile before you confirm. An enemy you could not see, in fog or under water, ambushes the unit instead of causing an error.",
+    "A transport's card shows the units it carries.",
+    "Every campaign mission starts on its original commander.",
+    "The list of community maps has more room.",
+  ],
   '0.4.0': [
     "Your scores are no longer lost: a win waits on your device and is sent when you sign in or come back online. Your records from before this version are sent too, marked \"not verified\".",
     "Versus maps have their own leaderboards, at Easy and Medium.",

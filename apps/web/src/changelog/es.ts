@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const es: Notes = {
+  '0.4.1': [
+    "Desafío del día, en el menú principal: cada día a las 4:00 (hora de París), un mapa nuevo con los dos comandantes sorteados, una clasificación por dificultad, y los desafíos anteriores siguen disponibles.",
+    "Desembarco como en los juegos originales: una línea por unidad transportada, cada una mostrada en su casilla antes de confirmar. Un enemigo que no veías, en la niebla o bajo el agua, embosca a la unidad en lugar de provocar un error.",
+    "La ficha de un transporte muestra las unidades que lleva.",
+    "Cada misión de campaña empieza con su comandante original.",
+    "La lista de mapas de la comunidad tiene más espacio.",
+  ],
   '0.4.0': [
     "Tus puntuaciones ya no se pierden: una victoria espera en tu dispositivo y se envía cuando inicias sesión o vuelves a tener conexión. Tus récords anteriores a esta versión también se envían, marcados como «sin verificar».",
     "Los mapas versus tienen sus propias clasificaciones, en Fácil y Media.",

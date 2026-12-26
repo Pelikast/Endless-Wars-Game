@@ -50,7 +50,7 @@ describe('reading a changelog', () => {
 
   it('keeps what is newer than the running version', () => {
     const releases = readReleases(file, 'fr');
-    expect(newerThan(releases, '0.3.6').map((r) => r.version)).toEqual(['0.4.0', '0.3.7']);
+    expect(newerThan(releases, '0.3.6').map((r) => r.version).slice(-2)).toEqual(['0.4.0', '0.3.7']);
     expect(newerThan(releases, '0.1.9').at(-1)?.version).toBe('0.1.10');
     expect(newerThan(releases, version)).toEqual([]);
     expect(newerThan(releases, 'dev')).toEqual([]);
@@ -76,7 +76,7 @@ describe('reading a changelog', () => {
 
   it('asks for the file, and lists nothing when it cannot be read', async () => {
     const http = (body: string, ok = true) => (async () => ({ ok, json: async () => JSON.parse(body) as unknown })) as unknown as typeof fetch;
-    expect((await fetchChanges('0.3.7', 'en', http(JSON.stringify(file)))).map((r) => r.version)).toEqual(['0.4.0']);
+    expect((await fetchChanges('0.3.7', 'en', http(JSON.stringify(file)))).at(-1)?.version).toBe('0.4.0');
     expect(await fetchChanges('0.3.7', 'en', http('<html>'))).toEqual([]);
     expect(await fetchChanges('0.3.7', 'en', http(JSON.stringify(file), false))).toEqual([]);
     expect(await fetchChanges('0.3.7', 'en', () => Promise.reject(new Error('offline')))).toEqual([]);
@@ -114,8 +114,9 @@ describe('changelog shown', () => {
     const screen: Tabbed = Object.assign(Object.create(CreditsScreen.prototype) as Tabbed, { tab: 'news' });
     const rows = screen.rows();
     expect(rows).toHaveLength(file.releases.length);
-    expect(rows[0]?.html).toContain('0.4.0');
-    expect(rows[0]?.html).toContain('12/24/2026');
-    expect(screen.preview(0)).toContain('your account in Options');
+    expect(rows[0]?.html).toContain(version);
+    const past = rows.findIndex((r) => r.html.includes('0.4.0'));
+    expect(rows[past]?.html).toContain('12/24/2026');
+    expect(screen.preview(past)).toContain('your account in Options');
   });
 });

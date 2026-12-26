@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const de: Notes = {
+  '0.4.1': [
+    "Tagesaufgabe im Hauptmenü: jeden Tag um 4:00 Uhr (Pariser Zeit) eine neue Karte mit zwei ausgelosten Kommandanten, eine Rangliste je Schwierigkeit, und die früheren Aufgaben bleiben spielbar.",
+    "Entladen wie in den Originalspielen: eine Zeile je Einheit an Bord, jede wird vor dem Bestätigen auf ihrem Feld gezeigt. Ein Gegner, den du nicht sehen konntest, im Nebel oder unter Wasser, stellt der Einheit einen Hinterhalt, statt einen Fehler auszulösen.",
+    "Die Karte eines Transporters zeigt die Einheiten an Bord.",
+    "Jede Kampagnenmission beginnt mit ihrem ursprünglichen Kommandanten.",
+    "Die Liste der Community-Karten hat mehr Platz.",
+  ],
   '0.4.0': [
     "Deine Punktzahlen gehen nicht mehr verloren: Ein Sieg wartet auf deinem Gerät und wird gesendet, wenn du dich anmeldest oder wieder online bist. Auch deine Rekorde von vor dieser Version werden gesendet, als „ungeprüft“ markiert.",
     "Versus-Karten haben eigene Ranglisten, auf Leicht und Mittel.",
