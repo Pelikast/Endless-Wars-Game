@@ -10,24 +10,33 @@
  */
 import { randomInt } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { balancedTrial, generateChallenge, orderByVariety } from '../../packages/mapgen/src/index.js';
+import { balancedTrial, generateChallenge, orderByVariety, type Costs } from '../../packages/mapgen/src/index.js';
 
-/** What a challenge is drawn again from. */
+/** What a challenge is drawn again from, and the longest its computer thought about one action (milliseconds). */
 interface Kept {
   seed: number;
   handicap: number;
+  slowest: number;
 }
+
+/**
+ * The server replays a ranked game within about 2 s of CPU a call and starts no action after 1.2 s
+ * (`BUDGET_MS`, supabase/functions/_shared/runs.ts): an action longer than the rest could never be checked.
+ */
+const SLOWEST_MS = 600;
 
 function gather(file: string, minutes: number): void {
   const end = Date.now() + minutes * 60_000;
   let tried = 0;
   let kept = 0;
   while (Date.now() < end) {
-    const { challenge, report } = balancedTrial(randomInt(2 ** 32));
+    const costs: Costs = {};
+    const { challenge, report } = balancedTrial(randomInt(2 ** 32), undefined, costs, () => performance.now());
     tried++;
-    if (!report.accepted) continue;
+    const slowest = Math.round(Math.max(...Object.values(costs).map((c) => c.maxMs)));
+    if (!report.accepted || slowest > SLOWEST_MS) continue;
     kept++;
-    const line: Kept = { seed: challenge.seed, handicap: challenge.handicap };
+    const line: Kept = { seed: challenge.seed, handicap: challenge.handicap, slowest };
     appendFileSync(file, `${JSON.stringify(line)}\n`);
   }
   console.log(`${kept} of ${tried} maps kept`);
