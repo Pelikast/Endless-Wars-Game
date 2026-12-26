@@ -3,7 +3,7 @@ import { missionContentOf } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
-import { canFixBugs, draftFor, gameSetup, type SetupDraft } from '../../game/setup-draft.js';
+import { canFixBugs, gameSetup, missionDraft, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards } from '../../online/mission-runs.js';
 import { loadRecords } from '../../records.js';
@@ -203,7 +203,7 @@ export class CampaignScreen extends PickScreen {
     if (!m || !this.game) return;
     this.campaign.sound('ui:confirm');
     lastPlace = { game: this.game, group: this.group, hard: this.hard };
-    this.openMission(m, draftFor(m.id, m.map, { base: m.game, humans: m.humans }));
+    this.openMission(m, missionDraft(m));
   }
 
   /** The setup window of a mission; one with a leaderboard shows it and says whether the game counts for it. */

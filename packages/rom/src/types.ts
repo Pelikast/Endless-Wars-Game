@@ -74,6 +74,11 @@ export interface RomMission {
   map: MapDef;
   /** Player slots (0-based) whose CO is picked by the player in the original game. */
   coChoice: number[];
+  /**
+   * The CO the original starts the player (slot 0) with, where its map table names none (AW1 campaign). Outside
+   * `map`, whose COs a mission's leaderboard fingerprints.
+   */
+  playerCo?: string;
   /** Other player slots (0-based) the player commands in the original game (AW1 The Final Battle!, the allies of the AW2 and DS campaigns). */
   humans?: number[];
   /** Tag partner CO per player slot (Dual Strike), engine format; null: none. */
@@ -100,7 +105,7 @@ export const scenesIssues = (count: number): MissionIssue[] => (count > 0 ? [{ t
  * Version of what the readers extract. Missions kept from an older version
  * are dropped so that the player loads the ROM again.
  */
-export const ROM_READER_VERSION = 32;
+export const ROM_READER_VERSION = 33;
 
 /** Languages the games' texts (mission names, dialogues) come in; the North American ROMs hold English only. */
 export const ROM_LANGUAGES = ['en', 'fr', 'de', 'es', 'it'] as const;

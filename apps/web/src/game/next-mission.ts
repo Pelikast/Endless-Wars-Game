@@ -8,7 +8,7 @@ import type { AiLevel } from '@awm/ai';
 import type { RomMission } from '@awm/rom';
 import { missionsOf } from './campaign-list.js';
 import type { GameSetup } from './session.js';
-import { draftFor, gameSetup } from './setup-draft.js';
+import { gameSetup, missionDraft } from './setup-draft.js';
 
 /** The difficulty a game was played at: the level of its first computer army that plays (`difficulty` row). */
 export function playedLevel(setup: GameSetup): AiLevel {
@@ -29,7 +29,7 @@ export function nextMissionSetup(missions: RomMission[], played: GameSetup, seed
   const next = nextMission(missions, played.mapId);
   if (!next) return null;
   const level = playedLevel(played);
-  const draft = draftFor(next.id, next.map, { base: next.game, humans: next.humans, levels: next.map.players.map(() => level) });
+  const draft = missionDraft(next, next.map.players.map(() => level));
   // The game's options carry over (dropped by `gameSetup` where the next mission does not offer them).
   return gameSetup({ ...draft, fixBugs: !!played.fixBugs, luckLock: !played.luckLockOff }, seed);
 }

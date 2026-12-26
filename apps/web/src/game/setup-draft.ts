@@ -6,6 +6,7 @@
 import { hasLuckLock, type GameId, type MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { coChoices, computerArmies, defaultCos } from '@awm/online';
+import type { RomMission } from '@awm/rom';
 import type { GameSetup } from './session.js';
 
 export { coChoices };
@@ -44,12 +45,13 @@ export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBu
 /** Whether a game's rules have the fixed-bugs variant (its leaderboards are switched between the two). */
 export const hasBugVariant = (base: GameId): boolean => base === 'aw1' || base === 'aw2';
 
-/** The draft's COs as its map gives them (`defaultCos`), and the map's tag partners. */
-function withDefaultCos(d: SetupDraft): SetupDraft {
+/** The draft's COs as its map gives them (`defaultCos`, `playerCo` in the player's place), and the map's tag partners. */
+function withDefaultCos(d: SetupDraft, playerCo: string | undefined): SetupDraft {
   // Tag partners are Dual Strike COs: kept whatever the base game, as the map gives them.
   const ds = coChoices('awds');
   const tagCos = d.map.players.map((p) => (p.tagCo && ds.includes(p.tagCo) ? p.tagCo : null));
-  return { ...d, cos: defaultCos(d.map, d.base), tagCos };
+  const players = d.map.players.map((p, i) => (i === 0 && playerCo ? { ...p, co: playerCo } : p));
+  return { ...d, cos: defaultCos({ players }, d.base), tagCos };
 }
 
 /** Who the computer plays as the map itself says (the editor's test games), every army but the first where it says nothing. */
@@ -64,13 +66,20 @@ interface DraftOptions {
   humans?: readonly number[];
   /** Difficulty per army; Normal by default. */
   levels?: readonly AiLevel[];
+  /** The player's CO to start with, when the map's is not it (`RomMission.playerCo`). */
+  playerCo?: string;
 }
 
 /** A fresh draft for a map: the computer plays every army but the player's (`computerArmies`). */
-export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [] }: DraftOptions = {}): SetupDraft {
+export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, humans, levels = [], playerCo }: DraftOptions = {}): SetupDraft {
   const aiLevel = map.players.map((_, i) => levels[i] ?? 'normal');
   const ai = computerArmies(map, humans);
-  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: false, luckLock: true });
+  return withDefaultCos({ mapId, map, base, ai, aiLevel, cos: [], tagCos: [], fixBugs: false, luckLock: true }, playerCo);
+}
+
+/** A fresh draft for a mission of the player's ROM, as the original sets it up. */
+export function missionDraft(m: RomMission, levels?: readonly AiLevel[]): SetupDraft {
+  return draftFor(m.id, m.map, { base: m.game, humans: m.humans, playerCo: m.playerCo, levels });
 }
 
 /** The armies the computer plays. */

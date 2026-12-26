@@ -5,6 +5,7 @@ import { addProfiles, findProfileTables, type ProfileTables } from './gbaai.js';
 import { readAw1Guidance, type Aw1Guidance } from './aw1guide.js';
 import { readAw1Dialogues } from './aw1scenes.js';
 import { readAw1Goals } from './aw1goals.js';
+import { readAw1CampaignCos } from './aw1co.js';
 import { hardTest, type GbaScriptOpts } from './gbadialogue.js';
 import { readAw1LuckLock } from './gbaluck.js';
 import { setsRandomWeather } from './gbaweather.js';
@@ -241,6 +242,8 @@ interface Ctx {
   textOf: ((id: number, max?: number) => string | null) | undefined;
   /** The language the texts are read in. */
   language: RomLanguage;
+  /** The CO each campaign map starts with, by the game's map index (aw1co.ts). */
+  campaignCos: ReadonlyMap<number, string>;
 }
 
 /**
@@ -270,6 +273,8 @@ export function readAw1(
     hardTest: hardTest(rom, entries.filter((e) => group(rom.u16(e + F.category)) === 'campaign').map((e) => rom.u32(e + F.setup))),
     textOf: texts ? (id, max = 2000) => textAt(rom, texts, id, language.index, max) : undefined,
     language: language.code,
+    // The game's maps start at 1: the table's empty entry 0 is not in the run.
+    campaignCos: readAw1CampaignCos(rom, (map) => table.start + (map - 1) * STRIDE),
   };
   return entries.flatMap((e, i) => readEntry(rom, e, i, ctx));
 }
@@ -314,6 +319,12 @@ function storyOf(rom: GbaRom, e: number, g: MissionGroup, ctx: Ctx, opts: GbaScr
   return { dialogues: talk?.dialogues ?? [], guidance, unplaced: (guidance?.unplaced ?? 0) + (talk?.unplaced ?? 0), luckLock };
 }
 
+/** The player's side beyond the map: the CO the campaign starts them with, the other armies its script gives them. */
+function playerOf(setup: SetupScript, playerCo: string | undefined, playerCount: number): Pick<RomMission, 'playerCo' | 'humans'> {
+  const humans = setup.humans.filter((p) => p > 1 && p <= playerCount).map((p) => p - 1);
+  return { ...(playerCo ? { playerCo } : {}), ...(humans.length ? { humans } : {}) };
+}
+
 /** The missions of entry `e` (run index `i`): its map, and the Advance Campaign's when that deploys other units. */
 function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
   const { F } = ctx;
@@ -349,7 +360,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
       return co > 0 && list !== undefined && list !== lists[0] && rom.u8(list + 1) === s + 1 ? [list] : [];
     }),
   );
-  const humans = setup.humans.filter((p) => p > 1 && p <= playerCount).map((p) => p - 1);
+  const player = playerOf(setup, ctx.campaignCos.get(i + 1), playerCount);
 
   const variants: [boolean, number | null][] = [[false, setup.units]];
   if (setup.hardUnits !== null && setup.hardUnits !== setup.units) variants.push([true, setup.hardUnits]);
@@ -387,7 +398,7 @@ function readEntry(rom: GbaRom, e: number, i: number, ctx: Ctx): RomMission[] {
         ...(guidance ? { guide: guidance.guide } : {}),
       },
       coChoice,
-      ...(humans.length ? { humans } : {}),
+      ...player,
       structures,
       issues,
       playable: true,
