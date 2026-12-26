@@ -10,7 +10,7 @@ export const randomSeed = (): number => (Math.random() * 2 ** 31) | 0;
 /**
  * Why the last action cannot be taken back: `none`, no action of the player on screen in this
  * turn (nor during the computer's, nor once the game is over); `once`, it was taken back already
- * and the one before stays played; `revealed`, it showed something fog hid (an enemy unit, a
+ * and the one before stays played; `revealed`, it showed something hidden (an enemy unit, a
  * property's owner or capture: `revealedTo`, as online battles refuse it), so taking it back would be scouting; `satellite`, it hit the battle satellite or fired its laser, which reset the
  * laser's charge the client counts (`app/mission-clock.ts`).
  */
@@ -61,7 +61,7 @@ export abstract class LocalGame implements GameSession {
   private turnBegan = 0;
   /** Log length the last undo went back to: undo goes one step back, never two. */
   private undoneAt = -1;
-  /** The last action showed its player's team what fog hid (`revealedTo`; a fog trap too). */
+  /** The last action showed its player's team what was hidden (`revealedTo`; a trap too). */
   private revealed = false;
   /** The last action reached the battle satellite or fired its laser: the client's laser charge cannot go back with it. */
   private satellite = false;
@@ -85,16 +85,17 @@ export abstract class LocalGame implements GameSession {
   }
 
   /**
-   * Plays an action. A move whose path runs into an enemy hidden in fog is
-   * turned into a Wait, as in the games; `trapped` says the fog stopped the action. The state is left untouched when
+   * Plays an action. A move whose path runs into an enemy the army did not see is
+   * turned into a Wait, as in the games; `trapped` says such a unit stopped the action. The state is left untouched when
    * the engine refuses the action.
    */
   apply(a: Action): { events: GameEvent[]; action: Action; trapped: boolean } {
     const { action } = fogTrap(this.state, this.rules, a);
     const before = structuredClone(this.state);
     try {
-      // A person's action in fog may show what fog hid.
-      const watched = this.state.fog && !this.isAi() && action.type !== 'endTurn';
+      // A person's action may show what was hidden, by the fog or because it is dived.
+      const hidden = this.state.fog || this.state.units.some((u) => u.dived);
+      const watched = hidden && !this.isAi() && action.type !== 'endTurn';
       // In place: the screen and the tests keep a reference to the state.
       const type = action.type === 'move' ? unitById(this.state, action.unit)?.type : undefined;
       const events = applyAction(this.state, this.rules, action);

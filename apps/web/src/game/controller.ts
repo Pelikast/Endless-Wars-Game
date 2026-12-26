@@ -1,5 +1,5 @@
 import { pathTo, tileIndex, unitById, type UnitTypeId } from '@awm/engine';
-import { destinations, visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
+import { visibleUnitAt, type ActionId, type Tile } from '@awm/ai';
 import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cursor.js';
 import { menuInput } from './guide.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
@@ -8,6 +8,7 @@ import { isBrowsing, isWatching, type Menu, type MenuItem, type Mode, type Pendi
 import { actionsMode, dropMenu, dropMode, droppableCargo, orderStep } from './orders.js';
 import { buildMode, rangeMode, structureMode } from './tile-modes.js';
 import { TurnFlow } from './turn-flow.js';
+import { moveRange } from './unit-range.js';
 
 export type { UiRequest } from './turn-flow.js';
 
@@ -69,7 +70,7 @@ export class Controller extends TurnFlow {
     if (u) {
       const mine = u.owner === this.s.current && !u.done;
       if (mine && !this.allow('select', [x, y])) return;
-      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...destinations(this.s, this.rules, u, view) };
+      this.mode = { kind: mine ? 'selected' : 'inspect', unit: u.id, ...moveRange(this.s, this.rules, u, view) };
       return;
     }
     // A structure shows its zone whether or not the cursor was already there (a mouse hover or the A button
@@ -230,7 +231,7 @@ export class Controller extends TurnFlow {
       this.mode = { kind: 'idle' };
       return;
     }
-    this.mode = { kind: 'selected', unit: id, ...destinations(this.s, this.rules, u, this.session.view()) };
+    this.mode = { kind: 'selected', unit: id, ...moveRange(this.s, this.rules, u, this.session.view()) };
     this.cursor = cursor;
   }
 

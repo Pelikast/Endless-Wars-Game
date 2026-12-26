@@ -936,7 +936,7 @@ export const pt: Messages = {
       notYourTurn: "Já não é a tua vez.",
       ended: "Esta batalha terminou.",
       action: "O servidor recusou esta ordem.",
-      undo: "Esta ordem não pode ser anulada: dependeu da sorte ou mostrou o que o nevoeiro escondia.",
+      undo: "Esta ordem não pode ser anulada: dependeu da sorte ou mostrou algo que estava escondido.",
       network: "Sem ligação ao servidor: tenta outra vez.",
       other: "O servidor recusou esta ordem.",
     },

@@ -12,7 +12,7 @@ import type { GameSession } from './session.js';
 export interface PlayedStep {
   action: Action | null;
   events: GameEvent[];
-  /** The order was cut short by an enemy hidden in fog (the server played Wait where it stopped). */
+  /** The order was cut short by an enemy the army did not see (the server played Wait where it stopped). */
   trapped: boolean;
   /** The army whose turn the clock ended (the server's tick), else null. */
   timedOut: number | null;

@@ -942,7 +942,7 @@ export const fr: Messages = {
       notYourTurn: "Ce n’est plus ton tour.",
       ended: "Cette bataille est finie.",
       action: "Le serveur a refusé cet ordre.",
-      undo: "Cet ordre ne peut pas être annulé : il a fait appel à la chance ou montré ce que le brouillard cachait.",
+      undo: "Cet ordre ne peut pas être annulé : il a fait appel à la chance ou montré ce qui était caché.",
       network: "Pas de connexion au serveur : réessaie.",
       other: "Le serveur a refusé cet ordre.",
     },

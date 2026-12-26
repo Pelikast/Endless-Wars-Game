@@ -26,7 +26,7 @@ function playAction(state: GameState, rules: Ruleset, human: boolean, forced: Fo
     return sameAction(expected.value, action) ? applyChecked(state, rules, action) : fail('aiMismatch');
   }
   try {
-    // A move whose path runs into an enemy hidden in fog is recorded as the Wait it becomes: anything else saw through the fog.
+    // A move whose path runs into an unseen enemy (fog, dived) is recorded as the Wait it becomes: anything else saw what was hidden.
     if (fogTrap(state, rules, action).trapped) return fail('fog');
   } catch (e) {
     return fail('illegal', errorText(e));

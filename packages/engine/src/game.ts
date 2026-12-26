@@ -61,7 +61,7 @@ export type Action =
 
 /** What happened, for animations and replays' summaries. */
 export type GameEvent =
-  /** `trapped`: a unit hidden by the fog stopped the move, or a drop at the end of it. */
+  /** `trapped`: a unit the army did not see stopped the move, or a drop at the end of it. */
   | { type: 'moved'; unit: number; path: [number, number][]; trapped: boolean }
   | { type: 'battle'; attacker: number; defender: number; attackerHp: number; defenderHp: number; countered: boolean }
   | { type: 'destroyed'; unit: number }
@@ -294,14 +294,14 @@ interface PlannedMove {
   /** Another unit on the destination tile: the one to join, board or engulf. */
   occupant: Unit | undefined;
   moved: boolean;
-  /** The units the fog hid from the player when the order was given: what a drop may run into. */
+  /** The units the army did not see when the order was given (fog, or dived): what a drop may run into. */
   unseen: ReadonlySet<number>;
 }
 
 /**
  * A unit's move and what it does at the end of it. The path is checked and
- * walked first; a move that runs into an enemy hidden in fog stops in front
- * of it ("trapped") and can only Wait.
+ * walked first; a move that runs into an enemy the army does not see (hidden
+ * in fog, or dived) stops in front of it ("trapped") and can only Wait.
  */
 function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number][], then: Then, events: GameEvent[]): void {
   const plan = planMove(s, rules, id, path, then);
@@ -315,7 +315,8 @@ const NONE_UNSEEN: ReadonlySet<number> = new Set();
 
 /** Judged before the unit moves: the player chooses with what the army sees then. */
 function unseenUnits(s: GameState, rules: Ruleset): ReadonlySet<number> {
-  if (!s.fog) return NONE_UNSEEN;
+  // Without fog only a dived Sub or a hidden Stealth can be unseen.
+  if (!s.fog && !s.units.some((u) => u.dived)) return NONE_UNSEEN;
   const vis = actingVision(s, rules, s.current);
   const team = playerAt(s, s.current).team;
   return new Set(s.units.filter((o) => !canSeeUnit(s, vis, team, o)).map((o) => o.id));
@@ -329,14 +330,16 @@ function planMove(s: GameState, rules: Ruleset, id: number, path: [number, numbe
   if (u.carriedBy !== null) fail('unit is aboard a transport');
   const walk = walkPath(s, rules, u, path);
   if (!walk.ok) fail('invalid path');
-  if (walk.trapped && !s.fog) fail('path goes through an enemy');
+  const unseen = walk.trapped || then.type === 'unload' ? unseenUnits(s, rules) : NONE_UNSEEN;
+  // Only an enemy the army does not see can be walked into: one it sees makes the path illegal.
+  if (walk.blocker && !unseen.has(walk.blocker.id)) fail('path goes through an enemy');
   const last = walk.walked[walk.walked.length - 1];
   const dest: [number, number] = last ?? [u.x, u.y];
   const occupant = s.units.find((o) => o.id !== u.id && o.carriedBy === null && o.x === dest[0] && o.y === dest[1]);
   const moved = walk.walked.length > 0;
   if (occupant && !walk.trapped && then.type !== 'join' && then.type !== 'load' && then.type !== 'engulf') fail('destination occupied');
   if (walk.trapped && then.type !== 'wait') fail('trapped: the unit can only wait');
-  return { u, walk, dest, occupant, moved, unseen: then.type === 'unload' ? unseenUnits(s, rules) : NONE_UNSEEN };
+  return { u, walk, dest, occupant, moved, unseen };
 }
 
 /** Moves the unit to its destination: fuel burnt, a capture left behind reset, the unit done. Returns the move's event. */
@@ -469,7 +472,7 @@ function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
 
 /**
  * Drops cargo on tiles next to the transport, in order; each dropped unit has acted. A tile held by
- * a unit the fog hid stops there, as in the games (AW1 0x08029A50: the step out is checked like a
+ * a unit the army did not see stops there, as in the games (AW1 0x08029A50: the step out is checked like a
  * move, 0x0802FAE8): that unit and the ones after it stay aboard. Returns true when it did.
  */
 function unload(s: GameState, rules: Ruleset, { u, unseen }: PlannedMove, drops: { unit: number; x: number; y: number }[]): boolean {

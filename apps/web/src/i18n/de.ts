@@ -936,7 +936,7 @@ export const de: Messages = {
       notYourTurn: "Du bist nicht mehr am Zug.",
       ended: "Diese Schlacht ist vorbei.",
       action: "Der Server hat diesen Befehl abgelehnt.",
-      undo: "Dieser Befehl kann nicht zurückgenommen werden: Er hing vom Glück ab oder hat gezeigt, was der Nebel verbarg.",
+      undo: "Dieser Befehl kann nicht zurückgenommen werden: Er hing vom Glück ab oder hat Verborgenes aufgedeckt.",
       network: "Keine Verbindung zum Server: Versuch es noch einmal.",
       other: "Der Server hat diesen Befehl abgelehnt.",
     },

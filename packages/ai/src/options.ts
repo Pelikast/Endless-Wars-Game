@@ -95,8 +95,13 @@ export interface Moves {
   ends: Set<number>;
 }
 
-export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View): Moves {
-  const reach = reachableTiles(s, rules, u, (x, y) => view.vis[tileIndex(s, x, y)] === 1);
+/**
+ * `stopsAt`: the enemy tiles the range does not cross. By default every unit on a tile in sight, dived
+ * ones included, which is what the computer players read; a person's screen passes only the units its
+ * army sees (the client's `moveRange`).
+ */
+export function destinations(s: GameState, rules: Ruleset, u: Unit, view: View, stopsAt = (x: number, y: number) => view.vis[tileIndex(s, x, y)] === 1): Moves {
+  const reach = reachableTiles(s, rules, u, stopsAt);
   const ends = new Set<number>();
   for (const idx of reach.keys()) {
     const o = visibleUnitAt(s, view, idx % s.width, Math.floor(idx / s.width), u.id);

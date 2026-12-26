@@ -936,7 +936,7 @@ export const it: Messages = {
       notYourTurn: "Non è più il tuo turno.",
       ended: "Questa battaglia è finita.",
       action: "Il server ha rifiutato questo ordine.",
-      undo: "Questo ordine non si può annullare: ha coinvolto la fortuna o ha mostrato ciò che la nebbia nascondeva.",
+      undo: "Questo ordine non si può annullare: ha coinvolto la fortuna o ha mostrato ciò che era nascosto.",
       network: "Nessuna connessione al server: riprova.",
       other: "Il server ha rifiutato questo ordine.",
     },

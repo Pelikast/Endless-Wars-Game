@@ -77,19 +77,25 @@ describe('the guidance of a tutorial', () => {
 
 const ROM = fileURLToPath(new URL('../../../roms/AdvanceWars1.gba', import.meta.url));
 
+/** A Field Training map of the ROM, taken up with its guidance: what Nell said, the game and its controller. */
+function lesson(id: string) {
+  const map = readRom(new Uint8Array(readFileSync(ROM))).missions.find((m) => m.id === id)!.map;
+  const said: string[] = [];
+  const g = new GuideDirector(map.guide, (lines) => said.push(...lines.map((l) => l.text)));
+  const session = new Session(gameSetup(draftFor(id, map, { base: 'aw1' }), 1));
+  const ctrl = new Controller(session, {
+    guide: (ask, tile) => g.allow(ask, tile, session.state),
+    onAction: (events) => {
+      for (const e of events) if (e.type === 'turn') g.turn(e.player, session.state);
+    },
+  });
+  g.start(session.state);
+  return { g, said, session, ctrl };
+}
+
 describe.skipIf(!existsSync(ROM))('Troop Orders, guided', () => {
   it('walks Nell\'s first day, corrects the person, and Olaf moves as recorded', () => {
-    const map = readRom(new Uint8Array(readFileSync(ROM))).missions.find((m) => m.id === 'aw1:115')!.map;
-    const said: string[] = [];
-    const g = new GuideDirector(map.guide, (lines) => said.push(...lines.map((l) => l.text)));
-    const session = new Session(gameSetup(draftFor('aw1:115', map, { base: 'aw1' }), 1));
-    const ctrl = new Controller(session, {
-      guide: (ask, tile) => g.allow(ask, tile, session.state),
-      onAction: (events) => {
-        for (const e of events) if (e.type === 'turn') g.turn(e.player, session.state);
-      },
-    });
-    g.start(session.state);
+    const { said, session, ctrl } = lesson('aw1:115');
     expect(said.at(-1)).toMatch(/place the cursor\non the infantry unit/);
     ctrl.tap(0, 0);
     ctrl.tap(5, 3);
@@ -112,5 +118,66 @@ describe.skipIf(!existsSync(ROM))('Troop Orders, guided', () => {
     const s = session.state;
     expect([s.current, s.day, s.units.filter((u) => u.owner === 1).map((u) => [u.x, u.y])]).toEqual([0, 2, [[10, 5], [13, 7]]]);
     expect(said.some((t) => /^It looks like Olaf has\nnoticed our arrival/.test(t))).toBe(true);
+  });
+});
+
+/** Taps the tiles one after the other (select, destination, target), then picks the menu's entry if one is given. */
+function order(ctrl: Controller, tiles: [number, number][], entry?: string) {
+  for (const [x, y] of tiles) ctrl.tap(x, y);
+  if (entry) ctrl.choose(entry);
+}
+
+/** Ends the turn and lets the computer play its own. */
+function endTurn(ctrl: Controller) {
+  ctrl.openMainMenu();
+  ctrl.choose('endTurn');
+  for (let n = 0; n < 40 && ctrl.mode.kind === 'ai'; n++) ctrl.aiStep();
+  if (ctrl.mode.kind === 'turnStart') ctrl.tap(0, 0);
+}
+
+// The two lessons with cargo, followed to the script's end: each Drop entry and drop tile is one the guidance accepts.
+describe.skipIf(!existsSync(ROM))('the lessons with a transport, guided', () => {
+  it('APC ABCs: supply, load, drop', () => {
+    const { g, session, ctrl } = lesson('aw1:119');
+    const at = (x: number, y: number) => session.state.units.find((u) => u.carriedBy === null && u.x === x && u.y === y)!;
+    const apc = at(2, 2);
+    ctrl.tap(0, 0); // the "day 1" screen
+    order(ctrl, [[2, 2], [5, 2]], 'supply');
+    order(ctrl, [[5, 3], [5, 3]], 'attack');
+    order(ctrl, [[6, 5]]);
+    order(ctrl, [[2, 1], [8, 1]], 'wait');
+    order(ctrl, [[1, 2], [3, 2]], 'wait');
+    endTurn(ctrl);
+    const mech = at(3, 2);
+    order(ctrl, [[3, 2], [5, 2]], 'load');
+    order(ctrl, [[5, 2], [11, 2]], `unload:${mech.id}`);
+    order(ctrl, [[12, 2]]);
+    expect([apc.x, apc.y, apc.cargo, mech.carriedBy, mech.x, mech.y]).toEqual([11, 2, [], null, 12, 2]);
+    expect(g.active).toBe(false);
+  });
+
+  it('Naval Forces: the copter aboard the cruiser, the two drops of the lander, the sub that dives', () => {
+    const { g, session, ctrl } = lesson('aw1:125');
+    const at = (x: number, y: number) => session.state.units.find((u) => u.carriedBy === null && u.x === x && u.y === y)!;
+    const [copter, lander, inf, tank, sub] = [at(11, 2), at(5, 7), at(3, 7), at(2, 7), at(6, 8)];
+    ctrl.tap(0, 0);
+    order(ctrl, [[11, 2], [6, 1]], 'load');
+    order(ctrl, [[6, 1], [9, 1]], 'attack');
+    order(ctrl, [[10, 1]]);
+    order(ctrl, [[1, 4], [1, 4]], 'attack');
+    order(ctrl, [[7, 4]]);
+    order(ctrl, [[6, 8], [10, 8]], 'attack');
+    order(ctrl, [[11, 8]]);
+    order(ctrl, [[3, 7], [5, 7]], 'load');
+    order(ctrl, [[2, 7], [5, 7]], 'load');
+    order(ctrl, [[5, 7], [6, 4]], `unload:${inf.id}`);
+    order(ctrl, [[6, 3]], `unload:${tank.id}`);
+    order(ctrl, [[6, 5]]);
+    expect([lander.cargo, inf.x, inf.y, tank.x, tank.y]).toEqual([[], 6, 3, 6, 5]);
+    expect(copter.carriedBy).not.toBeNull();
+    endTurn(ctrl);
+    order(ctrl, [[10, 8], [10, 8]], 'dive');
+    expect(sub.dived).toBe(true);
+    expect(g.active).toBe(false);
   });
 });

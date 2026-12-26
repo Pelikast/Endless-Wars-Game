@@ -935,7 +935,7 @@ export const en = {
       notYourTurn: "It is not your turn any more.",
       ended: "This battle is over.",
       action: "The server refused this order.",
-      undo: "This order cannot be taken back: it drew luck or showed what fog hid.",
+      undo: "This order cannot be taken back: it drew luck or showed something that was hidden.",
       network: "No connection to the server: try again.",
       other: "The server refused this order.",
     },

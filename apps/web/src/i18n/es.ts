@@ -936,7 +936,7 @@ export const es: Messages = {
       notYourTurn: "Ya no es tu turno.",
       ended: "Esta batalla ha terminado.",
       action: "El servidor ha rechazado esta orden.",
-      undo: "Esta orden no se puede deshacer: dependió de la suerte o mostró lo que ocultaba la niebla.",
+      undo: "Esta orden no se puede deshacer: dependió de la suerte o mostró algo que estaba oculto.",
       network: "Sin conexión con el servidor: inténtalo de nuevo.",
       other: "El servidor ha rechazado esta orden.",
     },

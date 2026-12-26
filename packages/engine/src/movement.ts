@@ -97,12 +97,15 @@ export interface PathCheck {
   walked: [number, number][];
   cost: number;
   trapped: boolean;
+  /** The enemy on the path's next tile, when one stopped the walk. */
+  blocker?: Unit;
 }
 
 /**
  * Validates a path chosen by the player (adjacent steps, passable, within
- * budget, no visible enemy in the way) and walks it, stopping in front of a
- * hidden enemy as the games do.
+ * budget) and walks it, stopping in front of any enemy as the games do (AW1
+ * 0x0802FAE8 reads every unit). Whether the army saw that enemy, which makes
+ * the path an illegal one, is the caller's to judge.
  */
 export function walkPath(s: GameState, rules: Ruleset, unit: Unit, path: [number, number][]): PathCheck {
   const budget = moveBudget(s, rules, unit);
@@ -117,9 +120,7 @@ export function walkPath(s: GameState, rules: Ruleset, unit: Unit, path: [number
     const occupant = unitAt(s, nx, ny);
     // UnitPath_StopAtEnemy: Oozium moves onto enemy units.
     if (occupant && unit.type !== 'oozium' && !sameTeam(s, occupant.owner, unit.owner)) {
-      // The client only sends paths through tiles it believed empty, so an
-      // enemy here was hidden in fog: the move stops on the previous tile.
-      return { ok: true, walked, cost, trapped: true };
+      return { ok: true, walked, cost, trapped: true, blocker: occupant };
     }
     cost += step;
     if (cost > budget) return { ok: false, walked, cost, trapped: false };

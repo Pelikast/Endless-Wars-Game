@@ -89,8 +89,9 @@ export function startGame(setup: GameSetup): { rules: Ruleset; exact: Ruleset; s
 }
 
 /**
- * The action really played: a move whose path runs into an enemy hidden in
- * fog becomes a Wait, as in the games.
+ * The action really played: a move whose path runs into an enemy becomes a
+ * Wait, as in the games; the engine then refuses it if the army saw that enemy
+ * (it stops only at one hidden in fog, or dived).
  */
 export function fogTrap(s: GameState, rules: Ruleset, a: Action): { action: Action; trapped: boolean } {
   if (a.type === 'move' && a.then.type !== 'wait') {
@@ -100,7 +101,7 @@ export function fogTrap(s: GameState, rules: Ruleset, a: Action): { action: Acti
   return { action: a, trapped: false };
 }
 
-/** Whether something the fog hid stopped the action: the move on its way (`fogTrap`), or a drop at its end (the engine's rule). */
+/** Whether something the army did not see stopped the action: the move on its way (`fogTrap`), or a drop at its end (the engine's rule). */
 export const stoppedByFog = (events: readonly GameEvent[]): boolean => events.some((e) => e.type === 'moved' && e.trapped);
 
 /**

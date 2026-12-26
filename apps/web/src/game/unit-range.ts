@@ -1,5 +1,13 @@
 import { tileIndex, unitStats, type GameState, type Ruleset, type Unit } from '@awm/engine';
-import { destinations, threatTiles, visibleUnitAt, type View } from '@awm/ai';
+import { destinations, threatTiles, visibleUnitAt, type Moves, type View } from '@awm/ai';
+
+/**
+ * A unit's moves as the screen offers them: the range is cut by the units the army sees only, so a
+ * dived Sub or a hidden Stealth does not give itself away, and walking into one traps the unit, as
+ * in the games (their trap check, AW1 0x0802FAE8, is what meets it).
+ */
+export const moveRange = (s: GameState, rules: Ruleset, u: Unit, view: View): Moves =>
+  destinations(s, rules, u, view, (x, y) => visibleUnitAt(s, view, x, y) !== undefined);
 
 /**
  * A unit's fire range as the three games show it while B is held on it (Dual Strike: while the
@@ -16,7 +24,7 @@ export function fireRange(s: GameState, rules: Ruleset, u: Unit, view: View): Se
   const start = tileIndex(s, u.x, u.y);
   const from = [start];
   if (st.minRange <= 1) {
-    for (const i of destinations(s, rules, u, view).reach.keys()) {
+    for (const i of moveRange(s, rules, u, view).reach.keys()) {
       if (i !== start && !visibleUnitAt(s, view, i % s.width, Math.floor(i / s.width), u.id)) from.push(i);
     }
   }
