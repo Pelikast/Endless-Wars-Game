@@ -438,7 +438,7 @@ add go in lot S, below, when they have answered.
 #### Lot Q: fixes — in progress
 - [x] Q1. *(high)* Unload as in the games: what the three originals do when a hidden unit holds the drop tile (ROM, emulator),
   the same in the engine; one entry per carried unit in the order menu, the dropped unit shown on its tile, Cancel takes back one step.
-- [ ] Q2. *(high)* (AW1 done; Dual Strike, AW2 and the briefings by CO under way) AW1: each campaign mission starts with its original CO, read from the ROM. The boards are kept: the default
+- [x] Q2. *(high)* (Dual Strike too; AW2 was right) AW1: each campaign mission starts with its original CO, read from the ROM. The boards are kept: the default
   CO stays out of the mission's fingerprint.
 - [x] Q3. *(medium)* The carried units (picture, HP) on the plate of the unit under the cursor, and in the info sheet; an enemy's only when the games show it.
 - [ ] Q4. *(high)* Battles on an iPhone: pieces of pixels that jump. Find the cause (WebKit, three times density, depth between panels), measure, fix.
