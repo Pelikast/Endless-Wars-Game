@@ -205,7 +205,8 @@
   .gm .panel[data-place='corner'] { left: auto; }
   .gm:has(.panel[data-place='corner']) .gm-cardbox { display: none; }
   .gm .menu { min-width: 0; flex: 1; }
-  .gm .menu.actions .items, .gm .menu.unloadMore .items { display: grid; grid-template-columns: 1fr 1fr; }
+  .gm .menu.actions .items, .gm .menu.unload .items { display: grid; grid-template-columns: 1fr 1fr; }
+  .gm .menu .item.cargo { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .gm .menu .item.focus::before, .gm .gm-cmd.pow, .gm .menu.ai .gm-hint { animation: none; } }
 

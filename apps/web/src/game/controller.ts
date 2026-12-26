@@ -4,8 +4,8 @@ import { cycledTile, homeTile, nextReadyTile, sameTile, steppedTile } from './cu
 import { menuInput } from './guide.js';
 import { confirmItems, mainMenuItems } from './main-menu.js';
 import { isOnlineBattle } from './online-battle.js';
-import { isBrowsing, isWatching, type Menu, type Mode, type Pending } from './modes.js';
-import { actionsMode, dropMode, droppableCargo, orderStep, unloadMode } from './orders.js';
+import { isBrowsing, isWatching, type Menu, type MenuItem, type Mode, type Pending } from './modes.js';
+import { actionsMode, dropMenu, dropMode, droppableCargo, orderStep } from './orders.js';
 import { buildMode, rangeMode, structureMode } from './tile-modes.js';
 import { TurnFlow } from './turn-flow.js';
 
@@ -95,7 +95,8 @@ export class Controller extends TurnFlow {
   private tapTarget(m: Extract<Mode, { kind: 'target' }>, x: number, y: number): void {
     const valid = m.tiles.some((t) => sameTile(t, x, y));
     if (!valid) {
-      this.openActions({ ...m.pending, drops: [] });
+      // A tap beside the tiles is a step back, which a lesson may refuse like B.
+      if (this.allow('cancel', [x, y])) this.leaveTarget(m);
       return;
     }
     // Attacks and missiles take two taps on touch: the first shows the forecast.
@@ -116,16 +117,26 @@ export class Controller extends TurnFlow {
         if (m.cargo === undefined) break;
         const pending = { ...m.pending, drops: [...m.pending.drops, { unit: m.cargo, x, y }] };
         if (droppableCargo(this.session, pending).length) {
-          this.openMenu(
-            { kind: 'unloadMore', index: 0, items: [{ id: 'unload', enabled: true }, { id: 'wait', enabled: true }] },
-            pending,
-          );
+          this.cursor = [pending.x, pending.y];
+          this.enter(dropMenu(this.session, pending));
         } else {
           this.play(pending, { type: 'unload', drops: pending.drops });
         }
         break;
       }
     }
+  }
+
+  /** Gives up picking a tile: back to the menu the pick came from, keeping the drops already chosen. */
+  private leaveTarget(m: Extract<Mode, { kind: 'target' }>): void {
+    this.cursor = [m.pending.x, m.pending.y];
+    this.enter(dropMenu(this.session, m.pending, m.cargo));
+  }
+
+  /** One step back from the menu after a drop: the last unit dropped is aboard again. */
+  private takeBackDrop(p: Pending): void {
+    this.cursor = [p.x, p.y];
+    this.enter(dropMenu(this.session, { ...p, drops: p.drops.slice(0, -1) }, p.drops.at(-1)?.unit));
   }
 
   /** Pointer moved over a tile (mouse). */
@@ -198,12 +209,11 @@ export class Controller extends TurnFlow {
         break;
       case 'menu':
         if (m.pending && m.menu.kind === 'actions') this.select(m.pending.unit, [m.pending.x, m.pending.y]);
-        else if (m.pending) this.openActions({ ...m.pending, drops: [] });
+        else if (m.pending) this.takeBackDrop(m.pending);
         else this.mode = this.rest();
         break;
       case 'target':
-        this.cursor = [m.pending.x, m.pending.y];
-        this.openActions({ ...m.pending, drops: [] });
+        this.leaveTarget(m);
         break;
       default:
         return false;
@@ -282,14 +292,8 @@ export class Controller extends TurnFlow {
     const at = m.menu.at;
     switch (m.menu.kind) {
       case 'actions':
-        if (p) this.chooseAction(id as ActionId, p);
-        break;
-      case 'unloadPick':
-        if (p) this.enter(dropMode(this.session, p, Number(id)));
-        break;
-      case 'unloadMore':
-        if (p && id === 'wait') this.play(p, { type: 'unload', drops: p.drops });
-        else if (p) this.enter(unloadMode(this.session, p));
+      case 'unload':
+        if (p) this.chooseOrder(item, p);
         break;
       case 'build':
         if (at) this.run({ type: 'build', x: at[0], y: at[1], unitType: id as UnitTypeId });
@@ -314,9 +318,16 @@ export class Controller extends TurnFlow {
     this.changed();
   }
 
-  private chooseAction(id: ActionId, p: Pending): void {
-    const input = menuInput(id);
+  /** An entry of a unit's menu: a carried unit to drop, the Wait that ends the drops, else an order. */
+  private chooseOrder(item: MenuItem, p: Pending): void {
+    const input = menuInput(item.cargo === undefined ? (item.id as ActionId) : 'unload');
     if (input && !this.allow(input, [p.x, p.y])) return;
+    if (item.cargo !== undefined) this.enter(dropMode(this.session, p, item.cargo));
+    else if (p.drops.length) this.play(p, { type: 'unload', drops: p.drops });
+    else this.chooseAction(item.id as ActionId, p);
+  }
+
+  private chooseAction(id: ActionId, p: Pending): void {
     const next = orderStep(this.session, id, p);
     if (next && 'kind' in next) this.enter(next);
     else if (next) this.play(p, next);

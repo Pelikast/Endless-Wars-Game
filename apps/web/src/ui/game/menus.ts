@@ -10,21 +10,18 @@ import { forecastHtml } from './forecast.js';
 import { playerAt, type GameView } from './view.js';
 
 /** What an entry of `menu` reads. */
-function menuLabel(v: GameView, menu: Menu, id: string): string {
+function menuLabel(v: GameView, menu: Menu, { id, cargo }: MenuItem): string {
   const s = v.ctrl.session.state;
   switch (menu.kind) {
-    case 'actions': {
+    case 'actions':
+    case 'unload': {
+      const c = cargo === undefined ? undefined : unitById(s, cargo);
+      if (c) return `${t('actions.unloadUnit', { unit: unitName(c.type) })} ♥${shownHp(c.hp)}`;
       const p = v.ctrl.mode.kind === 'menu' ? v.ctrl.mode.pending : undefined;
       const u = p && unitById(s, p.unit);
       if (u?.type === 'stealth' && id === 'dive') return t('actions.hide');
       if (u?.type === 'stealth' && id === 'surface') return t('actions.appear');
       return t(`actions.${id}`);
-    }
-    case 'unloadMore':
-      return t(`actions.${id}`);
-    case 'unloadPick': {
-      const c = unitById(s, Number(id));
-      return c ? `${unitName(c.type)} ♥${shownHp(c.hp)}` : id;
     }
     case 'build':
       return unitName(id);
@@ -38,8 +35,6 @@ function menuTitle(menu: Menu): string {
   switch (menu.kind) {
     case 'build':
       return t('menu.buy');
-    case 'unloadPick':
-      return t('menu.unloadWhich');
     case 'main':
       return t(mainMenuTitle(menu.items));
     default:
@@ -47,14 +42,21 @@ function menuTitle(menu: Menu): string {
   }
 }
 
-/** An entry: the unit's picture in the build menu, its label and help line, its price. */
+/** The unit an entry shows: the one it builds, or the carried one it drops. */
+function pictured(v: GameView, menu: Menu, it: MenuItem): UnitTypeId | undefined {
+  // A build menu's entries are unit types (`Controller.choose` reads them so).
+  if (menu.kind === 'build') return it.id as UnitTypeId;
+  return it.cargo === undefined ? undefined : unitById(v.ctrl.session.state, it.cargo)?.type;
+}
+
+/** An entry: a unit's picture (to build, to drop), its label and help line, its price. */
 function itemHtml(v: GameView, menu: Menu, it: MenuItem, focus: boolean): string {
   const s = v.ctrl.session.state;
-  // A build menu's entries are unit types (`Controller.choose` reads them so).
-  const pic = menu.kind === 'build' ? `<img class="gm-pic" src="${v.picture(it.id as UnitTypeId, s.current)}" alt="">` : '';
+  const type = pictured(v, menu, it);
+  const pic = type ? `<img class="gm-pic" src="${v.picture(type, s.current)}" alt="">` : '';
   const note = it.note ? `<small class="gm-note">${esc(t(it.note))}</small>` : '';
   const cost = it.cost !== undefined ? `<span class="gm-cost">${esc(v.num.format(it.cost))}</span>` : '';
-  return `<button class="item${focus ? ' focus' : ''}" role="menuitem" data-cmd="choose" data-id="${esc(it.id)}"${it.enabled ? '' : ' disabled'}>${pic}<span class="gm-label">${esc(menuLabel(v, menu, it.id))}${note}</span>${cost}</button>`;
+  return `<button class="item${focus ? ' focus' : ''}${it.cargo === undefined ? '' : ' cargo'}" role="menuitem" data-cmd="choose" data-id="${esc(it.id)}"${it.enabled ? '' : ' disabled'}>${pic}<span class="gm-label">${esc(menuLabel(v, menu, it))}${note}</span>${cost}</button>`;
 }
 
 /** An open menu, with Cancel at its end unless it has its own. */
@@ -73,8 +75,10 @@ export function targetHtml(v: GameView, m: Extract<Mode, { kind: 'target' }>): s
   const onTarget = m.tiles.some(([x, y]) => x === cx && y === cy);
   const forecast = m.purpose === 'attack' && onTarget ? forecastHtml(v, m.pending.unit, m.pending.x, m.pending.y) : '';
   const confirm = onTarget && (m.purpose === 'attack' || m.purpose === 'launch');
+  // A drop's hint names the unit being dropped.
+  const cargo = m.cargo === undefined ? undefined : unitById(v.ctrl.session.state, m.cargo);
   const fire = confirm ? `<button class="gm-cmd primary" data-cmd="confirm">${esc(t(m.purpose === 'attack' ? 'forecast.fire' : 'actions.launch'))}</button>` : '';
-  return `<div class="gm-win menu target"><p class="gm-hint">${esc(t(HINTS[m.purpose]))}</p>${forecast}<div class="gm-row">${fire}<button class="gm-cmd" data-cmd="cancel">${esc(t('menu.cancel'))}</button></div></div>`;
+  return `<div class="gm-win menu target"><p class="gm-hint">${esc(t(HINTS[m.purpose], cargo ? { unit: unitName(cargo.type) } : undefined))}</p>${forecast}<div class="gm-row">${fire}<button class="gm-cmd" data-cmd="cancel">${esc(t('menu.cancel'))}</button></div></div>`;
 }
 
 /** The computer's turn: one line in a corner. */

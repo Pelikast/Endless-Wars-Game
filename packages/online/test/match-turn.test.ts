@@ -318,3 +318,40 @@ describe('battle clock (timeoutMatch)', () => {
     expect(reason(timeoutMatch(out.record))).toBe('ended');
   });
 });
+
+describe('a drop onto a unit hidden by fog', () => {
+  // A Lander sails to the shoal in the middle of a strip of sea; Bob's Tank stands north of it, out of Ann's sight until then.
+  const beach = (): MapDef => {
+    const rows: TerrainId[][] = [
+      ['hq', 'plain', 'plain', 'plain', 'plain'],
+      ['sea', 'sea', 'shoal', 'sea', 'sea'],
+      ['plain', 'plain', 'plain', 'plain', 'hq'],
+    ];
+    return {
+      formatVersion: 1,
+      name: 'Beach',
+      width: 5,
+      height: 3,
+      tiles: rows.flat().map((terrain, i) => ({ terrain, ...(i === 0 ? { owner: 0 } : i === 14 ? { owner: 1 } : {}) })),
+      units: [{ type: 'lander', owner: 0, x: 0, y: 1, cargo: [{ type: 'infantry' }, { type: 'mech' }] }, { type: 'tank', owner: 1, x: 2, y: 0 }],
+      players: [{ army: 'orangeStar' }, { army: 'blueMoon' }],
+      rules: { base: 'aw2' },
+    };
+  };
+
+  it('plays the order: the unit stays aboard, the answer marks the trap, and it cannot be taken back', () => {
+    const r = started(beach(), { ...SETTINGS, fog: true });
+    const [lander] = r.state!.units;
+    const [inf, mech] = lander!.cargo as [number, number];
+    const order: Action = { type: 'move', unit: lander!.id, path: [[1, 1], [2, 1]], then: { type: 'unload', drops: [{ unit: inf, x: 2, y: 2 }, { unit: mech, x: 2, y: 0 }] } };
+    const u = ok(act(r, 'ann', order));
+    const after = u.record.state!.units.find((x) => x.id === lander!.id)!;
+    expect(after).toMatchObject({ x: 2, y: 1, done: true, cargo: [mech] });
+    expect(u.reply!.events).toContainEqual({ type: 'moved', unit: lander!.id, path: [[1, 1], [2, 1]], trapped: true });
+    expect(reason(undo(u.record, 'ann'))).toBe('undo.revealed');
+    // The Tank's owner is told of the drop made, never of the cargo still aboard.
+    const theirs = u.steps.find((s) => s.seat === 1)!;
+    expect(theirs.action).toMatchObject({ then: { type: 'unload', drops: [{ unit: inf, x: 2, y: 2 }] } });
+    expect(JSON.stringify(theirs)).not.toContain(`"unit":${mech}`);
+  });
+});

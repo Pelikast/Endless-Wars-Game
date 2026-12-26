@@ -1,6 +1,6 @@
 import { unitById, visibleTiles, type Action, type GameId, type GameState, type MapDef, type Ruleset, type UnitTypeId } from '@awm/engine';
 import type { AiLevel, View } from '@awm/ai';
-import { applyViewDiff, rulesFor, type MatchKind, type MatchService, type MatchStep, type MatchView } from '@awm/online';
+import { applyViewDiff, rulesFor, stoppedByFog, type MatchKind, type MatchService, type MatchStep, type MatchView } from '@awm/online';
 import { seatTeam, withholdsFunds, type OnlineBattle, type PlayedStep } from './online-battle.js';
 import { replaceState, type GameSetup, type UndoBlock } from './session.js';
 
@@ -136,7 +136,7 @@ export class MatchSession implements OnlineBattle {
     } else {
       this.turnOrders++;
     }
-    return { ...played, trapped: a.type === 'move' && step.action?.type === 'move' && step.action.path.length < a.path.length };
+    return { ...played, trapped: stoppedByFog(step.events) };
   }
 
   /** Takes the turn's last order back; the server refuses it when it drew luck or showed something. */

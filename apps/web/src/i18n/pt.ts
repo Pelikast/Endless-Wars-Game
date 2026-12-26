@@ -127,7 +127,6 @@ export const pt: Messages = {
     close: 'Fechar',
     cancel: 'Cancelar',
     buy: 'Mobilizar',
-    unloadWhich: 'Que unidade descarregar?',
   },
   actions: {
     wait: 'Esperar',
@@ -136,6 +135,7 @@ export const pt: Messages = {
     load: 'Embarcar',
     join: 'Juntar',
     unload: 'Descarregar',
+    unloadUnit: 'Descarregar {unit}',
     supply: 'Abastecer',
     repair: 'Reparar',
     dive: 'Submergir',
@@ -148,7 +148,7 @@ export const pt: Messages = {
   },
   hints: {
     pickTarget: 'Escolhe um alvo',
-    pickDrop: 'Escolhe onde descarregar',
+    pickDrop: 'Escolhe onde descarregar: {unit}',
     pickRepair: 'Escolhe uma unidade para reparar',
     pickLaunch: 'Escolhe onde lançar o míssil',
     trapped: 'Emboscada!',

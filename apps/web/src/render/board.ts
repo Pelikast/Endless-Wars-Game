@@ -3,7 +3,7 @@ import { canSeeUnit, shownHp, tileAt, unitById, type GameEvent, type Unit } from
 import type { Controller } from '../game/controller.js';
 import { sameTile } from '../game/cursor.js';
 import { hpHidden, hpText } from '../game/hidden-hp.js';
-import { ghostOf } from '../game/modes.js';
+import { droppedGhosts, ghostOf, pendingOf } from '../game/modes.js';
 import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
@@ -328,7 +328,10 @@ export class BoardView {
       this.terrainFog = terrainFogs.get(layer) ?? null;
     }
     const ghost = ghostOf(ctrl.session.state, ctrl.mode);
-    const uKey = `${logLen}|${s.current}|${ctrl.mode.kind === 'turnStart'}|${ghost ? `${ghost.unit.id},${ghost.x},${ghost.y}` : ''}`;
+    // Drops are only added or taken back at the end of the list: their number and the last one tell them apart.
+    const drops = pendingOf(ctrl.mode)?.drops;
+    const last = drops?.[drops.length - 1];
+    const uKey = `${logLen}|${s.current}|${ctrl.mode.kind === 'turnStart'}|${ghost ? `${ghost.unit.id},${ghost.x},${ghost.y}` : ''}|${last ? `${drops.length},${last.unit},${last.x},${last.y}` : ''}`;
     if (uKey !== this.unitsKey) {
       this.unitsKey = uKey;
       this.buildUnits();
@@ -379,7 +382,8 @@ export class BoardView {
     }
     if (tf) for (const [part, i] of tf.parts) part.tint = hideAll || view.vis[i] ? 0xffffff : FOG_TINT;
     if (hideAll) return;
-    const sorted = [...s.units].sort((a, b) => a.y - b.y);
+    // The units a transport's order has dropped so far stand on their tiles already.
+    const sorted = [...s.units, ...droppedGhosts(s, ctrl.mode)].sort((a, b) => a.y - b.y);
     for (const u of sorted) {
       if (u.carriedBy !== null || !canSeeUnit(s, view.vis, view.team, u)) continue;
       // Moved and waiting for its order, a unit without walking drawings keeps the side it arrived with.

@@ -100,16 +100,19 @@ export function fogTrap(s: GameState, rules: Ruleset, a: Action): { action: Acti
   return { action: a, trapped: false };
 }
 
+/** Whether something the fog hid stopped the action: the move on its way (`fogTrap`), or a drop at its end (the engine's rule). */
+export const stoppedByFog = (events: readonly GameEvent[]): boolean => events.some((e) => e.type === 'moved' && e.trapped);
+
 /**
  * Plays an action (after `fogTrap`) on a copy-safe basis: the state is left
  * untouched when the engine refuses it. Returns the new state.
  */
 export function playAction(s: GameState, rules: Ruleset, a: Action): { state: GameState; events: GameEvent[]; action: Action; trapped: boolean } {
-  const { action, trapped } = fogTrap(s, rules, a);
+  const { action } = fogTrap(s, rules, a);
   const next = structuredClone(s);
   try {
     const events = applyAction(next, rules, action);
-    return { state: next, events, action, trapped };
+    return { state: next, events, action, trapped: stoppedByFog(events) };
   } catch (e) {
     throw e instanceof ActionError ? e : new ActionError(String(e));
   }

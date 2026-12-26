@@ -127,7 +127,6 @@ export const it: Messages = {
     close: 'Chiudi',
     cancel: 'Annulla',
     buy: 'Schiera',
-    unloadWhich: 'Quale unità scaricare?',
   },
   actions: {
     wait: 'Attendi',
@@ -136,6 +135,7 @@ export const it: Messages = {
     load: 'Carica',
     join: 'Unisci',
     unload: 'Scarica',
+    unloadUnit: 'Scarica {unit}',
     supply: 'Rifornisci',
     repair: 'Ripara',
     dive: 'Immergiti',
@@ -148,7 +148,7 @@ export const it: Messages = {
   },
   hints: {
     pickTarget: 'Scegli un bersaglio',
-    pickDrop: 'Scegli dove scaricare',
+    pickDrop: 'Scegli dove scaricare: {unit}',
     pickRepair: 'Scegli un’unità da riparare',
     pickLaunch: 'Scegli dove lanciare il missile',
     trapped: 'Imboscata!',

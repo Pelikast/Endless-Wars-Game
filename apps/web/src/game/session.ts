@@ -1,5 +1,5 @@
 import { ActionError, applyAction, unitById, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset, type UnitTypeId } from '@awm/engine';
-import { fogTrap, revealedTo, startGame, type GameSetup } from '@awm/online';
+import { fogTrap, revealedTo, startGame, stoppedByFog, type GameSetup } from '@awm/online';
 import type { AiLevel, View } from '@awm/ai';
 
 export { rulesFor, type GameSetup } from '@awm/online';
@@ -86,11 +86,11 @@ export abstract class LocalGame implements GameSession {
 
   /**
    * Plays an action. A move whose path runs into an enemy hidden in fog is
-   * turned into a Wait, as in the games. The state is left untouched when
+   * turned into a Wait, as in the games; `trapped` says the fog stopped the action. The state is left untouched when
    * the engine refuses the action.
    */
   apply(a: Action): { events: GameEvent[]; action: Action; trapped: boolean } {
-    const { action, trapped } = fogTrap(this.state, this.rules, a);
+    const { action } = fogTrap(this.state, this.rules, a);
     const before = structuredClone(this.state);
     try {
       // A person's action in fog may show what fog hid.
@@ -98,6 +98,7 @@ export abstract class LocalGame implements GameSession {
       // In place: the screen and the tests keep a reference to the state.
       const type = action.type === 'move' ? unitById(this.state, action.unit)?.type : undefined;
       const events = applyAction(this.state, this.rules, action);
+      const trapped = stoppedByFog(events);
       this.log.push(action);
       if (type) this.orders.set(type, (this.orders.get(type) ?? 0) + 1);
       if (events.some((e) => e.type === 'turn')) this.turnBegan = this.log.length;

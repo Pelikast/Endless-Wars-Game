@@ -125,7 +125,6 @@ export const en = {
     close: 'Close',
     cancel: 'Cancel',
     buy: 'Deploy',
-    unloadWhich: 'Unload which unit?',
   },
   actions: {
     wait: 'Wait',
@@ -134,6 +133,7 @@ export const en = {
     load: 'Load',
     join: 'Join',
     unload: 'Unload',
+    unloadUnit: 'Unload {unit}',
     supply: 'Supply',
     repair: 'Repair',
     dive: 'Dive',
@@ -146,7 +146,7 @@ export const en = {
   },
   hints: {
     pickTarget: 'Choose a target',
-    pickDrop: 'Choose where to unload',
+    pickDrop: 'Choose where to unload: {unit}',
     pickRepair: 'Choose a unit to repair',
     pickLaunch: 'Choose where to launch the missile',
     trapped: 'Trapped!',

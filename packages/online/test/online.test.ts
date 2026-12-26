@@ -149,6 +149,21 @@ describe('server checks', () => {
     expect(verifyRun('m', guarded, 5, 'normal', AI_REVISION + 1, { cos: [null], actions: old.actions })).toMatchObject({ ok: false, reason: 'aiRevision' });
   });
 
+  it('replays a drop onto a unit hidden by fog: it stays aboard and nothing is refused', () => {
+    // An APC drives three tiles east and drops north, where a Tank it could not see stands.
+    const map: MapDef = { ...duel(), fog: true, units: [{ type: 'apc', owner: 0, x: 0, y: 4, cargo: [{ type: 'infantry' }] }, { type: 'tank', owner: 1, x: 3, y: 3 }] };
+    const setup = rankedSetup('m', map, 5, 'normal', AI_REVISION, [null]);
+    const { rules, state } = startGame(setup);
+    const [apc] = state.units;
+    const order: Action = { type: 'move', unit: apc!.id, path: [[1, 4], [2, 4], [3, 4]], then: { type: 'unload', drops: [{ unit: apc!.cargo[0]!, x: 3, y: 3 }] } };
+    const played = playAction(state, rules, order);
+    expect(played).toMatchObject({ trapped: true, action: order });
+    const aboard: number[] = [];
+    const replayed = replayRanked(setup, 'normal', AI_REVISION, [order, { type: 'resign' }], {}, (_owners, _events, s) => aboard.push(s.units.find((u) => u.id === apc!.id)?.cargo.length ?? 0));
+    expect(replayed).toMatchObject({ ok: true });
+    expect(aboard[0]).toBe(1);
+  });
+
   it('refuses a weakened computer, illegal actions, another seed and unfinished games', () => {
     // A city next to the computer's soldier, so that it has a move to make.
     const withCity = duel();

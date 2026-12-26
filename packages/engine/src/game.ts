@@ -2,6 +2,7 @@ import { powerIndex, type PowerState } from './co.js';
 import { shownHp } from './combat.js';
 import { attack } from './attack.js';
 import { fail } from './errors.js';
+import { actingVision, canSeeUnit } from './fog.js';
 import { engageCaptureLuckLock } from './luck.js';
 import { joinGuards, placeGuards } from './objectives.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
@@ -60,6 +61,7 @@ export type Action =
 
 /** What happened, for animations and replays' summaries. */
 export type GameEvent =
+  /** `trapped`: a unit hidden by the fog stopped the move, or a drop at the end of it. */
   | { type: 'moved'; unit: number; path: [number, number][]; trapped: boolean }
   | { type: 'battle'; attacker: number; defender: number; attackerHp: number; defenderHp: number; countered: boolean }
   | { type: 'destroyed'; unit: number }
@@ -292,6 +294,8 @@ interface PlannedMove {
   /** Another unit on the destination tile: the one to join, board or engulf. */
   occupant: Unit | undefined;
   moved: boolean;
+  /** The units the fog hid from the player when the order was given: what a drop may run into. */
+  unseen: ReadonlySet<number>;
 }
 
 /**
@@ -301,8 +305,20 @@ interface PlannedMove {
  */
 function doMove(s: GameState, rules: Ruleset, id: number, path: [number, number][], then: Then, events: GameEvent[]): void {
   const plan = planMove(s, rules, id, path, then);
-  walkUnit(s, rules, plan, events);
-  if (!plan.walk.trapped) doFollowUp(s, rules, plan, then, events);
+  const step = walkUnit(s, rules, plan, events);
+  if (step.trapped) return;
+  if (then.type === 'unload') step.trapped = unload(s, rules, plan, then.drops);
+  else doFollowUp(s, rules, plan, then, events);
+}
+
+const NONE_UNSEEN: ReadonlySet<number> = new Set();
+
+/** Judged before the unit moves: the player chooses with what the army sees then. */
+function unseenUnits(s: GameState, rules: Ruleset): ReadonlySet<number> {
+  if (!s.fog) return NONE_UNSEEN;
+  const vis = actingVision(s, rules, s.current);
+  const team = playerAt(s, s.current).team;
+  return new Set(s.units.filter((o) => !canSeeUnit(s, vis, team, o)).map((o) => o.id));
 }
 
 /** Checks the unit, its path and its destination (every refusal comes before the board changes). */
@@ -320,22 +336,24 @@ function planMove(s: GameState, rules: Ruleset, id: number, path: [number, numbe
   const moved = walk.walked.length > 0;
   if (occupant && !walk.trapped && then.type !== 'join' && then.type !== 'load' && then.type !== 'engulf') fail('destination occupied');
   if (walk.trapped && then.type !== 'wait') fail('trapped: the unit can only wait');
-  return { u, walk, dest, occupant, moved };
+  return { u, walk, dest, occupant, moved, unseen: then.type === 'unload' ? unseenUnits(s, rules) : NONE_UNSEEN };
 }
 
-/** Moves the unit to its destination: fuel burnt, a capture left behind reset, the unit done. */
-function walkUnit(s: GameState, rules: Ruleset, { u, walk, dest, moved }: PlannedMove, events: GameEvent[]): void {
+/** Moves the unit to its destination: fuel burnt, a capture left behind reset, the unit done. Returns the move's event. */
+function walkUnit(s: GameState, rules: Ruleset, { u, walk, dest, moved }: PlannedMove, events: GameEvent[]) {
   if (moved) dropCapture(s, rules, u);
   // Unit_GetFuelUsed: Oozium burns no fuel.
   if (u.type !== 'oozium') u.fuel = Math.max(0, u.fuel - walk.cost * fuelRate(s, rules, u.owner));
   u.x = dest[0];
   u.y = dest[1];
   u.done = true;
-  events.push({ type: 'moved', unit: u.id, path: walk.walked, trapped: walk.trapped });
+  const step = { type: 'moved' as const, unit: u.id, path: walk.walked, trapped: walk.trapped };
+  events.push(step);
+  return step;
 }
 
-/** What the unit does where it stopped. */
-function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: PlannedMove, then: Then, events: GameEvent[]): void {
+/** What the unit does where it stopped (Unload has its own way: it can be cut short). */
+function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: PlannedMove, then: Exclude<Then, { type: 'unload' }>, events: GameEvent[]): void {
   switch (then.type) {
     case 'wait':
       break;
@@ -351,9 +369,6 @@ function doFollowUp(s: GameState, rules: Ruleset, { u, occupant, moved }: Planne
       break;
     case 'join':
       join(s, rules, u, occupant ?? fail('nothing to join'));
-      break;
-    case 'unload':
-      unload(s, rules, u, then.drops);
       break;
     case 'supply':
       supply(s, rules, u);
@@ -452,20 +467,29 @@ function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
   s.units = s.units.filter((x) => x.id !== u.id);
 }
 
-/** Drops cargo on tiles next to the transport, in order; each dropped unit has acted. */
-function unload(s: GameState, rules: Ruleset, u: Unit, drops: { unit: number; x: number; y: number }[]): void {
+/**
+ * Drops cargo on tiles next to the transport, in order; each dropped unit has acted. A tile held by
+ * a unit the fog hid stops there, as in the games (AW1 0x08029A50: the step out is checked like a
+ * move, 0x0802FAE8): that unit and the ones after it stay aboard. Returns true when it did.
+ */
+function unload(s: GameState, rules: Ruleset, { u, unseen }: PlannedMove, drops: { unit: number; x: number; y: number }[]): boolean {
   if (!drops.length) fail('nothing to unload');
   for (const d of drops) {
     const c = (u.cargo.includes(d.unit) && unitById(s, d.unit)) || fail('not carried');
     if (!isAdjacent(u, d.x, d.y) || !inBounds(s, d.x, d.y)) fail('drop tile not adjacent');
-    if (unitAt(s, d.x, d.y)) fail('drop tile occupied');
     if (tileMoveCost(s, rules, c, u.x, u.y) < 0 || tileMoveCost(s, rules, c, d.x, d.y) < 0) fail('cargo cannot stand there');
+    const there = unitAt(s, d.x, d.y);
+    if (there) {
+      if (!unseen.has(there.id)) fail('drop tile occupied');
+      return true;
+    }
     c.carriedBy = null;
     c.x = d.x;
     c.y = d.y;
     c.done = true;
     u.cargo = u.cargo.filter((x) => x !== c.id);
   }
+  return false;
 }
 
 /** Black Boat: resupplies an adjacent own unit and repairs 1 shown HP if the owner can pay a tenth of its cost. */

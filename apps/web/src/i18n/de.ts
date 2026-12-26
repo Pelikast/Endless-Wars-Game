@@ -127,7 +127,6 @@ export const de: Messages = {
     close: 'Schließen',
     cancel: 'Abbrechen',
     buy: 'Aufstellen',
-    unloadWhich: 'Welche Einheit absetzen?',
   },
   actions: {
     wait: 'Warten',
@@ -136,6 +135,7 @@ export const de: Messages = {
     load: 'Einladen',
     join: 'Vereinen',
     unload: 'Absetzen',
+    unloadUnit: '{unit} absetzen',
     supply: 'Versorgen',
     repair: 'Reparieren',
     dive: 'Abtauchen',
@@ -148,7 +148,7 @@ export const de: Messages = {
   },
   hints: {
     pickTarget: 'Ziel wählen',
-    pickDrop: 'Wähle, wo abgesetzt wird',
+    pickDrop: 'Wähle, wo {unit} abgesetzt wird',
     pickRepair: 'Wähle eine Einheit zum Reparieren',
     pickLaunch: 'Wähle, wohin die Rakete fliegt',
     trapped: 'Hinterhalt!',

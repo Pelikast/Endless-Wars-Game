@@ -65,8 +65,8 @@ function checkPassed(t: Turn, when: PowerPhase['power']): boolean {
 /**
  * What a move becomes when fog hides a unit in its way: one that walks into
  * a hidden enemy is stopped there by the engine, and cargo cannot land on a
- * hidden unit (the engine refuses the drop); either way the unit has found
- * the enemy and only waits.
+ * hidden unit (the engine would make the drops before it only); the computer,
+ * which reads the whole board here, gives up the order and only waits.
  */
 export function fogSafe(s: GameState, rules: Ruleset, a: Action): Action {
   if (a.type !== 'move' || a.then.type === 'wait') return a;

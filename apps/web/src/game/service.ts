@@ -14,7 +14,7 @@ export interface UnitLabel {
 const SUPPLIERS = new Set(['apc', 'blackBoat']);
 
 /**
- * The labels an action shows, in the game's order: "TRAP!" where a move was stopped; at the
+ * The labels an action shows, in the game's order: "TRAP!" where a move or a drop was stopped; at the
  * start of a day "SUPPLY" on each of the new player's units that was repaired or refilled
  * (`DailyRepair_Step` and `DailySupply_Step` both use it); after a supplier's action, "REPAIR"
  * on the units it healed and "SUPPLY" on those it refilled. Gains from a power or a structure's
@@ -24,8 +24,11 @@ export function unitLabels(events: readonly GameEvent[], s: GameState, before: R
   const labels: UnitLabel[] = [];
   const seen = (x: number, y: number) => !!sight.vis[y * s.width + x];
   for (const e of events) {
-    const end = e.type === 'moved' && e.trapped ? e.path.at(-1) : undefined;
-    if (end && seen(end[0], end[1])) labels.push({ x: end[0], y: end[1], kind: 'trap' });
+    if (e.type !== 'moved' || !e.trapped) continue;
+    // A transport stopped at a drop may not have moved at all.
+    const stayed = s.units.find((u) => u.id === e.unit);
+    const [x, y] = e.path.at(-1) ?? [stayed?.x, stayed?.y];
+    if (x !== undefined && y !== undefined && seen(x, y)) labels.push({ x, y, kind: 'trap' });
   }
   if (events.some((e) => e.type === 'power' || e.type === 'structureHealed')) return labels;
   const gained = (u: Unit) => {
