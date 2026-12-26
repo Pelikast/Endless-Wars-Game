@@ -12,10 +12,14 @@ import { boxCss, place, type Box } from './widgets/parts.js';
 
 /** One entry of the menu window, in logical pixels (a 16-pixel touch row is 32 CSS pixels or more on phones). */
 const ROW = 16;
+/** The row on a screen too low for all the entries at `ROW` (a GBA-shaped screen with Continue and the challenge). */
+const SHORT_ROW = 14;
 
 /** Where the main menu's parts go on a `fit.w` x `fit.h` screen (logical pixels). */
 export type MenuLayout = {
   win: Box;
+  /** Height of one entry's row. */
+  row: number;
   logo: { x: number; y: number };
   /** Height of the plate at the bottom, safe area included. */
   plate: number;
@@ -34,15 +38,18 @@ export type MenuLayout = {
  * the notch and the home bar (`insets`).
  */
 export function menuLayout(fit: { w: number; h: number }, insets: Insets, entries: number, logo: { w: number; h: number }): MenuLayout {
-  const winH = entries * ROW + 16;
   if (isTall(fit)) {
+    const winH = entries * ROW + 16;
     const plate = 58 + insets.bottom;
     const w = Math.min(fit.w - 32, 176);
     const top = insets.top + 12 + logo.h + 8;
     const y = Math.max(top, Math.floor((top + fit.h - plate - 8 - winH) / 2));
-    return { win: { x: Math.floor((fit.w - w) / 2), y, w, h: winH }, logo: { x: Math.floor((fit.w - logo.w) / 2), y: insets.top + 12 }, plate, about: fit.h - plate + 8, tall: true };
+    return { win: { x: Math.floor((fit.w - w) / 2), y, w, h: winH }, row: ROW, logo: { x: Math.floor((fit.w - logo.w) / 2), y: insets.top + 12 }, plate, about: fit.h - plate + 8, tall: true };
   }
-  const roomy = fit.h - insets.top - insets.bottom - winH - 16 >= 48;
+  const free = fit.h - insets.top - insets.bottom - 16;
+  const row = entries * ROW + 16 + 8 <= free ? ROW : SHORT_ROW;
+  const winH = entries * row + 16;
+  const roomy = free - winH >= 48;
   const plate = (roomy ? 44 : 16) + insets.bottom;
   const x = insets.left + 8;
   let w = fit.w >= 256 ? 136 : 128;
@@ -54,7 +61,7 @@ export function menuLayout(fit: { w: number; h: number }, insets: Insets, entrie
     else w = logoPos.x - 4 - x;
   }
   const y = Math.max(top, Math.floor((fit.h - plate - winH) / 2));
-  return { win: { x, y, w, h: winH }, logo: logoPos, plate, about: roomy ? fit.h - plate + 6 : null, tall: false };
+  return { win: { x, y, w, h: winH }, row, logo: logoPos, plate, about: roomy ? fit.h - plate + 6 : null, tall: false };
 }
 
 /**
@@ -67,6 +74,7 @@ export function menuLayout(fit: { w: number; h: number }, insets: Insets, entrie
 export class MainMenu extends ConsoleScreen {
   private logo: LogoView;
   private index = 0;
+  private row = ROW;
   private logoAt = { x: 0, y: 0 };
   /** A window open over the menu: it takes the keys and its own clicks. */
   private window: ChoiceBox | null = null;
@@ -80,9 +88,11 @@ export class MainMenu extends ConsoleScreen {
     focus: MenuEntry | null = null,
     /** After the first import: the phrase under the menu says where to begin while the cursor is on the campaigns. */
     private welcome = false,
+    /** The challenge of the day in progress, by its name: the phrase under Continue. */
+    private resumed: string | null = null,
   ) {
     const items = entries
-      .map((e, i) => `<li><button class="ew-item" data-entry="${e}" data-i="${i}" style="top:calc(var(--k) * ${i * ROW})">${esc(t(`mainMenu.entries.${e}`))}</button></li>`)
+      .map((e, i) => `<li><button class="ew-item" data-entry="${e}" data-i="${i}">${esc(t(`mainMenu.entries.${e}`))}</button></li>`)
       .join('');
     super(
       root,
@@ -175,11 +185,16 @@ export class MainMenu extends ConsoleScreen {
       else b.removeAttribute('aria-current');
     });
     const cursor = this.el.querySelector<HTMLElement>('.ew-cursor')!;
-    cursor.style.top = `calc(var(--k) * ${i * ROW + 4})`;
+    cursor.style.top = `calc(var(--k) * ${i * this.row + (this.row - 8) / 2})`;
     buttons[i]?.focus({ preventScroll: true });
     const about = this.el.querySelector<HTMLElement>('.ew-about');
     const entry = this.entries[i];
-    if (about) about.textContent = this.welcome && entry === 'campaign' ? t('welcome.line') : t(`mainMenu.about.${entry}`);
+    if (about) about.textContent = this.aboutText(entry);
+  }
+
+  private aboutText(entry: MenuEntry | undefined): string {
+    if (entry === 'continue' && this.resumed) return t('daily.resume', { name: this.resumed });
+    return this.welcome && entry === 'campaign' ? t('welcome.line') : t(`mainMenu.about.${entry}`);
   }
 
   private open(i: number): void {
@@ -208,6 +223,7 @@ export class MainMenu extends ConsoleScreen {
     const l = menuLayout(fit, insets, this.entries.length, { w: logo.width, h: logo.height });
     this.logoAt = l.logo;
     place(this.el.querySelector('.ew-menuwin'), boxCss(l.win));
+    this.placeRows(l.row);
     const about = this.el.querySelector<HTMLElement>('.ew-about');
     about?.toggleAttribute('hidden', l.about === null);
     place(about, { top: l.about, left: 16 + insets.left, right: 16 + insets.right });
@@ -221,6 +237,12 @@ export class MainMenu extends ConsoleScreen {
     place(band, { bottom: insets.bottom, 'padding-left': 6 + insets.left });
     this.window?.layout(fit);
     return l.plate;
+  }
+
+  private placeRows(row: number): void {
+    this.row = row;
+    this.el.querySelectorAll<HTMLElement>('.ew-item').forEach((b, i) => place(b, { top: i * row, height: row, 'line-height': row }));
+    place(this.el.querySelector('.ew-cursor'), { top: this.index * row + (row - 8) / 2 });
   }
 
   protected paint(ctx: CanvasRenderingContext2D): boolean {

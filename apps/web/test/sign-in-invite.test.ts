@@ -80,7 +80,7 @@ describe('the invitation to sign in', () => {
 });
 
 describe('the result window with the invitation', () => {
-  const end: GameEnd = { title: 'Victory', winner: null, color: '#f00', days: 3, mission: null, status: null, lost: false, next: true, again: true, invite: 3 };
+  const end: GameEnd = { title: 'Victory', winner: null, color: '#f00', days: 3, challenge: null, mission: null, status: null, lost: false, next: true, again: true, invite: 3 };
 
   it('takes the place of the line saying the score is kept, keeps any other', () => {
     const kept = t('online.keptSignedOut');

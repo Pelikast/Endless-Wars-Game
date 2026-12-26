@@ -14,6 +14,7 @@ import type { MapsScreen } from '../ui/setup/maps.js';
 import type { CampaignScreen } from '../ui/setup/campaign.js';
 import type { ImportScreen } from '../ui/import-screen.js';
 import type { MainMenu } from '../ui/main-menu.js';
+import type { DailyScreen } from '../ui/daily/screen.js';
 import type { OnlineScreen } from '../ui/online/screen.js';
 import type { BattlesScreen } from '../ui/online/battles.js';
 import type { OptionsScreen } from '../ui/options-screen.js';
@@ -45,6 +46,7 @@ export interface OpenScreens {
   game: GameScreen | null;
   editor: EditorScreen | null;
   online: OnlineScreen | null;
+  daily: DailyScreen | null;
   battles: BattlesScreen | null;
   privacy: PrivacyScreen | null;
 }
@@ -71,7 +73,7 @@ export interface AppState {
   /** The main menu's entry last opened: the cursor comes back to it. */
   lastEntry: MenuEntry | null;
   /** Published map a ranked or free game was started from: leaving the game goes back to its page. */
-  onlineReturn: { id: string; level?: AiLevel; fixBugs?: boolean } | null;
+  onlineReturn: { id: string; level?: AiLevel; fixBugs?: boolean; daily?: boolean } | null;
   /** The editor a map is being tested from: leaving the game goes back to it, with its history. */
   editorReturn: { id: string; editor: Editor } | null;
 }
@@ -85,7 +87,7 @@ export const app: AppState = {
   roms: { records: [], extracted: [], missing: [], status: '' },
   kitsReady: Promise.resolve(),
   menuSource: null,
-  screens: { title: null, menu: null, campaign: null, maps: null, options: null, credits: null, import: null, game: null, editor: null, online: null, battles: null, privacy: null },
+  screens: { title: null, menu: null, campaign: null, maps: null, options: null, credits: null, import: null, game: null, editor: null, online: null, daily: null, battles: null, privacy: null },
   nav: 0,
   lastEntry: null,
   onlineReturn: null,
@@ -101,6 +103,7 @@ declare global {
     awm?: GameScreen;
     awmEditor?: EditorScreen;
     awmOnline?: OnlineScreen;
+    awmDaily?: DailyScreen;
     awmBattles?: BattlesScreen;
     awmMusic?: Music;
   }

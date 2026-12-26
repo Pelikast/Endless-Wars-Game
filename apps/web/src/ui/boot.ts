@@ -7,13 +7,14 @@ import type { BoardDisplay } from '../settings.js';
  * maps for the editor, options, credits) and the game, the editor and the
  * community maps (`online`).
  */
-export type Screen = 'import' | 'title' | 'menu' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'battles' | 'privacy';
+export type Screen = 'import' | 'title' | 'menu' | 'daily' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'battles' | 'privacy';
 
 /** Where going back (browser button, Escape / B) leads from each screen; null: out of the game. */
 export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   import: null,
   title: null,
   menu: 'title',
+  daily: 'menu',
   campaign: 'menu',
   maps: 'menu',
   options: 'menu',
@@ -28,16 +29,16 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
 };
 
 /**
- * The main menu's entries, in order (owner's decision, 04/11/2026: the
- * games' campaigns, the community maps, the editor, options, credits; no
+ * The main menu's entries, in order: the challenge of the day first (owner's request, 26/12/2026), then
+ * (owner's decision, 04/11/2026) the games' campaigns, the community maps, the editor, options, credits; no
  * free battle, the campaigns give enough freedom; the online battles below the
  * community maps since the players' feedback of 18/12/2026); `continue` comes first,
  * only when a game is saved (it also resumes a ranked game).
  */
-export type MenuEntry = 'continue' | 'campaign' | 'online' | 'battles' | 'editor' | 'options' | 'credits';
+export type MenuEntry = 'continue' | 'daily' | 'campaign' | 'online' | 'battles' | 'editor' | 'options' | 'credits';
 
 export function menuEntries(hasSave: boolean): MenuEntry[] {
-  return [...(hasSave ? (['continue'] as const) : []), 'campaign', 'online', 'battles', 'editor', 'options', 'credits'];
+  return [...(hasSave ? (['continue'] as const) : []), 'daily', 'campaign', 'online', 'battles', 'editor', 'options', 'credits'];
 }
 
 /**

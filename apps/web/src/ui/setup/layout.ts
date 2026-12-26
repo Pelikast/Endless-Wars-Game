@@ -62,7 +62,7 @@ export function pickLayout(fit: { w: number; h: number }, insets: Insets, listSh
 }
 
 /** Logical pixels per map tile for the preview's minimap: the largest that fits `box` (1 to 6). */
-export function minimapTile(map: { width: number; height: number }, box: { w: number; h: number }): number {
+export function minimapTile(map: { width: number; height: number }, box: { w: number; h: number }, max = 6): number {
   const t = Math.floor(Math.min(box.w / Math.max(1, map.width), box.h / Math.max(1, map.height)));
-  return Math.max(1, Math.min(6, t));
+  return Math.max(1, Math.min(max, t));
 }

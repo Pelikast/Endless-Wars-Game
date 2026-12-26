@@ -54,4 +54,6 @@ export interface RankedGame {
   user?: string;
   /** The ticket is this device's own (signed out or offline): no run yet (`runId` is empty), registered when sent. */
   device?: true;
+  /** A challenge of the day: its day, which names the game on screen ('YYYY-MM-DD'). */
+  dailyOn?: string;
 }

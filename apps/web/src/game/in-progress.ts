@@ -7,6 +7,8 @@ export interface InProgressGame {
   day: number;
   /** A ranked game (community map or mission leaderboard): its attempt is lost with it. */
   ranked: boolean;
+  /** A challenge of the day is named by its date, not by its map's stored name. */
+  dailyOn?: string;
 }
 
 /**
@@ -23,5 +25,6 @@ export function inProgressOf(saved: SavedGame | null, missionRun: (setup: GameSe
     // A damaged save: there is nothing to lose that Continue could still open.
     return null;
   }
-  return { name: saved.setup.map.name, day, ranked: saved.ranked !== undefined || missionRun(saved.setup) };
+  const dailyOn = saved.ranked?.dailyOn;
+  return { name: saved.setup.map.name, day, ranked: saved.ranked !== undefined || missionRun(saved.setup), ...(dailyOn ? { dailyOn } : {}) };
 }

@@ -1,0 +1,23 @@
+/* The challenge of the day (ui/daily): its two commanders face to face. */
+.ew-versus { display: flex; align-items: flex-start; justify-content: center; gap: calc(var(--k) * 8); margin: calc(var(--k) * 4) 0; }
+.ew-versus .ew-side { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; text-align: center; line-height: calc(var(--k) * 10); }
+.ew-versus .ew-pname { margin-top: calc(var(--k) * 2) !important; max-width: 100%; overflow-wrap: anywhere; }
+.ew-versus .ew-face { display: grid; place-items: center; width: calc(var(--k) * 48); height: calc(var(--k) * 48); image-rendering: pixelated; color: var(--ew-paper); background: #283058; box-shadow: 0 0 0 var(--k) var(--ew-ink); }
+.ew-versus .ew-vs { align-self: center; font-weight: normal; color: var(--ew-brass); }
+.ew-daily .ew-next { text-align: center; }
+.ew-daily .ew-preview .ew-mini { flex: none; margin-top: calc(var(--k) * 4); }
+.ew-daily.tiny .ew-side .ew-dim { display: none; }
+.ew-daily.tiny .ew-versus .ew-pname { margin-top: 0 !important; }
+.ew-pickscreen.ew-daily.tiny .ew-challenge .ew-versus { align-self: flex-start; }
+/* A low screen: the face's middle band, at the same whole scale. */
+.ew-daily.short .ew-face { height: calc(var(--k) * 32); object-fit: cover; object-position: 50% 30%; }
+/* A page's first tab: the map and its facts above the two commanders, beside them when the screen is wide. */
+.ew-challenge { display: flex; flex-direction: column; align-items: center; gap: calc(var(--k) * 2); margin: calc(var(--k) * 2) 0; }
+.ew-pickscreen:not(.tall) .ew-challenge { margin: 0; }
+.ew-chmap { display: flex; flex-direction: column; align-items: center; gap: calc(var(--k) * 3); text-align: center; }
+.ew-chmap .ew-mini { flex: none; }
+.ew-chmap .ew-pfacts { justify-content: center; margin: 0; }
+.ew-challenge .ew-versus { align-self: stretch; }
+.ew-pickscreen:not(.tall) .ew-challenge { flex-direction: row; align-items: center; gap: calc(var(--k) * 8); }
+.ew-pickscreen:not(.tall) .ew-chmap { flex: none; max-width: 36%; }
+.ew-pickscreen:not(.tall) .ew-challenge .ew-versus { align-self: center; flex: 1; min-width: 0; margin: 0; }

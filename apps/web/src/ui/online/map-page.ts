@@ -44,12 +44,15 @@ const markOf = (id: string): RatingKey | undefined => RATING_KEYS.find((k) => id
 export const hasMark = (rating: Rating): boolean => RATING_KEYS.some((k) => rating[k]);
 
 /** The way into a ranked game, and signed out to the sign-in that will send its score. */
-const rankedButtons = (me: Profile | null) => [button('ranked', t('online.playRanked'), true), ...(me ? [] : [button('signIn', t('online.signIn'))])];
+export const rankedButtons = (me: Profile | null, play = t('online.playRanked')) => [button('ranked', play, true), ...(me ? [] : [button('signIn', t('online.signIn'))])];
 
 type Body = Pick<FormSpec, 'lines' | 'buttons' | 'focus'>;
 
-function levelLines(p: MapPage): FormLine[] {
-  return [{ kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) }, ...(hasBugVariant(p.map.base) ? [variantLine(p.fixBugs)] : [])];
+/** A challenge of the day is ranked in the original variant only: no switch. */
+const hasVariant = (m: PublishedMap) => !m.dailyOn && hasBugVariant(m.base);
+
+export function levelLines(p: MapPage): FormLine[] {
+  return [{ kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) }, ...(hasVariant(p.map) ? [variantLine(p.fixBugs)] : [])];
 }
 
 /** `mini` is the minimap (html), drawn by the screen for the window's size. */
@@ -79,13 +82,13 @@ function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string
   return `<ol class="ew-plist ew-board">${rows}</ol>`;
 }
 
-const boardTab = (p: MapPage, me: Profile | null): Body => ({
+export const boardTab = (p: MapPage, me: Profile | null): Body => ({
   lines: [...levelLines(p), text(boardHtml(p.board, me))],
   buttons: rankedButtons(me),
   focus: 'level',
 });
 
-function rateTab(p: MapPage, me: Profile | null, own: boolean): Body {
+export function rateTab(p: MapPage, me: Profile | null, own: boolean): Body {
   if (!me) return { lines: [para(t('online.signInToRate'))], buttons: [button('signIn', t('online.signIn'), true)], focus: 'signIn' };
   if (own) return { lines: [para(t('online.reasons.ownMap'))], buttons: [] };
   const marked = hasMark(p.rating);
@@ -115,7 +118,7 @@ export async function loadBoard(service: Pick<OnlineService, 'leaderboard'>, p: 
 export async function loadMapPage(service: OnlineService, id: string, want: { level: AiLevel; fixBugs: boolean; tab: MapTab }, before: MapPage | null): Promise<MapPage> {
   const m = await service.get(id);
   if (!m) throw new OnlineError('notFound');
-  const page: MapPage = { ...want, map: m, fixBugs: hasBugVariant(m.base) && want.fixBugs, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: {}, board: null };
+  const page: MapPage = { ...want, map: m, fixBugs: hasVariant(m) && want.fixBugs, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: {}, board: null };
   const [rating] = await Promise.all([service.myRating(id), loadBoard(service, page)]);
   page.rating = rating ?? {};
   return page;
@@ -155,18 +158,22 @@ export interface MapPageActions {
   unpublished(): Promise<void>;
 }
 
+/** "Send my marks": the page is read again, with its new averages. */
+export function sendRating(page: MapPage, a: Pick<MapPageActions, 'run' | 'reload' | 'say'> & { service: Pick<OnlineService, 'rate'> }): void {
+  void a.run(async () => {
+    await a.service.rate(page.map.id, page.rating);
+    await a.reload(page.map.id);
+    a.say(t('online.ratedOk'));
+  });
+}
+
 export function pressOnMap(id: string, page: MapPage, a: MapPageActions): void {
   const m = page.map;
   if (id === 'ranked') void a.run(() => a.playRanked(m, page.level, page.co, page.fixBugs));
   else if (id === 'signIn') a.signIn(page);
   else if (id === 'free') a.playFree(m);
   else if (id === 'edit') a.edit(m);
-  else if (id === 'sendRating')
-    void a.run(async () => {
-      await a.service.rate(m.id, page.rating);
-      await a.reload(m.id);
-      a.say(t('online.ratedOk'));
-    });
+  else if (id === 'sendRating') sendRating(page, a);
   else if (id === 'report')
     a.confirm('report', async () => {
       await a.service.report(m.id, '');

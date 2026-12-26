@@ -24,6 +24,8 @@ export interface GameEnd {
   /** CSS colour of the winning army. */
   color: string;
   days: number;
+  /** The challenge of the day played, by its name; its page is where leaving leads. */
+  challenge: string | null;
   mission: MissionResult | null;
   /** A ranked online game's state (sent, checked, rank). */
   status: string | null;
@@ -42,7 +44,7 @@ function buttonsHtml(e: GameEnd): string {
   const button = (cmd: string, key: string, primary: boolean) => `<button class="ew-btn${primary ? ' primary' : ''}" data-cmd="${cmd}">${esc(t(key))}</button>`;
   const first = e.next ? button('next', 'victory.next', true) : '';
   const again = e.again ? button('replay', e.lost ? 'victory.retry' : 'victory.again', !e.next) : '';
-  return `${first}${again}${button('quit', 'victory.home', !e.next && !e.again)}`;
+  return `${first}${again}${button('quit', e.challenge ? 'daily.toBoard' : 'victory.home', !e.next && !e.again)}`;
 }
 
 /** Ten cells per score, as a console gauge: whole cells, the number gives the exact value. */
@@ -69,6 +71,7 @@ export function gameEndHtml(e: GameEnd): string {
   const status = e.invite !== null && e.status === t('online.keptSignedOut') ? null : e.status;
   return `<div class="gm-screen victory ew-end" style="--army:${e.color}"><div class="ew" style="${gameStyle()}"><div class="ew-win ew-endwin" role="dialog" aria-label="${esc(e.title)}">
     <h1>${esc(e.title)}</h1>
+    ${e.challenge ? `<p class="ew-dim">${esc(e.challenge)}</p>` : ''}
     ${e.winner ? `<p class="ew-endarmy">${esc(e.winner)}</p>` : ''}
     ${e.mission ? missionHtml(e.mission) : `<p>${esc(t('victory.days', { n: e.days }))}</p>`}
     ${status ? `<p class="ew-status" role="status">${esc(status)}</p>` : ''}

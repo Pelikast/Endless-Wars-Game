@@ -1,6 +1,6 @@
 import { AI_LEVELS, AI_REVISION } from '@awm/ai';
 import { GAMES, withoutRomDialogues, type Action, type MapDef } from '@awm/engine';
-import { MAX_ACTIONS, type Checked, type RunTicket, type SaveSlot } from '@awm/online';
+import { MAX_ACTIONS, type Checked, type RunTicket, type SaveSlot, isDay } from '@awm/online';
 import { Session, type GameSetup } from '../game/session.js';
 import type { RankedGame } from '../online/client.js';
 import { parseRecords, type Records } from '../records.js';
@@ -76,7 +76,7 @@ function readRanked(v: unknown): RankedGame | null {
   if (runId === null || !isText(t.mapId) || !isCount(t.version) || !isInteger(t.seed) || !level || aiRevision === null) return null;
   // A ticket from before AI revisions was played against revision 0 (as `loadGame` reads it).
   const ticket: RunTicket = { runId, mapId: t.mapId, version: t.version, seed: t.seed, level, aiRevision: aiRevision ?? 0, ...(t.fixBugs === true ? { fixBugs: true } : {}) };
-  return { ticket, startedAt: v.startedAt, ...(isText(v.user) ? { user: v.user } : {}), ...(device ? { device } : {}) };
+  return { ticket, startedAt: v.startedAt, ...(isText(v.user) ? { user: v.user } : {}), ...(device ? { device } : {}), ...(isDay(v.dailyOn) ? { dailyOn: v.dailyOn } : {}) };
 }
 
 /** A saved game (setup, actions, ranked ticket, start time) that replays with the engine and is not over. */

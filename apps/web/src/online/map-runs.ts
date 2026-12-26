@@ -39,7 +39,7 @@ export async function startMapRun(
   const handed = await serverTicket(m.id, level, fixBugs);
   const ticket = handed ?? { runId: '', mapId: m.id, version: m.version, seed: randomSeed(), level, aiRevision: AI_REVISION, ...(fixBugs ? { fixBugs } : {}) };
   const user = online().user()?.id;
-  const ranked: RankedGame = { ticket, startedAt: Date.now(), ...(user ? { user } : {}), ...(handed ? {} : { device: true }) };
+  const ranked: RankedGame = { ticket, startedAt: Date.now(), ...(user ? { user } : {}), ...(handed ? {} : { device: true }), ...(m.dailyOn ? { dailyOn: m.dailyOn } : {}) };
   const setup = rankedSetup(`online:${m.id}`, m.map, ticket.seed, level, ticket.aiRevision, [co], own ? [own.tagCo ?? null] : undefined, ticket.fixBugs);
   return { setup, ranked };
 }

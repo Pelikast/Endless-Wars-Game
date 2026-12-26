@@ -56,6 +56,8 @@ export class GameUI {
   private readonly toast: Toast;
   /** Line under the result of a ranked game (sent, checked, rank). */
   private result: string | null = null;
+  /** The challenge of the day played, by its name (the end window). */
+  challenge: string | null = null;
   private mission: MissionResult | null = null;
   private hasNext = false;
   private invite: number | null = null;
@@ -261,6 +263,7 @@ export class GameUI {
         winner: winner ? t('victory.winner', { army: armyName(winner.army) }) : null,
         color: winner ? this.view.color(winner.index) : '#888',
         days: s.day,
+        challenge: this.challenge,
         mission: lost ? null : this.mission,
         status: this.result,
         lost: !!lost,

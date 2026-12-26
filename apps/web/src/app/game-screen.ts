@@ -11,6 +11,7 @@ import { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
 import { Session, type GameSetup } from '../game/session.js';
 import type { RankedGame } from '../online/client.js';
+import { challengeName } from '../ui/daily/label.js';
 import { BoardView } from '../render/board.js';
 import { Camera } from '../render/camera.js';
 import { unitPictures } from '../render/unit-picture.js';
@@ -178,6 +179,7 @@ export class GameScreen {
       this.talk.moment(session.state, { type: 'state', day: session.state.day, player: session.state.current, turnStart: true, rules: session.rules, orders: session.orders });
     }
     this.clock = new MissionClock(this.ctrl, resumed, (text) => this.ui.setClock(text), () => this.save(false), (m) => this.talk.moment(this.ctrl.session.state, m));
+    this.ui.challenge = ranked?.dailyOn ? challengeName(ranked.dailyOn) : null;
     this.display = new BoardDisplay(pixi, dom.stage, this.board, this.ctrl, this.camera, () => this.ui.render());
     this.steps = new StepPlayer(this.ctrl, this.board, this.camera, this.display);
     this.steps.queueDay();

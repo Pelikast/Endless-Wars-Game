@@ -8,6 +8,7 @@
  * device keeps one game: Continue's).
  */
 import type { InProgressGame } from '../../game/in-progress.js';
+import { challengeName } from '../daily/label.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { rulesFor } from '../../game/session.js';
@@ -63,7 +64,8 @@ const GAME_ROW_HELP: Partial<Record<SetupRow['kind'], string>> = { luckLock: 'se
 
 /** The question Play asks while a game is in progress: what it would replace, and a ranked attempt lost with it. */
 export function replaceQuestion(g: InProgressGame): string {
-  const question = t('replaceGame.question', { name: g.name || t('editor.untitled'), day: g.day });
+  const name = g.dailyOn ? challengeName(g.dailyOn) : g.name || t('editor.untitled');
+  const question = t('replaceGame.question', { name, day: g.day });
   return g.ranked ? `${question} ${t('replaceGame.ranked')}` : question;
 }
 

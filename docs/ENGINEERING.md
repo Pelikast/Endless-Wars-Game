@@ -60,7 +60,7 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    `awm-published`, `awm.missionRun` (ticket of a ranked mission game in progress; optional field `user`, the player it was handed to, since 24/12/2026), `awm-install-hint` (install tip
    already dismissed), `awm-old-records` (since 24/12/2026: mission id → `at` of each record from before 0.4.0 already sent to the leaderboards);
    since 24/12/2026 also the optional fields `setup.rulesRevision` and `ranked.user` / `ranked.device` in `awm.save`, `level` and `fixBugs` in an `awm.records` entry (absent: a record from before 0.4.0);
-   optional field `dailyOn` on a map of `awm-online-local` since 26/12/2026 (a challenge of the day kept on the device);
+   optional field `dailyOn` on a map of `awm-online-local` since 26/12/2026 (a challenge of the day kept on the device), and `ranked.dailyOn` in `awm.save` (the day of the challenge being played, which names it);
    IndexedDB `awm-runs` (store `waiting`, key `key`: won games waiting for their leaderboard, 40 at most, since 24/12/2026); IndexedDB `awm-maps`, `awm-rom` (`roms`, `romBytes`), `awm-match-seen` (`views`: the last view of each online battle presented to each player, keyed `<battle>/<player>`, the 30 most recent, since 17/12/2026); OPFS; `MapDef`/`.awm.json`
    (`formatVersion`); `GameState` (save and server resume point `runs.checkpoint`); ROM kits (`ArtKit`, `SoundKit`,
    `BattleKit`, `UiKit`, `RomMission`). No field is removed or renamed; an **optional** field is added with a default
@@ -79,7 +79,7 @@ Size: a file of more than **≈ 600 lines** or a function of more than **≈ 80 
    side, every value inserted in a PostgREST URL goes through `encodeURIComponent`; all built HTML
    goes through `esc()`. No `innerHTML` with unescaped text.
 5. **Test hooks** (Playwright and tests): `window.awm`, `window.awmEditor`,
-   `window.awmOnline`, `window.awmBattles`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
+   `window.awmOnline`, `window.awmDaily`, `window.awmBattles`, `window.awmMusic`, `.romfile`, `.ew-progress` (+ `busy`), `.mapcard`,
    `.battlecard`, `[data-cmd=…]`, `[data-entry=…]`, `?dev=norom`. They are not renamed.
 6. **iOS**: no `accept` attribute on file fields (`acceptAttr`).
 7. **Never** any ROM or extracted data (apart from the rules figures `packages/engine/data` and `packages/ai/data`) in a
@@ -135,7 +135,7 @@ Depending on the scope touched, in addition:
 | `engine`, `ai`, `online` | **replay golden reference** `scripts/golden/replay.ts` (see below) identical to the reference; otherwise it is a regression, or a rules change decided by the owner (then: new reference, `RULES_REVISION` raised by one, note in `docs/PLAN.md`, redeployment of the edge functions) |
 | `rom` | tests with the three ROMs (and, optionally, the three European ones `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds`: the tests that need them skip without them); the ROMs are in no code repository: everyone places their own in `roms/` (ignored by git); **extraction golden reference** `scripts/golden/extract.ts` identical, otherwise reader version incremented |
 | `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
-| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; when online battles are touched, `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards) and, for battles between devices, `scripts/e2e/devices.cjs` (a 3-army map saved from the editor, two people and a computer army; both boards; the two scripts share `scripts/e2e/match-helpers.cjs`); screenshots in the scratchpad only |
+| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; when online battles are touched, `scripts/e2e/daily.cjs` when the challenge of the day or the pages it shares with the community maps are touched; `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards) and, for battles between devices, `scripts/e2e/devices.cjs` (a 3-army map saved from the editor, two people and a computer army; both boards; the two scripts share `scripts/e2e/match-helpers.cjs`); screenshots in the scratchpad only |
 | end of session | complete `npm test`, `npm run build`, republication of `awm-embed.html` to the artifact (CLAUDE.md) |
 | publication to production | version of `apps/web/package.json` (and its line in `package-lock.json`) incremented: last figure for a fix, as `CLAUDE.md` says; its lines and date in `apps/web/src/changelog/` (the build fails without them); both repositories moved to the same commit; before the push, `npm test` once more in a fresh clone without `roms/`, as the public CI runs it (a suite left with no test fails only there) |
 

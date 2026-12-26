@@ -16,7 +16,6 @@ import { restartOf } from '../game/restart.js';
 import type { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
 import { randomSeed, Session, type GameSetup } from '../game/session.js';
-import type { KeyTarget } from '../input/keyboard.js';
 import { online, publishedId, rememberPublished, type RankedGame } from '../online/client.js';
 import { inviteOf, keepInvite } from '../online/invites.js';
 import { isUnreachable, startMapRun } from '../online/map-runs.js';
@@ -28,6 +27,8 @@ import { loadMissions } from '../rom/store.js';
 import { loadGame, saveGame, type SavedGame } from '../settings.js';
 import { bootScreen, menuEntries, type Screen } from '../ui/boot.js';
 import { CreditsScreen } from '../ui/credits.js';
+import { challengeName } from '../ui/daily/label.js';
+import { DailyScreen } from '../ui/daily/screen.js';
 import { CampaignScreen } from '../ui/setup/campaign.js';
 import { MapsScreen } from '../ui/setup/maps.js';
 import { ImportScreen } from '../ui/import-screen.js';
@@ -43,6 +44,7 @@ import { TitleScreen } from '../ui/title-screen.js';
 import { applySettings } from './apply-settings.js';
 import { gameSaved, gameStarted, saveOptions } from './cloud-saves.js';
 import { app, dom, music } from './context.js';
+import { dailyHooks } from './daily.js';
 import { EditorScreen } from './editor-screen.js';
 import { dropLink, followLink, pendingLink } from './deep-links.js';
 import { GameScreen, type GameScreenHooks, type ResumedGame } from './game-screen.js';
@@ -105,6 +107,7 @@ function wayOut(): () => void {
   const mapPage = app.onlineReturn;
   app.onlineReturn = null;
   if (back) return () => showEditor(back.editor, back.id);
+  if (mapPage?.daily) return () => void showDaily(false).then((screen) => screen?.openChallenge(mapPage.id, mapPage.level));
   if (mapPage) return () => void showOnline(false).then((screen) => screen?.openMap(mapPage.id, mapPage.level, mapPage.fixBugs));
   return () => void showHome();
 }
@@ -135,6 +138,26 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
   });
   app.screens.online = screen;
   window.awmOnline = screen;
+  if (list) void screen.browse();
+  return screen;
+}
+
+/** The challenge of the day; null when another screen opened meanwhile. */
+async function showDaily(list = true): Promise<DailyScreen | null> {
+  const scene = await enterPage('daily', true);
+  if (!scene) return null;
+  music.playSong('menu');
+  const moves = {
+    back: () => void showHome(),
+    play: (m: PublishedMap, level: AiLevel) => playRanked(m, level, null),
+    signIn: (id: string) => {
+      const again = () => void showDaily(false).then((screen) => screen?.openChallenge(id));
+      showSignIn({ done: again, cancel: again });
+    },
+  };
+  const screen = new DailyScreen(dom.home, scene.platform, scene.source, online(), dailyHooks(moves));
+  app.screens.daily = screen;
+  window.awmDaily = screen;
   if (list) void screen.browse();
   return screen;
 }
@@ -212,7 +235,7 @@ async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dail
   const run = await startMapRun(m, level, co, fixBugs);
   const setup = starting(run.setup);
   const { ranked } = run;
-  app.onlineReturn = { id: m.id, level, fixBugs: !!ranked.ticket.fixBugs };
+  app.onlineReturn = { id: m.id, level, fixBugs: !!ranked.ticket.fixBugs, daily: !!m.dailyOn };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
   gameStarted();
   openSession(new Session(setup), ranked, ranked.startedAt, 'device');
@@ -291,6 +314,7 @@ export async function showHome(): Promise<void> {
   if (pendingLink()) return void showBattles();
   const scene = await enterPage('menu', true);
   if (!scene) return;
+  const dailyOn = loadGame()?.ranked?.dailyOn;
   app.screens.menu = new MainMenu(
     dom.home,
     scene.platform,
@@ -301,6 +325,7 @@ export async function showHome(): Promise<void> {
         app.lastEntry = e;
         welcomed();
         if (e === 'continue') resumeGame();
+        else if (e === 'daily') void showDaily();
         else if (e === 'campaign') void showCampaign();
         else if (e === 'editor') void showMaps();
         else if (e === 'online') void showOnline();
@@ -313,6 +338,7 @@ export async function showHome(): Promise<void> {
     },
     welcoming() ? 'campaign' : app.lastEntry,
     welcoming(),
+    dailyOn ? challengeName(dailyOn) : null,
   );
   showMenuBanner(app.roms.records.length > 0 || app.roms.extracted.length > 0);
   music.playSong('menu');
@@ -342,7 +368,10 @@ function resumeGame(): boolean {
     console.error('saved game not replayed', e);
     return false;
   }
-  openSession(session, saved.ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved);
+  const { ranked } = saved;
+  // A challenge taken up again still leads back to its page.
+  if (ranked?.dailyOn) app.onlineReturn = { id: ranked.ticket.mapId, level: ranked.ticket.level, daily: true };
+  openSession(session, ranked ?? null, saved.startedAt ?? Date.now(), 'device', saved);
   return true;
 }
 
@@ -484,7 +513,7 @@ async function startAgain(setup: GameSetup, ranked: RankedGame | null, slot: Slo
   const m = await online()
     .get(again.mapId)
     .catch((e: unknown) => {
-      if (ranked && isUnreachable(e)) return { id: again.mapId, version: ranked.ticket.version, map: setup.map };
+      if (ranked && isUnreachable(e)) return { id: again.mapId, version: ranked.ticket.version, map: setup.map, ...(ranked.dailyOn ? { dailyOn: ranked.dailyOn } : {}) };
       throw e;
     });
   if (!m) throw new OnlineError('notFound');
@@ -529,6 +558,7 @@ function showGame(session: Session | MatchSession | DeviceSession, ranked: Ranke
 function openFromHistory(next: Screen): void {
   if (next === 'title' || next === 'import') void showTitle();
   else if (next === 'game' && resumeGame()) return;
+  else if (next === 'daily') void showDaily();
   else if (next === 'online') void showOnline();
   else if (next === 'battles') void showBattles();
   else if (next === 'campaign') void showCampaign();
@@ -546,34 +576,7 @@ function openFromHistory(next: Screen): void {
 export const historyFollower: HistoryFollower = {
   open: openFromHistory,
   stepBack: () => {
-    const { menu, campaign, maps, options, credits, online: onlineScreen, battles } = app.screens;
-    return (menu ?? campaign ?? maps ?? options ?? credits ?? onlineScreen ?? battles)?.stepBack() ?? false;
+    const { menu, daily, campaign, maps, options, credits, online: onlineScreen, battles } = app.screens;
+    return (menu ?? daily ?? campaign ?? maps ?? options ?? credits ?? onlineScreen ?? battles)?.stepBack() ?? false;
   },
-};
-
-/** What the keyboard and the gamepad drive: the screen on view. */
-export const keyTarget: KeyTarget = {
-  get ctrl() {
-    const { editor, game } = app.screens;
-    const ctrl = editor?.ctrl ?? game?.ctrl;
-    // `modalKey` takes every key while neither is open.
-    if (!ctrl) throw new Error('no board on screen');
-    return ctrl;
-  },
-  anyButton: () => !!app.screens.title?.key('Enter'),
-  modalKey: (key) => {
-    const { title, import: importing, menu, campaign, maps, options, credits, privacy, online: onlineScreen, battles, editor, game } = app.screens;
-    const screen = title ?? importing ?? menu ?? campaign ?? maps ?? options ?? credits ?? privacy ?? onlineScreen ?? battles;
-    if (screen) return screen.key(key);
-    if (editor) return editor.ui.key(key);
-    // A window opened from the top bar takes the keys, even over a dialogue.
-    return !game || (game.ui.modal ? game.ui.modalKey(key) : game.battleKey(key) || game.ui.modalKey(key));
-  },
-  zoom: (f) => {
-    const cam = app.screens.editor?.camera ?? app.screens.game?.camera;
-    cam?.zoomAt(f, cam.viewW / 2, cam.viewH / 2);
-  },
-  menu: () => (app.screens.editor ? app.screens.editor.ui.open('menu') : app.screens.game?.ctrl.openMainMenu()),
-  topView: () => app.screens.game?.display.toggleTop(),
-  wholeMap: () => (app.screens.editor ?? app.screens.game?.display)?.toggleWhole(),
 };
