@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Unit } from '@awm/engine';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { Session } from '../src/game/session.js';
 import { Controller } from '../src/game/controller.js';
@@ -105,5 +106,30 @@ describe('game interface', () => {
     expect(sheet).toContain('data-cmd="rules"');
     expect(sheet).toContain('data-cmd="closeInfo"');
     expect(sheet).toContain(t('objectives.title'));
+  });
+
+  it('shows the units aboard a transport on the plate and the sheet, hidden for an opponent in fog', () => {
+    const { session, view } = start();
+    const s = session.state;
+    const [mine, theirs] = [s.units.find((u) => u.owner === 0)!, s.units.find((u) => u.owner === 1)!];
+    const aboard = (transport: typeof mine) => {
+      transport.type = 'apc';
+      const rider: Unit = { ...structuredClone(transport), id: s.nextUnitId++, type: 'infantry', hp: 45, carriedBy: transport.id, cargo: [] };
+      s.units.push(rider);
+      transport.cargo = [rider.id];
+    };
+    aboard(mine);
+    aboard(theirs);
+    view.ctrl.cursor = [mine.x, mine.y];
+    expect(tileCardHtml(view)).toContain(`aria-label="${t('info.cargo')}: Infantry, ${t('info.hp')} 5"`);
+    expect(infoHtml(view, mine.x, mine.y)).toMatch(/class="gm-aboard"><li><img [^>]*src="data:infantry"/);
+    view.ctrl.cursor = [theirs.x, theirs.y];
+    expect(tileCardHtml(view)).toContain('gm-cargo');
+    s.fog = true;
+    session.view = () => ({ team: session.viewerTeam(), vis: new Uint8Array(s.tiles.length).fill(1) });
+    expect(tileCardHtml(view)).not.toContain('gm-cargo');
+    expect(infoHtml(view, theirs.x, theirs.y)).not.toContain('gm-aboard');
+    view.ctrl.cursor = [mine.x, mine.y];
+    expect(tileCardHtml(view)).toContain('gm-cargo');
   });
 });

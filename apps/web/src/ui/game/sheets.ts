@@ -1,12 +1,13 @@
 /** The windows over the board: a tile's info sheet, the mission's objectives, the turn screen between two players. */
-import { attackRange, isProperty, shownHp, structureCovers, structureStats, tileAt, unitById, unitStats, type GameState, type StructureState } from '@awm/engine';
+import { attackRange, isProperty, shownHp, structureCovers, structureStats, tileAt, unitStats, type GameState, type StructureState, type Unit } from '@awm/engine';
 import { visibleUnitAt } from '@awm/ai';
+import { shownCargo } from '../../game/cargo.js';
 import { t } from '../../i18n/index.js';
 import { armyName, terrainName, unitName } from '../../names.js';
 import { hpText } from '../../game/hidden-hp.js';
 import { esc } from '../dom.js';
 import { hasOwnGoals, objectiveLines } from '../objectives.js';
-import { iconHtml } from './icons.js';
+import { iconHtml, statHtml } from './icons.js';
 import { playerAt, type GameView } from './view.js';
 
 /** A line of a sheet's table: the name in the dim colour, the value in the paper one. */
@@ -38,6 +39,14 @@ function structureHtml(v: GameView, s: GameState, st: StructureState): string {
   return sectionHtml({ name: t(`structures.${st.type}`), sub: t(`structures.about.${st.type}`), ...(st.owner !== null ? { color: v.color(st.owner) } : {}) }, body);
 }
 
+/** A unit aboard: its picture and name, then its HP, fuel and ammunition. */
+function carriedHtml(v: GameView, u: Unit): string {
+  const { session } = v.ctrl;
+  const st = unitStats(session.rules, u.type);
+  const stats = statHtml('hp', t('info.hp'), hpText(session.state, u, session.viewerTeam())) + statHtml('fuel', t('info.fuel'), u.fuel) + (st.ammo ? statHtml('ammo', t('info.ammo'), u.ammo) : '');
+  return `<li><img class="gm-pic" src="${v.picture(u.type, u.owner)}" alt=""><span><span>${esc(unitName(u.type))}</span><span class="gm-line">${stats}</span></span></li>`;
+}
+
 /** The unit seen on tile (x, y): its supplies, move, range, price and cargo. */
 function unitHtml(v: GameView, x: number, y: number): string {
   const { session } = v.ctrl;
@@ -47,7 +56,7 @@ function unitHtml(v: GameView, x: number, y: number): string {
   if (!u) return '';
   const st = unitStats(rules, u.type);
   const [minR, maxR] = attackRange(s, rules, u);
-  const cargo = u.cargo.flatMap((id) => unitById(s, id) ?? []).map((c) => unitName(c.type));
+  const cargo = shownCargo(s, rules.base, u, session.viewerTeam());
   const body =
     row('info.hp', `${hpText(s, u, session.viewerTeam())} / 10`) +
     row('info.fuel', `${u.fuel} / ${st.fuel}`) +
@@ -57,7 +66,7 @@ function unitHtml(v: GameView, x: number, y: number): string {
     (st.maxRange ? row('info.range', minR === maxR ? `${maxR}` : `${minR}–${maxR}`) : '') +
     row('info.cost', v.num.format(st.cost)) +
     row('info.from', t(`games.${rules.units[u.type]?.from}`)) +
-    (cargo.length ? row('info.cargo', cargo.join(', ')) : '');
+    (cargo.length ? `<tr><th>${esc(t('info.cargo'))}</th><td><ul class="gm-aboard">${cargo.map((c) => carriedHtml(v, c)).join('')}</ul></td></tr>` : '');
   return sectionHtml({ name: unitName(u.type), sub: armyName(playerAt(s, u.owner).army), color: v.color(u.owner), picture: v.picture(u.type, u.owner) }, body);
 }
 

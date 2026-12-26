@@ -1,20 +1,27 @@
 /** The plates at the bottom of a game, as in the games: the tile under the cursor and the unit on it. */
-import { isProperty, tileAt, unitStats } from '@awm/engine';
+import { isProperty, tileAt, unitStats, type Unit } from '@awm/engine';
 import { visibleUnitAt } from '@awm/ai';
+import { shownCargo } from '../../game/cargo.js';
 import { t } from '../../i18n/index.js';
 import { terrainName, unitName } from '../../names.js';
 import { hpText } from '../../game/hidden-hp.js';
 import { esc } from '../dom.js';
-import { iconHtml } from './icons.js';
+import { iconHtml, statHtml } from './icons.js';
 import type { GameView } from './view.js';
 
-/** A number with its icon, named for screen readers. */
-const statHtml = (icon: 'hp' | 'fuel' | 'ammo' | 'flag', label: string, value: number | string) =>
-  `<span class="gm-stat" aria-label="${esc(`${label} ${value}`)}">${iconHtml(icon)}${esc(String(value))}</span>`;
+/** The units aboard, each as its picture and HP, named together for screen readers. */
+function cargoHtml(v: GameView, units: Unit[]): string {
+  if (!units.length) return '';
+  const s = v.ctrl.session.state;
+  const hp = (u: Unit) => hpText(s, u, v.ctrl.session.viewerTeam());
+  const label = `${t('info.cargo')}: ${units.map((u) => `${unitName(u.type)}, ${t('info.hp')} ${hp(u)}`).join('; ')}`;
+  const items = units.map((u) => `<span class="gm-stat"><img class="gm-pic" src="${v.picture(u.type, u.owner)}" alt="">${esc(hp(u))}</span>`);
+  return `<span class="gm-line gm-cargo" role="img" aria-label="${esc(label)}">${items.join('')}</span>`;
+}
 
 /**
  * The terrain (name, defence stars, capture points) and the unit seen on it (picture, name, HP,
- * fuel, ammunition). A tap opens the tile's info sheet. Empty between turns and at the end.
+ * fuel, ammunition) with the units it carries. A tap opens the tile's info sheet. Empty between turns and at the end.
  */
 export function tileCardHtml(v: GameView): string {
   const ctrl = v.ctrl;
@@ -34,7 +41,7 @@ export function tileCardHtml(v: GameView): string {
       'fuel',
       t('info.fuel'),
       u.fuel,
-    )}${st.ammo ? statHtml('ammo', t('info.ammo'), u.ammo) : ''}</span></span></span>`;
+    )}${st.ammo ? statHtml('ammo', t('info.ammo'), u.ammo) : ''}</span>${cargoHtml(v, shownCargo(s, ctrl.session.rules.base, u, ctrl.session.viewerTeam()))}</span></span>`;
   }
   return `<button class="gm-card" data-cmd="info" title="${esc(t('hud.info'))}">${html}</button>`;
 }

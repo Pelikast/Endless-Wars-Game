@@ -176,6 +176,8 @@
 .gm-sheet th { padding: 0 calc(var(--u) * 8) 0 0; text-align: left; vertical-align: top; font-weight: inherit; color: var(--ew-dim); white-space: nowrap; }
 .gm-sheet td { padding: 0; color: var(--ew-paper); }
 .gm-sheet tr + tr > * { border-top: var(--u) solid #303868; }
+.gm-aboard { margin: 0; padding: 0; list-style: none; }
+.gm-aboard li { display: flex; align-items: center; gap: calc(var(--u) * 4); padding: var(--u) 0; }
 .gm-objectives ul, .gm-rules ul { margin: 0; padding-left: calc(var(--u) * 10); color: var(--ew-paper); }
 .gm-rules h2, .gm-rules h3 { margin: calc(var(--u) * 6) 0 0; font: inherit; color: var(--ew-dim); }
 .gm-rules h2 { color: var(--ew-paper); }
