@@ -14,7 +14,6 @@ import { loadBoard, loadMapPage, MAP_TABS, sendRating, stepOnMap, type MapPage, 
 import { onlineErrorText } from '../online/text.js';
 import { minimapTile } from '../setup/layout.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
-import { replaceQuestion } from '../setup/sheet.js';
 import { isTall, type Fit, type Insets } from '../viewport.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
@@ -274,13 +273,7 @@ export class DailyScreen extends PickScreen {
 
   /** Play: asked first when another game is in progress. */
   private startGame(page: MapPage): void {
-    const go = () => void this.run(() => this.app.play(page.map, page.level));
-    const g = this.app.inProgress();
-    if (!g) return go();
-    const choices = [{ id: 'no', label: t('replaceGame.no') }, { id: 'yes', label: t('replaceGame.yes'), primary: true }];
-    this.ask({ title: challengeName(page.map.dailyOn ?? ''), text: replaceQuestion(g), choices }, (answer) => {
-      if (answer === 'yes') go();
-    });
+    this.startOver(this.app.inProgress(), challengeName(page.map.dailyOn ?? ''), () => void this.run(() => this.app.play(page.map, page.level)));
   }
 
   /** The page's minimap is drawn for the window's size. */

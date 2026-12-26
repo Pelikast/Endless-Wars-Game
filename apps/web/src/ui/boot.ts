@@ -5,13 +5,14 @@ import type { BoardDisplay } from '../settings.js';
  * The game's screens: import (no game on the device yet), title, menu (the
  * main menu), then the screens opened from the menu: the pages (campaigns,
  * maps for the editor, options, credits) and the game, the editor and the
- * community maps (`online`).
+ * community maps (`online`). `howto` is the import screen's page on getting a game's file.
  */
-export type Screen = 'import' | 'title' | 'menu' | 'daily' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'battles' | 'privacy';
+export type Screen = 'import' | 'howto' | 'title' | 'menu' | 'daily' | 'campaign' | 'maps' | 'options' | 'credits' | 'game' | 'editor' | 'online' | 'battles' | 'privacy';
 
 /** Where going back (browser button, Escape / B) leads from each screen; null: out of the game. */
 export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   import: null,
+  howto: 'import',
   title: null,
   menu: 'title',
   daily: 'menu',
@@ -24,9 +25,14 @@ export const SCREEN_PARENT: Record<Screen, Screen | null> = {
   online: 'menu',
   // The player's online battles: an entry of the main menu (owner's decision, 19/12/2026).
   battles: 'menu',
-  // Also opened from the online screen, where its back button leads; the browser's goes by the Credits.
+  // Also opened from the Account tab of Options (`ALSO_OPENED_FROM`).
   privacy: 'credits',
 };
+
+/** A screen with a second way in: it is one level below that screen too, when opened from there. */
+const ALSO_OPENED_FROM: Partial<Record<Screen, Screen>> = { privacy: 'options' };
+
+const opensFrom = (screen: Screen, from: Screen): boolean => SCREEN_PARENT[screen] === from || ALSO_OPENED_FROM[screen] === from;
 
 /**
  * The main menu's entries, in order: the challenge of the day first (owner's request, 26/12/2026), then
@@ -49,8 +55,8 @@ export function menuEntries(hasSave: boolean): MenuEntry[] {
  */
 export function historyStep(from: Screen | null, to: Screen): 'push' | 'replace' | 'back' | 'none' {
   if (from === to) return 'none';
-  if (from && SCREEN_PARENT[to] === from) return 'push';
-  if (from && SCREEN_PARENT[from] === to) return 'back';
+  if (from && opensFrom(to, from)) return 'push';
+  if (from && opensFrom(from, to)) return 'back';
   return 'replace';
 }
 

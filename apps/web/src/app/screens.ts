@@ -11,7 +11,6 @@ import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
 import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
-import { inProgressOf } from '../game/in-progress.js';
 import { restartOf } from '../game/restart.js';
 import type { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
@@ -20,7 +19,7 @@ import { online, publishedId, rememberPublished, type RankedGame } from '../onli
 import { inviteOf, keepInvite } from '../online/invites.js';
 import { isUnreachable, startMapRun } from '../online/map-runs.js';
 import { matches } from '../online/matches.js';
-import { isMissionRun, missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
+import { missionBoards, rankedMissionSetup } from '../online/mission-runs.js';
 import { mapPicture } from '../render/map-picture.js';
 import type { BoardTheme } from '../render/theme.js';
 import { loadMissions } from '../rom/store.js';
@@ -51,6 +50,7 @@ import { GameScreen, type GameScreenHooks, type ResumedGame } from './game-scree
 import { loadBattle, watchBattle } from './match-screen.js';
 import { battleMaps } from './battle-maps.js';
 import { enter, followingHistory, type HistoryFollower } from './history.js';
+import { gameInProgress } from './in-progress.js';
 import { hideMenuBanner, showMenuBanner, welcomed, welcomeNext, welcoming } from './menu-notes.js';
 import { closeNotifyCard, notifyOptions, offerNotify, onWorkerMessage, renewNotify, setBattleBadge } from './notifications.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
@@ -119,6 +119,7 @@ async function showOnline(list = true): Promise<OnlineScreen | null> {
   music.playSong('menu');
   const screen = new OnlineScreen(dom.home, scene.platform, scene.source, online(), {
     ...screenHooks(),
+    inProgress: gameInProgress,
     playRanked,
     playFree: (m) => {
       app.onlineReturn = { id: m.id };
@@ -279,6 +280,7 @@ export function showImport(): void {
         void app.kitsReady.then(() => showTitle());
       },
       wish: () => app.settings,
+      howto: (open) => enter(open ? 'howto' : 'import'),
     },
     [],
   );
@@ -413,7 +415,7 @@ async function showCampaign(): Promise<void> {
   app.screens.campaign = new CampaignScreen(dom.home, scene.platform, scene.source, {
     ...screenHooks(),
     start: (setup) => startGame(setup),
-    inProgress: () => inProgressOf(loadGame(), isMissionRun),
+    inProgress: gameInProgress,
     armyColor: (army) => app.theme.armyColor(army),
     boards: missionBoards(),
   });
@@ -556,7 +558,12 @@ function showGame(session: Session | MatchSession | DeviceSession, ranked: Ranke
 
 /** The screen of a history entry the browser went back or forward to. */
 function openFromHistory(next: Screen): void {
-  if (next === 'title' || next === 'import') void showTitle();
+  const { import: importing, options, privacy } = app.screens;
+  // The import screen stays (its ticks and messages): only its page changes.
+  if (importing && (next === 'import' || next === 'howto')) importing.showHowto(next === 'howto');
+  // Privacy is left as its ◀ leaves it: it alone knows the Account tab and the sign-in it came from.
+  else if (privacy && (next === 'options' || next === 'credits')) privacy.key('Escape');
+  else if (next === 'title' || next === 'import' || next === 'howto') void showTitle();
   else if (next === 'game' && resumeGame()) return;
   else if (next === 'daily') void showDaily();
   else if (next === 'online') void showOnline();
@@ -565,7 +572,8 @@ function openFromHistory(next: Screen): void {
   else if (next === 'maps') void showMaps();
   else if (next === 'options') void showOptions();
   else if (next === 'credits') void showCredits();
-  else if (next === 'privacy') void showPrivacy(() => void showCredits());
+  // Forward again, from the screen it was opened from.
+  else if (next === 'privacy') void showPrivacy(options ? () => void showOptions({}) : () => void showCredits());
   else void showHome();
 }
 

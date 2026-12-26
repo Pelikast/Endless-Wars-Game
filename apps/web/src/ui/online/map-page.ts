@@ -147,6 +147,8 @@ export interface MapPageActions {
   playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: boolean): Promise<void>;
   playFree(m: PublishedMap): void;
   edit(m: PublishedMap): void;
+  /** Starts a game on `m`, asked first when another is in progress. */
+  start(m: PublishedMap, go: () => void): void;
   signIn(page: MapPage): void;
   /** Runs a call to the service, its error shown in the window. */
   run(f: () => Promise<void>): Promise<void>;
@@ -169,9 +171,9 @@ export function sendRating(page: MapPage, a: Pick<MapPageActions, 'run' | 'reloa
 
 export function pressOnMap(id: string, page: MapPage, a: MapPageActions): void {
   const m = page.map;
-  if (id === 'ranked') void a.run(() => a.playRanked(m, page.level, page.co, page.fixBugs));
+  if (id === 'ranked') a.start(m, () => void a.run(() => a.playRanked(m, page.level, page.co, page.fixBugs)));
   else if (id === 'signIn') a.signIn(page);
-  else if (id === 'free') a.playFree(m);
+  else if (id === 'free') a.start(m, () => a.playFree(m));
   else if (id === 'edit') a.edit(m);
   else if (id === 'sendRating') sendRating(page, a);
   else if (id === 'report')

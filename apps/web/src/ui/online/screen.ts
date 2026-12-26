@@ -2,6 +2,7 @@ import type { AiLevel } from '@awm/ai';
 import type { MapDef } from '@awm/engine';
 import { OnlineError, type MapSummary, type OnlineService, type PublishedMap } from '@awm/online';
 import type { SceneSource } from '../../brand/title-scene.js';
+import type { InProgressGame } from '../../game/in-progress.js';
 import { t } from '../../i18n/index.js';
 import { minimapHtml } from '../../render/thumbnail.js';
 import { esc } from '../dom.js';
@@ -28,6 +29,8 @@ import {
 interface OnlineHooks extends ScreenHooks {
   /** Starts a ranked game on a published map (the service hands out the seed). */
   playRanked(m: PublishedMap, level: AiLevel, co: string | null, fixBugs: boolean): Promise<void>;
+  /** The game in progress that a start would replace, or null. */
+  inProgress(): InProgressGame | null;
   /** Plays the map freely (its own setup, not ranked). */
   playFree(m: PublishedMap): void;
   /** Opens a copy in the editor. */
@@ -382,6 +385,7 @@ export class OnlineScreen extends PickScreen {
       playRanked: (...args) => this.online.playRanked(...args),
       playFree: (m) => this.online.playFree(m),
       edit: (m) => this.online.edit(m),
+      start: (m, go) => this.startOver(this.online.inProgress(), m.map.name, go),
       signIn: (page) => this.signIn({ kind: 'map', page }),
       run: (f) => this.run(f),
       confirm: (what, go) => this.confirm(what, go),

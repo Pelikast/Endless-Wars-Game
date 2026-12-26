@@ -16,6 +16,7 @@ import { missionRows, rowValue, setupRows, stepRow, type SetupDraft, type SetupR
 import { esc, hex } from '../dom.js';
 import { rulesBodyHtml } from '../game/rules-sheet.js';
 import { hintsHtml } from '../page.js';
+import type { Question } from '../widgets/choice.js';
 import { keepInView, markScroll } from '../widgets/list.js';
 import { pickerHtml } from '../widgets/parts.js';
 
@@ -67,6 +68,12 @@ export function replaceQuestion(g: InProgressGame): string {
   const name = g.dailyOn ? challengeName(g.dailyOn) : g.name || t('editor.untitled');
   const question = t('replaceGame.question', { name, day: g.day });
   return g.ranked ? `${question} ${t('replaceGame.ranked')}` : question;
+}
+
+/** The same question in a window of its own, for a page whose Play has no bar to ask in: the cursor on No. */
+export function replaceAsk(title: string, g: InProgressGame): Question {
+  const choices = [{ id: 'no', label: t('replaceGame.no') }, { id: 'yes', label: t('replaceGame.yes'), primary: true }];
+  return { title, text: replaceQuestion(g), choices };
 }
 
 /** The bar at the bottom of the window: its buttons (`item`: their place in the cursor's order), after the question they answer. */

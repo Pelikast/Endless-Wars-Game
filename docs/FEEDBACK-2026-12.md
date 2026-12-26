@@ -506,8 +506,8 @@ transport and its cargo (lot L).
 - [ ] T3. The challenges in stock tried again with the new player (AW1 and AW2 above all), then one year of stock.
 
 #### Lot U: two small fixes of the menus
-- [ ] U1. *(medium)* The browser's Back on "How to get my game's file?" (first visit) and on Privacy opened from Account (letter J; `BUGS.md` R2, R4).
-- [ ] U2. *(low)* "A game is in progress… Replace it?" also asked from a community map's page (letter K).
+- [x] U1. *(medium)* The browser's Back on "How to get my game's file?" (first visit) and on Privacy opened from Account (letter J; `BUGS.md` R2, R4).
+- [x] U2. *(low)* "A game is in progress… Replace it?" also asked from a community map's page (letter K).
 - [ ] V. Full checks, changelog, migration and functions, version 0.4.2.
 
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)

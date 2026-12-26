@@ -14,6 +14,8 @@ interface ImportHooks {
   done(): void;
   /** What decides the language the games' texts are read in (the settings). */
   wish(): LanguageWish;
+  /** The page "How do I get my game's file?" opened or closed: the browser's Back closes it too. */
+  howto(open: boolean): void;
 }
 
 /** A file to import, with its handle when the browser gave one (File System Access). */
@@ -174,8 +176,9 @@ export class ImportScreen {
   }
 
   /** Opens or closes the page "How do I get my game's file?" (the focus goes to its button, then back to the link). */
-  private showHowto(open: boolean): void {
+  showHowto(open: boolean): void {
     this.howto = open;
+    this.hooks.howto(open);
     this.render();
     this.root.querySelector<HTMLElement>(open ? '[data-cmd="back"]' : '[data-cmd="howto"]')?.focus();
   }

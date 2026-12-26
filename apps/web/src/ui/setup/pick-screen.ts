@@ -11,7 +11,7 @@ import { CursorList, markScroll, type ListRow } from '../widgets/list.js';
 import { boxCss, place, tabsHtml, type Box } from '../widgets/parts.js';
 import { isTall, type Fit, type Insets } from '../viewport.js';
 import { pickLayout } from './layout.js';
-import { SetupSheet, type SheetOptions } from './sheet.js';
+import { replaceAsk, SetupSheet, type SheetOptions } from './sheet.js';
 
 /** Marks the tabs' window with the sides where tabs are scrolled out of view (`more-left`, `more-right`). */
 function markTabScroll(row: HTMLElement): void {
@@ -206,6 +206,14 @@ export abstract class PickScreen extends ConsoleScreen {
     });
     this.choice.layout(this.view.fit);
     this.showHints();
+  }
+
+  /** Starts a game, asked first (under `title`) when `replaced`, a game in progress, would be lost. */
+  protected startOver(replaced: InProgressGame | null, title: string, start: () => void): void {
+    if (!replaced) return start();
+    this.ask(replaceAsk(title, replaced), (answer) => {
+      if (answer === 'yes') start();
+    });
   }
 
   private closeChoice(): void {

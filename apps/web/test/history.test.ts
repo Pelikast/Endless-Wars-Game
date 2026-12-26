@@ -191,4 +191,41 @@ describe('browser history', () => {
     browser.pressBack();
     expect(browser.current()).toEqual({ screen: 'menu', depth: 2 });
   });
+
+  it('gives the import screen’s help page an entry, so Back closes it instead of leaving the site (R2)', async () => {
+    const browser = fakeHistory();
+    const app = screens(await import('../src/app/history.js'));
+    app.show('import');
+    await settle();
+    app.show('howto');
+    await settle();
+    expect(browser.entries()).toEqual([
+      { screen: 'import', depth: 0 },
+      { screen: 'howto', depth: 1 },
+    ]);
+    browser.pressBack();
+    await settle();
+    expect(app.opened.at(-1)).toBe('import');
+    expect(browser.entries()).toEqual([{ screen: 'import', depth: 0 }]);
+  });
+
+  it('puts Privacy one level below the Account tab of Options as below the Credits (R4)', async () => {
+    const browser = fakeHistory();
+    const app = screens(await import('../src/app/history.js'));
+    for (const s of ['title', 'menu', 'options', 'privacy'] as const) {
+      app.show(s);
+      await settle();
+    }
+    browser.pressBack();
+    await settle();
+    expect(app.opened.at(-1)).toBe('options');
+    expect(browser.current()).toEqual({ screen: 'options', depth: 2 });
+    // The page’s own ◀ goes back through the same entry.
+    app.show('privacy');
+    await settle();
+    app.back('options');
+    await settle();
+    expect(browser.entries()).toHaveLength(3);
+    expect(browser.current()).toEqual({ screen: 'options', depth: 2 });
+  });
 });
