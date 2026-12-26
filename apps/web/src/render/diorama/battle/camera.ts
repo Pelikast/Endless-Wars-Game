@@ -96,6 +96,8 @@ export function screenBox(viewW: number, viewH: number, safe: Insets = NO_INSETS
   return { viewW, viewH, boxW, boxH, boxTop: (viewH - boxH) / 2, upright: false, hudScale: boxW / 256, stripLeft: 0, stripTop: 0, stripBottom: 0 };
 }
 
+const offset: [number, number] = [0, 0];
+
 const radians = (deg: number) => (deg * Math.PI) / 180;
 
 /** How tall the blocks look from `pitch` (radians; tiles, nearly orthographic): the plinths' floor seen from above, the boards and the blocks' fronts upright. */
@@ -116,6 +118,17 @@ const ease = (x: number) => {
   return c * c * (3 - 2 * c);
 };
 
+/** How far the hits move the view from where it would stand (tiles across and up): `shake` frames left, `jitter` two numbers in -1 to 1. */
+export function shakeOffset(shake: number, jitter: readonly [number, number], out: [number, number]): [number, number] {
+  const amp = SHAKE * Math.min(1, shake / SHAKE_FRAMES);
+  out[0] = jitter[0] * amp;
+  out[1] = jitter[1] * amp;
+  return out;
+}
+
+/** A CSS length or place brought onto a whole pixel of a screen with `ratio` device pixels per CSS pixel: a pixelated canvas moved by a part of one is resampled, its rows growing and shrinking as it goes. */
+export const onDevicePixel = (css: number, ratio: number): number => Math.round(css * ratio) / ratio;
+
 /**
  * Where the camera stands `ms` into the battle: dollied in and turned by then, shaken by the
  * strongest side's `shake` (frames left) along `jitter` (two numbers in -1 to 1).
@@ -131,11 +144,11 @@ export function battleCamera(layout: BattleLayout, screen: BattleScreen, fov: nu
   const viewHeight = 2 * distance * Math.tan(radians(fov) / 2);
   const row = screen.boxTop + screen.boxH / 2;
   const raise = ((row - screen.viewH / 2) / screen.viewH) * viewHeight;
-  const amp = SHAKE * Math.min(1, shake / SHAKE_FRAMES);
+  shakeOffset(shake, jitter, offset);
   // Along the camera's up (square to its line of sight, in the upright plane).
   const t = out.target;
-  t[0] = layout.width / 2 - raise * Math.sin(pitch) * Math.sin(yaw) + jitter[0] * amp;
-  t[1] = midY + raise * Math.cos(pitch) + jitter[1] * amp;
+  t[0] = layout.width / 2 - raise * Math.sin(pitch) * Math.sin(yaw) + offset[0];
+  t[1] = midY + raise * Math.cos(pitch) + offset[1];
   t[2] = midZ - raise * Math.sin(pitch) * Math.cos(yaw);
   const p = out.position;
   p[0] = t[0] + distance * Math.cos(pitch) * Math.sin(yaw);

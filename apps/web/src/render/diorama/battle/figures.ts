@@ -1,16 +1,19 @@
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Vector3, type Texture } from 'three';
+import { AlwaysDepth, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, Vector2, Vector3, type Texture } from 'three';
 import type { BattlePiece, BattleSideView, PieceKind } from '../../battle/view.js';
-import { billboard } from '../billboard.js';
+import { billboard, type Foot } from '../billboard.js';
 import { sharpTexture } from '../pictures.js';
 import { PLANE } from '../sprites.js';
-import { footAt, PX_PER_TILE, underFloor, type BattleLayout } from './layout.js';
+import { figureEnd, footAt, lowestRow, PX_PER_TILE, underFloor, type BattleLayout } from './layout.js';
 
 /**
  * The battle screen's pictures in the HD-2D battle: every figure, projectile and effect the
  * battle shows (`BattleView`), each a panel facing the camera whole (`billboard.ts`), in the
  * game's own pixels magnified by nearest neighbour, at its place on its plinth. The picture keeps
  * its place around its foot exactly as on the battle screen (the screen's up is the camera's up);
- * the figures take the sun and cast shadows, the effects are their own light (they glow).
+ * the figures take the sun and cast shadows, the effects are their own light (they glow). Each
+ * hangs from the point of the ground under its foot: the layers of a figure stand at one depth,
+ * where the later one shows over the earlier; what glows shows over everything painted before it,
+ * in the battle screen's painting order.
  */
 
 /** How far above its anchor (its picture's bottom) each kind takes its depth (tiles): effects and projectiles show over the figures they hit. */
@@ -19,12 +22,16 @@ const RAISE = { figure: 0.5, effect: 1 } as const;
 const HALF = 127;
 /** Effects shine past white (the bloom picks them up). */
 const GLOW = 1.12;
+/** The draw order's share of each piece: below one, so that figures still draw before what glows. */
+const ORDER_STEP = 1e-4;
 
 interface Panel {
   mesh: Mesh<typeof PLANE, MeshLambertMaterial | MeshBasicMaterial>;
   depth: MeshDepthMaterial;
   /** How far above its anchor it takes its depth (tiles), set as it is placed. */
   raise: { value: number };
+  /** The point of the ground it hangs from, set as it is placed (`Foot`). */
+  hung: Foot;
   seen: number;
 }
 
@@ -36,20 +43,17 @@ interface Fresh {
   z: number;
 }
 
-const textures = new WeakMap<HTMLCanvasElement, Texture>();
-const textureOf = (c: HTMLCanvasElement): Texture => {
-  let t = textures.get(c);
-  if (!t) textures.set(c, (t = sharpTexture(c)));
-  return t;
-};
-
 const foot: [number, number, number] = [0, 0, 0];
 
 export class Figures {
   readonly group = new Group();
   private readonly panels = new Map<object, Panel>();
   private readonly pool: { lit: Panel[]; glow: Panel[] } = { lit: [], glow: [] };
+  /** The textures of the battle's pictures, freed with the set. */
+  private readonly textures = new Map<HTMLCanvasElement, Texture>();
   private stamp = 0;
+  /** Pieces placed this frame: their place in the painting order. */
+  private placed = 0;
   /** Effects that began this frame (`freshCount` of them), and how many effects show. */
   readonly fresh: Fresh[] = [];
   freshCount = 0;
@@ -61,6 +65,7 @@ export class Figures {
 
   begin(cameraRight: Vector3, cameraUp: Vector3): void {
     this.stamp++;
+    this.placed = 0;
     this.freshCount = 0;
     this.effects = 0;
     this.right.copy(cameraRight);
@@ -72,17 +77,25 @@ export class Figures {
    * the side has slid out and shaken (tiles, outwards positive).
    */
   side(side: BattleSideView, i: 0 | 1, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number, hull: ((anchor: Vector3, width: number) => void) | null): void {
-    for (const p of side.pieces) {
+    let end = 0;
+    let low = 0;
+    for (let k = 0; k < side.pieces.length; k++) {
+      const p = side.pieces[k]!;
+      if (k >= end) {
+        end = figureEnd(side.pieces, k);
+        low = lowestRow(side.pieces, k, end);
+      }
       // A projectile shows only over its half of the battle screen: past the middle the other side's own takes over.
       if (p.kind === 'shot' && (p.d < 1 || p.d > HALF)) continue;
       // Nor under a flying side's floor: an aircraft's bombs fall out of the picture, never onto the tile below it.
       if (p.kind === 'shot' && underFloor(side, p.y)) continue;
-      const panel = this.piece(p, i, side, layout, stand, shift);
+      const panel = this.piece(p, low, i, side, layout, stand, shift);
       if (hull && p.kind === 'figure') hull(panel.mesh.position, (p.picture.c.width * p.scale) / PX_PER_TILE);
     }
   }
 
-  private piece(p: BattlePiece, i: 0 | 1, side: BattleSideView, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number): Panel {
+  /** Places one piece; `low`: how far its figure's lowest layer reaches below its foot (its own picture for anything else). */
+  private piece(p: BattlePiece, low: number, i: 0 | 1, side: BattleSideView, layout: BattleLayout, stand: (x: number, z: number) => number, shift: number): Panel {
     const pic = p.picture;
     const w = pic.c.width * p.scale;
     const h = pic.c.height * p.scale;
@@ -95,14 +108,17 @@ export class Figures {
     const ground = stand(fx, foot[2]);
     // Dust is lit like the figures it rises from; the rest is fire and glows.
     const glow = p.kind !== 'figure' && p.kind !== 'dust';
-    const panel = this.panel(p.key, glow, textureOf(pic.c));
+    const panel = this.panel(p.key, glow, this.textureOf(pic.c));
     const m = panel.mesh;
     // From the foot on the ground: up the battle screen's up (the camera's), across its across.
     const rise = foot[1] - bottom / PX_PER_TILE;
     m.position.set(fx, ground, foot[2]).addScaledVector(this.up, rise).addScaledVector(this.right, across / PX_PER_TILE);
     m.scale.set(((i === 0 ? -1 : 1) * w) / PX_PER_TILE, h / PX_PER_TILE, 1);
-    // A picture drawn below its foot (a ship's hull and wake: the battle screen lifts far figures by their depth) takes its depth from its foot, not under the sea floor.
-    panel.raise.value = (glow ? RAISE.effect : RAISE.figure) + Math.max(0, -rise);
+    panel.hung.foot.value.set(fx, ground, foot[2]);
+    panel.hung.offset.value.set(across / PX_PER_TILE, rise);
+    // A picture drawn below its foot (a ship's hull and wake: the battle screen lifts far figures by their depth) takes its depth from its foot, not under the sea floor; the layers of one figure all take the lowest one's, so their painting order decides between them.
+    panel.raise.value = (glow ? RAISE.effect : RAISE.figure) + Math.max(0, low / PX_PER_TILE - foot[1]);
+    m.renderOrder = (glow ? ORDER.effect : ORDER.figure) + this.placed++ * ORDER_STEP;
     m.material.opacity = p.alpha;
     // Gunfire glows but is too small to light the set (no flare, no sparks flying).
     if (!glow || p.kind === 'gunfire') return panel;
@@ -124,6 +140,12 @@ export class Figures {
     if (this.known.has(key)) return false;
     this.known.add(key);
     return true;
+  }
+
+  private textureOf(c: HTMLCanvasElement): Texture {
+    let t = this.textures.get(c);
+    if (!t) this.textures.set(c, (t = sharpTexture(c)));
+    return t;
   }
 
   /** Takes the panels no longer shown off the set. */
@@ -158,6 +180,8 @@ export class Figures {
       p.depth.dispose();
     }
     this.panels.clear();
+    for (const t of this.textures.values()) t.dispose();
+    this.textures.clear();
   }
 }
 
@@ -168,15 +192,19 @@ function makePanel(glow: boolean): Panel {
   // Drawn with the see-through things, after the water: a ship's hull and wake, drawn below its foot, show over the sea as on the battle screen.
   const options = { alphaTest: 0.5, side: DoubleSide, transparent: true };
   const material = glow ? new MeshBasicMaterial(options) : new MeshLambertMaterial(options);
-  if (glow) material.color.setScalar(GLOW);
+  if (glow) {
+    material.color.setScalar(GLOW);
+    // Never hidden nor hiding by depth (two explosions' depths cross as their pictures change): the painting order alone, as on the battle screen.
+    material.depthFunc = AlwaysDepth;
+  }
   const raise = { value: glow ? RAISE.effect : RAISE.figure };
-  billboard(material, raise);
+  const hung: Foot = { foot: { value: new Vector3() }, offset: { value: new Vector2() } };
+  billboard(material, raise, undefined, hung);
   const mesh = new Mesh(PLANE, material);
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, alphaTest: 0.5, side: DoubleSide });
   mesh.customDepthMaterial = depth;
   mesh.castShadow = !glow;
-  mesh.renderOrder = glow ? ORDER.effect : ORDER.figure;
   // A panel's mesh is not where it is drawn: the camera always sees it.
   mesh.frustumCulled = false;
-  return { mesh, depth, raise, seen: 0 };
+  return { mesh, depth, raise, hung, seen: 0 };
 }

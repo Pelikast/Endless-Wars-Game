@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { AlwaysDepth, PerspectiveCamera, Texture, Vector2, Vector3 } from 'three';
 import type { TerrainId, UnitTypeId } from '@awm/engine';
 import type { BattleSideSpec, BattleSpec } from '../src/render/battle/spec.js';
-import { battleCamera, fitDistance, screenBox, STRIP_GAP, type CameraPlace } from '../src/render/diorama/battle/camera.js';
+import type { BattlePiece, BattleSideView } from '../src/render/battle/view.js';
+import { battleCamera, fitDistance, onDevicePixel, screenBox, shakeOffset, STRIP_GAP, type CameraPlace } from '../src/render/diorama/battle/camera.js';
 import { battleStage } from '../src/render/diorama/battle/choice.js';
-import { BACKBOARD_HEIGHT, battleLayout, DEPTH_PER_UNIT, footAt, FORMATION_Z, GAP, HOVER, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE, underFloor } from '../src/render/diorama/battle/layout.js';
+import { Figures } from '../src/render/diorama/battle/figures.js';
+import { BACKBOARD_HEIGHT, battleLayout, DEPTH_PER_UNIT, figureEnd, footAt, FORMATION_Z, GAP, HOVER, lowestRow, plinthPlan, plinthTiles, plinthX, PLINTH_ROWS, PX_PER_TILE, underFloor } from '../src/render/diorama/battle/layout.js';
 import { FOV } from '../src/render/diorama/rig.js';
 import { BASE_Y } from '../src/render/diorama/terrain.js';
 
@@ -217,6 +219,95 @@ describe('HD-2D battle camera', () => {
     const shaken = battleCamera(l, s, FOV, 3000, 14, [1, -1], place());
     expect(shaken.target[0]).not.toBeCloseTo(calm.target[0], 3);
     expect(Math.abs(shaken.target[0] - calm.target[0])).toBeLessThan(0.1);
+  });
+});
+
+describe('HD-2D battle figures and their panels', () => {
+  const l = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('tank', 'plain', 120));
+  // A picture `height` pixels tall whose foot is `oy` rows down: it reaches `height - oy` pixels below it.
+  const piece = (kind: BattlePiece['kind'], d: number, height: number, oy: number): BattlePiece => ({
+    kind, key: {}, picture: { c: { width: 32, height } as HTMLCanvasElement, ox: 16, oy }, d, y: 0, z: 0, scale: 1, ox: 0, oy: 0, alpha: 1,
+  });
+  // A ship's hull, drawn below its foot, its turret on it, another figure, and two effects at one place.
+  const pieces = [piece('figure', 64, 128, 104), piece('figure', 64, 64, 64), piece('figure', 90, 32, 32), piece('blast', 40, 32, 16), piece('blast', 40, 32, 16)];
+  const view: BattleSideView = { spec: side('battleship', 'sea'), air: false, lift: 0, sink: 0, shake: 0, impact: -1, reach: 0, rail: null, faces: null, line: null, pieces };
+  const stand = () => {
+    const figures = new Figures();
+    figures.begin(new Vector3(1, 0, 0), new Vector3(0, 1, 0));
+    figures.side(view, 1, l, () => 0, 0, null);
+    figures.end();
+    return figures;
+  };
+  type Panel = import('three').Mesh<import('three').PlaneGeometry, import('three').MeshLambertMaterial>;
+  const meshes = (f: Figures) => f.group.children as Panel[];
+
+  it('takes the layers drawn at one foot as one figure, the lowest picture giving how far it reaches under it', () => {
+    expect(figureEnd(pieces, 0)).toBe(2);
+    expect(figureEnd(pieces, 2)).toBe(3);
+    // Effects are each their own, even at one place.
+    expect(figureEnd(pieces, 3)).toBe(4);
+    expect(lowestRow(pieces, 0, 2)).toBe(24);
+    expect(lowestRow(pieces, 2, 3)).toBe(0);
+  });
+
+  const uniforms = (mesh: Panel) => {
+    const s = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '#include <project_vertex>', fragmentShader: '' };
+    mesh.material.onBeforeCompile(s as never, null as never);
+    expect(s.vertexShader).toContain('#define PANEL_FOOT');
+    return { raise: s.uniforms['uRaise']!.value as number, foot: s.uniforms['uFoot']!.value as Vector3, offset: s.uniforms['uOffset']!.value as Vector2 };
+  };
+
+  it('gives the layers of one figure, and effects at one place, the very same depth: one foot, one raise', () => {
+    const m = meshes(stand());
+    for (const [under, over] of [[0, 1], [3, 4]] as const) {
+      const [a, b] = [uniforms(m[under]!), uniforms(m[over]!)];
+      expect(b.foot).toEqual(a.foot);
+      expect(b.raise).toBe(a.raise);
+      // Each still shows where the battle screen draws it: its mesh's place, which casts its shadow.
+      for (const [mesh, u] of [[m[under]!, a], [m[over]!, b]] as const) expect(u.foot.clone().add(new Vector3(u.offset.x, u.offset.y, 0)).distanceTo(mesh.position)).toBeCloseTo(0);
+    }
+  });
+
+  it('then paints the later piece over the earlier one, what glows after every figure', () => {
+    const orders = meshes(stand()).map((mesh) => mesh.renderOrder);
+    expect([...orders].sort((a, b) => a - b)).toEqual(orders);
+    expect(new Set(orders).size).toBe(orders.length);
+    expect(orders[3]!).toBeGreaterThanOrEqual(3);
+    expect(orders[2]!).toBeLessThan(3);
+    // What glows is over all that was painted before it, whatever their depths; figures keep theirs.
+    expect(meshes(stand()).map((mesh) => mesh.material.depthFunc === AlwaysDepth)).toEqual([false, false, false, true, true]);
+  });
+
+  it('frees its pictures\' textures with the set', () => {
+    const figures = stand();
+    let freed = 0;
+    const maps = new Set(meshes(figures).map((m) => m.material.map as Texture));
+    for (const t of maps) t.addEventListener('dispose', () => freed++);
+    figures.dispose();
+    expect(freed).toBe(maps.size);
+  });
+});
+
+describe('HD-2D battle panel strips', () => {
+  it('places them on whole device pixels', () => {
+    for (const [css, ratio] of [[158.23, 3], [579.417, 3], [100.3, 2], [41.7, 1]] as const) {
+      const at = onDevicePixel(css, ratio) * ratio;
+      expect(at).toBeCloseTo(Math.round(at));
+      expect(Math.abs(at - css * ratio)).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('knows how far the hits moved the view, to place them as if it had not', () => {
+    const l = battleLayout(plinthPlan('infantry', 'plain', 120), plinthPlan('tank', 'plain', 120));
+    const s = screenBox(393, 852);
+    const calm = battleCamera(l, s, FOV, 3000, 0, [1, -1], { position: [0, 0, 0], target: [0, 0, 0] });
+    const shaken = battleCamera(l, s, FOV, 3000, 9, [1, -1], { position: [0, 0, 0], target: [0, 0, 0] });
+    const [x, y] = shakeOffset(9, [1, -1], [0, 0]);
+    for (const at of ['position', 'target'] as const) {
+      expect(shaken[at][0] - x).toBeCloseTo(calm[at][0]);
+      expect(shaken[at][1] - y).toBeCloseTo(calm[at][1]);
+      expect(shaken[at][2]).toBeCloseTo(calm[at][2]);
+    }
   });
 });
 

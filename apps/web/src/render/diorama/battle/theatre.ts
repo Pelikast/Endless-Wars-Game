@@ -11,7 +11,7 @@ import { pickQuality, type DioramaQuality } from '../quality.js';
 import { FOV } from '../rig.js';
 import { H, lineRows, W } from '../../battle/screen.js';
 import { BASE_Y } from '../terrain.js';
-import { STRIP_BOTTOM, STRIP_GAP, STRIP_TOP, type BattleScreen, type Insets } from './camera.js';
+import { onDevicePixel, STRIP_BOTTOM, STRIP_GAP, STRIP_TOP, type BattleScreen, type Insets } from './camera.js';
 import { BattleSet } from './set.js';
 
 /** The table's side (tiles): it fades into the room far around the blocks. */
@@ -146,8 +146,9 @@ export class BattleTheatre {
       s.style.left = `${screen.stripLeft}px`;
       s.style.width = `${W * screen.hudScale}px`;
     }
-    top.style.top = `${Math.max(screen.stripTop, above - STRIP_GAP - STRIP_TOP * screen.hudScale)}px`;
-    bottom.style.top = `${Math.min(screen.stripBottom, under + STRIP_GAP) - (STRIP_BOTTOM - BOTTOM_FROM) * screen.hudScale}px`;
+    const ratio = window.devicePixelRatio || 1;
+    top.style.top = `${onDevicePixel(Math.max(screen.stripTop, above - STRIP_GAP - STRIP_TOP * screen.hudScale), ratio)}px`;
+    bottom.style.top = `${onDevicePixel(Math.min(screen.stripBottom, under + STRIP_GAP) - (STRIP_BOTTOM - BOTTOM_FROM) * screen.hudScale, ratio)}px`;
     copyRows(this.hud, top, 0);
     copyRows(this.hud, bottom, BOTTOM_FROM);
   }

@@ -1,6 +1,6 @@
 import { PROPERTY_TERRAINS, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { battleSea } from '@awm/rom';
-import type { BattleSideView } from '../../battle/view.js';
+import type { BattlePiece, BattleSideView } from '../../battle/view.js';
 
 /**
  * The HD-2D battle's set, pure: the two tiles that fight as two small plinths of land facing each
@@ -122,3 +122,26 @@ export function footAt(layout: BattleLayout, i: 0 | 1, side: Pick<BattleSideView
  * screen it has left the panel's bottom, where the game draws no land, only a sea of clouds.
  */
 export const underFloor = (side: Pick<BattleSideView, 'air' | 'lift'>, y: number): boolean => side.air && y + side.lift > HOVER;
+
+/**
+ * The pieces from `from` on that are layers of one figure (a hull and its turret, a tank and its
+ * crew, drawn one after the other with the same foot): the index past the last one, `from + 1` for
+ * a piece that is alone.
+ */
+export function figureEnd(pieces: readonly BattlePiece[], from: number): number {
+  const first = pieces[from];
+  let end = from + 1;
+  if (first?.kind !== 'figure') return end;
+  for (let p = pieces[end]; p && p.kind === 'figure' && p.d === first.d && p.y === first.y && p.z === first.z; p = pieces[++end]);
+  return end;
+}
+
+/** How far the lowest of the pictures `from` to `end` reaches below its foot (battle pixels, down positive). */
+export function lowestRow(pieces: readonly BattlePiece[], from: number, end: number): number {
+  let low = -Infinity;
+  for (let k = from; k < end; k++) {
+    const p = pieces[k]!;
+    low = Math.max(low, (p.oy - p.picture.oy + p.picture.c.height) * p.scale);
+  }
+  return low;
+}

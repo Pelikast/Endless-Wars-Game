@@ -12,7 +12,7 @@ import { TILE_PX, WATER_LEVEL } from '../relief.js';
 import { BASE_Y } from '../terrain.js';
 import { FOV } from '../rig.js';
 import { Backdrop } from './backdrop.js';
-import { battleCamera, screenBox, type CameraPlace } from './camera.js';
+import { battleCamera, screenBox, shakeOffset, type CameraPlace } from './camera.js';
 import { Figures } from './figures.js';
 import { BACKBOARD_HEIGHT, battleLayout, FORMATION_Z, plinthPlan, plinthX, PX_PER_TILE, type BattleLayout } from './layout.js';
 import { Plinth } from './plinth.js';
@@ -48,6 +48,7 @@ export class BattleSet {
   private readonly weather: GameState['weather'];
   private readonly place: CameraPlace = { position: [0, 0, 0], target: [0, 0, 0] };
   private readonly jitter: [number, number] = [0, 0];
+  private readonly shaken: [number, number] = [0, 0];
   private readonly focus: Focus = { depth: 1, range: 1, span: 6, strength: BLUR };
   private readonly right = new Vector3();
   private readonly up = new Vector3();
@@ -147,9 +148,10 @@ export class BattleSet {
     t.lights.step(dt, this.figures.effects, this.figures.lastEffect);
     t.particles.step(dt, this.weather, this.layout.width / 2, FORMATION_Z, t.bufferHeight);
     this.backdrop.step(view.t);
-    // Upright, the panel strips come against the blocks: over the boards' tops, under the plinths' fronts.
-    const above = this.screenY(this.layout.middle, BACKBOARD_HEIGHT, 0, screen.viewH);
-    const under = this.screenY(this.layout.middle, BASE_Y, this.layout.depth, screen.viewH);
+    // Upright, the panel strips come against the blocks: over the boards' tops, under the plinths' fronts, where they would be seen without the hits' shake (the game's panels stay still).
+    const [sx, sy] = shakeOffset(shake, this.jitter, this.shaken);
+    const above = this.screenY(this.layout.middle + sx, BACKBOARD_HEIGHT + sy, 0, screen.viewH);
+    const under = this.screenY(this.layout.middle + sx, BASE_Y + sy, this.layout.depth, screen.viewH);
     const distance = cam.position.distanceTo(this.aim.set(...p.target));
     this.focus.depth = distance;
     this.focus.range = this.layout.depth * 0.6 + 1.5;
