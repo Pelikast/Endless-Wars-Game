@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FALLBACK, modeGoal, propertyGoal, runMode, searchFlood } from '../../src/gba/modes.js';
+import { sectorValue } from '../../src/gba/sectors.js';
 import { board, idx } from './setup.js';
 
 const place = (type: 'tank' | 'infantry' | 'artillery', owner: number, x: number, y: number, aiMode?: number) => ({ type, owner, x, y, ...(aiMode !== undefined ? { aiMode } : {}) });
@@ -59,5 +60,36 @@ describe('GBA AI modes (sub_0805F4CC, modes.md § 5)', () => {
     expect(propertyGoal(a, plane, true)).toBe(idx(b, 0, 0));
     expect(propertyGoal(a, plane, true)).toBe(idx(b, 0, 0));
     expect(propertyGoal(a, plane, true)).toBe(idx(b, 4, 0));
+  });
+});
+
+describe('GBA AI sector grid (sub_080627F4, AW1 0x080692E8, modes.md § 8)', () => {
+  const rows = [Array.from({ length: 24 }, () => '.').join(' ')];
+  /** The sector value around column x for the army of player 0, with one enemy Infantry. */
+  const strength = (base: 'aw1' | 'aw2') => {
+    const b = board(rows, [['tank', 0, 12, 0], ['infantry', 1, 1, 0]], { rules: { base } });
+    // Weapon 0 only: Infantry, whose only weapon is the machine gun, adds nothing; the Tank's 75 against Infantry is its machine gun too.
+    const primary = Object.values(b.rules.units).reduce((sum, st) => sum + (st.primary?.infantry ?? 0), 0);
+    return { got: sectorValue(b.t, 1, 0), expected: 100 * primary };
+  };
+
+  it.each(['aw1', 'aw2'] as const)('%s: reads the first weapon only (machine guns add nothing)', (base) => {
+    const { got, expected } = strength(base);
+    expect(got).toBe(expected);
+  });
+
+  // The Infantry boarded the APC in column 1, which then drove to column 21.
+  it.each([
+    ['aw1', false, true],
+    ['aw2', false, true],
+    ['aw1', true, false],
+    ['aw2', true, false],
+  ] as const)('%s, bugs fixed %s: a carried enemy counts at its boarding tile: %s', (base, fixBugs, counted) => {
+    const b = board(rows, [['tank', 0, 12, 0], ['infantry', 1, 1, 0], ['apc', 1, 21, 0]], { rules: { base } });
+    const [, cargo, apc] = b.s.units;
+    cargo!.carriedBy = apc!.id;
+    apc!.cargo = [cargo!.id];
+    if (fixBugs) b.s.fixBugs = ['phantomCargo'];
+    expect(sectorValue(b.t, 1, 0) > 0).toBe(counted);
   });
 });

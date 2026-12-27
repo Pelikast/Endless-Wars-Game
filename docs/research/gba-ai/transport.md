@@ -121,7 +121,10 @@ does nothing in phase 14 is evaluated again in phase 15 with a new roll.
 | 8 | `sub_0805B5BC` | property value ≠ 0 and team soldiers < value + 2 |
 | 9 | `sub_0805B6A0` | army land units in the supply state ≠ 0; none → as mode 2 |
 
-  Counters (all slots, carried units included): `sub_08058318` = `sub_08058254` (identical code):
+  Counters (all slots, carried units included, each read at its **stored** x, y, without a carried
+  test: a unit on board counts at its boarding tile, `modes.md` § 5; lot T1, 26/12/2026, both games,
+  AW2 `0x08058254`-`0x08058732`, AW1 `0x0805F21C`-`0x0805F6D4`; the port counts it on its
+  transport's tile only when the game asks for its bugs fixed): `sub_08058318` = `sub_08058254` (identical code):
   units of armies outside the enemy mask (`army + 0x2C`), type > 2, search class land, a main weapon
   (unit table `+0x0B`, the primary ammo) (AW1 differs, § 3); `sub_0805848C` the same armies' Infantry and Mechs;
   `sub_080583DC` land units of the enemy armies; `sub_080585D4` listed properties the team does not

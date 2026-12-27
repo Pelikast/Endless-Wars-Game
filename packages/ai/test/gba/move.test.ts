@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAY } from '../../src/ds/context.js';
 import { canStop, endStep, moveToward } from '../../src/gba/move.js';
+import type { UnitTypeId } from '@awm/engine';
 import { threatOf } from '../../src/gba/threat.js';
 import { board, idx, profileWith } from './setup.js';
 
@@ -110,9 +111,43 @@ describe('GBA AI threat bitmap (AW1 0x08068E18, attack.md § 5)', () => {
     expect([...threatOf(b.actor(1))]).toEqual([0, 1, 1, 1, 1, 1, 1, 1]);
   });
 
-  it("counts a battleship's fire on a dived Sub: the type masks ignore the dive", () => {
-    const b = board(['~ ~ ~ ~ ~ ~'], [['sub', 0, 0, 0], ['battleship', 1, 5, 0]], { rules: { base: 'aw1' } });
-    b.s.units[0]!.dived = true;
-    expect(threatOf(b.actor(1))[idx(b, 3, 0)]).toBe(1);
+  it("counts a cruiser's fire on a dived Sub, never a battleship's: the type masks ignore dives and damage", () => {
+    const reach = (type: UnitTypeId) => {
+      const b = board(['~ ~ ~ ~ ~ ~'], [['sub', 0, 0, 0], [type, 1, 5, 0]], { rules: { base: 'aw1' } });
+      b.s.units[0]!.dived = true;
+      return threatOf(b.actor(1))[idx(b, 3, 0)];
+    };
+    expect([reach('cruiser'), reach('battleship')]).toEqual([1, 0]);
+  });
+
+  // The type table's masks (+0x1C & +0x1D; AW1 +0x16 & +0x17), whatever the damage table says.
+  it.each([
+    ['infantry', 'infantry', false], // 55 damage, mask 0
+    ['mech', 'infantry', true],
+    ['mech', 'tCopter', false], // machine gun
+    ['tank', 'bCopter', false], // machine gun
+    ['tank', 'cruiser', false], // 5 damage, land only
+    ['artillery', 'cruiser', true],
+    ['artillery', 'sub', false], // 60 damage, not submarines
+    ['antiAir', 'bCopter', true],
+    ['cruiser', 'bCopter', false], // 115 damage, submarines only
+    ['battleship', 'bCopter', true], // no weapon against it
+    ['bCopter', 'bCopter', false], // 65 damage
+  ] as const)('%s against %s is a threat: %s', (enemy, actor, counted) => {
+    for (const base of ['aw1', 'aw2'] as const) {
+      const b = board(line(10), [[actor, 0, 0, 0], [enemy, 1, 5, 0]], { rules: { base } });
+      expect(threatOf(b.actor(1)).some((v) => v === 1)).toBe(counted);
+    }
+  });
+
+  // Ground mask, no weapon: max range 0 is not the direct test's 1, so its fire is a flood of radius 0 (AW1 0x08068FC4,
+  // AW2 0x08062622), and the distance filter adds nothing to the actor's limit (Tank: 6).
+  it.each([
+    [6, [6]],
+    [7, []],
+  ] as const)('an APC %i tiles away threatens its own tile only, up to the limit of the unit alone', (x, tiles) => {
+    const b = board(line(10), [['tank', 0, 0, 0], ['apc', 1, x, 0]]);
+    const threat = threatOf(b.actor(1));
+    expect([...threat.keys()].filter((i) => threat[i] === 1)).toEqual(tiles);
   });
 });

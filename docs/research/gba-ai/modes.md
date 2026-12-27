@@ -144,7 +144,9 @@ unit's x, y (AW1 `0x08026046` / `0x0802604C`): while it rides they stay on its *
 the transport goes. The mode 4 lists (AW1 `0x08060A5C`, AW2 `0x08059C60`) never read the flag byte
 (`unit + 1`), so a carried enemy is still a target there: distance, sub test and fog test
 (AW1 `0x0801E7AC`, AW2 `0x08020DBC`) all use the stored x, y. The threat bitmap differs by game
-(`attack.md` § 5). Port: `visibleEnemies(t, aboard)`, off when the game asks for its bugs fixed
+(`attack.md` § 5). The sector grid (§ 8) and the Lander zone counters (`transport.md` § 2.2) have no
+carried test either, in both games. Port: `visibleEnemies(t, aboard)`, `gba/sectors.ts` and
+`gba/zones.ts` `standing`, the phantom gone when the game asks for its bugs fixed
 (`GameState.fixBugs`, owner's choice of 22/12/2026).
 
 ## 6. The fallback `sub_0805F4F8` [code + data, read in full in session 56]
@@ -179,11 +181,18 @@ a unit in a repair or supply state that finds its service tile never attacks tha
 At turn start `sub_0806279C` clears it and `sub_08062C7C(0)` fills it:
 - `sub_08062AE4`: per sector, `+0x2A` = properties in it, `+0x28` = dominance
   (`(100 × own / props) / 6 − 1`, or the same for others with bit 15) [not used by the moves read];
-- `sub_080627F4(0)`: for every enemy unit U and every unit type t = 1..24,
-  `v = HP(U) × baseDamage(t → U)` (own CO), added to the field of U's movement class (`+0x14`
+- `sub_080627F4(0)` (AW1 `0x080692E8`): for every enemy unit U and every unit type t = 1..24,
+  `v = HP(U) × damage(t → U)` (own CO), added to the field of U's movement class (`+0x14`
   foot, `+0x18` tires, `+0x1C` treads, `+0x20` air, `+0x24` sea) of U's sector; a direct enemy
   (min range 1) adds `v` to its sector and `v / 2` to the four neighbours, an indirect one `v / 4`
   to its sector and `v` to the neighbours (rows 0-9, columns 0-11).
+- **First weapon only** (lot T1, 26/12/2026): AW2 calls `sub_08043070` once, with weapon 0
+  (`0x0806295C`), AW1 reads the table `0x08283ABC` and not the second one (`0x08283CFC`) that its
+  mode 4 list reads too. So a machine gun adds nothing: no Infantry type, no Tank against soldiers.
+  The mode 4 lists keep the better of both weapons (§ 5).
+- **No carried test** (AW1 `0x08069204`, AW2 `0x08062872` skip empty slots only): a unit on board
+  counts, at its boarding tile (the phantom of § 5). Port: `gba/sectors.ts`, which skips it when the
+  game asks for its bugs fixed.
 
 Mode 6 sums `+0x14 + 0x18 + 0x1C`, plus `+0x20` when the map has an airport and `+0x24` when it
 has a port.

@@ -6,6 +6,7 @@ import { soldierStep } from '../../src/gba/foot.js';
 import { runMode } from '../../src/gba/modes.js';
 import { waitAt } from '../../src/gba/move.js';
 import { loadedTransport } from '../../src/gba/transport.js';
+import { sideSuits } from '../../src/gba/zones.js';
 import { gbaNextAction } from '../../src/gba/turn.js';
 import { board, idx } from './setup.js';
 
@@ -133,6 +134,32 @@ describe('GBA AI Lander zones: the armed-unit counters (sub_08058318; AW1 0x0805
     expect(lands('aw1', 4, 'tank', enemy, true)).toBe(false);
     expect(lands('aw1', 4, 'mech', enemy, true)).toBe(true);
     expect(lands('aw1', 3, 'mech', [], true)).toBe(false);
+  });
+});
+
+describe('GBA AI Lander zones: a unit on board in the counters (AW1 0x0805F21C-0x0805F6D4, AW2 0x08058254-0x08058732)', () => {
+  const straits = ['H0 . . ~ ~ ~ ~ . . .'];
+  /**
+   * Whether a second cargo of the mode may land on the left island, a Lander at sea carrying a soldier of `owner`
+   * that boarded at column `boarded` (sideSuits floods from (0,0): the island is columns 0 to 2).
+   */
+  const suits = (game: 'aw1' | 'aw2', mode: number, owner: number, boarded: number, fixBugs: boolean) => {
+    const b = board(straits, [], { rules: { base: game }, units: [place('lander', owner, 4, 0, 0, [{ type: 'infantry' }])] });
+    const soldier = b.s.units[1];
+    soldier!.x = boarded;
+    if (fixBugs) b.s.fixBugs = ['phantomCargo'];
+    return sideSuits(b.t, { ...soldier!, aiMode: mode }, idx(b, 0, 0));
+  };
+
+  // Mode 2: fewer armed units than soldiers. Mode 4: enemies on that land.
+  it.each([
+    ['own soldier', 2, 0],
+    ['enemy', 4, 1],
+  ] as const)('counts a carried %s where it boarded in both games, and where it rides with the bugs fixed', (_, mode, owner) => {
+    for (const game of ['aw1', 'aw2'] as const) {
+      expect([suits(game, mode, owner, 1, false), suits(game, mode, owner, 8, false)]).toEqual([true, false]);
+      expect(suits(game, mode, owner, 1, true)).toBe(false);
+    }
   });
 });
 

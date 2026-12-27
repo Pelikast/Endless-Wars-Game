@@ -85,8 +85,13 @@ interface Census {
   supplying: number;
 }
 
-/** The tile a unit stands on, a carried unit's being its transport's (the counters walk the army slots, cargo included). */
+/**
+ * The tile a counter reads a unit on. The counters of both games walk the army slots, cargo included, and read the
+ * stored x, y without a carried test (AW1 0x0805F21C-0x0805F6D4, AW2 0x08058254-0x08058732), so a unit on board counts
+ * on its boarding tile (the phantom, visibleEnemies). With this bug fixed (`phantomCargo`) it counts where it rides, on its transport's.
+ */
 function standing(t: Turn, u: Unit): number {
+  if (!fixesBug(t.s, 'phantomCargo')) return tileIndex(t.s, u.x, u.y);
   let v = u;
   for (let hop = 0; v.carriedBy !== null && hop < 4; hop++) v = unitById(t.s, v.carriedBy) ?? v;
   return tileIndex(t.s, v.x, v.y);

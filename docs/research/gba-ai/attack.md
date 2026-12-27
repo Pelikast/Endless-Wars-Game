@@ -93,11 +93,36 @@ when no enemy can reach it**; `≥` the best → taken, so **ties go to the late
 
 ## 5. Threat bitmap `sub_08062474` / `sub_08062560` [code]
 
-For every enemy army, every enemy unit that can damage the acting unit
+For every enemy army, every enemy unit whose **type threatens** the acting unit's type
 (`gUnknown_085D5ABC[type].unk1c & unk1d of the acting type`) and is visible (`sub_08020DBC` in fog):
-flood its movement (direct) or range (indirect) and OR its class bit into `map + 0x3262`.
-**Presence only, no damage values.** Used by the attack tile (§ 4), careful moves
-(`modes.md` § 2), the escape (`modes.md` § 4) and `sub_080623C4`.
+flood its movement (max range exactly 1) or its range (any other) and OR its mask `unk1c` into
+`map + 0x3262`. **Presence only, no damage values.** Used by the attack tile (§ 4), careful moves
+(`modes.md` § 2) and the escape (`modes.md` § 4), each testing the plane against `unk1d` of the acting
+type.
+
+**The type masks** (lot T1, 26/12/2026; both ROMs' tables, AW1 `+0x16` / `+0x17`, test at
+`0x08068F64`, AW2 `0x080625B8`; the same values in both games) [data]. They are not the damage table.
+`+0x17` says what a unit is: 1 air (planes, copters), 2 ship (battleship, cruiser, lander), 4 land,
+8 submarine. `+0x16` says what it threatens:
+
+| threatens | types |
+| --- | --- |
+| nothing | Infantry, T-Copter, Lander |
+| land | Mech, Recon, Tank, Md Tank, Neotank, **APC** (no weapon) |
+| land, ship | Artillery, Rockets, Bomber, B-Copter |
+| land, air | Anti-Air |
+| land, ship, air | **Battleship** (no weapon against air) |
+| air | Missiles, Fighter |
+| submarine | Cruiser (not the air units it fires on) |
+| ship, submarine | Sub |
+
+So an Infantry is never a threat, machine guns do not count (a Tank does not threaten a copter), and
+only Cruisers and Subs threaten a Sub. The direct / indirect test is `max range == 1` in the flood
+(AW1 `0x08068FC4`, AW2 `0x08062622`) and in the filter below, so the **APC** (range 0) takes the
+indirect branch with radius 0: the flood's origin, written 0 whatever the radius (`0x0801CD6A`), is
+the only tile it threatens, and its filter limit adds nothing. It shows in AW1's original variant, for
+an APC on board a Lander (the phantom below): its boarding tile stays threatened. Port: `THREATENS`
+(`gba/threat.ts`); before 26/12/2026 the port took "the damage table gives more than 0".
 
 Distance filter before the flood (23/12/2026) [code, AW1 checked in the emulator]: an enemy counts only when its
 Manhattan distance to the acting unit is at most the acting unit's limit plus the enemy's max range

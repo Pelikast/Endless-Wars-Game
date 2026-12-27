@@ -476,7 +476,7 @@ The bugs (what `GameState.fixBugs` switches as one block today, plus one):
 | --- | --- | --- |
 | soldiers that do not fire (sign error of the fire test) | AW1 | `ai/gba/context.ts` `soldierFires` |
 | attack score wrapped on 16 bits | AW1, AW2 | `ai/gba/attack.ts` |
-| phantom soldier (cargo counted where it boarded) | AW1, AW2 (mode 4); AW1 (threats) | `ai/gba/modes.ts`, `ai/gba/threat.ts` |
+| phantom soldier (cargo counted where it boarded) | AW1, AW2 (mode 4, zone counters, sector grid); AW1 (threats) | `ai/gba/modes.ts`, `threat.ts`, `zones.ts`, `sectors.ts` |
 | Landers' inverted armed-unit counter | AW1 | `ai/gba/zones.ts` `ARMED_COUNTERS` |
 | guard of a protected unit dropped by a join | AW1 | `engine/objectives.ts` `joinGuards` |
 | **new**: soldier cap, neutral properties never counted (profile byte `+0x01`) | AW1, AW2 | `ai/gba/build.ts` `NEUTRAL_HOLDINGS` |
@@ -497,7 +497,7 @@ transport and its cargo (lot L).
   for a ranked game from an online map's page. The rules sheet in play names the fixes that are on; Restart, Next mission and the
   waiting runs keep the list. 6 languages.
 #### Lot T: the computer player
-- [ ] T1. *(high)* AW1 and AW2 "Normal" closer to the originals (letter H): the threat bitmap by type masks (AW1 `0x08068F64`, AW2
+- [x] T1. *(high; done 27/12/2026: every zone counter of both games reads the boarding tile, not the Lander census alone; an APC threatens its own tile only)* AW1 and AW2 "Normal" closer to the originals (letter H): the threat bitmap by type masks (AW1 `0x08068F64`, AW2
   `0x080625B8`: Infantry never a threat, the APC one, machine guns not counted), AW2's Lander census `0x080583DC` (cargo read at its
   boarding tile), the sector grids (cargo, weapon 0 only; AW2 `0x080627F4`, AW1 `0x080692E8`). See J1 and J3 above.
 - [ ] T2. *(high)* Amphibious operations (letter E) at Hard, Extreme and Impossible: on island maps the computer plans a crossing
