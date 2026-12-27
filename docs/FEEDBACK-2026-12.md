@@ -508,7 +508,7 @@ transport and its cargo (lot L).
 #### Lot U: two small fixes of the menus
 - [x] U1. *(medium)* The browser's Back on "How to get my game's file?" (first visit) and on Privacy opened from Account (letter J; `BUGS.md` R2, R4).
 - [x] U2. *(low)* "A game is in progress… Replace it?" also asked from a community map's page (letter K).
-- [ ] V. Full checks, changelog, migration and functions, version 0.4.2.
+- [x] V. Full checks, changelog, migration and functions, version 0.4.2.
 
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may

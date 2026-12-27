@@ -5,8 +5,8 @@ worse than Hard without it on Ball Islands. Its code is in commit `6a1ac00`, tak
 what they teach stay here.
 
 **What the measures first hid**: Hard already crosses and wins these maps, only later than day 35. On aw1:31 (side 1,
-seed 1, no planner) it holds 29 properties to 11 on day 30, 32 to 8 on day 40, and routs Normal on day 47. An arena of
-island maps needs about 60 days, and the thing to improve is how soon it wins.
+seed 1, no planner) it holds 29 properties to 11 on day 30, 32 to 8 on day 40, and routs Normal on day 47; on aw2:4 it
+wins on day 47 from side 1, and from side 0 holds 33 to 16 on day 50 (the game was stopped there). An arena of island maps needs about 60 days, and the thing to improve is how soon it wins.
 
 ## How it works
 
