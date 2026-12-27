@@ -6,7 +6,7 @@ import { campaignGames, missionsOf, openingOn, seriesOf } from '../src/game/camp
 import { Controller } from '../src/game/controller.js';
 import { rulesFor, Session } from '../src/game/session.js';
 import { computerArmies } from '@awm/online';
-import { canFixBugs, coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
+import { bugFixRows, canFixBugs, coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { scrollToReveal } from '../src/ui/widgets/list.js';
 import { filtersHeight } from '../src/ui/online/filters.js';
 import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
@@ -354,16 +354,11 @@ describe('the fixed-bugs variant of the setup', () => {
 
   it('reaches the setup only when asked, and only where offered', () => {
     expect(gameSetup(draft, 1)).not.toHaveProperty('fixBugs');
-    const row = { kind: 'fixBugs', player: 0 } as const;
-    expect(rowChoices(draft, row)).toEqual(['original', 'fixed']);
-    const fixed = stepRow(draft, row, 1);
-    expect(rowValue(fixed, row)).toBe('fixed');
-    // Until each fix has its own switch, "fixed" is all those of the game's rules.
-    expect(gameSetup(fixed, 1).fixBugs).toEqual(['scoreWrap', 'phantomCargo', 'neutralCap']);
+    const fixed = stepRow(draft, bugFixRows(draft)[0]!, 1);
+    expect(gameSetup(fixed, 1).fixBugs).toEqual(['scoreWrap']);
     expect(gameSetup({ ...draft, fixBugs: ['neutralCap', 'soldierFire', 'neutralCap'] }, 1).fixBugs).toEqual(['neutralCap']);
     expect(gameSetup({ ...fixed, base: 'awds' }, 1)).not.toHaveProperty('fixBugs');
     expect(gameSetup({ ...fixed, ai: [false, false] }, 1)).not.toHaveProperty('fixBugs');
-    expect(rowValue(stepRow(fixed, row, 1), row)).toBe('original');
   });
 });
 

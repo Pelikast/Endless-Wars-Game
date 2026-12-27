@@ -3,7 +3,8 @@
  * playing, the settings (value pickers), entries to the other pages
  * (advanced options, leaderboard, rules) and Play. A mission of a ROM shows
  * only its difficulty: who plays each army and the COs wait behind
- * "Advanced options", as the original games choose them for the player.
+ * "Advanced options", as the original games choose them for the player. The
+ * original's bugs have a page of their own (a switch each), a level below the line that leads to it.
  * When a game is in progress, Play first asks whether to replace it (the
  * device keeps one game: Continue's).
  */
@@ -12,17 +13,18 @@ import { challengeName } from '../daily/label.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { rulesFor } from '../../game/session.js';
-import { missionRows, rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '../../game/setup-draft.js';
+import { bugFixRows, missionRows, rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '../../game/setup-draft.js';
 import { esc, hex } from '../dom.js';
 import { rulesBodyHtml } from '../game/rules-sheet.js';
 import { hintsHtml } from '../page.js';
 import type { Question } from '../widgets/choice.js';
 import { keepInView, markScroll } from '../widgets/list.js';
-import { pickerHtml } from '../widgets/parts.js';
+import { notedHtml, pickerHtml } from '../widgets/parts.js';
+import { bugFixesValue, bugHelp, bugName, bugSwitchValue } from './bug-fixes.js';
 
 /** Entries to the window's other pages, the leaderboard, Play (and its question's answers), and the button that comes back. */
 type SheetAction = 'advanced' | 'board' | 'rules' | 'play' | 'replace' | 'keep' | 'done';
-type Page = 'main' | 'advanced' | 'rules';
+type Page = 'main' | 'advanced' | 'rules' | 'bugs';
 
 export interface SheetOptions {
   title: string;
@@ -60,8 +62,8 @@ const ACTION_LABELS: Record<SheetAction, string> = {
   done: 'mainMenu.back',
 };
 
-/** The settings of the whole game rather than of an army: they follow the armies, each with its help line. */
-const GAME_ROW_HELP: Partial<Record<SetupRow['kind'], string>> = { luckLock: 'setup.luckLockHelp', fixBugs: 'setup.fixBugsHelp' };
+/** The settings of the whole game rather than of an army: they follow the armies, with their line of help if any. */
+const GAME_ROW_HELP: Partial<Record<SetupRow['kind'], string | null>> = { luckLock: 'setup.luckLockHelp', fixBugs: null };
 
 /** The question Play asks while a game is in progress: what it would replace, and a ranked attempt lost with it. */
 export function replaceQuestion(g: InProgressGame): string {
@@ -89,10 +91,12 @@ export function sheetBarHtml(buttons: { action: SheetAction; item: number }[], q
 /** The army's name labels its first line (who plays it). */
 function rowLabel(d: SetupDraft, row: SetupRow): string {
   if (row.kind === 'who') return armyName(d.map.players[row.player]?.army ?? '');
+  if (row.kind === 'bugFix') return bugName(row.fix);
   return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', fixBugs: 'setup.fixBugs', luckLock: 'setup.luckLock' }[row.kind]);
 }
 
-function valueLabel(row: SetupRow, v: string): string {
+function valueLabel(d: SetupDraft, row: SetupRow): string {
+  const v = rowValue(d, row);
   switch (row.kind) {
     case 'who':
       return t(`home.${v}`);
@@ -104,7 +108,9 @@ function valueLabel(row: SetupRow, v: string): string {
     case 'tag':
       return v ? coLabel(v) : t('home.noTag');
     case 'fixBugs':
-      return t(v === 'fixed' ? 'setup.on' : 'setup.off');
+      return bugFixesValue(d.fixBugs, d.base);
+    case 'bugFix':
+      return bugSwitchValue(v === 'on');
     case 'luckLock':
       return t(`setup.${v}`);
   }
@@ -115,6 +121,10 @@ export class SetupSheet {
   private items: Item[] = [];
   private focus = 0;
   private page: Page = 'main';
+  /** The page drawn last: another one starts from its top. */
+  private drawn: Page = 'main';
+  /** The page the bugs' submenu was opened from. */
+  private bugsFrom: Page = 'main';
   /** The game in progress Play asked about (the bar shows the question until it is answered). */
   private asking: InProgressGame | null = null;
 
@@ -176,6 +186,7 @@ export class SetupSheet {
 
   /** The settings of the page: the short mission page has its difficulty only. */
   private pageRows(): SetupRow[] {
+    if (this.page === 'bugs') return bugFixRows(this.draft);
     return this.page === 'main' && this.opts.mission ? missionRows(this.draft) : setupRows(this.draft);
   }
 
@@ -199,11 +210,11 @@ export class SetupSheet {
     if (this.page === 'rules') {
       const { rules, exact } = rulesFor(draft.map, draft.base);
       body = rulesBodyHtml(rules, exact);
+    } else if (this.page === 'bugs') {
+      const switches = rows.map((row) => (row.kind === 'bugFix' ? notedHtml(this.rowHtml(rows, row), bugHelp(row.fix)) : ''));
+      body = `<p class="ew-ptext">${esc(t('bugFix.note'))}</p>${switches.join('')}`;
     } else {
-      const picker = (row: SetupRow) => {
-        const k = rows.indexOf(row);
-        return pickerHtml(String(k), rowLabel(draft, row), valueLabel(row, rowValue(draft, row)), k === this.focus, row.kind === 'who' ? 'ew-armyline' : '');
-      };
+      const picker = (row: SetupRow) => this.rowHtml(rows, row);
       const settings = this.page === 'main' && opts.mission ? rows.map(picker).join('') : this.armiesHtml(rows, picker);
       const note = opts.note?.(draft);
       const notes = this.page === 'main' ? opts.notes : '';
@@ -211,9 +222,10 @@ export class SetupSheet {
       body = `${notes}${settings}${note ? `<p class="ew-ptext ew-dim" role="note">${esc(note)}</p>` : ''}${warn}${entries.map(entryHtml).join('')}`;
     }
     const bar = sheetBarHtml(buttons.map((action) => ({ action, item: itemOf(action) })), this.asking && replaceQuestion(this.asking));
-    const title = this.page === 'advanced' ? t('setup.advanced') : opts.title;
+    const title = this.page === 'advanced' ? t('setup.advanced') : this.page === 'bugs' ? t('bugFix.title') : opts.title;
     this.focus = Math.max(0, Math.min(this.focus, this.items.length - 1));
-    const scroll = this.el.querySelector<HTMLElement>('.ew-sheetbody')?.scrollTop ?? 0;
+    const scroll = this.drawn === this.page ? (this.el.querySelector<HTMLElement>('.ew-sheetbody')?.scrollTop ?? 0) : 0;
+    this.drawn = this.page;
     // Upright, the mission's preview above the window already shows its name (`.over-list`).
     const named = this.page === 'main' && opts.mission ? ' ew-named' : '';
     // The question makes the bar taller than the window's "more below" arrow allows for: the arrow waits for the answer.
@@ -227,14 +239,21 @@ export class SetupSheet {
     this.hooks.changed();
   }
 
+  private rowHtml(rows: SetupRow[], row: SetupRow): string {
+    const k = rows.indexOf(row);
+    const cls = row.kind === 'who' ? 'ew-armyline' : row.kind === 'fixBugs' ? 'opens' : '';
+    return pickerHtml(String(k), rowLabel(this.draft, row), valueLabel(this.draft, row), k === this.focus, cls);
+  }
+
   /** The armies: one block of lines per army, in its colour, then the lines of the whole game (`GAME_ROW_HELP`). */
   private armiesHtml(rows: SetupRow[], picker: (row: SetupRow) => string): string {
     const armies = this.draft.map.players
-      .map((p, i) => `<div class="ew-player" style="--army:${hex(this.hooks.armyColor(p.army))}">${rows.filter((r) => !GAME_ROW_HELP[r.kind] && r.player === i).map(picker).join('')}</div>`)
+      .map((p, i) => `<div class="ew-player" style="--army:${hex(this.hooks.armyColor(p.army))}">${rows.filter((r) => GAME_ROW_HELP[r.kind] === undefined && r.player === i).map(picker).join('')}</div>`)
       .join('');
     const game = rows.map((row) => {
       const help = GAME_ROW_HELP[row.kind];
-      return help ? `${picker(row)}<p class="ew-ptext ew-dim" role="note">${esc(t(help))}</p>` : '';
+      if (help === undefined) return '';
+      return help === null ? picker(row) : notedHtml(picker(row), t(help));
     });
     return armies + game.join('');
   }
@@ -252,14 +271,20 @@ export class SetupSheet {
     el.classList.add('on');
     if (el.classList.contains('ew-pick')) {
       el.tabIndex = -1;
-      keepInView(this.body(), el);
+      keepInView(this.body(), el.closest<HTMLElement>('.ew-noted') ?? el, 0, i === 0);
     }
     el.focus({ preventScroll: true });
   }
 
   private step(row: SetupRow, dir: 1 | -1): void {
+    if (row.kind === 'fixBugs') {
+      this.hooks.sound('ui:confirm');
+      this.bugsFrom = this.page;
+      return this.turnTo('bugs');
+    }
     this.hooks.sound('ui:menuCursor');
-    const at = this.pageRows().findIndex((r) => r.kind === row.kind && r.player === row.player);
+    const rows = this.pageRows();
+    const at = rows.findIndex((r) => (r.kind === 'bugFix' && row.kind === 'bugFix' ? r.fix === row.fix : r.kind === row.kind && r.player === row.player));
     this.draft = stepRow(this.draft, row, dir);
     // A computer player gains a difficulty line: the focus stays on the same line.
     this.focus = at;
@@ -270,16 +295,18 @@ export class SetupSheet {
     this.hooks.sound(action === 'done' || action === 'keep' ? 'ui:close' : 'ui:confirm');
     if (action === 'play' || action === 'replace' || action === 'keep') this.answer(action);
     else if (action === 'board') this.hooks.board?.(this.draft);
-    else {
-      const from = this.page;
-      this.asking = null;
-      this.page = action === 'done' ? 'main' : action;
-      this.focus = 0;
-      this.render();
-      // Back on the main page, the cursor returns to the entry that was opened.
-      const at = this.items.findIndex((it) => 'action' in it && it.action === from);
-      this.moveTo(this.page === 'main' && at >= 0 ? at : this.page === 'rules' ? 0 : this.focus, false);
-    }
+    else this.turnTo(action !== 'done' ? action : this.page === 'bugs' ? this.bugsFrom : 'main');
+  }
+
+  /** Another page of the window; back from one, the cursor returns to what led there. */
+  private turnTo(page: Page): void {
+    const from = this.page;
+    this.asking = null;
+    this.page = page;
+    this.focus = 0;
+    this.render();
+    const at = this.items.findIndex((it) => ('action' in it ? it.action === from : from === 'bugs' && it.row.kind === 'fixBugs'));
+    this.moveTo(at >= 0 ? at : 0, false);
   }
 
   /**
@@ -314,8 +341,11 @@ export class SetupSheet {
       this.press(el.dataset.cmd as SheetAction);
       return;
     }
-    // A tap on a line chooses it.
+    // A tap on a line chooses it; a switch, and the line leading to them, act on it at once.
     const pick = target.closest<HTMLElement>('.ew-pick');
-    if (pick) this.moveTo(Number(pick.dataset.row));
+    if (!pick) return;
+    this.moveTo(Number(pick.dataset.row));
+    const item = this.items[this.focus];
+    if (item && 'row' in item && (item.row.kind === 'fixBugs' || item.row.kind === 'bugFix')) this.step(item.row, 1);
   };
 }

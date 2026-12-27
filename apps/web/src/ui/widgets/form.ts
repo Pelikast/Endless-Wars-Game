@@ -8,13 +8,16 @@
 import { esc } from '../dom.js';
 import { hintsHtml, type Hint } from '../page.js';
 import { keepInView, markScroll } from './list.js';
-import { pickerHtml, tabsHtml } from './parts.js';
+import { notedHtml, pickerHtml, tabsHtml } from './parts.js';
 
 export type FormLine =
   /** Already escaped. */
   | { kind: 'text'; html: string }
-  /** `opens`: A or a click opens a window of its own (only the right arrow is drawn, as a way in). */
-  | { kind: 'pick'; id: string; label: string; value: string; opens?: boolean }
+  /**
+   * `opens`: A or a click opens a window of its own (only the right arrow is drawn, as a way in).
+   * `note`: a line of help under it. `tap`: a tap anywhere on the line steps it, as A does.
+   */
+  | { kind: 'pick'; id: string; label: string; value: string; opens?: boolean; note?: string; tap?: boolean }
   | {
       kind: 'field';
       id: string;
@@ -190,7 +193,9 @@ export class FormWindow {
       .map((line) => {
         if (line.kind === 'text') return line.html;
         const k = add(line.kind, line.id);
-        return line.kind === 'pick' ? pickerHtml(String(k), line.label, line.value, false, line.opens ? 'opens' : '') : fieldHtml(line, k);
+        if (line.kind === 'field') return fieldHtml(line, k);
+        const picker = pickerHtml(String(k), line.label, line.value, false, line.opens ? 'opens' : '');
+        return line.note ? notedHtml(picker, line.note) : picker;
       })
       .join('');
     const status = spec.status ? `<p class="ew-ptext ew-status" role="status">${esc(spec.status)}</p>` : '';
@@ -215,6 +220,12 @@ export class FormWindow {
     return this.el.querySelector<HTMLElement>(this.items[i]?.kind === 'pick' ? `.ew-pick[data-row="${i}"]` : `[data-item="${i}"]`);
   }
 
+  /** Puts the cursor on a line or button by its id (back from a window it led to). */
+  focusOn(id: string): void {
+    const at = this.items.findIndex((it) => it.id === id);
+    if (at >= 0) this.moveTo(at, false);
+  }
+
   private moveTo(i: number, sound = true): void {
     if (sound && i !== this.focus) this.hooks.sound('ui:menuCursor');
     this.focus = i;
@@ -222,7 +233,7 @@ export class FormWindow {
     const el = this.itemEl(i);
     if (!el) return;
     el.classList.add('on');
-    if (!el.classList.contains('ew-cmd')) keepInView(this.body(), el);
+    if (!el.classList.contains('ew-cmd')) keepInView(this.body(), el.closest<HTMLElement>('.ew-noted') ?? el, 0, i === 0);
     const target = el.querySelector<HTMLElement>('.ew-input') ?? el;
     if (target === el && el.classList.contains('ew-pick')) el.tabIndex = -1;
     target.focus({ preventScroll: true });
@@ -277,7 +288,11 @@ export class FormWindow {
     } else {
       // A tap on a line chooses it.
       const pick = target.closest<HTMLElement>('.ew-pick');
-      if (pick) this.moveTo(Number(pick.dataset.row));
+      if (!pick) return;
+      const i = Number(pick.dataset.row);
+      this.moveTo(i);
+      const id = this.items[i]?.id;
+      if (id !== undefined && this.spec.lines.some((l) => l.kind === 'pick' && l.id === id && l.tap)) this.step(id, 1);
     }
   };
 

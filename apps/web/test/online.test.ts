@@ -118,8 +118,8 @@ describe("a shared map's page", () => {
     // Signed out, the game is played too: its score waits on the device for the sign-in.
     expect(ids(on('map', null))).toEqual(['ranked', 'signIn', 'free', 'edit']);
     expect(html(on('map', null))).toContain(esc(t('online.scoreWaits')));
-    expect(picks(on('map', null))).toEqual(['level', 'variant', 'co']);
-    // Only AW1 and AW2 maps have the original-or-fixed choice.
+    expect(picks(on('map', null))).toEqual(['level', 'bugs', 'co']);
+    // Only AW1 and AW2 maps have bugs to fix.
     expect(picks(on('map', null, { map: { ...published, base: 'awds' } }))).toEqual(['level', 'co']);
     expect(ids(on('map', bo))).toEqual(['ranked', 'free', 'edit', 'report']);
     expect(ids(on('map', owner))).toEqual(['ranked', 'free', 'edit', 'unpublish']);
@@ -128,7 +128,7 @@ describe("a shared map's page", () => {
   it('shows the board of the same level and variant, with the way into the game', () => {
     const board = [{ rank: 1, player: bo, days: 9, unitsLost: 2, timeMs: 1000, at: '', verified: true }];
     const spec = on('board', bo, { board });
-    expect(picks(spec)).toEqual(['level', 'variant']);
+    expect(picks(spec)).toEqual(['level', 'bugs']);
     expect(ids(spec)).toEqual(['ranked']);
     expect(html(spec)).toContain('class="ew-me"');
     expect(ids(on('board', null))).toEqual(['ranked', 'signIn']);
@@ -159,9 +159,6 @@ describe("a shared map's page", () => {
     expect(p.rating).toEqual({});
     expect(stepOnMap(p, 'co', 1)).toBe(false);
     expect(stepOnMap(p, 'level', 1)).toBe(true);
-    expect(stepOnMap(p, 'variant', 1)).toBe(true);
-    // AW2 rules have three bugs to fix.
-    expect(p.fixBugs).toEqual(['scoreWrap', 'phantomCargo', 'neutralCap']);
   });
 });
 

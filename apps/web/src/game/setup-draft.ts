@@ -2,8 +2,9 @@
  * The game being prepared in the setup window of a mission: the map, the
  * base game, who plays each army and their COs, as rows of values that
  * ← → walk through. Pure: the screens only show it and send the steps.
+ * The switches of the original games' bugs are chosen here too (the maps' pages use them as well).
  */
-import { bugFixesOf, hasLuckLock, normaliseBugFixes, type BugFixId, type GameId, type MapDef } from '@awm/engine';
+import { bugFixesOf, enabledBugFixes, hasLuckLock, normaliseBugFixes, type BugFixes, type BugFixId, type GameId, type MapDef } from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { coChoices, computerArmies, defaultCos } from '@awm/online';
 import type { RomMission } from '@awm/rom';
@@ -29,12 +30,12 @@ export interface SetupDraft {
 /**
  * One line of the setup window: one setting of one army, or the difficulty of the whole
  * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
- * `fixBugs` and `luckLock` are settings of the whole game (`player` 0).
+ * `fixBugs`, `bugFix` and `luckLock` are settings of the whole game (`player` 0): `fixBugs` only leads
+ * to the submenu, whose lines are one `bugFix` switch per bug.
  */
-export interface SetupRow {
-  kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs' | 'luckLock';
-  player: number;
-}
+export type SetupRow =
+  | { kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs' | 'luckLock'; player: number }
+  | { kind: 'bugFix'; player: 0; fix: BugFixId };
 
 /**
  * Whether fixes of the original game's bugs can be asked for: the bugs are those of the Advance Wars 1
@@ -44,6 +45,19 @@ export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBu
 
 /** Whether a game's rules have bugs to fix, and so a "bugs fixed" leaderboard beside the original's. */
 export const hasBugVariant = (base: GameId): boolean => bugFixesOf(base).length > 0;
+
+/** The list with one bug's switch turned over; the others stay, those of other games' rules included. */
+export const toggleBugFix = (chosen: readonly BugFixId[], id: BugFixId): BugFixId[] => (chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]);
+
+/**
+ * The choice to remember once a game of `base` has started with `used`: its fixes as played, and those
+ * `wanted` for the bugs this game's rules do not have, which it could not say anything about.
+ */
+export function rememberedBugFixes(wanted: BugFixes | undefined, used: BugFixes | undefined, base: GameId): BugFixId[] {
+  const own = bugFixesOf(base);
+  const others = Array.isArray(wanted) ? wanted.filter((id: BugFixId) => !own.includes(id)) : [];
+  return [...enabledBugFixes(used, base), ...others];
+}
 
 /** The draft's COs as its map gives them (`defaultCos`, `startCos` in their place), and the map's tag partners. */
 function withDefaultCos(d: SetupDraft, startCos: RomMission['startCos']): SetupDraft {
@@ -102,19 +116,23 @@ export function setupRows(d: SetupDraft): SetupRow[] {
   return rows;
 }
 
+/** The submenu's lines: one switch per bug of the rules' game. */
+export const bugFixRows = (d: Pick<SetupDraft, 'base'>): SetupRow[] => bugFixesOf(d.base).map((fix) => ({ kind: 'bugFix', player: 0, fix }));
+
 /** The one line of a mission's short setup: its difficulty, when a computer army plays. */
 export function missionRows(d: SetupDraft): SetupRow[] {
   const first = playingComputers(d)[0];
   return first === undefined ? [] : [{ kind: 'difficulty', player: first }];
 }
 
-/** The values a row walks through ('' is "no CO" / "no partner"). */
+/** The values a row walks through ('' is "no CO" / "no partner"); none for a line that only leads on. */
 export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
     case 'who':
       return ['human', 'computer'];
     case 'fixBugs':
-      return ['original', 'fixed'];
+      return [];
+    case 'bugFix':
     case 'luckLock':
       return ['off', 'on'];
     case 'level':
@@ -139,7 +157,10 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
     case 'tag':
       return d.tagCos[row.player] ?? '';
     case 'fixBugs':
-      return d.fixBugs.length ? 'fixed' : 'original';
+      // How many are on, among those of the rules' game.
+      return String(enabledBugFixes(d.fixBugs, d.base).length);
+    case 'bugFix':
+      return d.fixBugs.includes(row.fix) ? 'on' : 'off';
     case 'luckLock':
       return d.luckLock ? 'on' : 'off';
   }
@@ -162,7 +183,9 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
     case 'tag':
       return { ...d, tagCos: at(d.tagCos, value || null) };
     case 'fixBugs':
-      return { ...d, fixBugs: value === 'fixed' ? bugFixesOf(d.base) : [] };
+      return d;
+    case 'bugFix':
+      return value === rowValue(d, row) ? d : { ...d, fixBugs: toggleBugFix(d.fixBugs, row.fix) };
     case 'luckLock':
       return { ...d, luckLock: value === 'on' };
   }
@@ -171,6 +194,7 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
 /** The draft with one row moved to its next (`dir` 1) or previous (-1) value, wrapping. */
 export function stepRow(d: SetupDraft, row: SetupRow, dir: 1 | -1): SetupDraft {
   const values = rowChoices(d, row);
+  if (!values.length) return d;
   const i = values.indexOf(rowValue(d, row));
   return setRow(d, row, values[(i + dir + values.length) % values.length] ?? '');
 }

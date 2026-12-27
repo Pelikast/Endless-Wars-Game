@@ -101,7 +101,6 @@ describe('the screen', () => {
     const s = await service(['2026-12-27']);
     const [c] = await s.challenges();
     const page: MapPage = await loadMapPage(s, c!.id, { level: 'hard', fixBugs: ['scoreWrap'], tab: 'map' }, null);
-    expect(page.fixBugs).toEqual([]);
     const spec = challengeSpec(page, null, '', { mini: '', portrait: () => null, won: null, now: NOW, wide: false });
     expect(spec.title).toBe(`Daily challenge ${ownDay}`);
     expect(spec.buttons.map((b) => b.id)).toEqual(['ranked', 'signIn']);

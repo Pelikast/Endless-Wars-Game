@@ -34,3 +34,6 @@ export function pickerHtml(id: string, label: string, value: string, on: boolean
     `<button class="ew-step" data-cmd="step" data-id="${esc(id)}" data-step="${step}" tabindex="-1" aria-label="${esc(t(step < 0 ? 'mainMenu.previous' : 'mainMenu.next'))}"><i class="ew-arr${step < 0 ? ' l' : ''}"></i></button>`;
   return `<div class="ew-pick${on ? ' on' : ''} ${cls}" data-row="${esc(id)}"><span class="ew-picklabel">${esc(label)}</span><span class="ew-pickval">${arrow(-1)}<output>${esc(value)}</output>${arrow(1)}</span></div>`;
 }
+
+/** A control with its line of help under it, kept in view together (`.ew-noted`). */
+export const notedHtml = (control: string, note: string): string => `<div class="ew-noted">${control}<p class="ew-ptext ew-dim" role="note">${esc(note)}</p></div>`;

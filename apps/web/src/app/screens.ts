@@ -4,13 +4,14 @@
  * on view, records the move in the browser history (`enter`) and opens its own.
  */
 import type { AiLevel } from '@awm/ai';
-import { enabledBugFixes, type Action, type BugFixes, type GameId, type MapDef } from '@awm/engine';
+import type { Action, BugFixes, GameId, MapDef } from '@awm/engine';
 import { computerArmies, isMissionId, OnlineError, RULES_REVISION, type MatchSummary, type PublishedMap } from '@awm/online';
 import { pickTitleMap } from '../brand/title-maps.js';
 import type { SceneSource } from '../brand/title-scene.js';
 import { newMap } from '../editor/doc.js';
 import { Editor } from '../editor/editor.js';
 import { deleteMap, listMaps, newMapId } from '../editor/store.js';
+import { rememberedBugFixes } from '../game/setup-draft.js';
 import { restartOf } from '../game/restart.js';
 import type { DeviceSession } from '../game/device-session.js';
 import type { MatchSession } from '../game/match-session.js';
@@ -236,7 +237,9 @@ async function playRanked(m: Pick<PublishedMap, 'id' | 'version' | 'map' | 'dail
   const run = await startMapRun(m, level, co, fixBugs);
   const setup = starting(run.setup);
   const { ranked } = run;
-  app.onlineReturn = { id: m.id, level, fixBugs: enabledBugFixes(ranked.ticket.fixBugs, m.map.rules.base), daily: !!m.dailyOn };
+  // Restart passes the game's own fixes: the choice made on the map's page is still the one remembered.
+  const wanted = app.onlineReturn?.id === m.id ? app.onlineReturn.fixBugs : fixBugs;
+  app.onlineReturn = { id: m.id, level, fixBugs: rememberedBugFixes(wanted, ranked.ticket.fixBugs, m.map.rules.base), daily: !!m.dailyOn };
   saveGame({ setup, log: [], ranked, startedAt: ranked.startedAt });
   gameStarted();
   openSession(new Session(setup), ranked, ranked.startedAt, 'device');

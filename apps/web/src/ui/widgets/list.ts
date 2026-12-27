@@ -28,13 +28,15 @@ export function markScroll(box: HTMLElement): void {
  * Scrolls `box` (never its ancestors) so that `el` shows, with `margin` of context.
  * Measured with fractional rects: on phones `--k` is rarely whole, and the
  * rounded `offsetTop` / `offsetHeight` drift by several pixels over a long list,
- * leaving the last rows off screen.
+ * leaving the last rows off screen. `first`: nothing to choose lies above `el`, so what does (a note)
+ * shows too when both fit.
  */
-export function keepInView(box: HTMLElement, el: HTMLElement, margin = 0): void {
+export function keepInView(box: HTMLElement, el: HTMLElement, margin = 0, first = false): void {
   const b = box.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   const top = r.top - b.top + box.scrollTop;
-  box.scrollTop = scrollToReveal(top, top + r.height, box.scrollTop, box.clientHeight, margin);
+  if (first && top + r.height <= box.clientHeight) box.scrollTop = 0;
+  else box.scrollTop = scrollToReveal(top, top + r.height, box.scrollTop, box.clientHeight, margin);
 }
 
 /** One row: its inner html (already escaped) and extra classes. */

@@ -14,7 +14,7 @@ import type { ListRow } from '../widgets/list.js';
 import { FilterBox } from './filters.js';
 import { onlineErrorText } from './text.js';
 import type { OnlinePlace, OnlineTab } from './sign-in-return.js';
-import { loadBoard, loadMapPage, mapPageSpec, pressOnMap, stepOnMap, MAP_TABS, type MapPage, type MapPageActions, type MapTab } from './map-page.js';
+import { closeBugMenu, loadBoard, loadMapPage, mapPageSpec, pressOnMap, stepOnMap, MAP_TABS, type MapPage, type MapPageActions, type MapTab } from './map-page.js';
 import {
   BASES,
   mapSummaryHtml,
@@ -311,9 +311,18 @@ export class OnlineScreen extends PickScreen {
   /** B in a window; publishing leaves the screen. */
   private closeWindow(): void {
     this.online.sound('ui:close');
+    if (this.win?.kind === 'map' && this.win.page.fixMenu) return this.leaveBugMenu(this.win.page);
     this.status = '';
     if (this.win?.kind === 'publish') return this.online.back();
     this.closeSheet();
+  }
+
+  /** Back from the bugs' submenu to the line that led there; the board is read again if its variant changed. */
+  private leaveBugMenu(page: MapPage): void {
+    const stale = closeBugMenu(page);
+    this.render();
+    this.form?.focusOn('bugs');
+    if (stale) void this.run(() => loadBoard(this.service, page));
   }
 
   protected override closeSheet(): void {
@@ -337,13 +346,13 @@ export class OnlineScreen extends PickScreen {
     if (win.kind === 'search') {
       if (id === 'sort') win.draft.sort = stepIn(SORTS, win.draft.sort, dir);
       else win.draft.base = stepIn(BASES, win.draft.base, dir);
-    } else if (win.kind === 'map' && stepOnMap(win.page, id, dir)) {
+    } else if (win.kind === 'map') {
       const page = win.page;
+      const stale = stepOnMap(page, id, dir);
       // Remembered for the next map opened.
       this.level = page.level;
       this.fixBugs = page.fixBugs;
-      void this.run(() => loadBoard(this.service, page));
-      return;
+      if (stale) return void this.run(() => loadBoard(this.service, page));
     }
     this.render();
   }
@@ -351,7 +360,7 @@ export class OnlineScreen extends PickScreen {
   private press(id: string, values: Record<string, string>): void {
     const win = this.win;
     if (this.busy || !win) return;
-    if (win.kind === 'map') return pressOnMap(id, win.page, this.mapActions());
+    if (win.kind === 'map') return id === 'done' ? this.closeWindow() : pressOnMap(id, win.page, this.mapActions());
     if (id === 'search' && win.kind === 'search') {
       this.query = { ...win.draft, text: values.q?.trim() ?? '' };
       this.tab = 'maps';

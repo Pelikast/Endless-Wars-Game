@@ -2,6 +2,7 @@
 import type { GameState } from '@awm/engine';
 import { t } from '../../i18n/index.js';
 import { esc } from '../dom.js';
+import { bugNames } from '../setup/bug-fixes.js';
 import { summarizeRules } from '../rules-text.js';
 
 type RulesArgs = Parameters<typeof summarizeRules>;
@@ -21,8 +22,9 @@ type GameOptions = Pick<GameState, 'fixBugs' | 'luckLockOff'>;
 
 /** The rules sheet of a game: the mission's objectives (`objectives`, HTML), a line per option in force, the rules, and Close. */
 export function rulesSheetHtml(objectives: string, rules: RulesArgs[0], exact: RulesArgs[1], options: GameOptions = {}): string {
-  const notes = [options.fixBugs ? 'rules.bugsFixed' : null, options.luckLockOff ? 'rules.luckLockOff' : null];
-  const variant = notes.map((key) => (key ? `<p class="gm-note">${esc(t(key))}</p>` : '')).join('');
+  const fixed = bugNames(options.fixBugs, rules.base);
+  const notes = [fixed.length ? t('rules.bugsFixed', { list: fixed.join(', ') }) : null, options.luckLockOff ? t('rules.luckLockOff') : null];
+  const variant = notes.map((note) => (note ? `<p class="gm-note">${esc(note)}</p>` : '')).join('');
   return `<div class="gm-screen" data-cmd="closeModal"><div class="gm-win gm-sheet gm-rules" role="dialog" aria-label="${esc(t('rules.title'))}"><div class="gm-sheetbody">${objectives}${variant}${rulesBodyHtml(rules, exact)}</div>
     <div class="gm-row"><button class="gm-cmd primary" data-cmd="closeModal">${esc(t('rules.close'))}</button></div></div></div>`;
 }

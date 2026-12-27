@@ -3,15 +3,16 @@
  * player's marks), what each holds (pure: state → `FormSpec`), and what its pickers and buttons do.
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import { bugFixesOf, enabledBugFixes, type BugFixId } from '@awm/engine';
+import { enabledBugFixes, type BugFixId } from '@awm/engine';
 import { OnlineError, RATING_KEYS, type LeaderboardEntry, type OnlineService, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
-import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
+import { coChoices, hasBugVariant, toggleBugFix } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
+import { bugFixesLine, bugFixesSpec, bugOfLine } from '../setup/bug-fixes.js';
 import { formButton as button, paraLine as para, textLine as text, type FormLine, type FormSpec } from '../widgets/form.js';
 import { formatTime, withVerification } from './text.js';
-import { mapFactsHtml, stepIn, variantLine } from './windows.js';
+import { mapFactsHtml, stepIn } from './windows.js';
 
 export const MAP_TABS = ['map', 'board', 'rate'] as const;
 export type MapTab = (typeof MAP_TABS)[number];
@@ -22,8 +23,15 @@ export interface MapPage {
   tab: MapTab;
   /** Level, variant and CO are one state: the Map tab's ranked game and the Leaderboard tab read the same. */
   level: AiLevel;
-  /** The original game's bugs to fix (any: the "bugs fixed" leaderboard); only AW1 and AW2 maps have the choice. */
+  /**
+   * The bugs the player wants fixed, those of other games' rules included (kept for their maps): read
+   * it through `pageBugFixes`. Only AW1 and AW2 maps have the choice.
+   */
   fixBugs: readonly BugFixId[];
+  /** The bugs' submenu is over the page. */
+  fixMenu?: boolean;
+  /** The variant `board` was read for. */
+  boardFixed?: boolean;
   co: string | null;
   /** The player's own marks, sent with "Send my marks". */
   rating: Rating;
@@ -52,8 +60,11 @@ type Body = Pick<FormSpec, 'lines' | 'buttons' | 'focus'>;
 /** A challenge of the day is ranked in the original variant only: no switch. */
 const hasVariant = (m: PublishedMap) => !m.dailyOn && hasBugVariant(m.base);
 
+/** The fixes a ranked game on this map would have. */
+const pageBugFixes = (p: Pick<MapPage, 'map' | 'fixBugs'>): BugFixId[] => (hasVariant(p.map) ? enabledBugFixes(p.fixBugs, p.map.base) : []);
+
 export function levelLines(p: MapPage): FormLine[] {
-  return [{ kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) }, ...(hasVariant(p.map) ? [variantLine(p.fixBugs.length > 0)] : [])];
+  return [{ kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) }, ...(hasVariant(p.map) ? [bugFixesLine('bugs', p.fixBugs, p.map.base)] : [])];
 }
 
 /** `mini` is the minimap (html), drawn by the screen for the window's size. */
@@ -101,6 +112,7 @@ export function rateTab(p: MapPage, me: Profile | null, own: boolean): Body {
 }
 
 export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status: string): FormSpec {
+  if (p.fixMenu) return bugFixesSpec(p.fixBugs, p.map.base);
   const own = !!me && me.id === p.map.owner?.id;
   const body = p.tab === 'board' ? boardTab(p, me) : p.tab === 'rate' ? rateTab(p, me, own) : mapTab(p, me, own, mini);
   const tabs = { tabs: MAP_TABS.map((id) => ({ id, label: t(`online.page.${id}`) })), current: p.tab };
@@ -109,7 +121,9 @@ export function mapPageSpec(p: MapPage, me: Profile | null, mini: string, status
 
 /** Reads the leaderboard of the page's level and variant. */
 export async function loadBoard(service: Pick<OnlineService, 'leaderboard'>, p: MapPage): Promise<void> {
-  p.board = await service.leaderboard(p.map.id, p.level, undefined, p.fixBugs.length > 0);
+  const fixed = pageBugFixes(p).length > 0;
+  p.board = await service.leaderboard(p.map.id, p.level, undefined, fixed);
+  p.boardFixed = fixed;
 }
 
 /**
@@ -119,24 +133,32 @@ export async function loadBoard(service: Pick<OnlineService, 'leaderboard'>, p: 
 export async function loadMapPage(service: OnlineService, id: string, want: { level: AiLevel; fixBugs: readonly BugFixId[]; tab: MapTab }, before: MapPage | null): Promise<MapPage> {
   const m = await service.get(id);
   if (!m) throw new OnlineError('notFound');
-  const page: MapPage = { ...want, map: m, fixBugs: hasVariant(m) ? enabledBugFixes(want.fixBugs, m.base) : [], co: before ? before.co : (m.map.players[0]?.co ?? null), rating: {}, board: null };
+  const page: MapPage = { ...want, map: m, co: before ? before.co : (m.map.players[0]?.co ?? null), rating: {}, board: null };
   const [rating] = await Promise.all([service.myRating(id), loadBoard(service, page)]);
   page.rating = rating ?? {};
   return page;
 }
 
+/** Leaves the bugs' submenu; true when the leaderboard read is no longer the one of the choice. */
+export function closeBugMenu(p: MapPage): boolean {
+  p.fixMenu = false;
+  return (pageBugFixes(p).length > 0) !== p.boardFixed;
+}
+
 /** A picker of the page moved; true when the leaderboard shown is no longer the right one. */
 export function stepOnMap(p: MapPage, id: string, dir: 1 | -1): boolean {
   const mark = markOf(id);
-  if (mark) {
+  const bug = bugOfLine(id, p.map.base);
+  if (bug) p.fixBugs = toggleBugFix(p.fixBugs, bug);
+  else if (id === 'bugs') p.fixMenu = true;
+  else if (mark) {
     // 0 = not given: that mark is left out when sending.
     const { [mark]: old = 0, ...rest } = p.rating;
     const n = stepIn(MARK_STEPS, old, dir);
     p.rating = n ? { ...rest, [mark]: n } : rest;
   } else if (id === 'co') p.co = stepIn(rankedCos(p.map), p.co ?? '', dir) || null;
   else {
-    if (id === 'variant') p.fixBugs = p.fixBugs.length ? [] : bugFixesOf(p.map.base);
-    else p.level = stepIn(AI_LEVELS, p.level, dir);
+    p.level = stepIn(AI_LEVELS, p.level, dir);
     return true;
   }
   return false;
