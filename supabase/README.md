@@ -161,6 +161,7 @@ ranked games, leaderboards (one per level) and replay are those of a shared map.
   kept; several processes may add to one file), then put in an order where the days differ.
   ```sh
   npm run -s daily:gather -- seeds.jsonl --minutes 60           # outside the repository
+  npm run -s daily:gather -- seeds.jsonl --retry good.jsonl     # after the computer player changed: those that still pass
   npm run -s daily:gather -- seeds.jsonl --order challenges.json
   ```
 - **Stocking it** (service role, ahead of time): a JSON array of maps in play order (army 1 a person, army 2

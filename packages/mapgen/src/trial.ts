@@ -109,7 +109,7 @@ function normalGames(map: MapDef, settings: TrialSettings, costs?: Costs, clock?
 }
 
 /** The whole trial, the cheapest refusals first: the balance, then the hardest level down to the easiest. */
-function trialChallenge(map: MapDef, settings: TrialSettings = TRIAL_SETTINGS, costs?: Costs, clock?: () => number): TrialReport {
+export function trialChallenge(map: MapDef, settings: TrialSettings = TRIAL_SETTINGS, costs?: Costs, clock?: () => number): TrialReport {
   const normal = normalGames(map, settings, costs, clock);
   const report: TrialReport = { accepted: false, rejection: judgeNormal(normal, settings), normal, beaten: {} };
   if (report.rejection) return report;
