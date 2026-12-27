@@ -1,5 +1,4 @@
 import { isGbaBase, type Action, type GameState, type Ruleset } from '@awm/engine';
-import { crossingOrder, crossingPlayer } from './crossing/player.js';
 import { dsNextAction } from './ds/turn.js';
 import { gbaNextAction } from './gba/turn.js';
 import { AI_REVISION, levelFor, type AiLevel, type Level } from './levels.js';
@@ -29,13 +28,12 @@ export type { AiLevel } from './levels.js';
 
 /** The engine a level plays on the rules: the GBA AI on AW1 and AW2 rules when the level says so, else Dual Strike's under its behaviour. */
 function playerOf(l: Level): Policy {
-  const player: Policy = (s, rules, game) => {
+  return (s, rules, game) => {
     const options = game === undefined ? l.options : { ...l.options, game };
     const base = rules.base;
     if (l.gba && isGbaBase(base)) return gbaNextAction(s, rules, base, options);
     return dsNextAction(s, rules, l.behaviour, options);
   };
-  return l.options.crossing ? crossingPlayer(player) : player;
 }
 
 /**
@@ -49,9 +47,6 @@ export function nextAiAction(s: GameState, rules: Ruleset, level: AiLevel = 'har
   if (scripted) return scripted;
   const revision = s.aiRevision ?? AI_REVISION;
   const l = levelFor(level, revision);
-  if (l.search) {
-    const order = l.options.crossing ? crossingOrder(s, rules) : null;
-    return order ?? searchAction(s, rules, l.search, playerOf(l), playerOf(levelFor('normal', revision)));
-  }
+  if (l.search) return searchAction(s, rules, l.search, playerOf(l), playerOf(levelFor('normal', revision)));
   return playerOf(l)(s, rules);
 }

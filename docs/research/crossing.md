@@ -1,8 +1,12 @@
 # Planned crossings on island maps (task T2, 27/12/2026)
 
-**State: a first planner is written (`packages/ai/src/crossing/`) and no level uses it.** It does not meet the
-acceptance of T2: switched on for Hard it decides no more games, and on Ball Islands it plays much worse than Hard
-without it. To try it again, set `crossing: true` in a level's options (`levels.ts`).
+**State: tried, not kept.** Switched on for Hard, a first planner decided no more games within 35 days and played much
+worse than Hard without it on Ball Islands. Its code is in commit `6a1ac00`, taken out by the next one; the measures and
+what they teach stay here.
+
+**What the measures first hid**: Hard already crosses and wins these maps, only later than day 35. On aw1:31 (side 1,
+seed 1, no planner) it holds 29 properties to 11 on day 30, 32 to 8 on day 40, and routs Normal on day 47. An arena of
+island maps needs about 60 days, and the thing to improve is how soon it wins.
 
 ## How it works
 
