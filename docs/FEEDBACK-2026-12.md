@@ -492,7 +492,7 @@ transport and its cargo (lot L).
   reads "none" or "at least one": the ticket's `fixed_bugs` must agree with the list, else the run is refused. Look first
   whether the list needs a column (new migration, optional, with SQL tests) or fits what is already stored. An older client that
   sends no list gets the first five.
-- [ ] S3. *(medium, skill `pixel-art-ui`)* Setup window: the line opens the submenu, one line per bug of the chosen game with its help
+- [x] S3. *(medium, skill `pixel-art-ui`)* Setup window: the line opens the submenu, one line per bug of the chosen game with its help
   text, all off by default, and says how many are on; the note that one fix is enough to change board. The same choice
   for a ranked game from an online map's page. The rules sheet in play names the fixes that are on; Restart, Next mission and the
   waiting runs keep the list. 6 languages.
