@@ -30,6 +30,8 @@ export interface LevelOptions {
   wake?: number;
   /** GBA: the same for a soldier with nothing to capture. */
   soldierWake?: number;
+  /** Plans amphibious operations where the enemy is out of reach by land (crossing/, read by ai.ts, not by the engines). No level sets it yet (docs/research/crossing.md). */
+  crossing?: boolean;
 }
 
 /**

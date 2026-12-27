@@ -66,13 +66,16 @@ function blocks(t: FloodTurn, mover: Unit, idx: number): boolean {
  * RangeMap_FillMoves(x, y, type, cap, block): cost for `mover` to walk from
  * `origin` to every tile. With `block`, enemy units the team sees stop the
  * walk (the original's arg4 = 1; the AI does not see through fog here).
+ * Several origins give each tile the cost from the nearest (the crossing
+ * planner's distances to any of its objectives).
  */
-export function fillMoves(t: FloodTurn, mover: Unit, origin: number, cap: number, block: boolean): Int16Array {
+export function fillMoves(t: FloodTurn, mover: Unit, origin: number | readonly number[], cap: number, block: boolean): Int16Array {
   const { s } = t;
   const out = new Int16Array(s.width * s.height).fill(-1);
   const costs = moveCosts(t, mover);
-  out[origin] = 0;
-  const buckets: number[][] = [[origin]];
+  const origins = typeof origin === 'number' ? [origin] : [...origin];
+  for (const i of origins) out[i] = 0;
+  const buckets: number[][] = [origins];
   for (let c = 0; c < buckets.length; c++) {
     for (const idx of buckets[c] ?? []) {
       if (out[idx] !== c) continue;
