@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const fr: Notes = {
+  '0.4.2': [
+    "Chaque bug des jeux d’origine se corrige séparément : un menu dans les règles de la partie, avec un choix et une explication par bug. Tout reste comme dans l’original par défaut ; en corriger au moins un te place dans le classement des parties corrigées.",
+    "Nouvelle correction pour AW1 et AW2 : l’ordinateur compte les propriétés neutres à capturer quand il achète son infanterie.",
+    "Dans AW1 et AW2, l’ordinateur juge les menaces autour de lui d’une façon plus proche de l’original.",
+    "Jouer une carte communautaire n’efface plus la partie en cours sans demander.",
+    "Le bouton Retour du navigateur fonctionne sur les pages d’aide et de confidentialité.",
+  ],
   '0.4.1': [
     "Défi du jour, dans le menu principal : chaque jour à 4 h (heure de Paris), une nouvelle carte avec les deux CO tirés au sort, un classement par difficulté, et les défis précédents toujours jouables.",
     "Déchargement comme dans les jeux d’origine : une ligne par unité transportée, chacune montrée sur sa case avant de valider. Un ennemi que tu ne voyais pas, dans le brouillard ou sous l’eau, piège l’unité au lieu de causer une erreur.",

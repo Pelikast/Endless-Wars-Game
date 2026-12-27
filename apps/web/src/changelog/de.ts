@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const de: Notes = {
+  '0.4.2': [
+    "Jeder Bug der Originalspiele lässt sich einzeln beheben: ein Menü in den Regeln der Partie, mit einer Auswahl und einer Erklärung pro Bug. Standardmäßig bleibt alles wie im Original; behebst du mindestens einen, zählt die Partie in der Rangliste der korrigierten Partien.",
+    "Neue Korrektur für AW1 und AW2: Der Computer zählt die neutralen Gebäude, die noch zu erobern sind, wenn er Infanterie kauft.",
+    "In AW1 und AW2 schätzt der Computer die Bedrohungen um ihn herum ähnlicher wie im Original ein.",
+    "Eine Community-Karte zu spielen löscht die laufende Partie nicht mehr ohne Rückfrage.",
+    "Die Zurück-Taste des Browsers funktioniert auf den Seiten Hilfe und Datenschutz.",
+  ],
   '0.4.1': [
     "Tagesaufgabe im Hauptmenü: jeden Tag um 4:00 Uhr (Pariser Zeit) eine neue Karte mit zwei ausgelosten Kommandanten, eine Rangliste je Schwierigkeit, und die früheren Aufgaben bleiben spielbar.",
     "Entladen wie in den Originalspielen: eine Zeile je Einheit an Bord, jede wird vor dem Bestätigen auf ihrem Feld gezeigt. Ein Gegner, den du nicht sehen konntest, im Nebel oder unter Wasser, stellt der Einheit einen Hinterhalt, statt einen Fehler auszulösen.",

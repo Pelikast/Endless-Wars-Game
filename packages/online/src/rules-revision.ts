@@ -4,4 +4,4 @@
  * Raised by one with every new reference `scripts/golden/reference/replay.txt` (a test holds them
  * together); a game that says none counts as 0.
  */
-export const RULES_REVISION = 1;
+export const RULES_REVISION = 2;

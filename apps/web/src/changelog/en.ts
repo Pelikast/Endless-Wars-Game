@@ -1,5 +1,12 @@
 /** The changes of each version, in English: the reference the other languages follow line for line. */
 export const en = {
+  '0.4.2': [
+    "Each bug of the original games can be fixed on its own: a menu in the game's rules, with one switch and one explanation per bug. All are left as in the original by default; fixing at least one moves you to the leaderboard of fixed games.",
+    "New fix for AW1 and AW2: the computer counts the neutral properties left to capture when it buys its infantry.",
+    "In AW1 and AW2, the computer judges the threats around it more like the original does.",
+    "Playing a community map no longer erases the game in progress without asking.",
+    "Your browser's Back button works on the help and privacy pages.",
+  ],
   '0.4.1': [
     "Daily challenge, in the main menu: every day at 4:00 (Paris time), a new map with both commanders drawn at random, one leaderboard per difficulty, and the previous challenges still playable.",
     "Unloading as in the original games: one entry per carried unit, each one shown on its tile before you confirm. An enemy you could not see, in fog or under water, ambushes the unit instead of causing an error.",

@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const it: Notes = {
+  '0.4.2': [
+    "Ogni bug dei giochi originali si corregge separatamente: un menu nelle regole della partita, con una scelta e una spiegazione per bug. Di base tutto resta come nell’originale; se ne correggi almeno uno, la partita conta nella classifica delle partite corrette.",
+    "Nuova correzione per AW1 e AW2: il computer conta le proprietà neutrali da catturare quando compra la fanteria.",
+    "In AW1 e AW2, il computer valuta le minacce intorno a sé in modo più simile all’originale.",
+    "Giocare una mappa della community non cancella più la partita in corso senza chiedere.",
+    "Il pulsante Indietro del browser funziona nelle pagine di aiuto e privacy.",
+  ],
   '0.4.1': [
     "Sfida del giorno, nel menu principale: ogni giorno alle 4:00 (ora di Parigi), una nuova mappa con i due comandanti sorteggiati, una classifica per difficoltà, e le sfide precedenti restano giocabili.",
     "Sbarco come nei giochi originali: una riga per ogni unità trasportata, ciascuna mostrata sulla sua casella prima di confermare. Un nemico che non vedevi, nella nebbia o sott’acqua, tende un’imboscata all’unità invece di causare un errore.",

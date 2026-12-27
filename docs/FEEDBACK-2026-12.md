@@ -500,7 +500,7 @@ transport and its cargo (lot L).
 - [x] T1. *(high; done 27/12/2026: every zone counter of both games reads the boarding tile, not the Lander census alone; an APC threatens its own tile only)* AW1 and AW2 "Normal" closer to the originals (letter H): the threat bitmap by type masks (AW1 `0x08068F64`, AW2
   `0x080625B8`: Infantry never a threat, the APC one, machine guns not counted), AW2's Lander census `0x080583DC` (cargo read at its
   boarding tile), the sector grids (cargo, weapon 0 only; AW2 `0x080627F4`, AW1 `0x080692E8`). See J1 and J3 above.
-- [ ] T2. *(high)* Amphibious operations (letter E) at Hard, Extreme and Impossible: on island maps the computer plans a crossing
+- [x] T2. *(high; tried 27/12/2026, **not kept**: it made Hard weaker, and Hard already crosses and wins, late: `docs/research/crossing.md`; letter E goes to a later version, below)* Amphibious operations (letter E) at Hard, Extreme and Impossible: on island maps the computer plans a crossing
   (Landers and troops bought together, boarding, crossing, landing near its targets). **Normal and Easy stay the originals' own
   players.** `AI_REVISION` stays 1 (the mission boards are kept by revision); `RULES_REVISION` goes up by one with the new replay reference.
 - [ ] T3. The challenges in stock tried again with the new player (AW1 and AW2 above all), then one year of stock.
@@ -513,7 +513,8 @@ transport and its cargo (lot L).
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
 remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).
-**To do in a later version, no order yet:** C, AW1's and AW2's own battle screens; D, Dual Strike's Survival and Combat modes; F, public
+**To do in a later version, no order yet:** E again, landings at Hard and above that end island maps sooner (several loads together, and going
+for the headquarters once far ahead; measure over 60 days or more, `docs/research/crossing.md`); C, AW1's and AW2's own battle screens; D, Dual Strike's Survival and Combat modes; F, public
 profiles and comments; G, Japanese ROMs; I, a faster showing of the opponents' turns online; L, a "Whole map" button and dialogues in pages in the editor;
 M, the empty band at the bottom of the menus on phones; N, the rank and level measures run again.
 **Closed:** O (a unit that could not enter a mini-cannon's zone: the reader never wrote back, most likely the destroyed pipeline corrected in 0.3.7); P

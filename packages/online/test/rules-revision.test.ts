@@ -6,6 +6,7 @@ import { RULES_REVISION } from '../src/index.js';
 /** The replay reference each revision of the rules was released with (SHA-256 of the file). */
 const REFERENCE: Record<number, string> = {
   1: '1aa99e3d3ad9926a7ff6fcc6aa0e1154a2d76ffedb93d74464dfc243ac8f59a2',
+  2: '4fb142056a7fd8e724ce9da786b903d0b1fe6629227f33587dd9d48530fa2ee0',
 };
 
 describe('the rules revision', () => {
