@@ -7,8 +7,11 @@ import { type Turn } from './context.js';
  * s8 maps: costs are capped at `cap` (110 = "whole map"), -1 is unreached.
  */
 
-/** What the floods read of a decision: the board, what the team sees, and the per-decision caches (the GBA port shares them). */
-export type FloodTurn = Pick<Turn, 's' | 'rules' | 'view' | 'moveCosts' | 'seen'>;
+/**
+ * What the floods read of a decision: the board, what the team sees, and the per-decision caches (the GBA port shares
+ * them). `allUnits`: the computer's unit map holds the units the team does not see too (AW1's, gba/context.ts).
+ */
+export type FloodTurn = Pick<Turn, 's' | 'rules' | 'view' | 'moveCosts' | 'seen'> & { allUnits?: boolean };
 
 /** Shoal or port: where boats meet land units (Dual Strike's ai_sea_units.c; GBA sub_0805ACFC, codes 13 and 11). */
 export const isShore = (t: Pick<FloodTurn, 's'>, idx: number) => t.s.tiles[idx]!.terrain === 'shoal' || t.s.tiles[idx]!.terrain === 'port';
@@ -42,7 +45,7 @@ function moveCosts(t: FloodTurn, mover: Unit): Int16Array {
   return costs;
 }
 
-/** The unit the team sees on each tile, indexed once per decision (visibleUnitAt for every tile). */
+/** The unit the team sees on each tile (any unit with `allUnits`), indexed once per decision (visibleUnitAt for every tile). */
 function seenUnits(t: FloodTurn): (Unit | undefined)[] {
   if (!t.seen) {
     const seen: (Unit | undefined)[] = new Array(t.s.width * t.s.height);
@@ -50,13 +53,13 @@ function seenUnits(t: FloodTurn): (Unit | undefined)[] {
       const i = tileIndex(t.s, u.x, u.y);
       if (u.carriedBy === null && seen[i] === undefined) seen[i] = u;
     }
-    for (let i = 0; i < seen.length; i++) if (seen[i] && !canSeeUnit(t.s, t.view.vis, t.view.team, seen[i]!)) seen[i] = undefined;
+    if (!t.allUnits) for (let i = 0; i < seen.length; i++) if (seen[i] && !canSeeUnit(t.s, t.view.vis, t.view.team, seen[i]!)) seen[i] = undefined;
     t.seen = seen;
   }
   return t.seen;
 }
 
-/** An enemy of `mover` the team sees on the tile: it stops the walk. */
+/** An enemy of `mover` on the unit map of the tile (see `seenUnits`): it stops the walk. */
 function blocks(t: FloodTurn, mover: Unit, idx: number): boolean {
   const o = seenUnits(t)[idx];
   return !!o && o.id !== mover.id && !sameTeam(t.s, o.owner, mover.owner);
@@ -65,7 +68,8 @@ function blocks(t: FloodTurn, mover: Unit, idx: number): boolean {
 /**
  * RangeMap_FillMoves(x, y, type, cap, block): cost for `mover` to walk from
  * `origin` to every tile. With `block`, enemy units the team sees stop the
- * walk (the original's arg4 = 1; the AI does not see through fog here).
+ * walk (the original's arg4 = 1; the AI does not see through fog here, but
+ * for AW1's computer, see `FloodTurn.allUnits`).
  */
 export function fillMoves(t: FloodTurn, mover: Unit, origin: number, cap: number, block: boolean): Int16Array {
   const { s } = t;

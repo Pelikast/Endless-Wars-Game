@@ -20,6 +20,8 @@ export interface UnitPhase {
   index: number;
   take: (t: Turn, u: Unit) => boolean;
   act: (a: Actor) => Outcome;
+  /** The queue keeps slot order: the phase's starter does not call the sort. */
+  unsorted?: true;
 }
 
 export type Phase =
@@ -52,7 +54,7 @@ const transports = (from: number): Phase[] => [
   { index: from + 2, take: ofClass('transport'), act: loadedTransport },
 ];
 /** Phases 14 and 15 (sub_0805D1F0, twice): the Landers (AI class 6). */
-const landers = (from: number): Phase[] => [from, from + 1].map((index) => ({ index, take: ofClass('lander'), act: landerStep }));
+const landers = (from: number): UnitPhase[] => [from, from + 1].map((index) => ({ index, take: ofClass('lander'), act: landerStep }));
 /** The APC's supply run (sub_0805D2A0, type 7 only). */
 const apcPhase = (index: number): UnitPhase => ({ index, take: (_t, u) => u.type === 'apc', act: apcRun });
 
@@ -73,6 +75,12 @@ const AW2_HEAD: Phase[] = [
   apcPhase(16),
 ];
 
+/**
+ * AW1's starters that skip SortAiUnitQueue: the soldiers' (StartAiFootSoldierPhase 0x08063D1C; the capture phase,
+ * QueueUnitsForCapture, does sort), the Landers' (StartAiLanderPhase) and the APC's (StartAiApcSupplyPhase).
+ */
+const slotOrder = (p: UnitPhase): UnitPhase => ({ ...p, unsorted: true });
+
 /** AW1 phases 0-15: one power check fewer. */
 const AW1_HEAD: Phase[] = [
   { index: 0, power: 'first' },
@@ -82,11 +90,11 @@ const AW1_HEAD: Phase[] = [
   direct(5),
   direct(6),
   { index: 7, clearEscorts: true },
-  { index: 8, take: ofClass('foot'), act: soldierStep },
+  slotOrder({ index: 8, take: ofClass('foot'), act: soldierStep }),
   ...transports(9),
   indirectMove(12),
-  ...landers(13),
-  apcPhase(15),
+  ...landers(13).map(slotOrder),
+  slotOrder(apcPhase(15)),
 ];
 
 const TABLES: Record<GbaGame, { clear: Phase[]; fog: Phase[] }> = {

@@ -1,7 +1,7 @@
 import { attackRange, fixesBug, isProperty, playerAt, sameTeam, tileIndex, type GbaTurnStart, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { aiClass, holdings, isEnemy, isShip, starValue, teamOwned, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
+import { aiClass, div, holdings, isEnemy, isShip, starValue, teamOwned, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
 import { fallback } from './fallback.js';
 import { endStep, moveLimit, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
 import { baseDamage, sectorValue } from './sectors.js';
@@ -83,7 +83,8 @@ function enemyHqGoal(a: Actor, plane: Int16Array): number {
 
 /**
  * Mode 2's pick: the nearest own soldier no escort has chosen yet
- * (sub_08059F24, slot order); ships escort the army's Landers instead
+ * (sub_08059F24, slot order; AW1 ListUntargetedFootSoldiersInRange
+ * 0x08061008: row-major order); ships escort the army's Landers instead
  * (sub_0805A008, AW1 0x080610F8: row-major order). The later on ties.
  */
 function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
@@ -91,7 +92,7 @@ function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const ship = isShip(a.st);
   const escorted = s.units.filter((u) => u.owner === a.t.me && u.carriedBy === null && (ship ? u.type === 'lander' : u.type === 'infantry' || u.type === 'mech'));
   const list = escorted.map((u) => ({ idx: tileIndex(s, u.x, u.y), d: plane[tileIndex(s, u.x, u.y)]!, id: u.id }));
-  if (ship) list.sort((x, y) => x.idx - y.idx);
+  if (ship || a.t.game === 'aw1') list.sort((x, y) => x.idx - y.idx);
   const pick = nearest(list, (e) => e.d >= 0 && !a.t.claims.escort.get(e.id));
   if (pick && claim) a.t.claims.escort.set(pick.id, (a.t.claims.escort.get(pick.id) ?? 0) + 1);
   return pick?.idx ?? FALLBACK;
@@ -105,13 +106,19 @@ export function enemyHoldings(t: Turn): number {
   return e;
 }
 
-/** Mode 3's pick (sub_0805EF00): the nearest property the team does not own that holds fewer than n + 1 units of the class. */
+/**
+ * Mode 3's pick (sub_0805EF00; AW1 ChooseNearestPropertyTarget 0x0806094C): the nearest property the team does not own
+ * that holds fewer than n + 1 units of the class, `n = units / min(divisor, enemy holdings)`. AW1 counts the carried
+ * units too (CountOwnUnitsByRole 0x0805EFCC) and divides by __divsi3 (a divisor of 0 gives n = 0).
+ */
 export function propertyGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const { t } = a;
   const props = tilesWhere(t, (terrain, owner) => isProperty(terrain) && (owner === null || !sameTeam(t.s, owner, t.me)));
   const claims = a.cls === 'indirect' ? t.claims.indirect : t.claims.direct;
-  const mine = t.s.units.filter((u) => u.owner === t.me && u.carriedBy === null && aiClass(t.rules, u.type) === a.cls).length;
-  const n = Math.trunc(mine / Math.max(1, Math.min(t.profile.propertyClaimDivisor, enemyHoldings(t))));
+  const aw1 = t.game === 'aw1';
+  const mine = t.s.units.filter((u) => u.owner === t.me && (aw1 || u.carriedBy === null) && aiClass(t.rules, u.type) === a.cls).length;
+  const by = Math.min(t.profile.propertyClaimDivisor, enemyHoldings(t));
+  const n = aw1 ? div(mine, by) : Math.trunc(mine / Math.max(1, by));
   const pick = nearest(entries(plane, props), (e) => claims[e.idx]! <= n);
   if (pick && claim) claims[pick.idx]!++;
   return pick?.idx ?? FALLBACK;
@@ -180,9 +187,15 @@ function frontierGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   return nearest(entries(plane, own))?.idx ?? propertyGoal(a, plane, claim);
 }
 
-/** Mode 6: toward the strongest enemy sector (sub_0805F0EC, read in the assembly): `≥` the best sector so far, then strictly more stars. */
+/**
+ * Mode 6: toward the strongest enemy sector (sub_0805F0EC, read in the assembly): `≥` the best sector so far, then
+ * strictly more stars. AW1 (MoveTowardStrongestEnemySector 0x08065C20) reads a grid nothing fills
+ * (BuildSectorInfluenceMap 0x080696C4 has no caller), so it always falls back, unless the game has this bug fixed
+ * (`sectorGrid`).
+ */
 function massGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
+  if (a.t.game === 'aw1' && !fixesBug(s, 'sectorGrid')) return FALLBACK;
   let best = 1;
   let bestStars = 0;
   let goal = FALLBACK;
@@ -261,6 +274,7 @@ export function wake(a: Actor, plane?: Int16Array): Outcome {
  * sub_0805F4CC: the unit's mode routine: its goal, then sub_080591E4 toward it (mode 4 also by plain distance) and
  * the end step; mode 0 is no action (unless the level wakes it). A mode 4 target on ground the unit cannot enter
  * (flood value above 0x79, the second ring on) is headed for by plain distance alone (AW1 0x08065B58, AW2 0x0805F024).
+ * AW1 has no second try below that: MoveUnitTowardCell (0x08060044) always ends the decision, its end step included.
  */
 export function runMode(a: Actor): Outcome {
   const mode = modeIndex(a);
@@ -270,5 +284,5 @@ export function runMode(a: Actor): Outcome {
   if (goal === FALLBACK) return fallback(a) ?? STAY;
   if (goal === END_STEP) return endStep(a) ?? STAY;
   if (mode === 4 && plane[goal]! > SEARCH_RADIUS + 1) return movePlain(a, goal) ?? endStep(a) ?? STAY;
-  return moveToward(a, goal) ?? (mode === 4 ? movePlain(a, goal) : null) ?? endStep(a) ?? STAY;
+  return moveToward(a, goal) ?? (mode === 4 && a.t.game === 'aw2' ? movePlain(a, goal) : null) ?? endStep(a) ?? STAY;
 }

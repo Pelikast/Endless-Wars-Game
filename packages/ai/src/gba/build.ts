@@ -2,7 +2,7 @@ import { fixesBug, playerAt, unitCost, unitStats, type Action, type Unit, type U
 import { DS_TYPES } from '../ds/kinds.js';
 import { buildStream, type DsRng } from '../ds/random.js';
 import { counterPurchase } from './build-counter.js';
-import { aiClass, holdings, isEnemy, rowOf, searchClass, type Turn } from './context.js';
+import { aiClass, div, holdings, isEnemy, rowOf, searchClass, type Turn } from './context.js';
 import { chooseFactory, factoryKind, freeFactories, type Factory, type FactoryKind } from './factory.js';
 import { modeOf } from './profile.js';
 
@@ -38,9 +38,6 @@ export interface Market {
   own: Unit[];
   factories: Factory[];
 }
-
-/** Integer division as the GBA's __divsi3 does it, 0 for a zero divisor (the library's __div0 path). */
-export const div = (a: number, b: number) => (b === 0 ? 0 : Math.trunc(a / b));
 
 /** A type the rules know and allow; the original's records may weigh types the game lacks. */
 export const available = (m: Market, type: UnitTypeId) => !!m.t.rules.units[type] && !(m.t.rules.choice.bannedUnits ?? []).includes(type);
@@ -121,17 +118,18 @@ export function shares(m: Market): Map<UnitTypeId, number> {
 
 /**
  * sub_08060D4C: the lowest share after the vetoes of sub_08060F74 (no free
- * factory, unaffordable, the anti-air buys Missiles and Fighter without an
- * airport the team does not own), nothing over `[0x08]`; ties → the larger
- * weight (the first such type).
+ * factory, unaffordable and, in AW2 alone, Missiles and Fighter without an
+ * airport the team does not own; AW1's ExcludeUnbuildableAiUnitTypes
+ * 0x080677F8 has the first two only), nothing over `[0x08]`; ties → the
+ * larger weight (the first such type).
  */
 function composition(m: Market): UnitTypeId | null {
   const { t } = m;
   const share = shares(m);
-  const enemyAirport = t.s.tiles.some((tile) => tile.terrain === 'airport' && (tile.owner === null || isEnemy(t, tile.owner)));
+  const airVeto = t.game === 'aw2' && !t.s.tiles.some((tile) => tile.terrain === 'airport' && (tile.owner === null || isEnemy(t, tile.owner)));
   for (const type of GBA_TYPES) {
     const vetoed = !available(m, type) || !hasFactory(m, factoryKind(t.rules, type)) || priceOf(m, type) > Math.min(m.funds, t.options.maxBuyCost ?? Infinity);
-    if (vetoed || ((type === 'missiles' || type === 'fighter') && !enemyAirport)) share.set(type, NO_SHARE);
+    if (vetoed || (airVeto && (type === 'missiles' || type === 'fighter'))) share.set(type, NO_SHARE);
   }
   let low = NO_SHARE;
   let best: UnitTypeId | null = null;

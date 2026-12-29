@@ -1,7 +1,7 @@
 import { firepowerBonus, type UnitTypeId } from '@awm/engine';
 import { phantom } from '../ds/kinds.js';
-import { available, classCount, div, GBA_TYPES, hasFactory, priceOf, shares, type Market } from './build.js';
-import { aiClass, isEnemy, rowOf, type Turn } from './context.js';
+import { available, classCount, GBA_TYPES, hasFactory, priceOf, shares, type Market } from './build.js';
+import { aiClass, div, isEnemy, rowOf, type Turn } from './context.js';
 import { factoryKind } from './factory.js';
 
 /**

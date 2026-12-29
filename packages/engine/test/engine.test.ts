@@ -155,6 +155,33 @@ describe('AW1 COs (table 0x08284980)', () => {
       expect(s.units.map((u) => u.hp)).toEqual([20, 20, 100]);
     }
   });
+
+  // PickMeteorTargetByValue 0x0806334C walks the enemies' slots, carried units included, at their boarding tile.
+  it('centres AW1’s meteor on a carried unit’s boarding tile, unless phantom units are fixed', () => {
+    const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
+    const map = makeMap([...Array<TerrainId>(14).fill('plain'), ['hq', 0], ['hq', 1]], {
+      rules: { base: 'aw1' },
+      players: [{ army: 'os', co: 'aw1:sturm' }, { army: 'bm', co: 'aw1:andy' }],
+      units: [
+        { type: 'tank', owner: 1, x: 3, y: 0 },
+        { type: 'tank', owner: 1, x: 7, y: 0 },
+        { type: 'apc', owner: 1, x: 12, y: 0 },
+        { type: 'infantry', owner: 1, x: 5, y: 0 },
+      ],
+    });
+    for (const [fixBugs, hit] of [[undefined, 2], [['phantomCargo'] as const, 1]] as const) {
+      for (const seed of [1, 2, 3, 4]) {
+        const s = createGame(map, rules, seed);
+        if (fixBugs) s.fixBugs = fixBugs;
+        const [, , apc, rider] = s.units;
+        rider!.carriedBy = apc!.id;
+        apc!.cargo = [rider!.id];
+        s.players[0]!.charge = 1e9;
+        applyAction(s, rules, { type: 'power', which: 'power' });
+        expect(s.units.slice(0, 2).filter((u) => u.hp < 100)).toHaveLength(hit);
+      }
+    }
+  });
 });
 
 describe('defeat', () => {

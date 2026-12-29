@@ -47,6 +47,8 @@ export const it: Messages = {
       landerCount: 'Sbarchi calcolati male',
       joinGuard: 'Protezione persa',
       neutralCap: 'Troppo pochi soldati',
+      sectorGrid: 'Settore forte ignorato',
+      hqLimit: 'QG nemico ignorato',
     },
     help: {
       soldierFire: 'I soldati del computer spesso non attaccano quando non c’è pericolo e attaccano quando è rischioso: il suo controllo è scritto al contrario.',
@@ -55,6 +57,8 @@ export const it: Messages = {
       landerCount: 'Quando scelgono dove sbarcare, i mezzi da sbarco del computer contano male le unità armate già a terra.',
       joinGuard: 'Un’unità da proteggere perde la protezione quando un’altra si unisce a lei.',
       neutralCap: 'Quando decide se comprare soldati, il computer non conta mai le proprietà neutrali: ne compra troppo pochi per conquistarle.',
+      sectorGrid: 'Alcune unità del computer dovrebbero dirigersi verso la zona dove il nemico è più forte, ma il gioco non registra mai questa informazione.',
+      hqLimit: 'Il computer guarda solo i primi 32 edifici del suo elenco per trovare il QG nemico: su una mappa grande può non vederlo.',
     },
   },
   mainMenu: {

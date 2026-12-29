@@ -2,7 +2,7 @@ import { isProperty, sameTeam, tileIndex, type GbaRide, type TerrainId } from '@
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves } from '../ds/range.js';
 import { pickAttack } from './attack.js';
-import { seenAt, soldierFires, tileOf, unownedTarget, type Actor } from './context.js';
+import { div, mapUnit, soldierFires, tileOf, unownedTarget, type Actor } from './context.js';
 import { fallback, waitsForLander } from './fallback.js';
 import { searchFlood, wake } from './modes.js';
 import { endStep, moveToward, SEARCH_RADIUS } from './move.js';
@@ -39,7 +39,7 @@ function captureScan(a: Actor, target: number | null): Outcome {
   let best = -1;
   let dest = -1;
   for (const [idx, r] of [...a.moves.reach].sort((x, y) => x[0] - y[0])) {
-    if (seenAt(a, idx)) continue;
+    if (mapUnit(a, idx)) continue;
     if (target !== null && s.tiles[idx]!.terrain === 'silo') return { dest: idx, then: { type: 'launch', x: target % s.width, y: Math.floor(target / s.width) } };
     if (!capturable(a, idx)) continue;
     const v = r.cost + (BONUS[s.tiles[idx]!.terrain] ?? 0);
@@ -58,15 +58,19 @@ export function captureRoutine(a: Actor): Outcome {
 }
 
 /**
- * Step 4 of phase 9 (sub_0804151C, sub_08058058, sub_08058144): the nearest
- * capturable property or AW2 silo of the search flood (the first entry on
- * ties) that at most `q` soldiers already head for, `q = soldiers /
- * profile[0x09]` (0 → profile[0x00]).
+ * Step 4 of phase 9 (sub_0804151C, sub_08058058, sub_08058144; AW1
+ * ClaimNearestPropertyBelowLimit 0x0805F11C): the nearest capturable property
+ * or AW2 silo of the search flood (the first entry on ties) that at most `q`
+ * soldiers already head for, `q = soldiers / profile[0x09]`. AW2 takes
+ * profile[0x00] for a quotient of 0 and counts the soldiers on the board; AW1
+ * keeps the 0 and counts the carried ones too (CountOwnUnitsByRole 0x0805EFCC).
  */
 export function footGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const { t } = a;
-  const soldiers = t.s.units.filter((u) => u.owner === t.me && u.carriedBy === null && (u.type === 'infantry' || u.type === 'mech')).length;
-  const q = (t.profile.footClaimDivisor ? Math.trunc(soldiers / t.profile.footClaimDivisor) : 0) || t.profile.minSoldiers;
+  const aw1 = t.game === 'aw1';
+  const soldiers = t.s.units.filter((u) => u.owner === t.me && (aw1 || u.carriedBy === null) && (u.type === 'infantry' || u.type === 'mech')).length;
+  const quotient = div(soldiers, t.profile.footClaimDivisor);
+  const q = aw1 ? quotient : quotient || t.profile.minSoldiers;
   // The property list (sub_0804151C) then, in AW2, the missile silos at `max(0, cost − 5)` (sub_08058058).
   const list: [number, number][] = [];
   plane.forEach((d, idx) => {

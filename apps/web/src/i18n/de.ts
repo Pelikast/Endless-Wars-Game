@@ -47,6 +47,8 @@ export const de: Messages = {
       landerCount: 'Falsche Landewahl',
       joinGuard: 'Schutz verloren',
       neutralCap: 'Zu wenige Soldaten',
+      sectorGrid: 'Stärkster Sektor ignoriert',
+      hqLimit: 'Feindliches HQ übersehen',
     },
     help: {
       soldierFire: 'Die Soldaten des Computers greifen oft nicht an, wenn es sicher ist, und greifen an, wenn es riskant ist: Die Prüfung ist verkehrt herum geschrieben.',
@@ -55,6 +57,8 @@ export const de: Messages = {
       landerCount: 'Bei der Wahl des Landeplatzes zählen die Landungsboote des Computers die bewaffneten Einheiten an Land falsch.',
       joinGuard: 'Eine zu schützende Einheit verliert ihren Schutz, wenn sich eine andere mit ihr vereint.',
       neutralCap: 'Beim Entscheid über den Kauf von Soldaten zählt der Computer neutrale Gebäude nie mit: Er kauft zu wenige, um sie einzunehmen.',
+      sectorGrid: 'Manche Einheiten des Computers sollen in den Teil der Karte ziehen, in dem der Gegner am stärksten ist, doch das Spiel trägt diese Information nie ein.',
+      hqLimit: 'Der Computer sucht das feindliche HQ nur unter den ersten 32 Gebäuden seiner Liste: Auf großen Karten kann er es übersehen.',
     },
   },
   mainMenu: {

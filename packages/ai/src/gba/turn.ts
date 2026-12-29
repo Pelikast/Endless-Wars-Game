@@ -1,9 +1,9 @@
-import { movePoints, pathTo, playerAt, powerIndex, tileIndex, unitById, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { pathTo, playerAt, powerIndex, tileIndex, unitById, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import type { LevelOptions } from '../level-options.js';
 import { fogSafe } from '../ds/turn.js';
 import { gbaPurchase } from './build.js';
-import { aiClass, newActor, newTurn, type Actor, type GbaGame, type Turn } from './context.js';
+import { aiClass, newActor, newTurn, planMove, type Actor, type GbaGame, type Turn } from './context.js';
 import { waitsForLander } from './fallback.js';
 import { clearFoundRide, footGoal, noGoalRequest } from './foot.js';
 import { recall, type Cursor } from './memo.js';
@@ -26,10 +26,11 @@ import { serviceStep } from './service.js';
  * the later phases, as in the original.
  */
 
-/** sub_0805D344: the phase's units that have not acted, the most CO-adjusted movement first, slot order among equals (stable sort). */
+/** sub_0805D344 (AW1 0x0806417C): the phase's units that have not acted, the most movement (planMove) first, slot order among equals (stable sort); slot order alone in an unsorted phase. */
 function queue(t: Turn, phase: UnitPhase): Unit[] {
   const units = t.s.units.filter((u) => u.owner === t.me && !u.done && u.carriedBy === null && phase.take(t, u));
-  const move = new Map(units.map((u) => [u.id, movePoints(t.s, t.rules, u)]));
+  if (phase.unsorted) return units;
+  const move = new Map(units.map((u) => [u.id, planMove(t, u)]));
   return units.sort((a, b) => move.get(b.id)! - move.get(a.id)!);
 }
 

@@ -2,7 +2,7 @@ import { isProperty, playerAt, tileIndex, unitById, type GbaRide, type Unit } fr
 import { phantom } from '../ds/kinds.js';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { lastSide, occupied, passable, seenAt, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
+import { lastSide, mapUnit, occupied, passable, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
 import { enemyHoldings, frontier } from './modes.js';
 import { endStep, escape, floodRing, moveToward, RING, SEARCH_RADIUS } from './move.js';
 import { fallback } from './fallback.js';
@@ -126,7 +126,7 @@ export function emptyTransport(a: Actor): Outcome {
  * also asks that the cargo could stand there (no drop from over the sea).
  */
 function dropSide(a: Actor, target: number, cargo: Unit): number {
-  return lastSide(a, target, (n) => a.moves.reach.has(n) && !(n !== tileOf(a) && seenAt(a, n)) && passable(a, n, cargo));
+  return lastSide(a, target, (n) => a.moves.reach.has(n) && !(n !== tileOf(a) && mapUnit(a, n)) && passable(a, n, cargo));
 }
 
 /**
@@ -135,6 +135,9 @@ function dropSide(a: Actor, target: number, cargo: Unit): number {
  * ring (the ring first, then the costliest tile; the first in row-major order
  * on ties), else onto the first frontier tile; the drop claims the property
  * for the soldiers. A drop side in column 0 is refused (`stand x > 0`).
+ * AW1 (TryUnloadTransport 0x08064960) claims the property of the tile the
+ * transport stops on instead, not of the drop; on a tile that is none, the
+ * count goes before the property array (entry -1) and nothing reads it.
  */
 export function unload(a: Actor): Outcome {
   const { t } = a;
@@ -161,8 +164,9 @@ export function unload(a: Actor): Outcome {
   const property = pick((idx) => (isProperty(t.s.tiles[idx]!.terrain) && !teamOwned(t, idx) ? plane.get(idx)! : 0));
   const drop = property ?? pick((idx) => front[idx]!);
   if (!drop) return null;
-  if (property) t.claims.foot[property[0]]!++;
   const [target, side] = drop;
+  const claimed = t.game === 'aw1' ? side : target;
+  if (property && isProperty(t.s.tiles[claimed]!.terrain)) t.claims.foot[claimed]!++;
   return { dest: side, then: { type: 'unload', drops: [{ unit: cargo.id, x: target % t.s.width, y: Math.floor(target / t.s.width) }] } };
 }
 

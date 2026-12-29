@@ -188,9 +188,16 @@ function cargoMode(t: Turn, cargo: Unit): number {
   return cargo.type === 'piperunner' ? 9 : 0;
 }
 
-/** sub_0805B4D8: the first enemy HQ (an HQ the team does not own) in the class's groups. */
+/** FindEnemyHqInPropertySet 0x080625AC reads so many entries of a class's list, where each group's end marker takes one too. */
+const AW1_HQ_ENTRIES = 32;
+
+/** sub_0805B4D8: the first enemy HQ (an HQ the team does not own) in the class's groups; AW1 only looks at the first entries, unless the game has this bug fixed (`hqLimit`). */
 function enemyHq(t: Turn, cls: number): number {
-  for (const group of groupsOf(t, cls)) for (const idx of group) if (t.s.tiles[idx]!.terrain === 'hq' && !teamOwned(t, idx)) return idx;
+  let left = t.game === 'aw1' && !fixesBug(t.s, 'hqLimit') ? AW1_HQ_ENTRIES : Infinity;
+  for (const group of groupsOf(t, cls)) {
+    for (const idx of group.slice(0, Math.max(0, left))) if (t.s.tiles[idx]!.terrain === 'hq' && !teamOwned(t, idx)) return idx;
+    left -= group.length + 1;
+  }
   return -1;
 }
 

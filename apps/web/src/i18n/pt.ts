@@ -47,6 +47,8 @@ export const pt: Messages = {
       landerCount: 'Desembarques errados',
       joinGuard: 'Proteção perdida',
       neutralCap: 'Poucos soldados',
+      sectorGrid: 'Setor forte ignorado',
+      hqLimit: 'QG inimigo ignorado',
     },
     help: {
       soldierFire: 'Os soldados do computador muitas vezes não atacam quando é seguro e atacam quando é arriscado: o teste dele está escrito ao contrário.',
@@ -55,6 +57,8 @@ export const pt: Messages = {
       landerCount: 'Ao escolher onde desembarcar, as lanchas do computador contam mal as unidades armadas que já estão em terra.',
       joinGuard: 'Uma unidade a proteger perde a proteção quando outra se junta a ela.',
       neutralCap: 'Ao decidir se compra soldados, o computador nunca conta as propriedades neutras: compra poucos demais para capturá-las.',
+      sectorGrid: 'Algumas unidades do computador deveriam seguir para a área onde o inimigo é mais forte, mas o jogo nunca regista essa informação.',
+      hqLimit: 'O computador só olha os 32 primeiros edifícios da sua lista para encontrar o QG inimigo: num mapa grande pode não o ver.',
     },
   },
   mainMenu: {

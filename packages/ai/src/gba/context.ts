@@ -3,6 +3,7 @@ import {
   canSeeUnit,
   fixesBug,
   isProperty,
+  movePoints,
   playerAt,
   powerIndex,
   sameTeam,
@@ -149,7 +150,11 @@ export function newTurn(s: GameState, rules: Ruleset, game: GbaGame, options: Le
   const n = s.width * s.height;
   const gs = options.game ?? gameSeed(s);
   return {
-    s, rules, me, game, view: { team: p.team, vis: actingVision(s, rules, me) }, fog: s.fog || s.weather === 'rain',
+    s, rules, me, game, view: { team: p.team, vis: actingVision(s, rules, me) },
+    // AW1 picks its step table by the fog flag alone (RunNextAiStep 0x08068524).
+    fog: s.fog || (game === 'aw2' && s.weather === 'rain'),
+    // AW1's unit map holds every unit not on board for a computer player, hidden and dived ones too (RefreshMapUnits 0x08023EB0).
+    allUnits: game === 'aw1',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
     claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map(), escortsCleared: false }, requests: new Map(),
     gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, turnStart: null, zones: [null, null, null],
@@ -198,7 +203,7 @@ export function newActor(t: Turn, u: Unit, phase: number): Actor {
   const rng = unitStream(t.seed, phase, powerIndex(playerAt(t.s, t.me).powerState), u.id);
   return {
     t, u, st, cls: aiClass(t.rules, u.type), row, rng, roll: rng.below(100), mode: modeOf(t, u), service: serviceOf(u), serviceMove: false,
-    moves: destinations(t.s, t.rules, u, t.view), threat: null,
+    moves: destinations(t.s, t.rules, u, t.view, t.allUnits ? () => true : undefined), threat: null,
   };
 }
 
@@ -256,8 +261,21 @@ export function sides(a: Actor, idx: number): number[] {
 /** The last side of `idx` (in `sides` order) that `ok` accepts, -1 for none: the originals keep overwriting their pick. */
 export const lastSide = (a: Actor, idx: number, ok: (n: number) => boolean) => sides(a, idx).filter(ok).pop() ?? -1;
 
-/** Any unit standing on the tile (the map's unit plane, which the original reads whatever the fog), the actor excepted (it is off the plane while it decides). */
-export const occupied = (a: Actor, idx: number) => a.t.s.units.some((u) => u.carriedBy === null && u.id !== a.u.id && tileIndex(a.t.s, u.x, u.y) === idx);
+/** The unit standing on the tile whatever the fog, the actor excepted (it is off the unit map while it decides). */
+const standingOn = (a: Actor, idx: number) => a.t.s.units.find((u) => u.carriedBy === null && u.id !== a.u.id && tileIndex(a.t.s, u.x, u.y) === idx);
+export const occupied = (a: Actor, idx: number) => standingOn(a, idx) !== undefined;
+/** The unit of the computer's unit map on a tile, what its stops, joins, drops and captures test (CanAiUnitStopAtCell 0x0806049C): any unit in AW1 (see `allUnits`), the one the team sees in AW2. */
+export const mapUnit = (a: Actor, idx: number) => (a.t.allUnits ? standingOn(a, idx) : seenAt(a, idx));
+
+/**
+ * The movement the computer plans with: AW1 reads the type's own (SortAiUnitQueue 0x0806417C, GetMovementPointsLimitedByFuel
+ * 0x0805F1F8, RequestTransportIfFaster 0x08063068), without the CO's bonus, which only its movement range adds
+ * (CalculateUnitMovementRange); AW2 the CO-adjusted one (sub_08042D1C).
+ */
+export const planMove = (t: Turn, u: Unit) => (t.game === 'aw1' ? unitStats(t.rules, u.type).move : movePoints(t.s, t.rules, u));
+
+/** Integer division as the GBA's __divsi3 does it, 0 for a zero divisor (the library's __div0 path). */
+export const div = (a: number, b: number) => (b === 0 ? 0 : Math.trunc(a / b));
 /** The tile is open to `u` (the actor by default). */
 export const passable = (a: Actor, idx: number, u: Unit = a.u) => tileMoveCost(a.t.s, a.t.rules, u, idx % a.t.s.width, Math.floor(idx / a.t.s.width)) > 0;
 

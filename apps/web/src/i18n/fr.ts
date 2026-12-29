@@ -46,6 +46,8 @@ export const fr: Messages = {
       landerCount: 'Débarquements faussés',
       joinGuard: 'Protection perdue',
       neutralCap: 'Trop peu de soldats',
+      sectorGrid: 'Secteur fort ignoré',
+      hqLimit: 'QG ennemi ignoré',
     },
     help: {
       soldierFire: 'Les soldats de l’ordinateur refusent souvent d’attaquer quand c’est sans danger, et attaquent quand c’est risqué : son test est écrit à l’envers.',
@@ -54,6 +56,8 @@ export const fr: Messages = {
       landerCount: 'Pour choisir où débarquer, les barges de l’ordinateur comptent mal les unités armées déjà à terre.',
       joinGuard: 'Une unité à protéger perd sa protection quand une autre la rejoint.',
       neutralCap: 'Pour décider d’acheter des soldats, l’ordinateur ne compte jamais les propriétés neutres : il en achète trop peu pour les capturer.',
+      sectorGrid: 'Certaines unités de l’ordinateur devraient se diriger vers la zone où l’ennemi est le plus fort, mais le jeu ne remplit jamais cette information.',
+      hqLimit: 'L’ordinateur ne regarde que les 32 premiers bâtiments de sa liste pour trouver le QG ennemi : sur une grande carte, il peut le manquer.',
     },
   },
   mainMenu: {

@@ -3,7 +3,7 @@ import { strayPick } from '../level-options.js';
 import { movedTo } from '../options.js';
 import type { Outcome, Plan } from '../ds/context.js';
 import { ringAround } from '../ds/range.js';
-import { aiClass, isEnemy, reachCost, seenAt, starValue, tileOf, type Actor } from './context.js';
+import { aiClass, isEnemy, mapUnit, reachCost, seenAt, starValue, tileOf, type Actor } from './context.js';
 import { threatened } from './threat.js';
 
 /**
@@ -41,7 +41,7 @@ export function standTile(a: Actor, target: number): number {
   for (const [dx, dy] of SIDES) {
     if (!inBounds(s, x + dx, y + dy)) continue;
     const n = tileIndex(s, x + dx, y + dy);
-    if (reachCost(a, n) < 0 || (n !== own && seenAt(a, n))) continue;
+    if (reachCost(a, n) < 0 || (n !== own && mapUnit(a, n))) continue;
     const v = starValue(a, n) + (threatened(a, n) ? 0 : 100);
     if (v >= best) {
       best = v;

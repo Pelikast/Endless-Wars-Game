@@ -33,7 +33,14 @@ const AW2_DEFAULT: Aw2Co = { pct: 25, chance: 95, hook: 'first' };
 /** Salt of the power checks' stream. */
 const POWER = 11;
 
-const hurtUnit = (t: Turn) => t.s.units.some((u) => u.owner === t.me && u.carriedBy === null && u.hp <= 90);
+/** A unit at 90 HP or less; AW1's walk of the slots counts the carried ones too (ShouldUsePowerToRepair 0x08063274). */
+const hurtUnit = (t: Turn) => t.s.units.some((u) => u.owner === t.me && (t.game === 'aw1' || u.carriedBy === null) && u.hp <= 90);
+
+/**
+ * ShouldAiUseSnowPower 0x080632D4: not while it snows, except under a weather mode that holds it (2 fixed by a mission's
+ * script, 3 chosen in the rules): the map's own weather, not clear and never drawn (MapDef.randomWeather is mode 1).
+ */
+const aw1SnowAllowed = ({ s }: Turn) => s.weather !== 'snow' || (!s.randomWeather && s.defaultWeather !== 'clear');
 
 /** AW2 hooks sub_0805C1C4 (first check), sub_0805C208 (Andy), sub_0805C268 (Olaf: not while snowing), sub_0805C1D8 (Eagle), sub_0805C1C0 (Drake, Hawke). */
 function aw2Hook(t: Turn, co: Aw2Co, check: Check, superPower: boolean): boolean {
@@ -56,7 +63,7 @@ function aw1Hook(t: Turn, id: string, check: Check): boolean {
   if (id === 'eagle') return check === 'last';
   if (check !== 'first') return false;
   if (id === 'andy') return hurtUnit(t);
-  return id !== 'olaf' || t.s.weather !== 'snow';
+  return id !== 'olaf' || aw1SnowAllowed(t);
 }
 
 /** The power this check uses, or null. `index` is the check's phase (its draw comes from a stream of the turn, the phase and the power state). */

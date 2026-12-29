@@ -1,7 +1,7 @@
-import { isProperty, movePoints, playerAt, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
+import { isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { isShip, searchClass, seenAt, starValue, tileOf, type Actor, type GbaGame, type Turn } from './context.js';
+import { isShip, mapUnit, planMove, searchClass, starValue, tileOf, type Actor, type GbaGame, type Turn } from './context.js';
 import { threatened } from './threat.js';
 
 /**
@@ -77,8 +77,8 @@ export function waitAt(a: Actor, dest: number): Outcome {
   return dest === tileOf(a) ? STAY : { dest, then: { type: 'wait' } };
 }
 
-/** sub_08058224 (AW1 0x0805F1F8): how far a unit goes this turn, its CO-adjusted move or its fuel if lower. */
-export const moveLimit = (a: Actor) => Math.min(movePoints(a.t.s, a.t.rules, a.u), a.u.fuel);
+/** sub_08058224 (AW1 0x0805F1F8): how far a unit goes this turn, its move (planMove) or its fuel if lower. */
+export const moveLimit = (a: Actor) => Math.min(planMove(a.t, a.u), a.u.fuel);
 
 /** sub_0805C988: the row or the column of a standing Black Hole laser. */
 function onLaserLine(t: Turn, idx: number): boolean {
@@ -106,7 +106,7 @@ function nearEnemyHq(t: Turn, idx: number): boolean {
 /** sub_08059674: may the actor end its move on this tile? (modes.md § 3) */
 export function canStop(a: Actor, idx: number): boolean {
   const { s } = a.t;
-  if (seenAt(a, idx) || onLaserLine(a.t, idx)) return false;
+  if (mapUnit(a, idx) || onLaserLine(a.t, idx)) return false;
   const tile = s.tiles[idx]!;
   if (tile.terrain === 'silo') return false;
   if (!isProperty(tile.terrain)) return true;

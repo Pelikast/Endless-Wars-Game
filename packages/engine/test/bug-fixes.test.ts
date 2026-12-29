@@ -11,7 +11,7 @@ import {
   type BugFixes,
 } from '../src/index.js';
 
-const ALL = ['soldierFire', 'scoreWrap', 'phantomCargo', 'landerCount', 'joinGuard', 'neutralCap'] as const;
+const ALL = ['soldierFire', 'scoreWrap', 'phantomCargo', 'landerCount', 'joinGuard', 'neutralCap', 'sectorGrid', 'hqLimit'] as const;
 
 describe('the original games’ bugs fixed one by one', () => {
   it('lists each game’s bugs in a fixed order (stored for ever)', () => {
@@ -27,7 +27,7 @@ describe('the original games’ bugs fixed one by one', () => {
     for (const id of ALL) expect(fixesBug({}, id) || fixesBug({ fixBugs: [] }, id)).toBe(false);
   });
 
-  it('reads the `true` of earlier versions as the first five fixes, never the sixth', () => {
+  it('reads the `true` of earlier versions as the first five fixes, never a later one', () => {
     expect(ALL.filter((id) => fixesBug({ fixBugs: true }, id))).toEqual(ALL.slice(0, 5));
     expect(enabledBugFixes(true, 'aw1')).toEqual(ALL.slice(0, 5));
     expect(enabledBugFixes(true, 'aw2')).toEqual(['scoreWrap', 'phantomCargo']);
@@ -55,7 +55,7 @@ describe('the original games’ bugs fixed one by one', () => {
   it('reads stored values, anything else as none', () => {
     expect(readBugFixes(true)).toBe(true);
     expect(readBugFixes(['neutralCap', 'soldierFire'])).toEqual(['soldierFire', 'neutralCap']);
-    for (const v of [false, undefined, null, 'soldierFire', 1, {}, [], ['nothing'], [1], Array(7).fill('scoreWrap')]) expect(readBugFixes(v)).toBeUndefined();
+    for (const v of [false, undefined, null, 'soldierFire', 1, {}, [], ['nothing'], [1], Array(ALL.length + 1).fill('scoreWrap')]) expect(readBugFixes(v)).toBeUndefined();
     expect(isBugFixes([])).toBe(true);
   });
 

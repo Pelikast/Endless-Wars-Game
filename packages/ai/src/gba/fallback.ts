@@ -1,4 +1,4 @@
-import type { UnitTypeId } from '@awm/engine';
+import { isProperty, type UnitTypeId } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { fillMoves, isShore } from '../ds/range.js';
 import { isListed, lastSide, occupied, reachCost, tileOf, type Actor, type Turn } from './context.js';
@@ -42,12 +42,14 @@ function landerZones(t: Turn): Int16Array | null {
 /**
  * sub_0805A854 / sub_0805C128 (AW1 0x0806193C): the side of the shore tile to
  * wait on (left, right, up, down; the last wins): empty, reachable this turn,
- * not shoal nor port, and no property but the army's own.
+ * not shoal nor port, and no property but the army's own; AW1 refuses its own
+ * too (SetCellIfFreeOfUnitAndProperty 0x080631C0).
  */
 function besideShore(a: Actor, shore: number): number {
   return lastSide(a, shore, (n) => {
     const tile = a.t.s.tiles[n]!;
-    return !(occupied(a, n) || reachCost(a, n) < 0 || isShore(a.t, n) || (isListed(tile.terrain) && tile.owner !== a.t.me));
+    const refused = a.t.game === 'aw1' ? isProperty(tile.terrain) : isListed(tile.terrain) && tile.owner !== a.t.me;
+    return !(occupied(a, n) || reachCost(a, n) < 0 || isShore(a.t, n) || refused);
   });
 }
 

@@ -1,7 +1,7 @@
-import { movePoints, tileIndex, unitStats, type GbaRide, type Unit, type UnitTypeId } from '@awm/engine';
+import { tileIndex, unitStats, type GbaRide, type Unit, type UnitTypeId } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { phantom } from '../ds/kinds.js';
-import { reachCost, tileOf, type Actor, type Turn } from './context.js';
+import { planMove, reachCost, tileOf, type Actor, type Turn } from './context.js';
 import { floodRing } from './move.js';
 
 /**
@@ -16,8 +16,8 @@ const APC_RIDE: GbaRide = 1;
 export const COPTER_RIDE: GbaRide = 2;
 export const LANDER_RIDE: GbaRide = 3;
 
-/** sub_08042D1C: a type's movement for the army (CO bonus included). */
-export const moveOf = (t: Turn, type: UnitTypeId, idx: number) => movePoints(t.s, t.rules, phantom(t.s.width, type, idx, t.me));
+/** A type's movement for the army (planMove: AW2's sub_08042D1C with the CO bonus, AW1's own). */
+export const moveOf = (t: Turn, type: UnitTypeId, idx: number) => planMove(t, phantom(t.s.width, type, idx, t.me));
 
 /**
  * sub_0805FC1C: the first own transport (slot order) the unit can reach this

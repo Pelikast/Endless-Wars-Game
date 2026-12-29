@@ -19,6 +19,10 @@ const BUG_FIXES = [
   { id: 'joinGuard', games: ['aw1'] },
   // The soldier cap reads the neutral army's property counters, which are never filled.
   { id: 'neutralCap', games: ['aw1', 'aw2'] },
+  // AW1 never fills the computer's sector grid (BuildSectorInfluenceMap 0x080696C4 has no caller): its mode 6 always falls back.
+  { id: 'sectorGrid', games: ['aw1'] },
+  // AW1 looks for the enemy HQ in the first 32 entries of a property set only (FindEnemyHqInPropertySet 0x080625AC).
+  { id: 'hqLimit', games: ['aw1'] },
 ] as const satisfies readonly { id: string; games: readonly GameId[] }[];
 
 export type BugFixId = (typeof BUG_FIXES)[number]['id'];
