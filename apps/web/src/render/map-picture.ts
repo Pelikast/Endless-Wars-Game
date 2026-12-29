@@ -2,6 +2,7 @@ import { Container, Rectangle, type Renderer } from 'pixi.js';
 import { GAME_RULES, resolveRuleset, type MapDef } from '@awm/engine';
 import { mosaicMap } from '../brand/title-maps.js';
 import { previewState } from '../editor/doc.js';
+import { armySides } from './army-sides.js';
 import { animatedSprites, extractCanvas } from './readback.js';
 import { restingUnits } from './resting-units.js';
 import type { BoardTheme } from './theme.js';
@@ -33,7 +34,7 @@ export function mapPicture(renderer: Renderer, theme: BoardTheme, map: MapDef): 
   const root = new Container();
   root.addChild(theme.terrain(s, armies, TILE, map.landscape));
   const units = root.addChild(new Container());
-  for (const c of restingUnits(theme, s.units, armies, TILE)) units.addChild(c);
+  for (const c of restingUnits(theme, s.units, armies, armySides(map), TILE)) units.addChild(c);
   const anims = animatedSprites(units);
   for (const a of anims) a.stop();
   const count = Math.max(1, ...anims.map((a) => a.totalFrames));

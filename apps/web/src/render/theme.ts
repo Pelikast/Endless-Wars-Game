@@ -22,7 +22,7 @@ export interface UnitLook {
   dived: boolean;
   capturing: boolean;
   loaded: boolean;
-  /** Mirrored to look right (`facesRight`): the drawings face left. */
+  /** Mirrored to look right (`armySides`): the drawings face left. */
   faceRight: boolean;
   /** How the marks of its low supplies blink (`supplyBlink`), null when it is short of nothing or shown out of a game. */
   supply: SupplyBlink | null;

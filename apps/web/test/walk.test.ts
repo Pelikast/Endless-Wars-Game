@@ -14,10 +14,10 @@ import { Session } from '../src/game/session.js';
 import { drops } from '../src/game/unloads.js';
 
 describe('unit facing and walking', () => {
-  it('turns round the units of the first and third players, as the games do', () => {
+  it('keeps the games\' slot rule as the fallback: first and third players turned round', () => {
     expect([0, 1, 2, 3, 4].map(facesRight)).toEqual([true, false, true, false, false]);
-    expect(restingHeading(0)).toBe('right');
-    expect(restingHeading(1)).toBe('left');
+    expect(restingHeading(true)).toBe('right');
+    expect(restingHeading(false)).toBe('left');
   });
 
   it('takes the heading of each step', () => {
@@ -170,6 +170,26 @@ describe('the side a unit without walking drawings looks to', () => {
     return { ctrl, view, id, right };
   }
 
+  it('turns the armies to face each other when the first one starts on the right', () => {
+    const island = DEMO_MAPS.island!;
+    const { width } = island;
+    const map = {
+      ...island,
+      tiles: island.tiles.map((_, i) => island.tiles[i - (i % width) + width - 1 - (i % width)]!),
+      units: island.units.map((u) => ({ ...u, x: width - 1 - u.x })),
+    };
+    const ctrl = new Controller(new Session({ mapId: 'mirrored', map, base: 'aw1', cos: [null, null], seed: 1 }));
+    ctrl.tap(0, 0); // dismisses the "day 1" screen
+    const looks = new Set<string>();
+    const theme: BoardTheme = {
+      armyColor: () => 0,
+      terrain: () => new Container(),
+      unit: (unit, look) => (looks.add(`${unit.owner} ${look.faceRight}`), new Container()),
+    };
+    new BoardView(theme, new Camera(1, width, map.height), ctrl).frame(0);
+    expect([...looks].sort()).toEqual(['0 false', '1 true']);
+  });
+
   it('turns to the side it moved to while its menu is open, and back once the move is taken back', () => {
     const { ctrl, view, right } = board();
     expect(right()).toBe(true);
@@ -219,17 +239,19 @@ describe('a unit whose order is being chosen', () => {
     expect(lastHeading([4, 3], [[3, 3], [3, 4]])).toBe('down');
   });
 
+  const sides = [true, false];
+
   it('walks on where it arrived when its drawings hold it, sideways if it did not move', () => {
     const holds = () => true;
-    expect(marchOf(undefined, ghost([[4, 2]]), holds)).toEqual({ id: unit.id, heading: 'up', at: [4, 2] });
-    expect(marchOf(undefined, ghost([]), holds)).toEqual({ id: unit.id, heading: restingHeading(unit.owner), at: [4, 3] });
+    expect(marchOf(undefined, ghost([[4, 2]]), holds, sides)).toEqual({ id: unit.id, heading: 'up', at: [4, 2] });
+    expect(marchOf(undefined, ghost([]), holds, sides)).toEqual({ id: unit.id, heading: 'right', at: [4, 3] });
     // Selected, not yet moved: sideways towards the resting side.
-    expect(marchOf(unit, null, holds)).toEqual({ id: unit.id, heading: restingHeading(unit.owner), at: [4, 3] });
+    expect(marchOf(unit, null, holds, sides)).toEqual({ id: unit.id, heading: 'right', at: [4, 3] });
   });
 
   it('stands still in its resting drawing on other themes (Dual Strike)', () => {
-    expect(marchOf(undefined, ghost([[4, 2]]), () => false)).toBeNull();
-    expect(marchOf(undefined, null, () => true)).toBeNull();
+    expect(marchOf(undefined, ghost([[4, 2]]), () => false, sides)).toBeNull();
+    expect(marchOf(undefined, null, () => true, sides)).toBeNull();
   });
 
   /** The headings the board asks its theme to draw a walker for, with AW1's and AW2's walkers or Dual Strike's. */

@@ -2,6 +2,9 @@
 import type { Notes } from './types.js';
 
 export const it: Notes = {
+  '0.4.5': [
+    "Sulla mappa, le unità di ogni esercito guardano ora verso gli avversari, da qualunque lato inizino: a volte davano loro le spalle.",
+  ],
   '0.4.4': [
     "Sfida del giorno: tutto sta sullo schermo di un telefono senza scorrere, e i tre migliori punteggi del livello scelto compaiono subito sotto la difficoltà.",
     "Scelta di una missione o di una mappa dei giochi originali: l’anteprima mostra i CO che si affrontano attorno alla mappa e i tre migliori punteggi online, al posto del tuo record. Il tuo grado resta nell’elenco.",

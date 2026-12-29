@@ -2,6 +2,9 @@
 import type { Notes } from './types.js';
 
 export const pt: Notes = {
+  '0.4.5': [
+    "No mapa, as unidades de cada exército olham agora para os adversários, seja qual for o lado em que começam: por vezes viravam-lhes as costas.",
+  ],
   '0.4.4': [
     "Desafio do dia: tudo cabe no ecrã de um telemóvel sem deslizar, e os três melhores resultados do nível escolhido aparecem logo abaixo da dificuldade.",
     "Escolha de uma missão ou de um mapa dos jogos originais: a pré-visualização mostra os CO que se enfrentam à volta do mapa e os três melhores resultados online, em vez do teu recorde. A tua classificação continua na lista.",

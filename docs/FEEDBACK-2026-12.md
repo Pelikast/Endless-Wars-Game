@@ -531,6 +531,11 @@ transport and its cargo (lot L).
 - [x] A mission's preview (campaign, training, War Room, versus; the three games): the COs who fight around the minimap, the online podium instead of the player's own record (`ui/setup/mission-preview.ts`, `ui/setup/mission-podiums.ts`).
 - [x] Portraits are drawn at a whole number of device pixels per art pixel (`faceSize`).
 
+### Version 0.4.5 (published 29/12/2026): units face their opponents (owner, 29/12/2026)
+
+- [x] Each army looks towards its opponents, from what it starts with on the map, instead of the games' rule by player slot (`render/army-sides.ts`): games, editor, title. Measured on the 554 maps of the three games and 36 challenges: the armies whose units mostly turned their backs go from 86 of 388 to 7.
+- Known limit: a battle refereed by the server does not tell the starting units, so the sides come from the properties owned when it is opened.
+
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
 remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).

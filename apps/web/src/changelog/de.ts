@@ -2,6 +2,9 @@
 import type { Notes } from './types.js';
 
 export const de: Notes = {
+  '0.4.5': [
+    "Auf der Karte blicken die Einheiten jeder Armee jetzt zu ihren Gegnern, egal auf welcher Seite sie beginnen: Manchmal kehrten sie ihnen den Rücken zu.",
+  ],
   '0.4.4': [
     "Tagesaufgabe: Alles passt ohne Scrollen auf den Bildschirm eines Handys, und die drei besten Ergebnisse der gewählten Stufe stehen direkt unter der Schwierigkeit.",
     "Auswahl einer Mission oder Karte der Originalspiele: Die Vorschau zeigt die gegeneinander kämpfenden CO rund um die Karte und die drei besten Online-Ergebnisse statt deines eigenen Rekords. Dein Rang bleibt in der Liste.",

@@ -4,6 +4,7 @@
  */
 import { Application, Container, Rectangle } from 'pixi.js';
 import { previewState } from '../../apps/web/src/editor/doc.js';
+import { armySides } from '../../apps/web/src/render/army-sides.js';
 import { extractCanvas } from '../../apps/web/src/render/readback.js';
 import { restingUnits } from '../../apps/web/src/render/resting-units.js';
 import { romTheme } from '../../apps/web/src/render/rom-theme.js';
@@ -36,7 +37,7 @@ function picture(app: Application, theme: BoardTheme, { map }: Challenge): HTMLC
   const root = new Container();
   root.addChild(theme.terrain(state, armies, TILE, map.landscape));
   const units = root.addChild(new Container());
-  for (const c of restingUnits(theme, state.units, armies, TILE)) units.addChild(c);
+  for (const c of restingUnits(theme, state.units, armies, armySides(map), TILE)) units.addChild(c);
   return extractCanvas(app.renderer, root, new Rectangle(0, 0, map.width * TILE, map.height * TILE));
 }
 

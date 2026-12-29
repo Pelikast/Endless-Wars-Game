@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import { previewState } from '../editor/doc.js';
 import type { Editor } from '../editor/editor.js';
+import { armySides } from './army-sides.js';
 import { drawCursor } from './board.js';
 import type { Camera } from './camera.js';
 import { restingUnits } from './resting-units.js';
@@ -60,11 +61,12 @@ export class EditorBoard {
     const size = this.size;
     const s = previewState(m, ed.rules());
     const armies = s.players.map((p) => p.army);
+    const sides = armySides(m);
     for (const c of this.terrain.removeChildren()) c.destroy({ children: true });
     this.terrain.addChild(this.theme.terrain(s, armies, size, m.landscape));
     for (const c of this.units.removeChildren()) c.destroy({ children: true });
     const draw = (list: typeof s.units, alpha: number) => {
-      for (const c of restingUnits(this.theme, list, armies, size)) {
+      for (const c of restingUnits(this.theme, list, armies, sides, size)) {
         c.alpha = alpha;
         this.units.addChild(c);
       }
