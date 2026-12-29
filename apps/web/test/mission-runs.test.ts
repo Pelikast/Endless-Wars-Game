@@ -145,6 +145,7 @@ describe('a versus map and its leaderboard', () => {
     expect(countNote(content, at('hard'), 'ready')).toBe(t('missionBoard.versusChanged'));
     expect(countNote(missionContentOf(m)!, gameSetup(stepRow(draftFor(m.id, m.map), { kind: 'co', player: 1 }, 1), 1), 'ready')).toBe(t('missionBoard.changed'));
     expect(countNote(content, { ...setup, luckLockOff: true }, 'ready')).toBe(t('rules.luckLockOff'));
+    expect(countNote(content, { ...setup, customRules: true }, 'ready')).toBe(t('missionBoard.versusChanged'));
   });
 
   it('explains its order without score nor rank; a mission keeps its own rule', () => {

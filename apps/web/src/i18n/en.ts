@@ -28,6 +28,7 @@ export const en = {
     newMapAbout: 'An empty 20×14 map to draw: terrain, buildings, units, armies, rules and dialogue.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Series', difficulty: 'Difficulty', hardToo: 'Hard version too', advanced: 'Advanced options', luckLock: 'Luck lock', luckLockHelp: 'Some campaign missions switch luck off, as in the original. Off: luck stays on; the game is not ranked.', fixBugs: 'Fix the original game\'s bugs', on: 'On', off: 'Off', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs fixed' },
+  matchRules: { title: 'Match rules', note: 'A game with changed rules is not ranked.', mapOwn: 'Map’s own', changed: 'Changed', reset: 'Reset to the map’s rules', byArmy: 'By army' },
   bugFix: {
     title: 'Bug fixes',
     note: 'With no fix, the score counts on the normal leaderboard. With one or more, it counts on the “Bugs fixed” leaderboard.',
@@ -229,7 +230,8 @@ export const en = {
     satellite: '{army}’s battle satellite ({hp} HP) fires its laser after {n} minutes of play (8 HP within two tiles). Each missile launched from a silo takes 1 HP and disperses its charge; once it falls, the time limit no longer counts. If {army} launches a silo, it wins.',
     ownSatellite: 'Your battle satellite ({hp} HP) fires its laser after {n} minutes of play. Launching a silo wins the game.',
     weather: 'The weather changes during the game.',
-    randomWeather: 'The weather turns to rain or snow at random, from turn to turn.',
+    randomWeather: 'Random weather: it can turn bad from one turn to the next.',
+    dayLimit: 'After day {n}, the side with the most properties wins (a tie is a draw).',
     factory: '{army}’s factory sends out units every day.',
     reinforcements: 'Reinforcements arrive during the game.',
     properties: 'The first side to own {n} properties wins.',

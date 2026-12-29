@@ -4,17 +4,19 @@
  * (advanced options, leaderboard, rules) and Play. A mission of a ROM shows
  * only its difficulty: who plays each army and the COs wait behind
  * "Advanced options", as the original games choose them for the player. The
- * original's bugs have a page of their own (a switch per group), a level below the line that leads to it.
+ * match rules of a free map and the original's bugs have pages of their own, a level below the line that
+ * leads to each.
  * When a game is in progress, Play first asks whether to replace it (the
  * device keeps one game: Continue's).
  */
 import { bugFixGroupState } from '@awm/engine';
 import type { InProgressGame } from '../../game/in-progress.js';
+import { matchRulesOf } from '../../game/match-rules.js';
 import { challengeName } from '../daily/label.js';
 import { t } from '../../i18n/index.js';
 import { armyName, coLabel } from '../../names.js';
 import { rulesFor } from '../../game/session.js';
-import { bugFixRows, missionRows, rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '../../game/setup-draft.js';
+import { bugFixRows, matchRuleRows, missionRows, rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '../../game/setup-draft.js';
 import { esc, hex } from '../dom.js';
 import { rulesBodyHtml } from '../game/rules-sheet.js';
 import { hintsHtml } from '../page.js';
@@ -22,10 +24,17 @@ import type { Question } from '../widgets/choice.js';
 import { keepInView, markScroll } from '../widgets/list.js';
 import { notedHtml, pickerHtml } from '../widgets/parts.js';
 import { bugFixesValue, bugHelp, bugName, bugSwitchValue } from './bug-fixes.js';
+import { matchRuleLabel, matchRulesValue, matchRuleValue } from './match-rules.js';
 
-/** Entries to the window's other pages, the leaderboard, Play (and its question's answers), and the button that comes back. */
-type SheetAction = 'advanced' | 'board' | 'rules' | 'play' | 'replace' | 'keep' | 'done';
-type Page = 'main' | 'advanced' | 'rules' | 'bugs';
+/**
+ * Entries to the window's other pages, the leaderboard, Play (and its question's answers), the match rules'
+ * return to the map's own, and the button that comes back.
+ */
+type SheetAction = 'advanced' | 'board' | 'rules' | 'play' | 'replace' | 'keep' | 'reset' | 'done';
+type Page = 'main' | 'advanced' | 'rules' | 'match' | 'bugs';
+
+/** The line that leads to each page reached by a line of the settings. */
+const PAGE_ROW: Partial<Record<Page, SetupRow['kind']>> = { match: 'matchRules', bugs: 'fixBugs' };
 
 export interface SheetOptions {
   title: string;
@@ -60,11 +69,12 @@ const ACTION_LABELS: Record<SheetAction, string> = {
   play: 'home.play',
   replace: 'replaceGame.yes',
   keep: 'replaceGame.no',
+  reset: 'matchRules.reset',
   done: 'mainMenu.back',
 };
 
 /** The settings of the whole game rather than of an army: they follow the armies, with their line of help if any. */
-const GAME_ROW_HELP: Partial<Record<SetupRow['kind'], string | null>> = { luckLock: 'setup.luckLockHelp', fixBugs: null };
+const GAME_ROW_HELP: Partial<Record<SetupRow['kind'], string | null>> = { matchRules: null, luckLock: 'setup.luckLockHelp', fixBugs: null };
 
 /** The question Play asks while a game is in progress: what it would replace, and a ranked attempt lost with it. */
 export function replaceQuestion(g: InProgressGame): string {
@@ -93,7 +103,8 @@ export function sheetBarHtml(buttons: { action: SheetAction; item: number }[], q
 function rowLabel(d: SetupDraft, row: SetupRow): string {
   if (row.kind === 'who') return armyName(d.map.players[row.player]?.army ?? '');
   if (row.kind === 'bugFix') return bugName(row.group, d.base);
-  return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', fixBugs: 'setup.fixBugs', luckLock: 'setup.luckLock' }[row.kind]);
+  if (row.kind === 'rule') return matchRuleLabel(row.rule);
+  return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', matchRules: 'matchRules.title', fixBugs: 'setup.fixBugs', luckLock: 'setup.luckLock' }[row.kind]);
 }
 
 function valueLabel(d: SetupDraft, row: SetupRow): string {
@@ -108,6 +119,10 @@ function valueLabel(d: SetupDraft, row: SetupRow): string {
       return v ? coLabel(v) : t('home.noCo');
     case 'tag':
       return v ? coLabel(v) : t('home.noTag');
+    case 'matchRules':
+      return d.rules ? matchRulesValue(d.map, d.rules) : '';
+    case 'rule':
+      return d.rules ? matchRuleValue(d.rules, row.rule) : '';
     case 'fixBugs':
       return bugFixesValue(d.fixBugs, d.base);
     case 'bugFix':
@@ -124,7 +139,7 @@ export class SetupSheet {
   private page: Page = 'main';
   /** The page drawn last: another one starts from its top. */
   private drawn: Page = 'main';
-  /** The page the bugs' submenu was opened from. */
+  /** The page the bugs' submenu was opened from (the match rules' is only opened from the main one). */
   private bugsFrom: Page = 'main';
   /** The game in progress Play asked about (the bar shows the question until it is answered). */
   private asking: InProgressGame | null = null;
@@ -187,13 +202,14 @@ export class SetupSheet {
 
   /** The settings of the page: the short mission page has its difficulty only. */
   private pageRows(): SetupRow[] {
+    if (this.page === 'match') return matchRuleRows();
     if (this.page === 'bugs') return bugFixRows(this.draft);
     return this.page === 'main' && this.opts.mission ? missionRows(this.draft) : setupRows(this.draft);
   }
 
   /** The entries under the settings, then the buttons at the bottom. */
   private pageActions(): { entries: SheetAction[]; buttons: SheetAction[] } {
-    if (this.page !== 'main') return { entries: [], buttons: ['done'] };
+    if (this.page !== 'main') return { entries: [], buttons: this.page === 'match' ? ['reset', 'done'] : ['done'] };
     const entries: SheetAction[] = [...(this.opts.mission ? ['advanced' as const] : []), ...(this.hooks.board ? ['board' as const] : []), 'rules'];
     if (!this.opts.playable) return { entries, buttons: [] };
     return { entries, buttons: this.asking ? ['replace', 'keep'] : ['play'] };
@@ -211,6 +227,8 @@ export class SetupSheet {
     if (this.page === 'rules') {
       const { rules, exact } = rulesFor(draft.map, draft.base);
       body = rulesBodyHtml(rules, exact);
+    } else if (this.page === 'match') {
+      body = `<p class="ew-ptext">${esc(t('matchRules.note'))}</p>${rows.map((row) => this.rowHtml(rows, row)).join('')}`;
     } else if (this.page === 'bugs') {
       const switches = rows.map((row) => (row.kind === 'bugFix' ? notedHtml(this.rowHtml(rows, row), bugHelp(row.group, this.draft.base)) : ''));
       body = `<p class="ew-ptext">${esc(t('bugFix.note'))}</p>${switches.join('')}`;
@@ -223,7 +241,8 @@ export class SetupSheet {
       body = `${notes}${settings}${note ? `<p class="ew-ptext ew-dim" role="note">${esc(note)}</p>` : ''}${warn}${entries.map(entryHtml).join('')}`;
     }
     const bar = sheetBarHtml(buttons.map((action) => ({ action, item: itemOf(action) })), this.asking && replaceQuestion(this.asking));
-    const title = this.page === 'advanced' ? t('setup.advanced') : this.page === 'bugs' ? t('bugFix.title') : opts.title;
+    const heading = { advanced: 'setup.advanced', match: 'matchRules.title', bugs: 'bugFix.title' } as const;
+    const title = this.page === 'main' || this.page === 'rules' ? opts.title : t(heading[this.page]);
     this.focus = Math.max(0, Math.min(this.focus, this.items.length - 1));
     const scroll = this.drawn === this.page ? (this.el.querySelector<HTMLElement>('.ew-sheetbody')?.scrollTop ?? 0) : 0;
     this.drawn = this.page;
@@ -242,7 +261,7 @@ export class SetupSheet {
 
   private rowHtml(rows: SetupRow[], row: SetupRow): string {
     const k = rows.indexOf(row);
-    const cls = row.kind === 'who' ? 'ew-armyline' : row.kind === 'fixBugs' ? 'opens' : '';
+    const cls = row.kind === 'who' ? 'ew-armyline' : row.kind === 'matchRules' || row.kind === 'fixBugs' ? 'opens' : '';
     return pickerHtml(String(k), rowLabel(this.draft, row), valueLabel(this.draft, row), k === this.focus, cls);
   }
 
@@ -278,14 +297,16 @@ export class SetupSheet {
   }
 
   private step(row: SetupRow, dir: 1 | -1): void {
-    if (row.kind === 'fixBugs') {
+    if (row.kind === 'matchRules' || row.kind === 'fixBugs') {
       this.hooks.sound('ui:confirm');
-      this.bugsFrom = this.page;
-      return this.turnTo('bugs');
+      if (row.kind === 'fixBugs') this.bugsFrom = this.page;
+      return this.turnTo(row.kind === 'fixBugs' ? 'bugs' : 'match');
     }
     this.hooks.sound('ui:menuCursor');
     const rows = this.pageRows();
-    const at = rows.findIndex((r) => (r.kind === 'bugFix' && row.kind === 'bugFix' ? r.group === row.group : r.kind === row.kind && r.player === row.player));
+    // The lines of a submenu are alike but for what they set.
+    const key = (r: SetupRow) => `${r.kind} ${r.player} ${r.kind === 'bugFix' ? r.group : r.kind === 'rule' ? r.rule : ''}`;
+    const at = rows.findIndex((r) => key(r) === key(row));
     this.draft = stepRow(this.draft, row, dir);
     // A computer player gains a difficulty line: the focus stays on the same line.
     this.focus = at;
@@ -296,7 +317,13 @@ export class SetupSheet {
     this.hooks.sound(action === 'done' || action === 'keep' ? 'ui:close' : 'ui:confirm');
     if (action === 'play' || action === 'replace' || action === 'keep') this.answer(action);
     else if (action === 'board') this.hooks.board?.(this.draft);
+    else if (action === 'reset') this.resetRules();
     else this.turnTo(action !== 'done' ? action : this.page === 'bugs' ? this.bugsFrom : 'main');
+  }
+
+  private resetRules(): void {
+    this.draft = { ...this.draft, rules: matchRulesOf(this.draft.map) };
+    this.render();
   }
 
   /** Another page of the window; back from one, the cursor returns to what led there. */
@@ -306,7 +333,7 @@ export class SetupSheet {
     this.page = page;
     this.focus = 0;
     this.render();
-    const at = this.items.findIndex((it) => ('action' in it ? it.action === from : from === 'bugs' && it.row.kind === 'fixBugs'));
+    const at = this.items.findIndex((it) => ('action' in it ? it.action === from : it.row.kind === PAGE_ROW[from]));
     this.moveTo(at >= 0 ? at : 0, false);
   }
 
@@ -347,6 +374,6 @@ export class SetupSheet {
     if (!pick) return;
     this.moveTo(Number(pick.dataset.row));
     const item = this.items[this.focus];
-    if (item && 'row' in item && (item.row.kind === 'fixBugs' || item.row.kind === 'bugFix')) this.step(item.row, 1);
+    if (item && 'row' in item && ['matchRules', 'fixBugs', 'bugFix'].includes(item.row.kind)) this.step(item.row, 1);
   };
 }

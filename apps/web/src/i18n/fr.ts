@@ -29,6 +29,7 @@ export const fr: Messages = {
     newMapAbout: 'Une carte vide de 20×14 cases à dessiner : terrain, bâtiments, unités, armées, règles et dialogues.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} {n:mission|missions}', series: 'Séries', difficulty: 'Difficulté', hardToo: 'Aussi en difficile', advanced: 'Options avancées', luckLock: 'Verrou de chance', luckLockHelp: 'Certaines missions de campagne coupent la chance, comme dans le jeu d’origine. Non : la chance reste ; la partie n’est pas classée.', fixBugs: 'Corriger les bugs du jeu d’origine', on: 'Oui', off: 'Non', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigés' },
+  matchRules: { title: 'Règles de la partie', note: 'Une partie aux règles modifiées n’est pas classée.', mapOwn: 'De la carte', changed: 'Modifiées', reset: 'Revenir aux règles de la carte', byArmy: 'Selon l’armée' },
   bugFix: {
     title: 'Correction des bugs',
     note: 'Sans correction, le score compte au classement normal. Avec au moins une, il compte au classement « Bugs corrigés ».',
@@ -230,7 +231,8 @@ export const fr: Messages = {
     satellite: 'Le satellite de {army} ({hp} PV) tire son laser après {n} minutes de jeu (8 PV dans un rayon de deux cases). Chaque missile lancé d’un silo lui ôte 1 PV et disperse sa charge ; une fois abattu, la limite de temps ne compte plus. Si {army} lance un silo, il gagne.',
     ownSatellite: 'Ton satellite ({hp} PV) tire son laser après {n} minutes de jeu. Lancer un silo te fait gagner.',
     weather: 'La météo change en cours de partie.',
-    randomWeather: 'La météo vire à la pluie ou à la neige au hasard, d’un tour à l’autre.',
+    randomWeather: 'Météo aléatoire : elle peut se gâter d’un tour à l’autre.',
+    dayLimit: 'Après le jour {n}, le camp qui a le plus de propriétés gagne (égalité : match nul).',
     factory: 'L’usine de {army} fait sortir des unités chaque jour.',
     reinforcements: 'Des renforts arrivent en cours de partie.',
     properties: 'Le premier camp qui possède {n} propriétés gagne.',

@@ -153,6 +153,16 @@ describe('the leaderboard setup of a mission', () => {
     expect(missionRunLevel({ ...base, tagCos: ['awds:sami', null] }, c)).toBeNull();
   });
 
+  // The match rules of a versus map are written in the map itself (fog, funds…), which the comparison of
+  // the setups does not read: the flag alone keeps such a game off the leaderboard.
+  it('does not count a game whose match rules the player changed', () => {
+    const versus = missionContentOf({ ...source(duel()), group: 'versus', rank: undefined, coChoice: [] })!;
+    const std = missionSetup(versus, 1, 'normal', AI_REVISION, []);
+    expect(missionRunLevel(std, versus)).toBe('normal');
+    expect(missionRunLevel({ ...std, map: { ...std.map, fog: true, startingFunds: 9000 }, customRules: true }, versus)).toBeNull();
+    expect(missionRunLevel({ ...missionSetup(content(), 1, 'normal', AI_REVISION, ['aw2:sami']), customRules: true }, content())).toBeNull();
+  });
+
   // Owner's decision (08/12/2026): the Dual Strike campaign lets the player bring a second CO to many
   // missions and the ROM tables do not say which, so a partner never takes a game off the leaderboard.
   it('keeps a Dual Strike mission ranked when the player adds a tag partner', () => {

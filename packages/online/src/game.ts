@@ -50,6 +50,12 @@ export interface GameSetup {
   /** The mission's luck lock switched off (`GameState.luckLockOff`), in a free game only; absent or false: as the mission has it. */
   luckLockOff?: boolean;
   /**
+   * The player changed the match rules of the map before playing (fog, weather, funds, limits, CO powers, as
+   * the cartridges allow on a versus map; the changes are written in `map`): a free game, never ranked. Absent
+   * otherwise.
+   */
+  customRules?: true;
+  /**
    * `RULES_REVISION` of the client the game was started with, sent with its score so that the server tells a
    * game of older rules from a wrong one. Set when a game starts, never on resume; absent: a save from before
    * the revisions (sent as 0). The rules and the replay never read it.

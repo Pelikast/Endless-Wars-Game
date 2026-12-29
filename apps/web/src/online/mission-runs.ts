@@ -48,11 +48,11 @@ const fixesKey = (fixBugs: BugFixes | undefined) => JSON.stringify(normaliseBugF
 
 /**
  * The kept ticket when `setup` is the game it was handed out for (same mission, seed, revision and fixes), else
- * null. A game with the luck lock switched off is a free game: no ticket is its own.
+ * null. A game with the luck lock switched off or changed match rules is a free game: no ticket is its own.
  */
 export function ticketMatching<T extends MissionRunTicket>(ticket: T | null, setup: GameSetup): T | null {
   const same = ticket && ticket.missionId === setup.mapId && ticket.seed === setup.seed && ticket.aiRevision === setup.aiRevision && fixesKey(ticket.fixBugs) === fixesKey(setup.fixBugs);
-  return same && !setup.luckLockOff ? ticket : null;
+  return same && !setup.luckLockOff && !setup.customRules ? ticket : null;
 }
 
 /** The server's ticket of the game set up as `setup`, if it has one. */

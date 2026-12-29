@@ -2,7 +2,8 @@
  * The game being prepared in the setup window of a mission: the map, the
  * base game, who plays each army and their COs, as rows of values that
  * ← → walk through. Pure: the screens only show it and send the steps.
- * The switches of the original games' bugs are chosen here too (the maps' pages use them as well).
+ * The match rules of a free map (`match-rules.ts`) are chosen here too, and the switches of the original
+ * games' bugs (the maps' pages use the switches as well).
  */
 import {
   bugFixesOf,
@@ -21,6 +22,7 @@ import {
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { coChoices, computerArmies, defaultCos } from '@awm/online';
 import type { RomMission } from '@awm/rom';
+import { MATCH_RULES, matchRuleChoices, matchRulesOf, pickMatchRule, withMatchRules, type MatchRule, type MatchRules } from './match-rules.js';
 import type { GameSetup } from './session.js';
 
 export { coChoices };
@@ -38,16 +40,23 @@ export interface SetupDraft {
   fixBugs: readonly BugFixId[];
   /** The mission's luck lock, on as its script has it (`GameSetup.luckLockOff` when off): only offered where `hasLuckLock`. */
   luckLock: boolean;
+  /**
+   * The match rules as chosen (`GameSetup.customRules` when they are not the map's own): only on the maps
+   * that offer them, versus and Design Room.
+   */
+  rules?: MatchRules;
 }
 
 /**
  * One line of the setup window: one setting of one army, or the difficulty of the whole
  * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
- * `fixBugs`, `bugFix` and `luckLock` are settings of the whole game (`player` 0): `fixBugs` only leads
- * to the submenu, whose lines are one `bugFix` switch per group of bugs.
+ * `matchRules`, `rule`, `fixBugs`, `bugFix` and `luckLock` are settings of the whole game (`player` 0):
+ * `matchRules` and `fixBugs` only lead to a submenu, whose lines are one `rule` per match rule and one
+ * `bugFix` switch per group of bugs.
  */
 export type SetupRow =
-  | { kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs' | 'luckLock'; player: number }
+  | { kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'matchRules' | 'fixBugs' | 'luckLock'; player: number }
+  | { kind: 'rule'; player: 0; rule: MatchRule }
   | { kind: 'bugFix'; player: 0; group: BugFixGroup };
 
 /**
@@ -106,7 +115,9 @@ export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, hu
 
 /** A fresh draft for a mission of the player's ROM, as the original sets it up. */
 export function missionDraft(m: RomMission, levels?: readonly AiLevel[]): SetupDraft {
-  return draftFor(m.id, m.map, { base: m.game, humans: m.humans, startCos: m.startCos, levels });
+  const draft = draftFor(m.id, m.map, { base: m.game, humans: m.humans, startCos: m.startCos, levels });
+  // The cartridges let the match rules be changed on their free maps only.
+  return m.group === 'versus' || m.group === 'design' ? { ...draft, rules: matchRulesOf(m.map) } : draft;
 }
 
 /** The armies the computer plays. */
@@ -124,10 +135,14 @@ export function setupRows(d: SetupDraft): SetupRow[] {
     rows.push({ kind: 'co', player });
     if (d.base === 'awds') rows.push({ kind: 'tag', player });
   });
+  if (d.rules) rows.push({ kind: 'matchRules', player: 0 });
   if (hasLuckLock(d.map, d.base)) rows.push({ kind: 'luckLock', player: 0 });
   if (canFixBugs(d)) rows.push({ kind: 'fixBugs', player: 0 });
   return rows;
 }
+
+/** The match rules' submenu: one line per rule. */
+export const matchRuleRows = (): SetupRow[] => MATCH_RULES.map((rule) => ({ kind: 'rule', player: 0, rule }));
 
 /** The submenu's lines: one switch per group of bugs of the rules' game. */
 export const bugFixRows = (d: Pick<SetupDraft, 'base'>): SetupRow[] => bugFixGroupsOf(d.base).map((group) => ({ kind: 'bugFix', player: 0, group }));
@@ -143,8 +158,11 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
     case 'who':
       return ['human', 'computer'];
+    case 'matchRules':
     case 'fixBugs':
       return [];
+    case 'rule':
+      return d.rules ? matchRuleChoices(d.map, d.base, row.rule).map(String) : [];
     case 'bugFix':
     case 'luckLock':
       return ['off', 'on'];
@@ -169,6 +187,10 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
       return d.cos[row.player] ?? '';
     case 'tag':
       return d.tagCos[row.player] ?? '';
+    case 'matchRules':
+      return '';
+    case 'rule':
+      return String(d.rules?.[row.rule]);
     case 'fixBugs':
       // How many groups are on, among those of the rules' game.
       return String(fixedBugGroups(d.fixBugs, d.base).length);
@@ -195,8 +217,11 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
       return { ...d, cos: at(d.cos, value || null) };
     case 'tag':
       return { ...d, tagCos: at(d.tagCos, value || null) };
+    case 'matchRules':
     case 'fixBugs':
       return d;
+    case 'rule':
+      return d.rules ? { ...d, rules: pickMatchRule(d.rules, d.map, d.base, row.rule, value) } : d;
     case 'bugFix':
       // A switch turns over whatever the value: a partly fixed group (never a value to choose) turns on whole.
       return { ...d, fixBugs: toggleBugFixGroup(d.fixBugs, row.group, d.base) };
@@ -215,9 +240,10 @@ export function stepRow(d: SetupDraft, row: SetupRow, dir: 1 | -1): SetupDraft {
 
 export function gameSetup(d: SetupDraft, seed: number): GameSetup {
   const fixBugs = canFixBugs(d) ? normaliseBugFixes(d.fixBugs, d.base) : undefined;
+  const map = d.rules ? withMatchRules(d.map, d.rules) : d.map;
   return {
     mapId: d.mapId,
-    map: d.map,
+    map,
     base: d.base,
     cos: d.cos,
     tagCos: d.tagCos,
@@ -227,5 +253,6 @@ export function gameSetup(d: SetupDraft, seed: number): GameSetup {
     // Only when asked and offered: a setup without these options stays what it always was.
     ...(fixBugs ? { fixBugs } : {}),
     ...(!d.luckLock && hasLuckLock(d.map, d.base) ? { luckLockOff: true } : {}),
+    ...(map !== d.map ? { customRules: true } : {}),
   };
 }
