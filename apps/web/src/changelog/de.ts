@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const de: Notes = {
+  '0.4.3': [
+    "Der Computer von AW1 spielt viel näher am Original: 43 Unterschiede zum Code des Moduls sind korrigiert, bei Eroberungen, Transporten, Käufen und Angriffen.",
+    "Die Bugs der Originalspiele werden jetzt in Gruppen behoben: fünf Schalter für AW1, drei für AW2, jeder mit einer Erklärung. Zwölf weitere Bugs von AW1 lassen sich beheben.",
+    "Online-Partien sind besser vor Betrug geschützt: Der Server prüft jeden Befehl strenger.",
+    "Eine gewertete AW1-Partie, die vor dieser Version begonnen wurde, kann als „ungeprüft“ erscheinen, weil sich ihr Computer geändert hat.",
+  ],
   '0.4.2': [
     "Jeder Bug der Originalspiele lässt sich einzeln beheben: ein Menü in den Regeln der Partie, mit einer Auswahl und einer Erklärung pro Bug. Standardmäßig bleibt alles wie im Original; behebst du mindestens einen, zählt die Partie in der Rangliste der korrigierten Partien.",
     "Neue Korrektur für AW1 und AW2: Der Computer zählt die neutralen Gebäude, die noch zu erobern sind, wenn er Infanterie kauft.",

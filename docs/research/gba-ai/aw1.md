@@ -198,7 +198,7 @@ of the original campaign, and the opposite of what our Dual Strike port plays on
 
 ## 4. Compared with the decompilation (29/12/2026)
 
-43 gaps between the port (0.4.2) and the original, all corrected in the port, not published yet. Read in
+43 gaps between the port (0.4.2) and the original, all corrected in 0.4.3. Read in
 the decompiled code and the US ROM's tables, checked by tests, **not replayed in the emulator**. "Fixable":
 an original bug that the bugs-fixed option removes. Port files are under `packages/ai/src/` (`gba/`) or
 `packages/engine/src/`. AW2 and Dual Strike are unchanged.

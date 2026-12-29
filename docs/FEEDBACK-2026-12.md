@@ -510,14 +510,19 @@ transport and its cargo (lot L).
 - [x] U2. *(low)* "A game is in progress… Replace it?" also asked from a community map's page (letter K).
 - [x] V. Full checks, changelog, migration and functions, version 0.4.2.
 
-### Version 0.5.0 or 0.4.3 (number up to the owner): lot V, AW1's computer against the decompilation (owner, 29/12/2026)
+### Version 0.4.3 (published 29/12/2026): lot V, AW1's computer against the decompilation (owner, 29/12/2026)
 
 - [x] 43 gaps between the port and AW1's decompiled computer corrected (`research/gba-ai/aw1.md` § 4); AW2 and Dual Strike unchanged.
 - [x] 12 more original bugs fixable (18 in all), switched in five groups: attacks, ghosts, landings, moves, army (ids in `packages/engine/src/bug-fixes.ts`).
 - [x] `RULES_REVISION` 3 with a new replay reference, where only the AW1 games change.
-- [x] Migration `20261229120000_more_bug_fixes.sql` written, **not applied**; functions not redeployed; nothing published.
-- [ ] Owner's test.
-- [ ] Publication: version number, migration, eight functions, both repositories.
+- [x] Review before publication (owner, 29/12/2026: code, documentation, public repository, dead code, security):
+  - an order's numbers are checked before the rules read them (`packages/engine/src/action-shape.ts`): a modified client could send a coordinate as text and make a unit that nobody could attack, online or in a ranked game (no stored game holds such an order);
+  - AW1 at Hard: the search no longer keeps the memory of a look-ahead, which made it forget units for the turn;
+  - battles between devices: the longer orders of AW1's computer are accepted on maps full of properties;
+  - the public key loses the table rights no screen uses (migration `20261229130000_client_table_grants.sql`);
+  - seven unused texts removed, duplicates merged, README, CONTRIBUTING, SECURITY and `supabase/README.md` brought up to date, a line at the top of the dated journals.
+- [x] Publication: migrations `20261229120000_more_bug_fixes.sql` and `20261229130000_client_table_grants.sql`, eight functions, both repositories.
+- [ ] The AW1 challenges in stock tried again with the new computer (about a third of the 432 days ahead; `daily:gather -- --retry`).
 - [ ] Emulator check of the main gaps.
 
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)

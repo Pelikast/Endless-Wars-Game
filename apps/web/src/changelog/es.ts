@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const es: Notes = {
+  '0.4.3': [
+    "El ordenador de AW1 juega de forma mucho más parecida al original: se han corregido 43 diferencias con el código del cartucho, en sus capturas, transportes, compras y ataques.",
+    "Los errores de los juegos originales se corrigen ahora por grupos: cinco opciones para AW1 y tres para AW2, cada una con su explicación. Se pueden corregir doce errores más de AW1.",
+    "Las partidas en línea están mejor protegidas contra las trampas: el servidor comprueba cada orden con más rigor.",
+    "Una partida clasificatoria de AW1 empezada antes de esta versión puede aparecer como «no verificada», porque su ordenador ha cambiado.",
+  ],
   '0.4.2': [
     "Cada error de los juegos originales se corrige por separado: un menú en las reglas de la partida, con una opción y una explicación por error. Por defecto todo queda como en el original; si corriges al menos uno, la partida cuenta en la clasificación de partidas corregidas.",
     "Nueva corrección para AW1 y AW2: el ordenador cuenta las propiedades neutrales por capturar cuando compra su infantería.",

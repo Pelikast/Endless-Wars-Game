@@ -40,8 +40,8 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **AW1's victory scenes** (found by us, 23/12/2026) | Every AW1 victory showed the defeat advice; both sides of the end script are read now (lot L, 0.4.0) |
 | **The Trident: a sixth Infantry, no Artillery on day 6** | **Their guess was right**: the soldier cap counted the neutral properties where the original reads army record 0, whose counters stay at 0 (emulator, days 1 to 8). Corrected (lot L, 0.4.0): the computer buys what the original buys on its first five days, on 4 seeds out of 4 (`trident.test.ts`) |
 | Land's End: no Anti-Air on days 6 and 7 | Already as the original: the share veto (`0x08060C10`), see "Rules answered" |
-| **AW1 computer against the decompilation: 43 gaps** (found by us, 29/12/2026) | All corrected in the port, not published yet. Read in the decompiled code, checked by tests, **not replayed in the emulator**. List with addresses: `gba-ai/aw1.md` § 4. Corrects earlier readings: AW1 never fills the sector grid (mode 6 always falls back, `0x080696C4` has no caller); own carried units are phantoms too; in fog the computer's unit map holds every unit (paths and stops) |
-| **AW1's original bugs, fixable** (29/12/2026) | 18 in all, switched in five groups (attacks, ghosts, landings, moves, army; `packages/engine/src/bug-fixes.ts`); not published yet |
+| **AW1 computer against the decompilation: 43 gaps** (found by us, 29/12/2026) | All corrected in the port, published in 0.4.3. Read in the decompiled code, checked by tests, **not replayed in the emulator**. List with addresses: `gba-ai/aw1.md` § 4. Corrects earlier readings: AW1 never fills the sector grid (mode 6 always falls back, `0x080696C4` has no caller); own carried units are phantoms too; in fog the computer's unit map holds every unit (paths and stops) |
+| **AW1's original bugs, fixable** (29/12/2026) | 18 in all, switched in five groups (attacks, ghosts, landings, moves, army; `packages/engine/src/bug-fixes.ts`); published in 0.4.3 |
 
 ## Rules answered (reuse, do not look up again)
 

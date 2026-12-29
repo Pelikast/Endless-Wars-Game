@@ -1,5 +1,11 @@
 /** The changes of each version, in English: the reference the other languages follow line for line. */
 export const en = {
+  '0.4.3': [
+    "The AW1 computer plays much closer to the original: 43 differences with the cartridge's code are corrected, in its captures, transports, purchases and attacks.",
+    "The original games' bugs are now fixed by groups: five switches for AW1, three for AW2, each with its explanation. Twelve more AW1 bugs can be fixed.",
+    "Online games are better protected against cheating: the server checks every order more strictly.",
+    "An AW1 ranked game started before this version may be listed as not verified, because its computer has changed.",
+  ],
   '0.4.2': [
     "Each bug of the original games can be fixed on its own: a menu in the game's rules, with one switch and one explanation per bug. All are left as in the original by default; fixing at least one moves you to the leaderboard of fixed games.",
     "New fix for AW1 and AW2: the computer counts the neutral properties left to capture when it buys its infantry.",
