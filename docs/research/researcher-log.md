@@ -41,6 +41,8 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **The Trident: a sixth Infantry, no Artillery on day 6** | **Their guess was right**: the soldier cap counted the neutral properties where the original reads army record 0, whose counters stay at 0 (emulator, days 1 to 8). Corrected (lot L, 0.4.0): the computer buys what the original buys on its first five days, on 4 seeds out of 4 (`trident.test.ts`) |
 | Land's End: no Anti-Air on days 6 and 7 | Already as the original: the share veto (`0x08060C10`), see "Rules answered" |
 | **AW1 computer against the decompilation: 43 gaps** (found by us, 29/12/2026) | All corrected in the port, published in 0.4.3. Read in the decompiled code, checked by tests, **not replayed in the emulator**. List with addresses: `gba-ai/aw1.md` § 4. Corrects earlier readings: AW1 never fills the sector grid (mode 6 always falls back, `0x080696C4` has no caller); own carried units are phantoms too; in fog the computer's unit map holds every unit (paths and stops) |
+| **AW2: aim of Sturm's meteor** (found by us, 29/12/2026) | Gap, **open, owner to decide** (rules change): AW2 draws the same three aims as AW1, centred on an enemy unit (`0x0805C290`, called at `0x080448EE`); `packages/engine/src/powers.ts` still uses Dual Strike's site for AW2. The silos already use the right aims (`gba/silo.ts`) |
+| Their notes of 29/12/2026 on AW1's computer (meteor, mode 6, waves, Landers, purchases, phantom requests) | Read in both ROMs: they agree with the port, no AW1 gap; answers below |
 | **AW1's original bugs, fixable** (29/12/2026) | 18 in all, switched in five groups (attacks, ghosts, landings, moves, army; `packages/engine/src/bug-fixes.ts`); published in 0.4.3 |
 
 ## Rules answered (reuse, do not look up again)
@@ -76,6 +78,30 @@ Everything is judged against two variants: **original** (default, bugs included)
   `soldiers × 100 / (record 0's counters + 1) > [0x01]`; the counters stay at 0, so one soldier already gives 100, and every
   profile we read has 20 (two of AW2's have 0). The byte is read, the test runs, its answer never changes. What limits the
   Infantry is `[0x00]` (minimum) and `[0x02]` (share). AW2's neutral total does exist, at `+0x11` of record 0: another field.
+- **Meteor, AW1 against AW2**: shared: three aims at random (value, HP, value with indirects × 2), centre on an enemy slot, own and
+  allied units subtracted, units at 1 HP ignored, first slot on a tie. AW1 (`0x08063308`): no visibility or dive test at all, base
+  prices. AW2 (`0x0805C290`, meteor and silos): a unit out of sight counts 0, a dived Sub always counts 0 even when seen (both may
+  still be the centre), prices with the acting CO's modifier. A unit on board may be the centre and counts 0 in the sum.
+- **Mode 6 in AW1** (`0x08065C20`): no goal ever, then the wait for a Lander; without a port the decision ends
+  (`0x080661F4`) on the reachable tile with the best `stars × 10 + 20 − cost`. A unit may not stop on its own base, hence
+  Land's End's Md Tank camping on the nearest city.
+- **Second wave without fog** (AW1 `0x083B7AF8`, phases from 0): direct units (role 5) act in 5, 6 and again in 17, after everyone,
+  with a new roll each time; indirects fire in 3 and move in 12, and get a second shot in fog only (`0x083B7B44`). A unit whose
+  escort or property target gave no action keeps its claim, so the next phase picks another target: the apparent retreat.
+- **Landers that miss the enemy HQ** (`0x080625AC`, first 32 entries of the property list), computer's side, War Room: Toil Ferry,
+  Ring Islands, Bounty River, Egg Islands, Terra Maw, Stamp Islands. No campaign map. Computed, not replayed.
+- **Failed purchases** (`0x08066E70`, both games): one attempt per free site, a failure costs the attempt. A Mech is redrawn next time;
+  T-Copter, APC and Lander without the funds repeat until the attempts run out; so does the Sub (enemy Battleships more
+  numerous than own Subs) when the counter step chose nothing.
+- **Phantom requests and Landers**: the APC and T-Copter search takes empty slots (AW1 `0x08061A60`; AW2 tests the type, `0x0805AA16`);
+  the Lander's never did (`0x08061600`, AW2 `0x0805A514`), and a new unit clears its slot's request (`0x080241B0`). A living unit keeps
+  its request until it boards, or until a soldier finds a property.
+- **Port that builds a Lander** (`0x08067BE0`, `0x08067D18`; AW2 `0x080611D8`, `0x08061308`): the free port nearest to an own land unit not on
+  board, in T-Copter movement, Rockets and Missiles left out; tie: first port in reading order. If a port finds none: nearest
+  property not owned by sea, then the first port. Ring Islands' ports (25,9) then (14,5) agree with the emulator.
+- **Bytes `0x0A`, `0x0B`, `0x0F`**: a loaded T-Copter or APC skips a property claimed more than `soldiers / min(byte, enemy holdings)`
+  times this turn (`0x0806094C`), so with few soldiers 10, 20 and 255 all give 0; 1 shows an effect. `0x0F` is the greatest cost from the
+  target to a landing tile, 127 = the whole island. The record is copied from the ROM each turn (`0x0806820C`), RAM edits are lost.
 
 ## Exchanges
 
@@ -115,3 +141,7 @@ Everything is judged against two variants: **original** (default, bugs included)
   unsorted too; n° 22: AW1's own meteor aim was never called; the travel limit, never applied, holds 100 turns and would
   change nothing). **Its numbers differ from `gba-ai/aw1.md` § 4**: its 24 and 25 to 41 are n° 25 and 27 to 43 there
   (24 and 26 became the corrections of n° 22 and n° 6). Answers awaited.
+- **29/12/2026** (on the two messages above): they confirm mode 6 on Land's End and three cases of failed purchase, add the phantom
+  that weighs 0 for the meteor, did not follow the point on indirect threats, and ask about bytes `0x0A`, `0x0B`, `0x0F` and the
+  Lander's port. All read in both ROMs, nothing replayed; answers above. No code changed. Reply drafted for the owner; their questions on
+  the ghost city, the Design map and the European and Japanese ROMs are answered separately.
