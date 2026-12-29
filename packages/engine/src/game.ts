@@ -1,3 +1,4 @@
+import { requireShape } from './action-shape.js';
 import { powerIndex, type PowerState } from './co.js';
 import { shownHp } from './combat.js';
 import { attack } from './attack.js';
@@ -192,6 +193,7 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
  */
 export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[] {
   if (s.winnerTeam !== null) fail('the game is over');
+  requireShape(a);
   const events: GameEvent[] = [];
   // Before the order plays: a unit it removes must leave with its request, and End turn drops the turn's memory.
   const actor = playerAt(s, s.current);
