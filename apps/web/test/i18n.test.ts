@@ -33,9 +33,9 @@ describe('translations', () => {
 
   it('words a count by the language\'s plural rules', () => {
     setLanguage('fr');
-    expect(t('score.par', { n: 1 })).toBe('Vitesse maximale en 1 jour ou moins');
-    expect(t('score.par', { n: 0 })).toBe('Vitesse maximale en 0 jour ou moins');
-    expect(t('score.par', { n: 8 })).toBe('Vitesse maximale en 8 jours ou moins');
+    expect(t('setup.count', { n: 1 })).toBe('1 mission');
+    expect(t('setup.count', { n: 0 })).toBe('0 mission');
+    expect(t('setup.count', { n: 8 })).toBe('8 missions');
     setLanguage('en');
     expect(t('setup.count', { n: 1 })).toBe('1 mission');
     expect(t('setup.count', { n: 0 })).toBe('0 missions');

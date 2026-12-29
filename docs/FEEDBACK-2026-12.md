@@ -525,6 +525,12 @@ transport and its cargo (lot L).
 - [ ] The AW1 challenges in stock tried again with the new computer (about a third of the 432 days ahead; `daily:gather -- --retry`).
 - [ ] Emulator check of the main gaps.
 
+### Version 0.4.4 (published 29/12/2026): podiums in the menus (owner, 29/12/2026)
+
+- [x] Challenge of the day: the two faces around a smaller minimap, everything on a phone's screen without scrolling, the podium of the chosen level under it (`ui/matchup.ts`, `ui/podium.ts`); the Leaderboard tab unchanged.
+- [x] A mission's preview (campaign, training, War Room, versus; the three games): the COs who fight around the minimap, the online podium instead of the player's own record (`ui/setup/mission-preview.ts`, `ui/setup/mission-podiums.ts`).
+- [x] Portraits are drawn at a whole number of device pixels per art pixel (`faceSize`).
+
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
 remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).

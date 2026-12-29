@@ -1,0 +1,9 @@
+/* Who fights whom (ui/matchup.ts): the two sides' faces around the minimap, which stays in the middle. */
+.ew-matchup { flex: none; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; justify-items: center; column-gap: calc(var(--k) * 2); }
+.ew-matchup .ew-mini { flex: none; overflow: visible; }
+.ew-faces { display: grid; grid-template-columns: repeat(var(--cols), auto); }
+.ew-face { position: relative; display: grid; place-items: center; overflow: hidden; width: calc(var(--k) * var(--face)); height: calc(var(--k) * var(--face)); margin: calc(var(--k) * 2); color: var(--ew-paper); background: #283058; box-shadow: 0 0 0 var(--k) var(--army), 0 0 0 calc(var(--k) * 2) var(--ew-ink); }
+.ew-face img { position: absolute; width: calc(var(--k) * var(--art)); height: calc(var(--k) * var(--art)); left: calc(var(--k) * (var(--face) - var(--art)) / 2); top: calc(var(--k) * (var(--face) - var(--art)) / 2); image-rendering: pixelated; }
+/* A mission's preview (ui/setup/mission-preview.ts): the name close under the row, the board's caption on one line. */
+.ew-preview .ew-matchup + .ew-pname { margin-top: 0 !important; }
+.ew-pboard { line-height: calc(var(--k) * 10); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -2,6 +2,7 @@
 import type { Version } from './types.js';
 
 export const DATES: Record<Version, string> = {
+  '0.4.4': '2026-12-29',
   '0.4.3': '2026-12-29',
   '0.4.2': '2026-12-27',
   '0.4.1': '2026-12-26',

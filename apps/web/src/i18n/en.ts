@@ -267,7 +267,6 @@ export const en = {
     rankOf: 'Rank {rank}',
     record: 'Record: rank {rank}, {score} points',
     newRecord: 'New record!',
-    par: 'Full speed score within {n} {n:day|days}',
   },
   missionBoard: {
     open: 'Leaderboard',
@@ -762,6 +761,7 @@ export const en = {
     scoreWaits: 'You are not signed in: your score will wait on this device until you sign in.',
     noScores: 'No win yet at this level.',
     score: '{days} {days:day|days} · {lost} {lost:unit|units} lost · {time}',
+    shortResult: '{days} d · {time}',
     playFree: 'Play freely',
     editCopy: 'Edit a copy',
     page: { map: 'Map', board: 'Leaderboard', rate: 'Rate' },

@@ -2,6 +2,10 @@
 import type { Notes } from './types.js';
 
 export const it: Notes = {
+  '0.4.4': [
+    "Sfida del giorno: tutto sta sullo schermo di un telefono senza scorrere, e i tre migliori punteggi del livello scelto compaiono subito sotto la difficoltà.",
+    "Scelta di una missione o di una mappa dei giochi originali: l’anteprima mostra i CO che si affrontano attorno alla mappa e i tre migliori punteggi online, al posto del tuo record. Il tuo grado resta nell’elenco.",
+  ],
   '0.4.3': [
     "Il computer di AW1 gioca in modo molto più vicino all’originale: sono corrette 43 differenze con il codice della cartuccia, nelle catture, nei trasporti, negli acquisti e negli attacchi.",
     "I bug dei giochi originali si correggono ora per gruppi: cinque scelte per AW1, tre per AW2, ognuna con la sua spiegazione. Si possono correggere altri dodici bug di AW1.",

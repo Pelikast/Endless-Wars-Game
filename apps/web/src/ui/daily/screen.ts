@@ -1,7 +1,7 @@
 /**
  * The challenge of the day's screen of the main menu. Two tabs: today's challenge, whose page opens
- * over the list, and the previous ones, newest first, in pages. A page holds the map, who plays, the
- * level, Play, that level's leaderboard and the marks. Past 4:00 (Paris) the next tap reads again.
+ * over the list, and the previous ones, newest first, in pages. A page holds who plays around the map,
+ * the level and its podium, Play, that level's leaderboard and the marks. Past 4:00 (Paris) the next tap reads again.
  */
 import type { AiLevel } from '@awm/ai';
 import { challengeDay, type ChallengeSummary, type OnlineService, type PublishedMap } from '@awm/online';
@@ -10,21 +10,18 @@ import type { InProgressGame } from '../../game/in-progress.js';
 import { t } from '../../i18n/index.js';
 import { minimapHtml } from '../../render/thumbnail.js';
 import { esc } from '../dom.js';
+import { matchupHtml, matchupLayout, matchupSides, miniRoom, type Portrait } from '../matchup.js';
 import { loadBoard, loadMapPage, MAP_TABS, sendRating, stepOnMap, type MapPage, type MapTab } from '../online/map-page.js';
 import { onlineErrorText } from '../online/text.js';
 import { minimapTile } from '../setup/layout.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { isTall, type Fit, type Insets } from '../viewport.js';
+import type { Box } from '../widgets/parts.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import { challengeName } from './label.js';
 import { challengeSpec } from './page.js';
-import { challengeFactsHtml, DAILY_PAGE, DAILY_TABS, dailyEntries, dailyRow, missingText, nextText, todayOf, versusHtml, wonText, type DailyList, type DailyTab, type Portrait } from './view.js';
-
-/** Under this height (logical pixels: a phone on its side, a laptop) the faces show cut, so that who plays fits. */
-const SHORT_SCREEN = 208;
-/** Under this one (a GBA-shaped screen) the faces' captions keep the name only. */
-const TINY_SCREEN = 176;
+import { challengeFactsHtml, DAILY_PAGE, DAILY_TABS, dailyEntries, dailyRow, missingText, nextText, todayOf, wonText, type DailyList, type DailyTab } from './view.js';
 
 export interface DailyHooks extends ScreenHooks {
   /** Starts a ranked game on a challenge, at `level`. */
@@ -34,6 +31,7 @@ export interface DailyHooks extends ScreenHooks {
   /** Signing in, which leads back to the page of the challenge `id`. */
   signIn(id: string): void;
   portrait: Portrait;
+  armyColor(army: string): number;
   now(): Date;
 }
 
@@ -157,24 +155,30 @@ export class DailyScreen extends PickScreen {
     return this.entries().map(dailyRow);
   }
 
-  protected preview(i: number): string {
+  protected preview(i: number, box: Box): string {
     const e = this.entries()[i];
     const status = this.busy ? t('online.loading') : this.status;
     const head = status ? `<p class="ew-ptext ew-status" role="status">${esc(status)}</p>` : '';
-    if (e?.kind === 'challenge') return `${head}${this.summaryHtml(e.challenge)}`;
+    if (e?.kind === 'challenge') return `${head}${this.summaryHtml(e.challenge, box)}`;
     const missing = this.data.list && this.tab === 'today' && !todayOf(this.data);
     const about = missing || !this.service.remote ? missingText(this.service.remote) : t('daily.about');
     return `${head}<p class="ew-ptext">${esc(about)}</p>${this.tab === 'today' && !this.busy ? `<p class="ew-ptext ew-dim">${esc(nextText(this.app.now()))}</p>` : ''}`;
   }
 
-  private summaryHtml(c: ChallengeSummary): string {
+  private summaryHtml(c: ChallengeSummary, box: Box): string {
     const map = this.maps.get(c.id);
-    // The map last: on a low preview it is what a scroll brings.
-    const mini = map ? `<div class="ew-mini">${this.minimap(map)}</div>` : '';
     const won = c.wonLevels.length ? `<p class="ew-ptext ew-mark">${esc(wonText(c))}</p>` : '';
-    const who = map ? versusHtml(map.map.players, this.app.portrait) : '';
+    const who = map ? this.matchup(map, { width: box.w - 16, height: box.h / 2 }) : '';
     const next = this.tab === 'today' ? `<p class="ew-ptext ew-dim">${esc(nextText(this.app.now()))}</p>` : '';
-    return `<p class="ew-pname">${esc(challengeName(c.dailyOn))}</p>${challengeFactsHtml(map ?? c)}${who}${won}${next}${mini}`;
+    return `<p class="ew-pname">${esc(challengeName(c.dailyOn))}</p>${challengeFactsHtml(map ?? c)}${who}${won}${next}`;
+  }
+
+  /** Who plays around the map, the latter at the largest whole size `room` leaves it. */
+  private matchup(m: PublishedMap, room: { width: number; height: number }): string {
+    const sides = matchupSides(m.map.players);
+    const layout = matchupLayout(sides, { target: isTall(this.view.fit) ? 36 : 32, room: 46 }, this.view.fit.scale);
+    const tile = minimapTile(m.map, { w: miniRoom(layout, room.width), h: Math.min(48, room.height) });
+    return matchupHtml(sides, layout, minimapHtml(m.map, tile), this.app);
   }
 
   protected open(i: number): void {
@@ -206,17 +210,11 @@ export class DailyScreen extends PickScreen {
     const page = this.shown;
     if (!page) throw new Error('no page to draw');
     const won = this.data.list?.find((c) => c.id === page.map.id) ?? null;
-    return challengeSpec(page, this.service.user(), this.busy ? t('online.loading') : this.status, { mini: this.minimap(page.map), portrait: this.app.portrait, won, now: this.app.now(), wide: !isTall(this.view.fit) });
-  }
-
-  /** The map at the largest whole size that leaves the window room for who plays. */
-  private minimap(m: PublishedMap): string {
-    const box = this.sheetBox;
-    // Wide, the facts stand beside the map: it leaves them most of the width.
-    const tall = isTall(this.view.fit);
-    const w = tall ? box.w - 16 : box.w / 3;
-    const h = Math.max(24, Math.min(112, box.h / (tall ? 3.5 : 5)));
-    return minimapHtml(m.map, minimapTile(m, { w, h }, tall ? 10 : 6));
+    // Wide, the matchup has one of the page's two columns.
+    const width = this.sheetBox.w - 16;
+    const wide = !isTall(this.view.fit);
+    const matchup = this.matchup(page.map, wide ? { width: (width - 8) / 2, height: 38 } : { width, height: 48 });
+    return challengeSpec(page, this.service.user(), this.status, { matchup, won, now: this.app.now(), loading: this.busy, wide });
   }
 
   private show(page: MapPage): void {
@@ -258,7 +256,15 @@ export class DailyScreen extends PickScreen {
     if (this.busy || !page || this.outdated()) return;
     if (stepOnMap(page, id, dir)) {
       this.level = page.level;
-      void this.run(() => loadBoard(this.service, page));
+      void this.run(async () => {
+        try {
+          await loadBoard(this.service, page);
+        } catch (e) {
+          // The entries held are another level's: none is shown for this one.
+          page.board = null;
+          throw e;
+        }
+      });
     } else this.render();
   }
 
@@ -276,11 +282,9 @@ export class DailyScreen extends PickScreen {
     this.startOver(this.app.inProgress(), challengeName(page.map.dailyOn ?? ''), () => void this.run(() => this.app.play(page.map, page.level)));
   }
 
-  /** The page's minimap is drawn for the window's size. */
+  /** The page's faces and minimap are drawn for the window's size. */
   protected override arrange(fit: Fit, insets: Insets): number {
     const plate = super.arrange(fit, insets);
-    this.el.classList.toggle('short', fit.h < SHORT_SCREEN);
-    this.el.classList.toggle('tiny', fit.h < TINY_SCREEN);
     if (this.shown) this.form?.update(this.spec());
     return plate;
   }

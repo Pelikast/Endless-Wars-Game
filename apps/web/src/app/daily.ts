@@ -1,17 +1,9 @@
-/** What the challenge of the day's screen asks of the app: the game in progress and the ROMs' faces. */
-import { tilePicture } from '../render/battle-scene.js';
+/** What the challenge of the day's screen asks of the app: the game in progress, the ROMs' faces and the armies' colours. */
 import type { DailyHooks } from '../ui/daily/screen.js';
-import { portraitSource } from '../ui/dialogue-box.js';
 import { app, music } from './context.js';
 import { gameInProgress } from './in-progress.js';
-
-/** A CO's dialogue portrait from the kits read on this device, as an image address. */
-function portrait(co: string, right: boolean): string | null {
-  const face = portraitSource(app.artKits, app.battleKit?.portraits ?? null)(co);
-  const picture = face?.moods[0];
-  return face && picture ? tilePicture(picture, 6, 6, face.palette, right).toDataURL() : null;
-}
+import { portrait } from './portraits.js';
 
 export function dailyHooks(moves: Pick<DailyHooks, 'back' | 'play' | 'signIn'>): DailyHooks {
-  return { ...moves, sound: (use) => music.effect(use), inProgress: gameInProgress, portrait, now: () => new Date() };
+  return { ...moves, sound: (use) => music.effect(use), inProgress: gameInProgress, portrait, armyColor: (army) => app.theme.armyColor(army), now: () => new Date() };
 }

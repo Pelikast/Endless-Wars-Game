@@ -1,23 +1,26 @@
-/* The challenge of the day (ui/daily): its two commanders face to face. */
-.ew-versus { display: flex; align-items: flex-start; justify-content: center; gap: calc(var(--k) * 8); margin: calc(var(--k) * 4) 0; }
-.ew-versus .ew-side { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 0; text-align: center; line-height: calc(var(--k) * 10); }
-.ew-versus .ew-pname { margin-top: calc(var(--k) * 2) !important; max-width: 100%; overflow-wrap: anywhere; }
-.ew-versus .ew-face { display: grid; place-items: center; width: calc(var(--k) * 48); height: calc(var(--k) * 48); image-rendering: pixelated; color: var(--ew-paper); background: #283058; box-shadow: 0 0 0 var(--k) var(--ew-ink); }
-.ew-versus .ew-vs { align-self: center; font-weight: normal; color: var(--ew-brass); }
+/* The challenge of the day (ui/daily). A page's first tab: who plays around the map, their names and the facts; then the
+   level and its podium, under them upright, beside them when the screen is wide. */
+.ew-chleft { display: flex; flex-direction: column; gap: calc(var(--k) * 1); text-align: center; }
+.ew-chleft .ew-pfacts { justify-content: center; margin: 0; }
+.ew-who { display: flex; align-items: flex-start; justify-content: center; gap: calc(var(--k) * 4); line-height: calc(var(--k) * 10); }
+.ew-who .ew-side { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ew-who .ew-pname { margin: 0 !important; overflow-wrap: anywhere; }
+.ew-who .ew-vs { font-weight: normal; color: var(--ew-brass); }
 .ew-daily .ew-next { text-align: center; }
-.ew-daily .ew-preview .ew-mini { flex: none; margin-top: calc(var(--k) * 4); }
-.ew-daily.tiny .ew-side .ew-dim { display: none; }
-.ew-daily.tiny .ew-versus .ew-pname { margin-top: 0 !important; }
-.ew-pickscreen.ew-daily.tiny .ew-challenge .ew-versus { align-self: flex-start; }
-/* A low screen: the face's middle band, at the same whole scale. */
-.ew-daily.short .ew-face { height: calc(var(--k) * 32); object-fit: cover; object-position: 50% 30%; }
-/* A page's first tab: the map and its facts above the two commanders, beside them when the screen is wide. */
-.ew-challenge { display: flex; flex-direction: column; align-items: center; gap: calc(var(--k) * 2); margin: calc(var(--k) * 2) 0; }
-.ew-pickscreen:not(.tall) .ew-challenge { margin: 0; }
-.ew-chmap { display: flex; flex-direction: column; align-items: center; gap: calc(var(--k) * 3); text-align: center; }
-.ew-chmap .ew-mini { flex: none; }
-.ew-chmap .ew-pfacts { justify-content: center; margin: 0; }
-.ew-challenge .ew-versus { align-self: stretch; }
-.ew-pickscreen:not(.tall) .ew-challenge { flex-direction: row; align-items: center; gap: calc(var(--k) * 8); }
-.ew-pickscreen:not(.tall) .ew-chmap { flex: none; max-width: 36%; }
-.ew-pickscreen:not(.tall) .ew-challenge .ew-versus { align-self: center; flex: 1; min-width: 0; margin: 0; }
+.ew-daily .ew-preview .ew-matchup { margin: calc(var(--k) * 4) 0; }
+.ew-daily .ew-form[data-tab="map"] .ew-ptext { margin: 0; overflow: visible; }
+.ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: calc(var(--k) * 8); }
+.ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] > * { grid-column: 2; }
+.ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] > .ew-chleft { grid-column: 1; grid-row: span 5; }
+.ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] > .ew-status { grid-column: 1 / -1; }
+/* A wide screen is low: each name and who it is on one line, tighter lines. */
+.ew-pickscreen.ew-daily:not(.tall) .ew-who .ew-side { flex-direction: row; flex-wrap: wrap; justify-content: center; column-gap: calc(var(--k) * 3); }
+.ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] .ew-ptext { line-height: calc(var(--k) * 10); }
+/* Upright, the names keep the matchup's columns: each stands under its side's faces, "VS" under the map. */
+.ew-pickscreen.ew-daily.tall .ew-chleft { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: calc(var(--k) * 2); }
+.ew-pickscreen.ew-daily.tall .ew-chleft > * { grid-column: 1 / -1; }
+.ew-pickscreen.ew-daily.tall .ew-chleft > :is(.ew-matchup, .ew-who) { display: grid; grid-template-columns: subgrid; }
+.ew-pickscreen.ew-daily.tall .ew-who { justify-items: center; }
+/* What a taller phone has left is shared between the blocks; without any to share they start at the top, as usual. */
+.ew-pickscreen.ew-daily.tall .ew-form[data-tab="map"] { display: flex; flex-direction: column; justify-content: space-between; }
+.ew-pickscreen.ew-daily.tall .ew-form[data-tab="map"] > * { flex: none; }

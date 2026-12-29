@@ -3,8 +3,6 @@ import { AI_REVISION } from '@awm/ai';
 import { rankOf } from '@awm/engine';
 import { missionContentOf, missionSetup, type MissionSource } from '@awm/online';
 import { DEMO_MAPS } from '../src/maps/index.js';
-import { t } from '../src/i18n/index.js';
-import { parLines } from '../src/ui/rank.js';
 import { beats, keepRecord, loadRecords, parseRecords, recordable, recordOf, type MissionRecord } from '../src/records.js';
 
 describe('mission records', () => {
@@ -42,12 +40,5 @@ describe('mission records', () => {
     expect(parseRecords('[1]')).toEqual({});
     items['awm.records'] = '{';
     expect(loadRecords()).toEqual({});
-  });
-});
-
-describe('the mission card’s par line', () => {
-  it('shows the game’s own par, and nothing for an unranked mission', () => {
-    expect(parLines({ rank: { par: 7 } })).toEqual([t('score.par', { n: 7 })]);
-    expect(parLines({})).toEqual([]);
   });
 });

@@ -269,7 +269,6 @@ export const de: Messages = {
     rankOf: 'Rang {rank}',
     record: 'Rekord: Rang {rank}, {score} Punkte',
     newRecord: 'Neuer Rekord!',
-    par: 'Volles Tempo in höchstens {n} {n:Tag|Tagen}',
   },
   missionBoard: {
     open: 'Rangliste',
@@ -764,6 +763,7 @@ export const de: Messages = {
     scoreWaits: 'Du bist nicht angemeldet: Dein Ergebnis wartet auf diesem Gerät, bis du dich anmeldest.',
     noScores: 'Auf dieser Stufe noch kein Sieg.',
     score: '{days} {days:Tag|Tage} · {lost} {lost:Einheit|Einheiten} verloren · {time}',
+    shortResult: '{days} T. · {time}',
     playFree: 'Frei spielen',
     editCopy: 'Kopie',
     page: { map: 'Karte', board: 'Rangliste', rate: 'Bewerten' },
