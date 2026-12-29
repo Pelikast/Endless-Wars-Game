@@ -4,18 +4,41 @@ Accounts, map publication and search, ratings, ranked games and leaderboards. Th
 client works without a server: as long as no project is configured, "Online" keeps
 everything on the device (`LocalService`, same checks).
 
-## Contenu
+## Contents
 
-- `migrations/`: tables, access rules (RLS), SQL functions (`start_run`, `leaderboard`, `search_maps`,
-  `start_mission_run`, `mission_leaderboard`, `delete_account`, `publish_refusal`, `submit_problem_report`,
-  `daily_challenges` (see "Challenge of the day"); for online
-  battles `match_load`, `match_create`, `match_commit`, `match_refusal`, and `match_cancel` / `match_leave` for a battle
-  cancelled or left before it starts, migration `20261219150000`; for games played without the server and old records
-  `start_device_run`, `start_device_mission_run` and `submit_old_records`, migration `20261224120000`, see "Ranked
-  games" below; for the original games' bugs fixed one by one the column `bug_fixes` and its list in the four start
-  functions, migration `20261228120000`), and
-  the `moderation` schema (owner's functions, called by `scripts/moderate.sh`, never by the app). A migration is
-  applied **before** publishing the client that depends on it.
+- `migrations/`: tables, access rules (RLS) and SQL functions, listed below, plus the `moderation` schema (owner's
+  functions, called by `scripts/moderate.sh`, never by the app). A migration is applied **before** publishing the
+  client that depends on it.
+
+| Migration (`<date>…_name.sql`) | What it brings |
+|---|---|
+| `20261028000000_init` | `profiles`, `maps`, `ratings`, `runs`, `reports`; `start_run`, `leaderboard`, `search_maps` |
+| `20261028120000_run_checkpoint` | resume point of a long ranked replay |
+| `20261028200000_review_fixes` | fixes from the code review (marks on one's own map, search) |
+| `20261103000000_run_ai_revision` | each run keeps the AI revision it is played against |
+| `20261104120000_saves` | cloud saves (`saves`) |
+| `20261104180000_mission_runs` | ROM mission leaderboards (`mission_runs`, `start_mission_run`, `mission_leaderboard`) |
+| `20261203120000_account_deletion` | `delete_account` |
+| `20261203130000_publication_limit` | publication log and limit (`map_publications`, `publish_refusal`) |
+| `20261203140000_moderation` | the `moderation` schema |
+| `20261203150000_problem_reports` | `problem_reports`, `submit_problem_report` |
+| `20261209120000_mission_leaderboard_by_content` | a mission's leaderboard for one version of its map |
+| `20261209180000_profile_reads` | profiles are no longer listed whole to anyone |
+| `20261210090000_default_player_name` | a new account is not named after its e-mail address |
+| `20261216120000_matches` | online battles (`matches`, `match_seats`, `match_private`, `match_views`, `match_notices`; `match_load`, `match_create`, `match_commit`, `match_refusal`) |
+| `20261216120100_push` | `push_subscriptions`; account deletion covers battles |
+| `20261216150000_push_notify` | notification functions, Vault secrets, the 15-minute cron calling `match-tick` |
+| `20261218120000_match_join_guard` | limit on guessing invitation codes (`match_join_failures`) |
+| `20261219120000_match_devices` | battles between devices (`match_shared`, `match_turns`) |
+| `20261219150000_match_cancel` | cancel or leave a battle before it starts (`match_departures`, `match_cancel`, `match_leave`) |
+| `20261219180000_fixed_bugs_variant` | leaderboards of their own for games with the original bugs fixed |
+| `20261221120000_five_armies` | five armies on a map and in a battle |
+| `20261224120000_kept_scores` | games played without the server and old records (`start_device_run`, `start_device_mission_run`, `submit_old_records`) |
+| `20261227120000_daily_challenges` | the daily challenge (`maps.daily_on`, `daily_challenges`) |
+| `20261228120000_bug_fixes` | the original bugs fixed one by one (`bug_fixes`, `known_bug_fixes`) |
+| `20261229120000_more_bug_fixes` | twelve more fix ids in `known_bug_fixes` |
+| `20261229130000_client_table_grants` | the public key keeps only the table rights the screens use |
+
 - `functions/publish-map`, `functions/submit-run`: edge functions (Deno). They run the engine's
   checks (`packages/online/src/validate.ts`): `checkPublish` (file reading, custom rules, blocking
   problems) and `verifyRun` (the game is replayed, every computer move must be exactly the one the
@@ -37,20 +60,25 @@ everything on the device (`LocalService`, same checks).
   "Send"; nothing leaves by itself). Logged in or not. The function checks the text (1000 characters at
   most) and the document (a JSON object of 256 KiB at most, `checkProblemReport`), then
   `submit_problem_report` stores it in `problem_reports`, which nobody reads except the owner.
-- `functions/match`: the only writer of online battles (`docs/MATCHES.md` § 6 and § 8d): create, join, act, undo,
+- `functions/match`: the writer of online battles for the players (`match-tick` and `delete-account` write them too; `docs/MATCHES.md` § 6, § 8d and § 13): create, join, act, undo,
   resign, cancel, leave, rematch. Every field through `checkMatchRequest`, every order played by the engine (`playMatch`); the
   full game, its seed and its log stay in `match_private`, which no client reads; each seat reads only its own view
   (`match_views`). Writes go through `match_create` / `match_commit` (one transaction, applied only on top of the
   version read: `matches.rev`); the limits (30 unfinished battles, 20 new a day) are asked first and again by
   triggers. Invitation tokens: 128 random bits, kept as SHA-256. `functions/_shared/matches.ts` reads and writes a
   battle for `match` and `delete-account` (which resigns the player's running battles first).
+- `functions/push`: keeps or drops the player's push subscription and sends a test notice (`checkPushCommand`: only
+  endpoints of known push services). `functions/_shared/notify.ts` sends the notices of `match`, `match-tick` and `push`.
+- `functions/match-tick`: the turn clock of online battles, called every 15 minutes by the database's cron with a
+  secret kept in Vault (no player's token): ends a turn whose time ran out, sends reminders, expires unanswered
+  invitations.
 - `functions/_shared/awm.js`: engine + checks in one file, **generated** by `npm run build:functions` (not
   committed).
 - `tests/`: `npm run test:sql` loads the migrations into a disposable local PostgreSQL and checks the
   access rules (`tests.sql`), games registered by the device, unverified games, old records and their boards
   (`kept-scores.sql`), account deletion (`account-deletion.sql`), the publication limit and
   moderation (`moderation.sql`), problem reports (`problem-reports.sql`), online battles and push subscriptions
-  (`matches.sql`), the challenges of the day (`daily.sql`), the fixes of the original's bugs (`bug-fixes.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
+  (`matches.sql`, `devices.sql`, `push.sql`), the challenges of the day (`daily.sql`), the fixes of the original's bugs (`bug-fixes.sql`), then runs each command of `scripts/moderate.sh` on that database (`moderate.sh`) and plays a
   battle through the database's functions with the edge function's own code (`match-play.ts`) and resumes a ranked
   replay from the actions and checkpoint the database holds (`runs-play.ts`); PostgreSQL 16 must be
   installed. `scripts/match-e2e.ts` plays one against the project itself, and `scripts/runs-e2e.ts` sends ranked games to it,
@@ -68,8 +96,8 @@ everything on the device (`LocalService`, same checks).
      address, name = Endless Wars, host `smtp.gmail.com`, port `465`, username = the full Gmail address,
      password = the 16 letters (without spaces). Save.
    - Authentication → Emails → Templates: in "Magic Link" **and** "Confirm signup", put the code `{{ .Token
-     }}` in the message (the app asks for this 6-digit code, more practical than a link for a PWA).
-     Authentication → Sign In / Providers → Email: leave the code length (Email OTP Length) at 6.
+     }}` in the message (the app asks for this code, more practical than a link for a PWA).
+     Authentication → Sign In / Providers → Email: the code length (Email OTP Length) is 8 on the project in service.
    - Authentication → URL Configuration: put the address where the app is served (useful only once it is
      hosted; code login does not depend on it).
 3. Install the CLI (`npm i -g supabase`), then at the root of the repository:
@@ -84,7 +112,11 @@ everything on the device (`LocalService`, same checks).
    supabase functions deploy delete-account
    supabase functions deploy report-problem
    supabase functions deploy match
+   supabase functions deploy push
+   supabase functions deploy match-tick --no-verify-jwt   # called by the cron, checks its own secret
    ```
+   Battle notifications also need the VAPID keys and the cron's secret in Vault: `scripts/push-secrets.ts`
+   (usage in its header; the project reference in it, as in `scripts/deploy-functions.sh`, is the one in service).
    Simpler for the owner: allow Claude's cloud environment to reach `api.supabase.com` and
    `zzaqfkwehwphuzzwtbhy.supabase.co`, then give a temporary personal access token
    (https://supabase.com/dashboard/account/tokens): Claude creates the tables and deploys the functions

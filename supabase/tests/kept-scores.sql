@@ -85,8 +85,8 @@ select pg_temp.check((select run_id <> :'d1' from start_device_run(:key1, :map, 
 -- No client writes a run, whatever the new columns say.
 select pg_temp.refused($$insert into runs (map_id, map_version, user_id, level, seed, status, won, days, units_lost) values ('30000000-0000-0000-0000-000000000a01', 3, auth.uid(), 'normal', 1, 'unverified', true, 1, 0)$$, '42501', 'no direct insert of a game');
 select pg_temp.refused($$insert into mission_runs (user_id, mission_id, origin, status, won, ai_revision, seed, score, grade, days, units_lost, time_ms) values (auth.uid(), 'aw1:900', 'record', 'unverified', true, 0, 0, 999, 'S', 1, 0, 1)$$, '42501', 'no direct insert of a record');
-update runs set status = 'verified', won = true, days = 1;
-delete from runs;
+select pg_temp.refused($$update runs set status = 'verified', won = true, days = 1$$, '42501', 'no direct update of a game');
+select pg_temp.refused($$delete from runs$$, '42501', 'nor delete');
 select pg_temp.check((select count(*) = 1 and bool_and(status = 'started') from runs), 'a client neither changes nor deletes its games');
 select pg_temp.refused($$update mission_runs set status = 'unverified'$$, '42501', 'no direct update of a mission game');
 select pg_temp.refused($$delete from mission_runs$$, '42501', 'nor delete');

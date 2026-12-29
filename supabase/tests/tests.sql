@@ -37,8 +37,10 @@ do $$ begin
   insert into ratings (map_id, fun) values ('10000000-0000-0000-0000-000000000001', 5);
   raise exception 'FAILED: cannot rate your own map';
 exception when insufficient_privilege then null; end $$;
-update maps set name = 'Renamed';
-select pg_temp.check((select name from maps) = 'Duel', 'clients cannot update maps');
+do $$ begin
+  update maps set name = 'Renamed';
+  raise exception 'FAILED: clients cannot update maps';
+exception when insufficient_privilege then null; end $$;
 
 -- Bob rates and plays.
 select set_config('request.jwt.claim.sub', :bob, false);
@@ -102,8 +104,8 @@ select run_id as run2 from start_run('10000000-0000-0000-0000-000000000001', 'ha
 select pg_temp.check((select ai_revision from runs where id = :'run2') = 1, 'start_run records the client''s AI revision');
 do $$ begin
   update runs set status = 'verified', won = true, days = 1;
-  if exists (select 1 from runs where status = 'verified') then raise exception 'FAILED: clients cannot finish runs'; end if;
-end $$;
+  raise exception 'FAILED: clients cannot finish runs';
+exception when insufficient_privilege then null; end $$;
 reset role;
 
 -- The edge function finishes the game.
@@ -392,3 +394,18 @@ select set_config('request.jwt.claim.sub', :ned, false);
 select pg_temp.check((select name from profiles where id = :ned) = 'ned', 'the author of a hidden map reads their own profile');
 select pg_temp.check((select p.name from maps m left join profiles p on p.id = m.owner where m.id = '50000000-0000-0000-0000-000000000002') = 'ned', 'and sees their hidden map with their name');
 reset role;
+
+-- The public key's rights on the tables (20261229130000): nothing row-level security does not cover, and no
+-- write but the ones the screens make.
+select pg_temp.check(not exists (
+  select 1 from information_schema.role_table_grants
+  where table_schema = 'public' and grantee in ('anon', 'authenticated') and privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER')
+), 'no table may be emptied with the public key');
+select pg_temp.check(not exists (
+  select 1 from information_schema.role_table_grants
+  where table_schema = 'public' and grantee = 'anon' and privilege_type <> 'SELECT'
+), 'signed out, the tables are read only');
+select pg_temp.check((
+  select array_agg(table_name || ' ' || privilege_type order by table_name, privilege_type) from information_schema.role_table_grants
+  where table_schema = 'public' and grantee = 'authenticated' and privilege_type <> 'SELECT'
+) = array['maps DELETE', 'ratings DELETE', 'ratings INSERT', 'ratings UPDATE'], 'signed in, the whole-table writes are those');
