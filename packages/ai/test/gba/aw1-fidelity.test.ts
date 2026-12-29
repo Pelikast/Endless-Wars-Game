@@ -52,6 +52,16 @@ describe('soldiers’ claims (DecideFootSoldierAction 0x08064C44, CountOwnUnitsB
     expect(footGoal(a, searchFlood(a), false)).toBe(4);
   });
 
+  it('gets no property on the ring of its flood (DecideFootSoldierAction 0x08064C44 adds none)', () => {
+    // A plain costs 1: the 121st tile is the ring of the flood of 120.
+    const goal = (x: number) => {
+      const b = on('aw1', [[...Array<string>(x).fill('.'), 'P-'].join(' ')], [['infantry', 0, 0, 0]]);
+      const a = b.actor(1);
+      return footGoal(a, searchFlood(a), false);
+    };
+    expect([goal(120), goal(121)]).toEqual([120, -1]);
+  });
+
   it('mode 3 counts carried units of the class too (ChooseNearestPropertyTarget)', () => {
     const goal = (base: Game, divisor: number, claimed: number) => {
       const b = board(['C- . . . C- H1', '. . . . ~ ~'], [], { rules: { base }, units: [place('tank', 0, 1, 1, 3), place('lander', 0, 5, 1, 0, [{ type: 'tank' }])] });

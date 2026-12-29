@@ -4,10 +4,11 @@
  * (advanced options, leaderboard, rules) and Play. A mission of a ROM shows
  * only its difficulty: who plays each army and the COs wait behind
  * "Advanced options", as the original games choose them for the player. The
- * original's bugs have a page of their own (a switch each), a level below the line that leads to it.
+ * original's bugs have a page of their own (a switch per group), a level below the line that leads to it.
  * When a game is in progress, Play first asks whether to replace it (the
  * device keeps one game: Continue's).
  */
+import { bugFixGroupState } from '@awm/engine';
 import type { InProgressGame } from '../../game/in-progress.js';
 import { challengeName } from '../daily/label.js';
 import { t } from '../../i18n/index.js';
@@ -91,7 +92,7 @@ export function sheetBarHtml(buttons: { action: SheetAction; item: number }[], q
 /** The army's name labels its first line (who plays it). */
 function rowLabel(d: SetupDraft, row: SetupRow): string {
   if (row.kind === 'who') return armyName(d.map.players[row.player]?.army ?? '');
-  if (row.kind === 'bugFix') return bugName(row.fix);
+  if (row.kind === 'bugFix') return bugName(row.group, d.base);
   return t({ level: 'home.level', difficulty: 'setup.difficulty', co: 'setup.co', tag: 'home.tagCo', fixBugs: 'setup.fixBugs', luckLock: 'setup.luckLock' }[row.kind]);
 }
 
@@ -110,7 +111,7 @@ function valueLabel(d: SetupDraft, row: SetupRow): string {
     case 'fixBugs':
       return bugFixesValue(d.fixBugs, d.base);
     case 'bugFix':
-      return bugSwitchValue(v === 'on');
+      return bugSwitchValue(bugFixGroupState(d.fixBugs, row.group, d.base));
     case 'luckLock':
       return t(`setup.${v}`);
   }
@@ -211,7 +212,7 @@ export class SetupSheet {
       const { rules, exact } = rulesFor(draft.map, draft.base);
       body = rulesBodyHtml(rules, exact);
     } else if (this.page === 'bugs') {
-      const switches = rows.map((row) => (row.kind === 'bugFix' ? notedHtml(this.rowHtml(rows, row), bugHelp(row.fix)) : ''));
+      const switches = rows.map((row) => (row.kind === 'bugFix' ? notedHtml(this.rowHtml(rows, row), bugHelp(row.group, this.draft.base)) : ''));
       body = `<p class="ew-ptext">${esc(t('bugFix.note'))}</p>${switches.join('')}`;
     } else {
       const picker = (row: SetupRow) => this.rowHtml(rows, row);
@@ -284,7 +285,7 @@ export class SetupSheet {
     }
     this.hooks.sound('ui:menuCursor');
     const rows = this.pageRows();
-    const at = rows.findIndex((r) => (r.kind === 'bugFix' && row.kind === 'bugFix' ? r.fix === row.fix : r.kind === row.kind && r.player === row.player));
+    const at = rows.findIndex((r) => (r.kind === 'bugFix' && row.kind === 'bugFix' ? r.group === row.group : r.kind === row.kind && r.player === row.player));
     this.draft = stepRow(this.draft, row, dir);
     // A computer player gains a difficulty line: the focus stays on the same line.
     this.focus = at;

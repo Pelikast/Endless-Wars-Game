@@ -63,8 +63,8 @@ export const GBA_AI_ARMY_FIELDS = {
   /** No reader found: kept raw. */
   unknown0D: 0x0d,
   /**
-   * AW1's maxTravelTurns: a land unit's travel limit on a map with a port (GetAiTravelCostLimit 0x0805FDA8), which only
-   * an AW1 game with `travelLimit` fixed applies. Dead in AW2 (the search radius of sub_08058F30 is always 120).
+   * AW1's maxTravelTurns, meant as a land unit's travel limit on a map with a port (GetAiTravelCostLimit 0x0805FDA8):
+   * never read (that test never passes on the cartridge; AW2's search radius, sub_08058F30, is always 120).
    */
   radiusFactor: 0x0e,
   /** Flood radius of the lander and cargo routines (sub_0805BE10, sub_0805AD90, sub_0805AE88). */

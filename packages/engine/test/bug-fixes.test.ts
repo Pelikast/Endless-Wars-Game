@@ -17,7 +17,7 @@ import {
 
 const ALL = [
   'soldierFire', 'scoreWrap', 'phantomCargo', 'landerCount', 'joinGuard', 'neutralCap', 'sectorGrid', 'hqLimit', 'loadedByMap',
-  'transportTarget', 'threatEdge', 'deadRiders', 'servedRider', 'dropClaim', 'ferriedTypes', 'dropColumn', 'supplyAmmo', 'travelLimit', 'ownPort',
+  'transportTarget', 'threatEdge', 'deadRiders', 'servedRider', 'dropClaim', 'ferriedTypes', 'dropColumn', 'supplyAmmo', 'ownPort',
 ] as const;
 
 describe('the original games’ bugs fixed one by one', () => {
@@ -81,7 +81,7 @@ describe('the groups the fixes are switched by', () => {
       ['attacks', ['soldierFire', 'scoreWrap', 'transportTarget', 'threatEdge']],
       ['ghosts', ['phantomCargo', 'deadRiders', 'servedRider']],
       ['landings', ['landerCount', 'hqLimit', 'loadedByMap', 'dropClaim', 'ferriedTypes', 'dropColumn']],
-      ['moves', ['sectorGrid', 'supplyAmmo', 'travelLimit', 'ownPort']],
+      ['moves', ['sectorGrid', 'supplyAmmo', 'ownPort']],
       ['army', ['joinGuard', 'neutralCap']],
     ]);
   });

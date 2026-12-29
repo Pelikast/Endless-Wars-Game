@@ -4,7 +4,20 @@
  * ← → walk through. Pure: the screens only show it and send the steps.
  * The switches of the original games' bugs are chosen here too (the maps' pages use them as well).
  */
-import { bugFixesOf, enabledBugFixes, hasLuckLock, normaliseBugFixes, type BugFixes, type BugFixId, type GameId, type MapDef } from '@awm/engine';
+import {
+  bugFixesOf,
+  bugFixGroupsOf,
+  bugFixGroupState,
+  enabledBugFixes,
+  hasLuckLock,
+  normaliseBugFixes,
+  toggleBugFixGroup,
+  type BugFixes,
+  type BugFixGroup,
+  type BugFixId,
+  type GameId,
+  type MapDef,
+} from '@awm/engine';
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
 import { coChoices, computerArmies, defaultCos } from '@awm/online';
 import type { RomMission } from '@awm/rom';
@@ -31,11 +44,11 @@ export interface SetupDraft {
  * One line of the setup window: one setting of one army, or the difficulty of the whole
  * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
  * `fixBugs`, `bugFix` and `luckLock` are settings of the whole game (`player` 0): `fixBugs` only leads
- * to the submenu, whose lines are one `bugFix` switch per bug.
+ * to the submenu, whose lines are one `bugFix` switch per group of bugs.
  */
 export type SetupRow =
   | { kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'fixBugs' | 'luckLock'; player: number }
-  | { kind: 'bugFix'; player: 0; fix: BugFixId };
+  | { kind: 'bugFix'; player: 0; group: BugFixGroup };
 
 /**
  * Whether fixes of the original game's bugs can be asked for: the bugs are those of the Advance Wars 1
@@ -46,8 +59,8 @@ export const canFixBugs = (d: Pick<SetupDraft, 'base' | 'ai'>): boolean => hasBu
 /** Whether a game's rules have bugs to fix, and so a "bugs fixed" leaderboard beside the original's. */
 export const hasBugVariant = (base: GameId): boolean => bugFixesOf(base).length > 0;
 
-/** The list with one bug's switch turned over; the others stay, those of other games' rules included. */
-export const toggleBugFix = (chosen: readonly BugFixId[], id: BugFixId): BugFixId[] => (chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]);
+/** The groups of `base`'s rules with a fix on, a partly fixed one included: what the lines about them count and name. */
+export const fixedBugGroups = (fixBugs: BugFixes | undefined, base: GameId): BugFixGroup[] => bugFixGroupsOf(base).filter((group) => bugFixGroupState(fixBugs, group, base) !== 'off');
 
 /**
  * The choice to remember once a game of `base` has started with `used`: its fixes as played, and those
@@ -116,8 +129,8 @@ export function setupRows(d: SetupDraft): SetupRow[] {
   return rows;
 }
 
-/** The submenu's lines: one switch per bug of the rules' game. */
-export const bugFixRows = (d: Pick<SetupDraft, 'base'>): SetupRow[] => bugFixesOf(d.base).map((fix) => ({ kind: 'bugFix', player: 0, fix }));
+/** The submenu's lines: one switch per group of bugs of the rules' game. */
+export const bugFixRows = (d: Pick<SetupDraft, 'base'>): SetupRow[] => bugFixGroupsOf(d.base).map((group) => ({ kind: 'bugFix', player: 0, group }));
 
 /** The one line of a mission's short setup: its difficulty, when a computer army plays. */
 export function missionRows(d: SetupDraft): SetupRow[] {
@@ -157,10 +170,10 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
     case 'tag':
       return d.tagCos[row.player] ?? '';
     case 'fixBugs':
-      // How many are on, among those of the rules' game.
-      return String(enabledBugFixes(d.fixBugs, d.base).length);
+      // How many groups are on, among those of the rules' game.
+      return String(fixedBugGroups(d.fixBugs, d.base).length);
     case 'bugFix':
-      return d.fixBugs.includes(row.fix) ? 'on' : 'off';
+      return bugFixGroupState(d.fixBugs, row.group, d.base);
     case 'luckLock':
       return d.luckLock ? 'on' : 'off';
   }
@@ -185,7 +198,8 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
     case 'fixBugs':
       return d;
     case 'bugFix':
-      return value === rowValue(d, row) ? d : { ...d, fixBugs: toggleBugFix(d.fixBugs, row.fix) };
+      // A switch turns over whatever the value: a partly fixed group (never a value to choose) turns on whole.
+      return { ...d, fixBugs: toggleBugFixGroup(d.fixBugs, row.group, d.base) };
     case 'luckLock':
       return { ...d, luckLock: value === 'on' };
   }

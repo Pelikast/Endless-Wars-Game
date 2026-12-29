@@ -46,8 +46,6 @@ const BUG_FIXES = [
   { id: 'dropColumn', games: ['aw1'], group: 'landings' },
   // A resupply ends on fuel alone (CheckUnitSupplyDone 0x0806886C): a unit out of ammo goes back every other turn.
   { id: 'supplyAmmo', games: ['aw1'], group: 'moves' },
-  // The travel limit of the profile tests a domain no unit has (GetAiTravelCostLimit 0x0805FDA8), so it never applies.
-  { id: 'travelLimit', games: ['aw1'], group: 'moves' },
   // A healthy ship may not stop on its own port: the table's value is a class no unit has (CanAiUnitStopAtCell 0x0806049C).
   { id: 'ownPort', games: ['aw1'], group: 'moves' },
 ] as const satisfies readonly { id: string; games: readonly GameId[]; group: BugFixGroup }[];

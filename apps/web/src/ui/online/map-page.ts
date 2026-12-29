@@ -3,9 +3,9 @@
  * player's marks), what each holds (pure: state → `FormSpec`), and what its pickers and buttons do.
  */
 import { AI_LEVELS, type AiLevel } from '@awm/ai';
-import { enabledBugFixes, type BugFixId } from '@awm/engine';
+import { enabledBugFixes, toggleBugFixGroup, type BugFixId } from '@awm/engine';
 import { OnlineError, RATING_KEYS, type LeaderboardEntry, type OnlineService, type Profile, type PublishedMap, type Rating, type RatingKey } from '@awm/online';
-import { coChoices, hasBugVariant, toggleBugFix } from '../../game/setup-draft.js';
+import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
@@ -149,7 +149,7 @@ export function closeBugMenu(p: MapPage): boolean {
 export function stepOnMap(p: MapPage, id: string, dir: 1 | -1): boolean {
   const mark = markOf(id);
   const bug = bugOfLine(id, p.map.base);
-  if (bug) p.fixBugs = toggleBugFix(p.fixBugs, bug);
+  if (bug) p.fixBugs = toggleBugFixGroup(p.fixBugs, bug, p.map.base);
   else if (id === 'bugs') p.fixMenu = true;
   else if (mark) {
     // 0 = not given: that mark is left out when sending.

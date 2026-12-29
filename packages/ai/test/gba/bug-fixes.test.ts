@@ -3,7 +3,7 @@ import { bugFixesOf, joinGuards, stepGbaServiceStates, type BugFixes, type BugFi
 import { scoreAttack } from '../../src/gba/attack.js';
 import { gbaPurchase } from '../../src/gba/build.js';
 import { chooseFactory, freeFactories } from '../../src/gba/factory.js';
-import { footGoal, soldierStep } from '../../src/gba/foot.js';
+import { soldierStep } from '../../src/gba/foot.js';
 import { landerStep } from '../../src/gba/lander.js';
 import { modeGoal, searchFlood } from '../../src/gba/modes.js';
 import { canStop, moveToward } from '../../src/gba/move.js';
@@ -159,14 +159,6 @@ function emptyGunService(fixBugs?: BugFixes) {
   return b.s.units[0]!.aiService;
 }
 
-/** A tank's search flood 6, 7 and 9 tiles away on a map with a port, its army's maxTravelTurns (profile byte 0x0E) 1. */
-function searchReach(fixBugs?: BugFixes, turns = 1, rows = ['. . . . . . . . . . P-'], type: UnitTypeId = 'tank') {
-  const players = [{ army: 'orangeStar' as const, ai: true, gbaAiProfile: profileWith({}, { radiusFactor: turns }) }, { army: 'blueMoon' as const }];
-  const b = fixed(board(rows, [[type, 0, 0, 0]], { ...aw1, players }), fixBugs);
-  const plane = searchFlood(b.actor(1));
-  return [6, 7, 9].map((x) => plane[idx(b, x, 0)]);
-}
-
 /** Whether a healthy Lander may end its move on its own port. */
 function landerOnPort(fixBugs?: BugFixes) {
   const b = fixed(board(['P0 ~ ~'], [['lander', 0, 1, 0]], aw1), fixBugs);
@@ -190,7 +182,6 @@ const PROBES: [string, BugFixId, (fixBugs?: BugFixes) => unknown][] = [
   ['the Lander’s port (factory.ts)', 'ferriedTypes', landerPort],
   ['the drop from the leftmost column (transport.ts)', 'dropColumn', columnDrop],
   ['the end of a resupply (engine gbaai.ts)', 'supplyAmmo', emptyGunService],
-  ['the search flood’s limit (modes.ts)', 'travelLimit', searchReach],
   ['the ship’s own port (move.ts)', 'ownPort', landerOnPort],
 ];
 
@@ -241,25 +232,4 @@ describe('the values the new fixes give', () => {
     expect(columnDrop(['dropColumn'])).toMatchObject({ dest: 3, then: { type: 'unload', drops: [{ x: 0, y: 0 }] } });
   });
 
-  it('limits a land unit’s search flood to maxTravelTurns × move on a map with a port (GetAiTravelCostLimit 0x0805FDA8)', () => {
-    const on = ['travelLimit'] as const;
-    const whole = searchReach();
-    // A tank's move is 6: the 7th tile is the flood's ring, the 9th is off it.
-    expect(searchReach(on)).toEqual([6, 121, -1]);
-    // No limit: no port, a profile without the byte, an air unit, or a product past 120.
-    expect(searchReach(on, 1, ['. . . . . . . . . . .'])).toEqual(whole);
-    expect(searchReach(on, 0)).toEqual(whole);
-    expect(searchReach(on, 100)).toEqual(whole);
-    expect(searchReach(on, 1, undefined, 'bCopter')).toEqual(searchReach(undefined, 1, undefined, 'bCopter'));
-  });
-
-  it('gives a soldier no property past the limit, not even on the ring (DecideFootSoldierAction 0x08064C44 adds none)', () => {
-    const goal = (fixBugs?: BugFixes) => {
-      const players = [{ army: 'orangeStar' as const, ai: true, gbaAiProfile: profileWith({}, { radiusFactor: 1 }) }, { army: 'blueMoon' as const }];
-      const b = fixed(board(['. . . . C- . P-'], [['infantry', 0, 0, 0]], { ...aw1, players }), fixBugs);
-      const a = b.actor(1);
-      return footGoal(a, searchFlood(a), false);
-    };
-    expect([goal(), goal(['travelLimit'])]).toEqual([4, -1]);
-  });
 });

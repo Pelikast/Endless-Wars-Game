@@ -1,7 +1,7 @@
 import { attackRange, fixesBug, isProperty, playerAt, sameTeam, tileIndex, type GbaTurnStart, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { aiClass, div, holdings, isEnemy, isShip, planMove, searchClass, starValue, teamOwned, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
+import { aiClass, div, holdings, isEnemy, isShip, starValue, teamOwned, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
 import { fallback } from './fallback.js';
 import { endStep, moveLimit, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
 import { baseDamage, sectorValue } from './sectors.js';
@@ -46,23 +46,11 @@ function ringCount(a: Actor): number {
 export const offUnitFlood = (a: Actor, d: number) => d < 0 || (a.t.game === 'aw1' && d > SEARCH_RADIUS);
 
 /**
- * The cost limit of the search flood: 120. AW1's GetAiTravelCostLimit (0x0805FDA8) means to give a land unit on a map
- * with a port maxTravelTurns × move instead, but tests domain 7, which no unit type has; a game with this fixed
- * (`travelLimit`) applies it. The profile byte (0x0E) is `radiusFactor`; 0: no limit. The cartridge's records hold 100,
- * so only a profile with less limits anything (the C would also cut the product to 8 bits, not reproduced).
- */
-function travelLimit(a: Actor): number {
-  const turns = a.t.profile.radiusFactor;
-  const limited = a.t.game === 'aw1' && fixesBug(a.t.s, 'travelLimit') && (a.t.mix & 2) !== 0 && searchClass(a.st) === 'land';
-  return limited && turns ? Math.min(SEARCH_RADIUS, turns * planMove(a.t, a.u)) : SEARCH_RADIUS;
-}
-
-/**
- * The search flood (sub_08058F30 radius 120, flag 0; see `travelLimit`) and its rings, valued
- * 0x79, 0x7A…: -1 off it.
+ * The search flood (sub_08058F30 radius 120, flag 0) and its rings, valued 0x79, 0x7A…: -1 off it. AW1's
+ * GetAiTravelCostLimit (0x0805FDA8) returns 120 too: its test for less never passes on the cartridge.
  */
 export function searchFlood(a: Actor): Int16Array {
-  const plane = fillMoves(a.t, a.u, tileOf(a), travelLimit(a), false);
+  const plane = fillMoves(a.t, a.u, tileOf(a), SEARCH_RADIUS, false);
   const marked: number[] = [];
   plane.forEach((v, i) => {
     if (v >= 0) marked.push(i);

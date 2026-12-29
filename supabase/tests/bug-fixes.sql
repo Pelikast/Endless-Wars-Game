@@ -64,9 +64,9 @@ select pg_temp.check((select bug_fixes = '{soldierFire,scoreWrap,phantomCargo,la
   from start_mission_run('aw2:900', 'normal', 1::smallint, true, '{neutralCap,joinGuard,landerCount,phantomCargo,scoreWrap,soldierFire}')), 'all six, for a mission');
 select pg_temp.check((select bug_fixes = '{sectorGrid,hqLimit,loadedByMap}' from start_mission_run('aw2:900', 'normal', 1::smallint, true, '{loadedByMap,hqLimit,sectorGrid}')),
   'the fixes added since (20261229120000)');
-select pg_temp.check((select bug_fixes = '{transportTarget,threatEdge,deadRiders,servedRider,dropClaim,ferriedTypes,dropColumn,supplyAmmo,travelLimit,ownPort}'
-  from start_mission_run('aw2:900', 'normal', 1::smallint, true, '{ownPort,travelLimit,supplyAmmo,dropColumn,ferriedTypes,dropClaim,servedRider,deadRiders,threatEdge,transportTarget}')),
-  'and the later ten of the same file');
+select pg_temp.check((select bug_fixes = '{transportTarget,threatEdge,deadRiders,servedRider,dropClaim,ferriedTypes,dropColumn,supplyAmmo,ownPort}'
+  from start_mission_run('aw2:900', 'normal', 1::smallint, true, '{ownPort,supplyAmmo,dropColumn,ferriedTypes,dropClaim,servedRider,deadRiders,threatEdge,transportTarget}')),
+  'and the later nine of the same file');
 select pg_temp.check((select bug_fixes is null and not fixed_bugs from start_run(:map, 'normal', 1::smallint, false, '{}')), 'an empty list is none');
 select run_id as dev, bug_fixes::text as dev_fixes from start_device_run(:key1, :map, 1, 'normal', 1::smallint, 5, true, null, '{phantomCargo}') \gset
 select pg_temp.check(:'dev_fixes' = '{phantomCargo}', 'a device game keeps its list');
