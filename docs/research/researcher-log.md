@@ -110,5 +110,8 @@ Everything is judged against two variants: **original** (default, bugs included)
   417223; not opened, only their quotation read). It agrees with 0.4.0, see "Rules answered". No code changed. Owner's
   decision the same day: counting the neutral properties becomes one of the fixes, each with its own switch (0.4.1, lot Q).
 - **29/12/2026** (no message from them): AW1's computer compared function by function with the decompilation; 43 gaps
-  found and corrected, rows above. A message listing them, with the ROM addresses, was drafted for the owner to send
-  (asking them to say where it differs from what they observed, the first three above all); answers awaited.
+  found and corrected, rows above. The owner sent a first message with n° 1 to 23, addresses included. A complement was
+  then drafted: the other gaps, and three corrections of the first message (n° 6: the Lander and APC supply phases are
+  unsorted too; n° 22: AW1's own meteor aim was never called; the travel limit, never applied, holds 100 turns and would
+  change nothing). **Its numbers differ from `gba-ai/aw1.md` § 4**: its 24 and 25 to 41 are n° 25 and 27 to 43 there
+  (24 and 26 became the corrections of n° 22 and n° 6). Answers awaited.
