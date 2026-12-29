@@ -192,10 +192,10 @@ function dropUnits(s: GameState, owner: PlayerIndex, type: UnitTypeId, spawn: Sp
   }
 }
 
+/** The units a block's `affects` names, in the values Dual Strike's data holds: all but the foot soldiers (Eagle), all but Oozium. */
 function unitFilter(affects: string | undefined, rules: Ruleset): (u: Unit) => boolean {
   if (!affects) return () => true;
-  if (/Foot/i.test(affects)) return (u) => unitStats(rules, u.type).unitClass === 'foot';
-  if (/NonInfantry|AllButFoot/i.test(affects)) return (u) => unitStats(rules, u.type).unitClass !== 'foot';
+  if (affects === 'UnitHighlightNonFootUnits') return (u) => unitStats(rules, u.type).unitClass !== 'foot';
   return (u) => unitStats(rules, u.type).unitClass !== 'all';
 }
 
