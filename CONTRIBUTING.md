@@ -33,7 +33,7 @@ that cannot be merged. Two kinds of change are decided by the project's owner an
 - **Data formats and the database** (saved games, map files, ROM kits, SQL schema): fields are added,
   never removed; the database only changes through a new migration.
 
-Good first contributions: bugs from [`docs/BUGS.md`](docs/BUGS.md), reading Japanese ROMs,
+Good first contributions: open bug reports in the issues, reading Japanese ROMs,
 testing on real phones (iPhone and Safari especially), translation fixes, accessibility.
 
 ## Setting up
@@ -67,6 +67,7 @@ that way.
   addresses only, so modified ROMs keep loading.
 - `packages/online`: everything the server accepts goes through its checks; the client runs the same
   checks before sending.
+- `packages/mapgen`: the maps of the daily challenge, generated from a seed. Pure and deterministic.
 - `apps/web/src`: `render/theme.ts` and `render/rom-theme.ts` are the only places that draw tiles and
   units; `game/` and `editor/` are logic with no DOM, tested in Node; `ui/` builds HTML with pure
   functions, one screen per module; `main.ts` only wires things together.
@@ -103,7 +104,7 @@ And, depending on what you touched:
 | `packages/engine`, `packages/ai`, `packages/online` | `npm run -s golden:replay > /tmp/replay.txt` and compare with `scripts/golden/reference/replay.txt`. With the three ROMs the files must be identical (about 15 minutes). Without them, the `demo:` lines must be identical (a few seconds); say in the pull request that the ROM part was not run. |
 | `packages/rom` | The tests with the ROMs, and `npm run -s golden:extract` identical to `scripts/golden/reference/extract.txt`. |
 | `supabase/` | `npm run test:sql` (needs PostgreSQL 16 or later on your machine) and `npm run build:functions`. |
-| `apps/web` | `npm run build -w apps/web`, and try your change in a browser at phone size with touch. |
+| `apps/web` | `npm run build -w apps/web`, and try your change in a browser at phone size with touch. The browser scenarios are in `scripts/e2e/` ([`docs/ENGINEERING.md`](docs/ENGINEERING.md) § 4). |
 
 A fixed bug comes with a test that failed before the fix. An optimisation comes with a measurement
 before and after.

@@ -19,7 +19,7 @@ npm monorepo, strict TypeScript (`strict`, `noUncheckedIndexedAccess`, `noUnused
 | `packages/online` | online service (`OnlineService` interface), checks shared by client/server, replay; online battles (`match/`: fog-redacted views, steps, turns, `MatchService`) and Web Push (`push/`: RFC 8291 encryption, VAPID) | engine, ai | everything the server accepts goes through `validate.ts` (battles: `match/setup.ts`); the client makes the same checks before sending; a battle's full state never leaves the server (`viewFor`, tested for indistinguishability) |
 | `packages/mapgen` | the challenge of the day: maps generated from a seed, their coherence checks, the computer's trials of them and the order of the stock (`scripts/daily/`: trial run, contact sheet) | engine, ai, online | pure and deterministic (no DOM, time or `Math.random`; the trials' timing takes an injected clock); it changes no rule: every map passes the checks of a published one |
 | `supabase/` | SQL schema, RLS, edge functions (Deno) | online (bundle `_shared/awm.js`) | sensitive writes only through edge functions; full RLS on every table |
-| `apps/web` | PWA client (Pixi.js, DOM) | all | layers: `brand`, `i18n`, `render`, `audio`, `game`, `editor`, `rom`, `online`, `ui`, `main.ts` |
+| `apps/web` | PWA client (Pixi.js, DOM) | all | layers: `brand`, `i18n`, `render`, `audio`, `input`, `game`, `editor`, `saves`, `rom`, `online`, `ui`, `app` (screens and features wired together), `main.ts` |
 
 In `apps/web/src`:
 
@@ -37,6 +37,10 @@ In `apps/web/src`:
   (animations, battle screens, sounds) is `app/step-player.ts`, whoever played it.
 - `ui/` produces HTML ("state → html" functions, as pure as possible) and wires up the events; one screen
   = one module; `ui/boot.ts` holds the screens' state machine and the history.
+- `app/` holds what joins the logic to the screens (game, match, editor and daily screens, mission end, history,
+  notifications, updates); `input/` pointer, keyboard and gamepad; `saves/` the save slots, the cloud sync and the
+  problem report; `rom/` ROM import and storage in the browser; `online/` the client side of the leaderboards and
+  battles; `sw/` the service worker's push handling.
 - `main.ts` only does **wiring**: creation of the screens, transitions, settings, ROMs. No business
   logic in it. Every new feature goes in a dedicated module, imported by `main.ts`.
 - `changelog/`: what each version changed, one file per language (the types refuse a missing line), shown in the Credits
@@ -140,14 +144,16 @@ Depending on the scope touched, in addition:
 | `engine`, `ai`, `online` | **replay golden reference** `scripts/golden/replay.ts` (see below) identical to the reference; otherwise it is a regression, or a rules change decided by the owner (then: new reference, `RULES_REVISION` raised by one, note in `docs/PLAN.md`, redeployment of the edge functions) |
 | `rom` | tests with the three ROMs (and, optionally, the three European ones `roms/AdvanceWars1-EU.gba`, `roms/AdvanceWars2-EU.gba`, `roms/AdvanceWars3-EU.nds`: the tests that need them skip without them); the ROMs are in no code repository: everyone places their own in `roms/` (ignored by git); **extraction golden reference** `scripts/golden/extract.ts` identical, otherwise reader version incremented |
 | `supabase/` | `npm run test:sql` (local PostgreSQL 16); `npm run build:functions` |
-| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; when online battles are touched, `scripts/e2e/daily.cjs` when the challenge of the day or the pages it shares with the community maps are touched; `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards) and, for battles between devices, `scripts/e2e/devices.cjs` (a 3-army map saved from the editor, two people and a computer army; both boards; the two scripts share `scripts/e2e/match-helpers.cjs`); screenshots in the scratchpad only |
+| `apps/web` | `npm run build:single -w apps/web`, Playwright test (`scripts/e2e/run.cjs`, on both boards: without argument HD-2D, with `classic` the Classic board) with no console error; `scripts/e2e/daily.cjs` when the daily challenge or the pages it shares with the community maps are touched; when online battles are touched, `scripts/e2e/match.cjs` too (a 2-seat fog battle through `LocalMatches`, both boards) and, for battles between devices, `scripts/e2e/devices.cjs` (a 3-army map saved from the editor, two people and a computer army; both boards; the two scripts share `scripts/e2e/match-helpers.cjs`); screenshots in the scratchpad only |
 | end of session | complete `npm test`, `npm run build`, republication of `awm-embed.html` to the artifact (CLAUDE.md) |
 | publication to production | version of `apps/web/package.json` (and its line in `package-lock.json`) incremented: last figure for a fix, as `CLAUDE.md` says; its lines and date in `apps/web/src/changelog/` (the build fails without them); both repositories moved to the same commit; before the push, `npm test` once more in a fresh clone without `roms/`, as the public CI runs it (a suite left with no test fails only there) |
 
 The golden references (`scripts/golden/*.ts`) hash the AI-vs-AI games and the result of `readRom`; their
 references are in `scripts/golden/reference/` (text, no ROM data). Command: `npm run -s golden:replay >
 /tmp/replay.txt && diff scripts/golden/reference/replay.txt /tmp/replay.txt` (same for `golden:extract`
-/ `extract.txt`). Replay ≈ 15 min (the levels that search), extraction ≈ 5 s.
+/ `extract.txt`). Replay ≈ 15 min (the levels that search),
+about 5 min in four parts side by side (`npm run -s golden:replay -- aw2` plays the maps whose name starts so; the
+lines keep the reference's order, the TOTAL line is the sum), extraction ≈ 5 s.
 
 ## 5. Method for any request from the owner
 

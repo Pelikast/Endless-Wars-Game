@@ -1,5 +1,9 @@
 # Full repository review (review session, 28/10/2026)
 
+*A dated journal of two reviews (28/10/2026 and 09/12/2026): file names, sizes and "Remaining to do" are
+those of those days, and several points have been dealt with since. The current rules are in
+`docs/ENGINEERING.md`, the current state in `docs/PLAN.md`.*
+
 Goal: a clean, readable, safe and evolvable repository, **with no visible change of behaviour** (no
 new feature, no change to the game rules). This document holds the initial state, the plan by
 batches, the invariants, the bugs found and fixed, the refactorings, the security points and what

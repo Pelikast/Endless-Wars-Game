@@ -1,5 +1,9 @@
 # Online matches (asynchronous multiplayer) — implementation plan for version 0.2.0
 
+*The plan and journal of online battles, written from 16/12/2026. Version 0.2.0 was published and later
+versions changed some of it (invitation codes instead of links, § 1; battles between devices for ROM maps and
+computer armies, § 13; five armies), so §§ 9 to 12 describe 0.2.0. The current state is in `docs/PLAN.md`.*
+
 Written on 16/12/2026 at the owner's request, after a Reddit comment: *"Would be awesome for an asynchronous
 multiplayer game, where you and your opponents get phone notifications when it's their turn."*
 Version **0.2.0** is published when every lot below is done and the owner has tried it on real phones.

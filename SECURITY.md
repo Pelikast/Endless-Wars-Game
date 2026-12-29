@@ -9,6 +9,9 @@ the server's checks or its limits, or any other vulnerability:
   GitHub's private vulnerability reporting on this repository if it is enabled.
 - Please do not test against other players' accounts or data, and do not degrade the service.
 
+Only the latest version, the one served at https://endless-wars.netlify.app, is supported: fixes are not
+brought back to earlier versions.
+
 You will get an answer as soon as the maintainer can; this is a hobby project with no bounty.
 
 The Supabase URL and `anon` key in `apps/web/.env.production` are public by design: the database is

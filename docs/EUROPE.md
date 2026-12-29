@@ -1,5 +1,8 @@
 # European ROMs and language of the game texts — plan (session 62, 09/12/2026)
 
+*A dated plan and journal. It was carried out: the three European versions are read by the published game.
+The current state is in `docs/PLAN.md`, the findings on the ROMs in `docs/research/regions.md`.*
+
 The owner's request (09/12/2026): to be able to import the **European ROMs** of the three games, and
 to **choose the language of the dialogues** (missions, etc.) among those of the ROM. Before linking
 Netlify, configuring the public repository and publishing the Reddit message (`docs/RELEASE.md` § 5).

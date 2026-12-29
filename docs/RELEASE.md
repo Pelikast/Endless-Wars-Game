@@ -1,5 +1,8 @@
 # Towards the public release — assessment and plan (session 59, 03/12/2026)
 
+*A dated journal: the statements below were true when written. The code was opened as open source on
+08/12/2026 (§ 5); the current state is in `docs/PLAN.md`.*
+
 The owner's request: "where do we stand before a public release? Everything feels messy, the menus
 are complex, and there are quite a few bugs. What would you do? Give me a complete plan."
 

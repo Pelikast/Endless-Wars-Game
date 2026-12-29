@@ -16,7 +16,8 @@ leaderboards.
   luck, movement, fog, weather, CO powers, tag battles, each game with its own numbers. Rules can be
   mixed and customised map by map.
 - **The original computer opponent**, rewritten from the decompiled AI of the GBA and DS games, with five
-  levels (the harder ones add a search on top).
+  levels (the harder ones add a search on top). The original computers' bugs are kept by default; on
+  Advance Wars 1 and 2 rules they can be fixed, group by group, and those games have their own leaderboards.
 - **Every mission of the three games** (campaigns, War Room, versus and design maps: 655 in total), read
   in the browser from your ROMs with their dialogues, objectives and ranks (S/A/B/C scored with the
   games' own formulas).
@@ -25,10 +26,14 @@ leaderboards.
 - **Two boards**: a classic 2D board, and an “HD-2D” diorama that stands the same pixel art up in 3D.
 - **A map editor** (terrain, units, rules, objectives, dialogues) and **community maps**: publish, search,
   rate, and compete on per-map leaderboards.
-- **Online battles with friends** (since version 0.2.0): 2 to 5 players on a community map or your own,
-  one turn each whenever you like, invited by a link. The server referees every order, so fog hides
-  what it should and luck cannot be rerolled; a phone notification says when it is your turn, and the
-  opponents' turn is replayed when you open the battle. Turns can have a time limit of 1, 3 or 7 days.
+- **A daily challenge**: every day a new generated map against the computer, with one leaderboard per
+  difficulty level; earlier challenges stay playable.
+- **Online battles with friends**: 2 to 5 armies on a community map, your own or one from your ROMs, one
+  turn each whenever you like, invited with a code. A phone notification says when it is your turn, and the
+  opponents' turn is replayed when you open the battle. Turns can have a time limit of 1, 3 or 7 days. On
+  community and own maps without computer armies, the server referees every order, so fog hides what it
+  should and luck cannot be rerolled; battles on ROM maps or with computer armies are friendly ones, played
+  and checked on the players' devices.
 - **Leaderboards the server verifies**: a ranked game is replayed move by move on the server with the
   same engine and AI, so a score cannot be made up.
 - Touch, mouse, keyboard and gamepad. Works offline once loaded. English, French, German, Spanish,
@@ -52,13 +57,14 @@ load too. European versions are read too (Advance Wars: English, French, German 
 
 ## Status
 
-Public beta (version 0.1). The rules, the AI, the missions and the online service are complete and
+Public beta; the current version and the changes of each one are in the game's Credits. The rules, the AI, the missions and the online service are complete and
 covered by tests; the interface was recently redone for phones and still has rough edges. It has been
 tested on Chromium with touch emulation, and little on real iPhones. Bug reports are very welcome: in
 the game, **Options > Save > Report a problem** builds a report (device, settings, the game being
 played and its moves) that you can send or attach to an issue.
 
-Known gaps and plans: [`docs/BUGS.md`](docs/BUGS.md), [`docs/RELEASE.md`](docs/RELEASE.md).
+Current state and plans: [`docs/PLAN.md`](docs/PLAN.md). Bugs found before the public release:
+[`docs/BUGS.md`](docs/BUGS.md).
 
 ## Repository layout
 
@@ -68,7 +74,7 @@ Known gaps and plans: [`docs/BUGS.md`](docs/BUGS.md), [`docs/RELEASE.md`](docs/R
 | `packages/ai` | The computer opponent (`gba/` and `ds/` follow the original games' AI). Deterministic. |
 | `packages/rom` | Readers for the GBA and DS ROMs: maps, scripts, art, sound, save files. |
 | `packages/online` | The online service interface and the checks the client and the server share (replays). |
-| `packages/mapgen` | The challenge of the day: maps generated from a seed, checked, then tried by the computer. |
+| `packages/mapgen` | The daily challenge: maps generated from a seed, checked, then tried by the computer. |
 | `supabase/` | Database schema, row-level security, and the edge functions that verify ranked games. |
 | `apps/web` | The game client (PWA): rendering (PixiJS, three.js), audio, editor, interface, six languages. |
 | `tools/extract` | Python scripts that extracted the rule numbers in `packages/engine/data` from the ROMs. |

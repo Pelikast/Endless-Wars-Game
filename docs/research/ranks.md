@@ -1,5 +1,8 @@
 # Rank bench: is the S rank attainable against Normal?
 
+> A dated journal. File names below are those of the time: `apps/web/src/game/mission-score.ts` is now
+> `packages/engine/src/score.ts`, and `apps/web/src/game/rank-adjust.ts` has been removed.
+
 > **Owner's decision of 04/11/2026, which replaces the one of 29/10 below**: in Normal, each game plays its
 > original AI, so **ranks keep exactly the conditions of the original game** (par, formulas), as in the game. No
 > par is adapted: the "proposed pars" of this document are **abandoned** and `rank-adjust.ts` is removed. A robot

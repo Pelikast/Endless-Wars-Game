@@ -1,5 +1,8 @@
 # Known and fixed bugs ("Public release" workstream)
 
+This is a journal: it stops with the bugs found before the public release (early December 2026), all fixed
+or decided. For the current state and later bugs, see `docs/PLAN.md`.
+
 List kept during the work of 03/12 to 04/12/2026 (`docs/RELEASE.md`, batch 1). The owner does not provide a
 list: bugs are looked for by automated testers (real touches on a phone screen, entire games) and by the
 `scripts/e2e/` scenarios. Severity: **blocking** (the game cannot continue, or data is lost), **major**
@@ -16,7 +19,7 @@ A fixed bug keeps its row, with the test that reproduced it.
 | B3 | major | Victory screen displayed at the same time as the end dialogue. | Verified on the current version: no longer happens (the result waits for the end of the dialogue). |
 | B4 | minor | Overflows on a phone (game menu, Options tabs, cut-off labels). | **Fixed** by the new screens (game menu with 5 entries, tabs with a scroll marker, labels measured in the 6 languages). |
 | B5 | major | No automated test really touched the screen. | **Fixed**: `scripts/e2e/touch.cjs` (real touches, two boards, two orientations: move, attack, build, end turn, computer turn), to be run before each publication. |
-| B6 | minor | Only the US ROMs are tested; the others were accepted without any guarantee. | **Fixed**: a European or Japanese ROM is refused with "This version of the game is not yet supported: use the North American version" (`apps/web/test/roms.test.ts`, `packages/rom/test/rom.test.ts`). Reading these versions: later. |
+| B6 | minor | Only the US ROMs are tested; the others were accepted without any guarantee. | **Fixed**: a European or Japanese ROM is refused with "This version of the game is not yet supported: use the North American version" (`apps/web/test/roms.test.ts`, `packages/rom/test/rom.test.ts`). Reading these versions: later. Since 09/12/2026 the European versions are read (`docs/EUROPE.md`); only the Japanese ones are still refused. |
 | B7 | minor | The repository's default branch was 117 commits behind `production`. | **Fixed**: advanced at each publication. |
 | B8 | major | `parseMapFile` did not validate the objectives or the volcano targets (a malformed map made `checkPublish` crash); size of a published map not bounded; three `confirm()`. | **Fixed**: `packages/engine/test/mapfile.test.ts`, `PUBLISH_LIMITS`; two-step confirmations in the editor. Limit on the number of publications: done (migration `20261203130000_publication_limit.sql`). |
 

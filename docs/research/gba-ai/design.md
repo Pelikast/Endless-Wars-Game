@@ -4,8 +4,9 @@ Status: proposal of session 52; stage 2 (data in the maps, § 3) done in session
 `packages/ai/src/gba/`, § 9) done in session 54: Normal plays it on AW1 and AW2 rules from AI revision 1; stage 4
 (purchases, APCs and T-Copters, rides, silos, § 10) mostly done in session 55 and finished in session 56 (Landers,
 the wait for a Lander, the T-Copter search, ships' escorts, the Sub's dive, § 11): AW1 and AW2 Normal play only GBA
-code; stage 5 (the levels of the three games, § 12) done in session 57, still AI revision 1; left: the ranks and pars
-measured again against the new levels. Decisions that are the owner's are marked **(owner)**.
+code; stage 5 (the levels of the three games, § 12) done in session 57, still AI revision 1; the ranks were then measured
+again against the new levels (`docs/research/ranks.md`, "Session 57"). § 13 (29/12/2026) adds the AW1 computer's
+memory. Decisions that are the owner's are marked **(owner)**.
 
 ## 1. Goal
 
@@ -146,7 +147,7 @@ no CO powers), never more caution. Hard and up remove the original's weaknesses,
 
 Numeric targets (each checked before the level is accepted):
 
-- **Arena** (`scripts/arena.test.ts`, both sides, campaign maps of the game, 6 seeds): Normal beats
+- **Arena** (`packages/ai/scripts/arena.test.ts`, both sides, campaign maps of the game, 6 seeds): Normal beats
   Easy ≥ 80 %; Hard beats Normal ≥ 65 %; Extreme beats Hard ≥ 60 %; Impossible beats Extreme ≥ 55 %.
 - **Rank bench** (`OPPONENT=easy|normal|hard`), two robots: "good player" (Hard) and "average
   player" (DS General without search, closer to a human than the search robot):
@@ -154,7 +155,7 @@ Numeric targets (each checked before the level is accepted):
     half of the others; median victory day ≤ 0.8 × its day against Normal; units lost ≤ 0.8 ×;
   - against Hard: the good robot's median day ≥ 1.2 × its day against Normal, wins ≤ Normal's.
 - **Time**: Normal ≤ 10 ms per action on average on campaign maps (the GBA AI is simpler than DS);
-  searching levels under 2 s per action as today (`scripts/speed.test.ts`).
+  searching levels under 2 s per action as today (`packages/ai/scripts/speed.test.ts`).
 
 S-rank pars: Normal keeps each game's original conditions, with no relaxed par (owner, 04/11/2026:
 the original AI makes the original pars right by construction; `rank-adjust.ts` was removed).
