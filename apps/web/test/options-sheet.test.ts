@@ -26,7 +26,7 @@ describe('settings window during a game', () => {
 
   it('draws each tab with its settings, the report page its own', () => {
     expect(keysOn('sound')).toEqual(['music', 'sfx', 'musicSource']);
-    expect(keysOn('game')).toEqual(['lang', 'aiSpeed', 'battle', 'dialogue']);
+    expect(keysOn('game')).toEqual(['lang', 'aiSpeed', 'battle', 'capture', 'dialogue']);
     expect(keysOn('display')).toEqual(['board', 'art', 'camInvertX', 'camInvertY', 'fps', 'showFps']);
     expect(page('report')).toContain('<p>REPORT</p>');
     for (const tab of SHEET_TABS) {

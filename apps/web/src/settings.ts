@@ -45,6 +45,8 @@ export interface Settings {
   sfx: number;
   /** Battle screen (Dual Strike's, when its ROM has been loaded) after each attack. */
   battle: boolean;
+  /** Capture animation at the property; off, a finished capture is only heard. */
+  capture: boolean;
   /** Mission dialogue scenes. */
   dialogue: boolean;
   aiSpeed: AiSpeed;
@@ -85,6 +87,7 @@ export function loadSettings(): Settings {
     musicSource: oneOf(MUSIC_SOURCES, saved.musicSource, 'auto'),
     sfx: oneOf<number>(MUSIC_CHOICES, saved.sfx, 50),
     battle: flag(saved.battle, true),
+    capture: flag(saved.capture, true),
     dialogue: flag(saved.dialogue, true),
     aiSpeed: keyOf(AI_SPEEDS, saved.aiSpeed, 'aiSlow'),
     lang: keyOf(LANGUAGES, saved.lang, detectLanguage(langs)),

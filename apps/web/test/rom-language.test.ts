@@ -88,7 +88,7 @@ describe('the Options row', () => {
     expect(rows([])).not.toContain('romLang');
     expect(rows([record(), record(['en'], 'en')])).not.toContain('romLang');
     expect(optionRows('main').map((r) => r.key)).not.toContain('romLang');
-    expect(rows([record(['en', 'fr'], 'en')])).toEqual(['music', 'sfx', 'lang', 'romLang', 'aiSpeed', 'battle', 'dialogue']);
+    expect(rows([record(['en', 'fr'], 'en')])).toEqual(['music', 'sfx', 'lang', 'romLang', 'aiSpeed', 'battle', 'capture', 'dialogue']);
     expect(optionRows('advanced', ['en', 'fr']).map((r) => r.key)).not.toContain('romLang');
   });
 

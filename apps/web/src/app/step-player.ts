@@ -11,6 +11,7 @@ import type { Camera } from '../render/camera.js';
 import { AI_SPEEDS } from '../settings.js';
 import type { BoardDisplay } from './board-display.js';
 import { captureShow } from './capture-show.js';
+import { unshownCaptureSound } from './capture-sound.js';
 import { app, dom, music } from './context.js';
 import { dayShow } from './day-show.js';
 import { FadedShow } from './fade-show.js';
@@ -78,12 +79,20 @@ export class StepPlayer {
     const ahead = action?.type === 'move' && going.has(action.unit) ? this.board.walkLeft(action.unit) : null;
     for (const d of drops(events, session.state, before)) this.board.dropOff(d.unit, d.path, ahead ?? d.wait);
     const tiles = this.tilesBefore;
+    const animateCaptures = app.settings.capture;
     for (const e of events) {
       if (e.type === 'turn') this.queueDay();
       if (e.type === 'power') this.shows.push(() => powerShow(e, session, before, this.board, this.camera, (use) => music.effect(use)));
       if (e.type !== 'capturing' && e.type !== 'captured') continue;
       const tile = tiles[e.y * session.state.width + e.x];
-      if (tile) this.shows.push(() => captureShow(e, session, tile, this.camera, (use) => music.effect(use)));
+      if (!tile) continue;
+      this.shows.push(() => {
+        if (animateCaptures) return captureShow(e, session, tile, this.camera, (use) => music.effect(use));
+        // No scene, but the result is still heard, in its turn after the battles.
+        const use = unshownCaptureSound(e, session, tile);
+        if (use) music.effect(use);
+        return null;
+      });
     }
     // A Black Bomb going off shows its blast, not the explosion of a destroyed unit.
     if (action?.type === 'move' && action.then.type === 'explode') shown.add(action.unit);

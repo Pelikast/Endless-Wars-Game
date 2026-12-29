@@ -19,9 +19,9 @@ describe('stored data', () => {
   it('reads settings with defaults for anything missing, damaged or inherited', () => {
     storage({});
     const defaults = loadSettings();
-    expect(defaults).toMatchObject({ fps: 60, music: 50, aiSpeed: 'aiSlow', battle: true, mainRom: null });
-    storage({ 'awm.settings': JSON.stringify({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, mainRom: 'aw2' }) });
-    expect(loadSettings()).toMatchObject({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, mainRom: 'aw2' });
+    expect(defaults).toMatchObject({ fps: 60, music: 50, aiSpeed: 'aiSlow', battle: true, capture: true, mainRom: null });
+    storage({ 'awm.settings': JSON.stringify({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, capture: false, mainRom: 'aw2' }) });
+    expect(loadSettings()).toMatchObject({ fps: 30, aiSpeed: 'aiFast', lang: 'fr', battle: false, capture: false, mainRom: 'aw2' });
     // The withdrawn "Graphics: Classic / HD" setting (session 44) may still be stored: read, then ignored.
     storage({ 'awm.settings': JSON.stringify({ fps: 30, graphics: 'hd' }) });
     expect(loadSettings()).toEqual({ ...defaults, fps: 30 });

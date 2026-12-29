@@ -1,4 +1,4 @@
-import type { GameEvent, TileState } from '@awm/engine';
+import type { TileState } from '@awm/engine';
 import { ARMY_ORDER } from '@awm/rom';
 import type { GameSession } from '../game/session.js';
 import { t } from '../i18n/index.js';
@@ -6,10 +6,9 @@ import type { Camera } from '../render/camera.js';
 import { CaptureScene } from '../render/capture-scene.js';
 import { drawnPictures, romPictures, type CaptureLook } from '../render/capture/pictures.js';
 import type { CaptureSound } from '../render/capture/timeline.js';
+import { capturedSound, captureSeen, capturingAlly, type CaptureEvent } from './capture-sound.js';
 import { app } from './context.js';
 import type { Show } from './show.js';
-
-type CaptureEvent = Extract<GameEvent, { type: 'capturing' | 'captured' }>;
 
 /**
  * The capture of an action, shown at the property like Dual Strike does (with its pictures
@@ -18,8 +17,7 @@ type CaptureEvent = Extract<GameEvent, { type: 'capturing' | 'captured' }>;
  */
 export function captureShow(e: CaptureEvent, session: GameSession, before: TileState, camera: Camera, sound: (use: string) => void): Show | null {
   const s = session.state;
-  const { vis } = session.view();
-  if (!vis[e.y * s.width + e.x]) return null;
+  if (!captureSeen(e, session)) return null;
   const unit = s.units.find((u) => u.x === e.x && u.y === e.y);
   const owner = e.type === 'captured' ? e.by : unit?.owner;
   if (owner === undefined) return null;
@@ -29,13 +27,12 @@ export function captureShow(e: CaptureEvent, session: GameSession, before: TileS
   const kit = app.battleKit?.capture;
   const pictures = (kit && romPictures(kit, look)) || drawnPictures(look, t('hud.captured'));
   const spec = { from: max - before.capturePoints, to: e.type === 'captured' ? max : max - e.left, max };
-  // Capture_PlayCompleteSound: the player's own side hears the ally voice (and the HQ's tune), the others the enemy's.
-  const ally = !session.setup.ai?.[owner];
+  const ally = capturingAlly(session, owner);
   const onSound = (k: CaptureSound) => {
     if (k === 'jump') sound('capture:jump');
     else if (k === 'count') sound('capture:count');
     else {
-      sound(ally && before.terrain === 'hq' ? 'capturedHq' : 'captured');
+      sound(capturedSound(ally, before));
       sound(ally ? 'capture:ally' : 'capture:enemy');
     }
   };

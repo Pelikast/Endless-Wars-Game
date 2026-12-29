@@ -385,6 +385,8 @@ export const de: Messages = {
     battleOn: 'An',
     battleOff: 'Aus',
     battleHint: 'Der Kampfbildschirm stammt aus deinem DS-ROM. Tippen oder eine Taste drücken, um ihn zu überspringen.',
+    capture: 'Einnahme-Animation',
+    captureHint: 'Die Einnahme wird am Gebäude gezeigt. Aus: Du hörst nur, wenn ein Gebäude eingenommen ist.',
     dialogue: 'Dialoge',
     dialogueHint: 'Szenen der Missionen aus den Spielen (Einsatzbesprechung, Runden, Sieg und Niederlage). Aus: das Spiel läuft ohne sie weiter.',
     sfx: 'Soundeffekte',

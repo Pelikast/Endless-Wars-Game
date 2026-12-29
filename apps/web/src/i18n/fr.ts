@@ -391,6 +391,8 @@ export const fr: Messages = {
     battleOn: 'Oui',
     battleOff: 'Non',
     battleHint: "L'écran de combat vient de ta ROM de DS. Toucher l'écran ou appuyer sur une touche le passe.",
+    capture: 'Animation de capture',
+    captureHint: 'La capture montrée sur la propriété. Non : tu entends seulement quand une propriété est prise.',
     dialogue: 'Dialogues',
     dialogueHint: 'Scènes des missions lues dans les jeux (briefings, tours, victoire et défaite). Non : la partie continue sans elles.',
     sfx: 'Bruitages',

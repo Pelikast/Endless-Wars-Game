@@ -9,6 +9,7 @@ export function applySettingsClick(s: Settings, el: Pick<HTMLElement, 'dataset'>
   if (key === 'fps') return { ...s, fps: Number(v) };
   if (key === 'showFps') return { ...s, showFps: v === 'true' };
   if (key === 'battle') return { ...s, battle: v === 'true' };
+  if (key === 'capture') return { ...s, capture: v === 'true' };
   if (key === 'dialogue') return { ...s, dialogue: v === 'true' };
   if (key === 'camInvertX') return { ...s, camInvertX: v === 'true' };
   if (key === 'camInvertY') return { ...s, camInvertY: v === 'true' };

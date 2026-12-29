@@ -383,6 +383,8 @@ export const en = {
     battleOn: 'On',
     battleOff: 'Off',
     battleHint: 'The battle screen comes from your DS ROM. Tap or press any key to skip it.',
+    capture: 'Capture animation',
+    captureHint: 'The capture shown at the property. Off: you only hear when a property is taken.',
     dialogue: 'Dialogue',
     dialogueHint: 'Scenes of the missions read from the games (briefings, turns, victory and defeat). Off: the game goes on without them.',
     sfx: 'Sound effects',

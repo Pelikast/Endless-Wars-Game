@@ -16,7 +16,7 @@ export type InGameTab = 'sound' | 'game' | 'display';
 
 /** A line of Options: a setting and the values it takes, in the order ← → walks them. */
 export interface OptionRow {
-  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'camInvertX' | 'camInvertY' | 'battle' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang' | 'romLang';
+  key: 'music' | 'sfx' | 'musicSource' | 'art' | 'board' | 'camInvertX' | 'camInvertY' | 'battle' | 'capture' | 'dialogue' | 'aiSpeed' | 'fps' | 'showFps' | 'lang' | 'romLang';
   values: string[];
   group: OptionGroup;
   /** Its page during a game; null: not offered there (the sheet has no ROM list). */
@@ -31,6 +31,7 @@ export const OPTION_ROWS: OptionRow[] = [
   { key: 'romLang', values: [...ROM_LANGUAGE_SETTINGS], group: 'main', tab: null },
   { key: 'aiSpeed', values: Object.keys(AI_SPEEDS), group: 'main', tab: 'game' },
   { key: 'battle', values: ['true', 'false'], group: 'main', tab: 'game' },
+  { key: 'capture', values: ['true', 'false'], group: 'main', tab: 'game' },
   { key: 'dialogue', values: ['true', 'false'], group: 'main', tab: 'game' },
   { key: 'board', values: [...BOARD_DISPLAYS], group: 'advanced', tab: 'display' },
   { key: 'art', values: [...ART_CHOICES], group: 'advanced', tab: 'display' },
@@ -73,6 +74,8 @@ export function optionAbout(row: OptionRow): string {
       return t('settings.musicHint');
     case 'battle':
       return t('settings.battleHint');
+    case 'capture':
+      return t('settings.captureHint');
     case 'dialogue':
       return t('settings.dialogueHint');
     default:
@@ -105,6 +108,7 @@ export function valueLabel(row: OptionRow, v: string): string {
     case 'board':
       return t(`settings.boards.${v}`);
     case 'battle':
+    case 'capture':
     case 'dialogue':
     case 'showFps':
     case 'camInvertX':

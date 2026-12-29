@@ -385,6 +385,8 @@ export const it: Messages = {
     battleOn: 'Sì',
     battleOff: 'No',
     battleHint: 'La schermata di battaglia viene dalla tua ROM di DS. Tocca lo schermo o premi un tasto per saltarla.',
+    capture: 'Animazione di cattura',
+    captureHint: 'La cattura mostrata sulla proprietà. No: senti solo quando una proprietà viene presa.',
     dialogue: 'Dialoghi',
     dialogueHint: 'Scene delle missioni lette dai giochi (briefing, turni, vittoria e sconfitta). No: la partita continua senza di esse.',
     sfx: 'Effetti sonori',
