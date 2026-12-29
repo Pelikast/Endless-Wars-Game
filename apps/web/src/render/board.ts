@@ -7,7 +7,8 @@ import { droppedGhosts, ghostOf, pendingOf } from '../game/modes.js';
 import { supplyBlink } from '../game/supply-marks.js';
 import type { Tile } from '@awm/ai';
 import type { Camera } from './camera.js';
-import { facesRight, sideAlong } from './heading.js';
+import { armySides, looksRight } from './army-sides.js';
+import { sideAlong } from './heading.js';
 import { terrainFogs, type BoardTheme, type TerrainFog, type UnitLook } from './theme.js';
 import { Cues } from './cues.js';
 import { markedPath, tileMarks } from './overlay-marks.js';
@@ -77,6 +78,8 @@ export class BoardView {
   private ahead: { unit: number; end: Tile } | null = null;
   private walks: UnitWalks;
   private sides = new UnitSides((u, faceRight, size) => this.theme.unit(u, { ...this.lookOf(u), faceRight }, size));
+  /** The side each army looks to at rest, from the starting map (`armySides`). */
+  private readonly armyLooks: readonly boolean[];
   /** Animations on tiles: a CO's power on the units it touches, explosions. */
   readonly effects = new TileEffects();
   /** Timed steps of the sequences played on the board (shots): camera moves, sounds, shakes. */
@@ -109,6 +112,7 @@ export class BoardView {
   ) {
     this.shade = new Float32Array(ctrl.session.state.tiles.length);
     this.weather = new WeatherLayer(weatherKit);
+    this.armyLooks = armySides(ctrl.session.setup.map);
     this.walks = new UnitWalks(
       (id, heading, size, passer) => {
         const unit = passer ?? unitById(this.ctrl.session.state, id);
@@ -117,7 +121,7 @@ export class BoardView {
       (id, view, passer, points, steps) => {
         const unit = passer ?? unitById(this.ctrl.session.state, id);
         if (!unit) return view;
-        const turned = this.sides.face(view, unit, sideAlong(points, steps, facesRight(unit.owner)), this.size);
+        const turned = this.sides.face(view, unit, sideAlong(points, steps, this.restsRight(unit.owner)), this.size);
         if (!passer) this.views.set(id, turned);
         return turned;
       },
@@ -200,7 +204,7 @@ export class BoardView {
     const hiddenAt = points.findIndex(([x, y]) => !canSeeUnit(s, view.vis, view.team, { ...was, x, y, carriedBy: null }));
     const walked = hiddenAt < 0 ? points : points.slice(0, hiddenAt);
     if (walked.length < 2) return false;
-    this.walks.start(e.unit, walked, 0, { unit: was, view: this.ghosts.addChild(this.sides.make(was, facesRight(was.owner), this.size)) });
+    this.walks.start(e.unit, walked, 0, { unit: was, view: this.ghosts.addChild(this.sides.make(was, this.restsRight(was.owner), this.size)) });
     return false;
   }
 
@@ -388,7 +392,7 @@ export class BoardView {
       if (u.carriedBy !== null || !canSeeUnit(s, view.vis, view.team, u)) continue;
       // Moved and waiting for its order, a unit without walking drawings keeps the side it arrived with.
       const moved = ghost && ghost.unit.id === u.id ? ghost : null;
-      const resting = facesRight(u.owner);
+      const resting = this.restsRight(u.owner);
       const right = moved && !this.theme.walks?.(u) ? sideAlong([[u.x, u.y], ...moved.path], moved.path.length, resting) : resting;
       const c = this.sides.make(u, right, size);
       const at: Tile = moved ? [moved.x, moved.y] : [u.x, u.y];
@@ -398,6 +402,10 @@ export class BoardView {
     }
     this.lastPos.clear();
     for (const u of s.units) this.lastPos.set(u.id, [u.x, u.y]);
+  }
+
+  private restsRight(player: number): boolean {
+    return looksRight(this.armyLooks, player);
   }
 
   private lookOf(u: Unit): UnitLook {
@@ -414,7 +422,7 @@ export class BoardView {
       dived: u.dived,
       capturing,
       loaded,
-      faceRight: facesRight(u.owner),
+      faceRight: this.restsRight(u.owner),
       supply: supplyBlink(rules, u, capturing || loaded),
     };
   }
@@ -466,7 +474,7 @@ export class BoardView {
     const frames = dt / FRAME_MS;
     if (this.shaking.frames > 0) this.shaking.frames -= frames;
     if (this.flashing > 0) this.flashing -= frames;
-    const march = marchOf(m.kind === 'selected' ? unitById(s, m.unit) : undefined, ghostOf(s, m), (u) => !!this.theme.holdsHeading?.(u));
+    const march = marchOf(m.kind === 'selected' ? unitById(s, m.unit) : undefined, ghostOf(s, m), (u) => !!this.theme.holdsHeading?.(u), this.armyLooks);
     this.walks.step(dt, size, this.views, march);
     for (const f of this.fx) {
       f.t += dt;

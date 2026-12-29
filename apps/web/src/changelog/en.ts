@@ -1,5 +1,12 @@
 /** The changes of each version, in English: the reference the other languages follow line for line. */
 export const en = {
+  '0.4.5': [
+    "On the map, each army's units now look towards their opponents, whichever side they start on: they sometimes turned their backs on them.",
+  ],
+  '0.4.4': [
+    "Daily challenge: everything fits on a phone’s screen without scrolling, and the three best scores of the chosen level show right under the difficulty.",
+    "Choosing a mission or a map of the original games: the preview shows the COs who fight around the map and the three best online scores, in place of your own record. Your rank stays in the list.",
+  ],
   '0.4.3': [
     "The AW1 computer plays much closer to the original: 43 differences with the cartridge's code are corrected, in its captures, transports, purchases and attacks.",
     "The original games' bugs are now fixed by groups: five switches for AW1, three for AW2, each with its explanation. Twelve more AW1 bugs can be fixed.",

@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const fr: Notes = {
+  '0.4.5': [
+    "Sur la carte, les unités de chaque armée regardent maintenant vers leurs adversaires, quel que soit leur côté de départ : elles leur tournaient parfois le dos.",
+  ],
+  '0.4.4': [
+    "Défi du jour : tout tient sur l’écran d’un téléphone sans défiler, et les trois meilleurs scores du niveau choisi s’affichent directement sous la difficulté.",
+    "Choix d’une mission ou d’une carte des jeux d’origine : l’aperçu montre les CO qui s’affrontent autour de la carte et les trois meilleurs scores en ligne, à la place de ton record. Ton rang reste dans la liste.",
+  ],
   '0.4.3': [
     "L’ordinateur d’AW1 joue de façon bien plus proche de l’original : 43 différences avec le code de la cartouche sont corrigées, dans ses captures, ses transports, ses achats et ses attaques.",
     "Les bugs des jeux d’origine se corrigent maintenant par groupes : cinq choix pour AW1, trois pour AW2, chacun avec son explication. Douze bugs d’AW1 de plus peuvent être corrigés.",

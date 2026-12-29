@@ -3,7 +3,7 @@ import { missionContentOf } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
-import { canFixBugs, gameSetup, missionDraft, type SetupDraft } from '../../game/setup-draft.js';
+import { gameSetup, missionDraft, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards } from '../../online/mission-runs.js';
 import { loadRecords } from '../../records.js';
@@ -11,13 +11,16 @@ import { loadKits, loadMissions, saveMissions } from '../../rom/store.js';
 import { esc } from '../dom.js';
 import { acceptAttr } from '../import-screen.js';
 import { hasOwnGoals, objectiveLines } from '../objectives.js';
-import { parLines, rankHtml, recordLines } from '../rank.js';
+import type { Portrait } from '../matchup.js';
+import { rankHtml } from '../rank.js';
 import type { Hint } from '../page.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { countNote, MissionBoardWindow, openingLevel } from './mission-board.js';
+import { countNote, draftBoard, MissionBoardWindow } from './mission-board.js';
+import { MissionPodiums } from './mission-podiums.js';
+import { missionPreviewHtml } from './mission-preview.js';
 import { PickScreen, type PickHooks } from './pick-screen.js';
-import { missionPreviewText, missionRow, missionsTitleHtml, seriesPreviewText, seriesRows } from './mission-rows.js';
+import { missionRow, missionsTitleHtml, seriesPreviewText, seriesRows } from './mission-rows.js';
 import { mapPreviewHtml } from './preview.js';
 
 
@@ -40,9 +43,10 @@ function issueText(i: MissionIssue): string {
   }
 }
 
-/** What the campaign screen needs from the app: starting a game, and the missions' leaderboards. */
+/** What the campaign screen needs from the app: starting a game, the missions' leaderboards and the ROMs' faces. */
 export interface CampaignHooks extends PickHooks {
   boards: MissionBoards;
+  portrait: Portrait;
 }
 
 /** A list of notes under its title (none: the window's title names it). */
@@ -69,6 +73,7 @@ export class CampaignScreen extends PickScreen {
   private status = '';
   /** Best results on this device, read when the screen opens (a game won since then reopens it). */
   private records = loadRecords();
+  private readonly podiums: MissionPodiums;
 
   constructor(
     root: HTMLElement,
@@ -77,11 +82,17 @@ export class CampaignScreen extends PickScreen {
     private campaign: CampaignHooks,
   ) {
     super(root, platform, source, 'ew-campaign', campaign);
+    this.podiums = new MissionPodiums(campaign.boards, () => this.redrawPreview());
     this.el.insertAdjacentHTML('beforeend', `<input type="file" class="savefile"${acceptAttr('.sav,.dsv,.srm,.fla,.bin')} hidden>`);
     this.el.addEventListener('change', this.onFile);
     this.refresh(0);
     this.begin();
     void this.reloadMissions();
+  }
+
+  override destroy(): void {
+    this.podiums.destroy();
+    super.destroy();
   }
 
   /** Missions read again from the device (a ROM was imported or read again elsewhere). */
@@ -160,10 +171,9 @@ export class CampaignScreen extends PickScreen {
     const color = this.campaign.armyColor;
     if (this.level === 'missions') {
       const m = this.shown()[i];
-      if (!m) return '';
-      const rec = this.records[m.id];
-      return mapPreviewHtml(m.map, { ...missionPreviewText(m), lines: rec ? recordLines(rec) : parLines(m) }, box, color);
+      return m ? this.missionPreview(m, box) : '';
     }
+    this.podiums.leave();
     const s = this.series()[i];
     const first = s && this.game ? missionsOf(this.missions, this.game, s.group, false)[0] : undefined;
     if (!s || !first) {
@@ -171,6 +181,19 @@ export class CampaignScreen extends PickScreen {
       return `<p class="ew-ptext" role="status">${esc(text)}</p>`;
     }
     return mapPreviewHtml(first.map, seriesPreviewText(s), box, color);
+  }
+
+  /** The mission's preview, its podium asked for once the cursor has rested there. */
+  private missionPreview(m: RomMission, box: Box): string {
+    const { armyColor, portrait, boards } = this.campaign;
+    const draft = missionDraft(m);
+    // Null for a map without a leaderboard (Design Room).
+    let board = null;
+    if (missionContentOf(m)) {
+      const { level, fixBugs } = draftBoard(m, draft);
+      board = { level, fixBugs, entries: this.podiums.show(m, level, fixBugs), me: boards.me() };
+    } else this.podiums.leave();
+    return missionPreviewHtml(m, draft, { box, scale: this.view.fit.scale, armyColor, portrait, board });
   }
 
   protected override hints(): Hint[] {
@@ -222,8 +245,8 @@ export class CampaignScreen extends PickScreen {
 
   /** The leaderboard window, at the level the draft's computer plays; it goes back to the setup with the same draft. */
   private openBoard(m: RomMission, draft: SetupDraft): void {
-    const level = openingLevel(m, draft.aiLevel.find((_, i) => draft.ai[i]));
-    this.openWindow((el) => new MissionBoardWindow(el, m, level, draft.fixBugs.length > 0 && canFixBugs(draft), this.campaign.boards, {
+    const { level, fixBugs } = draftBoard(m, draft);
+    this.openWindow((el) => new MissionBoardWindow(el, m, level, fixBugs, this.campaign.boards, {
       back: () => this.openMission(m, draft),
       sound: this.campaign.sound,
       changed: () => this.showHints(),

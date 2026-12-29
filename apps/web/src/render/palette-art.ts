@@ -1,6 +1,7 @@
 import { Container, Rectangle, type Renderer } from 'pixi.js';
 import { isProperty, STRUCTURE_SIZE, type MapDef, type Ruleset, type StructureType, type TerrainId, type UnitTypeId } from '@awm/engine';
 import { placeStructure, previewState } from '../editor/doc.js';
+import { armySides, looksRight } from './army-sides.js';
 import { restingUnits } from './resting-units.js';
 import type { BoardTheme } from './theme.js';
 
@@ -104,16 +105,17 @@ export class PaletteArt {
     });
   }
 
-  /** The units of `owner`'s army, full health. */
+  /** The units of `owner`'s army, full health, looking as on the edited map. */
   units(list: readonly UnitTypeId[], owner: number, ctx: PaletteMap): PictureStrip {
     const m = ctx.map;
-    const key = `u|${list.join()}|${m.players[owner]?.army}`;
+    const sides = armySides(m);
+    const key = `u|${list.join()}|${m.players[owner]?.army}|${looksRight(sides, owner)}`;
     return this.cached(key, () => {
       const scene = sceneMap(m, list.length, 1);
       scene.units = list.map((type, i) => ({ type, owner, x: i, y: 0 }));
       const s = previewState(scene, ctx.rules);
       const layer = new Container();
-      for (const c of restingUnits(this.theme, s.units, s.players.map((p) => p.army), TILE)) layer.addChild(c);
+      for (const c of restingUnits(this.theme, s.units, s.players.map((p) => p.army), sides, TILE)) layer.addChild(c);
       const src = this.read(layer, scene.width, 1);
       return this.strip(list.length, TILE, TILE, (g, i) => g.drawImage(src, i * TILE, 0, TILE, TILE, i * TILE, 0, TILE, TILE));
     });

@@ -3,6 +3,7 @@ import type { Tile } from '@awm/ai';
 import type { Unit } from '@awm/engine';
 import type { WalkHeading } from '@awm/rom';
 import type { ghostOf } from '../game/modes.js';
+import { looksRight } from './army-sides.js';
 import { headingOf, lastHeading, restingHeading } from './heading.js';
 
 const MOVE_MS_PER_TILE = 70;
@@ -63,12 +64,13 @@ export interface March {
  * order is being chosen (`ghost`), a unit that `holds` its heading (AW1 and AW2, seen in the
  * emulator) goes on walking where it arrived, the way of its last step, sideways if it did not move.
  */
-export function marchOf(selected: Unit | undefined, ghost: ReturnType<typeof ghostOf>, holds: (unit: Unit) => boolean): March | null {
+export function marchOf(selected: Unit | undefined, ghost: ReturnType<typeof ghostOf>, holds: (unit: Unit) => boolean, sides: readonly boolean[]): March | null {
+  const resting = (unit: Unit) => restingHeading(looksRight(sides, unit.owner));
   if (ghost && holds(ghost.unit)) {
     const { unit, x, y, path } = ghost;
-    return { id: unit.id, heading: lastHeading([unit.x, unit.y], path) ?? restingHeading(unit.owner), at: [x, y] };
+    return { id: unit.id, heading: lastHeading([unit.x, unit.y], path) ?? resting(unit), at: [x, y] };
   }
-  return selected ? { id: selected.id, heading: restingHeading(selected.owner), at: [selected.x, selected.y] } : null;
+  return selected ? { id: selected.id, heading: resting(selected), at: [selected.x, selected.y] } : null;
 }
 
 /**

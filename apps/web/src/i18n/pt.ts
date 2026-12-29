@@ -269,7 +269,6 @@ export const pt: Messages = {
     rankOf: 'Nota {rank}',
     record: 'Recorde: nota {rank}, {score} pontos',
     newRecord: 'Novo recorde!',
-    par: 'Velocidade máxima em {n} {n:dia|dias} ou menos',
   },
   missionBoard: {
     open: 'Classificação',
@@ -764,6 +763,7 @@ export const pt: Messages = {
     scoreWaits: 'Não iniciaste sessão: a tua pontuação espera neste dispositivo até iniciares sessão.',
     noScores: 'Ainda nenhuma vitória neste nível.',
     score: '{days} {days:dia|dias} · {lost} {lost:unidade perdida|unidades perdidas} · {time}',
+    shortResult: '{days} d · {time}',
     playFree: 'Jogar livremente',
     editCopy: 'Modificar uma cópia',
     page: { map: 'Mapa', board: 'Classificação', rate: 'Avaliar' },

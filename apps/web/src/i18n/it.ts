@@ -269,7 +269,6 @@ export const it: Messages = {
     rankOf: 'Grado {rank}',
     record: 'Record: grado {rank}, {score} punti',
     newRecord: 'Nuovo record!',
-    par: 'Velocità massima in {n} {n:giorno|giorni} o meno',
   },
   missionBoard: {
     open: 'Classifica',
@@ -764,6 +763,7 @@ export const it: Messages = {
     scoreWaits: 'Non hai effettuato l’accesso: il tuo punteggio aspetterà su questo dispositivo finché non accedi.',
     noScores: 'Ancora nessuna vittoria a questo livello.',
     score: '{days} {days:giorno|giorni} · {lost} {lost:unità persa|unità perse} · {time}',
+    shortResult: '{days} g · {time}',
     playFree: 'Gioca liberamente',
     editCopy: 'Modifica una copia',
     page: { map: 'Mappa', board: 'Classifica', rate: 'Vota' },

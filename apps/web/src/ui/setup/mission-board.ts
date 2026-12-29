@@ -8,7 +8,7 @@ import type { AiLevel } from '@awm/ai';
 import { isRankedGroup } from '@awm/engine';
 import { boardLevels, missionRunLevel, type GameSetup, type MissionContent, type MissionLeaderboardEntry, type Profile } from '@awm/online';
 import type { RomMission } from '@awm/rom';
-import { hasBugVariant } from '../../game/setup-draft.js';
+import { canFixBugs, hasBugVariant, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards, MissionRunState } from '../../online/mission-runs.js';
 import { esc } from '../dom.js';
@@ -67,6 +67,11 @@ export const boardLevelsOf = (m: Pick<RomMission, 'group'>): readonly AiLevel[] 
 
 /** The level the window opens at: the draft's computer's when it has a board, else Normal. */
 export const openingLevel = (m: Pick<RomMission, 'group'>, level: AiLevel | undefined): AiLevel => (level && boardLevelsOf(m).includes(level) ? level : 'normal');
+
+/** The board a mission's setup `draft` plays for: the computer's level, the variant. */
+export function draftBoard(m: Pick<RomMission, 'group'>, draft: SetupDraft): { level: AiLevel; fixBugs: boolean } {
+  return { level: openingLevel(m, draft.aiLevel.find((_, i) => draft.ai[i])), fixBugs: draft.fixBugs.length > 0 && canFixBugs(draft) };
+}
 
 export function missionBoardSpec(p: MissionBoardPage): FormSpec {
   const note = stateNote(p.state);

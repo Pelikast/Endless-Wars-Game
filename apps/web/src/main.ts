@@ -28,6 +28,8 @@ import './ui/menus.css';
 import './ui/setup/replace.css';
 import './ui/privacy.css';
 import './ui/first-visit.css';
+import './ui/matchup.css';
+import './ui/podium.css';
 import './ui/daily/daily.css';
 import './ui/game/game.css';
 import './ui/game/options-sheet.css';

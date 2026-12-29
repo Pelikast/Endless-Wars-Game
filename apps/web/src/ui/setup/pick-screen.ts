@@ -300,6 +300,14 @@ export abstract class PickScreen extends ConsoleScreen {
     markScroll(this.part('.ew-pbody'));
   }
 
+  /** Draws the preview of the row under the cursor again (an answer came), where it was scrolled; the focus stays. */
+  protected redrawPreview(): void {
+    const top = this.part('.ew-pbody').scrollTop;
+    this.showPreview(this.list.index);
+    this.part('.ew-pbody').scrollTop = top;
+    markScroll(this.part('.ew-pbody'));
+  }
+
   protected showHints(): void {
     this.part('.ew-band').innerHTML = (this.choice ?? this.sheet)?.hints() ?? hintsHtml(this.head?.hints() ?? this.hints());
   }

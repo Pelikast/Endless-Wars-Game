@@ -2,6 +2,13 @@
 import type { Notes } from './types.js';
 
 export const es: Notes = {
+  '0.4.5': [
+    "En el mapa, las unidades de cada ejército miran ahora hacia sus adversarios, empiecen en el lado que empiecen: a veces les daban la espalda.",
+  ],
+  '0.4.4': [
+    "Desafío del día: todo cabe en la pantalla de un teléfono sin desplazarse, y las tres mejores puntuaciones del nivel elegido aparecen justo debajo de la dificultad.",
+    "Elección de una misión o de un mapa de los juegos originales: la vista previa muestra a los CO que se enfrentan alrededor del mapa y las tres mejores puntuaciones en línea, en lugar de tu récord. Tu rango sigue en la lista.",
+  ],
   '0.4.3': [
     "El ordenador de AW1 juega de forma mucho más parecida al original: se han corregido 43 diferencias con el código del cartucho, en sus capturas, transportes, compras y ataques.",
     "Los errores de los juegos originales se corrigen ahora por grupos: cinco opciones para AW1 y tres para AW2, cada una con su explicación. Se pueden corregir doce errores más de AW1.",

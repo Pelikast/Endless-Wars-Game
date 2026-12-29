@@ -52,6 +52,7 @@ import { loadBattle, watchBattle } from './match-screen.js';
 import { battleMaps } from './battle-maps.js';
 import { enter, followingHistory, type HistoryFollower } from './history.js';
 import { gameInProgress } from './in-progress.js';
+import { portrait } from './portraits.js';
 import { hideMenuBanner, showMenuBanner, welcomed, welcomeNext, welcoming } from './menu-notes.js';
 import { closeNotifyCard, notifyOptions, offerNotify, onWorkerMessage, renewNotify, setBattleBadge } from './notifications.js';
 import { addRoms, kitsChanged, mainRom, romBoot, romCommand, romsView } from './roms.js';
@@ -421,6 +422,7 @@ async function showCampaign(): Promise<void> {
     inProgress: gameInProgress,
     armyColor: (army) => app.theme.armyColor(army),
     boards: missionBoards(),
+    portrait,
   });
   music.playSong('menu');
 }

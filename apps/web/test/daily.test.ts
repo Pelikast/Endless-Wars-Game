@@ -9,7 +9,8 @@ import { readSavedGame } from '../src/saves/progress.js';
 import { historyStep, menuEntries, SCREEN_PARENT } from '../src/ui/boot.js';
 import { formatDay, timeLeft } from '../src/ui/daily/date.js';
 import { challengeSpec } from '../src/ui/daily/page.js';
-import { DAILY_PAGE, dailyEntries, dailyRow, missingText, todayOf, versusHtml, type DailyList } from '../src/ui/daily/view.js';
+import { DAILY_PAGE, dailyEntries, dailyRow, missingText, sideNamesHtml, todayOf, type DailyList } from '../src/ui/daily/view.js';
+import { matchupSides } from '../src/ui/matchup.js';
 import { menuLayout } from '../src/ui/main-menu.js';
 import { loadMapPage, type MapPage } from '../src/ui/online/map-page.js';
 import { replaceQuestion } from '../src/ui/setup/sheet.js';
@@ -90,9 +91,8 @@ describe('the screen', () => {
     setLanguage('en');
   });
 
-  it('shows both commanders, escaped, with a portrait when the ROMs give one', () => {
-    const html = versusHtml(challenge.players, (co, right) => (co === 'aw2:andy' && !right ? 'data:x"' : null));
-    expect(html).toContain('<img class="ew-face" src="data:x&#34;"');
+  it('names both sides under the matchup', () => {
+    const html = sideNamesHtml(matchupSides(challenge.players));
     expect(html).toContain('Andy');
     expect(html).toContain('Max');
   });
@@ -101,12 +101,33 @@ describe('the screen', () => {
     const s = await service(['2026-12-27']);
     const [c] = await s.challenges();
     const page: MapPage = await loadMapPage(s, c!.id, { level: 'hard', fixBugs: ['scoreWrap'], tab: 'map' }, null);
-    const spec = challengeSpec(page, null, '', { mini: '', portrait: () => null, won: null, now: NOW, wide: false });
+    const extras = { matchup: '', won: null, now: NOW, loading: false, wide: false };
+    const spec = challengeSpec(page, null, '', extras);
     expect(spec.title).toBe(`Daily challenge ${ownDay}`);
     expect(spec.buttons.map((b) => b.id)).toEqual(['ranked', 'signIn']);
     expect(spec.lines.filter((l) => l.kind === 'pick').map((l) => l.kind === 'pick' && l.id)).toEqual(['level']);
-    const board = challengeSpec({ ...page, tab: 'board' }, null, '', { mini: '', portrait: () => null, won: null, now: NOW, wide: false });
+    const board = challengeSpec({ ...page, tab: 'board' }, null, '', extras);
     expect(board.lines.filter((l) => l.kind === 'pick')).toHaveLength(1);
+  });
+
+  it('the first tab shows the podium of the level under its picker', async () => {
+    const s = await service(['2026-12-27']);
+    const [c] = await s.challenges();
+    const loaded: MapPage = await loadMapPage(s, c!.id, { level: 'hard', fixBugs: [], tab: 'map' }, null);
+    const entry = (rank: number) => ({ rank, player: { id: `p${rank}`, name: `Player ${rank}` }, days: rank, unitsLost: 0, timeMs: 60_000, at: '', verified: true });
+    const page = { ...loaded, board: [1, 2, 3, 4].map(entry) };
+    const html = (status: string, loading: boolean, p: MapPage = page) => {
+      const spec = challengeSpec(p, null, status, { matchup: '', won: null, now: NOW, loading, wide: false });
+      return { status: spec.status, lines: spec.lines.map((l) => (l.kind === 'text' ? l.html : l.id)) };
+    };
+    const shown = html('', false).lines;
+    expect(shown[shown.indexOf('level') + 1]).toContain('Player 3');
+    expect(shown.join()).not.toContain('Player 4');
+    expect(html('Loading…', true).lines.join()).not.toContain('Player 1');
+    expect(html('Loading…', true).status).toBe('');
+    const failed = html('Offline', false, { ...page, board: null });
+    expect(failed.lines.join()).toContain('Offline');
+    expect(failed.status).toBe('');
   });
 
   it('a started game keeps its day: named by its date in the replace question and a cloud save', async () => {

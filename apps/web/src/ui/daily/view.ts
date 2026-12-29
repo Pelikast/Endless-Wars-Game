@@ -1,8 +1,8 @@
 /** What the challenge of the day's screen shows (pure: state → html and list rows). */
 import { nextOpening, type ChallengeSummary, type PublishedMap } from '@awm/online';
 import { t } from '../../i18n/index.js';
-import { coName } from '../../names.js';
 import { esc } from '../dom.js';
+import { fighterName, type Sides } from '../matchup.js';
 import type { ListRow } from '../widgets/list.js';
 import { timeLeft } from './date.js';
 import { challengeDate } from './label.js';
@@ -12,9 +12,6 @@ export type DailyTab = (typeof DAILY_TABS)[number];
 
 /** Challenges read at a time. */
 export const DAILY_PAGE = 30;
-
-/** A CO's portrait as an image address (from the player's ROM), mirrored for the right side; null without one. */
-export type Portrait = (co: string, right: boolean) => string | null;
 
 export type DailyEntry = { kind: 'challenge'; challenge: ChallengeSummary } | { kind: 'retry' | 'more' | 'none' };
 
@@ -75,14 +72,9 @@ export function challengeFactsHtml(c: Pick<PublishedMap, 'width' | 'height' | 'b
   return `<p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>`;
 }
 
-/** Who plays: the person's CO against the computer's, with their partners (Dual Strike) and faces. */
-export function versusHtml(players: PublishedMap['map']['players'], portrait: Portrait): string {
-  const side = (i: 0 | 1) => {
-    const p = players[i];
-    const names = [p?.co, p?.tagCo].flatMap((co) => (co ? [coName(co)] : [])).join(' + ') || t('home.noCo');
-    const url = p?.co ? portrait(p.co, i === 1) : null;
-    const face = url ? `<img class="ew-face" src="${esc(url)}" alt="">` : `<span class="ew-face" aria-hidden="true">${esc(names.slice(0, 1))}</span>`;
-    return `<div class="ew-side">${face}<span class="ew-pname">${esc(names)}</span><span class="ew-dim">${esc(t(i ? 'daily.computer' : 'daily.you'))}</span></div>`;
-  };
-  return `<div class="ew-versus">${side(0)}<b class="ew-vs">${esc(t('daily.versus'))}</b>${side(1)}</div>`;
+/** The names under the two sides of the matchup (partners and allies joined), with who is who. */
+export function sideNamesHtml(sides: Sides): string {
+  const side = (i: 0 | 1) =>
+    `<div class="ew-side"><span class="ew-pname">${esc(sides[i].map(fighterName).join(' + '))}</span><span class="ew-dim">${esc(t(i ? 'daily.computer' : 'daily.you'))}</span></div>`;
+  return `<div class="ew-who">${side(0)}<b class="ew-vs">${esc(t('daily.versus'))}</b>${side(1)}</div>`;
 }
