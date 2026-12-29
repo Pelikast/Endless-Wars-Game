@@ -32,6 +32,8 @@ import './ui/matchup.css';
 import './ui/podium.css';
 import './ui/daily/daily.css';
 import './ui/game/game.css';
+import './ui/co-sheet.css';
+import './ui/game/reference-sheets.css';
 import './ui/game/options-sheet.css';
 import './board.css';
 

@@ -11,7 +11,7 @@ import { refusalFallback, refusalKey } from './refusals.js';
 import type { Session } from './session.js';
 
 /** Requests the controller cannot serve itself: screens owned by the UI. */
-export type UiRequest = 'rules' | 'settings' | 'quit' | 'restart';
+export type UiRequest = 'rules' | 'settings' | 'cos' | 'quit' | 'restart';
 
 export interface ControllerHooks {
   /** An action was played: its events, whether a fog trap stopped it, and the units a battle's step shows only passing by (`PlayedStep.glimpse`). */

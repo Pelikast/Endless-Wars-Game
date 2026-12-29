@@ -312,7 +312,7 @@ export class Controller extends TurnFlow {
         else if (id === 'power' || id === 'superPower') this.run({ type: 'power', which: id });
         else if (id === 'tagPower') this.run({ type: 'tagPower' });
         else if (id === 'swap' || id === 'tagSwap') this.swapCo();
-        else this.hooks.onRequest?.(id as 'rules' | 'settings' | 'quit');
+        else this.hooks.onRequest?.(id as 'rules' | 'settings' | 'cos' | 'quit');
         break;
       }
     }

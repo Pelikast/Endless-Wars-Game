@@ -5,15 +5,17 @@ import type { GameSession } from './session.js';
 
 /**
  * The game menu of the player whose turn it is, kept short for a phone: End, the CO's powers
- * and swap, Undo, Options, Restart and Quit (which opens Resign and Back to menu). Undo and
+ * and swap, the COs' sheets (when an army has one), Undo, Options, Restart and Quit (which opens Resign and Back to menu). Undo and
  * Restart carry a help line (`note`): what it does, or why Undo is not offered now. An online
  * battle has no Restart: the server holds the game, and it goes on without this device. The
  * map's rules are on the info sheet (`ui/game/sheets.ts`).
  */
 export function mainMenuItems(session: GameSession, watching = false): MenuItem[] {
-  // An online battle's other seats play: nothing of the turn is the player's, only Options and Quit.
-  if (watching) return [{ id: 'settings', enabled: true }, { id: 'exit', enabled: true }];
   const s = session.state;
+  // COs are public: every seat may read them.
+  const cos: MenuItem[] = s.players.some((p) => p.co) ? [{ id: 'cos', enabled: true }] : [];
+  // An online battle's other seats play: nothing of the turn is the player's, only the COs, Options and Quit.
+  if (watching) return [...cos, { id: 'settings', enabled: true }, { id: 'exit', enabled: true }];
   const rules = session.rules;
   const p = s.players[s.current];
   const block = session.undoBlock();
@@ -26,6 +28,7 @@ export function mainMenuItems(session: GameSession, watching = false): MenuItem[
   // Dual Strike: swap the COs (ends the turn), or hand over to the partner in a tag power.
   if (p?.tag && p.tagHalf !== 'back') items.push({ id: p.tagHalf === 'front' ? 'tagSwap' : 'swap', enabled: true });
   items.push(
+    ...cos,
     { id: 'undo', enabled: !block, note: block ? `menu.undoBlocked.${block}` : 'menu.undoHelp' },
     { id: 'settings', enabled: true },
   );

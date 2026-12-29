@@ -1,0 +1,19 @@
+/* A CO's sheet (ui/co-sheet.ts). Sizes in em (8 logical pixels): it takes the size of the window it is put in. */
+.co-head { display: flex; align-items: center; gap: 0.5em; min-width: 0; flex: 1; }
+.co-face {
+  flex: none; display: grid; place-items: center; width: 6em; height: 6em; overflow: hidden; image-rendering: pixelated;
+  background: var(--ew-ink); box-shadow: inset 0 0 0 0.125em var(--army, #384070), 0 0 0 0.125em var(--army, #384070); color: var(--ew-paper); font-size: 1em;
+}
+span.co-face { font-size: 2em; width: 3em; height: 3em; }
+.co-who { display: flex; flex-direction: column; min-width: 0; }
+.co-who b { font-weight: inherit; color: var(--ew-paper); }
+.co-sub { color: var(--ew-dim); }
+.co-section { margin-top: 0.75em; }
+.co-section h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5em; margin: 0; font: inherit; color: var(--ew-brass); box-shadow: inset 0 -0.125em 0 #303868; }
+.co-section ul { margin: 0.25em 0 0; padding-left: 1.25em; color: var(--ew-paper); }
+.co-section p, .co-note { margin: 0.25em 0 0; }
+.co-section p { color: var(--ew-paper); }
+.co-section p.co-note, .co-note { color: var(--ew-dim); }
+.co-stars { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25em; padding: 0.125em; }
+.co-stars i { width: 0.5em; height: 0.5em; background: var(--ew-brass); box-shadow: 0 0 0 0.125em #5868a0; }
+.co-stars i.big { width: 0.75em; height: 0.75em; }
