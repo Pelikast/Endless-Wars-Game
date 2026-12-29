@@ -2,7 +2,7 @@ import { NO_CO_BLOCK, powerIndex, type CoBlock, type CombatRole, type CoSkill, t
 import { shownHp, type Combatant } from './combat.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
 import { luckIsLocked } from './luck.js';
-import type { Ruleset, UnitStats } from './rules.js';
+import type { ChartRow, Ruleset, UnitStats } from './rules.js';
 import { playerAt, tileAt, type GameState, type Player, type Unit } from './state.js';
 
 /**
@@ -143,28 +143,39 @@ export function terrainDefense10(s: GameState, rules: Ruleset, unit: Unit, terra
 }
 
 /**
- * Which weapon a unit uses on a target, or null if it cannot attack it.
- * DS `Combatant_PickWeapon`, AW2 `sub_08024ABC` (AW1 0x08022BD0 alike): the primary weapon only
- * when, scaled by the attacker's firepower (`firepower` over 100, the same
- * for both weapons), it deals more damage than the secondary one; a tie
- * keeps the ammo. So a Tank shoots infantry with its machine gun (75) rather
- * than its cannon (35), and a B-Copter uses its missiles only on vehicles.
+ * The weapon rule on the charts alone, for a unit type against a chart column (a unit type, or a
+ * dived / hidden / structure column). DS `Combatant_PickWeapon`, AW2 `sub_08024ABC` (AW1 0x08022BD0
+ * alike): the primary weapon only when it has ammo (`loaded`) and, scaled by the attacker's firepower
+ * (`firepower` over 100, the same for both weapons), deals more damage than the secondary one; a tie
+ * keeps the ammo. So a Tank shoots infantry with its machine gun (75) rather than its cannon (35), and
+ * a B-Copter uses its missiles only on vehicles. Null: it cannot hit that target.
  */
+export function chartWeapon(
+  rules: Ruleset,
+  attacker: UnitTypeId,
+  column: keyof ChartRow,
+  loaded: boolean,
+  firepower = 0,
+): { weapon: 'primary' | 'secondary'; chart: number } | null {
+  const st = unitStats(rules, attacker);
+  const primary = loaded ? st.primary?.[column] ?? 0 : 0;
+  const secondary = st.secondary?.[column] ?? 0;
+  const scaled = (chart: number) => Math.floor((chart * (100 + firepower)) / 100);
+  if (primary > 0 && (secondary <= 0 || scaled(primary) > scaled(secondary))) return { weapon: 'primary', chart: primary };
+  if (secondary > 0) return { weapon: 'secondary', chart: secondary };
+  return null;
+}
+
+/** Which weapon a unit uses on a target (`chartWeapon`), or null if it cannot attack it. */
 export function pickWeapon(
   rules: Ruleset,
   attacker: Unit,
   target: Unit,
   firepower = 0,
 ): { weapon: 'primary' | 'secondary'; chart: number } | null {
-  const st = unitStats(rules, attacker.type);
   const column =
     target.dived && target.type === 'sub' ? 'subDived' : target.dived && target.type === 'stealth' ? 'stealthHidden' : target.type;
-  const primary = attacker.ammo > 0 ? st.primary?.[column] ?? 0 : 0;
-  const secondary = st.secondary?.[column] ?? 0;
-  const scaled = (chart: number) => Math.floor((chart * (100 + firepower)) / 100);
-  if (primary > 0 && (secondary <= 0 || scaled(primary) > scaled(secondary))) return { weapon: 'primary', chart: primary };
-  if (secondary > 0) return { weapon: 'secondary', chart: secondary };
-  return null;
+  return chartWeapon(rules, attacker.type, column, attacker.ammo > 0, firepower);
 }
 
 export function firepowerBonus(s: GameState, rules: Ruleset, unit: Unit): number {

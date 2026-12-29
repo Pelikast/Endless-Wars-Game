@@ -1,0 +1,28 @@
+/* The damage page and the COs' window of a game (ui/game/reference-sheets.ts): the info sheet's frame and colours. */
+.gm-damagehead { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 4); min-height: calc(var(--u) * 20); }
+.gm-damagehead > span { display: flex; flex-direction: column; }
+.gm-damagehead b { font-weight: inherit; color: var(--ew-paper); }
+.gm-sheet table.gm-damage { margin-top: 0; }
+/* The column names stay while the list scrolls. */
+.gm-sheet .gm-damage thead th { position: sticky; top: 0; z-index: 1; background: var(--ew-plate); box-shadow: 0 calc(var(--u) * -4) 0 var(--ew-plate), 0 var(--u) 0 #303868; }
+.gm-sheet .gm-damage th { vertical-align: middle; white-space: normal; padding-right: calc(var(--u) * 4); }
+.gm-sheet .gm-damage tbody th { color: var(--ew-paper); }
+.gm-damage tbody th > span { display: flex; align-items: center; gap: calc(var(--u) * 4); }
+.gm-sheet .gm-damage td, .gm-sheet .gm-damage thead th + th { width: 22%; text-align: right; font-variant-numeric: tabular-nums; }
+.gm-sheet .gm-damage td { color: var(--ew-brass); position: relative; padding-right: calc(var(--u) * 6); }
+.gm-sheet .gm-damage thead th + th { padding-right: calc(var(--u) * 6); }
+.gm-damage td.none { color: var(--ew-dim); }
+.gm-damage sup { position: absolute; right: calc(var(--u) * 2); top: var(--u); line-height: 1; color: var(--ew-paper); }
+.gm-legend, .gm-unarmed { margin: calc(var(--u) * 4) 0 0; color: var(--ew-dim); }
+.gm-unarmed { margin: 0 0 calc(var(--u) * 4); color: var(--ew-paper); }
+.co-nav { display: flex; align-items: center; gap: calc(var(--u) * 4); }
+.gm .co-arrow { flex: none; min-width: 44px; padding: 0; }
+.co-window .gm-row { align-items: center; }
+.co-count { margin-right: auto; color: var(--ew-dim); font-variant-numeric: tabular-nums; }
+/* A phone held sideways: a smaller face and a wider window, so that the text keeps the height. */
+@media (max-height: 500px) {
+  .gm-sheet.co-window { max-width: calc(var(--u) * 320); }
+  .co-window .co-face { width: 3em; height: 3em; }
+  .co-window span.co-face { width: 1.5em; height: 1.5em; }
+  .co-window .co-section:first-child { margin-top: calc(var(--u) * 2); }
+}

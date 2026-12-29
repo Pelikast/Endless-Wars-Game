@@ -97,14 +97,17 @@ export function viewerTeam(s: GameState): number {
 
 /**
  * The info sheet of tile (x, y) (long press, right click, Y, or a tap on the tile card): the unit,
- * the structure and the terrain there, the mission's objectives, then the map's rules and Close.
+ * the structure and the terrain there, the mission's objectives, then the unit's damage page, the
+ * map's rules and Close.
  */
 export function infoHtml(v: GameView, x: number, y: number): string {
   const s = v.ctrl.session.state;
   const st = s.structures.find((o) => structureCovers(o, x, y));
-  const body = unitHtml(v, x, y) + (st ? structureHtml(v, s, st) : '') + terrainHtml(v, x, y) + objectivesHtml(v, viewerTeam(s), true);
+  const unit = unitHtml(v, x, y);
+  const body = unit + (st ? structureHtml(v, s, st) : '') + terrainHtml(v, x, y) + objectivesHtml(v, viewerTeam(s), true);
+  const damage = unit ? `<button class="gm-cmd" data-cmd="damage">${esc(t('damage.title'))}</button>` : '';
   return `<div class="gm-screen info" data-cmd="closeInfo"><div class="gm-win gm-sheet" role="dialog" aria-label="${esc(t('hud.info'))}"><div class="gm-sheetbody">${body}</div>
-    <div class="gm-row"><button class="gm-cmd" data-cmd="rules">${esc(t('menu.rules'))}</button><button class="gm-cmd primary" data-cmd="closeInfo">${esc(t('info.close'))}</button></div></div></div>`;
+    <div class="gm-row">${damage}<button class="gm-cmd" data-cmd="rules">${esc(t('menu.rules'))}</button><button class="gm-cmd primary" data-cmd="closeInfo">${esc(t('info.close'))}</button></div></div></div>`;
 }
 
 /** Between two people sharing the device: whose turn it is now, the day and the objectives; a tap starts it. */

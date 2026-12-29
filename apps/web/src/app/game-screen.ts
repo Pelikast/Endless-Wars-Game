@@ -34,6 +34,7 @@ import { SafeSides } from './safe-sides.js';
 import { StepPlayer } from './step-player.js';
 import { boardLift, type SheetLift } from './sheet-lift.js';
 import { startZoom } from './zoom-button.js';
+import { portrait } from './portraits.js';
 
 /** What a game on screen asks of the rest of the app. */
 export interface GameScreenHooks {
@@ -151,6 +152,7 @@ export class GameScreen {
         if (this.next) hooks.next(this.next);
       },
       unitPicture: unitPictures(pixi.renderer, app.theme),
+      coPortrait: (face) => portrait(face, false),
     });
     // The CO's theme on its turns, power themes, the result at the end.
     // An online battle's victory or defeat is the seat's.

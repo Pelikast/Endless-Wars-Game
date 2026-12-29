@@ -5,7 +5,7 @@ import { language, t } from '../../i18n/index.js';
 import { armyName } from '../../names.js';
 import type { ScreenRect } from '../../render/camera.js';
 import type { BoardTheme } from '../../render/theme.js';
-import type { Tile } from '@awm/ai';
+import { visibleUnitAt, type Tile } from '@awm/ai';
 import { focusNav, hex, setHtml, Toast } from '../dom.js';
 import { isOnlineBattle } from '../../game/online-battle.js';
 import { gameEndHtml, type MissionResult } from '../mission-result.js';
@@ -16,12 +16,13 @@ import { aiTurnHtml, menuHtml, targetHtml, theirTurnHtml } from './menus.js';
 import { keepInView } from '../widgets/list.js';
 import { rulesSheetHtml } from './rules-sheet.js';
 import { OptionsSheet, type SheetTab } from './options-sheet.js';
+import { ReferenceSheets, windowKey } from './reference-sheets.js';
 import { infoHtml, objectivesHtml, turnHtml, viewerTeam } from './sheets.js';
 import { gameScale, gameStyle } from './scale.js';
 import { tileCardHtml } from './tile-card.js';
 import { playerAt, type GameView } from './view.js';
 
-type Modal = 'rules' | 'settings' | null;
+type Modal = 'rules' | 'settings' | 'damage' | 'cos' | null;
 
 interface GameUiHooks {
   /** The settings window on that tab (`optionsSheetHtml`). */
@@ -43,6 +44,8 @@ interface GameUiHooks {
   tileRect(x: number, y: number): ScreenRect;
   /** A unit's picture drawn by the board's theme (data URL). */
   unitPicture(type: UnitTypeId, army: string): string;
+  /** A CO's face ("aw2:andy") from the kits read on this device; null without one. */
+  coPortrait(face: string): string | null;
 }
 
 /**
@@ -75,6 +78,7 @@ export class GameUI {
   private sight: { version: number; tiles: Tile[] } = { version: -1, tiles: [] };
   private readonly view: GameView;
   private readonly options = new OptionsSheet();
+  private readonly reference: ReferenceSheets;
   /** The press under way began on the interface (not on the board under it). */
   private pressedHere = false;
 
@@ -98,6 +102,7 @@ export class GameUI {
       num: new Intl.NumberFormat(language()),
       picture: (type, owner) => this.hooks.unitPicture(type, playerAt(this.ctrl.session.state, owner).army),
     };
+    this.reference = new ReferenceSheets(this.view, (face) => this.hooks.coPortrait(face));
     root.addEventListener('click', this.onClick);
     document.addEventListener('pointerdown', this.onPress, true);
   }
@@ -272,13 +277,19 @@ export class GameUI {
         invite: this.invite,
       });
     } else if (ctrl.info) html = infoHtml(this.view, ctrl.info[0], ctrl.info[1]);
-    if (setHtml(this.els.overlay, html) && m.kind === 'gameOver') this.els.overlay.querySelector<HTMLElement>('.ew-endbtns button')?.focus({ preventScroll: true });
+    // A window just drawn takes the focus, so that A / Enter and B answer it.
+    const first = m.kind === 'gameOver' ? '.ew-endbtns button' : ctrl.info ? '.gm-sheet .gm-cmd.primary' : null;
+    if (setHtml(this.els.overlay, html) && first) this.els.overlay.querySelector<HTMLElement>(first)?.focus({ preventScroll: true });
   }
 
   private renderModal(): void {
     const { session } = this.ctrl;
     if (this.modal === 'settings') {
       this.options.draw(this.els.modal, this.hooks.settingsHtml(this.options.tab));
+      return;
+    }
+    if (this.modal === 'damage' || this.modal === 'cos') {
+      this.reference.draw(this.els.modal, this.modal);
       return;
     }
     const html = this.modal === 'rules' ? rulesSheetHtml(objectivesHtml(this.view, viewerTeam(session.state), true), session.rules, session.exactRules, session.state) : '';
@@ -305,22 +316,43 @@ export class GameUI {
     if (this.modal) {
       const close = () => this.closeModal();
       if (this.modal === 'settings') this.options.key(this.els.modal, key, { redraw: () => this.render(), close });
-      else focusNav(this.els.modal, key, close);
+      else if (this.modal === 'rules') focusNav(this.els.modal, key, close);
+      else windowKey(this.els.modal, key, close, this.modal === 'cos' ? (dir) => this.stepCo(dir) : undefined);
       return true;
     }
+    // Only a sheet on screen takes the keys: the turn and end screens stand in its place.
+    if (this.els.overlay.querySelector('.gm-screen.info')) return windowKey(this.els.overlay, key, () => this.ctrl.cancel());
     if (this.ctrl.mode.kind === 'gameOver') return focusNav(this.els.overlay, key) || true;
     return false;
   }
 
+  private stepCo(dir: number): void {
+    this.reference.step(dir);
+    this.render();
+  }
+
+  /** The damage page of the unit on the info sheet, over it. */
+  private openDamage(): void {
+    const at = this.ctrl.info;
+    const u = at && visibleUnitAt(this.ctrl.session.state, this.ctrl.session.view(), at[0], at[1]);
+    if (!u) return;
+    this.reference.openDamage(u.type, u.owner);
+    this.openModal('damage');
+  }
+
   openModal(m: Modal): void {
     if (m === 'settings') this.options.open();
+    if (m === 'cos') this.reference.openCos();
     this.modal = m;
     this.render();
   }
 
   closeModal(): void {
+    const damage = this.modal === 'damage';
     this.modal = null;
     this.render();
+    // Back on the info sheet, the focus returns to the button that opened the page.
+    if (damage) this.els.overlay.querySelector<HTMLElement>('[data-cmd="damage"]')?.focus({ preventScroll: true });
   }
 
   private onPress = (e: PointerEvent) => {
@@ -402,7 +434,22 @@ export class GameUI {
         if (this.modal === 'settings') {
           this.hooks.onSettingsClick(el);
           this.render();
-        }
+        } else this.onReferenceClick(el);
     }
   };
+
+  /** The buttons of the damage page and of the COs' window (`ReferenceSheets`). */
+  private onReferenceClick(el: HTMLElement): void {
+    switch (el.dataset.cmd) {
+      case 'damage':
+        this.openDamage();
+        break;
+      case 'coStep':
+        this.stepCo(Number(el.dataset.id));
+        break;
+      case 'closeAll':
+        this.ctrl.cancel();
+        this.closeModal();
+    }
+  }
 }
