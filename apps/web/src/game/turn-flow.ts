@@ -94,7 +94,8 @@ export abstract class TurnFlow {
     if (this.mode.kind !== 'ai') return;
     const a = action ?? nextAiAction(this.s, this.rules, this.session.aiLevel());
     if (a.type === 'endTurn') {
-      this.endTurn();
+      // The computer's own order: it may carry what its turn's last decision learnt (engine gbaai.ts), which a replay checks.
+      this.endTurn(false, a);
       return;
     }
     const played = this.run(a) ? a : this.aiStandIn(a);
@@ -205,13 +206,14 @@ export abstract class TurnFlow {
     return canUseTagPower(this.s, this.rules, this.s.current);
   }
 
-  endTurn(confirmed = false): void {
+  /** `order`: the computer's own End turn. */
+  endTurn(confirmed = false, order: Action = { type: 'endTurn' }): void {
     const held = !confirmed && this.mode.kind !== 'ai' && (!this.allow('end', this.cursor) || this.hooks.beforeEndTurn?.());
     if (held) {
       this.changed();
       return;
     }
-    this.run({ type: 'endTurn' });
+    this.run(order);
     if (this.mode.kind !== 'gameOver' && this.mode.kind !== 'pending') this.beginTurn();
     this.changed();
   }

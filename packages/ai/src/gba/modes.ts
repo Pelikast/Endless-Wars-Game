@@ -1,7 +1,7 @@
-import { attackRange, fixesBug, isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { attackRange, fixesBug, isProperty, playerAt, sameTeam, tileIndex, type GbaTurnStart, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { aiClass, holdings, isEnemy, isShip, starValue, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
+import { aiClass, holdings, isEnemy, isShip, starValue, teamOwned, tileOf, visibleEnemies, type Actor, type Turn } from './context.js';
 import { fallback } from './fallback.js';
 import { endStep, moveLimit, moveToward, movePlain, SEARCH_RADIUS } from './move.js';
 import { baseDamage, sectorValue } from './sectors.js';
@@ -97,8 +97,9 @@ function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   return pick?.idx ?? FALLBACK;
 }
 
-/** sub_08061CF8: Σ over the living enemy armies of their holdings (+1 each). */
+/** sub_08061CF8: Σ over the living enemy armies of their holdings (+1 each); AW1 counts it once, as its turn starts. */
 export function enemyHoldings(t: Turn): number {
+  if (t.turnStart) return t.turnStart.enemyHoldings;
   let e = 0;
   for (const p of t.s.players) if (!p.defeated && isEnemy(t, p.index)) e += holdings(t, p.index);
   return e;
@@ -136,15 +137,36 @@ function huntGoal(a: Actor, plane: Int16Array): number {
   return nearest(list)?.idx ?? FALLBACK;
 }
 
-/** The frontier plane (map + 0x376A, sub_08061B4C): tiles within 3 Infantry steps of a property the army does not own and no own soldier holds. */
+/**
+ * The properties of the frontier plane: the ones the army does not own that no
+ * own soldier holds (sub_08061B4C). AW1 (BuildCaptureOpportunityMap
+ * 0x08068570) leaves out an ally's and the ones any allied soldier holds.
+ */
+function frontSources(t: Turn): number[] {
+  const { s } = t;
+  const aw1 = t.game === 'aw1';
+  const held = new Set(
+    s.units
+      .filter((o) => (aw1 ? !isEnemy(t, o.owner) : o.owner === t.me) && o.carriedBy === null && (o.type === 'infantry' || o.type === 'mech'))
+      .map((o) => tileIndex(s, o.x, o.y)),
+  );
+  return tilesWhere(t, (terrain, owner, i) => isProperty(terrain) && (aw1 ? !teamOwned(t, i) : owner !== t.me) && !held.has(i));
+}
+
+/** What AW1 works out once as its turn starts and a capture on the way would change (StartAiTurn 0x08068308). */
+export const turnStartOf = (t: Turn): GbaTurnStart => ({ front: frontSources(t), enemyHoldings: enemyHoldings(t) });
+
+/**
+ * The frontier plane (map + 0x376A): tiles within 3 Infantry steps of its
+ * properties. AW2 flags them; AW1 counts the properties that reach each tile,
+ * from the list of the turn's start.
+ */
 export function frontier(t: Turn, u: Unit): Uint8Array {
   if (t.frontier) return t.frontier;
-  const { s } = t;
-  const out = new Uint8Array(s.width * s.height);
-  const held = new Set(s.units.filter((o) => o.owner === t.me && o.carriedBy === null && (o.type === 'infantry' || o.type === 'mech')).map((o) => tileIndex(s, o.x, o.y)));
-  for (const idx of tilesWhere(t, (terrain, owner, i) => isProperty(terrain) && owner !== t.me && !held.has(i))) {
+  const out = new Uint8Array(t.s.width * t.s.height);
+  for (const idx of t.turnStart?.front ?? frontSources(t)) {
     fillMoves(t, probe(t, u, 'infantry', idx), idx, 3, false).forEach((c, i) => {
-      if (c >= 0) out[i] = 1;
+      if (c >= 0) out[i] = t.game === 'aw1' ? out[i]! + 1 : 1;
     });
   }
   t.frontier = out;
@@ -154,7 +176,7 @@ export function frontier(t: Turn, u: Unit): Uint8Array {
 /** Mode 5: the nearest own property on the frontier (sub_0805F074); none → mode 3's choice from the same flood. */
 function frontierGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const front = frontier(a.t, a.u);
-  const own = tilesWhere(a.t, (terrain, owner, i) => isProperty(terrain) && owner === a.t.me && front[i] === 1);
+  const own = tilesWhere(a.t, (terrain, owner, i) => isProperty(terrain) && owner === a.t.me && front[i]! > 0);
   return nearest(entries(plane, own))?.idx ?? propertyGoal(a, plane, claim);
 }
 

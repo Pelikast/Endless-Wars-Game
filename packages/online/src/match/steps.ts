@@ -1,6 +1,6 @@
-import { canSeeUnit, playerAt, tileIndex, unitById, visibleTiles, type Action, type GameEvent, type GameState, type Ruleset, type Then, type Unit } from '@awm/engine';
+import { canSeeUnit, playerAt, tileIndex, unitById, visibleTiles, withoutMemo, type Action, type GameEvent, type GameState, type Ruleset, type Then, type Unit } from '@awm/engine';
 import { diffView } from './diff.js';
-import { matchView } from './view.js';
+import { hideFromRivals, matchView } from './view.js';
 import { HIDDEN_UNIT, type MatchStep, type Seat, type StepCause } from './types.js';
 
 /**
@@ -166,7 +166,9 @@ function glimpseOf(sight: Sight, a: Action, events: GameEvent[], viewIds: Set<nu
   if (a.type !== 'move' || viewIds.has(a.unit)) return [];
   const unit = unitById(sight.before, a.unit);
   const first = unit && routeOf(unit, realPath(a, events)).find((t) => seesAt(sight, unit, t));
-  return unit && first ? [{ ...structuredClone(unit), x: first[0], y: first[1], cargo: [] }] : [];
+  if (!unit || !first) return [];
+  const shown = { ...structuredClone(unit), x: first[0], y: first[1], cargo: [] };
+  return [playerAt(sight.before, unit.owner).team === sight.team ? shown : hideFromRivals(shown)];
 }
 
 /** One step per seat of the battle (allies of the actor get its full action and events). */
@@ -178,12 +180,14 @@ export function stepsFor(change: MatchChange, rules: Ruleset): MatchStep[] {
     const was = matchView(before, rules, seat, seq - 1);
     const now = matchView(after, rules, seat, seq);
     const base = { seq, seat, diff: diffView(was, now), ...(cause ? { cause } : {}) };
-    if (p.team === actorTeam || !before.fog) return { ...base, action, events };
+    // The computer's memory (engine gbaai.ts) is not an order: no seat is told of it.
+    const order = action && withoutMemo(action);
+    if (p.team === actorTeam || !before.fog) return { ...base, action: order, events };
     const viewIds = new Set([...was.state.units, ...now.state.units].map((u) => u.id));
     const sight: Sight = { team: p.team, before, visBefore: visibleTiles(before, rules, p.team), visAfter: visibleTiles(after, rules, p.team), seen: viewIds };
-    const seenOrder = action && seenAction(sight, action, events);
+    const seenOrder = order && seenAction(sight, order, events);
     if (seenOrder?.type === 'move') sight.seen = new Set([...viewIds, seenOrder.unit]);
-    const glimpse = action && seenOrder ? glimpseOf(sight, action, events, viewIds) : [];
+    const glimpse = order && seenOrder ? glimpseOf(sight, order, events, viewIds) : [];
     const shown = events.map((e) => seenEvent(sight, e)).filter((e): e is GameEvent => e !== null);
     return { ...base, action: seenOrder ?? null, events: shown, ...(glimpse.length ? { glimpse } : {}) };
   });

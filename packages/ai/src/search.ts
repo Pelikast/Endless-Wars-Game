@@ -1,4 +1,4 @@
-import { actingVision, ActionError, applyAction, canSeeUnit, cloneData, playerAt, sameTeam, seedRng, type Action, type GameState, type Ruleset } from '@awm/engine';
+import { actingVision, ActionError, applyAction, canSeeUnit, cloneData, playerAt, sameTeam, seedRng, withoutMemo, type Action, type GameState, type Ruleset } from '@awm/engine';
 import type { AiBehaviour } from './ds/context.js';
 import { gameSeed, mix } from './ds/random.js';
 import { dsNextAction } from './ds/turn.js';
@@ -47,9 +47,11 @@ function candidates(s: GameState, rules: Ruleset, search: Search, own: Policy, g
   const first = own(s, rules, game);
   const out = [first];
   if (!searchable(first)) return out;
-  const seen = new Set([JSON.stringify(first)]);
+  // The same order with another memory (engine gbaai.ts) is the same candidate: the level's own, which keeps it, stands.
+  const keyOf = (a: Action) => JSON.stringify(withoutMemo(a));
+  const seen = new Set([keyOf(first)]);
   const add = (a: Action) => {
-    const key = JSON.stringify(a);
+    const key = keyOf(a);
     if (!searchable(a) || seen.has(key)) return;
     seen.add(key);
     out.push(a);

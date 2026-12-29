@@ -2,6 +2,7 @@ import type { GameEvent } from './game.js';
 import type { PlayerIndex, UnitTypeId } from './ids.js';
 import { unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
+import { addInSlot, keepDeadRide } from './slots.js';
 import { tileAt, unitById, type GameState, type MapCargo, type MapUnitPlacement, type Unit, type UnitAi } from './state.js';
 
 /**
@@ -10,7 +11,7 @@ import { tileAt, unitById, type GameState, type MapCargo, type MapUnitPlacement,
  * by game.ts).
  */
 
-/** Adds a full-HP, fully supplied unit at the end of `s.units` (ids only grow). */
+/** Adds a full-HP, fully supplied unit (ids only grow) at the end of `s.units`; on AW1 rules, in its army's slot order. */
 export function spawnUnit(s: GameState, rules: Ruleset, type: UnitTypeId, owner: PlayerIndex, x: number, y: number): Unit {
   const st = unitStats(rules, type);
   const u: Unit = {
@@ -29,7 +30,8 @@ export function spawnUnit(s: GameState, rules: Ruleset, type: UnitTypeId, owner:
     carriedBy: null,
     paralysed: false,
   };
-  s.units.push(u);
+  if (rules.base === 'aw1') addInSlot(s, u);
+  else s.units.push(u);
   return u;
 }
 
@@ -87,6 +89,7 @@ export function removeUnit(s: GameState, rules: Ruleset, u: Unit, events: GameEv
     if (cu) removeUnit(s, rules, cu, events, countLoss);
   }
   dropCapture(s, rules, u);
+  keepDeadRide(s, u);
   s.units = s.units.filter((x) => x.id !== u.id);
   events.push({ type: 'destroyed', unit: u.id });
   if (countLoss) s.stats.unitsLost[u.owner]!++;

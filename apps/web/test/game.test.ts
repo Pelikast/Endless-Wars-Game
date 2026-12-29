@@ -346,6 +346,15 @@ describe('playing the computer', () => {
     expect(session.log.length).toBeGreaterThan(3);
   });
 
+  it('plays the computer’s End turn as computed, with what it carries', () => {
+    const session = new Session({ ...setup(), ai: [false, true] });
+    const ctrl = new Controller(session);
+    ctrl.endTurn();
+    const order = { type: 'endTurn' as const, memo: { at: 19 } };
+    ctrl.aiStep(order);
+    expect(session.log.at(-1)).toEqual(order);
+  });
+
   it('shows the board through the human’s eyes during the computer’s turn', () => {
     const session = new Session({ ...setup('river'), ai: [false, true] });
     session.state.current = 1;

@@ -32,10 +32,11 @@ describe('GBA AI powers (power.md)', () => {
     const b = eagle('aw1');
     const tank = b.s.units.find((u) => u.type === 'tank')!;
     tank.done = true;
-    expect(gbaNextAction(b.s, b.rules, 'aw1')).toEqual({ type: 'power', which: 'power' });
-    applyAction(b.s, b.rules, { type: 'power', which: 'power' });
+    const power = gbaNextAction(b.s, b.rules, 'aw1');
+    expect(power).toMatchObject({ type: 'power', which: 'power', memo: { at: 1 } });
+    applyAction(b.s, b.rules, power);
     expect(tank.done).toBe(false);
-    expect(gbaNextAction(b.s, b.rules, 'aw1')).not.toEqual({ type: 'power', which: 'power' });
+    expect(gbaNextAction(b.s, b.rules, 'aw1')).not.toMatchObject({ type: 'power' });
   });
 });
 

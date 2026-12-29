@@ -1,14 +1,15 @@
-import { movePoints, pathTo, playerAt, powerIndex, tileIndex, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
+import { movePoints, pathTo, playerAt, powerIndex, tileIndex, unitById, type Action, type GameState, type Ruleset, type Unit } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import type { LevelOptions } from '../level-options.js';
 import { fogSafe } from '../ds/turn.js';
 import { gbaPurchase } from './build.js';
 import { aiClass, newActor, newTurn, type Actor, type GbaGame, type Turn } from './context.js';
 import { waitsForLander } from './fallback.js';
-import { footGoal, noGoalRequest } from './foot.js';
+import { clearFoundRide, footGoal, noGoalRequest } from './foot.js';
+import { recall, type Cursor } from './memo.js';
 import { FALLBACK, modeGoal, searchFlood, wakeGoal } from './modes.js';
 import { phasesOf, type UnitPhase } from './phases.js';
-import { tryUsePower } from './power.js';
+import { tryUsePower, type Check } from './power.js';
 import { askRide, LANDER_RIDE } from './ride.js';
 import { serviceStep } from './service.js';
 
@@ -16,11 +17,13 @@ import { serviceStep } from './service.js';
  * The GBA computer player's turn (sub_0806171C; AW1 0x080681AC), for AW1 and
  * AW2 maps (Normal, and Easy and Hard through their options): the phase
  * table, each phase running a queue of units through its handler, then the
- * purchases. Endless Wars asks for one action at a time and keeps no memory,
- * so each call replays the table from the start, skipping the units that have
- * acted, and returns the first action a unit decides, as ds/turn.ts does. A
- * unit whose evaluation ends without an action (a wait on its own tile,
- * modes.md § 0) stays available to the later phases, as in the original.
+ * purchases. Endless Wars asks for one action at a time. AW1 resumes where
+ * its last decision stopped (memo.ts), so each queued unit is evaluated once,
+ * as on the cartridge. AW2 keeps no memory: each call replays the table from
+ * the start, skipping the units that have acted, and returns the first action
+ * a unit decides, as ds/turn.ts does. Either way a unit whose evaluation ends
+ * without an action (a wait on its own tile, modes.md § 0) stays available to
+ * the later phases, as in the original.
  */
 
 /** sub_0805D344: the phase's units that have not acted, the most CO-adjusted movement first, slot order among equals (stable sort). */
@@ -31,7 +34,7 @@ function queue(t: Turn, phase: UnitPhase): Unit[] {
 }
 
 /**
- * The counters of the units that already acted this turn (soldiers' and mode
+ * AW2, and AW1 without a memory: the counters of the units that already acted this turn (soldiers' and mode
  * 3 property claims, escorts, ride and Lander requests): the original keeps them from its earlier
  * decisions; the replay finds each choice again from where the unit now
  * stands, in slot order.
@@ -60,6 +63,7 @@ function reclaimSoldier(a: Actor): void {
   const plane = searchFlood(a);
   const goal = footGoal(a, plane, true);
   if (goal >= 0) {
+    clearFoundRide(a);
     askRide(a, goal, plane);
     return;
   }
@@ -82,29 +86,60 @@ function evaluate(t: Turn, phase: UnitPhase, u: Unit): Action | null {
   return toAction(a, serviceStep(a) ?? phase.act(a));
 }
 
-/** The table's next action, or null when every unit is done or staying. */
-function runPhases(t: Turn): Action | null {
+/** ShouldUsePowerAfterMoves (0x0806325C) puts AW1's step index back to 1, the soldiers' capture phase. */
+const AW1_RESTART = 1;
+
+/** Where the table is walked from after a power: Eagle's refreshed units start over, the counters and requests kept. */
+function afterPower(t: Turn, check: Check, at: number): number {
+  return t.game === 'aw1' && check === 'last' && playerAt(t.s, t.me).co?.id === 'eagle' ? AW1_RESTART : at + 1;
+}
+
+/**
+ * The rest of a phase's queue after unit `ids[i]` acts. The original consumes
+ * the entries it passes; a unit found done stays listed (it is passed over
+ * again), so that a look-ahead which marks a unit done to try the next one
+ * first (search.ts) does not drop it.
+ */
+function queueAfter(t: Turn, ids: number[], i: number): number[] {
+  return [...ids.slice(0, i).filter((id) => unitById(t.s, id)?.done), ...ids.slice(i + 1)];
+}
+
+/**
+ * The table's next action from `from` (AW1's memory: the position and the
+ * units left of its queue), or null when every unit is done or staying; and
+ * where the walk goes on after it.
+ */
+function runPhases(t: Turn, from: Cursor): { action: Action | null; next: Cursor } {
   const pass = powerIndex(playerAt(t.s, t.me).powerState);
-  for (const phase of phasesOf(t)) {
+  const phases = phasesOf(t);
+  for (let at = from.at; at < phases.length; at++) {
+    const phase = phases[at]!;
     if ('power' in phase) {
       if (t.options.noPowers || (phase.power === 'first' && firstPassed(t))) continue;
       const power = tryUsePower(t, phase.power, phase.index, pass);
-      if (power) return power;
+      if (power) return { action: power, next: { at: afterPower(t, phase.power, at) } };
     } else if ('clearEscorts' in phase) {
       t.claims.escort.clear();
+      t.claims.escortsCleared = true;
     } else {
-      for (const u of queue(t, phase)) {
+      const ids = (at === from.at ? from.queue : undefined) ?? queue(t, phase).map((u) => u.id);
+      for (let i = 0; i < ids.length; i++) {
+        const u = unitById(t.s, ids[i]!);
+        if (!u || u.done || u.carriedBy !== null) continue;
         const action = evaluate(t, phase, u);
-        if (action) return action;
+        if (action) return { action, next: { at, queue: queueAfter(t, ids, i) } };
       }
     }
   }
-  return null;
+  return { action: null, next: { at: phases.length } };
 }
 
 /** The next action of the GBA computer player whose turn it is, under a level's options (levels.ts): a power, a unit's move, a purchase, and finally End turn. */
 export function gbaNextAction(s: GameState, rules: Ruleset, game: GbaGame, options: LevelOptions = {}): Action {
   const t = newTurn(s, rules, game, options);
-  reclaim(t);
-  return runPhases(t) ?? gbaPurchase(t) ?? { type: 'endTurn' };
+  const memory = game === 'aw1' ? recall(t) : null;
+  if (!memory?.resume) reclaim(t);
+  const { action, next } = runPhases(t, memory?.resume ?? { at: 0 });
+  const played: Action = action ?? gbaPurchase(t) ?? { type: 'endTurn' };
+  return memory ? memory.remember(played, next) : played;
 }

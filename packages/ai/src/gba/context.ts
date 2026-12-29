@@ -13,6 +13,8 @@ import {
   type GbaAiProfile,
   type GbaAiService,
   type GbaAiTypeRow,
+  type GbaRide,
+  type GbaTurnStart,
   type Ruleset,
   type TerrainId,
   type Unit,
@@ -43,8 +45,8 @@ const HELD: ReadonlySet<TerrainId> = new Set(['city', 'base', 'airport', 'port']
 /** The AI class of a unit type (unit table +0x1B): foot 1, APC / T-Copter 2, indirect 4 (Battleship too), direct 5 (air, Cruiser, Sub too), Lander 6. */
 export type AiClass = 'foot' | 'transport' | 'indirect' | 'direct' | 'lander';
 
-/** Within-turn counters the original clears at turn start or in phase 8, rebuilt by the replay (turn.ts `reclaim`). */
-interface Claims {
+/** Within-turn counters the original clears at turn start or in phase 7 (escorts): AW1's are kept in its memory (memo.ts), AW2's rebuilt by the replay (turn.ts `reclaim`). */
+export interface Claims {
   /** Soldiers heading for each tile (gUnknown_084995A0[i].unk03[0], sub_08058144). */
   foot: Int16Array;
   /** Mode 3 units heading for each tile, per class (unk03[1] indirect, unk03[2] direct). */
@@ -52,6 +54,8 @@ interface Claims {
   direct: Int16Array;
   /** Escorts going to each own soldier, by unit id (gUnknown_03004730). */
   escort: Map<number, number>;
+  /** This decision went through phase 7, which clears the escort counts (sub_0805CDF0). */
+  escortsCleared: boolean;
 }
 
 export interface Turn extends FloodTurn {
@@ -67,8 +71,8 @@ export interface Turn extends FloodTurn {
   /** Facility mix (sub_08061F34): bit 0 an airport on the map, bit 1 a port, whoever owns them. */
   mix: number;
   claims: Claims;
-  /** Ride requests of the soldiers that asked this turn (unit +9 bits 3-5, ride.ts), by unit id. */
-  requests: Map<number, number>;
+  /** Ride requests (unit +9 bits 3-5, ride.ts) by unit id: AW1's are the units' (`aiRide`), AW2's those of this turn. */
+  requests: Map<number, GbaRide>;
   /** The game's seed (a unit's lifelong mode roll) and the turn's (every other draw), see ds/random.ts. */
   gameSeed: number;
   seed: number;
@@ -77,6 +81,8 @@ export interface Turn extends FloodTurn {
   /** Turn-start planes worked out on first use: the sector grid (sectors.ts) and the frontier (modes.ts). */
   sectors: Int32Array | null;
   frontier: Uint8Array | null;
+  /** AW1: what the turn's start worked out (memo.ts); null: read from the board as it stands. */
+  turnStart: GbaTurnStart | null;
   /** The property groups of the Lander zones per movement class (zones.ts, sub_0806209C at turn start). */
   zones: (number[][] | null)[];
   /** The level's options (level-options.ts). */
@@ -145,8 +151,8 @@ export function newTurn(s: GameState, rules: Ruleset, game: GbaGame, options: Le
   return {
     s, rules, me, game, view: { team: p.team, vis: actingVision(s, rules, me) }, fog: s.fog || s.weather === 'rain',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
-    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map() }, requests: new Map(),
-    gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, zones: [null, null, null],
+    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map(), escortsCleared: false }, requests: new Map(),
+    gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, turnStart: null, zones: [null, null, null],
     options, rows: new Map(),
   };
 }
@@ -214,9 +220,11 @@ export function seenAt(a: Actor, idx: number): Unit | undefined {
  * there, whatever its transport does since, and tests the fog on that tile.
  */
 export function visibleEnemies(t: Turn, aboard: boolean): Unit[] {
-  return t.s.units.filter(
+  const seen = t.s.units.filter(
     (u) => (aboard || u.carriedBy === null) && isEnemy(t, u.owner) && canSeeUnit(t.s, t.view.vis, t.view.team, u.carriedBy === null ? u : { ...u, carriedBy: null }),
   );
+  // AW1's lists walk army by army, then slot by slot (ListEnemyUnitsWorthAttacking 0x08060A5C); each army's units are already in slot order.
+  return t.game === 'aw1' ? seen.sort((x, y) => x.owner - y.owner) : seen;
 }
 
 /** Army bytes +0x0C..+0x0F plus one (sub_08061DA8, sub_08061CF8) [inferred: its cities, bases, airports and ports]; `null`: the neutral ones. */

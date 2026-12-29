@@ -1,4 +1,4 @@
-import { movePoints, tileIndex, unitStats, type Unit, type UnitTypeId } from '@awm/engine';
+import { movePoints, tileIndex, unitStats, type GbaRide, type Unit, type UnitTypeId } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { phantom } from '../ds/kinds.js';
 import { reachCost, tileOf, type Actor, type Turn } from './context.js';
@@ -12,10 +12,9 @@ import { floodRing } from './move.js';
  * transports answer the requests in phase 10 (transport.ts).
  */
 
-export type Request = 1 | 2 | 3;
-const APC_RIDE: Request = 1;
-export const COPTER_RIDE: Request = 2;
-export const LANDER_RIDE: Request = 3;
+const APC_RIDE: GbaRide = 1;
+export const COPTER_RIDE: GbaRide = 2;
+export const LANDER_RIDE: GbaRide = 3;
 
 /** sub_08042D1C: a type's movement for the army (CO bonus included). */
 export const moveOf = (t: Turn, type: UnitTypeId, idx: number) => movePoints(t.s, t.rules, phantom(t.s.width, type, idx, t.me));
@@ -25,7 +24,7 @@ export const moveOf = (t: Turn, type: UnitTypeId, idx: number) => movePoints(t.s
  * turn and fits in: an empty APC or T-Copter (whatever the request), a Lander
  * with a free slot only for a unit waiting for one.
  */
-function transportFor(a: Actor, request: Request | undefined): Unit | null {
+function transportFor(a: Actor, request: GbaRide | undefined): Unit | null {
   const { s, rules } = a.t;
   for (const o of s.units) {
     if (o.owner !== a.u.owner || o.carriedBy !== null || o.id === a.u.id || reachCost(a, tileIndex(s, o.x, o.y)) < 0) continue;
@@ -39,7 +38,7 @@ function transportFor(a: Actor, request: Request | undefined): Unit | null {
 
 /** sub_0805FB70: board the transport found, clearing the request (load, action 7). */
 export function board(a: Actor): Outcome {
-  const request = a.t.requests.get(a.u.id) as Request | undefined;
+  const request = a.t.requests.get(a.u.id);
   const o = transportFor(a, request);
   if (!o) return null;
   a.t.requests.delete(a.u.id);

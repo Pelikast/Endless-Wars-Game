@@ -1,4 +1,4 @@
-import { canSeeUnit, isProperty, playerAt, seedRng, visibleTiles, type GameState, type Ruleset, type TerrainId } from '@awm/engine';
+import { canSeeUnit, isProperty, playerAt, seedRng, visibleTiles, type GameState, type Ruleset, type TerrainId, type Unit } from '@awm/engine';
 import type { MapDef } from '@awm/engine';
 import type { MatchCounts, MatchMap, MatchView, Seat } from './types.js';
 
@@ -24,11 +24,19 @@ export function sortedKeys<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) as T;
 }
 
+/** Takes off what only its own team may know of a unit: its slot in its army's table and what its computer plans for it. */
+export function hideFromRivals(u: Unit): Unit {
+  delete u.slot;
+  delete u.aiRide;
+  return u;
+}
+
 /**
  * The state a seat may hold. Without fog: the state with a neutral random stream. With fog, for
  * the seat's team (allies share their sight, as the engine's `visibleTiles`):
  * - enemy units it cannot see are removed (with their cargo: carried enemies are never seen);
  *   a seen enemy transport's cargo list is emptied (the games badge every such transport, loaded or not);
+ * - other teams' unit slots and computer memory (engine gbaai.ts) are removed;
  * - other teams' funds are 0 (withheld: the client shows "?") and their damage dealt too (hidden fights);
  * - an unseen tile's capture progress reads untouched (the engine keeps it on the tile, which
  *   would show a hidden capturing unit); on AW1 / AW2 rules an unseen property's owner is null
@@ -45,7 +53,11 @@ export function viewFor(s: GameState, rules: Ruleset, seat: Seat): GameState {
   const ours = (owner: number) => playerAt(s, owner).team === team;
   const seen = new Set(s.units.filter((u) => canSeeUnit(s, vis, team, u)).map((u) => u.id));
   view.units = view.units.filter((u) => seen.has(u.id));
-  for (const u of view.units) if (!ours(u.owner)) u.cargo = [];
+  for (const u of view.units) {
+    if (ours(u.owner)) continue;
+    u.cargo = [];
+    hideFromRivals(u);
+  }
   view.nextUnitId = view.units.reduce((next, u) => Math.max(next, u.id + 1), 1);
   const hideOwners = rules.base !== 'awds';
   view.tiles.forEach((t, i) => {
@@ -53,7 +65,12 @@ export function viewFor(s: GameState, rules: Ruleset, seat: Seat): GameState {
     t.capturePoints = rules.general.capturePoints;
     if (hideOwners && t.owner !== null && !OWNER_ALWAYS_SHOWN.has(t.terrain)) t.owner = null;
   });
-  for (const p of view.players) if (!ours(p.index)) p.funds = 0;
+  for (const p of view.players) {
+    if (ours(p.index)) continue;
+    p.funds = 0;
+    delete p.gbaAiMemory;
+    delete p.gbaDeadRides;
+  }
   view.stats.damageDealt = view.stats.damageDealt.map((d, i) => (ours(i) ? d : 0));
   return sortedKeys(view);
 }

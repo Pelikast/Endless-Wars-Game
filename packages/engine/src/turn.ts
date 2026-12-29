@@ -24,6 +24,8 @@ export function endPower(p: Player): void {
 /** Passes the turn to the next player still in the game (a new day after the last seat). */
 export function endTurn(s: GameState, rules: Ruleset, events: GameEvent[]): void {
   if (s.winnerTeam !== null) return;
+  // The AW1 computer's counters live for one turn; its units keep their transport requests.
+  delete playerAt(s, s.current).gbaAiMemory;
   const n = s.players.length;
   let next = s.current;
   do {

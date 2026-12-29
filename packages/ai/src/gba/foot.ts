@@ -1,4 +1,4 @@
-import { isProperty, sameTeam, tileIndex, type TerrainId } from '@awm/engine';
+import { isProperty, sameTeam, tileIndex, type GbaRide, type TerrainId } from '@awm/engine';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves } from '../ds/range.js';
 import { pickAttack } from './attack.js';
@@ -125,11 +125,16 @@ function noGoal(a: Actor): Outcome {
 }
 
 /** The request a soldier that acted with no goal left (the replay's reclaim): 2 while it walks to a T-Copter, else 3 when it waits for a Lander, else 2 on a map with an airport. */
-export function noGoalRequest(a: Actor): number | null {
+export function noGoalRequest(a: Actor): GbaRide | null {
   const copterMap = (a.t.mix & 1) !== 0;
   if (copterMap && emptyCopter(a) >= 0) return COPTER_RIDE;
   if (waitsForLander(a.t, a.u.type)) return LANDER_RIDE;
   return copterMap ? COPTER_RIDE : null;
+}
+
+/** AW1 keeps a request across turns and drops it once a property is found, before asking again (DecideFootSoldierAction 0x08064C44). */
+export function clearFoundRide(a: Actor): void {
+  if (a.t.game === 'aw1') a.t.requests.delete(a.u.id);
 }
 
 /** Phase 9: join, the capture routine again, attack when the game's soldier fire test passes (AW2 `row[0] > roll`, AW1 `row[0] < roll`, see `soldierFires`; or a power runs), then walk to a property (step 6 without one, unless the level wakes it). */
@@ -142,7 +147,10 @@ export function soldierStep(a: Actor): Outcome {
     () => {
       const plane = searchFlood(a);
       const goal = footGoal(a, plane, true);
-      if (goal >= 0) return requestRide(a, goal, plane) ?? moveToward(a, goal) ?? endStep(a);
+      if (goal >= 0) {
+        clearFoundRide(a);
+        return requestRide(a, goal, plane) ?? moveToward(a, goal) ?? endStep(a);
+      }
       return wake(a, plane) ?? noGoal(a);
     },
   ]);

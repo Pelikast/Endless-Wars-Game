@@ -6,8 +6,8 @@ import type { Turn } from './context.js';
  * CO power checks (docs/research/gba-ai/power.md): AW2 sub_0805DB70 (Super
  * first if the CO's hook agrees, else the CO Power past a share of the way to
  * the Super and a `rand % 100` under the CO's chance), AW1 0x080648BC (no
- * Super, no draw). Eagle's restart of the phases needs nothing here: the
- * replay takes every refreshed unit again from the first phase. Every CO's
+ * Super, no draw). Eagle's restart of the phases is
+ * turn.ts `afterPower`'s (AW2's replay takes every refreshed unit again from the first phase). Every CO's
  * numbers and hook were checked against power.md in session 55.
  */
 

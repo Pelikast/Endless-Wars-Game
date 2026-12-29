@@ -1,4 +1,5 @@
-import { isProperty, tileIndex, unitById, type Unit } from '@awm/engine';
+import { isProperty, playerAt, tileIndex, unitById, type GbaRide, type Unit } from '@awm/engine';
+import { phantom } from '../ds/kinds.js';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { lastSide, occupied, passable, seenAt, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
@@ -27,10 +28,9 @@ const FACTORY_CLASS = new Set(['base', 'airport', 'port']);
  * factories, the lowest transport flood value at most `bound` (the later tile
  * on ties); unreached tiles read -1 and pass.
  */
-function meetingTile(a: Actor, plane: Int16Array, soldier: Unit, bound: number): number {
+function meetingTile(a: Actor, plane: Int16Array, soldier: Unit, move: number, bound: number): number {
   const { t } = a;
-  const from = tileIndex(t.s, soldier.x, soldier.y);
-  const reach = fillMoves(t, { ...soldier, type: 'infantry' }, from, moveOf(t, soldier.type, from), true);
+  const reach = fillMoves(t, { ...soldier, type: 'infantry' }, tileIndex(t.s, soldier.x, soldier.y), move, true);
   let best = bound;
   let tile = -1;
   for (let idx = 0; idx < reach.length; idx++) {
@@ -42,28 +42,55 @@ function meetingTile(a: Actor, plane: Int16Array, soldier: Unit, bound: number):
   return tile;
 }
 
+/** A soldier a transport may be sent to: a unit, or a dead one's slot that kept its request. */
+interface Rider {
+  unit: Unit;
+  slot: number;
+  ride: GbaRide | undefined;
+  move: number;
+}
+
+/**
+ * The army's riders in slot order. AW1's walk takes every slot whose type is
+ * Infantry, Mech or nothing (FindFootSoldierPickupCell 0x08061A60): carried
+ * soldiers on their boarding tile, and the slots of dead units, which have no
+ * movement left, so only their own tile can be the meeting.
+ */
+function riders(a: Actor): Rider[] {
+  const { t } = a;
+  const aw1 = t.game === 'aw1';
+  const rider = (u: Unit): Rider => ({ unit: u, slot: u.slot ?? 0, ride: t.requests.get(u.id), move: moveOf(t, u.type, tileIndex(t.s, u.x, u.y)) });
+  const live = t.s.units.filter((u) => u.owner === t.me && (aw1 || u.carriedBy === null) && (u.type === 'infantry' || u.type === 'mech')).map(rider);
+  const dead = aw1 ? playerAt(t.s, t.me).gbaDeadRides ?? [] : [];
+  if (!dead.length) return live;
+  const ghosts = dead.map((d): Rider => {
+    const unit = { ...phantom(t.s.width, 'infantry', tileIndex(t.s, d.x, d.y), t.me), id: d.id };
+    return { unit, slot: d.slot, ride: d.ride, move: 0 };
+  });
+  return [...live, ...ghosts].sort((x, y) => x.slot - y.slot);
+}
+
 /**
  * sub_0805A9AC: the soldiers (slot order) with a request this kind answers
  * and no transport assigned, standing where the transport's flood is at most
  * the best meeting so far; the last meeting found wins. The original then
  * marks the unit on the meeting tile as served: the tile is empty, so it
- * marks the army's first slot (gUnknown_03004730[0]), and the replay does
- * the same.
+ * marks slot 0 of the army, which AW1 gives no unit (no effect). AW2's port
+ * reads that mark as the army's first unit (gUnknown_03004730[0]).
  */
 function riderMeeting(a: Actor, plane: Int16Array): number {
   const { t } = a;
   const answers = ANSWERS[a.u.type === 'apc' ? 'apc' : 'tCopter'];
   let best = 0x7fff;
   let meeting = -1;
-  for (const u of t.s.units) {
-    if (u.owner !== t.me || u.carriedBy !== null || (u.type !== 'infantry' && u.type !== 'mech') || t.claims.escort.get(u.id)) continue;
-    if (!answers.has(t.requests.get(u.id) ?? 0) || plane[tileIndex(t.s, u.x, u.y)]! > best) continue;
-    const tile = meetingTile(a, plane, u, 0x7fff);
+  for (const { unit, ride, move } of riders(a)) {
+    if (t.claims.escort.get(unit.id) || !answers.has(ride ?? 0) || plane[tileIndex(t.s, unit.x, unit.y)]! > best) continue;
+    const tile = meetingTile(a, plane, unit, move, 0x7fff);
     if (tile < 0) continue;
     meeting = tile;
     best = plane[tile]!;
   }
-  const first = t.s.units.find((u) => u.owner === t.me);
+  const first = t.game === 'aw1' ? undefined : t.s.units.find((u) => u.owner === t.me);
   if (meeting >= 0 && first) t.claims.escort.set(first.id, (t.claims.escort.get(first.id) ?? 0) + 1);
   return meeting;
 }

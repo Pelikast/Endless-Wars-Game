@@ -87,8 +87,8 @@ describe('GBA AI under a level (level-options.ts)', () => {
     });
     b.s.players[0]!.charge = 1_000_000;
     b.s.units[0]!.done = true;
-    expect(gbaNextAction(b.s, b.rules, 'aw1')).toEqual({ type: 'power', which: 'power' });
-    expect(gbaNextAction(b.s, b.rules, 'aw1', { noPowers: true })).not.toEqual({ type: 'power', which: 'power' });
+    expect(gbaNextAction(b.s, b.rules, 'aw1')).toMatchObject({ type: 'power', which: 'power' });
+    expect(gbaNextAction(b.s, b.rules, 'aw1', { noPowers: true })).not.toMatchObject({ type: 'power' });
   });
 
   it('plain purchases skip the transports, and nothing dearer than the cap is bought', () => {

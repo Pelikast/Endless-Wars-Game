@@ -8,7 +8,7 @@ import type { RngState } from './rng.js';
 import type { MapEvent, Objective } from './objectives.js';
 import type { MapStructure, StructureState } from './structures.js';
 import type { SatelliteDef, SatelliteState } from './satellite.js';
-import type { GbaAiProfile, GbaAiService, GbaUnitAi } from './gbaai.js';
+import type { GbaAiMemo, GbaAiProfile, GbaAiService, GbaDeadRide, GbaRide, GbaUnitAi } from './gbaai.js';
 import type { MapGuide } from './guide.js';
 import type { LuckLock } from './luck.js';
 import type { WeatherChances } from './weather.js';
@@ -129,6 +129,10 @@ export interface Unit extends UnitAi, GbaUnitAi {
   paralysed: boolean;
   /** The GBA AI's service state, stepped as its computer army's turn starts (gbaai.ts `stepGbaServiceStates`); absent: none. */
   aiService?: GbaAiService;
+  /** AW1 rules: the unit's place in its army's unit table (slots.ts); absent in other games and in older saves. */
+  slot?: number;
+  /** The transport the AW1 computer's unit asks for (`GbaRide`), kept across turns; absent: none. */
+  aiRide?: GbaRide;
 }
 
 export interface Player {
@@ -152,6 +156,10 @@ export interface Player {
   tagHalf: 'front' | 'back' | null;
   /** The map's GBA AI profile of this army (MapDef.players[i].gbaAiProfile, gbaai.ts); no rule reads it. */
   gbaAiProfile?: GbaAiProfile;
+  /** The AW1 computer's memory of the turn it is playing (gbaai.ts `GbaAiMemo`); absent outside its turn. */
+  gbaAiMemory?: GbaAiMemo;
+  /** Transport requests left in the slots of the army's dead units (slots.ts). */
+  gbaDeadRides?: GbaDeadRide[];
 }
 
 export interface TagPartner {

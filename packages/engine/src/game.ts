@@ -3,6 +3,7 @@ import { shownHp } from './combat.js';
 import { attack } from './attack.js';
 import { fail } from './errors.js';
 import { actingVision, canSeeUnit } from './fog.js';
+import { rememberGbaAi, type GbaAiMemo } from './gbaai.js';
 import { engageCaptureLuckLock } from './luck.js';
 import { joinGuards, placeGuards } from './objectives.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
@@ -13,6 +14,7 @@ import { canJoin, captureAmount, fuelRate, hasSkill, sameTeam, unitCost, unitSta
 import { cloneData, type Ruleset } from './rules.js';
 import { seedRng } from './rng.js';
 import { createSatellite, fireLaser, launchAtSatellite } from './satellite.js';
+import { joinInMoversSlot } from './slots.js';
 import { createStructures, type StructureEvent } from './structures.js';
 import { endPower, endTurn, runHeldEvents, startTurn } from './turn.js';
 import { weatherChances } from './weather.js';
@@ -44,7 +46,17 @@ export type Then =
   /** Oozium: destroys the enemy unit on the destination tile and takes its place. */
   | { type: 'engulf' };
 
-export type Action =
+/** An order; `memo`: what the AW1 computer's decision adds to its turn's memory (gbaai.ts), ignored for anyone else. */
+export type Action = Order & { memo?: GbaAiMemo };
+
+/** The order alone, without the computer's memory: what another seat may be told, and what two orders are compared by. */
+export function withoutMemo(a: Action): Action {
+  const order = { ...a };
+  delete order.memo;
+  return order;
+}
+
+type Order =
   | { type: 'move'; unit: number; path: [number, number][]; then: Then }
   | { type: 'build'; x: number; y: number; unitType: UnitTypeId }
   | { type: 'power'; which: Exclude<PowerState, 'none'> }
@@ -181,6 +193,9 @@ export function createGame(map: MapDef, rules: Ruleset, seed: number): GameState
 export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[] {
   if (s.winnerTeam !== null) fail('the game is over');
   const events: GameEvent[] = [];
+  // Before the order plays: a unit it removes must leave with its request, and End turn drops the turn's memory.
+  const actor = playerAt(s, s.current);
+  if (a.memo && actor.ai && rules.base === 'aw1') rememberGbaAi(s, actor, a.memo);
   switch (a.type) {
     case 'move':
       doMove(s, rules, a.unit, a.path, a.then, events);
@@ -467,7 +482,8 @@ function join(s: GameState, rules: Ruleset, u: Unit, o: Unit): void {
   o.ammo = Math.min(st.ammo, o.ammo + u.ammo);
   o.done = true;
   joinGuards(s, rules, u.id, o.id);
-  s.units = s.units.filter((x) => x.id !== u.id);
+  if (rules.base === 'aw1') joinInMoversSlot(s, u, o);
+  else s.units = s.units.filter((x) => x.id !== u.id);
 }
 
 /**

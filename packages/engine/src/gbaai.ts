@@ -170,3 +170,74 @@ export function stepGbaServiceStates(s: GameState, rules: Ruleset, p: Player): v
     }
   }
 }
+
+/** A soldier's transport request (unit +9 bits 3-5): 1 APC, 2 T-Copter, 3 Lander; the AI keeps it in the unit across turns. */
+export type GbaRide = 1 | 2 | 3;
+
+/** What the AW1 computer works out once as its turn starts (StartAiTurn 0x08068308) and captures would change. */
+export interface GbaTurnStart {
+  /** Properties of the capture opportunity map, as tile indexes (BuildCaptureOpportunityMap 0x08068570). */
+  front: number[];
+  /** Σ of the enemy armies' holdings (CountEnemyProperties 0x0806871C). */
+  enemyHoldings: number;
+}
+
+/**
+ * The memory of an AW1 computer's turn. The cartridge runs a state machine
+ * (RunNextAiStep 0x08068524): each phase queues its units once, each queued
+ * unit is evaluated once, and the counters live through the turn. The AI is
+ * pure, so each of its actions carries what the decision added
+ * (`Action.memo`), and the engine keeps the sum on the player
+ * (`Player.gbaAiMemory`). Plain JSON, kept small: actions are stored and sent.
+ */
+export interface GbaAiMemo {
+  /** Position in the phase table the next decision resumes at. */
+  at: number;
+  /** Units of that phase's queue still to evaluate, in order; absent: the phase has not started. */
+  queue?: number[];
+  /** Tiles claimed, once per claim: soldiers, then mode 3 indirect and direct units. */
+  foot?: number[];
+  indirect?: number[];
+  direct?: number[];
+  /** Units an escort or a transport was promised to, once per promise. */
+  escort?: number[];
+  /** Phase 7 cleared the escort counts before the ones above. */
+  clearEscorts?: true;
+  /** Transport requests that changed, [unit id, request or 0 for none]; applied to the units, never kept in the memory. */
+  rides?: [number, number][];
+  /** Sent with the first decision of the turn. */
+  turnStart?: GbaTurnStart;
+}
+
+/** A dead unit's slot that still holds its transport request (`Player.gbaDeadRides`, slots.ts). */
+export interface GbaDeadRide {
+  id: number;
+  slot: number;
+  x: number;
+  y: number;
+  ride: GbaRide;
+}
+
+const COUNTERS = ['foot', 'indirect', 'direct'] as const;
+
+/** Adds a decision of `p`'s AW1 computer to the turn's memory, and writes its ride requests on the units. */
+export function rememberGbaAi(s: GameState, p: Player, memo: GbaAiMemo): void {
+  const was = p.gbaAiMemory;
+  const next: GbaAiMemo = { at: memo.at };
+  if (memo.queue) next.queue = [...memo.queue];
+  for (const key of COUNTERS) {
+    const claims = [...(was?.[key] ?? []), ...(memo[key] ?? [])];
+    if (claims.length) next[key] = claims;
+  }
+  const escort = [...(memo.clearEscorts ? [] : was?.escort ?? []), ...(memo.escort ?? [])];
+  if (escort.length) next.escort = escort;
+  const turnStart = was?.turnStart ?? memo.turnStart;
+  if (turnStart) next.turnStart = { front: [...turnStart.front], enemyHoldings: turnStart.enemyHoldings };
+  p.gbaAiMemory = next;
+  for (const [id, ride] of memo.rides ?? []) {
+    const u = s.units.find((o) => o.id === id && o.owner === p.index);
+    if (!u) continue;
+    if (ride === 1 || ride === 2 || ride === 3) u.aiRide = ride;
+    else delete u.aiRide;
+  }
+}
