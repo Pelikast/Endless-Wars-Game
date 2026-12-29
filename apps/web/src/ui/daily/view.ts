@@ -1,11 +1,14 @@
 /** What the challenge of the day's screen shows (pure: state → html and list rows). */
-import { nextOpening, type ChallengeSummary, type PublishedMap } from '@awm/online';
+import type { AiLevel } from '@awm/ai';
+import { nextOpening, type ChallengeSummary, type LeaderboardEntry, type Profile, type PublishedMap } from '@awm/online';
 import { t } from '../../i18n/index.js';
 import { esc } from '../dom.js';
-import { fighterName, type Sides } from '../matchup.js';
+import { fighterName, matchupSides, type Sides } from '../matchup.js';
+import { matchupPreviewHtml, type PreviewLook } from '../matchup-preview.js';
+import { challengePodium } from '../podium.js';
 import type { ListRow } from '../widgets/list.js';
 import { timeLeft } from './date.js';
-import { challengeDate } from './label.js';
+import { challengeDate, challengeName } from './label.js';
 
 export const DAILY_TABS = ['today', 'previous'] as const;
 export type DailyTab = (typeof DAILY_TABS)[number];
@@ -70,6 +73,40 @@ export function challengeFactsHtml(c: Pick<PublishedMap, 'width' | 'height' | 'b
     ...(weather && weather !== 'clear' ? [t('daily.weather', { weather: t(`editor.weathers.${weather}`) })] : []),
   ];
   return `<p class="ew-pfacts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</p>`;
+}
+
+/** The levels won, short enough for the end of the name's line: their stars and the hardest one (all of them in the label). */
+function wonMark(c: ChallengeSummary): string {
+  // Easiest first.
+  const hardest = c.wonLevels.at(-1);
+  if (!hardest) return '';
+  const label = esc(wonText(c));
+  return `<span class="ew-pwon ew-mark" role="img" aria-label="${label}" title="${label}">${wonStars(c)} ${esc(t(`aiLevels.${hardest}`))}</span>`;
+}
+
+export interface ChallengePreviewLook extends PreviewLook {
+  /** The challenge's map, once read. */
+  map: PublishedMap | null;
+  /** The leaderboard of `level`: null while it is awaited, a text when there is none to show. */
+  level: AiLevel;
+  board: readonly LeaderboardEntry[] | string | null;
+  me: Profile | null;
+}
+
+/** A challenge's preview in the list, laid out as a campaign mission's: it has its final shape before the map is there. */
+export function challengePreviewHtml(c: ChallengeSummary, look: ChallengePreviewLook): string {
+  const { map, board } = look;
+  const rows = typeof board === 'string' || !board ? board : challengePodium(board, look.me);
+  return matchupPreviewHtml(
+    {
+      fight: map ? { sides: matchupSides(map.map.players), map: map.map } : null,
+      name: `<p class="ew-pname ew-pnamed"><span class="ew-ptitle">${esc(challengeName(c.dailyOn))}</span>${wonMark(c)}</p>`,
+      facts: challengeFactsHtml(map ?? c),
+      board: { caption: `${t('missionBoard.open')} · ${t(`aiLevels.${look.level}`)}`, rows },
+      holdRow: true,
+    },
+    look,
+  );
 }
 
 /** The names under the two sides of the matchup (partners and allies joined), with who is who. */

@@ -2,6 +2,14 @@
 import type { Notes } from './types.js';
 
 export const de: Notes = {
+  '0.5.0': [
+    "Versus- und Design-Room-Karten: Auf einer neuen Seite für die Spielregeln stellst du Nebel, Wetter, Startkapital, Einkommen, Tageslimit, Gebäude zum Sieg und CO-Kräfte ein, wie auf den Modulen. Eine Partie mit geänderten Regeln wird nicht gewertet.",
+    "Die Infos einer Einheit haben eine Schadensseite: was sie jeder anderen Einheit zufügt und was sie von ihr einsteckt.",
+    "Das Spielmenü zeigt die COs der Partie: Stärken, Schwächen und Kräfte.",
+    "Neue Option, um die Eroberungsanimation auszuschalten.",
+    "Tägliche Herausforderung: Zurück führt direkt ins Hauptmenü, und die früheren Herausforderungen zeigen ihre COs, ihre Karte und die drei besten Ergebnisse.",
+    "AW2-Regeln: Sturms Meteor wählt sein Ziel wie im Original. DS-Regeln: Eagles Kräfte lassen seine Einheiten wieder erneut handeln, außer Fußsoldaten. Eine gewertete Partie, die vor dieser Version begonnen wurde, kann als nicht verifiziert erscheinen.",
+  ],
   '0.4.5': [
     "Auf der Karte blicken die Einheiten jeder Armee jetzt zu ihren Gegnern, egal auf welcher Seite sie beginnen: Manchmal kehrten sie ihnen den Rücken zu.",
   ],

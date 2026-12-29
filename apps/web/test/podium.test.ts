@@ -1,9 +1,8 @@
-/** A leaderboard's podium, and how the campaign screen asks for it. */
+/** A leaderboard's podium, and how the previews ask for what they show. */
 import type { MissionLeaderboardEntry } from '@awm/online';
-import type { RomMission } from '@awm/rom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { challengePodium, missionPodium, podiumHtml } from '../src/ui/podium.js';
-import { MissionPodiums } from '../src/ui/setup/mission-podiums.js';
+import { RestedAnswers } from '../src/ui/rested.js';
 
 const entry = (position: number, over: Partial<MissionLeaderboardEntry> = {}): MissionLeaderboardEntry => ({
   position,
@@ -48,73 +47,78 @@ describe('the podium', () => {
   });
 });
 
-describe('the campaign’s podiums', () => {
+describe('what a preview reads once the cursor rested', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  const a = { id: 'a' } as RomMission;
-  const b = { id: 'b' } as RomMission;
-
   function setup() {
     const asked: string[] = [];
-    const replies: { ok(e: MissionLeaderboardEntry[]): void; fail(): void }[] = [];
+    const replies: { ok(e: string[]): void; fail(): void }[] = [];
     const arrived = vi.fn();
-    const podiums = new MissionPodiums(
-      {
-        leaderboard: (m) => {
-          asked.push(m.id);
-          return new Promise((ok, reject) => replies.push({ ok, fail: () => reject(new Error('down')) }));
-        },
-      },
-      arrived,
-    );
-    return { asked, replies, arrived, podiums };
+    const answers = new RestedAnswers<string[]>(arrived);
+    const show = (key: string) =>
+      answers.show(key, () => {
+        asked.push(key);
+        return new Promise((ok, reject) => replies.push({ ok, fail: () => reject(new Error('down')) }));
+      });
+    return { asked, replies, arrived, answers, show };
   }
 
-  it('asks only for the mission the cursor rests on, once, and keeps the answer', async () => {
-    const { asked, replies, arrived, podiums } = setup();
-    expect(podiums.show(a, 'normal', false)).toBeNull();
+  it('asks only for the row the cursor rests on, once, and keeps the answer', async () => {
+    const { asked, replies, arrived, show } = setup();
+    expect(show('a')).toBeNull();
     await vi.advanceTimersByTimeAsync(100);
-    podiums.show(b, 'normal', false);
-    podiums.show(b, 'normal', false);
+    show('b');
+    show('b');
     await vi.advanceTimersByTimeAsync(300);
     expect(asked).toEqual(['b']);
-    podiums.show(a, 'normal', false);
-    podiums.show(b, 'normal', false);
+    show('a');
+    show('b');
     await vi.advanceTimersByTimeAsync(300);
     expect(asked).toEqual(['b']);
-    replies[0]?.ok([entry(1)]);
+    replies[0]?.ok(['x']);
     await vi.advanceTimersByTimeAsync(0);
     expect(arrived).toHaveBeenCalledTimes(1);
-    expect(podiums.show(b, 'normal', false)).toHaveLength(1);
+    expect(show('b')).toEqual(['x']);
+  });
+
+  it('takes a newer answer read elsewhere, and asks again for an outdated one', async () => {
+    const { asked, answers, show } = setup();
+    answers.keep('a', ['new']);
+    expect(show('a')).toEqual(['new']);
+    answers.keep('a', null);
+    answers.leave();
+    expect(show('a')).toBeNull();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(asked).toEqual(['a']);
   });
 
   it('draws nothing for an answer the cursor has left, or after the screen is gone', async () => {
-    const { replies, arrived, podiums } = setup();
-    podiums.show(a, 'normal', false);
+    const { replies, arrived, answers, show } = setup();
+    show('a');
     await vi.advanceTimersByTimeAsync(300);
-    podiums.leave();
+    answers.leave();
     replies[0]?.ok([]);
     await vi.advanceTimersByTimeAsync(0);
-    podiums.show(b, 'normal', false);
+    show('b');
     await vi.advanceTimersByTimeAsync(300);
-    podiums.destroy();
+    answers.destroy();
     replies[1]?.ok([]);
     await vi.advanceTimersByTimeAsync(0);
     expect(arrived).not.toHaveBeenCalled();
   });
 
   it('shows an error without asking again on the spot, and asks again on coming back', async () => {
-    const { asked, replies, podiums } = setup();
-    podiums.show(a, 'normal', false);
+    const { asked, replies, show } = setup();
+    show('a');
     await vi.advanceTimersByTimeAsync(300);
     replies[0]?.fail();
     await vi.advanceTimersByTimeAsync(0);
-    expect(typeof podiums.show(a, 'normal', false)).toBe('string');
+    expect(typeof show('a')).toBe('string');
     await vi.advanceTimersByTimeAsync(300);
     expect(asked).toEqual(['a']);
-    podiums.show(b, 'normal', false);
-    expect(podiums.show(a, 'normal', false)).toBeNull();
+    show('b');
+    expect(show('a')).toBeNull();
     await vi.advanceTimersByTimeAsync(300);
     expect(asked).toEqual(['a', 'a']);
   });

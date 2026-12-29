@@ -1,5 +1,13 @@
 /** The changes of each version, in English: the reference the other languages follow line for line. */
 export const en = {
+  '0.5.0': [
+    "Versus and Design Room maps: a new “Match rules” page sets the fog, weather, starting funds, income, day limit, properties to win and CO powers, as on the cartridges. A game with changed rules is not ranked.",
+    "A unit’s info has a “Damage” page: what it deals to every other unit and what it takes from them.",
+    "The game menu shows the COs of the game: strengths, weaknesses and powers.",
+    "New option to turn off the capture animation.",
+    "Daily challenge: Back returns straight to the main menu, and the previous challenges show their COs, map and three best scores.",
+    "AW2 rules: Sturm’s meteor picks its target as in the original. Dual Strike rules: Eagle’s powers let his units act again, except foot soldiers. A ranked game started before this version may be listed as not verified.",
+  ],
   '0.4.5': [
     "On the map, each army's units now look towards their opponents, whichever side they start on: they sometimes turned their backs on them.",
   ],

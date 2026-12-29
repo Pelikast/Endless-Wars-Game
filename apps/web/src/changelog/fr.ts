@@ -2,6 +2,14 @@
 import type { Notes } from './types.js';
 
 export const fr: Notes = {
+  '0.5.0': [
+    "Cartes versus et Design Room : une nouvelle page « Règles de la partie » règle le brouillard, la météo, les fonds de départ, les revenus, la limite de jours, les propriétés pour gagner et les pouvoirs, comme sur les cartouches. Une partie aux règles modifiées n’est pas classée.",
+    "La fiche d’une unité a une page « Dégâts » : ce qu’elle inflige à chaque autre unité et ce qu’elle en subit.",
+    "Le menu de la partie présente les CO qui jouent : forces, faiblesses et pouvoirs.",
+    "Nouvelle option pour couper l’animation de capture.",
+    "Défi du jour : le bouton Retour ramène directement au menu principal, et les défis précédents montrent leurs CO, leur carte et les trois meilleurs scores.",
+    "Règles d’AW2 : le météore de Sturm choisit sa cible comme dans l’original. Règles de DS : les pouvoirs d’Eagle font de nouveau rejouer ses unités, sauf les fantassins. Une partie classée commencée avant cette version peut être indiquée comme non vérifiée.",
+  ],
   '0.4.5': [
     "Sur la carte, les unités de chaque armée regardent maintenant vers leurs adversaires, quel que soit leur côté de départ : elles leur tournaient parfois le dos.",
   ],

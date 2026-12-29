@@ -1,5 +1,5 @@
 import { isRankedGroup, type GameId } from '@awm/engine';
-import { missionContentOf } from '@awm/online';
+import { missionContentOf, type MissionLeaderboardEntry } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
@@ -14,11 +14,11 @@ import { hasOwnGoals, objectiveLines } from '../objectives.js';
 import type { Portrait } from '../matchup.js';
 import { rankHtml } from '../rank.js';
 import type { Hint } from '../page.js';
+import { RestedAnswers } from '../rested.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
 import { countNote, draftBoard, MissionBoardWindow } from './mission-board.js';
-import { MissionPodiums } from './mission-podiums.js';
-import { missionPreviewHtml } from './mission-preview.js';
+import { missionPreviewHtml, type PodiumEntries } from './mission-preview.js';
 import { PickScreen, type PickHooks } from './pick-screen.js';
 import { missionRow, missionsTitleHtml, seriesPreviewText, seriesRows } from './mission-rows.js';
 import { mapPreviewHtml } from './preview.js';
@@ -73,7 +73,7 @@ export class CampaignScreen extends PickScreen {
   private status = '';
   /** Best results on this device, read when the screen opens (a game won since then reopens it). */
   private records = loadRecords();
-  private readonly podiums: MissionPodiums;
+  private readonly podiums = new RestedAnswers<readonly MissionLeaderboardEntry[]>(() => this.redrawPreview());
 
   constructor(
     root: HTMLElement,
@@ -82,7 +82,6 @@ export class CampaignScreen extends PickScreen {
     private campaign: CampaignHooks,
   ) {
     super(root, platform, source, 'ew-campaign', campaign);
-    this.podiums = new MissionPodiums(campaign.boards, () => this.redrawPreview());
     this.el.insertAdjacentHTML('beforeend', `<input type="file" class="savefile"${acceptAttr('.sav,.dsv,.srm,.fla,.bin')} hidden>`);
     this.el.addEventListener('change', this.onFile);
     this.refresh(0);
@@ -191,7 +190,8 @@ export class CampaignScreen extends PickScreen {
     let board = null;
     if (missionContentOf(m)) {
       const { level, fixBugs } = draftBoard(m, draft);
-      board = { level, fixBugs, entries: this.podiums.show(m, level, fixBugs), me: boards.me() };
+      const entries: PodiumEntries = this.podiums.show(`${m.id}|${level}|${fixBugs}`, () => boards.leaderboard(m, level, fixBugs));
+      board = { level, fixBugs, entries, me: boards.me() };
     } else this.podiums.leave();
     return missionPreviewHtml(m, draft, { box, scale: this.view.fit.scale, armyColor, portrait, board });
   }

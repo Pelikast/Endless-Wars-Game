@@ -536,6 +536,15 @@ transport and its cargo (lot L).
 - [x] Each army looks towards its opponents, from what it starts with on the map, instead of the games' rule by player slot (`render/army-sides.ts`): games, editor, title. Measured on the 554 maps of the three games and 36 challenges: the armies whose units mostly turned their backs go from 86 of 388 to 7.
 - Known limit: a battle refereed by the server does not tell the starting units, so the sides come from the properties owned when it is opened.
 
+### Version 0.5.0 (published 29/12/2026): four player requests, two powers, the daily challenge (owner, 29/12/2026)
+
+- [x] Issue 1: match rules on ROM versus and Design Room maps (`game/match-rules.ts`, `ui/setup/match-rules.ts`); a changed game carries `customRules` and is never ranked.
+- [x] Issue 2: option "Capture animation" (`awm.settings.capture`).
+- [x] Issue 3: README, "Difficulty levels".
+- [x] Issue 4: a unit's damage page and the COs' window, generated from the rules' data (`ui/co-text.ts`).
+- [x] AW2's Sturm aims his meteor as AW2 does; Dual Strike's Eagle lets his units act again (`RULES_REVISION` 4).
+- [x] Daily challenge: Back from today's page goes to the main menu; the previous challenges' preview shows the COs, the minimap and the podium.
+
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
 remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).

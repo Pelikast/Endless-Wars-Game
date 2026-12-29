@@ -1,10 +1,11 @@
 /**
- * The challenge of the day's screen of the main menu. Two tabs: today's challenge, whose page opens
- * over the list, and the previous ones, newest first, in pages. A page holds who plays around the map,
+ * The challenge of the day's screen of the main menu. Two tabs: today's challenge, whose page is the tab
+ * (Back leaves the screen; its one-row list shows only while loading or after an error), and the previous
+ * ones, newest first, in pages. A page holds who plays around the map,
  * the level and its podium, Play, that level's leaderboard and the marks. Past 4:00 (Paris) the next tap reads again.
  */
 import type { AiLevel } from '@awm/ai';
-import { challengeDay, type ChallengeSummary, type OnlineService, type PublishedMap } from '@awm/online';
+import { challengeDay, OnlineError, type ChallengeSummary, type LeaderboardEntry, type OnlineService, type PublishedMap } from '@awm/online';
 import type { SceneSource } from '../../brand/title-scene.js';
 import type { InProgressGame } from '../../game/in-progress.js';
 import { t } from '../../i18n/index.js';
@@ -14,6 +15,7 @@ import { matchupHtml, matchupLayout, matchupSides, miniRoom, type Portrait } fro
 import { loadBoard, loadMapPage, MAP_TABS, sendRating, stepOnMap, type MapPage, type MapTab } from '../online/map-page.js';
 import { onlineErrorText } from '../online/text.js';
 import { minimapTile } from '../setup/layout.js';
+import { RestedAnswers } from '../rested.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { isTall, type Fit, type Insets } from '../viewport.js';
 import type { Box } from '../widgets/parts.js';
@@ -21,7 +23,7 @@ import { FormWindow, type FormSpec } from '../widgets/form.js';
 import type { ListRow } from '../widgets/list.js';
 import { challengeName } from './label.js';
 import { challengeSpec } from './page.js';
-import { challengeFactsHtml, DAILY_PAGE, DAILY_TABS, dailyEntries, dailyRow, missingText, nextText, todayOf, wonText, type DailyList, type DailyTab } from './view.js';
+import { challengePreviewHtml, DAILY_PAGE, DAILY_TABS, dailyEntries, dailyRow, missingText, nextText, todayOf, type DailyList, type DailyTab } from './view.js';
 
 export interface DailyHooks extends ScreenHooks {
   /** Starts a ranked game on a challenge, at `level`. */
@@ -45,6 +47,8 @@ export class DailyScreen extends PickScreen {
   private form: FormWindow | null = null;
   /** The maps read so far, by id: their minimap and COs show in the preview. */
   private maps = new Map<string, PublishedMap>();
+  /** The previews' leaderboards, by challenge and level. */
+  private readonly boards = new RestedAnswers<readonly LeaderboardEntry[]>(() => this.redrawPreview());
   private status = '';
   private busy = false;
   private unsubscribe: () => void;
@@ -64,6 +68,7 @@ export class DailyScreen extends PickScreen {
 
   override destroy(): void {
     this.unsubscribe();
+    this.boards.destroy();
     super.destroy();
   }
 
@@ -111,6 +116,17 @@ export class DailyScreen extends PickScreen {
     }
     this.busy = false;
     this.render();
+    this.openToday();
+  }
+
+  /**
+   * Today's tab is today's page: it opens once nothing else is being read. Not over an error, which the
+   * row under it lets the player try again.
+   */
+  private openToday(): void {
+    const today = todayOf(this.data);
+    if (this.gone || this.busy || this.sheet || this.status || this.tab !== 'today' || !today) return;
+    void this.run(() => this.loadPage(today.id));
   }
 
   private async loadPage(id: string, tab?: MapTab): Promise<void> {
@@ -144,7 +160,10 @@ export class DailyScreen extends PickScreen {
   protected pickTab(id: string): void {
     if (this.sheet) this.closeSheet();
     this.tab = DAILY_TABS.find((tab) => tab === id) ?? 'today';
-    if (!this.outdated()) this.refresh(0);
+    if (this.outdated()) return;
+    if (!this.busy) this.status = '';
+    this.refresh(0);
+    this.openToday();
   }
 
   protected title(): string {
@@ -157,20 +176,39 @@ export class DailyScreen extends PickScreen {
 
   protected preview(i: number, box: Box): string {
     const e = this.entries()[i];
+    if (e?.kind === 'challenge') return this.challengePreview(e.challenge, box);
+    this.boards.leave();
     const status = this.busy ? t('online.loading') : this.status;
     const head = status ? `<p class="ew-ptext ew-status" role="status">${esc(status)}</p>` : '';
-    if (e?.kind === 'challenge') return `${head}${this.summaryHtml(e.challenge, box)}`;
     const missing = this.data.list && this.tab === 'today' && !todayOf(this.data);
     const about = missing || !this.service.remote ? missingText(this.service.remote) : t('daily.about');
     return `${head}<p class="ew-ptext">${esc(about)}</p>${this.tab === 'today' && !this.busy ? `<p class="ew-ptext ew-dim">${esc(nextText(this.app.now()))}</p>` : ''}`;
   }
 
-  private summaryHtml(c: ChallengeSummary, box: Box): string {
-    const map = this.maps.get(c.id);
-    const won = c.wonLevels.length ? `<p class="ew-ptext ew-mark">${esc(wonText(c))}</p>` : '';
-    const who = map ? this.matchup(map, { width: box.w - 16, height: box.h / 2 }) : '';
-    const next = this.tab === 'today' ? `<p class="ew-ptext ew-dim">${esc(nextText(this.app.now()))}</p>` : '';
-    return `<p class="ew-pname">${esc(challengeName(c.dailyOn))}</p>${challengeFactsHtml(map ?? c)}${who}${won}${next}`;
+  /**
+   * A row's preview, its map and leaderboard read once the cursor has rested there (not while the screen
+   * reads something else). The screen's wait or error takes the podium's place: no line is added.
+   */
+  private challengePreview(c: ChallengeSummary, box: Box): string {
+    let board: readonly LeaderboardEntry[] | string | null = null;
+    if (this.busy) this.boards.leave();
+    else {
+      const level = this.level;
+      board = this.boards.show(`${c.id}|${level}`, () => this.readPreview(c.id, level));
+    }
+    const { armyColor, portrait } = this.app;
+    const look = { box, scale: this.view.fit.scale, armyColor, portrait, map: this.maps.get(c.id) ?? null };
+    return challengePreviewHtml(c, { ...look, level: this.level, board: (!this.busy && this.status) || board, me: this.service.user() });
+  }
+
+  /** The map first, kept for itself: a leaderboard that fails still leaves who plays. A challenge has no bug fixes. */
+  private async readPreview(id: string, level: AiLevel): Promise<LeaderboardEntry[]> {
+    if (!this.maps.has(id)) {
+      const map = await this.service.get(id);
+      if (!map) throw new OnlineError('notFound');
+      this.maps.set(id, map);
+    }
+    return this.service.leaderboard(id, level, undefined, false);
   }
 
   /** Who plays around the map, the latter at the largest whole size `room` leaves it. */
@@ -227,7 +265,8 @@ export class DailyScreen extends PickScreen {
         press: (id) => this.press(id),
         close: () => {
           this.hooks.sound('ui:close');
-          this.closeSheet();
+          if (this.tab === 'today') this.back();
+          else this.closeSheet();
         },
         sound: this.hooks.sound,
         changed: () => this.showHints(),
@@ -236,7 +275,15 @@ export class DailyScreen extends PickScreen {
     });
   }
 
+  /** Today's page is the screen's first level: the browser's Back leaves the screen, after any question over it. */
+  override stepBack(): boolean {
+    if (this.tab === 'today' && this.sheet && !this.asking) return false;
+    return super.stepBack();
+  }
+
   protected override closeSheet(): void {
+    // What the page read of its leaderboard is newer than what the preview holds.
+    if (this.shown) this.boards.keep(`${this.shown.map.id}|${this.shown.level}`, this.shown.board);
     this.form = null;
     this.shown = null;
     this.status = '';

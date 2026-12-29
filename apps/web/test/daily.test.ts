@@ -1,6 +1,6 @@
 /** The challenge of the day's pure parts: its dates, what the screen lists and shows, the menu that opens it. */
 import { LocalService } from '@awm/online';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inProgressOf } from '../src/game/in-progress.js';
 import { setLanguage } from '../src/i18n/index.js';
 import islandJson from '../src/maps/island.json';
@@ -9,12 +9,15 @@ import { readSavedGame } from '../src/saves/progress.js';
 import { historyStep, menuEntries, SCREEN_PARENT } from '../src/ui/boot.js';
 import { formatDay, timeLeft } from '../src/ui/daily/date.js';
 import { challengeSpec } from '../src/ui/daily/page.js';
-import { DAILY_PAGE, dailyEntries, dailyRow, missingText, sideNamesHtml, todayOf, type DailyList } from '../src/ui/daily/view.js';
+import { challengePreviewHtml, DAILY_PAGE, dailyEntries, dailyRow, missingText, sideNamesHtml, todayOf, type DailyList } from '../src/ui/daily/view.js';
 import { matchupSides } from '../src/ui/matchup.js';
 import { menuLayout } from '../src/ui/main-menu.js';
 import { loadMapPage, type MapPage } from '../src/ui/online/map-page.js';
 import { replaceQuestion } from '../src/ui/setup/sheet.js';
 import type { MapDef } from '@awm/engine';
+
+// The minimap is drawn on a canvas, which Node has none of.
+vi.mock('../src/render/thumbnail.js', () => ({ minimapHtml: () => '<img class="ew-minimap">' }));
 
 const island = islandJson as unknown as MapDef;
 /** The demo map as a challenge: one person against one computer, both COs fixed. */
@@ -88,6 +91,38 @@ describe('the screen', () => {
     expect(row.html).toContain('>27/12/26<');
     expect(row.html).toContain('★★');
     expect(row.html).not.toContain('seed-123');
+    setLanguage('en');
+  });
+
+  it('previews a previous challenge as a mission: faces, map, name, facts, podium', async () => {
+    const s = await service(['2026-12-27']);
+    const [c] = await s.challenges();
+    const map = (await s.get(c!.id))!;
+    const look = { box: { x: 0, y: 0, w: 187, h: 168 }, scale: 6, armyColor: () => 0, portrait: () => null, level: 'hard' as const, me: null };
+    const entry = { rank: 1, player: { id: 'a', name: 'Ann' }, days: 3, unitsLost: 0, timeMs: 60_000, at: '', verified: true };
+    const full = challengePreviewHtml(c!, { ...look, map, board: [entry] });
+    const at = ['ew-mslot', 'ew-matchup', 'ew-minimap', 'ew-pname', 'ew-pfacts', 'ew-pboard', 'ew-podium', 'Ann'].map((x) => full.indexOf(x));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at[0]).toBeGreaterThanOrEqual(0);
+    expect(full).toContain('Leaderboard · Hard');
+    expect(full).not.toContain('ew-pwon');
+    // Awaited: the same room for the matchup, the name and the facts, "loading" in the podium.
+    const waiting = challengePreviewHtml(c!, { ...look, map: null, board: null });
+    expect(waiting).not.toContain('ew-matchup');
+    expect(waiting.match(/--room:\d+/)?.[0]).toBe(full.match(/--room:\d+/)?.[0]);
+    expect(waiting).toContain('Loading…');
+    expect(waiting).toContain('ew-pfacts');
+    expect(challengePreviewHtml(c!, { ...look, map: null, board: '<down>' })).toContain('&#60;down&#62;');
+  });
+
+  it('marks the levels won at the end of the name’s line', async () => {
+    setLanguage('fr');
+    const [c] = await (await service(['2026-12-27'])).challenges();
+    const html = challengePreviewHtml({ ...c!, wonLevels: ['normal'] }, { box: { x: 0, y: 0, w: 187, h: 168 }, scale: 6, armyColor: () => 0, portrait: () => null, map: null, level: 'normal', board: null, me: null });
+    expect(html).toMatch(/<p class="ew-pname ew-pnamed">.*<span class="ew-pwon ew-mark"[^>]*aria-label="[^"]+"[^>]*>★ [^<]+<\/span><\/p>/);
+    const many = challengePreviewHtml({ ...c!, wonLevels: ['easy', 'hard'] }, { box: { x: 0, y: 0, w: 187, h: 168 }, scale: 6, armyColor: () => 0, portrait: () => null, map: null, level: 'normal', board: null, me: null });
+    expect(many).toContain('>★★ Difficile</span>');
+    expect(many).toMatch(/aria-label="[^"]*Facile, Difficile"/);
     setLanguage('en');
   });
 

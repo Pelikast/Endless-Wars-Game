@@ -2,6 +2,14 @@
 import type { Notes } from './types.js';
 
 export const it: Notes = {
+  '0.5.0': [
+    "Mappe versus e Design Room: una nuova pagina di regole della partita imposta nebbia, meteo, fondi iniziali, entrate, limite di giorni, proprietà per vincere e poteri, come sulle cartucce. Una partita con regole modificate non vale per la classifica.",
+    "La scheda di un’unità ha una pagina dei danni: quanto infligge a ogni altra unità e quanto ne subisce.",
+    "Il menu della partita mostra i CO in gioco: punti di forza, debolezze e poteri.",
+    "Nuova opzione per disattivare l’animazione di cattura.",
+    "Sfida del giorno: Indietro riporta subito al menu principale, e le sfide precedenti mostrano i CO, la mappa e i tre migliori punteggi.",
+    "Regole di AW2: il meteorite di Sturm sceglie il bersaglio come nell’originale. Regole di DS: i poteri di Eagle fanno agire di nuovo le sue unità, tranne la fanteria. Una partita classificata iniziata prima di questa versione può risultare non verificata.",
+  ],
   '0.4.5': [
     "Sulla mappa, le unità di ogni esercito guardano ora verso gli avversari, da qualunque lato inizino: a volte davano loro le spalle.",
   ],

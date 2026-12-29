@@ -99,19 +99,50 @@ function day(back) {
   await page.waitForTimeout(500);
   log('rated'); await shot('06-rated');
 
-  // B closes the page onto today's tab; the previous ones are under the other.
+  await page.click(`${SHEET} .ew-tab[data-id="map"]`);
+  if (!(await page.$(`${SHEET} .ew-form .ew-mark`))) fail('the won challenge carries no mark');
+
+  // Back from today's page leaves for the menu, by Escape as by the browser's button.
+  const inMenu = async () => {
+    await page.waitForSelector('[data-entry="daily"]', { timeout: 20000 });
+    if (await page.$('.ew-daily')) fail('Back from the page of today did not leave the screen');
+  };
+  const openDaily = async () => {
+    await page.click('[data-entry="daily"]');
+    await page.waitForSelector(`${SHEET} [data-cmd="ranked"]`, { timeout: 20000 });
+    await page.waitForTimeout(600);
+  };
   await page.keyboard.press('Escape');
-  await page.waitForSelector('.mapcard', { timeout: 10000 });
-  log('today row'); await shot('07-today-row');
-  if (!(await page.textContent('.mapcard')).includes('★')) fail('the won challenge carries no mark');
-  await page.click('.ew-tab[data-id="previous"]');
+  await inMenu();
+  await openDaily();
+  await page.goBack();
+  await inMenu();
+  await openDaily();
+  log('back from today');
+
+  await page.click('.ew-top .ew-tab[data-id="previous"]');
+  await page.waitForSelector(SHEET, { state: 'detached', timeout: 5000 }).catch(() => {});
   if ((await page.$$('.mapcard')).length !== 2) fail('the previous challenges are not the two older days');
+  const box = () => page.$eval('.ew-preview', (el) => `${el.offsetWidth}x${el.offsetHeight}`);
+  const size = await box();
+  await page.waitForSelector('.ew-preview .ew-matchup .ew-mini', { timeout: 10000 });
+  await page.waitForSelector('.ew-preview .ew-podium');
+  if (roms && !(await page.$('.ew-preview .ew-face img'))) fail('the preview has no portrait');
+  if ((await box()) !== size) fail('the preview box changed size');
   await page.waitForTimeout(400);
   log('previous'); await shot('08-previous');
+  // The tab of today is today's page: over it again, without a row to pick.
+  await page.click('.ew-top .ew-tab[data-id="today"]');
+  await page.waitForSelector(`${SHEET} [data-cmd="ranked"]`, { timeout: 10000 });
+  await page.click('.ew-top .ew-tab[data-id="previous"]');
   await page.click('.mapcard.on');
   await page.waitForSelector(`${SHEET} [data-cmd="ranked"]`);
   await page.waitForTimeout(600);
   log('a previous page'); await shot('09-previous-page');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.mapcard', { timeout: 10000 });
+  await page.click('.mapcard.on');
+  await page.waitForSelector(`${SHEET} [data-cmd="ranked"]`);
 
   // A game in progress: left, Continue names it by its date, another Play asks first.
   await page.click(`${SHEET} [data-cmd="ranked"]`);
@@ -130,7 +161,6 @@ function day(back) {
   log('replace asked'); await shot('11-replace');
   await ctx.answer(false);
   await page.waitForSelector('.ew-choice', { state: 'detached' });
-  await page.goBack(); await page.waitForTimeout(500);
   await page.goBack(); await page.waitForSelector('[data-entry="daily"]', { timeout: 20000 });
   log('back in the menu');
   await ctx.finish();

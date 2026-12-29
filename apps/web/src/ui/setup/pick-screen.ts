@@ -223,6 +223,11 @@ export abstract class PickScreen extends ConsoleScreen {
     if (!this.sheet) this.list.select(this.list.index, false);
   }
 
+  /** True while a question is over the screen. */
+  protected get asking(): boolean {
+    return !!this.choice;
+  }
+
   /** True when the list itself is a level below another (a series' missions): Back returns to it first. */
   protected deeper(): boolean {
     return false;

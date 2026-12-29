@@ -7,7 +7,6 @@
 .ew-who .ew-pname { margin: 0 !important; overflow-wrap: anywhere; }
 .ew-who .ew-vs { font-weight: normal; color: var(--ew-brass); }
 .ew-daily .ew-next { text-align: center; }
-.ew-daily .ew-preview .ew-matchup { margin: calc(var(--k) * 4) 0; }
 .ew-daily .ew-form[data-tab="map"] .ew-ptext { margin: 0; overflow: visible; }
 .ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: calc(var(--k) * 8); }
 .ew-pickscreen.ew-daily:not(.tall) .ew-form[data-tab="map"] > * { grid-column: 2; }
@@ -24,3 +23,13 @@
 /* What a taller phone has left is shared between the blocks; without any to share they start at the top, as usual. */
 .ew-pickscreen.ew-daily.tall .ew-form[data-tab="map"] { display: flex; flex-direction: column; justify-content: space-between; }
 .ew-pickscreen.ew-daily.tall .ew-form[data-tab="map"] > * { flex: none; }
+/* A challenge's preview in the list: the matchup's room is held while the map is read, the name and the facts keep one line each. */
+.ew-mslot { flex: none; display: flex; flex-direction: column; justify-content: center; height: calc(var(--k) * var(--room)); }
+.ew-daily .ew-preview .ew-mslot + .ew-pname { margin-top: 0 !important; }
+.ew-pnamed { display: flex; align-items: baseline; gap: calc(var(--k) * 4); white-space: nowrap; }
+.ew-ptitle, .ew-pwon { overflow: hidden; text-overflow: ellipsis; }
+/* The levels won give way before the name does, which keeps them their star at least. */
+.ew-ptitle { flex: none; max-width: calc(100% - var(--k) * 22); }
+.ew-pwon { min-width: 0; margin-left: auto; }
+.ew-daily .ew-preview .ew-pfacts { display: block; flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ew-daily .ew-preview .ew-pfacts span + span { margin-left: calc(var(--k) * 6); }
