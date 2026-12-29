@@ -40,7 +40,8 @@ CO's hook (`0x08284980 + 0x124 × co + 0x14`) answers 1 → activate (`0x0801C0F
 
 AW1, 29/12/2026: Andy's test counts a hurt unit on board (`0x08063274`); Eagle's restart keeps the
 claims of the first pass (`0x0806325C`); Sturm's meteor draws one aim among three (`0x08063308`) and may
-be centred on the boarding tile of a carried enemy (`0x0806334C`).
+be centred on the boarding tile of a carried enemy (`0x0806334C`). AW2's meteor draws its aim the same way
+(`0x0805C290`, the silos' routine), but leaves out dived Subs and units out of sight. Both: `packages/engine/src/meteor.ts`.
 
 ## 3. For the port
 

@@ -12,7 +12,6 @@ import {
   shownHp,
   tileIndex,
   type Combatant,
-  type MapDef,
   type TerrainId,
   type Unit,
   pickWeapon,
@@ -20,6 +19,7 @@ import {
   terrainDefense10,
   unitCost,
 } from '../src/index.js';
+import { makeMap } from './helpers.js';
 
 const plain = (hp = 100, chart = 55): Combatant => ({
   hp,
@@ -135,52 +135,6 @@ describe('AW1 COs (table 0x08284980)', () => {
     expect(powerCost(s, rules, 0, 'power')).toBe(70000);
     // Sea has no stars; Drake's ships get 2.
     expect(terrainDefense10(s, rules, s.units[0]!, 'sea')).toBe(20);
-  });
-
-  it('drops Sturm’s meteor on an enemy unit, sparing his own', () => {
-    const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
-    const map = makeMap(['plain', 'plain', 'plain', 'plain', 'plain', 'plain', ['hq', 0], ['hq', 1]], {
-      rules: { base: 'aw1' },
-      players: [{ army: 'os', co: 'aw1:sturm' }, { army: 'bm', co: 'aw1:andy' }],
-      units: [
-        { type: 'tank', owner: 1, x: 0, y: 0 },
-        { type: 'infantry', owner: 1, x: 1, y: 0 },
-        { type: 'tank', owner: 0, x: 3, y: 0 },
-      ],
-    });
-    for (const seed of [1, 2, 3, 4]) {
-      const s = createGame(map, rules, seed);
-      s.players[0]!.charge = 1e9;
-      applyAction(s, rules, { type: 'power', which: 'power' });
-      expect(s.units.map((u) => u.hp)).toEqual([20, 20, 100]);
-    }
-  });
-
-  // PickMeteorTargetByValue 0x0806334C walks the enemies' slots, carried units included, at their boarding tile.
-  it('centres AW1’s meteor on a carried unit’s boarding tile, unless phantom units are fixed', () => {
-    const rules = resolveRuleset({ base: 'aw1' }, GAME_RULES);
-    const map = makeMap([...Array<TerrainId>(14).fill('plain'), ['hq', 0], ['hq', 1]], {
-      rules: { base: 'aw1' },
-      players: [{ army: 'os', co: 'aw1:sturm' }, { army: 'bm', co: 'aw1:andy' }],
-      units: [
-        { type: 'tank', owner: 1, x: 3, y: 0 },
-        { type: 'tank', owner: 1, x: 7, y: 0 },
-        { type: 'apc', owner: 1, x: 12, y: 0 },
-        { type: 'infantry', owner: 1, x: 5, y: 0 },
-      ],
-    });
-    for (const [fixBugs, hit] of [[undefined, 2], [['phantomCargo'] as const, 1]] as const) {
-      for (const seed of [1, 2, 3, 4]) {
-        const s = createGame(map, rules, seed);
-        if (fixBugs) s.fixBugs = fixBugs;
-        const [, , apc, rider] = s.units;
-        rider!.carriedBy = apc!.id;
-        apc!.cargo = [rider!.id];
-        s.players[0]!.charge = 1e9;
-        applyAction(s, rules, { type: 'power', which: 'power' });
-        expect(s.units.slice(0, 2).filter((u) => u.hp < 100)).toHaveLength(hit);
-      }
-    }
   });
 });
 
@@ -303,20 +257,6 @@ describe('rules data', () => {
     expect(old.units.megatank).toBeUndefined();
   });
 });
-
-function makeMap(row: (TerrainId | [TerrainId, number])[], extra: Partial<MapDef> = {}): MapDef {
-  return {
-    formatVersion: 1,
-    name: 'test',
-    width: row.length,
-    height: 1,
-    tiles: row.map((t) => (Array.isArray(t) ? { terrain: t[0], owner: t[1] } : { terrain: t })),
-    units: [],
-    players: [{ army: 'os' }, { army: 'bm' }],
-    rules: { base: 'awds' },
-    ...extra,
-  };
-}
 
 describe('game flow', () => {
   const rules = resolveRuleset({ base: 'awds' }, GAME_RULES);

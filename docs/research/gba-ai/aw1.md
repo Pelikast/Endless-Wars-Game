@@ -224,9 +224,9 @@ an original bug that the bugs-fixed option removes. Port files are under `packag
 19. waiting for a Lander: no property at all beside the shore (`0x080631C0`). `gba/fallback.ts`.
 20. Andy's power counts a hurt unit on board (`0x08063274`). `gba/power.ts`.
 21. Olaf uses his power under a snow that is fixed or chosen (`0x080632D4`). `gba/power.ts`.
-22. Sturm's meteor may be centred on the boarding tile of a carried unit (`0x0806334C`). `engine powers.ts`.
+22. Sturm's meteor may be centred on the boarding tile of a carried unit (`0x0806334C`). `engine meteor.ts`.
 23. a new unit takes the first free unit slot (`0x080240C0`). `engine slots.ts`.
-24. Sturm's meteor aim is drawn among three (`0x08063308`). `engine powers.ts`.
+24. Sturm's meteor aim is drawn among three (`0x08063308`). `engine meteor.ts`.
 25. a phase queues its units once: one that does nothing waits for its next phase (`0x08068524`). `gba/turn.ts, gba/memo.ts`.
 26. Lander and APC supply phases keep slot order too (`0x08063D1C` and neighbours). `gba/phases.ts`.
 27. meeting tile: own bases and ports refused, airports not; no T-Copter meeting over sea or reef (`0x08061A60`). `gba/transport.ts`.

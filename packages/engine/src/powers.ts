@@ -1,11 +1,10 @@
-import { fixesBug } from './bug-fixes.js';
 import type { CoBlock, CoDef, PowerState } from './co.js';
 import { shownHp } from './combat.js';
 import { PROPERTY_TERRAINS, type PlayerIndex, type UnitTypeId } from './ids.js';
+import { aw1MeteorSite, aw2MeteorSite } from './meteor.js';
 import { activeBlock, sameTeam, unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
 import { playerAt, tileAt, unitAt, type GameState, type Unit } from './state.js';
-import { rollMod } from './rng.js';
 import { canBeHitByArea, damageArea, damageNonLethal, resupply } from './units.js';
 
 /**
@@ -167,35 +166,12 @@ export function bestStrikeSite(s: GameState, rules: Ruleset, owner: PlayerIndex,
   return best;
 }
 
-/**
- * AW1's meteor (0x08063308): one of three aims drawn at random, the strike
- * centred on an enemy unit, units at 1 HP or less left out, own units
- * subtracted once. 0: funds (cost / 10 x HP), 1: HP, 2: funds with
- * indirect-fire units counted twice. The centres are the enemies' slots, army
- * by army (PickMeteorTargetByValue 0x0806334C and its two variants): a carried
- * unit is one, on its boarding tile, unless the game has this bug fixed
- * (`phantomCargo`). The sums read the drawn units, which hold none on board.
- */
-function aw1MeteorSite(s: GameState, rules: Ruleset, owner: PlayerIndex): [number, number] | null {
-  const mode = rollMod(s.rng, 3);
-  let best: [number, number] | null = null;
-  let bestScore = 0;
-  const phantoms = !fixesBug(s, 'phantomCargo');
-  for (const c of [...s.units].sort((x, y) => x.owner - y.owner)) {
-    if ((!phantoms && c.carriedBy !== null) || sameTeam(s, c.owner, owner)) continue;
-    let score = 0;
-    for (const u of s.units) {
-      if (u.carriedBy !== null || u.hp <= 10 || Math.abs(u.x - c.x) + Math.abs(u.y - c.y) > 2) continue;
-      const st = unitStats(rules, u.type);
-      const value = mode === 1 ? u.hp : Math.floor(st.cost / 10) * u.hp * (mode === 2 && st.minRange > 1 ? 2 : 1);
-      score += sameTeam(s, u.owner, owner) ? -value : value;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = [c.x, c.y];
-    }
-  }
-  return best;
+/** Sturm aims as his own game does under that game's rules; anywhere else, with Dual Strike's picker. */
+function meteorSite(s: GameState, rules: Ruleset, owner: PlayerIndex, damage: number): [number, number] | null {
+  const game = playerAt(s, owner).co?.game;
+  if (rules.base === 'aw1' && game === 'aw1') return aw1MeteorSite(s, rules, owner);
+  if (rules.base === 'aw2' && game === 'aw2') return aw2MeteorSite(s, rules, owner);
+  return bestStrikeSite(s, rules, owner, damage, 'funds');
 }
 
 /** The strike on a chosen site: radius 2; Ex Machina also paralyses the enemy units it hits. */
@@ -311,7 +287,7 @@ function runActivation(s: GameState, rules: Ruleset, owner: PlayerIndex, block: 
     case 'MeteorStrike':
     case 'MeteorStrike4': {
       const damage = block.activate === 'MeteorStrike' ? 80 : 40;
-      const site = rules.base === 'aw1' && p.co?.game === 'aw1' ? aw1MeteorSite(s, rules, owner) : bestStrikeSite(s, rules, owner, damage, 'funds');
+      const site = meteorSite(s, rules, owner, damage);
       if (site) strike(s, site[0], site[1], damage, false, owner);
       break;
     }
