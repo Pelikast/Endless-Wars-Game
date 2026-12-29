@@ -189,3 +189,8 @@ Purchases `0x08066E70` (Mech chance `0x080675F8`, factory list `0x0806762C`, ene
 code shape differs from AW2: to compare instruction by instruction in stage 4), Sub `0x08067154`,
 composition `0x080675CC` (shares `0x08067794`, vetoes `0x080677F8`, pick `0x08067920`), build
 `0x080679F0` / `0x08067AD8`, mode roll `0x08067B78`. No Black Hole factory.
+
+AW1 differences (29/12/2026): the composition vetoes (`0x080677F8`) have no airport test on Missiles and
+Fighters; the number of attempts is fixed as the purchases start (`0x08066E70`), so a failed draw is not
+replayed; the threat of the counter purchase applies the CO's two multipliers with two truncations
+(`0x080696DC`, `0x08067188`).

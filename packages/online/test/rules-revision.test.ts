@@ -7,6 +7,7 @@ import { RULES_REVISION } from '../src/index.js';
 const REFERENCE: Record<number, string> = {
   1: '1aa99e3d3ad9926a7ff6fcc6aa0e1154a2d76ffedb93d74464dfc243ac8f59a2',
   2: '4fb142056a7fd8e724ce9da786b903d0b1fe6629227f33587dd9d48530fa2ee0',
+  3: '75a9bb17e0d2ec21556b539ba438b80173f88918ef28c78c2bdabb21530d0b8a',
 };
 
 describe('the rules revision', () => {

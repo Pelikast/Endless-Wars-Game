@@ -54,6 +54,17 @@ Cargo count = `unit + 9` bits 6-7 (0 = empty).
   `sub_0805E87C`: an own Cruiser with a free slot for B- and T-Copters, AW1 and AW2 Cruisers carry
   them in the engine's rules).
 
+### 1.2 AW1 differences (29/12/2026) [code]
+
+- Meeting tile (`0x08061A60`): own bases and ports refused, not airports; a T-Copter never over sea or
+  reef, idle too (`0x080656A8`). The mark goes to the empty slot 0, so no soldier is served (fixable,
+  `servedRider`). The walk takes carried soldiers on their boarding tile and the slots of dead units that
+  kept a request (fixable, `deadRiders`; `0x080242E0`).
+- Drop (`0x08064960`): the claim goes to the property the transport stops on, not the one dropped onto
+  (fixable, `dropClaim`); the target is the tile with the most properties in reach (`0x08068570`).
+- The routines test the places reserved, not the cargo: a transport loaded by the map reads empty
+  (`0x08066610`; fixable, `loadedByMap`).
+
 ## 2. Lander (type 23), phases 14-15 `sub_0805E160` [code, read in session 56]
 
 Both phases run the same handler (`sub_0805D1F0` queues the class-6 units twice), so a Lander that
@@ -104,7 +115,8 @@ does nothing in phase 14 is evaluated again in phase 15 with a new roll.
   123 records per class. The last group ends with 0xFF instead of 0xFE: a walk that goes past it
   (`sub_0805B5BC` finding no property not owned by the team) reads beyond the lists; the port
   stops there.
-- Group walks: `sub_0805B4D8` = the first record that is an HQ the team does not own;
+- Group walks: `sub_0805B4D8` = the first record that is an HQ the team does not own (AW1 `0x080625AC`
+  reads the first 32 entries of the set only; fixable, `hqLimit`);
   `sub_0805B5BC` = per group, its first record the team does not own (groups without one are
   skipped); `sub_0805B6A0` = per group, its first record.
 - Each routine floods from the chosen property with the cargo's type (mode 2: Infantry), radius

@@ -23,6 +23,8 @@ the end step `sub_0805F7B8`. So:
 A port can use plain returns: every routine below "returns an action or nothing", and "wait on own
 tile" is "nothing".
 
+**AW1 differences found on 29/12/2026** are noted in place below; the full list is `aw1.md` § 4.
+
 ## 1. Floods and buffers [code]
 
 `gUnknown_030013EC(x, y, type, radius, flag)` = `sub_0801F4B4`: a label-correcting breadth-first
@@ -67,9 +69,14 @@ huge open maps). The output goes to whichever 0x2A6-byte plane `sub_0801F92C(pla
 `sub_08059464` is the same scan with the goal flood prepared by the caller and the bound always the
 current tile's distance (mode 4, § 5).
 
+**AW1** (`0x08060044`) reads the goal distance signed: a unit whose own tile the goal flood does not
+reach (-1) does not move, unless `row[1] == 100`. The plain-distance move (`0x080602A4`) does the same
+and never stops on a port, ships included.
+
 ## 3. Where a unit may stop: `sub_08059674(x, y)` [code + data]
 
-Refused when: another unit stands there; the tile is on the row or column of a Black Hole laser
+Refused when: another unit stands there (AW1: any unit of its unit map, which in fog holds the hidden
+and dived ones too, `0x08023EB0`, `0x0806049C`); the tile is on the row or column of a Black Hole laser
 (`sub_0805C988`, structures of kind 1 from `sub_0803F5C8`); the tile is a property
 (`gUnknown_085767D5`: city 6, HQ 8, airport 10, port 11, base 14, silo 17, lab 20) and:
 
@@ -149,6 +156,16 @@ carried test either, in both games. Port: `visibleEnemies(t, aboard)`, `gba/sect
 `gba/zones.ts` `standing`, the phantom gone when the game asks for its bugs fixed
 (`GameState.fixBugs`, owner's choice of 22/12/2026).
 
+**AW1** (29/12/2026): the rings count the unit table's range without the CO's bonus and give none to an
+APC (`0x08060904`); mode 1 breaks ties between HQs by player number (`0x0805FE04`), and its ships' water
+search is slowed by snow and ends the decision when empty (`0x0805FF38`); mode 2 lists soldiers row by
+row (last on ties) and never the acting unit (`0x08061008`, `0x080610F8`); mode 3 counts carried units
+(`0x0805EFCC`); mode 4 has no second move by plain distance after `0x08060044` for a reachable target
+(`0x08065ADC`); mode 5 counts, per tile, the properties that reach it, from the turn's start, allied ones
+and those under an allied soldier left out (`0x08068570`); mode 6 always falls back, its grid being never
+filled (§ 8); mode 7 takes reachable tiles only, no ring (`0x08065DE4`). Defeated and unused armies count
+1 each in the enemy holdings (`0x0806871C`).
+
 ## 6. The fallback `sub_0805F4F8` [code + data, read in full in session 56]
 
 1. Map without a port (`gUnknown_030046B8 & 2 == 0`) → end step.
@@ -178,7 +195,8 @@ a unit in a repair or supply state that finds its service tile never attacks tha
 
 ## 8. Sector grid (`gUnknown_0202DAD8`, 10 rows × 12 columns of 4 × 4 tiles, 0x2C bytes) [code]
 
-At turn start `sub_0806279C` clears it and `sub_08062C7C(0)` fills it:
+At turn start `sub_0806279C` clears it and `sub_08062C7C(0)` fills it (**AW2 only**: in AW1 the builder
+`0x080696C4` has no caller, the grid is only cleared, so mode 6 finds nothing; fixable, `sectorGrid`):
 - `sub_08062AE4`: per sector, `+0x2A` = properties in it, `+0x28` = dominance
   (`(100 × own / props) / 6 − 1`, or the same for others with bit 15) [not used by the moves read];
 - `sub_080627F4(0)` (AW1 `0x080692E8`): for every enemy unit U and every unit type t = 1..24,

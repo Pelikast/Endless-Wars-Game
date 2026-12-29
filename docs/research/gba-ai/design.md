@@ -121,7 +121,7 @@ server that has no ROM). The AI data a map needs **travels in the `MapDef`**, re
   draw: `random.md`.
 - Eagle's Super (AW2) and Lightning Strike (AW1) restart the phases at 1 (`power.md`): the replay
   must treat the activation as a phase-counter reset.
-- Stateless like `ds/turn.ts`: each call replays the turn's phases, skipping units that acted;
+- AW2 (and AW1 until 29/12/2026, when it got a memory, § 13): stateless like `ds/turn.ts`: each call replays the turn's phases, skipping units that acted;
   within-turn counters (`gUnknown_03004730`, capture claims) are rebuilt by replaying the decisions
   of units that acted (the `reclaim` technique of `ds/`).
 - **Service states**: they persist in the unit across turns (`service.md` § 1). Until 16/12/2026
@@ -359,3 +359,15 @@ hands the search its own player and the revision's Normal as the opponents of it
   revision 0's Normal; against revision 1's Easy the enemy soldiers come at the player, and the Hard level playing
   the player's army wins by day 5 without a loss for the 10 seeds; against revision 1's Normal (soldiers waiting)
   neither does (expected).
+
+## 13. The AW1 computer's memory (29/12/2026)
+
+The cartridge's computer is a state machine: each phase queues its units once, counters last the turn,
+requests stay in the units. The AW1 port is no longer stateless. Each decision's `Action.memo`
+(`GbaAiMemo`, engine `gbaai.ts`) carries what it added (position in the phases, queue left, claims, escort
+counts, transport requests, reserved places, purchases left, what the turn's start worked out); the engine
+sums it in `Player.gbaAiMemory` and writes requests (`Unit.aiRide`), places and service states on the
+units (`ai/src/gba/memo.ts`). A turn saved without it is replayed from the table's start. AW1 units take the
+first free unit slot (`Unit.slot`, engine `slots.ts`, `FindFreeUnitSlot` `0x080240C0`), and a dead unit's
+pending request stays in `Player.gbaDeadRides`. AW2 and Dual Strike are unchanged. The gaps this closed are
+listed in `aw1.md` § 4.

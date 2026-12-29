@@ -510,6 +510,16 @@ transport and its cargo (lot L).
 - [x] U2. *(low)* "A game is in progress… Replace it?" also asked from a community map's page (letter K).
 - [x] V. Full checks, changelog, migration and functions, version 0.4.2.
 
+### Version 0.5.0 or 0.4.3 (number up to the owner): lot V, AW1's computer against the decompilation (owner, 29/12/2026)
+
+- [x] 43 gaps between the port and AW1's decompiled computer corrected (`research/gba-ai/aw1.md` § 4); AW2 and Dual Strike unchanged.
+- [x] 12 more original bugs fixable (18 in all), switched in five groups: attacks, ghosts, landings, moves, army (ids in `packages/engine/src/bug-fixes.ts`).
+- [x] `RULES_REVISION` 3 with a new replay reference, where only the AW1 games change.
+- [x] Migration `20261229120000_more_bug_fixes.sql` written, **not applied**; functions not redeployed; nothing published.
+- [ ] Owner's test.
+- [ ] Publication: version number, migration, eight functions, both repositories.
+- [ ] Emulator check of the main gaps.
+
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
 remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).

@@ -40,6 +40,8 @@ Everything is judged against two variants: **original** (default, bugs included)
 | **AW1's victory scenes** (found by us, 23/12/2026) | Every AW1 victory showed the defeat advice; both sides of the end script are read now (lot L, 0.4.0) |
 | **The Trident: a sixth Infantry, no Artillery on day 6** | **Their guess was right**: the soldier cap counted the neutral properties where the original reads army record 0, whose counters stay at 0 (emulator, days 1 to 8). Corrected (lot L, 0.4.0): the computer buys what the original buys on its first five days, on 4 seeds out of 4 (`trident.test.ts`) |
 | Land's End: no Anti-Air on days 6 and 7 | Already as the original: the share veto (`0x08060C10`), see "Rules answered" |
+| **AW1 computer against the decompilation: 43 gaps** (found by us, 29/12/2026) | All corrected in the port, not published yet. Read in the decompiled code, checked by tests, **not replayed in the emulator**. List with addresses: `gba-ai/aw1.md` § 4. Corrects earlier readings: AW1 never fills the sector grid (mode 6 always falls back, `0x080696C4` has no caller); own carried units are phantoms too; in fog the computer's unit map holds every unit (paths and stops) |
+| **AW1's original bugs, fixable** (29/12/2026) | 18 in all, switched in five groups (attacks, ghosts, landings, moves, army; `packages/engine/src/bug-fixes.ts`); not published yet |
 
 ## Rules answered (reuse, do not look up again)
 
@@ -107,3 +109,6 @@ Everything is judged against two variants: **original** (default, bugs included)
 - **24/12/2026** (on 0.4.0): they quote the community's note on profile bytes `+0x00` to `+0x03` (forums.warsworldnews.com, post
   417223; not opened, only their quotation read). It agrees with 0.4.0, see "Rules answered". No code changed. Owner's
   decision the same day: counting the neutral properties becomes one of the fixes, each with its own switch (0.4.1, lot Q).
+- **29/12/2026** (no message from them): AW1's computer compared function by function with the decompilation; 43 gaps
+  found and corrected, rows above. A message listing them, with the ROM addresses, was drafted for the owner to send
+  (asking them to say where it differs from what they observed, the first three above all); answers awaited.

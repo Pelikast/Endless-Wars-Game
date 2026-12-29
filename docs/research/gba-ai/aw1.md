@@ -1,9 +1,10 @@
 # Advance Wars 1: the same AI at other addresses
 
-AW1 has no decompilation. Its AI was found by structure (phase tables of thumb pointers with the
-same repetition pattern as AW2's), then each function was matched by disassembly (capstone) of
-`roms/AdvanceWars1.gba` (US `AWRE`). The code is the same compiled source as AW2's with other
-addresses, register allocation and a few table changes. [code] for every address below.
+The AI was first found by structure (phase tables of thumb pointers with the same repetition pattern
+as AW2's), then each function was matched by disassembly (capstone) of `roms/AdvanceWars1.gba` (US
+`AWRE`). The code is the same compiled source as AW2's with other addresses, register allocation and a
+few table changes. [code] for every address below. Since 29/12/2026 AW1 is also decompiled
+(https://github.com/Pelikast/advance-wars-decomp), and the port was compared with it (§ 4).
 
 ## 1. Address map (completed in session 53)
 
@@ -194,3 +195,59 @@ Reading: every Olaf and Kanbei mission is **fully reckless** (careful 1 % of the
 indirects fire every time and walk anywhere); Grit's missions keep careful
 indirects; from Sonja on, tanks are careful about one turn in five or ten (21 %, 11 %). That is the difficulty curve
 of the original campaign, and the opposite of what our Dual Strike port plays on "It's War!".
+
+## 4. Compared with the decompilation (29/12/2026)
+
+43 gaps between the port (0.4.2) and the original, all corrected in the port, not published yet. Read in
+the decompiled code and the US ROM's tables, checked by tests, **not replayed in the emulator**. "Fixable":
+an original bug that the bugs-fixed option removes. Port files are under `packages/ai/src/` (`gba/`) or
+`packages/engine/src/`. AW2 and Dual Strike are unchanged.
+
+1. AW1 keeps a soldier quota of 0 per property (`soldiers / profile[0x09]`), no fall back to `[0x00]` (`0x08064C44`, `0x0805F11C`). `gba/foot.ts`.
+2. mode 6 always falls back: nothing calls the sector grid builder (`0x08065C20`, `0x080696C4`); fixable. `gba/modes.ts`.
+3. a transport request lasts across turns and survives the soldier in its dead slot (`0x08061A60`, `0x080242E0`); fixable. `gba/memo.ts, gba/transport.ts, engine slots.ts`.
+4. fog: the computer's unit map holds every unit, for paths, stops and captures (`0x08023EB0`, `0x0806049C`). `gba/context.ts`.
+5. supply search: own APCs and Cruisers and free properties over the whole map, HQ included (`0x080653E8`, `0x0806145C`). `gba/service.ts`.
+6. soldiers of phase 9 act in slot order, not sorted by movement (`0x08063D1C`). `gba/phases.ts`.
+7. sorting, move limit and ride test use the type's own movement, without the CO's bonus (`0x0806417C`, `0x0805F1F8`, `0x08063068`). `gba/context.ts`.
+8. rain alone does not select the fog phase table (`0x08068524`). `gba/context.ts`.
+9. no airport veto on Missiles and Fighters (`0x080677F8`). `gba/build.ts`.
+10. the frontier map counts the properties within 3 Infantry steps, worked out at turn start; a drop takes the highest count (`0x08068570`). `gba/modes.ts, gba/transport.ts`.
+11. a drop claims the property the transport stops on, not the one dropped onto (`0x08064960`); fixable. `gba/transport.ts`.
+12. the soldier a transport is sent to is not marked, the empty slot 0 is (`0x08061A60`); fixable. `gba/transport.ts`.
+13. own carried units are phantoms too, when looking for supply, joins and boarding (`0x08061358`, `0x080616C4`, `0x080655B8`, `0x08066610`). `gba/context.ts, gba/service.ts, gba/ride.ts`.
+14. carried units count in the quotas (`0x0805EFCC`). `gba/foot.ts, gba/modes.ts`.
+15. mode 4: the move by the unit's own costs ends the decision, no second try by plain distance (`0x08065ADC`). `gba/modes.ts`.
+16. Eagle's power restarts the phases and keeps the claims (`0x0806325C`). `gba/turn.ts, gba/memo.ts`.
+17. the cargo routines look for the enemy HQ in the first 32 entries of the property set only (`0x080625AC`); fixable. `gba/zones.ts`.
+18. escorts are listed row by row, the last winning ties (`0x08061008`). `gba/modes.ts`.
+19. waiting for a Lander: no property at all beside the shore (`0x080631C0`). `gba/fallback.ts`.
+20. Andy's power counts a hurt unit on board (`0x08063274`). `gba/power.ts`.
+21. Olaf uses his power under a snow that is fixed or chosen (`0x080632D4`). `gba/power.ts`.
+22. Sturm's meteor may be centred on the boarding tile of a carried unit (`0x0806334C`). `engine powers.ts`.
+23. a new unit takes the first free unit slot (`0x080240C0`). `engine slots.ts`.
+24. Sturm's meteor aim is drawn among three (`0x08063308`). `engine powers.ts`.
+25. a phase queues its units once: one that does nothing waits for its next phase (`0x08068524`). `gba/turn.ts, gba/memo.ts`.
+26. Lander and APC supply phases keep slot order too (`0x08063D1C` and neighbours). `gba/phases.ts`.
+27. meeting tile: own bases and ports refused, airports not; no T-Copter meeting over sea or reef (`0x08061A60`). `gba/transport.ts`.
+28. an idle T-Copter never parks over sea or reef (`0x080656A8`). `gba/transport.ts`.
+29. a unit whose tile the goal does not reach stays, unless caution is 100 (`0x08060044`). `gba/move.ts`.
+30. the plain-distance move follows the same rule and never stops on a port (`0x080602A4`). `gba/move.ts`.
+31. enemy HQs at equal distance: the lowest player number (`0x0805FE04`). `gba/modes.ts`.
+32. defeated and unused armies count 1 each in the enemy holdings (`0x0806871C`, `0x08024FD4`). `gba/modes.ts`.
+33. HQ defence uses reachable tiles only, without the firing ring (`0x08065DE4`). `gba/modes.ts`.
+34. the target search rings ignore the CO's range bonus (`0x08060904`). `gba/modes.ts`.
+35. the CO's firepower is applied in two truncations (`0x08060A5C`, `0x080696DC`, `0x08067188`). `gba/sectors.ts, gba/build-counter.ts`.
+36. an indirect enemy's threat is a Fighter's flood, shorter in snow (`0x08068F08`). `gba/threat.ts`.
+37. woods and reefs in fog: the threat map reads the enemy CO's sight (`0x08068F08`). `gba/threat.ts`.
+38. ships near an enemy HQ: the water search is slowed by snow and ends the decision when empty (`0x0805FF38`). `gba/modes.ts`.
+39. a unit cannot pick itself to escort (`0x08061008`, `0x080610F8`). `gba/modes.ts`.
+40. no soldier join on an ally's property (`0x08065068`). `gba/service.ts`.
+41. purchase attempts are fixed as the phase starts: a failed draw is not replayed (`0x08066E70`). `gba/build.ts`.
+42. repair: the way is compared with the unit's own movement; joining or boarding clears the need (`0x080652E8`). `gba/service.ts`.
+43. a transport loaded by the map reads empty until a soldier looking for a ride corrects it (`0x08066610`); fixable. `gba/ride.ts, gba/context.ts`.
+
+Also offered for fixing now, and reproduced before: a unit out of ammo resupplies every other turn
+(`0x0806886C`), an APC or T-Copter is worth double as a target even empty (`0x0805F914`), the port that
+builds a Lander skips Rockets and Missiles (`0x08067D18`), a healthy ship does not stop on its own port
+(`0x0806049C`), no drop from the leftmost column (`0x08064960`). Ids: `packages/engine/src/bug-fixes.ts`.

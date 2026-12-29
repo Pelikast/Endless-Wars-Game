@@ -30,6 +30,10 @@ CO-adjusted movement `sub_08042D1C`, **most movement first**, slot order among e
 direction flag `gUnknown_0300477C` is only ever set to 0, session 53) and sets the
 handler `gUnknown_03004778`. Slot `0x40` in a queue means "a step with no unit".
 
+AW1 (29/12/2026): the sort (`0x0806417C`) reads the type's own movement, without the CO's bonus; the
+soldiers' phase 9 (`0x08063D1C`), the Landers' and the APC supply phases are not sorted. A phase queues
+its units once (`0x08068524`), and the fog table follows the fog flag alone, not the rain.
+
 Without fog (`gUnknown_085766E8`, 20 entries):
 
 | # | phase | units | handler | what the handler does |
@@ -106,7 +110,9 @@ ground or sea unit in a wood or on a reef is still seen from an adjacent tile (A
 woods and reefs hide anything from the computer. Without this rule Drake's fleet never leaves its
 place on Battle Mystery! (`aw1:156`). The port does the same since 23/12/2026 (owner's decision, replacing the
 team vision of session 43): `actingVision` (`packages/engine/src/fog.ts`), for the armies the computer plays,
-at every level. It is what they may target only: no screen and no ally gains from it. Map structures' targeting
+at every level. It is what they may target only: no screen and no ally gains from it. **AW1's unit map** (`0x08023EB0`) also holds every unit for a computer army, hidden and
+dived ones included: it attacks none of them, but walks round them and never stops on them.
+Map structures' targeting
 (cannons) keeps the team's sight: not read in the ROMs.
 The sector grid (`modes.md` § 8), the counter purchase (`build.md` § 2) and the city guard
 (`service.md` § 3, added 19/12/2026) read every enemy unit without a visibility test [code]: they see

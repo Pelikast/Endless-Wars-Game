@@ -35,14 +35,18 @@ CO's hook (`0x08284980 + 0x124 × co + 0x14`) answers 1 → activate (`0x0801C0F
 | --- | --- | --- |
 | all but Andy, Olaf, Eagle | `0x08063248` | first check only (counter ≤ 1) |
 | Andy 1 | `0x08063274` | first check only, when an own unit has HP ≤ 90 |
-| Olaf 3 | `0x080632D4` | first check only, unless already snowing (same weather test as AW2) |
+| Olaf 3 | `0x080632D4` | first check only, unless already snowing (same weather test as AW2: a snow fixed by the mission or chosen in the rules does not stop him) |
 | Eagle 8 | `0x0806325C` | second check only (counter > 15), and it resets the counter to 1 (Lightning Strike refreshes units: all phases again) |
+
+AW1, 29/12/2026: Andy's test counts a hurt unit on board (`0x08063274`); Eagle's restart keeps the
+claims of the first pass (`0x0806325C`); Sturm's meteor draws one aim among three (`0x08063308`) and may
+be centred on the boarding tile of a carried enemy (`0x0806334C`).
 
 ## 3. For the port
 
 - `power.ts`: one function per game; the hook table per CO and game as above.
 - The Eagle restart means the turn replay (`design.md` § 4) must model "phases run twice after the
-  power"; units that acted before the power are refreshed by the engine, so the stateless replay
+  power"; units that acted before the power are refreshed by the engine, so the stateless replay (AW2; AW1 now carries a memory, `design.md` § 13)
   must count the power activation as a phase-counter reset.
 - Session 55: every row of the two tables above checked against `gba/power.ts` (numbers and hooks
   agree); tests for AW2 Eagle's Super at the last check only, AW1's Lightning Strike at the second

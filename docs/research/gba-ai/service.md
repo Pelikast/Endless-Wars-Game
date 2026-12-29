@@ -99,3 +99,10 @@ Turn-start states `0x080688B0`; pre-step `0x08065540` (functions `0x0811A8B4`: s
 `0x080653E8`, repair `0x080652E8`), join when weak `0x080655B8`, guard `0x0806515C`, foot join
 `0x08065068`, phase-2 supply `0x080647D0` (picker `0x080616C4`, attack tile `0x0805FAD4`), APC phase
 `0x08064FE4`.
+
+AW1 differences found on 29/12/2026: supply (`0x080653E8`) takes the nearest own APC (copters: own
+Cruiser) in reach (`0x08061358`, the acting APC included, carried ones as phantoms), else the nearest
+source of the whole map (`0x0806145C`: APCs or empty Cruisers, and free own properties, HQ included for
+land units). Repair (`0x080652E8`) compares the way with the unit's own movement; a join or a boarding
+clears the need. The foot join on a property leaves an ally's out (`0x08065068`). Phantoms are also met by
+the APC's supply (`0x080616C4`) and the weak unit's join (`0x080655B8`).

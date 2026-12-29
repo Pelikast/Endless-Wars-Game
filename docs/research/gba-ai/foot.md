@@ -42,7 +42,8 @@ In order (each step may end the evaluation by acting):
 3. attack when `row[0] > roll` or a CO power is on (`sub_0804415C`; AW1 reversed, `row[0] < roll`: `blo` at 0x08064C66, a sign error of the game kept as is): `attack.md`;
 4. goal: search flood; list `sub_0804151C` = capturable properties in the flood
    (`sub_0804236C`), distance = flood cost, plus `sub_08058058` = missile silos with distance
-   `max(0, cost − 5)` (AW2); `q = own soldiers / profile[0x09]` (0 → `profile[0x00]`);
+   `max(0, cost − 5)` (AW2); `q = own soldiers / profile[0x09]` (0 → `profile[0x00]`; **AW1 keeps the 0** and
+   counts carried soldiers, `0x0805F11C`, `0x0805EFCC`);
    `sub_08058144` takes the nearest (strictly nearer; **first entry wins ties**,
    `sub_08057EC0`) whose foot claim counter (`gUnknown_084995A0[i].unk03[0]`) is ≤ q, and claims it;
 5. found → transport request `sub_0805BFDC` (T-Copter with an airport on the map, else APC; § 4),
@@ -71,7 +72,9 @@ Capture `0x08064660`: guard, capture in place, scan, capture — **no silo picke
 (AW1 has no silos). Phase 9 `0x08064C44`: join `0x08065068`, capture `0x08064660`, fire check,
 attack `0x080652B0`, search radius, list `0x08025DD0` (no silo list), class count `0x0805EFCC`,
 claim `0x0805F11C`, ride request `0x08063068`, move `0x08060044`, board `0x08066564`, property list
-`0x08060824`, T-Copter finder `0x08063138`, fallback `0x08066018`.
+`0x08060824`, T-Copter finder `0x08063138`, fallback `0x08066018`. AW1's ride request (unit `+9`) lasts
+across turns until a property is found or the soldier boards (`0x08064C44`); it also stays in the slot of
+a dead unit (`0x080242E0`, `0x08061A60`). The ride test uses the type's own movement (`0x08063068`).
 
 ## 6. Port notes (session 55)
 
@@ -85,4 +88,5 @@ claim `0x0805F11C`, ride request `0x08063068`, move `0x08060044`, board `0x08066
   byte, so a goal the transport cannot reach gives `ride = -3 / move = 0` and the request is made
   anyway (C integer division). The request lives in the unit across turns in the original; the
   replay keeps it for the turn it is made (and finds it again for the soldiers that acted, from
-  where they stand).
+  where they stand). This is AW2's port: since 29/12/2026 AW1's requests are kept on the units
+  (`Unit.aiRide`) as in the original.
