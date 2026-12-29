@@ -2,11 +2,6 @@ import type { Messages } from './en.js';
 
 /** Deutsch. */
 export const de: Messages = {
-  app: {
-    title: 'Endless Wars',
-    subtitle: 'Inoffizielles Fanprojekt — Prototyp',
-    loading: 'Wird geladen…',
-  },
   home: {
     map: 'Karte',
     baseGame: 'Grundspiel',
@@ -193,7 +188,6 @@ export const de: Messages = {
   },
   info: {
     unit: 'Einheit',
-    terrain: 'Gelände',
     hp: 'KP',
     fuel: 'Treibstoff',
     ammo: 'Munition',
@@ -460,11 +454,9 @@ export const de: Messages = {
     structure: 'Anlage',
   },
   rom: {
-    title: 'Missionen der Originalspiele',
     hint: 'Lade dein ROM von AW1, AW2 (GBA) oder DS (.nds) und, wenn du möchtest, deinen Spielstand (.sav), um deine eigenen Karten aus dem Konstruktionsraum zu spielen. Alles wird auf diesem Gerät gelesen und nie versendet; die gelesenen Missionen bleiben auf diesem Gerät.',
     load: 'ROM laden…',
     loadSave: 'Spielstand laden…',
-    clear: 'Missionen vergessen',
     reading: 'ROM wird gelesen…',
     readingSave: 'Spielstand wird gelesen…',
     loaded: '{game}: {n} Karten gelesen',
@@ -1077,7 +1069,6 @@ export const de: Messages = {
     missing: "Datei nicht gefunden: ROM erneut importieren",
     confirmRemove: "{game} entfernen? Missionen, Grafiken und Musik werden von diesem Gerät gelöscht.",
     done: "{game} neu gelesen.",
-    none: "Keine ROM auf diesem Gerät.",
   },
   account: {
     tab: 'Konto',

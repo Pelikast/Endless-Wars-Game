@@ -9,7 +9,7 @@ import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
 import { esc } from '../dom.js';
-import { bugFixesLine, bugFixesSpec, bugOfLine } from '../setup/bug-fixes.js';
+import { bugFixesLine, bugFixesSpec, groupOfLine } from '../setup/bug-fixes.js';
 import { formButton as button, paraLine as para, textLine as text, type FormLine, type FormSpec } from '../widgets/form.js';
 import { formatTime, withVerification } from './text.js';
 import { mapFactsHtml, stepIn } from './windows.js';
@@ -148,8 +148,8 @@ export function closeBugMenu(p: MapPage): boolean {
 /** A picker of the page moved; true when the leaderboard shown is no longer the right one. */
 export function stepOnMap(p: MapPage, id: string, dir: 1 | -1): boolean {
   const mark = markOf(id);
-  const bug = bugOfLine(id, p.map.base);
-  if (bug) p.fixBugs = toggleBugFixGroup(p.fixBugs, bug, p.map.base);
+  const group = groupOfLine(id, p.map.base);
+  if (group) p.fixBugs = toggleBugFixGroup(p.fixBugs, group, p.map.base);
   else if (id === 'bugs') p.fixMenu = true;
   else if (mark) {
     // 0 = not given: that mark is left out when sending.

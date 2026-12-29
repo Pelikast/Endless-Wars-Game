@@ -35,7 +35,7 @@ export const bugFixesLine = (id: string, fixBugs: BugFixes | undefined, base: Ga
 const SWITCH = 'fix-';
 
 /** The group whose switch a line's id names, if any. */
-export const bugOfLine = (id: string, base: GameId): BugFixGroup | undefined => bugFixGroupsOf(base).find((group) => id === `${SWITCH}${group}`);
+export const groupOfLine = (id: string, base: GameId): BugFixGroup | undefined => bugFixGroupsOf(base).find((group) => id === `${SWITCH}${group}`);
 
 /** The submenu as a form: the note on the two leaderboards, a switch per group with its help, and Back. */
 export function bugFixesSpec(chosen: readonly BugFixId[], base: GameId): FormSpec {

@@ -1,11 +1,6 @@
 import type { Messages } from './en.js';
 
 export const fr: Messages = {
-  app: {
-    title: 'Endless Wars',
-    subtitle: 'Projet amateur non officiel — prototype',
-    loading: 'Chargement…',
-  },
   home: {
     map: 'Carte',
     baseGame: 'Jeu de base',
@@ -192,7 +187,6 @@ export const fr: Messages = {
   },
   info: {
     unit: 'Unité',
-    terrain: 'Terrain',
     hp: 'PV',
     fuel: 'Carburant',
     ammo: 'Munitions',
@@ -466,11 +460,9 @@ export const fr: Messages = {
     structure: 'Structure',
   },
   rom: {
-    title: 'Missions des jeux originaux',
     hint: 'Charge ta ROM AW1, AW2 (GBA) ou DS (.nds), puis si tu veux ta sauvegarde (.sav) pour jouer tes cartes perso (salle de création). Tout est lu sur cet appareil et rien n’est envoyé nulle part ; les missions extraites restent sur cet appareil.',
     load: 'Charger une ROM…',
     loadSave: 'Charger une sauvegarde…',
-    clear: 'Oublier les missions',
     reading: 'Lecture de la ROM…',
     readingSave: 'Lecture de la sauvegarde…',
     loaded: '{game} : {n} cartes extraites',
@@ -1083,7 +1075,6 @@ export const fr: Messages = {
     missing: "fichier introuvable : réimporte la ROM",
     confirmRemove: "Retirer {game} ? Ses missions, graphismes et musiques seront effacés de cet appareil.",
     done: "{game} relu.",
-    none: "Aucune ROM sur cet appareil.",
   },
   account: {
     tab: 'Compte',

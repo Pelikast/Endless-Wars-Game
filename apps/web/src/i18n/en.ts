@@ -1,10 +1,5 @@
 /** English: the reference language. Every other language file must have the same keys. */
 export const en = {
-  app: {
-    title: 'Endless Wars',
-    subtitle: 'Unofficial fan project — prototype',
-    loading: 'Loading…',
-  },
   home: {
     map: 'Map',
     baseGame: 'Base game',
@@ -191,7 +186,6 @@ export const en = {
   },
   info: {
     unit: 'Unit',
-    terrain: 'Terrain',
     hp: 'HP',
     fuel: 'Fuel',
     ammo: 'Ammo',
@@ -458,11 +452,9 @@ export const en = {
     structure: 'Structure',
   },
   rom: {
-    title: 'Missions from the original games',
     hint: 'Load your AW1, AW2 (GBA) or DS (.nds) ROM, then if you like your save file (.sav) to play your own Design Room maps. Everything is read on this device and never sent anywhere; the extracted missions stay on this device.',
     load: 'Load a ROM…',
     loadSave: 'Load a save file…',
-    clear: 'Forget the missions',
     reading: 'Reading the ROM…',
     readingSave: 'Reading the save file…',
     loaded: '{game}: {n} maps extracted',
@@ -1076,7 +1068,6 @@ export const en = {
     missing: "file not found: import the ROM again",
     confirmRemove: "Remove {game}? Its missions, graphics and music will be deleted from this device.",
     done: "{game} read again.",
-    none: "No ROM on this device.",
   },
   account: {
     tab: 'Account',
