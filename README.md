@@ -39,6 +39,20 @@ leaderboards.
 - Touch, mouse, keyboard and gamepad. Works offline once loaded. English, French, German, Spanish,
   Italian and Portuguese.
 
+## Difficulty levels
+
+The computer can be played at five levels. No level gets extra funds or sees more through fog than another: they differ in how they play.
+
+| Level | What it does |
+| --- | --- |
+| Easy | The Medium computer, handicapped: it uses no CO powers, buys only cheap units (Infantry, Mech, Recon) and attacks carelessly. |
+| Medium | The original game's own computer: the Advance Wars or Advance Wars 2 one on their maps, Dual Strike's on its maps. The original ranks are meant for this level. |
+| Hard | Looks ahead before choosing its moves. With Advance Wars 1 and 2 rules it also loses some of the original computer's weaknesses. |
+| Extreme | Dual Strike's aggressive computer on every map, with a wider look-ahead. |
+| Impossible | The same, with the widest look-ahead. |
+
+Versus maps have leaderboards at Easy and Medium only; the other ranked missions have them at all five levels.
+
 ## Bring your own ROM
 
 Endless Wars will not start a game without at least one of these files, dumped from a cartridge you own:
