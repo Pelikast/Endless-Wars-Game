@@ -80,8 +80,11 @@ function multiplier(a: Actor, e: Unit): number {
   }
   // AI class 2 (APC, T-Copter): AW2 doubles one whose second cargo slot is used (never: both carry one unit) and takes an
   // eighth of an empty one; AW1 tests that slot the other way round (×2 when it is free), so it doubles every one of them.
+  // Fixed (`transportTarget`), an AW1 one is doubled by its load: the empty one then falls to the eighth.
   if (aiClass(rules, e.type) === 'transport') {
-    if ((e.cargo.length > 1) === (game === 'aw2')) m <<= 1;
+    const byLoad = game === 'aw1' && fixesBug(s, 'transportTarget');
+    const doubled = byLoad ? e.cargo.length > 0 : (e.cargo.length > 1) === (game === 'aw2');
+    if (doubled) m <<= 1;
     else if (e.cargo.length === 0) m >>= 3;
   }
   return m;

@@ -14,7 +14,7 @@ import { board, LANDER_RIDE } from './ride.js';
  */
 
 /** gUnknown_085767A0[type − 1] ≠ 0: types 1-11 and 13-15 (the land units, the Stealth's slot excepted). */
-const LANDER_CARGO: ReadonlySet<UnitTypeId> = new Set([
+export const LANDER_CARGO: ReadonlySet<UnitTypeId> = new Set([
   'infantry', 'mech', 'mdTank', 'megatank', 'tank', 'recon', 'apc', 'neotank', 'piperunner', 'artillery', 'rockets', 'blackBomb', 'antiAir', 'missiles',
 ]);
 

@@ -1,10 +1,10 @@
-import type { PlayerIndex } from './ids.js';
+import type { PlayerIndex, TerrainId } from './ids.js';
 import { hasSkill, unitStats, visionRange } from './query.js';
 import { isGbaBase, type Ruleset } from './rules.js';
 import { playerAt, tileIndex, type GameState, type Unit } from './state.js';
 
 /** Terrains that hide units in fog unless an enemy is adjacent (or has piercing vision). */
-const COVER = new Set(['wood', 'reef']);
+export const COVER: ReadonlySet<TerrainId> = new Set(['wood', 'reef']);
 
 /**
  * Tiles a team sees this turn. Without fog every tile is visible. Woods and

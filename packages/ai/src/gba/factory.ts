@@ -1,7 +1,8 @@
-import { isProperty, unitStats, type Ruleset, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
+import { fixesBug, isProperty, unitStats, type Ruleset, type TerrainId, type Unit, type UnitTypeId } from '@awm/engine';
 import { phantom } from '../ds/kinds.js';
 import { fillMoves } from '../ds/range.js';
 import type { Turn } from './context.js';
+import { LANDER_CARGO } from './fallback.js';
 import { SEARCH_RADIUS } from './move.js';
 
 /**
@@ -47,8 +48,10 @@ export function freeFactories(t: Turn, deciding?: Unit): Factory[] {
 /**
  * The goal kinds of sub_08061308: 0 a property (or silo, gUnknown_085767D5)
  * the army does not own, 1 an own empty T-Copter, 2 a port or shoal, 3 an own
- * soldier, 4 an own unit a lander should ferry (gUnknown_085767A0: land units
- * but Rockets and Missiles).
+ * soldier, 4 an own unit a lander should ferry. `FERRIED` leaves out Rockets
+ * and Missiles: AW1 reads gIsLanderCargoType one row off
+ * (RateAiProductionSites 0x08067D18); a game with this fixed (`ferriedTypes`)
+ * takes the types a Lander carries (`LANDER_CARGO`).
  */
 type Goal = 'property' | 'tCopter' | 'shore' | 'soldier' | 'cargo';
 
@@ -69,7 +72,7 @@ function isGoal(t: Turn, goal: Goal, idx: number, unit: Unit | undefined): boole
     case 'soldier':
       return unit?.type === 'infantry' || unit?.type === 'mech';
     case 'cargo':
-      return !!unit && FERRIED.has(unit.type);
+      return !!unit && (t.game === 'aw1' && fixesBug(t.s, 'ferriedTypes') ? LANDER_CARGO : FERRIED).has(unit.type);
   }
 }
 

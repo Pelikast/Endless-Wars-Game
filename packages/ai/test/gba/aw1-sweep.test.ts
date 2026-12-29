@@ -193,3 +193,32 @@ describe('the threat of an indirect enemy (AddPlayerThreatsToMap: a Fighter’s 
     expect(hit('aw2', true)).toBe(true);
   });
 });
+
+describe('the woods of the threat map in fog (AddPlayerThreatsToMap asks IsCellVisibleToPlayer with the enemy’s number)', () => {
+  /** Whether the computer's Tank under Sonja's power counts an enemy in a wood, seen by that sight alone. */
+  const counted = (base: Game, enemyPower = false, units: [UnitTypeId, number, number][] = [], enemy: UnitTypeId = 'tank') => {
+    const players: MapDef['players'] = [{ ...AI, co: `${base}:sonja` }, { army: 'blueMoon', ai: true, co: `${base}:sonja` }];
+    const own = units.map(([type, x, y]): [UnitTypeId, number, number, number] => [type, 0, x, y]);
+    const b = on(base, ['. . . . F . . H1', '. . . . . . . .'], [['tank', 0, 0, 0], [enemy, 1, 4, 0], ...own], { players, fog: true });
+    b.s.players[0]!.powerState = 'power';
+    if (enemyPower) b.s.players[1]!.powerState = 'power';
+    return threatened(fresh(b, 1), idx(b, 3, 0));
+  };
+
+  it('AW1 reads the enemy CO’s sight into hiding places there, AW2 the computer’s own', () => {
+    expect(counted('aw1')).toBe(false);
+    expect(counted('aw1', true)).toBe(true);
+    expect(counted('aw2')).toBe(true);
+  });
+
+  it('counts it all the same with another unit of the team beside it, the deciding one aside, or an aircraft in it', () => {
+    expect(counted('aw1', false, [['infantry', 4, 1]])).toBe(true);
+    expect(counted('aw1', false, [], 'bCopter')).toBe(true);
+    const beside = (): boolean => {
+      const b = on('aw1', ['. . . . F . . H1'], [['tank', 0, 3, 0], ['tank', 1, 4, 0]], { players: [{ ...AI, co: 'aw1:sonja' }, { army: 'blueMoon', ai: true }], fog: true });
+      b.s.players[0]!.powerState = 'power';
+      return threatened(fresh(b, 1), idx(b, 2, 0));
+    };
+    expect(beside()).toBe(false);
+  });
+});

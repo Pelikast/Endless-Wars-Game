@@ -24,7 +24,7 @@ the Mech row hold more header fields. Copied at turn start to RAM (AW2 `0x02029D
 | `0x0B` | `apcClaimDivisor` | `sub_080598BC` | 3, 10 | APC destination claims |
 | `0x0C` | `propertyClaimDivisor` | `sub_0805EE40`, `sub_0805EF00` | 3, 10 | mode 3 claims (`modes.md` § 5) |
 | `0x0D` | — | none found in the C | 1, 3 | not read by the code examined |
-| `0x0E` | `radiusFactor` | `sub_08058F30` | 100 | search radius factor (dead in AW2, `modes.md` § 1) |
+| `0x0E` | `radiusFactor` | `sub_08058F30` | 100 | search radius factor (dead in AW2, `modes.md` § 1); AW1: `maxTravelTurns` (`GetAiTravelCostLimit` 0x0805FDA8), never applied, 100 in the records that have army bytes |
 | `0x0F` | `landerRadius` | lander routines | 127 | flood radius of the lander / cargo routines |
 | `0x21` | `indirectShareMax` | `sub_08060AB0` | 20 | Mech row byte 5: counter purchase of an indirect refused when own indirect share > this |
 | `0x22` | `landerMinLandUnits` | `sub_08060A20` | 0, 2, 5 | Mech row byte 6: Lander only with more land units than this |

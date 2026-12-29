@@ -1,6 +1,6 @@
-import { attackRange, inBounds, movePoints, tileIndex, unitStats, type Unit, type UnitStats, type UnitTypeId } from '@awm/engine';
+import { attackRange, COVER, hasSkill, inBounds, movePoints, tileIndex, unitStats, type Unit, type UnitStats, type UnitTypeId } from '@awm/engine';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { countsPhantoms, readsCarried, searchClass, visibleEnemies, type Actor, type Turn } from './context.js';
+import { countsPhantoms, isEnemy, mapUnit, readsCarried, searchClass, sides, visibleEnemies, type Actor, type Turn } from './context.js';
 
 /**
  * The threat bitmap (sub_08062474 / sub_08062560; AW1 0x08068E18): every
@@ -88,6 +88,24 @@ function withinReach(a: Actor, e: Unit): boolean {
 }
 
 /**
+ * AW1's threat map asks IsCellVisibleToPlayer (0x08068F08) with the enemy's player number: the vision plane stays the
+ * computer's, but in a wood or reef of it the CO's sight into hiding places is read from the enemy. What our own such
+ * sight shows there counts only with a unit of the team beside it (the deciding one is off the unit map) or an air unit
+ * on it.
+ */
+function hiddenFromThreats(a: Actor, e: Unit): boolean {
+  const { s, rules } = a.t;
+  const idx = tileIndex(s, e.x, e.y);
+  if (a.t.game !== 'aw1' || !s.fog || !COVER.has(s.tiles[idx]!.terrain) || hasSkill(s, e.owner, 'piercingVision')) return false;
+  const there = mapUnit(a, idx);
+  if (there && searchClass(unitStats(rules, there.type)) === 'air') return false;
+  return !sides(a, idx).some((n) => {
+    const beside = mapUnit(a, n);
+    return beside !== undefined && !isEnemy(a.t, beside.owner);
+  });
+}
+
+/**
  * The acting unit's threat bitmap: tiles an enemy whose type threatens its
  * class (type table +0x1C & +0x1D; AW1 +0x16 & +0x17, 0x08068F64) and stands
  * near enough could hit; none at a fearless level (level-options.ts). The masks
@@ -105,7 +123,7 @@ export function threatOf(a: Actor): Uint8Array {
   if (a.t.options.fearless) return out;
   const own = classBit(a.u.type, a.st);
   for (const e of visibleEnemies(a.t, countsPhantoms(a.t))) {
-    if (readsCarried(a.t, e) || !((THREATENS[e.type] ?? 0) & own) || !withinReach(a, e)) continue;
+    if (readsCarried(a.t, e) || !((THREATENS[e.type] ?? 0) & own) || !withinReach(a, e) || hiddenFromThreats(a, e)) continue;
     const tiles = hitTiles(a.t, e);
     for (let i = 0; i < out.length; i++) if (tiles[i]) out[i] = 1;
   }

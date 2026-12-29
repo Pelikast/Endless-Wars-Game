@@ -23,7 +23,7 @@ describe('the switches of the setup window', () => {
       const rows = bugFixRows({ base });
       expect(rows.map((r) => r.kind === 'bugFix' && r.fix)).toEqual(bugFixesOf(base));
     }
-    expect(bugFixRows({ base: 'aw1' })).toHaveLength(9);
+    expect(bugFixRows({ base: 'aw1' })).toHaveLength(19);
     expect(bugFixRows(draft)).toHaveLength(3);
     expect(bugFixRows(draft).map((r) => rowValue(draft, r))).toEqual(['off', 'off', 'off']);
     // The line leading to them is part of the window; they are not.

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { bugFixesOf, joinGuards, type BugFixes, type BugFixId, type UnitTypeId } from '@awm/engine';
+import { bugFixesOf, joinGuards, stepGbaServiceStates, type BugFixes, type BugFixId, type UnitTypeId } from '@awm/engine';
 import { scoreAttack } from '../../src/gba/attack.js';
 import { gbaPurchase } from '../../src/gba/build.js';
-import { soldierStep } from '../../src/gba/foot.js';
+import { chooseFactory, freeFactories } from '../../src/gba/factory.js';
+import { footGoal, soldierStep } from '../../src/gba/foot.js';
 import { landerStep } from '../../src/gba/lander.js';
 import { modeGoal, searchFlood } from '../../src/gba/modes.js';
+import { canStop, moveToward } from '../../src/gba/move.js';
 import { threatOf } from '../../src/gba/threat.js';
-import { emptyTransport } from '../../src/gba/transport.js';
+import { emptyTransport, unload } from '../../src/gba/transport.js';
 import { STAY } from '../../src/ds/context.js';
 import { board, drivenAway, idx, NoLuck, profileWith, type Board } from './setup.js';
 
@@ -18,6 +20,7 @@ import { board, drivenAway, idx, NoLuck, profileWith, type Board } from './setup
 
 type Placed = [UnitTypeId, number, number, number];
 const place = (type: UnitTypeId, owner: number, x: number, y: number) => ({ type, owner, x, y });
+const aw1 = { rules: { base: 'aw1' } } as const;
 
 /** The board with `fixBugs` on its state, absent when there is none. */
 function fixed(b: Board, fixBugs: BugFixes | undefined): Board {
@@ -93,6 +96,83 @@ function mapLoadedApc(fixBugs?: BugFixes) {
   return emptyTransport(b.actor(1, 99)) !== null;
 }
 
+/** A tank's score against an enemy APC: AW1 doubles an empty one as if it carried a unit. */
+function apcScore(fixBugs?: BugFixes, loaded = false) {
+  const apc = { ...place('apc', 1, 1, 0), ...(loaded ? { cargo: [{ type: 'infantry' as const }] } : {}) };
+  const b = fixed(board(['. . . .'], [], { ...aw1, units: [place('tank', 0, 0, 0), apc] }), fixBugs);
+  const a = b.actor(1);
+  a.rng = new NoLuck(0);
+  return scoreAttack(a, idx(b, 0, 0), b.s.units[1]!);
+}
+
+/** A tank of careful 100 whose goal lies across the sea, where the goal's flood reaches no tile it can reach. */
+function unreachedMove(fixBugs?: BugFixes) {
+  const b = fixed(board(['. . . . ~ .'], [['tank', 0, 1, 0]], aw1), fixBugs);
+  b.t.rows.set('tank', { ...b.t.profile.rows.tank!, careful: 100 });
+  return moveToward(b.actor(1, 0), idx(b, 5, 0));
+}
+
+/** What an empty APC does when the only request left is a dead soldier's. */
+function deadRider(fixBugs?: BugFixes) {
+  const b = fixed(board(['. . . . . . . .'], [['apc', 0, 0, 0]], aw1), fixBugs);
+  b.s.players[0]!.gbaDeadRides = [{ id: 9, slot: 2, x: 5, y: 0, ride: 1 }];
+  return emptyTransport(b.actor(1, 99));
+}
+
+/** Where two empty APCs go, in turn, for the requests of the soldiers. */
+function transportsSent(fixBugs: BugFixes | undefined, soldiers: [number, number][]) {
+  const units: Placed[] = [['apc', 0, 0, 0], ['apc', 0, 0, 1], ...soldiers.map(([x, y]): Placed => ['infantry', 0, x, y])];
+  const b = fixed(board(['. . . . . . . . . . . .', '. . . . . . . . . . . .'], units, aw1), fixBugs);
+  soldiers.forEach((_, i) => b.t.requests.set(3 + i, 1));
+  return [1, 2].map((id) => emptyTransport(b.actor(id, 99)));
+}
+
+/** The tiles claimed when an APC drops its soldier onto a city, from a plain. */
+function dropClaims(fixBugs?: BugFixes) {
+  const units = [{ ...place('apc', 0, 1, 0), cargo: [{ type: 'infantry' as const }] }];
+  const b = fixed(board(['. . . . C- .'], [], { ...aw1, units }), fixBugs);
+  // Its place counted, so that only the claim tells the two apart (see `mapLoadedApc`).
+  delete b.s.units[0]!.aiReserved;
+  unload(b.actor(1, 99));
+  return [...b.t.claims.foot];
+}
+
+/** A loaded APC beside a city whose last drop side is in the leftmost column. */
+function columnDrop(fixBugs?: BugFixes) {
+  const units = [{ ...place('apc', 0, 2, 0), cargo: [{ type: 'infantry' as const }] }];
+  const b = fixed(board(['C- . .', '. . .'], [], { ...aw1, units }), fixBugs);
+  delete b.s.units[0]!.aiReserved;
+  return unload(b.actor(1, 99));
+}
+
+/** The port that builds a Lander when its only cargo to be is a Rocket beside the second one. */
+function landerPort(fixBugs?: BugFixes) {
+  const b = fixed(board(['P0 . . . . . . . . P0', '. . . . . . . . . .'], [['rockets', 0, 8, 1]], aw1), fixBugs);
+  return chooseFactory(b.t, 'lander', 1, freeFactories(b.t))?.idx;
+}
+
+/** The service state, at its army's turn start, of a tank with a full tank and no ammo. */
+function emptyGunService(fixBugs?: BugFixes) {
+  const b = fixed(board(['. . .'], [['tank', 0, 0, 0]], aw1), fixBugs);
+  Object.assign(b.s.units[0]!, { aiService: 'supply', ammo: 0 });
+  stepGbaServiceStates(b.s, b.rules, b.s.players[0]!);
+  return b.s.units[0]!.aiService;
+}
+
+/** A tank's search flood 6, 7 and 9 tiles away on a map with a port, its army's maxTravelTurns (profile byte 0x0E) 1. */
+function searchReach(fixBugs?: BugFixes, turns = 1, rows = ['. . . . . . . . . . P-'], type: UnitTypeId = 'tank') {
+  const players = [{ army: 'orangeStar' as const, ai: true, gbaAiProfile: profileWith({}, { radiusFactor: turns }) }, { army: 'blueMoon' as const }];
+  const b = fixed(board(rows, [[type, 0, 0, 0]], { ...aw1, players }), fixBugs);
+  const plane = searchFlood(b.actor(1));
+  return [6, 7, 9].map((x) => plane[idx(b, x, 0)]);
+}
+
+/** Whether a healthy Lander may end its move on its own port. */
+function landerOnPort(fixBugs?: BugFixes) {
+  const b = fixed(board(['P0 ~ ~'], [['lander', 0, 1, 0]], aw1), fixBugs);
+  return canStop(b.actor(1), idx(b, 0, 0));
+}
+
 const PROBES: [string, BugFixId, (fixBugs?: BugFixes) => unknown][] = [
   ['soldiers that do not fire (context.ts)', 'soldierFire', soldierFires],
   ['the wrapped attack score (attack.ts)', 'scoreWrap', attackScore],
@@ -102,6 +182,16 @@ const PROBES: [string, BugFixId, (fixBugs?: BugFixes) => unknown][] = [
   ['the guard dropped by a join (objectives.ts)', 'joinGuard', guardAfterJoin],
   ['the soldier cap (build.ts)', 'neutralCap', soldierBought],
   ['the transport the map loaded (context.ts)', 'loadedByMap', mapLoadedApc],
+  ['the empty transport’s value as a target (attack.ts)', 'transportTarget', apcScore],
+  ['the tile no flood reached (move.ts)', 'threatEdge', unreachedMove],
+  ['the dead soldier’s request (transport.ts)', 'deadRiders', deadRider],
+  ['the soldier two transports go to (transport.ts)', 'servedRider', (fixBugs) => transportsSent(fixBugs, [[6, 0]])],
+  ['the property a drop claims (transport.ts)', 'dropClaim', dropClaims],
+  ['the Lander’s port (factory.ts)', 'ferriedTypes', landerPort],
+  ['the drop from the leftmost column (transport.ts)', 'dropColumn', columnDrop],
+  ['the end of a resupply (engine gbaai.ts)', 'supplyAmmo', emptyGunService],
+  ['the search flood’s limit (modes.ts)', 'travelLimit', searchReach],
+  ['the ship’s own port (move.ts)', 'ownPort', landerOnPort],
 ];
 
 describe.each(PROBES)('%s', (_, own, probe) => {
@@ -119,5 +209,57 @@ describe('every fix at once', () => {
   it('is what each probe sees of its own', () => {
     const all = bugFixesOf('aw1');
     for (const [, own, probe] of PROBES) expect(probe(all)).toEqual(probe([own]));
+  });
+});
+
+describe('the values the new fixes give', () => {
+  it('values a loaded transport as before and an empty one at an eighth (ScoreAttackForecast 0x0805F914)', () => {
+    expect(apcScore(['transportTarget'], true)).toBe(apcScore(undefined, true));
+    expect(apcScore(['transportTarget'])!).toBeLessThan(apcScore()! / 8);
+  });
+
+  it('never takes a tile the goal’s flood missed (MoveUnitTowardCell 0x08060044)', () => {
+    expect(unreachedMove()).toEqual({ dest: 0, then: { type: 'wait' } });
+    expect(unreachedMove(['threatEdge'])).toBeNull();
+  });
+
+  it('sends the second transport to the next soldier (FindFootSoldierPickupCell 0x08061A60)', () => {
+    const soldiers: [number, number][] = [[5, 0], [11, 1]];
+    const [first, second] = transportsSent(undefined, soldiers);
+    expect(transportsSent(['servedRider'], soldiers)[0]).toEqual(first);
+    expect(transportsSent(['servedRider'], soldiers)[1]).not.toEqual(second);
+    expect(transportsSent(['servedRider'], [[6, 0]])[1]).toBe(STAY);
+  });
+
+  it('claims the city dropped onto, not the transport’s stop (TryUnloadTransport 0x08064960)', () => {
+    expect(dropClaims()).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(dropClaims(['dropClaim'])).toEqual([0, 0, 0, 0, 1, 0]);
+  });
+
+  it('drops from the leftmost column', () => {
+    expect(columnDrop()).toBeNull();
+    expect(columnDrop(['dropColumn'])).toMatchObject({ dest: 3, then: { type: 'unload', drops: [{ x: 0, y: 0 }] } });
+  });
+
+  it('limits a land unit’s search flood to maxTravelTurns × move on a map with a port (GetAiTravelCostLimit 0x0805FDA8)', () => {
+    const on = ['travelLimit'] as const;
+    const whole = searchReach();
+    // A tank's move is 6: the 7th tile is the flood's ring, the 9th is off it.
+    expect(searchReach(on)).toEqual([6, 121, -1]);
+    // No limit: no port, a profile without the byte, an air unit, or a product past 120.
+    expect(searchReach(on, 1, ['. . . . . . . . . . .'])).toEqual(whole);
+    expect(searchReach(on, 0)).toEqual(whole);
+    expect(searchReach(on, 100)).toEqual(whole);
+    expect(searchReach(on, 1, undefined, 'bCopter')).toEqual(searchReach(undefined, 1, undefined, 'bCopter'));
+  });
+
+  it('gives a soldier no property past the limit, not even on the ring (DecideFootSoldierAction 0x08064C44 adds none)', () => {
+    const goal = (fixBugs?: BugFixes) => {
+      const players = [{ army: 'orangeStar' as const, ai: true, gbaAiProfile: profileWith({}, { radiusFactor: 1 }) }, { army: 'blueMoon' as const }];
+      const b = fixed(board(['. . . . C- . P-'], [['infantry', 0, 0, 0]], { ...aw1, players }), fixBugs);
+      const a = b.actor(1);
+      return footGoal(a, searchFlood(a), false);
+    };
+    expect([goal(), goal(['travelLimit'])]).toEqual([4, -1]);
   });
 });

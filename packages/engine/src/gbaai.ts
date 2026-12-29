@@ -1,3 +1,4 @@
+import { fixesBug } from './bug-fixes.js';
 import { UNIT_TYPES, type UnitTypeId } from './ids.js';
 import { unitStats } from './query.js';
 import type { Ruleset } from './rules.js';
@@ -61,7 +62,10 @@ export const GBA_AI_ARMY_FIELDS = {
   propertyClaimDivisor: 0x0c,
   /** No reader found: kept raw. */
   unknown0D: 0x0d,
-  /** Search radius factor (sub_08058F30; dead in AW2). */
+  /**
+   * AW1's maxTravelTurns: a land unit's travel limit on a map with a port (GetAiTravelCostLimit 0x0805FDA8), which only
+   * an AW1 game with `travelLimit` fixed applies. Dead in AW2 (the search radius of sub_08058F30 is always 120).
+   */
   radiusFactor: 0x0e,
   /** Flood radius of the lander and cargo routines (sub_0805BE10, sub_0805AD90, sub_0805AE88). */
   landerRadius: 0x0f,
@@ -151,22 +155,24 @@ export const GBA_AI_DEFAULT_SERVICE: Pick<GbaAiTypeRow, 'fuel' | 'repairHp'> = {
  * 0x08068898) as a computer army's turn starts: one step of each of its
  * units' service state, which the original keeps in the unit across turns.
  * From none: repair under the row's HP (checked first), else supply with no
- * ammo or under the row's fuel %; supply ends over max fuel − 5 (ammo is not
- * looked at again), repair over 91 HP. No rule reads it, only the GBA AI.
+ * ammo or under the row's fuel %; supply ends over max fuel − 5 (AW1 and AW2
+ * do not look at ammo again, unless an AW1 game has this fixed: `supplyAmmo`),
+ * repair over 91 HP. No rule reads it, only the GBA AI.
  */
 export function stepGbaServiceStates(s: GameState, rules: Ruleset, p: Player): void {
   for (const u of s.units) {
     if (u.owner !== p.index) continue;
     const st = unitStats(rules, u.type);
+    const outOfAmmo = st.ammo > 0 && u.ammo === 0;
     if (u.aiService === 'repair') {
       if (u.hp > 91) delete u.aiService;
     } else if (u.aiService === 'supply') {
-      if (u.fuel > st.fuel - 5) delete u.aiService;
+      if (u.fuel > st.fuel - 5 && !(outOfAmmo && rules.base === 'aw1' && fixesBug(s, 'supplyAmmo'))) delete u.aiService;
     } else {
       const row = p.gbaAiProfile?.rows[u.type] ?? GBA_AI_DEFAULT_SERVICE;
       if (u.hp < row.repairHp) u.aiService = 'repair';
       // `fuel × 100 / max < row` in whole numbers, written without the division.
-      else if ((st.ammo > 0 && u.ammo === 0) || u.fuel * 100 < row.fuel * st.fuel) u.aiService = 'supply';
+      else if (outOfAmmo || u.fuel * 100 < row.fuel * st.fuel) u.aiService = 'supply';
     }
   }
 }

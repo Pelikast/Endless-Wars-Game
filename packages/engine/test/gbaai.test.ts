@@ -162,6 +162,24 @@ describe("the GBA AI's service state, stepped at a computer army's turn start (s
     expect(tank.aiService).toBeUndefined();
   });
 
+  it('with `supplyAmmo` fixed in AW1, stays in supply until the unit has ammo too', () => {
+    const { s, tank, nextBlueTurn } = game();
+    s.fixBugs = ['supplyAmmo'];
+    tank.ammo = 0;
+    nextBlueTurn();
+    expect(tank.aiService).toBe('supply');
+    nextBlueTurn();
+    expect(tank.aiService).toBe('supply');
+    tank.ammo = 1;
+    nextBlueTurn();
+    expect(tank.aiService).toBeUndefined();
+    // An unarmed unit has no ammo to wait for.
+    const apc = s.units.find((u) => u.type === 'apc')!;
+    Object.assign(apc, { aiService: 'supply', ammo: 0 });
+    nextBlueTurn();
+    expect(apc.aiService).toBeUndefined();
+  });
+
   it('takes the default thresholds without a profile and leaves the person’s army alone', () => {
     const { s, tank, nextBlueTurn } = game(false);
     const infantry = s.units.find((u) => u.owner === 0)!;

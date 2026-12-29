@@ -1,6 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AI_REVISION, nextAiAction } from '@awm/ai';
-import type { Action, BugFixes, MapDef } from '@awm/engine';
+import { bugFixesOf, GAMES, normaliseBugFixes, type Action, type BugFixes, type MapDef } from '@awm/engine';
 import {
   LocalService,
   missionSetup,
@@ -203,5 +204,17 @@ describe('the server’s calls', () => {
     await s.startDeviceRun({ key: 'k', mapId: 'm', version: 2, level: 'hard', seed: 7, aiRevision: 1, fixBugs: [], playedAt: 't' });
     expect(bodies[2]).toMatchObject({ p_fixed_bugs: false });
     expect(bodies[2]).not.toHaveProperty('p_bug_fixes');
+  });
+});
+
+describe('the server’s list of fixes', () => {
+  it('is the engine’s, in its order (a new fix takes a new migration)', () => {
+    const migrations = new URL('../../../supabase/migrations/', import.meta.url);
+    const definitions = readdirSync(migrations)
+      .sort()
+      .flatMap((file) => /function public\.known_bug_fixes[\s\S]*?unnest\(array\[([^\]]*)\]/.exec(readFileSync(new URL(file, migrations), 'utf8'))?.[1] ?? []);
+    const server = [...(definitions.at(-1) ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
+    // Every fix belongs to some game: their union, put in the table's order, is the whole table.
+    expect(server).toEqual(normaliseBugFixes(GAMES.flatMap((game) => bugFixesOf(game))));
   });
 });

@@ -1,4 +1,4 @@
-import { isProperty, playerAt, tileIndex, unitById, type GbaRide, type Unit } from '@awm/engine';
+import { fixesBug, isProperty, playerAt, tileIndex, unitById, type GbaRide, type Unit } from '@awm/engine';
 import { phantom } from '../ds/kinds.js';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
@@ -62,7 +62,7 @@ interface Rider {
  * Infantry, Mech or nothing (FindFootSoldierPickupCell 0x08061A60): carried
  * soldiers on their boarding tile (it tests no flag, so map-loaded ones too),
  * and the slots of dead units, which have no movement left, so only their own
- * tile can be the meeting.
+ * tile can be the meeting (left out of an AW1 game with `deadRiders` fixed).
  */
 function riders(a: Actor): Rider[] {
   const { t } = a;
@@ -70,7 +70,7 @@ function riders(a: Actor): Rider[] {
   const rider = (u: Unit): Rider => ({ unit: u, slot: u.slot ?? 0, ride: t.requests.get(u.id), move: moveOf(t, u.type, tileIndex(t.s, u.x, u.y)) });
   const carried = countsPhantoms(t);
   const live = t.s.units.filter((u) => u.owner === t.me && (carried || u.carriedBy === null) && (u.type === 'infantry' || u.type === 'mech')).map(rider);
-  const dead = aw1 ? playerAt(t.s, t.me).gbaDeadRides ?? [] : [];
+  const dead = aw1 && !fixesBug(t.s, 'deadRiders') ? playerAt(t.s, t.me).gbaDeadRides ?? [] : [];
   if (!dead.length) return live;
   const ghosts = dead.map((d): Rider => {
     const unit = { ...phantom(t.s.width, 'infantry', tileIndex(t.s, d.x, d.y), t.me), id: d.id };
@@ -85,22 +85,26 @@ function riders(a: Actor): Rider[] {
  * the best meeting so far; the last meeting found wins. The original then
  * marks the unit on the meeting tile as served: the tile is empty, so it
  * marks slot 0 of the army, which AW1 gives no unit (no effect). AW2's port
- * reads that mark as the army's first unit (gUnknown_03004730[0]).
+ * reads that mark as the army's first unit (gUnknown_03004730[0]). An AW1
+ * game with this fixed (`servedRider`) marks the soldier met.
  */
 function riderMeeting(a: Actor, plane: Int16Array): number {
   const { t } = a;
   const answers = ANSWERS[a.u.type === 'apc' ? 'apc' : 'tCopter'];
   let best = 0x7fff;
   let meeting = -1;
+  let met: Unit | undefined;
   for (const { unit, ride, move } of riders(a)) {
     if (t.claims.escort.get(unit.id) || !answers.has(ride ?? 0) || plane[tileIndex(t.s, unit.x, unit.y)]! > best) continue;
     const tile = meetingTile(a, plane, unit, move, 0x7fff);
     if (tile < 0) continue;
     meeting = tile;
+    met = unit;
     best = plane[tile]!;
   }
-  const first = t.game === 'aw1' ? undefined : t.s.units.find((u) => u.owner === t.me);
-  if (meeting >= 0 && first) t.claims.escort.set(first.id, (t.claims.escort.get(first.id) ?? 0) + 1);
+  let marked = t.game === 'aw1' ? undefined : t.s.units.find((u) => u.owner === t.me);
+  if (t.game === 'aw1' && fixesBug(t.s, 'servedRider')) marked = met;
+  if (meeting >= 0 && marked) t.claims.escort.set(marked.id, (t.claims.escort.get(marked.id) ?? 0) + 1);
   return meeting;
 }
 
@@ -146,7 +150,8 @@ function dropSide(a: Actor, target: number, cargo: Unit): number {
  * for the soldiers. A drop side in column 0 is refused (`stand x > 0`).
  * AW1 (TryUnloadTransport 0x08064960) claims the property of the tile the
  * transport stops on instead, not of the drop; on a tile that is none, the
- * count goes before the property array (entry -1) and nothing reads it.
+ * count goes before the property array (entry -1) and nothing reads it. An
+ * AW1 game may have either fixed (`dropColumn`, `dropClaim`).
  */
 export function unload(a: Actor): Outcome {
   const { t } = a;
@@ -159,6 +164,7 @@ export function unload(a: Actor): Outcome {
   const plane = new Map<number, number>(reach.map((i) => [i, a.moves.reach.get(i)!.cost]));
   for (const i of ringAround(t, reach)) plane.set(i, RING);
   const tiles = [...plane.keys()].sort((x, y) => x - y);
+  const column0 = t.game === 'aw1' && fixesBug(t.s, 'dropColumn');
   const pick = (value: (idx: number) => number): [number, number] | null => {
     let best = 0;
     let found: [number, number] | null = null;
@@ -170,14 +176,14 @@ export function unload(a: Actor): Outcome {
       found = [idx, side];
       best = value(idx);
     }
-    return found && found[1] % t.s.width > 0 ? found : null;
+    return found && (found[1] % t.s.width > 0 || column0) ? found : null;
   };
   const front = frontier(t, a.u);
   const property = pick((idx) => (isProperty(t.s.tiles[idx]!.terrain) && !teamOwned(t, idx) ? plane.get(idx)! : 0));
   const drop = property ?? pick((idx) => front[idx]!);
   if (!drop) return null;
   const [target, side] = drop;
-  const claimed = t.game === 'aw1' ? side : target;
+  const claimed = t.game === 'aw1' && !fixesBug(t.s, 'dropClaim') ? side : target;
   if (property && isProperty(t.s.tiles[claimed]!.terrain)) t.claims.foot[claimed]!++;
   reserve(t, a.u, places - 1);
   if (!cargo) return { dest: side, then: { type: 'wait' } };

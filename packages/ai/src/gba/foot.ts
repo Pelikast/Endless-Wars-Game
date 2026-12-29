@@ -4,7 +4,7 @@ import { fillMoves } from '../ds/range.js';
 import { pickAttack } from './attack.js';
 import { div, mapUnit, soldierFires, tileOf, unownedTarget, type Actor } from './context.js';
 import { fallback, waitsForLander } from './fallback.js';
-import { searchFlood, wake } from './modes.js';
+import { offUnitFlood, searchFlood, wake } from './modes.js';
 import { endStep, moveToward, SEARCH_RADIUS } from './move.js';
 import { board, COPTER_RIDE, LANDER_RIDE, requestRide } from './ride.js';
 import { footJoin, guard } from './service.js';
@@ -74,7 +74,8 @@ export function footGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   // The property list (sub_0804151C) then, in AW2, the missile silos at `max(0, cost − 5)` (sub_08058058).
   const list: [number, number][] = [];
   plane.forEach((d, idx) => {
-    if (d >= 0 && capturable(a, idx)) list.push([idx, d]);
+    // AW1 lists the flood alone (ListCapturablePropertiesInRange), which a travel limit can end short of a property.
+    if (!offUnitFlood(a, d) && capturable(a, idx)) list.push([idx, d]);
   });
   if (t.game === 'aw2') {
     plane.forEach((d, idx) => {

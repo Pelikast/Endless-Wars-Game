@@ -1,4 +1,4 @@
-import { isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
+import { fixesBug, isProperty, playerAt, sameTeam, tileIndex, type TerrainId, type Then, type Unit, type UnitTypeId } from '@awm/engine';
 import { STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { isShip, mapUnit, planMove, searchClass, starValue, tileOf, type Actor, type GbaGame, type Turn } from './context.js';
@@ -128,8 +128,10 @@ export function canStop(a: Actor, idx: number): boolean {
   // The other own properties hold the units whose class their table value names (0x0806049C, AW2 0x08059674, against
   // the unit's class: 2 land, 4 air, 6 sea). AW2 gives the airport 4 and the port 6; AW1's table gives the port 1, a
   // class no unit has, so its ships (a Lander on its own port included) must move off it, and the base 1 in both.
+  // An AW1 game with this fixed (`ownPort`) reads the table as AW2's.
   const cls = searchClass(a.st);
-  return (a.t.game === 'aw2' && ((tile.terrain === 'airport' && cls === 'air') || (tile.terrain === 'port' && cls === 'sea'))) || a.serviceMove;
+  const holdsItsClass = a.t.game === 'aw2' || fixesBug(s, 'ownPort');
+  return (holdsItsClass && ((tile.terrain === 'airport' && cls === 'air') || (tile.terrain === 'port' && cls === 'sea'))) || a.serviceMove;
 }
 
 /** Reachable tiles in row-major order (the original scans the map by rows). */
@@ -147,13 +149,15 @@ function ownBound(a: Actor, dist: (idx: number) => number): number {
 /** The scan of sub_080591E4 / sub_08059464 over a goal distance plane, from bound `best` (modes.md § 2 step 5); `ports`: may stop on one. */
 function scanToward(a: Actor, dist: (idx: number) => number, best: number, ports: boolean): number {
   const careful = a.row.careful >= a.roll;
+  const reachedOnly = a.t.game === 'aw1' && fixesBug(a.t.s, 'threatEdge');
   let found = -1;
   for (const [idx] of reachable(a)) {
     const d = dist(idx);
-    if (d > best || (careful && threatened(a, idx)) || !canStop(a, idx)) continue;
+    if (d > best || (reachedOnly && d === UNREACHED) || (careful && threatened(a, idx)) || !canStop(a, idx)) continue;
     if (!ports && a.t.s.tiles[idx]!.terrain === 'port') continue;
     found = idx;
-    // The quirk of careful 100: an unreached tile (0xFF) passes against 0x7FFF, then reads back as −1 and nothing else wins.
+    // The quirk of careful 100: an unreached tile (0xFF) passes against 0x7FFF, then reads back as −1 and nothing else wins
+    // (AW1's game may have it fixed: `threatEdge`).
     best = d === UNREACHED ? -1 : d;
   }
   return found;
