@@ -80,7 +80,7 @@ export function waitAt(a: Actor, dest: number): Outcome {
 /**
  * An order aimed at the tile of a listed unit which may be a phantom (`readsCarried`): the cartridge's action goes to
  * whatever stands there on the unit map. An empty tile leaves the move only; a unit the action cannot take leaves the
- * actor where it is.
+ * actor where it is. `takes` is asked once, for a unit that is there: the boarding's reserves its place (ride.ts).
  */
 export function orderOnto(a: Actor, listed: Unit, type: 'join' | 'load', takes: (there: Unit) => boolean): Outcome {
   const dest = tileIndex(a.t.s, listed.x, listed.y);

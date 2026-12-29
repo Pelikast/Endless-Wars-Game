@@ -3,6 +3,7 @@ import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
 import { isEnemy, mapUnit, reachCost, readsCarried, reserve, reservedOf, searchClass, serviceOf, teamOwned, tileOf, type Actor, type GbaGame } from './context.js';
+import { nearest, type Entry } from './modes.js';
 import { CLASS_ZERO, endStep, floodRing, moveLimit, moveToward, orderOnto, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
@@ -50,19 +51,13 @@ function joinWhenWeak(a: Actor): Outcome {
   return orderOnto(a, best, 'join', (there) => canJoin(a.t.s, a.t.rules, a.u, there));
 }
 
-/** A supplier or supply property of a list, with its flood value. */
-interface Source {
-  idx: number;
-  d: number;
-}
-
 /** sub_0805A0EC: own repair properties of the unit's class, empty or its own tile, by distance from a whole-map flood stopped by enemies; nearest, the later on ties. */
-function nearestRepair(a: Actor): Source | null {
+function nearestRepair(a: Actor): Entry | null {
   const { s } = a.t;
   const own = tileOf(a);
   const kinds = REPAIR[searchClass(a.st)];
   const plane = fillMoves(a.t, a.u, own, SEARCH_RADIUS, true);
-  let goal: Source | null = null;
+  let goal: Entry | null = null;
   s.tiles.forEach((tile, idx) => {
     if (tile.owner !== a.u.owner || !kinds.includes(tile.terrain) || plane[idx]! < 0 || (idx !== own && mapUnit(a, idx))) return;
     if (!goal || plane[idx]! <= goal.d) goal = { idx, d: plane[idx]! };
@@ -83,16 +78,13 @@ function goRepair(a: Actor): Outcome {
 
 const isCopter = (type: UnitTypeId) => type === 'bCopter' || type === 'tCopter';
 
-/** TakeNearestListEntry: the smallest value, the later entry on ties. */
-const nearestSource = (list: Source[]) => list.reduce<Source | null>((best, e) => (!best || e.d <= best.d ? e : best), null);
-
 /**
  * ListSupplyUnitsInRange 0x08061358: the army's APCs, and for a copter its Cruisers with the second slot free, in the
  * reach and its ring, in slot order. The acting unit is listed too: an APC that needs supply finds itself first, at 0.
  */
-function suppliersInReach(a: Actor): Source[] {
+function suppliersInReach(a: Actor): Entry[] {
   const ring = ringAround(a.t, a.moves.reach.keys());
-  const out: Source[] = [];
+  const out: Entry[] = [];
   for (const o of a.t.s.units) {
     if (o.owner !== a.u.owner || readsCarried(a.t, o) || !(o.type === 'apc' || (isCopter(a.u.type) && o.type === 'cruiser' && o.cargo.length < 2))) continue;
     const idx = tileIndex(a.t.s, o.x, o.y);
@@ -109,10 +101,10 @@ const SUPPLY_PROPERTIES: Record<'land' | 'air' | 'sea', readonly TerrainId[]> = 
  * ListSupplySourcesInRange 0x0806145C, row by row over a flood of 120 stopped by enemies: for a copter the army's empty
  * Cruisers, for the others its APCs, and for both the free own properties of the unit's supply kind.
  */
-function supplySources(a: Actor): Source[] {
+function supplySources(a: Actor): Entry[] {
   const copter = isCopter(a.u.type);
   const properties = SUPPLY_PROPERTIES[searchClass(a.st)];
-  const out: Source[] = [];
+  const out: Entry[] = [];
   fillMoves(a.t, a.u, tileOf(a), SEARCH_RADIUS, true).forEach((d, idx) => {
     if (d < 0) return;
     const o = mapUnit(a, idx);
@@ -131,7 +123,7 @@ function supplySources(a: Actor): Source[] {
  * (MoveUnitTowardCell never returns), so there is no second choice. Nothing listed: the phase handler runs.
  */
 function goSupplyAw1(a: Actor): Outcome {
-  const pick = nearestSource(suppliersInReach(a)) ?? nearestSource(supplySources(a));
+  const pick = nearest(suppliersInReach(a)) ?? nearest(supplySources(a));
   if (!pick) return null;
   // At a phantom's tile the cartridge boards whatever Cruiser stands there; only our own with a free place can take us.
   const there = mapUnit(a, pick.idx);

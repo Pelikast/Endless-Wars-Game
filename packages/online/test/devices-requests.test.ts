@@ -75,6 +75,10 @@ describe('turn', () => {
     expect(reason(checkMatchRequest(only({ type: 'teleport' })))).toBe('turns');
     const long = { type: 'move', unit: 1, path: Array.from({ length: 1000 }, (_, i) => [i, i]), then: { type: 'wait' } };
     expect(reason(checkMatchRequest(only(long)))).toBe('turns');
+    // The AW1 computer's memory on a map full of properties is longer than any order.
+    const memo = (tiles: number) => ({ ...END, memo: { at: 0, turnStart: { front: Array.from({ length: tiles }, (_, i) => i), enemyHoldings: 0 } } });
+    expect(reason(checkMatchRequest(only(memo(2500))))).toBe('ok');
+    expect(reason(checkMatchRequest(only(memo(25_000))))).toBe('turns');
   });
 
   it('refuses each field with its reason', () => {

@@ -1,7 +1,7 @@
 /**
  * The bugs of the original games that a game may have fixed, each on its own (`GameState.fixBugs`).
  * The ids are kept for ever, in saved games and on the server (`known_bug_fixes`, migration
- * 20261228120000, lists them in this order): never renamed nor reused, a new one added at the end.
+ * 20261229120000, lists them in this order): never renamed nor reused, a new one added at the end.
  */
 import type { GameId } from './ids.js';
 
@@ -79,7 +79,7 @@ export const bugFixGroupsOf = (base: GameId): BugFixGroup[] => GROUPS.filter((gr
 /** The fixes of a group that a game's rules have, in the table's order. */
 export const bugFixesOfGroup = (group: BugFixGroup, base: GameId): BugFixId[] => fixesUnder(base).filter((f) => f.group === group).map((f) => f.id);
 
-/** How many of a group's fixes are on. 'partial' only comes from choices saved before the groups, `true` included. */
+/** How many of a group's fixes are on. 'partial' comes from choices saved before the groups (`true` included), or made under another game's rules, whose group is smaller. */
 export function bugFixGroupState(fixBugs: BugFixes | undefined, group: BugFixGroup, base: GameId): 'off' | 'on' | 'partial' {
   const ids = bugFixesOfGroup(group, base);
   const on = ids.filter((id) => fixesBug({ fixBugs }, id)).length;

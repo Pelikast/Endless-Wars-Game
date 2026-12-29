@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset } from '@awm/engine';
+import { applyAction, createGame, GAME_RULES, playerAt, resolveRuleset } from '@awm/engine';
 import { dsNextAction } from '../src/ds/turn.js';
 import type { AiBehaviour } from '../src/ds/context.js';
 import { searchAction, type Policy, type Search } from '../src/search.js';
@@ -34,5 +34,22 @@ describe('the upper levels search', () => {
       return log;
     };
     expect(play()).toEqual(play());
+  });
+
+  it('leaves out the memory of a look-ahead that set other units aside (AW1: their phase would be passed for good)', () => {
+    const field = map(['. . . .', 'H0 . . H1'], [['infantry', 0, 0, 0], ['tank', 0, 1, 0], ['infantry', 1, 2, 0]], { rules: { base: 'aw1' } });
+    const aw1 = resolveRuleset(field.rules, GAME_RULES);
+    const s = createGame(field, aw1, 1);
+    const [foot, tank] = s.units;
+    // The first unit waits; the tank attacks only from a turn that does not remember it, as the look-ahead's does not.
+    const own: Policy = (g) => {
+      const at = (id: number) => g.units.find((u) => u.id === id);
+      if (g.current !== 0) return { type: 'endTurn' };
+      if (!at(foot!.id)?.done) return { type: 'move', unit: foot!.id, path: [], then: { type: 'wait' }, memo: { at: 1 } };
+      if (!playerAt(g, 0).gbaAiMemory && !at(tank!.id)?.done) return { type: 'move', unit: tank!.id, path: [], then: { type: 'attack', x: 2, y: 0 }, memo: { at: 9 } };
+      return { type: 'endTurn' };
+    };
+    const played = searchAction(s, aw1, { alternatives: [], others: 1 }, own, own);
+    expect(played).toEqual({ type: 'move', unit: tank!.id, path: [], then: { type: 'attack', x: 2, y: 0 } });
   });
 });

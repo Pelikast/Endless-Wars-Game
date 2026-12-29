@@ -13,13 +13,13 @@ import { baseDamage, sectorValue } from './sectors.js';
  * a placed unit with it waits until it can attack.
  */
 
-/** A goal list entry {tile, distance}; sub_08059C00 takes the smallest distance, the later entry on ties. */
-interface Entry {
+/** A goal list entry {tile, distance}; sub_08059C00 (AW1 TakeNearestListEntry) takes the smallest distance, the later entry on ties. */
+export interface Entry {
   idx: number;
   d: number;
 }
 
-function nearest<E extends Entry>(list: E[], ok: (e: E) => boolean = () => true, laterOnTies = true): E | null {
+export function nearest<E extends Entry>(list: E[], ok: (e: E) => boolean = () => true, laterOnTies = true): E | null {
   let best: E | null = null;
   for (const e of list) if (ok(e) && (!best || e.d < best.d || (laterOnTies && e.d === best.d))) best = e;
   return best;

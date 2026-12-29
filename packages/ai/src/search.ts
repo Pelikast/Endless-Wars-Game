@@ -65,7 +65,8 @@ function candidates(s: GameState, rules: Ruleset, search: Search, own: Policy, g
     if (!u) break;
     u.done = true;
     a = own(aside, rules, game);
-    add(a);
+    // Its memory is the one of a turn where the units before it had acted: kept, they would never move.
+    add(withoutMemo(a));
   }
   for (const m of objectiveMoves(s, rules)) add(m);
   return out;

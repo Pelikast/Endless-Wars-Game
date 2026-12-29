@@ -230,14 +230,15 @@ export interface GbaDeadRide {
   ride: GbaRide;
 }
 
-const COUNTERS = ['foot', 'indirect', 'direct'] as const;
+/** The kinds of property and target claims the memory adds up. */
+export const GBA_CLAIM_KINDS = ['foot', 'indirect', 'direct'] as const;
 
 /** Adds a decision of `p`'s AW1 computer to the turn's memory, and writes its requests, places and service states on the units. */
 export function rememberGbaAi(s: GameState, p: Player, memo: GbaAiMemo): void {
   const was = p.gbaAiMemory;
   const next: GbaAiMemo = { at: memo.at };
   if (memo.queue) next.queue = [...memo.queue];
-  for (const key of COUNTERS) {
+  for (const key of GBA_CLAIM_KINDS) {
     const claims = [...(was?.[key] ?? []), ...(memo[key] ?? [])];
     if (claims.length) next[key] = claims;
   }

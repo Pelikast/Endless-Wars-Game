@@ -12,6 +12,8 @@ const MAX_FUNDS = 999_990;
 const MAX_CO_ID = 64;
 /** Longest order, in characters of JSON: a long path with a full unload fits many times over. */
 const MAX_ACTION_CHARS = 4096;
+/** The same with the AW1 computer's memory (`Action.memo`), which a device battle's chunk holds: it lists up to a tile per property of the map. */
+const MAX_COMPUTER_ACTION_CHARS = 32_768;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -33,10 +35,10 @@ export function checkSettings(v: unknown): MatchSettings | null {
   return turnHours === undefined ? null : { fog: v.fog, funds: v.funds, turnHours };
 }
 
-function checkOrder(v: unknown, allowed: ReadonlySet<string>): v is Action {
+function checkOrder(v: unknown, allowed: ReadonlySet<string>, maxChars: number): v is Action {
   if (!isObject(v) || typeof v.type !== 'string' || !allowed.has(v.type)) return false;
   try {
-    return JSON.stringify(v).length <= MAX_ACTION_CHARS;
+    return JSON.stringify(v).length <= maxChars && JSON.stringify({ ...v, memo: undefined }).length <= MAX_ACTION_CHARS;
   } catch {
     // Not plain JSON (a cycle, a BigInt): nothing the game sends.
     return false;
@@ -44,7 +46,7 @@ function checkOrder(v: unknown, allowed: ReadonlySet<string>): v is Action {
 }
 
 /** An order's shape: a known type and a bounded size (the engine then decides whether it is legal). */
-export const checkAction = (v: unknown): v is Action => checkOrder(v, PLAYED_ACTIONS);
+export const checkAction = (v: unknown): v is Action => checkOrder(v, PLAYED_ACTIONS, MAX_ACTION_CHARS);
 
 /** The same for an order inside a device battle's chunk (`DEVICE_ACTIONS`): the devices' engines decide whether it is legal. */
-export const checkDeviceAction = (v: unknown): v is Action => checkOrder(v, DEVICE_ACTIONS);
+export const checkDeviceAction = (v: unknown): v is Action => checkOrder(v, DEVICE_ACTIONS, MAX_COMPUTER_ACTION_CHARS);

@@ -1,4 +1,4 @@
-import { playerAt, type Action, type GbaAiMemo } from '@awm/engine';
+import { GBA_CLAIM_KINDS, playerAt, type Action, type GbaAiMemo } from '@awm/engine';
 import type { Claims, Turn } from './context.js';
 import { turnStartOf } from './modes.js';
 
@@ -23,8 +23,6 @@ export interface Memory {
   /** The action with what this decision added to the turn's memory, to resume at `cursor`. */
   remember: (action: Action, cursor: Cursor) => Action;
 }
-
-const COUNTERS = ['foot', 'indirect', 'direct'] as const;
 
 /** The tiles claimed since `before`, once per claim, in tile order. */
 function newClaims(now: Int16Array, before: Int16Array): number[] {
@@ -67,7 +65,7 @@ function changedPlaces(t: Turn): [number, number][] {
 /** Loads the turn's memory into `t`: claims, escorts, the units' requests, the purchases left and what the turn's start worked out. */
 export function recall(t: Turn): Memory {
   const stored = playerAt(t.s, t.me).gbaAiMemory;
-  for (const key of COUNTERS) for (const idx of stored?.[key] ?? []) t.claims[key][idx]!++;
+  for (const key of GBA_CLAIM_KINDS) for (const idx of stored?.[key] ?? []) t.claims[key][idx]!++;
   for (const id of stored?.escort ?? []) t.claims.escort.set(id, (t.claims.escort.get(id) ?? 0) + 1);
   for (const u of t.s.units) if (u.owner === t.me && u.aiRide) t.requests.set(u.id, u.aiRide);
   t.buysLeft = stored?.buysLeft ?? null;
@@ -79,7 +77,7 @@ export function recall(t: Turn): Memory {
     remember(action, cursor) {
       const memo: GbaAiMemo = { at: cursor.at };
       if (cursor.queue) memo.queue = cursor.queue;
-      for (const key of COUNTERS) {
+      for (const key of GBA_CLAIM_KINDS) {
         const claims = newClaims(t.claims[key], before[key]);
         if (claims.length) memo[key] = claims;
       }

@@ -54,7 +54,8 @@ interface Rider {
   unit: Unit;
   slot: number;
   ride: GbaRide | undefined;
-  move: number;
+  /** Its movement, worked out only for a soldier the transport may go to. */
+  move: () => number;
 }
 
 /**
@@ -67,14 +68,14 @@ interface Rider {
 function riders(a: Actor): Rider[] {
   const { t } = a;
   const aw1 = t.game === 'aw1';
-  const rider = (u: Unit): Rider => ({ unit: u, slot: u.slot ?? 0, ride: t.requests.get(u.id), move: moveOf(t, u.type, tileIndex(t.s, u.x, u.y)) });
+  const rider = (u: Unit): Rider => ({ unit: u, slot: u.slot ?? 0, ride: t.requests.get(u.id), move: () => moveOf(t, u.type, tileIndex(t.s, u.x, u.y)) });
   const carried = countsPhantoms(t);
   const live = t.s.units.filter((u) => u.owner === t.me && (carried || u.carriedBy === null) && (u.type === 'infantry' || u.type === 'mech')).map(rider);
   const dead = aw1 && !fixesBug(t.s, 'deadRiders') ? playerAt(t.s, t.me).gbaDeadRides ?? [] : [];
   if (!dead.length) return live;
   const ghosts = dead.map((d): Rider => {
     const unit = { ...phantom(t.s.width, 'infantry', tileIndex(t.s, d.x, d.y), t.me), id: d.id };
-    return { unit, slot: d.slot, ride: d.ride, move: 0 };
+    return { unit, slot: d.slot, ride: d.ride, move: () => 0 };
   });
   return [...live, ...ghosts].sort((x, y) => x.slot - y.slot);
 }
@@ -96,7 +97,7 @@ function riderMeeting(a: Actor, plane: Int16Array): number {
   let met: Unit | undefined;
   for (const { unit, ride, move } of riders(a)) {
     if (t.claims.escort.get(unit.id) || !answers.has(ride ?? 0) || plane[tileIndex(t.s, unit.x, unit.y)]! > best) continue;
-    const tile = meetingTile(a, plane, unit, move, 0x7fff);
+    const tile = meetingTile(a, plane, unit, move(), 0x7fff);
     if (tile < 0) continue;
     meeting = tile;
     met = unit;
