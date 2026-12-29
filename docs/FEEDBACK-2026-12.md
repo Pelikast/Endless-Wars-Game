@@ -522,7 +522,7 @@ transport and its cargo (lot L).
   - the public key loses the table rights no screen uses (migration `20261229130000_client_table_grants.sql`);
   - seven unused texts removed, duplicates merged, README, CONTRIBUTING, SECURITY and `supabase/README.md` brought up to date, a line at the top of the dated journals.
 - [x] Publication: migrations `20261229120000_more_bug_fixes.sql` and `20261229130000_client_table_grants.sql`, eight functions, both repositories.
-- [ ] The AW1 challenges in stock tried again with the new computer (about a third of the 432 days ahead; `daily:gather -- --retry`).
+- [x] The 99 AW1 challenges in stock tried again with the new computer (29/12/2026): 63 still pass, 36 (from 17/01/2027 on) replaced on their day by new AW1 maps that pass the same trial, no pair of COs twice within 14 days.
 - [ ] Emulator check of the main gaps.
 
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
