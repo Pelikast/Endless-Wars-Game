@@ -31,8 +31,20 @@ function probe(t: Turn, u: Unit, type: UnitTypeId, idx: number): Unit {
 }
 
 /**
- * The search flood (sub_08058F30 radius 120, flag 0) and its rings
- * (sub_08059AEC: one per point of max range, valued 0x79, 0x7A…): -1 off it.
+ * The rings of the search flood: AW2 one per point of the max range with the CO's bonus, at least one (sub_08059AEC);
+ * AW1 (ExtendRangeByAttackRange) the unit table's max range when above 1, else its min range, so none for an APC.
+ */
+function ringCount(a: Actor): number {
+  if (a.t.game === 'aw2') return Math.max(1, attackRange(a.t.s, a.t.rules, a.u)[1]);
+  return a.st.maxRange > 1 ? a.st.maxRange : a.st.minRange;
+}
+
+/** AW1's goals that flood without rings (MoveToDefendHq, MoveTowardStrongestEnemySector): a ring tile of the search flood is off theirs. */
+const offUnitFlood = (a: Actor, d: number) => d < 0 || (a.t.game === 'aw1' && d > SEARCH_RADIUS);
+
+/**
+ * The search flood (sub_08058F30 radius 120, flag 0) and its rings, valued
+ * 0x79, 0x7A…: -1 off it.
  */
 export function searchFlood(a: Actor): Int16Array {
   const plane = fillMoves(a.t, a.u, tileOf(a), SEARCH_RADIUS, false);
@@ -40,7 +52,7 @@ export function searchFlood(a: Actor): Int16Array {
   plane.forEach((v, i) => {
     if (v >= 0) marked.push(i);
   });
-  const rings = Math.max(1, attackRange(a.t.s, a.t.rules, a.u)[1]);
+  const rings = ringCount(a);
   for (let k = 1; k <= rings; k++) {
     const ring = [...ringAround(a.t, marked)];
     for (const i of ring) plane[i] = SEARCH_RADIUS + k;
@@ -69,16 +81,30 @@ function enemyHqGoal(a: Actor, plane: Int16Array): number {
   const { s } = a.t;
   const ship = isShip(a.st);
   const hqs = tilesWhere(a.t, (terrain, owner) => terrain === 'hq' && owner !== null && isEnemy(a.t, owner) && !playerAt(s, owner).defeated);
+  // AW1 walks the players, not the map (FindNearestEnemyHq 0x0805FE04): the lowest number keeps a tie.
+  if (a.t.game === 'aw1') hqs.sort((x, y) => (s.tiles[x]!.owner ?? 0) - (s.tiles[y]!.owner ?? 0));
   let best: Entry | null = null;
   for (const idx of hqs) {
     const d = ship ? Math.abs((idx % s.width) - a.u.x) + Math.abs(Math.floor(idx / s.width) - a.u.y) : plane[idx]!;
     if (d >= 0 && (!best || d < best.d)) best = { idx, d };
   }
   if (!best || !ship) return best?.idx ?? FALLBACK;
-  const hq = best.idx;
+  return waterNear(a, best.idx);
+}
+
+/**
+ * The sea, port or shoal tile nearest an HQ within 7 (sub_080590DC). AW1 (MoveUnitToShoalOrPortNear) measures it with
+ * a Fighter's flood, which the weather slows, and ends the decision when there is none.
+ */
+function waterNear(a: Actor, hq: number): number {
+  const { s } = a.t;
+  const wet = tilesWhere(a.t, (terrain) => terrain === 'sea' || terrain === 'port' || terrain === 'shoal');
+  if (a.t.game === 'aw1') {
+    const flood = fillMoves(a.t, probe(a.t, a.u, 'fighter', hq), hq, 7, false);
+    return nearest(entries(flood, wet), undefined, false)?.idx ?? END_STEP;
+  }
   const plain = (i: number) => Math.abs((i % s.width) - (hq % s.width)) + Math.abs(Math.floor(i / s.width) - Math.floor(hq / s.width));
-  const water = tilesWhere(a.t, (terrain, _o, i) => (terrain === 'sea' || terrain === 'port' || terrain === 'shoal') && plain(i) <= 7);
-  return nearest(water.map((idx) => ({ idx, d: plain(idx) })), undefined, false)?.idx ?? FALLBACK;
+  return nearest(wet.filter((i) => plain(i) <= 7).map((idx) => ({ idx, d: plain(idx) })), undefined, false)?.idx ?? FALLBACK;
 }
 
 /**
@@ -90,7 +116,10 @@ function enemyHqGoal(a: Actor, plane: Int16Array): number {
 function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   const { s } = a.t;
   const ship = isShip(a.st);
-  const escorted = s.units.filter((u) => u.owner === a.t.me && u.carriedBy === null && (ship ? u.type === 'lander' : u.type === 'infantry' || u.type === 'mech'));
+  // AW1 reads the unit map, the deciding unit off it.
+  const escorted = s.units.filter(
+    (u) => u.owner === a.t.me && u.carriedBy === null && !(a.t.game === 'aw1' && u.id === a.u.id) && (ship ? u.type === 'lander' : u.type === 'infantry' || u.type === 'mech'),
+  );
   const list = escorted.map((u) => ({ idx: tileIndex(s, u.x, u.y), d: plane[tileIndex(s, u.x, u.y)]!, id: u.id }));
   if (ship || a.t.game === 'aw1') list.sort((x, y) => x.idx - y.idx);
   const pick = nearest(list, (e) => e.d >= 0 && !a.t.claims.escort.get(e.id));
@@ -98,11 +127,27 @@ function escortGoal(a: Actor, plane: Int16Array, claim: boolean): number {
   return pick?.idx ?? FALLBACK;
 }
 
-/** sub_08061CF8: Σ over the living enemy armies of their holdings (+1 each); AW1 counts it once, as its turn starts. */
+/**
+ * AW1's count of the army slots a map leaves unused: BuildPlayerEnemyMasks sets a bit for each of the four of another
+ * team, and CountPlayerProperties gives 1 for one with nothing. The maps' team bytes give an unused slot a team of its
+ * own, but on the three-army maps with two allies (teams 1, 2, 2, 2), where it is theirs.
+ */
+function unusedSlotEnemies(t: Turn): number {
+  const { players } = t.s;
+  const last = players[players.length - 1]!;
+  const theirsAndMine = !isEnemy(t, last.index) && players.some((p) => p !== last && p.team === last.team);
+  return theirsAndMine ? 0 : Math.max(0, 4 - players.length);
+}
+
+/**
+ * sub_08061CF8: Σ over the living enemy armies of their holdings (+1 each). AW1 (CountEnemyProperties 0x0806871C)
+ * counts it once, as its turn starts, over every slot of another team, the defeated and the unused ones included.
+ */
 export function enemyHoldings(t: Turn): number {
   if (t.turnStart) return t.turnStart.enemyHoldings;
-  let e = 0;
-  for (const p of t.s.players) if (!p.defeated && isEnemy(t, p.index)) e += holdings(t, p.index);
+  const aw1 = t.game === 'aw1';
+  let e = aw1 ? unusedSlotEnemies(t) : 0;
+  for (const p of t.s.players) if ((aw1 || !p.defeated) && isEnemy(t, p.index)) e += holdings(t, p.index);
   return e;
 }
 
@@ -200,7 +245,7 @@ function massGoal(a: Actor, plane: Int16Array): number {
   let bestStars = 0;
   let goal = FALLBACK;
   plane.forEach((d, idx) => {
-    if (d < 0) return;
+    if (offUnitFlood(a, d)) return;
     const v = sectorValue(a.t, idx % s.width, Math.floor(idx / s.width));
     if (best > v) return;
     best = v;
@@ -223,7 +268,7 @@ function defendHqGoal(a: Actor, plane: Int16Array): number {
   let bestDist = Infinity;
   let goal = END_STEP;
   around.forEach((d, idx) => {
-    if (d < 1 || plane[idx]! < 0) return;
+    if (d < 1 || offUnitFlood(a, plane[idx]!)) return;
     const stars = starValue(a, idx);
     if (stars >= bestStars && d < bestDist) {
       bestStars = stars;

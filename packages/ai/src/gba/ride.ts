@@ -1,8 +1,8 @@
 import { tileIndex, unitStats, type GbaRide, type Unit, type UnitTypeId } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { phantom } from '../ds/kinds.js';
-import { planMove, reachCost, tileOf, type Actor, type Turn } from './context.js';
-import { floodRing } from './move.js';
+import { planMove, readsCarried, reachCost, reserve, reservedOf, tileOf, type Actor, type Turn } from './context.js';
+import { floodRing, orderOnto } from './move.js';
 
 /**
  * A soldier asking for a ride and boarding (docs/research/gba-ai/foot.md § 4):
@@ -20,18 +20,24 @@ export const LANDER_RIDE: GbaRide = 3;
 export const moveOf = (t: Turn, type: UnitTypeId, idx: number) => planMove(t, phantom(t.s.width, type, idx, t.me));
 
 /**
- * sub_0805FC1C: the first own transport (slot order) the unit can reach this
- * turn and fits in: an empty APC or T-Copter (whatever the request), a Lander
- * with a free slot only for a unit waiting for one.
+ * sub_0805FC1C (AW1 FindReachableTransport 0x08066610): the first own transport
+ * (slot order) the unit can reach this turn and fits in: an empty APC or
+ * T-Copter (whatever the request), a Lander with a free slot only for a unit
+ * waiting for one. AW1 marks the ones it passes over as taken (`reserve`).
  */
 function transportFor(a: Actor, request: GbaRide | undefined): Unit | null {
   const { s, rules } = a.t;
   for (const o of s.units) {
-    if (o.owner !== a.u.owner || o.carriedBy !== null || o.id === a.u.id || reachCost(a, tileIndex(s, o.x, o.y)) < 0) continue;
+    if (o.owner !== a.u.owner || readsCarried(a.t, o) || o.id === a.u.id || reachCost(a, tileIndex(s, o.x, o.y)) < 0) continue;
     const carries = unitStats(rules, o.type).carries;
     if (!carries?.types.includes(a.u.type)) continue;
-    if ((o.type === 'apc' || o.type === 'tCopter') && o.cargo.length === 0) return o;
-    if (o.type === 'lander' && request === LANDER_RIDE && o.cargo.length < carries.capacity) return o;
+    if (o.type === 'apc' || o.type === 'tCopter') {
+      if (reservedOf(a.t, o) === 0 && o.cargo.length === 0) return o;
+      reserve(a.t, o, 1);
+    } else if (o.type === 'lander' && request === LANDER_RIDE) {
+      if (reservedOf(a.t, o) !== 2 && o.cargo.length < carries.capacity) return o;
+      reserve(a.t, o, 2);
+    }
   }
   return null;
 }
@@ -42,7 +48,13 @@ export function board(a: Actor): Outcome {
   const o = transportFor(a, request);
   if (!o) return null;
   a.t.requests.delete(a.u.id);
-  return { dest: tileIndex(a.t.s, o.x, o.y), then: { type: 'load' } };
+  return orderOnto(a, o, 'load', (there) => {
+    // The place is counted on whatever stands there (TryBoardReachableTransport), taken or not.
+    if (there.owner !== a.u.owner) return false;
+    reserve(a.t, there, reservedOf(a.t, there) + 1);
+    const carries = unitStats(a.t.rules, there.type).carries;
+    return !!carries?.types.includes(a.u.type) && there.cargo.length < carries.capacity;
+  });
 }
 
 /**

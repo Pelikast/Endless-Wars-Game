@@ -61,6 +61,11 @@ function loadCargo(s: GameState, rules: Ruleset, tr: Unit, cargo: readonly MapCa
     applyPlacement(u, c);
     u.carriedBy = tr.id;
     tr.cargo.push(u.id);
+    // AW1's unit lists set the flag byte alone and leave aiReservedPlaces at 0 (CreateUnitsFromList).
+    if (rules.base === 'aw1') {
+      u.mapCargo = true;
+      tr.aiReserved = 0;
+    }
   }
   return true;
 }

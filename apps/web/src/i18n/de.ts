@@ -49,6 +49,7 @@ export const de: Messages = {
       neutralCap: 'Zu wenige Soldaten',
       sectorGrid: 'Stärkster Sektor ignoriert',
       hqLimit: 'Feindliches HQ übersehen',
+      loadedByMap: 'Ladung übersehen',
     },
     help: {
       soldierFire: 'Die Soldaten des Computers greifen oft nicht an, wenn es sicher ist, und greifen an, wenn es riskant ist: Die Prüfung ist verkehrt herum geschrieben.',
@@ -59,6 +60,7 @@ export const de: Messages = {
       neutralCap: 'Beim Entscheid über den Kauf von Soldaten zählt der Computer neutrale Gebäude nie mit: Er kauft zu wenige, um sie einzunehmen.',
       sectorGrid: 'Manche Einheiten des Computers sollen in den Teil der Karte ziehen, in dem der Gegner am stärksten ist, doch das Spiel trägt diese Information nie ein.',
       hqLimit: 'Der Computer sucht das feindliche HQ nur unter den ersten 32 Gebäuden seiner Liste: Auf großen Karten kann er es übersehen.',
+      loadedByMap: 'Ein Transporter, den die Karte schon beladen aufstellt, gilt dem Computer als leer: Er bringt die Einheit nirgendwohin.',
     },
   },
   mainMenu: {

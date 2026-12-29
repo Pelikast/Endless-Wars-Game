@@ -2,7 +2,7 @@ import { unitById, type Unit } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { phantom } from '../ds/kinds.js';
 import { fillMoves, isShore } from '../ds/range.js';
-import { lastSide, occupied, passable, reachCost, sides, tileOf, type Actor } from './context.js';
+import { countsPhantoms, lastSide, mapUnit, occupied, passable, reachCost, reserve, reservedOf, sides, tileOf, type Actor } from './context.js';
 import { freeFactories } from './factory.js';
 import { endStep, floodRing, moveByFlood, moveLimit, moveToward, SEARCH_RADIUS, waitAt } from './move.js';
 import { LANDER_RIDE } from './ride.js';
@@ -42,7 +42,8 @@ function pickups(a: Actor, plane: Int16Array): (Entry & { unit: Unit })[] {
   const out: (Entry & { unit: Unit })[] = [];
   for (const u of t.s.units) {
     const idx = t.s.width * u.y + u.x;
-    if (u.owner !== t.me || u.carriedBy !== null || t.requests.get(u.id) !== LANDER_RIDE || t.claims.escort.get(u.id)) continue;
+    // ListUnitsAwaitingLanderInRange 0x08061600 tests no flag: a carried unit that still asks is listed where it boarded.
+    if (u.owner !== t.me || (u.carriedBy !== null && !countsPhantoms(t)) || t.requests.get(u.id) !== LANDER_RIDE || t.claims.escort.get(u.id)) continue;
     if (plane[idx]! >= 0 && shoreSide(a, plane, idx) >= 0) out.push({ idx, d: plane[idx]!, unit: u });
   }
   return out;
@@ -78,7 +79,9 @@ function meet(a: Actor): Outcome {
   const list = pickups(a, plane);
   for (let e = takeNearest(list); e; e = takeNearest(list)) {
     const { escort } = a.t.claims;
-    escort.set(e.unit.id, (escort.get(e.unit.id) ?? 0) + 1);
+    // AW1 counts the mark on the unit that stands on the tile (none there for a phantom).
+    const met = a.t.game === 'aw1' ? mapUnit(a, e.idx) : e.unit;
+    if (met) escort.set(met.id, (escort.get(met.id) ?? 0) + 1);
     const side = shoreSide(a, plane, e.idx);
     if (side < 0) continue;
     const back = fillMoves(a.t, phantom(a.t.s.width, a.u.type, side, a.t.me), side, SEARCH_RADIUS, true)[tileOf(a)]!;
@@ -112,6 +115,7 @@ function landAt(a: Actor, pos: number): Outcome {
     const other = lastSide(a, pos, (n) => dropDirection(pos, n) !== taken && open(second)(n));
     if (other >= 0 && sideSuits(a.t, second, other)) drops.push({ unit: second.id, x: other % s.width, y: Math.floor(other / s.width) });
   }
+  reserve(a.t, a.u, reservedOf(a.t, a.u) - drops.length);
   return { dest: pos, then: { type: 'unload', drops } };
 }
 
@@ -141,8 +145,9 @@ function deliver(a: Actor, zone: Uint8Array): Outcome {
 
 /** sub_0805E160: an empty Lander meets the waiting units, a loaded one lands its cargo (sub_0805B3F4). */
 export function landerStep(a: Actor): Outcome {
+  if (!reservedOf(a.t, a.u)) return meet(a);
   const cargo = a.u.cargo[0] === undefined ? undefined : unitById(a.t.s, a.u.cargo[0]);
-  if (!cargo) return meet(a);
+  if (!cargo) return null;
   const zone = cargoZone(a.t, cargo);
   if (zone === END) return endStep(a);
   return zone ? deliver(a, zone) : null;

@@ -1,7 +1,7 @@
 import { isProperty, type UnitTypeId } from '@awm/engine';
 import type { Outcome } from '../ds/context.js';
 import { fillMoves, isShore } from '../ds/range.js';
-import { isListed, lastSide, occupied, reachCost, tileOf, type Actor, type Turn } from './context.js';
+import { isListed, lastSide, occupied, reachCost, reservedOf, tileOf, type Actor, type Turn } from './context.js';
 import { endStep, moveLimit, moveToward, SEARCH_RADIUS, waitAt } from './move.js';
 import { board, LANDER_RIDE } from './ride.js';
 
@@ -28,7 +28,7 @@ const NO_LANDER = 0x7f;
  * when the army has no such Lander.
  */
 function landerZones(t: Turn): Int16Array | null {
-  const landers = t.s.units.filter((u) => u.owner === t.me && u.type === 'lander' && u.carriedBy === null && u.cargo.length <= 1);
+  const landers = t.s.units.filter((u) => u.owner === t.me && u.type === 'lander' && u.carriedBy === null && reservedOf(t, u) <= 1);
   if (!landers.length) return null;
   const zone = new Int16Array(t.s.width * t.s.height).fill(NO_LANDER);
   for (const l of landers) {

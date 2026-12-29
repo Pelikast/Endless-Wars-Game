@@ -3,7 +3,7 @@ import { shownHp } from './combat.js';
 import { attack } from './attack.js';
 import { fail } from './errors.js';
 import { actingVision, canSeeUnit } from './fog.js';
-import { rememberGbaAi, type GbaAiMemo } from './gbaai.js';
+import { rememberGbaAi, settleReserved, type GbaAiMemo } from './gbaai.js';
 import { engageCaptureLuckLock } from './luck.js';
 import { joinGuards, placeGuards } from './objectives.js';
 import type { PlayerIndex, TerrainId, UnitTypeId } from './ids.js';
@@ -195,7 +195,8 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
   const events: GameEvent[] = [];
   // Before the order plays: a unit it removes must leave with its request, and End turn drops the turn's memory.
   const actor = playerAt(s, s.current);
-  if (a.memo && actor.ai && rules.base === 'aw1') rememberGbaAi(s, actor, a.memo);
+  const memo = actor.ai && rules.base === 'aw1' ? a.memo : undefined;
+  if (memo) rememberGbaAi(s, actor, memo);
   switch (a.type) {
     case 'move':
       doMove(s, rules, a.unit, a.path, a.then, events);
@@ -232,6 +233,7 @@ export function applyAction(s: GameState, rules: Ruleset, a: Action): GameEvent[
       // Actions come from the network too (ranked replays): refuse unknown types rather than skip them.
       fail('unknown action');
   }
+  if (memo) settleReserved(s, memo);
   if (s.winnerTeam === null) runHeldEvents(s, rules, events);
   runLimits(s, rules, events);
   return events;
@@ -506,6 +508,7 @@ function unload(s: GameState, rules: Ruleset, { u, unseen }: PlannedMove, drops:
     c.x = d.x;
     c.y = d.y;
     c.done = true;
+    delete c.mapCargo;
     u.cargo = u.cargo.filter((x) => x !== c.id);
   }
   return false;

@@ -48,6 +48,8 @@ export function joinInMoversSlot(s: GameState, mover: Unit, standing: Unit): voi
   standing.slot = mover.slot!;
   delete standing.aiRide;
   delete standing.aiService;
+  delete standing.aiReserved;
+  if (mover.aiReserved !== undefined) standing.aiReserved = mover.aiReserved;
   if (mover.aiRide) standing.aiRide = mover.aiRide;
   if (mover.aiService) standing.aiService = mover.aiService;
   s.units = s.units.flatMap((x) => (x === standing ? [] : x === mover ? [standing] : [x]));

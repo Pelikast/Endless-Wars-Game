@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, createGame, GAME_RULES, resolveRuleset, unitById, type GameState, type MapDef, type MapUnitPlacement, type Ruleset } from '../src/index.js';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, unitById, type GameState, type GbaAiMemo, type MapDef, type MapUnitPlacement, type Ruleset } from '../src/index.js';
 
 /** AW1's unit slots (FindFreeUnitSlot 0x080240C0, JoinUnits 0x08026470) and the memory its computer keeps in them. */
 
@@ -120,5 +120,48 @@ describe('the AW1 computer’s memory (Action.memo)', () => {
       expect(g.s.players[0]!.gbaAiMemory).toBeUndefined();
       expect(unitById(g.s, 1)!.aiRide).toBeUndefined();
     }
+  });
+});
+
+describe('the AW1 computer’s places on transports, service states and purchase attempts', () => {
+  /** An APC the map loaded with a soldier, and another soldier to board a second one. */
+  const loaded = (base: 'aw1' | 'aw2' = 'aw1') => game([{ type: 'apc', owner: 0, x: 0, y: 0, cargo: [{ type: 'infantry' }] }, infantry(1, 7, 2), { type: 'apc', owner: 0, x: 3, y: 0 }, infantry(0, 4, 0)], base);
+  const wait = (g: Game, unit: number, memo: GbaAiMemo) => applyAction(g.s, g.rules, { type: 'move', unit, path: [], then: { type: 'wait' }, memo });
+
+  it('marks what an AW1 map loads: the cargo’s flag byte and no place on the transport', () => {
+    const g = loaded();
+    expect(unitById(g.s, 1)!.aiReserved).toBe(0);
+    expect(unitById(g.s, 2)).toMatchObject({ carriedBy: 1, mapCargo: true });
+    const other = loaded('aw2');
+    expect(unitById(other.s, 1)!.aiReserved).toBeUndefined();
+    expect(unitById(other.s, 2)!.mapCargo).toBeUndefined();
+  });
+
+  it('a unit that steps off loses the map’s mark', () => {
+    const g = loaded();
+    applyAction(g.s, g.rules, { type: 'move', unit: 1, path: [], then: { type: 'unload', drops: [{ unit: 2, x: 0, y: 1 }] } });
+    expect(unitById(g.s, 2)!.mapCargo).toBeUndefined();
+  });
+
+  it('writes a count of places, and drops it once the order leaves it equal to the cargo', () => {
+    const g = loaded();
+    wait(g, 4, { at: 1, reserved: [[1, 1], [4, 1]] });
+    expect(unitById(g.s, 1)!.aiReserved).toBeUndefined();
+    expect(unitById(g.s, 4)!.aiReserved).toBe(1);
+    const boarding = game([infantry(0, 1, 0), infantry(1, 7, 2), { type: 'apc', owner: 0, x: 2, y: 0 }]);
+    applyAction(boarding.s, boarding.rules, { type: 'move', unit: 1, path: [[2, 0]], then: { type: 'load' }, memo: { at: 1, reserved: [[3, 1]] } });
+    expect(unitById(boarding.s, 3)!.aiReserved).toBeUndefined();
+  });
+
+  it('clears the service states served, and keeps the purchase attempts left', () => {
+    const g = game(three);
+    unitById(g.s, 3)!.aiService = 'supply';
+    wait(g, 1, { at: 1, served: [3], buysLeft: 2 });
+    expect(unitById(g.s, 3)!.aiService).toBeUndefined();
+    expect(g.s.players[0]!.gbaAiMemory!.buysLeft).toBe(2);
+    wait(g, 3, { at: 2 });
+    expect(g.s.players[0]!.gbaAiMemory!.buysLeft).toBe(2);
+    wait(g, 4, { at: 3, buysLeft: 0 });
+    expect(g.s.players[0]!.gbaAiMemory!.buysLeft).toBe(0);
   });
 });

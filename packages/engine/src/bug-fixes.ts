@@ -23,6 +23,8 @@ const BUG_FIXES = [
   { id: 'sectorGrid', games: ['aw1'] },
   // AW1 looks for the enemy HQ in the first 32 entries of a property set only (FindEnemyHqInPropertySet 0x080625AC).
   { id: 'hqLimit', games: ['aw1'] },
+  // AW1's map lists load no place for the computer (aiReservedPlaces 0): it takes a pre-loaded transport for an empty one.
+  { id: 'loadedByMap', games: ['aw1'] },
 ] as const satisfies readonly { id: string; games: readonly GameId[] }[];
 
 export type BugFixId = (typeof BUG_FIXES)[number]['id'];

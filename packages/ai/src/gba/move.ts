@@ -77,6 +77,18 @@ export function waitAt(a: Actor, dest: number): Outcome {
   return dest === tileOf(a) ? STAY : { dest, then: { type: 'wait' } };
 }
 
+/**
+ * An order aimed at the tile of a listed unit which may be a phantom (`readsCarried`): the cartridge's action goes to
+ * whatever stands there on the unit map. An empty tile leaves the move only; a unit the action cannot take leaves the
+ * actor where it is.
+ */
+export function orderOnto(a: Actor, listed: Unit, type: 'join' | 'load', takes: (there: Unit) => boolean): Outcome {
+  const dest = tileIndex(a.t.s, listed.x, listed.y);
+  const there = listed.carriedBy === null ? listed : mapUnit(a, dest);
+  if (!there) return waitAt(a, dest);
+  return takes(there) ? { dest, then: { type } } : STAY;
+}
+
 /** sub_08058224 (AW1 0x0805F1F8): how far a unit goes this turn, its move (planMove) or its fuel if lower. */
 export const moveLimit = (a: Actor) => Math.min(planMove(a.t, a.u), a.u.fuel);
 
@@ -123,15 +135,23 @@ export function canStop(a: Actor, idx: number): boolean {
 /** Reachable tiles in row-major order (the original scans the map by rows). */
 const reachable = (a: Actor) => [...a.moves.reach].sort((x, y) => x[0] - y[0]);
 
-/** The scan of sub_080591E4 / sub_08059464 over a goal distance plane, from bound `best` (modes.md § 2 step 5). */
-function scanToward(a: Actor, dist: (idx: number) => number, best: number): number {
+/**
+ * The bound of a scan from the actor's own tile. AW1 reads its distance map as s8 (MoveUnitTowardCell 0x08060044,
+ * MoveUnitAlongDistanceMap): a tile out of the goal's reach is -1 there, which no tile passes (the tiles are read u8).
+ */
+function ownBound(a: Actor, dist: (idx: number) => number): number {
+  const d = dist(tileOf(a));
+  return a.t.game === 'aw1' && d === UNREACHED ? -1 : d;
+}
+
+/** The scan of sub_080591E4 / sub_08059464 over a goal distance plane, from bound `best` (modes.md § 2 step 5); `ports`: may stop on one. */
+function scanToward(a: Actor, dist: (idx: number) => number, best: number, ports: boolean): number {
   const careful = a.row.careful >= a.roll;
-  const ship = isShip(a.st);
   let found = -1;
   for (const [idx] of reachable(a)) {
     const d = dist(idx);
     if (d > best || (careful && threatened(a, idx)) || !canStop(a, idx)) continue;
-    if (!ship && a.t.s.tiles[idx]!.terrain === 'port') continue;
+    if (!ports && a.t.s.tiles[idx]!.terrain === 'port') continue;
     found = idx;
     // The quirk of careful 100: an unreached tile (0xFF) passes against 0x7FFF, then reads back as −1 and nothing else wins.
     best = d === UNREACHED ? -1 : d;
@@ -150,13 +170,14 @@ export function moveToward(a: Actor, goal: number): Outcome {
   const { s } = a.t;
   const plane = fillMoves(a.t, { ...a.u, x: goal % s.width, y: Math.floor(goal / s.width) }, goal, SEARCH_RADIUS, false);
   const dist = (idx: number) => (plane[idx]! < 0 ? UNREACHED : plane[idx]!);
-  const found = scanToward(a, dist, a.row.careful === 100 ? 0x7fff : dist(tileOf(a)));
+  // Ports are left to the ships.
+  const found = scanToward(a, dist, a.row.careful === 100 ? 0x7fff : ownBound(a, dist), isShip(a.st));
   return found >= 0 ? waitAt(a, found) : noTile(a);
 }
 
-/** sub_08059464: the scan of a goal plane the caller prepared, the bound always the current tile's distance. */
+/** sub_08059464: the scan of a goal plane the caller prepared, the bound always the current tile's distance; AW1's stops on no port, ships included. */
 function moveByPlane(a: Actor, dist: (idx: number) => number): Outcome {
-  const found = scanToward(a, dist, dist(tileOf(a)));
+  const found = scanToward(a, dist, ownBound(a, dist), isShip(a.st) && a.t.game === 'aw2');
   return found >= 0 ? waitAt(a, found) : noTile(a);
 }
 

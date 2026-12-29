@@ -1,6 +1,6 @@
-import { attackRange, fixesBug, inBounds, movePoints, tileIndex, unitStats, type Unit, type UnitStats, type UnitTypeId } from '@awm/engine';
+import { attackRange, inBounds, movePoints, tileIndex, unitStats, type Unit, type UnitStats, type UnitTypeId } from '@awm/engine';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { searchClass, visibleEnemies, type Actor, type Turn } from './context.js';
+import { countsPhantoms, readsCarried, searchClass, visibleEnemies, type Actor, type Turn } from './context.js';
 
 /**
  * The threat bitmap (sub_08062474 / sub_08062560; AW1 0x08068E18): every
@@ -45,8 +45,9 @@ function figures(t: Turn, u: Unit): { move: number; maxRange: number } {
 
 /**
  * The tiles one enemy can hit. A max range of exactly 1 (AW1 0x08068FC4, AW2 0x08062622): its reach (stopped by our
- * units, its fuel never read) and the ring around it. Any other: the whole disc of that range from where it stands,
- * flooded without the min range (AW1 0x0806900C, AW2 0x0806267A), so an APC (range 0) holds its own tile only.
+ * units, its fuel never read) and the ring around it. Any other: that range from where it stands, without the min
+ * range, so an APC (range 0) holds its own tile only. AW1 (0x0806900C) floods it as a Fighter, which the army's
+ * weather slows (half as far in snow); AW2 (0x0806267A) takes the whole disc.
  */
 function hitTiles(t: Turn, e: Unit): Uint8Array {
   let out = t.enemyReach.get(e.id);
@@ -54,7 +55,8 @@ function hitTiles(t: Turn, e: Unit): Uint8Array {
   const { s } = t;
   out = new Uint8Array(s.width * s.height);
   const { move, maxRange } = figures(t, e);
-  if (maxRange !== 1) {
+  const direct = maxRange === 1;
+  if (!direct && t.game === 'aw2') {
     for (let y = e.y - maxRange; y <= e.y + maxRange; y++) {
       for (let x = e.x - maxRange; x <= e.x + maxRange; x++) {
         if (Math.abs(x - e.x) + Math.abs(y - e.y) <= maxRange && inBounds(s, x, y)) out[tileIndex(s, x, y)] = 1;
@@ -62,11 +64,13 @@ function hitTiles(t: Turn, e: Unit): Uint8Array {
     }
   } else {
     const inside: number[] = [];
-    fillMoves(t, e, tileIndex(s, e.x, e.y), move, true).forEach((c, i) => {
+    const from = tileIndex(s, e.x, e.y);
+    const flood = direct ? fillMoves(t, e, from, move, true) : fillMoves(t, { ...e, type: 'fighter' }, from, maxRange, false);
+    flood.forEach((c, i) => {
       if (c >= 0) inside.push(i);
     });
     for (const i of inside) out[i] = 1;
-    for (const i of ringAround(t, inside)) out[i] = 1;
+    if (direct) for (const i of ringAround(t, inside)) out[i] = 1;
   }
   t.enemyReach.set(e.id, out);
   return out;
@@ -100,8 +104,8 @@ export function threatOf(a: Actor): Uint8Array {
   a.threat = out;
   if (a.t.options.fearless) return out;
   const own = classBit(a.u.type, a.st);
-  for (const e of visibleEnemies(a.t, a.t.game === 'aw1' && !fixesBug(a.t.s, 'phantomCargo'))) {
-    if (!((THREATENS[e.type] ?? 0) & own) || !withinReach(a, e)) continue;
+  for (const e of visibleEnemies(a.t, countsPhantoms(a.t))) {
+    if (readsCarried(a.t, e) || !((THREATENS[e.type] ?? 0) & own) || !withinReach(a, e)) continue;
     const tiles = hitTiles(a.t, e);
     for (let i = 0; i < out.length; i++) if (tiles[i]) out[i] = 1;
   }

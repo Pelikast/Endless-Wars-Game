@@ -2,8 +2,8 @@ import { canJoin, isProperty, shownHp, tileIndex, type TerrainId, type Unit, typ
 import { firstOf, STAY, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
 import { standTile } from './attack.js';
-import { isEnemy, mapUnit, reachCost, searchClass, serviceOf, tileOf, type Actor, type GbaGame } from './context.js';
-import { CLASS_ZERO, endStep, floodRing, moveLimit, moveToward, RING, SEARCH_RADIUS, waitAt } from './move.js';
+import { isEnemy, mapUnit, reachCost, readsCarried, reserve, reservedOf, searchClass, serviceOf, teamOwned, tileOf, type Actor, type GbaGame } from './context.js';
+import { CLASS_ZERO, endStep, floodRing, moveLimit, moveToward, orderOnto, RING, SEARCH_RADIUS, waitAt } from './move.js';
 
 /**
  * Service and guard (docs/research/gba-ai/service.md): the pre-step that
@@ -32,50 +32,56 @@ export function guard(a: Actor): Outcome {
   return near ? STAY : null;
 }
 
-/** sub_0805EA54 (AW1 0x080655B8): at 50 HP or less, join the healthiest own unit of the type it can reach with an HP sum of 100 at most (first slot on ties); `canJoin` leaves out a unit showing 10 HP, except for an AW1 computer army. */
+/**
+ * sub_0805EA54 (AW1 TryJoinDamagedUnit 0x080655B8): at 50 HP or less, join the healthiest own unit of the type it can
+ * reach (beyond its own tile) with an HP sum of 100 at most (first slot on ties), and need no service any more;
+ * `canJoin` leaves out a unit showing 10 HP, except for an AW1 computer army.
+ */
 function joinWhenWeak(a: Actor): Outcome {
   if (a.u.hp > 50 || a.u.cargo.length) return null;
   let best: Unit | null = null;
   for (const o of a.t.s.units) {
-    if (o.id === a.u.id || o.carriedBy !== null || !canJoin(a.t.s, a.t.rules, a.u, o)) continue;
-    if (o.hp + a.u.hp > 100 || reachCost(a, tileIndex(a.t.s, o.x, o.y)) < 0 || (best && o.hp <= best.hp)) continue;
+    if (o.id === a.u.id || readsCarried(a.t, o) || !canJoin(a.t.s, a.t.rules, a.u, o)) continue;
+    if (o.hp + a.u.hp > 100 || reachCost(a, tileIndex(a.t.s, o.x, o.y)) <= 0 || (best && o.hp <= best.hp)) continue;
     best = o;
   }
-  return best ? { dest: tileIndex(a.t.s, best.x, best.y), then: { type: 'join' } } : null;
+  if (!best) return null;
+  a.t.served.add(a.u.id);
+  return orderOnto(a, best, 'join', (there) => canJoin(a.t.s, a.t.rules, a.u, there));
 }
-
-/** sub_0805A0EC: own repair properties of the unit's class, empty or its own tile, by distance from a whole-map flood stopped by enemies; nearest, the later on ties. */
-function nearestRepair(a: Actor): number {
-  const { s } = a.t;
-  const own = tileOf(a);
-  const kinds = REPAIR[searchClass(a.st)];
-  const plane = fillMoves(a.t, a.u, own, SEARCH_RADIUS, true);
-  let best = Infinity;
-  let goal = -1;
-  s.tiles.forEach((tile, idx) => {
-    if (tile.owner !== a.u.owner || !kinds.includes(tile.terrain) || plane[idx]! < 0 || (idx !== own && mapUnit(a, idx))) return;
-    if (plane[idx]! <= best) {
-      best = plane[idx]!;
-      goal = idx;
-    }
-  });
-  return goal;
-}
-
-/** sub_0805E778: to the nearest repair property: wait there when within this turn's move, else move toward it. */
-function goRepair(a: Actor): Outcome {
-  const goal = nearestRepair(a);
-  if (goal < 0) return null;
-  return reachCost(a, goal) >= 0 ? waitAt(a, goal) : moveToward(a, goal);
-}
-
-const isCopter = (type: UnitTypeId) => type === 'bCopter' || type === 'tCopter';
 
 /** A supplier or supply property of a list, with its flood value. */
 interface Source {
   idx: number;
   d: number;
 }
+
+/** sub_0805A0EC: own repair properties of the unit's class, empty or its own tile, by distance from a whole-map flood stopped by enemies; nearest, the later on ties. */
+function nearestRepair(a: Actor): Source | null {
+  const { s } = a.t;
+  const own = tileOf(a);
+  const kinds = REPAIR[searchClass(a.st)];
+  const plane = fillMoves(a.t, a.u, own, SEARCH_RADIUS, true);
+  let goal: Source | null = null;
+  s.tiles.forEach((tile, idx) => {
+    if (tile.owner !== a.u.owner || !kinds.includes(tile.terrain) || plane[idx]! < 0 || (idx !== own && mapUnit(a, idx))) return;
+    if (!goal || plane[idx]! <= goal.d) goal = { idx, d: plane[idx]! };
+  });
+  return goal;
+}
+
+/**
+ * sub_0805E778: to the nearest repair property: wait there when within this turn's move, else move toward it. AW1
+ * (MoveUnitToRepair) compares the way there with the unit's own movement, without the CO's bonus.
+ */
+function goRepair(a: Actor): Outcome {
+  const goal = nearestRepair(a);
+  if (!goal) return null;
+  const within = reachCost(a, goal.idx) >= 0 && (a.t.game === 'aw2' || goal.d <= moveLimit(a));
+  return within ? waitAt(a, goal.idx) : moveToward(a, goal.idx);
+}
+
+const isCopter = (type: UnitTypeId) => type === 'bCopter' || type === 'tCopter';
 
 /** TakeNearestListEntry: the smallest value, the later entry on ties. */
 const nearestSource = (list: Source[]) => list.reduce<Source | null>((best, e) => (!best || e.d <= best.d ? e : best), null);
@@ -88,7 +94,7 @@ function suppliersInReach(a: Actor): Source[] {
   const ring = ringAround(a.t, a.moves.reach.keys());
   const out: Source[] = [];
   for (const o of a.t.s.units) {
-    if (o.owner !== a.u.owner || o.carriedBy !== null || !(o.type === 'apc' || (isCopter(a.u.type) && o.type === 'cruiser' && o.cargo.length < 2))) continue;
+    if (o.owner !== a.u.owner || readsCarried(a.t, o) || !(o.type === 'apc' || (isCopter(a.u.type) && o.type === 'cruiser' && o.cargo.length < 2))) continue;
     const idx = tileIndex(a.t.s, o.x, o.y);
     const d = ring.has(idx) ? RING : reachCost(a, idx);
     if (d >= 0) out.push({ idx, d });
@@ -127,8 +133,14 @@ function supplySources(a: Actor): Source[] {
 function goSupplyAw1(a: Actor): Outcome {
   const pick = nearestSource(suppliersInReach(a)) ?? nearestSource(supplySources(a));
   if (!pick) return null;
-  const boards = isCopter(a.u.type) && mapUnit(a, pick.idx)?.type === 'cruiser' && pick.d <= moveLimit(a);
-  return boards ? { dest: pick.idx, then: { type: 'load' } } : moveToward(a, pick.idx);
+  // At a phantom's tile the cartridge boards whatever Cruiser stands there; only our own with a free place can take us.
+  const there = mapUnit(a, pick.idx);
+  const open = there?.type === 'cruiser' && there.owner === a.u.owner && there.cargo.length < 2;
+  if (!isCopter(a.u.type) || !there || !open || pick.d > moveLimit(a)) return moveToward(a, pick.idx);
+  reserve(a.t, there, reservedOf(a.t, there) + 1);
+  a.t.served.add(a.u.id);
+  a.t.requests.delete(a.u.id);
+  return { dest: pick.idx, then: { type: 'load' } };
 }
 
 /**
@@ -198,7 +210,8 @@ export function footJoin(a: Actor): Outcome {
     const o = mapUnit(a, idx);
     if (!o || !canJoin(s, a.t.rules, a.u, o)) continue;
     const tile = s.tiles[idx]!;
-    if (!isProperty(tile.terrain) || tile.owner === a.u.owner) continue;
+    // TryJoinUnitOnProperty asks IsCapturablePropertyAt in AW1: an ally's property is none.
+    if (!isProperty(tile.terrain) || (a.t.game === 'aw1' ? teamOwned(a.t, idx) : tile.owner === a.u.owner)) continue;
     if (FOOT_JOIN_FITS[a.t.game](o.hp, a.u.hp)) return { dest: idx, then: { type: 'join' } };
   }
   return null;
@@ -218,7 +231,7 @@ function supplyPick(a: Actor, plane: (idx: number) => boolean): Unit | null {
   let best = 0x7fff;
   let pick: Unit | null = null;
   for (const o of a.t.s.units) {
-    if (o.owner !== a.u.owner || o.carriedBy !== null || o.id === a.u.id || o.type === 'stealth') continue;
+    if (o.owner !== a.u.owner || readsCarried(a.t, o) || o.id === a.u.id || o.type === 'stealth') continue;
     if (!plane(tileIndex(a.t.s, o.x, o.y)) || serviceOf(o) !== 'supply') continue;
     const v = o.fuel + (5 - (SUPPLY_CLASS[o.type] ?? 0)) * 16;
     if (v < best) {
@@ -236,7 +249,10 @@ function supplyAt(a: Actor): Outcome {
   const pick = supplyPick(a, (idx) => a.moves.reach.has(idx) || ring.has(idx));
   if (!pick) return null;
   const stand = standTile(a, tileIndex(a.t.s, pick.x, pick.y));
-  return stand >= 0 ? { dest: stand, then: { type: 'supply' } } : null;
+  if (stand < 0) return null;
+  // TrySupplyUnitInReach clears the need of the unit it picked (a phantom's too, which the supply does not reach).
+  a.t.served.add(pick.id);
+  return { dest: stand, then: { type: 'supply' } };
 }
 
 /** Phase 16, sub_0805E3BC (APC): resupply at hand, else toward the unit to supply over the whole map (a flood stopped by enemies), else the end step. */

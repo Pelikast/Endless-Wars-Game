@@ -1,4 +1,4 @@
-import { firepowerBonus, fixesBug, type MoveType, type Unit, type UnitTypeId } from '@awm/engine';
+import { combatantFor, fixesBug, type MoveType, type Unit, type UnitTypeId } from '@awm/engine';
 import { bestBaseDamage } from '../ds/score.js';
 import { isEnemy, type Turn } from './context.js';
 
@@ -24,6 +24,17 @@ const SEA = 4;
 const FIELD: Record<MoveType, number> = { foot: 0, boots: 0, tires: 1, treads: 2, pipe: 2, oozium: 2, air: AIR, sea: SEA, lander: SEA };
 
 /**
+ * The army's firepower on an attacker, as a scale of chart values. AW1 multiplies twice, by the unit type's row and
+ * then by the army's own percentage, truncating each time (DAMAGE_WITH_CO, ai_targets.c); AW2 adds them up.
+ */
+export function firepowerScale(t: Turn, attacker: Unit): (chart: number) => number {
+  const c = combatantFor(t.s, t.rules, attacker, 0, attacker.type);
+  const army = t.game === 'aw1' ? c.globalFirepower ?? 0 : 0;
+  const row = 100 + c.firepowerBonus - army;
+  return (chart) => Math.trunc((Math.trunc((chart * row) / 100) * (100 + army)) / 100);
+}
+
+/**
  * sub_08043070: the better weapon's base damage of `attacker` against `target`,
  * with its army's firepower. The plain table, by the target's type: the mode 4
  * lists that plan with it (AW1 0x08060A5C, AW2 0x08059C60) never look at whether
@@ -31,7 +42,7 @@ const FIELD: Record<MoveType, number> = { foot: 0, boots: 0, tires: 1, treads: 2
  */
 export function baseDamage(t: Turn, attacker: Unit, target: Unit): number {
   const base = bestBaseDamage(t.rules, attacker.type, { type: target.type, dived: false });
-  return base <= 0 ? 0 : Math.trunc((base * (100 + firepowerBonus(t.s, t.rules, attacker))) / 100);
+  return base <= 0 ? 0 : firepowerScale(t, attacker)(base);
 }
 
 /**
@@ -40,7 +51,7 @@ export function baseDamage(t: Turn, attacker: Unit, target: Unit): number {
  */
 function firstWeaponDamage(t: Turn, attacker: Unit, target: Unit): number {
   const base = t.rules.units[attacker.type]?.primary?.[target.type] ?? 0;
-  return Math.trunc((base * (100 + firepowerBonus(t.s, t.rules, attacker))) / 100);
+  return firepowerScale(t, attacker)(base);
 }
 
 function add(grid: Int32Array, row: number, column: number, field: number, v: number): void {

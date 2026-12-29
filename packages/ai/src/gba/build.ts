@@ -160,17 +160,23 @@ function build(m: Market, type: UnitTypeId): Action | null {
   return site ? { type: 'build', x: site.idx % t.s.width, y: Math.floor(site.idx / t.s.width), unitType: type } : null;
 }
 
-/** The turn's next purchase, or null when every attempt is spent. */
+/**
+ * The turn's next purchase, or null when every attempt is spent. RunAiProduction 0x08066E70 makes one attempt per
+ * factory free as the phase starts: AW1 keeps the attempts left between its decisions.
+ */
 export function gbaPurchase(t: Turn): Action | null {
   const factories = freeFactories(t);
   const rng = buildStream(t.seed, t.s.stats.unitsBuilt[t.me] ?? 0);
   const mech = mechChance(t);
-  for (let attempt = 0; attempt < factories.length; attempt++) {
+  for (let left = t.buysLeft ?? factories.length; left > 0; left--) {
     const m: Market = { t, funds: playerAt(t.s, t.me).funds, own: t.s.units.filter((u) => u.owner === t.me), factories };
     // Plain purchases (Easy, level-options.ts): the soldiers and the composition only.
     const type = soldier(m, mech, rng) ?? (t.options.plainBuys ? null : transport(m) ?? counterPurchase(m) ?? sub(m)) ?? composition(m);
     const action = type ? build(m, type) : null;
-    if (action) return action;
+    if (action) {
+      t.buysLeft = left - 1;
+      return action;
+    }
   }
   return null;
 }

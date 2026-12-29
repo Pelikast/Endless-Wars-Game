@@ -28,6 +28,7 @@ export function sortedKeys<T extends object>(o: T): T {
 export function hideFromRivals(u: Unit): Unit {
   delete u.slot;
   delete u.aiRide;
+  delete u.aiReserved;
   return u;
 }
 

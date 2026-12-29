@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, type MapCargo, type MapDef, type UnitTypeId } from '@awm/engine';
+import { applyAction, type MapCargo, type MapDef } from '@awm/engine';
 import { STAY } from '../../src/ds/context.js';
 import { fillMoves } from '../../src/ds/range.js';
 import { pickAttack } from '../../src/gba/attack.js';
 import { gbaPurchase } from '../../src/gba/build.js';
-import { newActor, newTurn, type Actor } from '../../src/gba/context.js';
+import { newActor, newTurn } from '../../src/gba/context.js';
 import { fallback } from '../../src/gba/fallback.js';
 import { footGoal } from '../../src/gba/foot.js';
 import { FALLBACK, modeGoal, propertyGoal, runMode, searchFlood } from '../../src/gba/modes.js';
@@ -15,23 +15,10 @@ import { serviceStep } from '../../src/gba/service.js';
 import { unload } from '../../src/gba/transport.js';
 import { gbaNextAction } from '../../src/gba/turn.js';
 import { sideSuits } from '../../src/gba/zones.js';
-import { board, idx, profileWith, type Board } from './setup.js';
+import { board, fresh, idx, on, place, profileWith, unit, type Board, type Game } from './setup.js';
 
 /** The AW1 computer against the decompilation (advance-wars-decomp); each case names the routine it follows, and AW2 beside it. */
 
-type Game = 'aw1' | 'aw2';
-type Placed = [UnitTypeId, number, number, number];
-const on = (base: Game, rows: string[], units: Placed[], extra: Partial<MapDef> = {}) => board(rows, units, { rules: { base }, ...extra });
-const place = (type: UnitTypeId, owner: number, x: number, y: number, aiMode?: number, cargo?: MapCargo[]) => ({
-  type, owner, x, y, ...(aiMode !== undefined ? { aiMode } : {}), ...(cargo ? { cargo } : {}),
-});
-const unit = (b: Board, id: number) => b.s.units.find((u) => u.id === id)!;
-/** An actor taken after the board was changed by hand. */
-const fresh = (b: Board, id: number, roll = 99): Actor => {
-  const a = newActor(newTurn(b.s, b.rules, b.t.game), unit(b, id), 0);
-  a.roll = roll;
-  return a;
-};
 const players = (base: Game, co: string): MapDef['players'] => [{ army: 'orangeStar', ai: true, co: `${base}:${co}` }, { army: 'blueMoon', ai: true }];
 
 describe('soldiers’ claims (DecideFootSoldierAction 0x08064C44, CountOwnUnitsByRole 0x0805EFCC)', () => {
@@ -73,8 +60,9 @@ describe('soldiers’ claims (DecideFootSoldierAction 0x08064C44, CountOwnUnitsB
       const a = b.actor(1);
       return propertyGoal(a, searchFlood(a), false);
     };
-    expect(goal('aw1', 3, 2)).toBe(0);
-    expect(goal('aw2', 3, 2)).toBe(4);
+    // Divisor 1: the enemy holdings are 3 in AW1 (the unused army slots too, CountEnemyProperties 0x0806871C).
+    expect(goal('aw1', 1, 2)).toBe(0);
+    expect(goal('aw2', 1, 2)).toBe(4);
     // A divisor of 0: a quota of 0 in AW1.
     expect(goal('aw1', 0, 1)).toBe(4);
   });

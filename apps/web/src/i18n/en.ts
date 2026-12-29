@@ -47,6 +47,7 @@ export const en = {
       neutralCap: 'Too few soldiers',
       sectorGrid: 'Strongest sector ignored',
       hqLimit: 'Enemy HQ unseen',
+      loadedByMap: 'Loaded transport unseen',
     },
     help: {
       soldierFire: 'The computer\'s soldiers often refuse to attack when it is safe, and attack when it is risky: its test is written the wrong way round.',
@@ -57,6 +58,7 @@ export const en = {
       neutralCap: 'When it decides whether to buy soldiers, the computer never counts neutral properties, so it buys too few to capture them.',
       sectorGrid: 'Some computer units are meant to head for the part of the map where the enemy is strongest, but the game never fills in that information.',
       hqLimit: 'The computer only looks at the first 32 buildings of its list to find the enemy HQ: on a large map it can miss it.',
+      loadedByMap: 'A transport the map places with a unit on board looks empty to the computer, which does not take that unit anywhere.',
     },
   },
   mainMenu: {

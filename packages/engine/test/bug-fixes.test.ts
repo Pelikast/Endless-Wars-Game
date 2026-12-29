@@ -11,7 +11,7 @@ import {
   type BugFixes,
 } from '../src/index.js';
 
-const ALL = ['soldierFire', 'scoreWrap', 'phantomCargo', 'landerCount', 'joinGuard', 'neutralCap', 'sectorGrid', 'hqLimit'] as const;
+const ALL = ['soldierFire', 'scoreWrap', 'phantomCargo', 'landerCount', 'joinGuard', 'neutralCap', 'sectorGrid', 'hqLimit', 'loadedByMap'] as const;
 
 describe('the original games’ bugs fixed one by one', () => {
   it('lists each game’s bugs in a fixed order (stored for ever)', () => {

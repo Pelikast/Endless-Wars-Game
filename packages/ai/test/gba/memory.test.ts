@@ -54,7 +54,8 @@ describe('AW1 memory: the phase queues', () => {
   it('carries its position and counters in each action', () => {
     const b = busy();
     const a = next(b);
-    expect(a.memo).toMatchObject({ at: 1, turnStart: { enemyHoldings: 1 } });
+    // 1 for the enemy, 1 for each unused army slot (CountEnemyProperties 0x0806871C).
+    expect(a.memo).toMatchObject({ at: 1, turnStart: { enemyHoldings: 3 } });
     applyAction(b.s, b.rules, a);
     expect(b.s.players[0]!.gbaAiMemory).toMatchObject({ at: 1 });
     expect(next(b).memo!.turnStart).toBeUndefined();
@@ -166,7 +167,7 @@ describe('AW1 memory: what the turn’s start works out once', () => {
     const t = newTurn(b.s, b.rules, 'aw1');
     t.turnStart = b.s.players[0]!.gbaAiMemory!.turnStart!;
     expect(frontier(t, unit(b, 1))[idx(b, 6, 0)]).toBe(2);
-    expect(enemyHoldings(t)).toBe(1);
+    expect(enemyHoldings(t)).toBe(3);
   });
 
   it('an APC drops on the tile with the most properties in reach (TryUnloadTransport 0x08064960)', () => {

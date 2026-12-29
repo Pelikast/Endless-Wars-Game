@@ -49,6 +49,7 @@ export const it: Messages = {
       neutralCap: 'Troppo pochi soldati',
       sectorGrid: 'Settore forte ignorato',
       hqLimit: 'QG nemico ignorato',
+      loadedByMap: 'Carico ignorato',
     },
     help: {
       soldierFire: 'I soldati del computer spesso non attaccano quando non c’è pericolo e attaccano quando è rischioso: il suo controllo è scritto al contrario.',
@@ -59,6 +60,7 @@ export const it: Messages = {
       neutralCap: 'Quando decide se comprare soldati, il computer non conta mai le proprietà neutrali: ne compra troppo pochi per conquistarle.',
       sectorGrid: 'Alcune unità del computer dovrebbero dirigersi verso la zona dove il nemico è più forte, ma il gioco non registra mai questa informazione.',
       hqLimit: 'Il computer guarda solo i primi 32 edifici del suo elenco per trovare il QG nemico: su una mappa grande può non vederlo.',
+      loadedByMap: 'Un trasporto che la mappa schiera con un’unità a bordo sembra vuoto al computer, che non porta quell’unità da nessuna parte.',
     },
   },
   mainMenu: {

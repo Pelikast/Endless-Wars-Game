@@ -74,6 +74,12 @@ export interface Turn extends FloodTurn {
   claims: Claims;
   /** Ride requests (unit +9 bits 3-5, ride.ts) by unit id: AW1's are the units' (`aiRide`), AW2's those of this turn. */
   requests: Map<number, GbaRide>;
+  /** AW1: the counts of places taken on transports that this decision set (`reservedOf`). */
+  reserved: Map<number, number>;
+  /** Units whose service state this decision cleared. */
+  served: Set<number>;
+  /** AW1: purchase attempts left this turn (build.ts); null before the first purchase. */
+  buysLeft: number | null;
   /** The game's seed (a unit's lifelong mode roll) and the turn's (every other draw), see ds/random.ts. */
   gameSeed: number;
   seed: number;
@@ -156,7 +162,7 @@ export function newTurn(s: GameState, rules: Ruleset, game: GbaGame, options: Le
     // AW1's unit map holds every unit not on board for a computer player, hidden and dived ones too (RefreshMapUnits 0x08023EB0).
     allUnits: game === 'aw1',
     profile: p.gbaAiProfile ?? DEFAULT_PROFILE, mix: facilityMix(s),
-    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map(), escortsCleared: false }, requests: new Map(),
+    claims: { foot: new Int16Array(n), indirect: new Int16Array(n), direct: new Int16Array(n), escort: new Map(), escortsCleared: false }, requests: new Map(), reserved: new Map(), served: new Set(), buysLeft: null,
     gameSeed: gs, seed: turnSeed(s, gs), moveCosts: new Map(), seen: null, enemyReach: new Map(), sectors: null, frontier: null, turnStart: null, zones: [null, null, null],
     options, rows: new Map(),
   };
@@ -195,6 +201,33 @@ export const soldierFires = (a: Actor) => firesAnyway(a) || (a.t.game === 'aw1' 
 
 /** A unit's service state (service.md § 1), which the engine steps as its computer army's turn starts (engine gbaai.ts `stepGbaServiceStates`). */
 export const serviceOf = (u: Unit): Service => u.aiService ?? 'none';
+
+/**
+ * AW1 lists carried units in the routines that only skip a flag byte equal to UNIT_FLAG_CARRIED (`unit->flags != 8`):
+ * a unit loaded in play reads 0x0B for as long as it rides (LoadUnitIntoTransport, ReadyActiveArmyUnits) and keeps its
+ * boarding tile in x, y, so those routines see its phantom there, unless the game has this bug fixed (`phantomCargo`).
+ */
+export const countsPhantoms = (t: Turn) => t.game === 'aw1' && !fixesBug(t.s, 'phantomCargo');
+
+/** A carried unit such a routine skips: every one outside AW1 and its bug, else one the map loaded (flag byte 8). */
+export const readsCarried = (t: Turn, u: Unit) => u.carriedBy !== null && (!countsPhantoms(t) || u.mapCargo === true);
+
+/** AW1 counts the places taken apart from the cargo, unless the game has this bug fixed (`loadedByMap`). */
+const countsPlaces = (t: Turn) => t.game === 'aw1' && !fixesBug(t.s, 'loadedByMap');
+
+/**
+ * The places taken on a transport, which the computer's transport routines test instead of its cargo (unit
+ * aiReservedPlaces: DecideEmptyTransportAction, TryUnloadTransport, the Lander's routines). AW1's map lists leave it
+ * at 0, so a transport the map loaded reads empty until a soldier looking for a ride corrects it.
+ */
+export function reservedOf(t: Turn, u: Unit): number {
+  return t.reserved.get(u.id) ?? (countsPlaces(t) ? u.aiReserved ?? u.cargo.length : u.cargo.length);
+}
+
+/** Sets that count, a 2-bit field. */
+export function reserve(t: Turn, u: Unit, places: number): void {
+  if (countsPlaces(t)) t.reserved.set(u.id, places & 3);
+}
 
 /** sub_0805D438's setup of a unit taken by phase `phase`: row, roll, service state, reach. */
 export function newActor(t: Turn, u: Unit, phase: number): Actor {

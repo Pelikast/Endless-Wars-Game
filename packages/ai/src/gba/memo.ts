@@ -54,12 +54,23 @@ function changedRides(t: Turn): [number, number][] {
   return out;
 }
 
-/** Loads the turn's memory into `t`: claims, escorts, the units' requests and what the turn's start worked out. */
+/** The counts of places that differ from the ones the units carry. */
+function changedPlaces(t: Turn): [number, number][] {
+  const out: [number, number][] = [];
+  for (const u of t.s.units) {
+    const places = t.reserved.get(u.id);
+    if (places !== undefined && places !== (u.aiReserved ?? u.cargo.length)) out.push([u.id, places]);
+  }
+  return out;
+}
+
+/** Loads the turn's memory into `t`: claims, escorts, the units' requests, the purchases left and what the turn's start worked out. */
 export function recall(t: Turn): Memory {
   const stored = playerAt(t.s, t.me).gbaAiMemory;
   for (const key of COUNTERS) for (const idx of stored?.[key] ?? []) t.claims[key][idx]!++;
   for (const id of stored?.escort ?? []) t.claims.escort.set(id, (t.claims.escort.get(id) ?? 0) + 1);
   for (const u of t.s.units) if (u.owner === t.me && u.aiRide) t.requests.set(u.id, u.aiRide);
+  t.buysLeft = stored?.buysLeft ?? null;
   const turnStart = stored?.turnStart ?? turnStartOf(t);
   t.turnStart = turnStart;
   const before = { foot: t.claims.foot.slice(), indirect: t.claims.indirect.slice(), direct: t.claims.direct.slice(), escort: new Map(t.claims.escort) };
@@ -77,6 +88,10 @@ export function recall(t: Turn): Memory {
       if (t.claims.escortsCleared) memo.clearEscorts = true;
       const rides = changedRides(t);
       if (rides.length) memo.rides = rides;
+      const reserved = changedPlaces(t);
+      if (reserved.length) memo.reserved = reserved;
+      if (t.served.size) memo.served = [...t.served].sort((x, y) => x - y);
+      if (t.buysLeft !== null) memo.buysLeft = t.buysLeft;
       if (!stored?.turnStart) memo.turnStart = turnStart;
       return { ...action, memo };
     },

@@ -2,9 +2,9 @@ import { isProperty, playerAt, tileIndex, unitById, type GbaRide, type Unit } fr
 import { phantom } from '../ds/kinds.js';
 import { firstOf, type Outcome } from '../ds/context.js';
 import { fillMoves, ringAround } from '../ds/range.js';
-import { lastSide, mapUnit, occupied, passable, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
+import { countsPhantoms, lastSide, mapUnit, occupied, passable, reserve, reservedOf, teamOwned, tileOf, unownedTarget, type Actor } from './context.js';
 import { enemyHoldings, frontier } from './modes.js';
-import { endStep, escape, floodRing, moveToward, RING, SEARCH_RADIUS } from './move.js';
+import { CLASS_ZERO, endStep, escape, floodRing, moveToward, RING, SEARCH_RADIUS } from './move.js';
 import { fallback } from './fallback.js';
 import { moveOf } from './ride.js';
 
@@ -19,14 +19,21 @@ import { moveOf } from './ride.js';
 /** The requests each kind answers (gUnknown_0816D9AC, `[kind × 4 + request]`): the APC the APC rides, the T-Copter every ride. */
 const ANSWERS: Record<'apc' | 'tCopter', ReadonlySet<number>> = { apc: new Set([1]), tCopter: new Set([1, 2, 3]) };
 
-/** gUnknown_085767B8 ≠ 0: the factories (and silos, which nobody owns). */
-const FACTORY_CLASS = new Set(['base', 'airport', 'port']);
+/**
+ * Whether the transport may load and unload on a tile. AW1 reads its own table (canUnloadOnTerrain, unit table +0x50):
+ * the ground the transport and a soldier can both stand on, so no sea nor reef for a T-Copter.
+ */
+function unloadsOn(a: Actor, idx: number): boolean {
+  return passable(a, idx) && (a.t.game === 'aw2' || passable(a, idx, { ...a.u, type: 'infantry' }));
+}
 
 /**
  * The meeting tile for one soldier: in its reach (Infantry costs, its move,
  * stopped by enemies), empty, open to the transport, not one of the team's
  * factories, the lowest transport flood value at most `bound` (the later tile
- * on ties); unreached tiles read -1 and pass.
+ * on ties); unreached tiles read -1 and pass. The factories are the properties
+ * a guard does not keep (gUnknown_085767B8 ≠ 0; AW1 0x083B7BC0, which leaves
+ * the airport out: FindFootSoldierPickupCell 0x08061A60).
  */
 function meetingTile(a: Actor, plane: Int16Array, soldier: Unit, move: number, bound: number): number {
   const { t } = a;
@@ -34,8 +41,8 @@ function meetingTile(a: Actor, plane: Int16Array, soldier: Unit, move: number, b
   let best = bound;
   let tile = -1;
   for (let idx = 0; idx < reach.length; idx++) {
-    if (reach[idx]! < 0 || plane[idx]! > best || occupied(a, idx) || !passable(a, idx)) continue;
-    if (teamOwned(t, idx) && FACTORY_CLASS.has(t.s.tiles[idx]!.terrain)) continue;
+    if (reach[idx]! < 0 || plane[idx]! > best || occupied(a, idx) || !unloadsOn(a, idx)) continue;
+    if (teamOwned(t, idx) && !CLASS_ZERO[t.game].has(t.s.tiles[idx]!.terrain)) continue;
     tile = idx;
     best = plane[idx]!;
   }
@@ -53,14 +60,16 @@ interface Rider {
 /**
  * The army's riders in slot order. AW1's walk takes every slot whose type is
  * Infantry, Mech or nothing (FindFootSoldierPickupCell 0x08061A60): carried
- * soldiers on their boarding tile, and the slots of dead units, which have no
- * movement left, so only their own tile can be the meeting.
+ * soldiers on their boarding tile (it tests no flag, so map-loaded ones too),
+ * and the slots of dead units, which have no movement left, so only their own
+ * tile can be the meeting.
  */
 function riders(a: Actor): Rider[] {
   const { t } = a;
   const aw1 = t.game === 'aw1';
   const rider = (u: Unit): Rider => ({ unit: u, slot: u.slot ?? 0, ride: t.requests.get(u.id), move: moveOf(t, u.type, tileIndex(t.s, u.x, u.y)) });
-  const live = t.s.units.filter((u) => u.owner === t.me && (aw1 || u.carriedBy === null) && (u.type === 'infantry' || u.type === 'mech')).map(rider);
+  const carried = countsPhantoms(t);
+  const live = t.s.units.filter((u) => u.owner === t.me && (carried || u.carriedBy === null) && (u.type === 'infantry' || u.type === 'mech')).map(rider);
   const dead = aw1 ? playerAt(t.s, t.me).gbaDeadRides ?? [] : [];
   if (!dead.length) return live;
   const ghosts = dead.map((d): Rider => {
@@ -95,12 +104,12 @@ function riderMeeting(a: Actor, plane: Int16Array): number {
   return meeting;
 }
 
-/** sub_0805EB58: an empty T-Copter with no rider leaves the team's property for the nearest reachable empty tile off it (the later on ties). */
+/** sub_0805EB58 (AW1 MoveTransportToNearestLoadingCell 0x080656A8): an empty T-Copter with no rider leaves the team's property for the nearest reachable empty tile off it where it may load (the later on ties). */
 function leaveProperty(a: Actor): Outcome {
   let best = 0x7fff;
   let goal = -1;
   for (const [idx, r] of [...a.moves.reach].sort((x, y) => x[0] - y[0])) {
-    if (occupied(a, idx) || teamOwned(a.t, idx) || !passable(a, idx) || r.cost > best) continue;
+    if (occupied(a, idx) || teamOwned(a.t, idx) || !unloadsOn(a, idx) || r.cost > best) continue;
     best = r.cost;
     goal = idx;
   }
@@ -114,7 +123,7 @@ function leaveProperty(a: Actor): Outcome {
  * leaving the team's property.
  */
 export function emptyTransport(a: Actor): Outcome {
-  if (a.u.cargo.length || (a.u.type !== 'apc' && a.u.type !== 'tCopter')) return null;
+  if (reservedOf(a.t, a.u) || (a.u.type !== 'apc' && a.u.type !== 'tCopter')) return null;
   const meeting = riderMeeting(a, floodRing(a.t, a.u, tileOf(a), a.u.type === 'apc'));
   if (meeting >= 0) return moveToward(a, meeting) ?? endStep(a);
   return firstOf([() => (a.row.careful > a.roll ? escape(a) : null), () => (a.u.type === 'tCopter' ? leaveProperty(a) : null), () => endStep(a)]);
@@ -141,8 +150,11 @@ function dropSide(a: Actor, target: number, cargo: Unit): number {
  */
 export function unload(a: Actor): Outcome {
   const { t } = a;
+  const places = reservedOf(t, a.u);
+  if (!places || (a.u.type !== 'apc' && a.u.type !== 'tCopter')) return null;
   const cargo = a.u.cargo[0] === undefined ? undefined : unitById(t.s, a.u.cargo[0]);
-  if (!cargo || (a.u.type !== 'apc' && a.u.type !== 'tCopter')) return null;
+  // With a place counted and no one aboard, the cartridge still looks for a drop, testing the transport's own unload terrain.
+  const stands: Unit = cargo ?? { ...a.u, type: 'infantry' };
   const reach = [...a.moves.reach.keys()];
   const plane = new Map<number, number>(reach.map((i) => [i, a.moves.reach.get(i)!.cost]));
   for (const i of ringAround(t, reach)) plane.set(i, RING);
@@ -152,8 +164,8 @@ export function unload(a: Actor): Outcome {
     let found: [number, number] | null = null;
     for (const idx of tiles) {
       // sub_08058DEC also asks the transport's costs for the target; the cargo's are the engine's (a drop onto ground it cannot hold is refused).
-      if (value(idx) <= best || occupied(a, idx) || !passable(a, idx) || !passable(a, idx, cargo)) continue;
-      const side = dropSide(a, idx, cargo);
+      if (value(idx) <= best || occupied(a, idx) || !passable(a, idx) || !passable(a, idx, stands)) continue;
+      const side = dropSide(a, idx, stands);
       if (side < 0) continue;
       found = [idx, side];
       best = value(idx);
@@ -167,6 +179,8 @@ export function unload(a: Actor): Outcome {
   const [target, side] = drop;
   const claimed = t.game === 'aw1' ? side : target;
   if (property && isProperty(t.s.tiles[claimed]!.terrain)) t.claims.foot[claimed]!++;
+  reserve(t, a.u, places - 1);
+  if (!cargo) return { dest: side, then: { type: 'wait' } };
   return { dest: side, then: { type: 'unload', drops: [{ unit: cargo.id, x: target % t.s.width, y: Math.floor(target / t.s.width) }] } };
 }
 
@@ -199,7 +213,7 @@ function propertyTarget(a: Actor, divisor: number): number {
  * ports waits for a Lander (the fallback); then the end step.
  */
 export function loadedTransport(a: Actor): Outcome {
-  if (!a.u.cargo.length) return null;
+  if (!reservedOf(a.t, a.u)) return null;
   const apc = a.u.type === 'apc';
   return firstOf([
     () => unload(a),

@@ -49,6 +49,7 @@ export const pt: Messages = {
       neutralCap: 'Poucos soldados',
       sectorGrid: 'Setor forte ignorado',
       hqLimit: 'QG inimigo ignorado',
+      loadedByMap: 'Transporte carregado ignorado',
     },
     help: {
       soldierFire: 'Os soldados do computador muitas vezes não atacam quando é seguro e atacam quando é arriscado: o teste dele está escrito ao contrário.',
@@ -59,6 +60,7 @@ export const pt: Messages = {
       neutralCap: 'Ao decidir se compra soldados, o computador nunca conta as propriedades neutras: compra poucos demais para capturá-las.',
       sectorGrid: 'Algumas unidades do computador deveriam seguir para a área onde o inimigo é mais forte, mas o jogo nunca regista essa informação.',
       hqLimit: 'O computador só olha os 32 primeiros edifícios da sua lista para encontrar o QG inimigo: num mapa grande pode não o ver.',
+      loadedByMap: 'Um transporte que o mapa coloca com uma unidade a bordo parece vazio ao computador, que não leva essa unidade a lado nenhum.',
     },
   },
   mainMenu: {

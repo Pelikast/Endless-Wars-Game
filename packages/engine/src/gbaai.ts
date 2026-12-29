@@ -205,6 +205,12 @@ export interface GbaAiMemo {
   clearEscorts?: true;
   /** Transport requests that changed, [unit id, request or 0 for none]; applied to the units, never kept in the memory. */
   rides?: [number, number][];
+  /** Places the computer now counts as taken on its transports, [unit id, count] (`Unit.aiReserved`); applied to the units. */
+  reserved?: [number, number][];
+  /** Units whose service state this decision cleared. */
+  served?: number[];
+  /** Purchase attempts left this turn (RunAiProduction 0x08066E70 makes one per site free as it starts). */
+  buysLeft?: number;
   /** Sent with the first decision of the turn. */
   turnStart?: GbaTurnStart;
 }
@@ -220,7 +226,7 @@ export interface GbaDeadRide {
 
 const COUNTERS = ['foot', 'indirect', 'direct'] as const;
 
-/** Adds a decision of `p`'s AW1 computer to the turn's memory, and writes its ride requests on the units. */
+/** Adds a decision of `p`'s AW1 computer to the turn's memory, and writes its requests, places and service states on the units. */
 export function rememberGbaAi(s: GameState, p: Player, memo: GbaAiMemo): void {
   const was = p.gbaAiMemory;
   const next: GbaAiMemo = { at: memo.at };
@@ -233,11 +239,27 @@ export function rememberGbaAi(s: GameState, p: Player, memo: GbaAiMemo): void {
   if (escort.length) next.escort = escort;
   const turnStart = was?.turnStart ?? memo.turnStart;
   if (turnStart) next.turnStart = { front: [...turnStart.front], enemyHoldings: turnStart.enemyHoldings };
+  const buysLeft = memo.buysLeft ?? was?.buysLeft;
+  if (buysLeft !== undefined) next.buysLeft = buysLeft;
   p.gbaAiMemory = next;
+  const own = new Map(s.units.filter((u) => u.owner === p.index).map((u) => [u.id, u]));
   for (const [id, ride] of memo.rides ?? []) {
-    const u = s.units.find((o) => o.id === id && o.owner === p.index);
+    const u = own.get(id);
     if (!u) continue;
     if (ride === 1 || ride === 2 || ride === 3) u.aiRide = ride;
     else delete u.aiRide;
+  }
+  for (const [id, places] of memo.reserved ?? []) {
+    const u = own.get(id);
+    if (u) u.aiReserved = places;
+  }
+  for (const id of memo.served ?? []) delete own.get(id)?.aiService;
+}
+
+/** Once the order has played: a count of places equal to the cargo says nothing and is dropped. */
+export function settleReserved(s: GameState, memo: GbaAiMemo): void {
+  for (const [id] of memo.reserved ?? []) {
+    const u = s.units.find((o) => o.id === id);
+    if (u && u.aiReserved === u.cargo.length) delete u.aiReserved;
   }
 }

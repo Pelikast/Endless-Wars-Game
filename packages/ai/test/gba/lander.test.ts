@@ -110,6 +110,8 @@ describe('GBA AI Lander zones: the armed-unit counters (sub_08058318; AW1 0x0805
     const own = Array.from({ length: 6 }, (_, i) => place(type, 0, 7 + i, 1));
     const b = board(shores, [], { rules: { base: game }, units: [place('lander', 0, 3, 0, 0, [{ type: 'tank', aiMode: mode }]), ...own, ...others] });
     if (fixBugs) b.s.fixBugs = true;
+    // A Lander whose cargo boarded in play, so that its places are counted (TryBoardReachableTransport 0x08066564).
+    delete b.s.units[0]!.aiReserved;
     const out = landerStep(b.actor(1, 99));
     return out !== null && out !== STAY && out.then.type === 'unload';
   };

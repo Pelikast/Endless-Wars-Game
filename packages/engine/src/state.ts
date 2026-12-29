@@ -133,6 +133,10 @@ export interface Unit extends UnitAi, GbaUnitAi {
   slot?: number;
   /** The transport the AW1 computer's unit asks for (`GbaRide`), kept across turns; absent: none. */
   aiRide?: GbaRide;
+  /** AW1 computer: the places it counts as taken on this transport (unit aiReservedPlaces), which its routines test instead of the cargo; absent: the cargo's count. */
+  aiReserved?: number;
+  /** AW1: loaded by the map, so its flag byte reads exactly UNIT_FLAG_CARRIED; a unit loaded in play reads 0x0B, which the computer's `!= 8` tests let through. */
+  mapCargo?: true;
 }
 
 export interface Player {

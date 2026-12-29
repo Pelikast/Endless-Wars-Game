@@ -6,12 +6,13 @@ import { soldierStep } from '../../src/gba/foot.js';
 import { landerStep } from '../../src/gba/lander.js';
 import { modeGoal, searchFlood } from '../../src/gba/modes.js';
 import { threatOf } from '../../src/gba/threat.js';
+import { emptyTransport } from '../../src/gba/transport.js';
 import { STAY } from '../../src/ds/context.js';
 import { board, drivenAway, idx, NoLuck, profileWith, type Board } from './setup.js';
 
 /**
  * Each of the original games' bugs fixed alone: one probe per place that reproduces a bug, on AW1 rules
- * (which have all six). A probe's answer changes with its own fix only, and with the `true` of earlier
+ * (which have them all). A probe's answer changes with its own fix only, and with the `true` of earlier
  * versions for the five fixes they had.
  */
 
@@ -61,6 +62,8 @@ function landerLands(fixBugs?: BugFixes) {
   const lander = { ...place('lander', 0, 3, 0), aiMode: 0, cargo: [{ type: 'tank' as const, aiMode: 4 }] };
   const units = [lander, ...own, place('infantry', 1, 12, 0)];
   const b = fixed(board(['H0 . s ~ s C- . . . . . . .', '~ ~ ~ ~ s . . . . . . . .'], [], { rules: { base: 'aw1' }, units }), fixBugs);
+  // A Lander whose cargo boarded in play, so that its places are counted (TryBoardReachableTransport 0x08066564).
+  delete b.s.units[0]!.aiReserved;
   const out = landerStep(b.actor(1, 99));
   return out !== null && out !== STAY && out.then.type === 'unload';
 }
@@ -83,6 +86,13 @@ function soldierBought(fixBugs?: BugFixes) {
   return a?.type === 'build' && a.unitType === 'infantry';
 }
 
+/** Whether an APC the map loaded runs the empty transport's routine, as AW1's computer does (aiReservedPlaces 0). */
+function mapLoadedApc(fixBugs?: BugFixes) {
+  const units = [{ ...place('apc', 0, 0, 0), cargo: [{ type: 'infantry' as const }] }];
+  const b = fixed(board(['. . . .'], [], { rules: { base: 'aw1' }, units }), fixBugs);
+  return emptyTransport(b.actor(1, 99)) !== null;
+}
+
 const PROBES: [string, BugFixId, (fixBugs?: BugFixes) => unknown][] = [
   ['soldiers that do not fire (context.ts)', 'soldierFire', soldierFires],
   ['the wrapped attack score (attack.ts)', 'scoreWrap', attackScore],
@@ -91,6 +101,7 @@ const PROBES: [string, BugFixId, (fixBugs?: BugFixes) => unknown][] = [
   ['the Landers’ counter (zones.ts)', 'landerCount', landerLands],
   ['the guard dropped by a join (objectives.ts)', 'joinGuard', guardAfterJoin],
   ['the soldier cap (build.ts)', 'neutralCap', soldierBought],
+  ['the transport the map loaded (context.ts)', 'loadedByMap', mapLoadedApc],
 ];
 
 describe.each(PROBES)('%s', (_, own, probe) => {
@@ -99,8 +110,8 @@ describe.each(PROBES)('%s', (_, own, probe) => {
     const changed = probe([own]);
     expect(changed).not.toEqual(original);
     for (const id of bugFixesOf('aw1').filter((other) => other !== own)) expect([id, probe([id])]).toEqual([id, original]);
-    // `true` had the first five fixes: the soldier cap's came after it.
-    expect(probe(true)).toEqual(own === 'neutralCap' ? original : changed);
+    // `true` had the first five fixes only.
+    expect(probe(true)).toEqual(bugFixesOf('aw1').indexOf(own) < 5 ? changed : original);
   });
 });
 

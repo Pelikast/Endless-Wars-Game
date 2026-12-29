@@ -1,4 +1,4 @@
-import { applyAction, createGame, GAME_RULES, resolveRuleset, unitById, type GameState, type GbaAiProfile, type MapDef, type Ruleset, type BugFixes, type UnitTypeId } from '@awm/engine';
+import { applyAction, createGame, GAME_RULES, resolveRuleset, unitById, type GameState, type GbaAiProfile, type MapCargo, type MapDef, type Ruleset, type BugFixes, type UnitTypeId } from '@awm/engine';
 import { newActor, newTurn, type Actor, type Turn } from '../../src/gba/context.js';
 import { DEFAULT_PROFILE } from '../../src/gba/defaults.js';
 import { DsRng } from '../../src/ds/random.js';
@@ -42,6 +42,20 @@ export class NoLuck extends DsRng {
 }
 
 export const idx = (b: Board, x: number, y: number) => y * b.s.width + x;
+
+export type Game = 'aw1' | 'aw2';
+/** A text-map board under a game's rules; `units` as `board` takes them, or whole placements in `extra`. */
+export const on = (base: Game, rows: string[], units: [UnitTypeId, number, number, number][], extra: Partial<MapDef> = {}) => board(rows, units, { rules: { base }, ...extra });
+export const place = (type: UnitTypeId, owner: number, x: number, y: number, aiMode?: number, cargo?: MapCargo[]) => ({
+  type, owner, x, y, ...(aiMode !== undefined ? { aiMode } : {}), ...(cargo ? { cargo } : {}),
+});
+export const unit = (b: Board, id: number) => b.s.units.find((u) => u.id === id)!;
+/** An actor taken after the board was changed by hand. */
+export const fresh = (b: Board, id: number, roll = 99): Actor => {
+  const a = newActor(newTurn(b.s, b.rules, b.t.game), unit(b, id), 0);
+  a.roll = roll;
+  return a;
+};
 
 const rows = ['. . . . . . . . . . . . . .', '. . . . . . . . . . . . . .'];
 const wooded = [rows[0]!, '. . . . . . . . . F . . . .'];
