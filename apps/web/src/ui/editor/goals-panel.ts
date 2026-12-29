@@ -20,7 +20,7 @@ export const PICKED_OBJECTIVES: readonly Objective['type'][] = ['reach', 'captur
 function objectiveHtml(view: EditorView, o: Objective, i: number): string {
   const ed = view.ed;
   const m = ed.map;
-  const text = objectiveLines({ ...m, objectives: [o], events: [], captureLimit: undefined }, m.players[o.player]?.team ?? o.player)[1] ?? '';
+  const text = objectiveLines({ ...m, objectives: [o], events: [], captureLimit: undefined, dayLimit: undefined }, m.players[o.player]?.team ?? o.player)[1] ?? '';
   const select = (field: string, options: string) => `<select class="ed-select" data-obj="${i}" data-of="${field}">${options}</select>`;
   let params = '';
   if (o.type === 'day') params = fieldHtml(t('editor.day'), numberInput(`data-obj="${i}" data-of="day"`, o.day, 2, 99));

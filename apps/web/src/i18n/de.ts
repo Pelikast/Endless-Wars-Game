@@ -30,6 +30,7 @@ export const de: Messages = {
     newMapAbout: 'Eine leere Karte mit 20×14 Feldern zum Zeichnen: Gelände, Gebäude, Einheiten, Armeen, Regeln und Dialoge.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} {n:Mission|Missionen}', series: 'Reihen', difficulty: 'Schwierigkeit', hardToo: 'Auch in schwer', advanced: 'Erweiterte Optionen', luckLock: 'Glückssperre', luckLockHelp: 'Manche Kampagnenmissionen schalten das Glück ab, wie im Original. Aus: Das Glück bleibt; das Spiel kommt nicht in die Rangliste.', fixBugs: 'Fehler des Originalspiels beheben', on: 'An', off: 'Aus', variant: 'Version', bugsOriginal: 'Original', bugsFixed: 'Fehler behoben' },
+  matchRules: { title: 'Spielregeln', note: 'Ein Spiel mit geänderten Regeln kommt nicht in die Rangliste.', mapOwn: 'Von der Karte', changed: 'Geändert', reset: 'Regeln der Karte wiederherstellen', byArmy: 'Je nach Armee' },
   bugFix: {
     title: 'Fehlerkorrekturen',
     note: 'Ohne Korrektur zählt die Punktzahl in der normalen Rangliste. Ab einer Korrektur zählt sie in der Rangliste „Fehler behoben“.',
@@ -231,7 +232,8 @@ export const de: Messages = {
     satellite: 'Der Kampfsatellit von {army} ({hp} KP) feuert seinen Laser nach {n} Minuten Spielzeit ab (8 KP im Umkreis von zwei Feldern). Jede aus einem Silo gestartete Rakete nimmt ihm 1 KP und zerstreut seine Ladung; ist er gefallen, zählt das Zeitlimit nicht mehr. Startet {army} ein Silo, gewinnt es.',
     ownSatellite: 'Dein Kampfsatellit ({hp} KP) feuert seinen Laser nach {n} Minuten Spielzeit ab. Ein gestartetes Silo bringt dir den Sieg.',
     weather: 'Das Wetter ändert sich während des Spiels.',
-    randomWeather: 'Das Wetter schlägt zufällig auf Regen oder Schnee um, von Zug zu Zug.',
+    randomWeather: 'Zufälliges Wetter: Es kann von Zug zu Zug umschlagen.',
+    dayLimit: 'Nach Tag {n} gewinnt die Seite mit den meisten Gebäuden (bei Gleichstand unentschieden).',
     factory: 'Die Fabrik von {army} schickt jeden Tag Einheiten.',
     reinforcements: 'Während des Spiels kommt Verstärkung.',
     properties: 'Wer zuerst {n} Gebäude besitzt, gewinnt.',

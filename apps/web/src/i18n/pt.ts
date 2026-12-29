@@ -30,6 +30,7 @@ export const pt: Messages = {
     newMapAbout: 'Um mapa vazio de 20×14 casas para desenhar: terreno, edifícios, unidades, exércitos, regras e diálogos.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} {n:missão|missões}', series: 'Séries', difficulty: 'Dificuldade', hardToo: 'Também no difícil', advanced: 'Opções avançadas', luckLock: 'Bloqueio da sorte', luckLockHelp: 'Algumas missões de campanha anulam a sorte, como no original. Não: a sorte continua; a partida não entra no ranking.', fixBugs: 'Corrigir os bugs do jogo original', on: 'Sim', off: 'Não', variant: 'Versão', bugsOriginal: 'Original', bugsFixed: 'Bugs corrigidos' },
+  matchRules: { title: 'Regras da partida', note: 'Uma partida com regras alteradas não entra no ranking.', mapOwn: 'As do mapa', changed: 'Alteradas', reset: 'Voltar às regras do mapa', byArmy: 'Conforme o exército' },
   bugFix: {
     title: 'Correção de bugs',
     note: 'Sem correções, a pontuação conta no ranking normal. Com pelo menos uma, conta no ranking “Bugs corrigidos”.',
@@ -231,7 +232,8 @@ export const pt: Messages = {
     satellite: 'O satélite de {army} ({hp} PV) dispara o laser após {n} minutos de jogo (8 PV num raio de duas casas). Cada míssil lançado de um silo tira-lhe 1 PV e dispersa a carga; depois de abatido, o limite de tempo deixa de contar. Se {army} lançar um silo, vence.',
     ownSatellite: 'O teu satélite ({hp} PV) dispara o laser após {n} minutos de jogo. Lançar um silo dá-te a vitória.',
     weather: 'O tempo muda durante o jogo.',
-    randomWeather: 'O tempo muda para chuva ou neve ao acaso, de turno em turno.',
+    randomWeather: 'Tempo aleatório: pode piorar de um turno para o outro.',
+    dayLimit: 'Depois do dia {n}, vence o lado com mais propriedades (em caso de empate, ninguém vence).',
     factory: 'A fábrica de {army} envia unidades todos os dias.',
     reinforcements: 'Chegam reforços durante o jogo.',
     properties: 'Vence o primeiro lado com {n} propriedades.',

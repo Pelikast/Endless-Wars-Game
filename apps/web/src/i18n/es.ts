@@ -30,6 +30,7 @@ export const es: Messages = {
     newMapAbout: 'Un mapa vacío de 20×14 casillas para dibujar: terreno, edificios, unidades, ejércitos, reglas y diálogos.',
   },
   setup: { co: 'CO', normal: 'Normal', count: '{n} {n:misión|misiones}', series: 'Series', difficulty: 'Dificultad', hardToo: 'También en difícil', advanced: 'Opciones avanzadas', luckLock: 'Bloqueo de la suerte', luckLockHelp: 'Algunas misiones de campaña anulan la suerte, como en el original. No: la suerte se mantiene; la partida no es clasificatoria.', fixBugs: 'Corregir los errores del juego original', on: 'Sí', off: 'No', variant: 'Versión', bugsOriginal: 'Original', bugsFixed: 'Errores corregidos' },
+  matchRules: { title: 'Reglas de la partida', note: 'Una partida con reglas modificadas no es clasificatoria.', mapOwn: 'Las del mapa', changed: 'Modificadas', reset: 'Volver a las reglas del mapa', byArmy: 'Según el ejército' },
   bugFix: {
     title: 'Corrección de errores',
     note: 'Sin correcciones, la puntuación cuenta en la clasificación normal. Con una o más, cuenta en la de «Errores corregidos».',
@@ -231,7 +232,8 @@ export const es: Messages = {
     satellite: 'El satélite de {army} ({hp} PV) dispara su láser tras {n} minutos de juego (8 PV a dos casillas a la redonda). Cada misil lanzado desde un silo le quita 1 PV y dispersa su carga; una vez derribado, el límite de tiempo deja de contar. Si {army} lanza un silo, gana.',
     ownSatellite: 'Tu satélite ({hp} PV) dispara su láser tras {n} minutos de juego. Lanzar un silo te da la victoria.',
     weather: 'El clima cambia durante la partida.',
-    randomWeather: 'El clima cambia a lluvia o nieve al azar, de turno en turno.',
+    randomWeather: 'Clima aleatorio: puede empeorar de un turno a otro.',
+    dayLimit: 'Tras el día {n}, gana el bando con más propiedades (en caso de empate, tablas).',
     factory: 'La fábrica de {army} envía unidades cada día.',
     reinforcements: 'Llegan refuerzos durante la partida.',
     properties: 'Gana el primer bando con {n} propiedades.',

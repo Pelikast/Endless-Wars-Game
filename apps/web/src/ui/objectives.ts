@@ -6,8 +6,8 @@ import { armyName, terrainName, unitName } from '../names.js';
 export const baseGoal = (map: Pick<MapDef, 'noRout'>): string => t(map.noRout ? 'objectives.hqOnly' : 'objectives.default');
 
 /** True when the map says more than the usual goals: its objectives, arrivals and rules are then worth listing unasked. */
-export const hasOwnGoals = (map: Pick<MapDef, 'objectives' | 'events' | 'captureLimit' | 'randomWeather' | 'noRout'>): boolean =>
-  !!(map.objectives?.length || map.events?.length || map.captureLimit || map.randomWeather || map.noRout);
+export const hasOwnGoals = (map: Pick<MapDef, 'objectives' | 'events' | 'captureLimit' | 'dayLimit' | 'randomWeather' | 'noRout'>): boolean =>
+  !!(map.objectives?.length || map.events?.length || map.captureLimit || map.dayLimit || map.randomWeather || map.noRout);
 
 /** "Mech ×2, Infantry ×1": the types in the order they first appear. */
 function countedUnits(types: UnitTypeId[]): string {
@@ -23,7 +23,7 @@ function countedUnits(types: UnitTypeId[]): string {
  * unless the map switches it off, rout always count and come first.
  */
 export function objectiveLines(
-  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit' | 'satellite' | 'randomWeather' | 'noRout'> & { units: MapUnitPlacement[] },
+  map: Pick<MapDef, 'objectives' | 'events' | 'players' | 'tiles' | 'width' | 'captureLimit' | 'dayLimit' | 'satellite' | 'randomWeather' | 'noRout'> & { units: MapUnitPlacement[] },
   team: number,
 ): string[] {
   const teamOf = (p: number) => map.players[p]?.team ?? p + 1;
@@ -35,6 +35,7 @@ export function objectiveLines(
   const lines = [baseGoal(map)];
   if (map.captureLimit) lines.push(t('objectives.properties', { n: map.captureLimit }));
   for (const o of map.objectives ?? []) lines.push(line(o, teamOf(o.player) === team));
+  if (map.dayLimit) lines.push(t('objectives.dayLimit', { n: map.dayLimit }));
   const sat = map.satellite;
   if (sat) lines.push(t(teamOf(sat.owner) === team ? 'objectives.ownSatellite' : 'objectives.satellite', { army: army(sat.owner), hp: sat.hp, n: Math.round(sat.charge / 60) }));
   const factory = new Set((map.events ?? []).filter((e) => e.kind === 'factory').map((e) => e.player ?? 0));

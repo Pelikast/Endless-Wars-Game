@@ -30,6 +30,7 @@ export const it: Messages = {
     newMapAbout: 'Una mappa vuota di 20×14 caselle da disegnare: terreno, edifici, unità, eserciti, regole e dialoghi.',
   },
   setup: { co: 'CO', normal: 'Normale', count: '{n} {n:missione|missioni}', series: 'Serie', difficulty: 'Difficoltà', hardToo: 'Anche in difficile', advanced: 'Opzioni avanzate', luckLock: 'Blocco della fortuna', luckLockHelp: 'Alcune missioni della campagna annullano la fortuna, come nell’originale. No: la fortuna resta; la partita non è classificata.', fixBugs: 'Correggi i bug del gioco originale', on: 'Sì', off: 'No', variant: 'Versione', bugsOriginal: 'Originale', bugsFixed: 'Bug corretti' },
+  matchRules: { title: 'Regole della partita', note: 'Una partita con regole modificate non è classificata.', mapOwn: 'Della mappa', changed: 'Modificate', reset: 'Torna alle regole della mappa', byArmy: 'Secondo l’armata' },
   bugFix: {
     title: 'Correzione dei bug',
     note: 'Senza correzioni, il punteggio vale per la classifica normale. Con almeno una, vale per la classifica «Bug corretti».',
@@ -231,7 +232,8 @@ export const it: Messages = {
     satellite: 'Il satellite di {army} ({hp} PS) spara il suo laser dopo {n} minuti di gioco (8 PS entro due caselle). Ogni missile lanciato da un silo gli toglie 1 PS e ne disperde la carica; una volta abbattuto, il limite di tempo non conta più. Se {army} lancia un silo, vince.',
     ownSatellite: 'Il tuo satellite ({hp} PS) spara il suo laser dopo {n} minuti di gioco. Lanciare un silo ti dà la vittoria.',
     weather: 'Il meteo cambia durante la partita.',
-    randomWeather: 'Il meteo vira a pioggia o neve a caso, di turno in turno.',
+    randomWeather: 'Meteo casuale: può peggiorare da un turno all’altro.',
+    dayLimit: 'Dopo il giorno {n}, vince lo schieramento con più proprietà (in caso di parità, pareggio).',
     factory: 'La fabbrica di {army} invia unità ogni giorno.',
     reinforcements: 'Durante la partita arrivano rinforzi.',
     properties: 'Vince il primo schieramento con {n} proprietà.',
