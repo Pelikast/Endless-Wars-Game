@@ -1,6 +1,5 @@
-/** The words of the match rules' page of the setup window: each line's label and value, and the line leading to it. */
-import type { MapDef } from '@awm/engine';
-import { matchRulesChanged, type MatchRule, type MatchRules } from '../../game/match-rules.js';
+/** The words of the match rules of the setup window's custom page: each line's label and value. */
+import type { MatchRule, MatchRules } from '../../game/match-rules.js';
 import { t } from '../../i18n/index.js';
 
 const LABELS: Record<MatchRule, string> = {
@@ -33,6 +32,3 @@ export function matchRuleValue(rules: MatchRules, rule: MatchRule): string {
       return rules[rule] === null ? onOff(false) : String(rules[rule]);
   }
 }
-
-/** The value of the line that leads to the page. */
-export const matchRulesValue = (map: MapDef, rules: MatchRules): string => t(matchRulesChanged(map, rules) ? 'matchRules.changed' : 'matchRules.mapOwn');

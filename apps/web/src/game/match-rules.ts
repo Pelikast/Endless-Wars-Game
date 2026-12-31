@@ -1,5 +1,5 @@
 /**
- * The match rules of a versus or Design Room map that the player may change before playing, as the
+ * The match rules of a War Room, versus or Design Room map that the player may change before playing, as the
  * cartridges allow: fog, weather, funds, the day and property limits, CO powers. Pure: read from the map,
  * walked through value by value, and written into a copy of the map.
  */

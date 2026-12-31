@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const es: Notes = {
+  '0.5.1': [
+    "Las clasificaciones y los podios muestran las unidades perdidas (la calavera) entre los días y el tiempo, en una sola línea, con el rango y la puntuación en las misiones.",
+    "Preparar una misión es más sencillo: la primera página reúne lo que cuenta para la clasificación (dificultad, tu CO cuando el juego te deja elegir, corrección de errores) y «Personalizar» junta todo lo demás, ejércitos y reglas, en una sola página.",
+    "Los mapas de la Sala de guerra también se juegan con tus propias reglas: niebla, clima, fondos, límites y poderes de los CO.",
+    "Antes de jugar siempre ves si la partida es clasificatoria y, si no, qué ajuste la saca de la clasificación. Un aviso lo recuerda tras la victoria.",
+  ],
   '0.5.0': [
     "Mapas versus y de Design Room: una nueva página de reglas de la partida ajusta la niebla, el clima, los fondos iniciales, los ingresos, el límite de días, las propiedades para ganar y los poderes, como en los cartuchos. Una partida con reglas cambiadas no puntúa en la clasificación.",
     "La información de una unidad tiene una página de daños: lo que inflige a cada unidad y lo que recibe de ella.",

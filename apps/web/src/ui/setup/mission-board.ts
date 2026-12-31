@@ -1,12 +1,12 @@
 /**
  * A mission's leaderboard, in a window over the campaign screen: the computer level as a value picker
  * (← → walk the levels that have a board), the best win of each player at that level and the player's own place
- * (L / R scroll it), then the button back to the game's setup. `missionBoardSpec` and what the setup window says of
- * the board (`countNote`) are pure; the window asks for the entries. A versus map has fewer levels and its own order.
+ * (L / R scroll it), then the button back to the game's setup. `missionBoardSpec` is pure; the window asks for
+ * the entries. A versus map has fewer levels and its own order.
  */
 import type { AiLevel } from '@awm/ai';
 import { isRankedGroup } from '@awm/engine';
-import { boardLevels, missionRunLevel, type GameSetup, type MissionContent, type MissionLeaderboardEntry, type Profile } from '@awm/online';
+import { boardLevels, type MissionLeaderboardEntry, type Profile } from '@awm/online';
 import type { RomMission } from '@awm/rom';
 import { canFixBugs, hasBugVariant, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
@@ -17,6 +17,7 @@ import { hintsHtml } from '../page.js';
 import { onlineErrorText } from '../online/text.js';
 import { stepIn, variantLine } from '../online/windows.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
+import { stateNote } from './rank-status.js';
 
 export interface MissionBoardPage {
   name: string;
@@ -31,19 +32,6 @@ export interface MissionBoardPage {
   me: Profile | null;
   state: MissionRunState;
   status: string;
-}
-
-/** What becomes of a game started now that cannot be sent at once (signed out, offline), or null when it can. */
-function stateNote(state: MissionRunState): string | null {
-  return state === 'ready' ? null : t(state === 'offline' ? 'missionBoard.offline' : 'missionBoard.signIn');
-}
-
-/** Whether the game as set up counts for the leaderboard, and why not (`state`: whether it can be sent at once). */
-export function countNote(content: MissionContent, setup: GameSetup, state: MissionRunState): string {
-  const level = missionRunLevel(setup, content);
-  if (level) return stateNote(state) ?? t('missionBoard.counts', { level: t(`aiLevels.${level}`) });
-  if (setup.luckLockOff) return t('rules.luckLockOff');
-  return t(content.group === 'versus' ? 'missionBoard.versusChanged' : 'missionBoard.changed');
 }
 
 /** The computer levels the mission's board window walks (`boardLevels`; design maps never open one). */

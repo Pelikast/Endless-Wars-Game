@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const it: Notes = {
+  '0.5.1': [
+    "Classifiche e podi mostrano le unità perse (il teschio) tra i giorni e il tempo, su una sola riga, con grado e punteggio nelle missioni.",
+    "Preparare una missione è più semplice: la prima pagina raccoglie ciò che conta per la classifica (difficoltà, il tuo CO quando il gioco ti lascia scegliere, correzione dei bug) e «Personalizza» riunisce tutto il resto, eserciti e regole, in una sola pagina.",
+    "Anche le mappe della Sala di guerra si giocano con le tue regole: nebbia, meteo, fondi, limiti e poteri dei CO.",
+    "Prima di giocare vedi sempre se la partita è classificata e, se non lo è, quale impostazione la esclude. Un promemoria appare dopo la vittoria.",
+  ],
   '0.5.0': [
     "Mappe versus e Design Room: una nuova pagina di regole della partita imposta nebbia, meteo, fondi iniziali, entrate, limite di giorni, proprietà per vincere e poteri, come sulle cartucce. Una partita con regole modificate non vale per la classifica.",
     "La scheda di un’unità ha una pagina dei danni: quanto infligge a ogni altra unità e quanto ne subisce.",

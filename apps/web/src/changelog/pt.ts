@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const pt: Notes = {
+  '0.5.1': [
+    "As classificações e os pódios mostram as unidades perdidas (a caveira) entre os dias e o tempo, numa só linha, com a nota e a pontuação nas missões.",
+    "Preparar uma missão ficou mais simples: a primeira página reúne o que conta para a classificação (dificuldade, o teu CO quando o jogo te deixa escolher, correção de bugs) e «Personalizar» junta tudo o resto, exércitos e regras, numa só página.",
+    "Os mapas da Sala de guerra também se jogam com as tuas regras: nevoeiro, tempo, fundos, limites e poderes dos CO.",
+    "Antes de jogar vês sempre se a partida conta para a classificação e, se não, que ajuste a exclui. Um lembrete aparece depois da vitória.",
+  ],
   '0.5.0': [
     "Mapas versus e Design Room: uma nova página de regras da partida define o nevoeiro, o clima, os fundos iniciais, o rendimento, o limite de dias, as propriedades para vencer e os poderes, como nos cartuchos. Uma partida com regras alteradas não conta para a classificação.",
     "A ficha de uma unidade tem uma página de danos: o que causa a cada outra unidade e o que sofre dela.",

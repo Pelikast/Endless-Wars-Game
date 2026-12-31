@@ -107,6 +107,9 @@ export function missionBoard(setup: GameSetup, mission: RomMission) {
   return content && level ? { content, level } : null;
 }
 
+/** Whether `mission` has a leaderboard that a game set up as `setup` does not count for: a customised game. */
+export const isCustomisedRun = (setup: GameSetup, mission: RomMission): boolean => missionContentOf(mission) !== null && missionBoard(setup, mission) === null;
+
 /**
  * What a won mission game leaves to send, as it was played; null when it counts for no leaderboard.
  * `ticket`: the server's run it was started with (read as soon as the game ends: the next game replaces it).

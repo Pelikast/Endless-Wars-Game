@@ -12,8 +12,8 @@ export interface MissionResult {
   score: MissionScore;
   /** This victory: days, units lost, time. */
   result: Pick<MissionRecord, 'days' | 'unitsLost' | 'timeMs'>;
-  /** The mission's best result, this one when `best`. */
-  record: MissionRecord;
+  /** The mission's best result, this one when `best`; null when nothing is kept and this game cannot be (a customised one). */
+  record: MissionRecord | null;
   best: boolean;
 }
 
@@ -55,14 +55,14 @@ function gaugeHtml(key: 'speed' | 'power' | 'technique', value: number): string 
 
 function missionHtml(m: MissionResult): string {
   const { score } = m;
-  const record = m.best ? t('score.newRecord') : t('score.record', { rank: m.record.rank, score: m.record.score });
+  const record = !m.record ? '' : m.best ? t('score.newRecord') : t('score.record', { rank: m.record.rank, score: m.record.score });
   return `<div class="ew-rscore">
       <div class="ew-rrank"><span>${esc(t('score.rank'))}</span>${rankHtml(score.rank, 'big')}</div>
       <div class="ew-gauges">${gaugeHtml('speed', score.speed)}${gaugeHtml('power', score.power)}${gaugeHtml('technique', score.technique)}
         <div class="ew-gauge total"><span>${esc(t('score.total'))}</span><output>${score.total}</output></div></div>
     </div>
     <p class="ew-dim">${esc(resultLine(m.result))}</p>
-    <p class="${m.best ? 'ew-status' : 'ew-dim'}">${esc(record)}</p>`;
+    ${record ? `<p class="${m.best ? 'ew-status' : 'ew-dim'}">${esc(record)}</p>` : ''}`;
 }
 
 /** The window over the board at the end of a game. */

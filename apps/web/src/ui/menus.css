@@ -1,6 +1,6 @@
 /* Menus made simple (release lot 2): the mission's short setup window, its entries and its one button. */
 
-/* An entry to another page of the setup window (Advanced options, Leaderboard, Rules): a line like the pickers, an arrow at the end. */
+/* An entry to another page of the setup window (Leaderboard, Rules): a line like the pickers, an arrow at the end. */
 .ew-setup .ew-entry { width: 100%; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: var(--ew-text); text-align: left; -webkit-tap-highlight-color: transparent; }
 .ew-setup .ew-entry.on { color: var(--ew-paper); background: #384878; }
 .ew-setup .ew-entry .ew-picklabel { white-space: normal; }
@@ -8,6 +8,18 @@
 .ew-setup .ew-entry:first-of-type { margin-top: calc(var(--k) * 4); }
 /* Upright, the window covers the list only: the mission's name already shows in the preview above. */
 .ew-setup.over-list .ew-named { display: none; }
+/* The custom page's two headings (Armies, Rules). */
+.ew-setup .ew-subhead { margin: 0; font: inherit; font-weight: normal; color: var(--ew-dim); }
+.ew-setup .ew-subhead ~ .ew-subhead { margin-top: calc(var(--k) * 6); }
+/* A line that takes the game off the leaderboard (or the way to such a change): gold, its label too. */
+.ew-setup .ew-unranking .ew-picklabel, .ew-setup .ew-unranking output { color: var(--ew-brass); }
+/* The custom page untouched: its value is not the gold of a change. */
+.ew-setup .ew-plain output { color: var(--ew-text); }
+/* Whether the game is ranked, above the window's buttons: two lines at most. */
+.ew-sheetbar .ew-rankstate { flex: 1 0 100%; margin: 0; line-height: calc(var(--k) * 10); text-align: center; text-wrap: balance; color: var(--ew-paper); }
+.ew-sheetbar .ew-rankstate.off { color: var(--ew-brass); }
+/* A wide window is low: on the first page the line stands beside Play, which leaves the room to the settings. */
+.ew-setup:not(.over-list) .ew-sheetbar:has(> .primary) .ew-rankstate { flex: 1 1 0; min-width: 0; align-self: center; }
 /* A value column that leaves a long name (German) on the same line as its value on a phone held upright. */
 .ew-setup .ew-pickval output { min-width: calc(var(--k) * 40); }
 /* Tabs wider than the screen (a phone held upright, a long language): an arrow plate on the side where more tabs hide. */

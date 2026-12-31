@@ -2,8 +2,9 @@
  * The game being prepared in the setup window of a mission: the map, the
  * base game, who plays each army and their COs, as rows of values that
  * ← → walk through. Pure: the screens only show it and send the steps.
- * The match rules of a free map (`match-rules.ts`) are chosen here too, and the switches of the original
- * games' bugs (the maps' pages use the switches as well).
+ * The window's first page holds what stays ranked (difficulty, the player's own CO), its custom page every
+ * army and, on the free and War Room maps, the match rules (`match-rules.ts`). The switches of the original
+ * games' bugs are chosen here too (the maps' pages use them as well).
  */
 import {
   bugFixesOf,
@@ -42,7 +43,7 @@ export interface SetupDraft {
   luckLock: boolean;
   /**
    * The match rules as chosen (`GameSetup.customRules` when they are not the map's own): only on the maps
-   * that offer them, versus and Design Room.
+   * that offer them, War Room, versus and Design Room.
    */
   rules?: MatchRules;
 }
@@ -50,12 +51,13 @@ export interface SetupDraft {
 /**
  * One line of the setup window: one setting of one army, or the difficulty of the whole
  * mission (`difficulty`: the level of every computer army that plays; `player` is the first).
- * `matchRules`, `rule`, `fixBugs`, `bugFix` and `luckLock` are settings of the whole game (`player` 0):
- * `matchRules` and `fixBugs` only lead to a submenu, whose lines are one `rule` per match rule and one
- * `bugFix` switch per group of bugs.
+ * `myCo` / `myTag`: the CO and partner a player picks freely, on the first page (the same value as the
+ * army's `co` / `tag` line, but walking only what counts for the leaderboard). `custom`, `rule`, `fixBugs`,
+ * `bugFix` and `luckLock` are settings of the whole game (`player` 0): `custom` and `fixBugs` only lead to a
+ * page, the second one holding one `bugFix` switch per group of bugs.
  */
 export type SetupRow =
-  | { kind: 'who' | 'level' | 'co' | 'tag' | 'difficulty' | 'matchRules' | 'fixBugs' | 'luckLock'; player: number }
+  | { kind: 'who' | 'level' | 'co' | 'tag' | 'myCo' | 'myTag' | 'difficulty' | 'custom' | 'fixBugs' | 'luckLock'; player: number }
   | { kind: 'rule'; player: 0; rule: MatchRule }
   | { kind: 'bugFix'; player: 0; group: BugFixGroup };
 
@@ -116,16 +118,16 @@ export function draftFor(mapId: string, map: MapDef, { base = map.rules.base, hu
 /** A fresh draft for a mission of the player's ROM, as the original sets it up. */
 export function missionDraft(m: RomMission, levels?: readonly AiLevel[]): SetupDraft {
   const draft = draftFor(m.id, m.map, { base: m.game, humans: m.humans, startCos: m.startCos, levels });
-  // The cartridges let the match rules be changed on their free maps only.
-  return m.group === 'versus' || m.group === 'design' ? { ...draft, rules: matchRulesOf(m.map) } : draft;
+  // The cartridges let the match rules be changed on their free maps only; the War Room takes them here too.
+  return m.group === 'versus' || m.group === 'design' || m.group === 'warRoom' ? { ...draft, rules: matchRulesOf(m.map) } : draft;
 }
 
 /** The armies the computer plays. */
 const playingComputers = (d: SetupDraft) => d.map.players.flatMap((_, i) => (d.ai[i] ? [i] : []));
 
 /**
- * The rows of the setup window, in order: per army who, level, CO, and a tag partner
- * where the rules' game has tag battles (Dual Strike only).
+ * The rows of the custom page, in order: per army who, level, CO, and a tag partner where the rules' game has
+ * tag battles (Dual Strike only); then the match rules where the map takes them, and the luck lock.
  */
 export function setupRows(d: SetupDraft): SetupRow[] {
   const rows: SetupRow[] = [];
@@ -135,22 +137,32 @@ export function setupRows(d: SetupDraft): SetupRow[] {
     rows.push({ kind: 'co', player });
     if (d.base === 'awds') rows.push({ kind: 'tag', player });
   });
-  if (d.rules) rows.push({ kind: 'matchRules', player: 0 });
+  if (d.rules) rows.push(...matchRuleRows());
   if (hasLuckLock(d.map, d.base)) rows.push({ kind: 'luckLock', player: 0 });
-  if (canFixBugs(d)) rows.push({ kind: 'fixBugs', player: 0 });
   return rows;
 }
 
-/** The match rules' submenu: one line per rule. */
-export const matchRuleRows = (): SetupRow[] => MATCH_RULES.map((rule) => ({ kind: 'rule', player: 0, rule }));
+/** One line per match rule. */
+const matchRuleRows = (): SetupRow[] => MATCH_RULES.map((rule) => ({ kind: 'rule', player: 0, rule }));
 
 /** The submenu's lines: one switch per group of bugs of the rules' game. */
 export const bugFixRows = (d: Pick<SetupDraft, 'base'>): SetupRow[] => bugFixGroupsOf(d.base).map((group) => ({ kind: 'bugFix', player: 0, group }));
 
-/** The one line of a mission's short setup: its difficulty, when a computer army plays. */
-export function missionRows(d: SetupDraft): SetupRow[] {
+/**
+ * The rows of the first page: the difficulty when a computer army plays, the CO (and in Dual Strike the
+ * partner) of each army a person commands among those whose CO the leaderboard leaves free (`free`,
+ * `MissionContent.coChoice`), the bugs and the way to the custom page.
+ */
+export function missionRows(d: SetupDraft, free: readonly number[]): SetupRow[] {
   const first = playingComputers(d)[0];
-  return first === undefined ? [] : [{ kind: 'difficulty', player: first }];
+  const rows: SetupRow[] = first === undefined ? [] : [{ kind: 'difficulty', player: first }];
+  for (const player of free.filter((i) => !d.ai[i])) {
+    rows.push({ kind: 'myCo', player });
+    if (d.base === 'awds') rows.push({ kind: 'myTag', player });
+  }
+  if (canFixBugs(d)) rows.push({ kind: 'fixBugs', player: 0 });
+  rows.push({ kind: 'custom', player: 0 });
+  return rows;
 }
 
 /** The values a row walks through ('' is "no CO" / "no partner"); none for a line that only leads on. */
@@ -158,7 +170,7 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
   switch (row.kind) {
     case 'who':
       return ['human', 'computer'];
-    case 'matchRules':
+    case 'custom':
     case 'fixBugs':
       return [];
     case 'rule':
@@ -171,7 +183,11 @@ export function rowChoices(d: SetupDraft, row: SetupRow): string[] {
       return [...AI_LEVELS];
     case 'co':
       return ['', ...coChoices(d.base)];
+    // A leaderboard takes the player's CO among the mission's own game's (`missionRunLevel`), never none.
+    case 'myCo':
+      return coChoices(d.base).filter((k) => k.startsWith(`${d.base}:`));
     case 'tag':
+    case 'myTag':
       return ['', ...coChoices('awds').filter((k) => k.startsWith('awds:'))];
   }
 }
@@ -184,10 +200,12 @@ export function rowValue(d: SetupDraft, row: SetupRow): string {
     case 'difficulty':
       return d.aiLevel[row.player] ?? 'normal';
     case 'co':
+    case 'myCo':
       return d.cos[row.player] ?? '';
     case 'tag':
+    case 'myTag':
       return d.tagCos[row.player] ?? '';
-    case 'matchRules':
+    case 'custom':
       return '';
     case 'rule':
       return String(d.rules?.[row.rule]);
@@ -214,10 +232,12 @@ function setRow(d: SetupDraft, row: SetupRow, value: string): SetupDraft {
       return { ...d, aiLevel: d.aiLevel.map((l, i) => (playing.includes(i) ? (value as AiLevel) : l)) };
     }
     case 'co':
+    case 'myCo':
       return { ...d, cos: at(d.cos, value || null) };
     case 'tag':
+    case 'myTag':
       return { ...d, tagCos: at(d.tagCos, value || null) };
-    case 'matchRules':
+    case 'custom':
     case 'fixBugs':
       return d;
     case 'rule':
@@ -235,7 +255,9 @@ export function stepRow(d: SetupDraft, row: SetupRow, dir: 1 | -1): SetupDraft {
   const values = rowChoices(d, row);
   if (!values.length) return d;
   const i = values.indexOf(rowValue(d, row));
-  return setRow(d, row, values[(i + dir + values.length) % values.length] ?? '');
+  // A value the line does not offer (a CO the custom page took from another game): either way enters the list.
+  const next = i < 0 ? (dir > 0 ? 0 : values.length - 1) : (i + dir + values.length) % values.length;
+  return setRow(d, row, values[next] ?? '');
 }
 
 export function gameSetup(d: SetupDraft, seed: number): GameSetup {

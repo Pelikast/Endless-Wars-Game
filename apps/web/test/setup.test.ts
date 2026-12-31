@@ -9,7 +9,7 @@ import { computerArmies } from '@awm/online';
 import { bugFixRows, canFixBugs, coChoices, draftFor, mapArmies, gameSetup, missionRows, rowChoices, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { scrollToReveal } from '../src/ui/widgets/list.js';
 import { filtersHeight } from '../src/ui/online/filters.js';
-import { minimapTile, pickLayout } from '../src/ui/setup/layout.js';
+import { minimapTile, pickLayout, PODIUM_LIST_SHARE } from '../src/ui/setup/layout.js';
 import { fitScreen, SHORT_SIDE, isTall } from '../src/ui/viewport.js';
 import { mosaicMap, pickTitleMap } from '../src/brand/title-maps.js';
 import { inProgressOf } from '../src/game/in-progress.js';
@@ -90,6 +90,10 @@ describe('setup draft', () => {
     expect(d.ai).toEqual([false, true]);
     expect(d.cos.every((c) => c === null || coChoices(d.base).includes(c))).toBe(true);
     expect(setupRows(d).map((r) => r.kind)).toEqual(['who', 'co', 'tag', 'who', 'level', 'co', 'tag']);
+    // The first page: the difficulty, the CO of a player free to choose it, the way to the custom page.
+    expect(missionRows(d, [])).toEqual([{ kind: 'difficulty', player: 1 }, { kind: 'custom', player: 0 }]);
+    expect(missionRows(d, [0]).map((r) => r.kind)).toEqual(['difficulty', 'myCo', 'myTag', 'custom']);
+    expect(missionRows(d, [1]).map((r) => r.kind)).toEqual(['difficulty', 'custom']);
   });
 
   it('never defaults an opponent to a human, whatever the map file says', () => {
@@ -127,10 +131,21 @@ describe('setup draft', () => {
     expect(gameSetup(d, 5)).toMatchObject({ mapId: 'island', base: island.rules.base, seed: 5, ai: [true, true] });
   });
 
-  it('sets the difficulty of every computer army that plays from the short mission page', () => {
+  it('offers the player’s own CO among the mission’s game’s only, the partner none or a Dual Strike one', () => {
+    const d = draftFor('aw2:1', island, { base: 'aw2' });
+    const mine = { kind: 'myCo', player: 0 } as const;
+    expect(rowChoices(d, mine).every((c) => c.startsWith('aw2:'))).toBe(true);
+    expect(rowChoices(d, { kind: 'co', player: 0 })).toContain('');
+    // A CO the custom page took from another game: either arrow leads back into the list.
+    const foreign = { ...d, cos: ['aw1:max', null] };
+    expect(stepRow(foreign, mine, 1).cos[0]).toBe(rowChoices(d, mine)[0]);
+    expect(stepRow(foreign, mine, -1).cos[0]).toBe(rowChoices(d, mine).at(-1));
+  });
+
+  it('sets the difficulty of every computer army that plays from the first page', () => {
     const three: MapDef = { ...island, players: [...island.players, { army: 'yellowComet' }] };
     let d = draftFor('aw2:1', three, { base: 'aw2', levels: ['normal', 'easy', 'normal'] });
-    expect(missionRows(d)).toEqual([{ kind: 'difficulty', player: 1 }]);
+    expect(missionRows(d, [])[0]).toEqual({ kind: 'difficulty', player: 1 });
     expect(rowValue(d, { kind: 'difficulty', player: 1 })).toBe('easy');
     d = stepRow(d, { kind: 'difficulty', player: 1 }, 1);
     expect(d.aiLevel).toEqual(['normal', 'normal', 'normal']);
@@ -197,6 +212,25 @@ describe('console list and pick screens', () => {
     expect(wide.list.w % 8).toBe(0);
     expect(wide.list.w).toBeGreaterThan(normal.list.w);
     expect(wide.preview.x).toBe(wide.list.x + wide.list.w + 2);
+  });
+
+  it('leaves a preview with a podium at least 120 logical pixels inside on a desktop, the others as they were', () => {
+    for (const [w, h, short] of [
+      [1280, 800, SHORT_SIDE.gba],
+      [1920, 1080, SHORT_SIDE.gba],
+      [1280, 800, SHORT_SIDE.nds],
+      [1920, 1080, SHORT_SIDE.nds],
+    ] as const) {
+      const fit = fitScreen(w, h, 1, short);
+      const l = pickLayout(fit, none, PODIUM_LIST_SHARE);
+      // The window's frame takes 8 on each side.
+      expect(l.preview.w - 16, `${w}x${h}`).toBeGreaterThanOrEqual(120);
+      expect(l.list.w % 8).toBe(0);
+      expect(l.list.w).toBeGreaterThanOrEqual(104);
+    }
+    // The other screens keep the least list width they had.
+    expect(pickLayout(fitScreen(1280, 800, 1, SHORT_SIDE.gba), none).list.w).toBe(128);
+    expect(pickLayout(fitScreen(240, 160, 1, SHORT_SIDE.gba), none).list.w).toBe(120);
   });
 
   it('leaves the room to the list upright when the preview is a few lines of help (options)', () => {
@@ -290,8 +324,8 @@ describe('the enemy of AW1\'s first Field Training', () => {
   it('is a computer army with a level, which a human can still take', () => {
     expect(draft.ai).toEqual([false, true]);
     // AW1 has no tag battles: no partner line.
-    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'level', 'co', 'fixBugs']);
-    expect(missionRows(draft)).toEqual([{ kind: 'difficulty', player: 1 }]);
+    expect(setupRows(draft).map((r) => r.kind)).toEqual(['who', 'co', 'who', 'level', 'co']);
+    expect(missionRows(draft, []).map((r) => r.kind)).toEqual(['difficulty', 'fixBugs', 'custom']);
     const who = { kind: 'who', player: 1 } as const;
     expect(rowChoices(draft, who)).toEqual(['human', 'computer']);
     expect(gameSetup(draft, 3)).not.toHaveProperty('passive');
@@ -343,12 +377,13 @@ describe('a new game while another is in progress', () => {
 describe('the fixed-bugs variant of the setup', () => {
   const draft = draftFor('aw2:1', island, { base: 'aw2' });
 
-  it('is offered on AW1 and AW2 rules with a computer army only, on the long page and not the mission page', () => {
+  it('is offered on AW1 and AW2 rules with a computer army only, on the first page', () => {
+    const offered = (d: typeof draft) => missionRows(d, []).some((r) => r.kind === 'fixBugs');
     expect(canFixBugs(draft)).toBe(true);
-    expect(setupRows(draft).at(-1)).toEqual({ kind: 'fixBugs', player: 0 });
-    expect(missionRows(draft).some((r) => r.kind === 'fixBugs')).toBe(false);
+    expect(offered(draft)).toBe(true);
+    expect(setupRows(draft).some((r) => r.kind === 'fixBugs')).toBe(false);
     expect(canFixBugs({ ...draft, base: 'awds' })).toBe(false);
-    expect(setupRows({ ...draft, base: 'awds' }).some((r) => r.kind === 'fixBugs')).toBe(false);
+    expect(offered({ ...draft, base: 'awds' })).toBe(false);
     expect(canFixBugs({ ...draft, ai: [false, false] })).toBe(false);
   });
 
@@ -367,9 +402,9 @@ describe('the luck lock option of the setup', () => {
   const draft = draftFor('aw2:1', locked, { base: 'aw2' });
   const row = { kind: 'luckLock', player: 0 } as const;
 
-  it('is offered for a map with a lock under AW1 or AW2 rules, with or without a computer, on the long page only', () => {
+  it('is offered for a map with a lock under AW1 or AW2 rules, with or without a computer, on the custom page only', () => {
     expect(setupRows(draft)).toContainEqual(row);
-    expect(missionRows(draft).some((r) => r.kind === 'luckLock')).toBe(false);
+    expect(missionRows(draft, []).some((r) => r.kind === 'luckLock')).toBe(false);
     expect(setupRows({ ...draft, ai: [false, false] })).toContainEqual(row);
     expect(setupRows({ ...draft, base: 'awds' }).some((r) => r.kind === 'luckLock')).toBe(false);
     expect(setupRows(draftFor('aw2:1', island, { base: 'aw2' })).some((r) => r.kind === 'luckLock')).toBe(false);

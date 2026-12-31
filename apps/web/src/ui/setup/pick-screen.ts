@@ -146,7 +146,7 @@ export abstract class PickScreen extends ConsoleScreen {
 
   /**
    * Opens the setup window on a draft; Play starts the game with a new seed (`board`: its
-   * Leaderboard entry). A mission's short window covers the list only: its preview stays.
+   * Leaderboard entry). Upright it covers the list only: the preview stays in view.
    */
   protected openSetup(draft: SetupDraft, opts: SheetOptions, game: PickHooks, board?: (d: SetupDraft) => void): void {
     const { hooks } = this;
@@ -161,7 +161,7 @@ export abstract class PickScreen extends ConsoleScreen {
       sound: hooks.sound,
       armyColor: game.armyColor,
       changed: () => this.showHints(),
-    }), opts.mission ? 'list' : 'screen');
+    }), 'list');
   }
 
   /** Opens a window over the list and the preview, or the list only (`make` fills the window's element). */

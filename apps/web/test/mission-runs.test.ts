@@ -5,14 +5,16 @@ import { AI_REVISION, nextAiAction } from '@awm/ai';
 import type { Action } from '@awm/engine';
 import { checkMissionContent, missionContentOf, missionHash, missionRunLevel, missionSetup, playAction, startGame, verifyMissionRun, type MissionLeaderboardEntry } from '@awm/online';
 import { readRom, type RomMission } from '@awm/rom';
-import { draftFor, gameSetup, stepRow } from '../src/game/setup-draft.js';
+import { draftFor, gameSetup, missionDraft, stepRow } from '../src/game/setup-draft.js';
 import { t } from '../src/i18n/index.js';
 import { online } from '../src/online/client.js';
-import { missionBoards, missionTicket, missionWaitingRun, rankedMissionSetup, ticketMatching } from '../src/online/mission-runs.js';
+import { isCustomisedRun, missionBoards, missionTicket, missionWaitingRun, rankedMissionSetup, ticketMatching } from '../src/online/mission-runs.js';
 import { keepAndSend } from '../src/app/run-queue.js';
 import { mission as m, playToWin, versus, winClaim } from './won-games.js';
 import { esc } from '../src/ui/dom.js';
-import { boardLevelsOf, countNote, missionBoardSpec, openingLevel } from '../src/ui/setup/mission-board.js';
+import { recordable } from '../src/records.js';
+import { boardLevelsOf, missionBoardSpec, openingLevel } from '../src/ui/setup/mission-board.js';
+import { rankStatus } from '../src/ui/setup/rank-status.js';
 import { stepIn } from '../src/ui/online/windows.js';
 
 const romPath = (name: string) => fileURLToPath(new URL(`../../../roms/${name}`, import.meta.url));
@@ -123,9 +125,6 @@ describe('the setup window and the leaderboard window', () => {
 describe('a versus map and its leaderboard', () => {
   afterEach(() => vi.restoreAllMocks());
   const content = missionContentOf(versus)!;
-  const draft = draftFor(versus.id, versus.map, { base: versus.game });
-  const setup = gameSetup(draft, 1);
-  const at = (level: 'easy' | 'normal' | 'hard') => ({ ...setup, aiLevel: setup.map.players.map(() => level) });
 
   it('walks only the levels that have a board, and opens at Normal from a higher one', () => {
     const levels = boardLevelsOf(versus);
@@ -139,13 +138,19 @@ describe('a versus map and its leaderboard', () => {
     expect(openingLevel(m, 'impossible')).toBe('impossible');
   });
 
-  it('says whether the game counts, in the versus map’s own words', () => {
-    expect(countNote(content, setup, 'ready')).toBe(t('missionBoard.counts', { level: t('aiLevels.normal') }));
-    expect(countNote(content, setup, 'signedOut')).toBe(t('missionBoard.signIn'));
-    expect(countNote(content, at('hard'), 'ready')).toBe(t('missionBoard.versusChanged'));
-    expect(countNote(missionContentOf(m)!, gameSetup(stepRow(draftFor(m.id, m.map), { kind: 'co', player: 1 }, 1), 1), 'ready')).toBe(t('missionBoard.changed'));
-    expect(countNote(content, { ...setup, luckLockOff: true }, 'ready')).toBe(t('rules.luckLockOff'));
-    expect(countNote(content, { ...setup, customRules: true }, 'ready')).toBe(t('missionBoard.versusChanged'));
+  it('says whether the game counts, and names what stands in the way', () => {
+    const draft = missionDraft(versus);
+    expect(rankStatus(draft, content, 'ready')).toEqual({ ranked: true, text: t('ranking.ranked'), changes: [] });
+    expect(rankStatus(draft, content, 'signedOut').text).toBe(t('ranking.signedOut'));
+    expect(rankStatus(draft, content, 'offline').text).toBe(t('ranking.offline'));
+    const hard = stepRow(draft, { kind: 'difficulty', player: 1 }, 1);
+    expect(rankStatus(hard, content, 'ready')).toMatchObject({ ranked: false, text: t('ranking.because', { cause: t('ranking.cause.boardLevel') }) });
+    const otherCo = stepRow(draft, { kind: 'co', player: 1 }, 1);
+    expect(rankStatus(otherCo, content, 'ready').text).toBe(t('ranking.because', { cause: t('ranking.cause.co', { army: t('armies.blueMoon') }) }));
+    const both = stepRow(otherCo, { kind: 'rule', player: 0, rule: 'fog' }, 1);
+    expect(rankStatus(both, content, 'ready').text).toBe(t('ranking.several', { n: 2 }));
+    const fog = stepRow(draft, { kind: 'rule', player: 0, rule: 'fog' }, 1);
+    expect(rankStatus(fog, content, 'ready').text).toBe(t('ranking.because', { cause: t('ranking.cause.rule', { rule: t('home.fog') }) }));
   });
 
   it('explains its order without score nor rank; a mission keeps its own rule', () => {
@@ -161,6 +166,25 @@ describe('a versus map and its leaderboard', () => {
     await missionBoards().leaderboard(versus, 'normal');
     expect(read).toHaveBeenCalledWith(versus.id, 'normal', { mapHash: await missionHash(content) });
     expect(missionContentOf({ ...versus, group: 'design' })).toBeNull();
+  });
+});
+
+describe('a War Room game with changed match rules', () => {
+  const warRoom: RomMission = { ...m, id: 'aw2:140', group: 'warRoom' };
+  const draft = missionDraft(warRoom);
+  const fog = gameSetup(stepRow(draft, { kind: 'rule', player: 0, rule: 'fog' }, 1), 1);
+  const end = { timeMs: 1000, at: new Date(0), claim: { days: 1, unitsLost: 0 } };
+
+  it('is neither sent nor kept as a record, and is said to be customised', () => {
+    expect(fog).toMatchObject({ customRules: true, map: { fog: true } });
+    expect(recordable(fog, warRoom)).toBe(false);
+    expect(missionWaitingRun(fog, [], warRoom, end, null)).toBeNull();
+    expect(isCustomisedRun(fog, warRoom)).toBe(true);
+    const own = gameSetup(draft, 1);
+    expect(recordable(own, warRoom)).toBe(true);
+    expect(isCustomisedRun(own, warRoom)).toBe(false);
+    // A map without a leaderboard has nothing to be customised out of.
+    expect(isCustomisedRun(fog, { ...warRoom, group: 'design' })).toBe(false);
   });
 });
 

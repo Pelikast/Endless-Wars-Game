@@ -21,7 +21,7 @@ describe('mission records', () => {
     const mission: MissionSource = { id: 'aw2:140', game: 'aw2', group: 'campaign', map: DEMO_MAPS.island!, rank: { par: 4 }, coChoice: [0], playable: true, reader: 19 };
     const own = missionSetup(missionContentOf(mission)!, 1, 'hard', AI_REVISION, ['aw2:andy']);
     expect(recordable(own, mission)).toBe(true);
-    // The second tester's "win": the enemy set to Human in Advanced options, then resigned for.
+    // The second tester's "win": the enemy set to Human in the custom page, then resigned for.
     expect(recordable({ ...own, ai: [false, false] }, mission)).toBe(false);
     expect(recordable({ ...own, cos: ['awds:jake', own.cos[1] ?? null] }, mission)).toBe(false);
     expect(recordable(own, { ...mission, group: 'design' })).toBe(false);

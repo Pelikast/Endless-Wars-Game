@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bugFixGroupsOf } from '@awm/engine';
 import type { PublishedMap } from '@awm/online';
 import { rulesFor } from '../src/game/session.js';
-import { bugFixRows, draftFor, gameSetup, rememberedBugFixes, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
+import { bugFixRows, draftFor, gameSetup, missionRows, rememberedBugFixes, rowValue, setupRows, stepRow } from '../src/game/setup-draft.js';
 import { LANGUAGES, setLanguage, t } from '../src/i18n/index.js';
 import { DEMO_MAPS } from '../src/maps/index.js';
 import { esc } from '../src/ui/dom.js';
@@ -26,9 +26,10 @@ describe('the switches of the setup window', () => {
     expect(bugFixRows({ base: 'aw1' })).toHaveLength(5);
     expect(bugFixRows(draft)).toHaveLength(3);
     expect(bugFixRows(draft).map((r) => rowValue(draft, r))).toEqual(['off', 'off', 'off']);
-    // The line leading to them is part of the window; they are not.
-    expect(setupRows(draft)).toContainEqual(entry);
-    expect(setupRows(draft).some((r) => r.kind === 'bugFix')).toBe(false);
+    // The line leading to them is on the first page; they are not, and the custom page has neither.
+    expect(missionRows(draft, [])).toContainEqual(entry);
+    expect(missionRows(draft, []).some((r) => r.kind === 'bugFix')).toBe(false);
+    expect(setupRows(draft).some((r) => r.kind === 'bugFix' || r.kind === 'fixBugs')).toBe(false);
   });
 
   it('turn a whole group over, either way, and the line leading to them counts groups', () => {

@@ -1,5 +1,11 @@
 /** The changes of each version, in English: the reference the other languages follow line for line. */
 export const en = {
+  '0.5.1': [
+    "Leaderboards and podiums show the units lost (the skull) between the days and the time, on a single line, with the rank and score on missions.",
+    "Setting up a mission is simpler: the first page has what counts for the leaderboard (difficulty, your CO when the game lets you choose, bug fixes), and “Customise” gathers everything else, armies and rules, on one page.",
+    "War Room maps can be played with your own rules too: fog, weather, funds, limits and CO powers.",
+    "The game always says whether it is ranked before you play, and which setting takes it off the leaderboard. A reminder shows after the win.",
+  ],
   '0.5.0': [
     "Versus and Design Room maps: a new “Match rules” page sets the fog, weather, starting funds, income, day limit, properties to win and CO powers, as on the cartridges. A game with changed rules is not ranked.",
     "A unit’s info has a “Damage” page: what it deals to every other unit and what it takes from them.",

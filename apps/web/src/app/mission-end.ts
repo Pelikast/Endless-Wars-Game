@@ -2,7 +2,8 @@ import { isRankedGroup, missionScore, scoringPlayer, wonBy } from '@awm/engine';
 import { tallyBattle } from '@awm/online';
 import { nextMissionSetup } from '../game/next-mission.js';
 import { randomSeed, type GameSession, type GameSetup } from '../game/session.js';
-import { missionTicket, missionWaitingRun } from '../online/mission-runs.js';
+import { isCustomisedRun, missionTicket, missionWaitingRun } from '../online/mission-runs.js';
+import { t } from '../i18n/index.js';
 import { recordsSaved } from './cloud-saves.js';
 import { app } from './context.js';
 import { keepAndSend } from './run-queue.js';
@@ -18,7 +19,8 @@ export const reportTo = (session: GameSession) => (text: string): void => {
 
 /**
  * A finished game of a mission of the player's ROMs. A victory with the mission's own setup is kept until
- * its leaderboard has it (campaign, training, War Room and versus maps). On a ranked mission it also gets its
+ * its leaderboard has it (campaign, training, War Room and versus maps); with a setup that counts for none,
+ * the end window says so. On a ranked mission it also gets its
  * score, kept as the mission's record when it beats it (and the setup is the mission's own, `recordable`);
  * null for other maps, versus maps and defeats (the games give no rank then).
  */
@@ -38,11 +40,13 @@ export async function finishMission(session: GameSession, startedAt: number, now
   const claim = { days: state.day, unitsLost, ...(score ? { score: score.total, rank: score.rank } : {}) };
   const run = missionWaitingRun(setup, session.log, mission, { timeMs, at: now, claim }, ticket);
   if (run) void keepAndSend(run, reportTo(session));
+  else if (isCustomisedRun(setup, mission)) reportTo(session)(t('ranking.customEnd'));
   if (!score) return null;
   const rec = recordOf(score, state.day, unitsLost, timeMs, now, { level: run?.level, fixBugs: !!setup.fixBugs });
-  const best = recordable(setup, mission) && keepRecord(mission.id, rec);
+  const own = recordable(setup, mission);
+  const best = own && keepRecord(mission.id, rec);
   if (best) recordsSaved();
-  return { score, result: rec, record: best ? rec : loadRecords()[mission.id] ?? rec, best };
+  return { score, result: rec, record: best ? rec : (loadRecords()[mission.id] ?? (own ? rec : null)), best };
 }
 
 /**

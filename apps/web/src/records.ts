@@ -72,7 +72,7 @@ export function recordOf(score: MissionScore, days: number, unitsLost: number, t
 /**
  * Whether a game set up as `setup` may be the mission's record: the mission as its game sets it
  * (its computer armies at one level, the COs it allows), as for its leaderboard. Changed in
- * Advanced options (an enemy played by hand can resign), the result shows its score but is not kept.
+ * "Customise the game" (an enemy played by hand can resign), the result shows its score but is not kept.
  */
 export function recordable(setup: GameSetup, mission: MissionSource): boolean {
   // A versus map has a leaderboard but no score: no record of its own here.

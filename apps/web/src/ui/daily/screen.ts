@@ -14,7 +14,7 @@ import { esc } from '../dom.js';
 import { matchupHtml, matchupLayout, matchupSides, miniRoom, type Portrait } from '../matchup.js';
 import { loadBoard, loadMapPage, MAP_TABS, sendRating, stepOnMap, type MapPage, type MapTab } from '../online/map-page.js';
 import { onlineErrorText } from '../online/text.js';
-import { minimapTile } from '../setup/layout.js';
+import { minimapTile, PODIUM_LIST_SHARE } from '../setup/layout.js';
 import { RestedAnswers } from '../rested.js';
 import { PickScreen, type ScreenHooks } from '../setup/pick-screen.js';
 import { isTall, type Fit, type Insets } from '../viewport.js';
@@ -40,6 +40,7 @@ export interface DailyHooks extends ScreenHooks {
 export class DailyScreen extends PickScreen {
   /** The preview has who plays: it takes more than a map's. */
   protected override previewMax = 192;
+  protected override listShare = PODIUM_LIST_SHARE;
   private tab: DailyTab = 'today';
   private data: DailyList = { list: null, more: false, day: '' };
   private level: AiLevel = 'normal';

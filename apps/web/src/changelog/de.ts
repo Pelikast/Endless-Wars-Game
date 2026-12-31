@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const de: Notes = {
+  '0.5.1': [
+    "Bestenlisten und Podeste zeigen die verlorenen Einheiten (der Totenkopf) zwischen Tagen und Zeit, in einer einzigen Zeile, bei Missionen mit Rang und Punkten.",
+    "Eine Mission vorzubereiten ist einfacher: Die erste Seite enthält alles, was für die Bestenliste zählt (Schwierigkeit, dein CO, wenn das Spiel dir die Wahl lässt, behobene Fehler), und „Anpassen“ versammelt alles andere, Armeen und Regeln, auf einer Seite.",
+    "Auch Karten im Kriegsraum lassen sich mit eigenen Regeln spielen: Nebel, Wetter, Geld, Grenzen und CO-Kräfte.",
+    "Vor dem Spielen siehst du immer, ob die Partie gewertet wird, und sonst, welche Einstellung das verhindert. Nach dem Sieg wirst du daran erinnert.",
+  ],
   '0.5.0': [
     "Versus- und Design-Room-Karten: Auf einer neuen Seite für die Spielregeln stellst du Nebel, Wetter, Startkapital, Einkommen, Tageslimit, Gebäude zum Sieg und CO-Kräfte ein, wie auf den Modulen. Eine Partie mit geänderten Regeln wird nicht gewertet.",
     "Die Infos einer Einheit haben eine Schadensseite: was sie jeder anderen Einheit zufügt und was sie von ihr einsteckt.",

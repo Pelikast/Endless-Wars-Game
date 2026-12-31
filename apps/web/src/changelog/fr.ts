@@ -2,6 +2,12 @@
 import type { Notes } from './types.js';
 
 export const fr: Notes = {
+  '0.5.1': [
+    "Les classements et podiums montrent les unités perdues (la tête de mort) entre les jours et le temps, sur une seule ligne, avec le rang et le score pour les missions.",
+    "Préparer une mission est plus simple : la première page réunit ce qui compte au classement (difficulté, ton CO quand le jeu te laisse choisir, correction des bugs), et « Personnaliser » rassemble tout le reste, armées et règles, sur une seule page.",
+    "Les cartes de la Salle de guerre se jouent aussi avec tes propres règles : brouillard, météo, fonds, limites et pouvoirs des CO.",
+    "Avant de jouer, tu vois toujours si la partie est classée, et sinon quel réglage la sort du classement. Un rappel s’affiche après la victoire.",
+  ],
   '0.5.0': [
     "Cartes versus et Design Room : une nouvelle page « Règles de la partie » règle le brouillard, la météo, les fonds de départ, les revenus, la limite de jours, les propriétés pour gagner et les pouvoirs, comme sur les cartouches. Une partie aux règles modifiées n’est pas classée.",
     "La fiche d’une unité a une page « Dégâts » : ce qu’elle inflige à chaque autre unité et ce qu’elle en subit.",

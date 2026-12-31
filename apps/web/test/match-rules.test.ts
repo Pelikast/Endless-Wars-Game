@@ -3,11 +3,11 @@ import { nextAiAction } from '@awm/ai';
 import { canUsePower, canUseTagPower, type GameId, type MapDef } from '@awm/engine';
 import { MATCH_RULES, matchRuleChoices, matchRulesOf, withMatchRules, type MatchRules } from '../src/game/match-rules.js';
 import { playAction, startGame, type GameSetup } from '@awm/online';
-import { draftFor, gameSetup, matchRuleRows, missionDraft, rowChoices, rowValue, setupRows, stepRow, type SetupDraft } from '../src/game/setup-draft.js';
+import { draftFor, gameSetup, missionDraft, rowChoices, rowValue, setupRows, stepRow, type SetupDraft, type SetupRow } from '../src/game/setup-draft.js';
 import { setLanguage } from '../src/i18n/index.js';
 import { ticketMatching } from '../src/online/mission-runs.js';
 import { hasOwnGoals, objectiveLines } from '../src/ui/objectives.js';
-import { matchRulesValue, matchRuleValue } from '../src/ui/setup/match-rules.js';
+import { matchRuleValue } from '../src/ui/setup/match-rules.js';
 import type { RomMission } from '@awm/rom';
 
 const GAMES: GameId[] = ['aw1', 'aw2', 'awds'];
@@ -162,14 +162,15 @@ describe('match rules of a map', () => {
 
 describe('match rules in the setup window', () => {
   const draft = () => missionDraft(versus(field('aw2')));
-  const row = (rule: keyof MatchRules) => matchRuleRows().find((r) => r.kind === 'rule' && r.rule === rule)!;
+  const ruleRows = (d: SetupDraft) => setupRows(d).filter((r): r is SetupRow & { kind: 'rule' } => r.kind === 'rule');
+  const row = (rule: keyof MatchRules) => ruleRows(draft()).find((r) => r.rule === rule)!;
 
-  it('offers them on the versus and Design Room maps of the ROMs only', () => {
-    const offers = (d: SetupDraft) => setupRows(d).some((r) => r.kind === 'matchRules');
-    expect(offers(draft())).toBe(true);
-    expect(offers(missionDraft(versus(field('aw2'), 'design')))).toBe(true);
-    for (const group of ['campaign', 'training', 'warRoom'] as const) expect(offers(missionDraft(versus(field('aw2'), group)))).toBe(false);
-    expect(offers(draftFor('my:1', field('aw2')))).toBe(false);
+  it('offers them on the War Room, versus and Design Room maps of the ROMs only', () => {
+    const offered = (d: SetupDraft) => ruleRows(d).map((r) => r.rule);
+    expect(offered(draft())).toEqual(MATCH_RULES);
+    for (const group of ['design', 'warRoom'] as const) expect(offered(missionDraft(versus(field('aw2'), group))), group).toEqual(MATCH_RULES);
+    for (const group of ['campaign', 'training'] as const) expect(offered(missionDraft(versus(field('aw2'), group))), group).toEqual([]);
+    expect(offered(draftFor('my:1', field('aw2')))).toEqual([]);
   });
 
   it('marks a game with changed rules, and only that one', () => {
@@ -200,7 +201,7 @@ describe('match rules in the setup window', () => {
   });
 
   it('walks every line round its values', () => {
-    for (const r of matchRuleRows()) {
+    for (const r of ruleRows(draft())) {
       let d = draft();
       const values = rowChoices(d, r);
       expect(values).toContain(rowValue(d, r));
@@ -211,10 +212,8 @@ describe('match rules in the setup window', () => {
 
   it('says each value in words', () => {
     setLanguage('en');
-    const { rules, map } = { rules: draft().rules!, map: draft().map };
+    const rules = draft().rules!;
     expect(MATCH_RULES.map((k) => matchRuleValue(rules, k))).toEqual(['Off', 'Clear', '0', '1000', 'Off', 'Off', 'On']);
     expect(matchRuleValue({ ...rules, startingFunds: null }, 'startingFunds')).toBe('By army');
-    expect(matchRulesValue(map, rules)).toBe('Map’s own');
-    expect(matchRulesValue(map, { ...rules, fog: true })).toBe('Changed');
   });
 });

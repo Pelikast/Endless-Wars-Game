@@ -545,6 +545,12 @@ transport and its cargo (lot L).
 - [x] AW2's Sturm aims his meteor as AW2 does; Dual Strike's Eagle lets his units act again (`RULES_REVISION` 4).
 - [x] Daily challenge: Back from today's page goes to the main menu; the previous challenges' preview shows the COs, the minimap and the podium.
 
+### Version 0.5.1 (published 31/12/2026): units lost in the leaderboards, one setup window (owner, 31/12/2026)
+
+- [x] Podiums and full leaderboards on one line: rank, score, days, units lost, time.
+- [x] Setup window: what stays ranked first, everything else on the "Customise" page; ranked or not, and why, above the buttons; reminder after a win.
+- [x] Issue 5: match rules on War Room maps.
+
 ### Later versions (owner's word of 26/12/2026; letters of the list given that day)
 **Agreed for a coming version:** A, the map editor (lot H below), and B, move suggestions and game analysis (lot I below); with them, what may
 remain of the HD-2D battle glitches on the owner's iPhone (they play in HD-2D; the causes found were corrected in 0.4.1, not yet seen on the phone).

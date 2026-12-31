@@ -3,7 +3,7 @@ import { missionContentOf, type MissionLeaderboardEntry } from '@awm/online';
 import { readSave, RomError, type MissionGroup, type MissionIssue, type RomMission } from '@awm/rom';
 import type { SceneSource } from '../../brand/title-scene.js';
 import { campaignGames, missionsOf, openingOn, seriesOf, type Place, type Series } from '../../game/campaign-list.js';
-import { gameSetup, missionDraft, type SetupDraft } from '../../game/setup-draft.js';
+import { missionDraft, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards } from '../../online/mission-runs.js';
 import { loadRecords } from '../../records.js';
@@ -17,7 +17,8 @@ import type { Hint } from '../page.js';
 import { RestedAnswers } from '../rested.js';
 import type { ListRow } from '../widgets/list.js';
 import type { Box } from '../widgets/parts.js';
-import { countNote, draftBoard, MissionBoardWindow } from './mission-board.js';
+import { PODIUM_LIST_SHARE } from './layout.js';
+import { draftBoard, MissionBoardWindow } from './mission-board.js';
 import { missionPreviewHtml, type PodiumEntries } from './mission-preview.js';
 import { PickScreen, type PickHooks } from './pick-screen.js';
 import { missionRow, missionsTitleHtml, seriesPreviewText, seriesRows } from './mission-rows.js';
@@ -74,6 +75,7 @@ export class CampaignScreen extends PickScreen {
   /** Best results on this device, read when the screen opens (a game won since then reopens it). */
   private records = loadRecords();
   private readonly podiums = new RestedAnswers<readonly MissionLeaderboardEntry[]>(() => this.redrawPreview());
+  protected override listShare = PODIUM_LIST_SHARE;
 
   constructor(
     root: HTMLElement,
@@ -235,12 +237,13 @@ export class CampaignScreen extends PickScreen {
     const mission = isRankedGroup(m.group);
     // A mission always says what wins it; a free map only when it differs from the usual rules.
     const goals = mission || hasOwnGoals(m.map) ? objectiveLines(m.map, team) : [];
-    // The short window's objectives need no heading: they come first, under the mission's name.
+    // A mission's objectives need no heading: they come first, under its name.
     const notes = notesHtml(mission ? null : t('objectives.title'), goals) + notesHtml(t('rom.warnings'), m.issues.map(issueText));
-    // Null for a map without a leaderboard (Design Room). A versus map's window stays the full one of a free game.
+    // Null for a map without a leaderboard (Design Room).
     const content = missionContentOf(m);
-    const note = content ? { note: (d: SetupDraft) => countNote(content, gameSetup(d, 0), this.campaign.boards.state()) } : {};
-    this.openSetup(draft, { title: m.name, notes, playable: m.playable, mission, ...note }, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
+    const ranking = content ? { ranking: { content, state: () => this.campaign.boards.state() } } : {};
+    const opts = { title: m.name, notes, playable: m.playable, original: missionDraft(m), ...ranking };
+    this.openSetup(draft, opts, this.campaign, content ? (d) => this.openBoard(m, d) : undefined);
   }
 
   /** The leaderboard window, at the level the draft's computer plays; it goes back to the setup with the same draft. */
