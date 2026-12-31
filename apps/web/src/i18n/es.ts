@@ -368,7 +368,6 @@ export const es: Messages = {
     versusChanged: 'Fuera de clasificación: esta clasificación se juega con los OJ del mapa y los ajustes por defecto, todos los ordenadores al mismo nivel, Fácil o Media.',
     rule: 'Mejor victoria de cada jugador: puntuación, luego días, unidades perdidas y tiempo. Solo el ordenador de la versión actual.',
     versusRule: 'Mejor victoria de cada jugador: días, luego unidades perdidas y tiempo. Solo Fácil y Media, con los OJ del mapa y los ajustes por defecto. Solo el ordenador de la versión actual.',
-    points: '{score} pts',
     back: 'Preparar la partida',
   },
   rules: {
@@ -854,7 +853,7 @@ export const es: Messages = {
     scoreWaits: 'No has iniciado sesión: tu puntuación esperará en este dispositivo hasta que la inicies.',
     noScores: 'Todavía no hay victorias en este nivel.',
     score: '{days} {days:día|días} · {lost} {lost:unidad perdida|unidades perdidas} · {time}',
-    shortResult: '{days} d · {time}',
+    shortDays: '{days}d',
     playFree: 'Jugar libremente',
     editCopy: 'Modificar una copia',
     page: { map: 'Mapa', board: 'Clasificación', rate: 'Valorar' },
@@ -886,6 +885,7 @@ export const es: Messages = {
     inviteDismiss: 'No volver a preguntar',
     keptLater: 'Puntuación guardada en este dispositivo: se enviará más tarde.',
     notVerified: 'sin verificar',
+    unverifiedLegend: '?: sin verificar',
     rejected: 'La partida no se ha aceptado. {why}',
     errors: {
       signedOut: 'Inicia sesión primero.',

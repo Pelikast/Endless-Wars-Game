@@ -366,7 +366,6 @@ export const en = {
     versusChanged: 'Not ranked: this board plays the map’s own COs and default settings, every computer at the same level, Easy or Medium.',
     rule: 'Each player’s best win: score, then days, units lost and time. Current computer player only.',
     versusRule: 'Each player’s best win: days, then units lost and time. Easy and Medium only, with the map’s own COs and default settings. Current computer player only.',
-    points: '{score} pts',
     back: 'Prepare the game',
   },
   rules: {
@@ -852,7 +851,7 @@ export const en = {
     scoreWaits: 'You are not signed in: your score will wait on this device until you sign in.',
     noScores: 'No win yet at this level.',
     score: '{days} {days:day|days} · {lost} {lost:unit|units} lost · {time}',
-    shortResult: '{days} d · {time}',
+    shortDays: '{days}d',
     playFree: 'Play freely',
     editCopy: 'Edit a copy',
     page: { map: 'Map', board: 'Leaderboard', rate: 'Rate' },
@@ -884,6 +883,7 @@ export const en = {
     inviteDismiss: 'Do not ask again',
     keptLater: 'Score kept on this device: it will be sent later.',
     notVerified: 'not verified',
+    unverifiedLegend: '?: not verified',
     rejected: 'The game was not accepted. {why}',
     errors: {
       signedOut: 'Sign in first.',

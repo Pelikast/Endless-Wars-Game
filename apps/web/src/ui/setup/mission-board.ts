@@ -11,11 +11,11 @@ import type { RomMission } from '@awm/rom';
 import { canFixBugs, hasBugVariant, type SetupDraft } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import type { MissionBoards, MissionRunState } from '../../online/mission-runs.js';
+import { boardListHtml } from '../board-list.js';
 import { esc } from '../dom.js';
 import { hintsHtml } from '../page.js';
-import { onlineErrorText, withVerification } from '../online/text.js';
+import { onlineErrorText } from '../online/text.js';
 import { stepIn, variantLine } from '../online/windows.js';
-import { rankHtml, resultLine } from '../rank.js';
 import { FormWindow, type FormSpec } from '../widgets/form.js';
 
 export interface MissionBoardPage {
@@ -31,22 +31,6 @@ export interface MissionBoardPage {
   me: Profile | null;
   state: MissionRunState;
   status: string;
-}
-
-/** The entries in order; a gap before the player's own place when it is below the others. */
-function entriesHtml(list: MissionLeaderboardEntry[], me: Profile | null): string {
-  if (!list.length) return `<p class="ew-ptext ew-dim">${esc(t('online.noScores'))}</p>`;
-  let last = 0;
-  const rows = list.map((e) => {
-    const gap = e.position > last + 1 ? '<li class="ew-dim" aria-hidden="true">…</li>' : '';
-    last = e.position;
-    const mine = me && e.player.id === me.id ? ' class="ew-me"' : '';
-    // A versus map has neither rank nor score: nothing stands where they would.
-    const rank = e.rank ? `${rankHtml(e.rank)} ` : '';
-    const score = e.score === null ? '' : `<span>${esc(t('missionBoard.points', { score: e.score }))}</span> `;
-    return `${gap}<li${mine}><b>${esc(`${e.position}. ${e.player.name}`)}</b> ${rank}${score}<span class="ew-dim">${esc(withVerification(resultLine(e), e.verified))}</span></li>`;
-  });
-  return `<ol class="ew-plist ew-board">${rows.join('')}</ol>`;
 }
 
 /** What becomes of a game started now that cannot be sent at once (signed out, offline), or null when it can. */
@@ -81,7 +65,7 @@ export function missionBoardSpec(p: MissionBoardPage): FormSpec {
     lines: [
       { kind: 'pick', id: 'level', label: t('home.level'), value: t(`aiLevels.${p.level}`) },
       ...(p.canFix ? [variantLine(p.fixBugs)] : []),
-      ...(p.entries ? [{ kind: 'text' as const, html: entriesHtml(p.entries, p.me) }] : []),
+      ...(p.entries ? [{ kind: 'text' as const, html: boardListHtml(p.entries, p.me) }] : []),
       para(t(p.versus ? 'missionBoard.versusRule' : 'missionBoard.rule')),
       ...(note ? [para(note)] : []),
     ],

@@ -8,10 +8,10 @@ import { OnlineError, RATING_KEYS, type LeaderboardEntry, type OnlineService, ty
 import { coChoices, hasBugVariant } from '../../game/setup-draft.js';
 import { t } from '../../i18n/index.js';
 import { coLabel } from '../../names.js';
+import { boardListHtml } from '../board-list.js';
 import { esc } from '../dom.js';
 import { bugFixesLine, bugFixesSpec, groupOfLine } from '../setup/bug-fixes.js';
 import { formButton as button, paraLine as para, textLine as text, type FormLine, type FormSpec } from '../widgets/form.js';
-import { formatTime, withVerification } from './text.js';
 import { mapFactsHtml, stepIn } from './windows.js';
 
 export const MAP_TABS = ['map', 'board', 'rate'] as const;
@@ -83,19 +83,8 @@ function mapTab(p: MapPage, me: Profile | null, own: boolean, mini: string): Bod
   return { lines, buttons, focus: 'ranked' };
 }
 
-function boardHtml(board: LeaderboardEntry[] | null, me: Profile | null): string {
-  if (!board?.length) return `<p class="ew-ptext ew-dim">${esc(t('online.noScores'))}</p>`;
-  const rows = board
-    .map((e) => {
-      const score = withVerification(t('online.score', { days: e.days, lost: e.unitsLost, time: formatTime(e.timeMs) }), e.verified);
-      return `<li${e.player.id === me?.id ? ' class="ew-me"' : ''}><b>${esc(`${e.rank}. ${e.player.name}`)}</b> <span class="ew-dim">${esc(score)}</span></li>`;
-    })
-    .join('');
-  return `<ol class="ew-plist ew-board">${rows}</ol>`;
-}
-
 export const boardTab = (p: MapPage, me: Profile | null): Body => ({
-  lines: [...levelLines(p), text(boardHtml(p.board, me))],
+  lines: [...levelLines(p), text(boardListHtml(p.board ?? [], me))],
   buttons: rankedButtons(me),
   focus: 'level',
 });

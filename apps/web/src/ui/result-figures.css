@@ -1,0 +1,14 @@
+/* A result's figures (ui/result-figures.ts) as columns of the podium's and the full list's grid: numbers aligned
+   on the right from one row to the next, an empty column (no score, nothing to mark) taking no room at all. */
+.ew-figs { display: grid; grid-column: span 6; grid-template-columns: subgrid; justify-items: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ew-figs > span:not(:empty) { padding-left: calc(var(--k) * 2); }
+.ew-figs > .ew-fmark:not(:empty) { padding-left: var(--k); }
+.ew-figs .ew-rank { min-width: calc(var(--k) * 5); text-align: center; }
+.ew-skull { display: inline-block; width: calc(var(--k) * 7); height: calc(var(--k) * 7); margin-left: var(--k); vertical-align: baseline; }
+
+/* The full leaderboard (ui/board-list.ts): one line per entry, the name cut before any figure. */
+ol.ew-board { display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, auto); }
+.ew-board li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.ew-board li > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ew-board .ew-gap { display: block; }
+.ew-board .ew-me, .ew-board .ew-me > b { color: var(--ew-brass); }

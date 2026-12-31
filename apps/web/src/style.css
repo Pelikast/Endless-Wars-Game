@@ -424,7 +424,6 @@ textarea.ew-input, .ew-pickscreen textarea.ew-input { padding: calc(var(--k) * 2
 .ew-formhead { margin: calc(var(--k) * 6) 0 0; font: inherit; font-weight: normal; color: var(--ew-paper); border-bottom: var(--k) solid #384070; }
 .ew-pagemini { flex: none; padding: calc(var(--k) * 2) var(--k); }
 .ew-form .ew-plist { margin: calc(var(--k) * 2) 0; }
-.ew-board .ew-me, .ew-board .ew-me b { color: var(--ew-brass); }
 .ew-marks { display: flex; flex-wrap: wrap; gap: 0 calc(var(--k) * 8); color: var(--ew-dim) !important; }
 .ew-marks b { color: var(--ew-paper); }
 /* Ranks (ui/rank.ts): the letter in its colour, at the right of a mission's line and in its preview. */

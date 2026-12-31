@@ -368,7 +368,6 @@ export const de: Messages = {
     versusChanged: 'Nicht gewertet: Diese Rangliste spielt mit den KOs der Karte und den Standardeinstellungen, alle Computer auf derselben Stufe, Leicht oder Mittel.',
     rule: 'Bester Sieg jedes Spielers: Punkte, dann Tage, verlorene Einheiten und Zeit. Nur der aktuelle Computergegner.',
     versusRule: 'Bester Sieg jedes Spielers: Tage, dann verlorene Einheiten und Zeit. Nur Leicht und Mittel, mit den KOs der Karte und den Standardeinstellungen. Nur der aktuelle Computergegner.',
-    points: '{score} Pkt.',
     back: 'Partie vorbereiten',
   },
   rules: {
@@ -854,7 +853,7 @@ export const de: Messages = {
     scoreWaits: 'Du bist nicht angemeldet: Dein Ergebnis wartet auf diesem Gerät, bis du dich anmeldest.',
     noScores: 'Auf dieser Stufe noch kein Sieg.',
     score: '{days} {days:Tag|Tage} · {lost} {lost:Einheit|Einheiten} verloren · {time}',
-    shortResult: '{days} T. · {time}',
+    shortDays: '{days}T',
     playFree: 'Frei spielen',
     editCopy: 'Kopie',
     page: { map: 'Karte', board: 'Rangliste', rate: 'Bewerten' },
@@ -886,6 +885,7 @@ export const de: Messages = {
     inviteDismiss: 'Nicht mehr fragen',
     keptLater: 'Ergebnis auf diesem Gerät gespeichert: Es wird später gesendet.',
     notVerified: 'ungeprüft',
+    unverifiedLegend: '?: nicht geprüft',
     rejected: 'Das Spiel wurde nicht angenommen. {why}',
     errors: {
       signedOut: 'Melde dich zuerst an.',

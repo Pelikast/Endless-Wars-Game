@@ -367,7 +367,6 @@ export const fr: Messages = {
     versusChanged: 'Hors classement : ce classement se joue avec les COs de la carte et les réglages par défaut, tous les ordinateurs au même niveau, Facile ou Moyen.',
     rule: 'Meilleure victoire de chaque joueur : score, puis jours, unités perdues et temps. Ordinateur de la version actuelle seulement.',
     versusRule: 'Meilleure victoire de chaque joueur : jours, puis unités perdues et temps. Facile et Moyen seulement, avec les COs de la carte et les réglages par défaut. Ordinateur de la version actuelle seulement.',
-    points: '{score} pts',
     back: 'Préparer la partie',
   },
   rules: {
@@ -860,7 +859,7 @@ export const fr: Messages = {
     scoreWaits: 'Tu n’es pas connecté : ton score attendra sur cet appareil que tu te connectes.',
     noScores: 'Pas encore de victoire à ce niveau.',
     score: '{days} {days:jour|jours} · {lost} {lost:unité perdue|unités perdues} · {time}',
-    shortResult: '{days} j · {time}',
+    shortDays: '{days}j',
     playFree: 'Jouer librement',
     editCopy: 'Modifier une copie',
     page: { map: 'Carte', board: 'Classement', rate: 'Noter' },
@@ -892,6 +891,7 @@ export const fr: Messages = {
     inviteDismiss: 'Ne plus demander',
     keptLater: 'Score gardé sur cet appareil : il sera envoyé plus tard.',
     notVerified: 'non vérifié',
+    unverifiedLegend: '? : non vérifié',
     rejected: 'La partie n’a pas été acceptée. {why}',
     errors: {
       signedOut: 'Connecte-toi d’abord.',

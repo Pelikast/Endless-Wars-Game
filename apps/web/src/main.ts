@@ -30,6 +30,7 @@ import './ui/privacy.css';
 import './ui/first-visit.css';
 import './ui/matchup.css';
 import './ui/podium.css';
+import './ui/result-figures.css';
 import './ui/daily/daily.css';
 import './ui/game/game.css';
 import './ui/co-sheet.css';

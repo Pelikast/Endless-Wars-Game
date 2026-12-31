@@ -1,6 +1,9 @@
 /** A leaderboard's podium, and how the previews ask for what they show. */
 import type { MissionLeaderboardEntry } from '@awm/online';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../src/i18n/index.js';
+import { boardListHtml } from '../src/ui/board-list.js';
+import { esc } from '../src/ui/dom.js';
 import { challengePodium, missionPodium, podiumHtml } from '../src/ui/podium.js';
 import { RestedAnswers } from '../src/ui/rested.js';
 
@@ -15,6 +18,36 @@ const entry = (position: number, over: Partial<MissionLeaderboardEntry> = {}): M
   at: '',
   verified: true,
   ...over,
+});
+
+/** The visible pieces of the figures, in order (empty columns left out). */
+const shown = (html: string) =>
+  [...html.matchAll(/<span class="ew-f[a-z]+[^"]*" aria-hidden="true">(.*?)<\/span>/g)].map((m) => (m[1] ?? '').replace(/<[^>]*>/g, '')).filter(Boolean);
+
+describe('a full leaderboard', () => {
+  const board = (entries: MissionLeaderboardEntry[]) => boardListHtml(entries, { id: 'p2', name: 'Player 2' });
+
+  it('has one line per entry, the own one highlighted, a gap before a lower place', () => {
+    const html = board([entry(1, { player: { id: 'a', name: '<b>x' } }), entry(2), entry(7)]);
+    expect(html).toContain('<b>1. &#60;b&#62;x</b>');
+    expect(html).toContain('class="ew-me"><b>2. Player 2</b>');
+    expect(html.indexOf('…')).toBeLessThan(html.indexOf('7. Player 7'));
+    expect(shown(html).slice(0, 5)).toEqual(['S', '299', '7d', '1', '1:23']);
+    expect(html).not.toContain('?');
+    expect(html).not.toContain(esc(t('online.unverifiedLegend')));
+  });
+
+  it('marks an unverified result with "?" and explains it under the list', () => {
+    const html = board([entry(1, { verified: false }), entry(2)]);
+    expect(shown(html).filter((x) => x === '?')).toHaveLength(1);
+    expect(html).toContain(` · ${esc(t('online.notVerified'))}" title=`);
+    expect(html).toContain(esc(t('online.unverifiedLegend')));
+  });
+
+  it('takes a map’s board, without a score, and says when it is empty', () => {
+    expect(shown(boardListHtml([{ rank: 1, player: { id: 'a', name: 'A' }, days: 7, unitsLost: 0, timeMs: 83_000, at: '', verified: true }], null))).toEqual(['7d', '0', '1:23']);
+    expect(boardListHtml([], null)).toContain(esc(t('online.noScores')));
+  });
 });
 
 describe('the podium', () => {
@@ -34,10 +67,22 @@ describe('the podium', () => {
     expect(html).toContain('&#60;b&#62;x');
   });
 
-  it('shows days and time where there is no score', () => {
+  it('puts rank, score, days, units lost and time on one line, the whole sentence as its label', () => {
+    const html = podiumHtml(missionPodium([entry(1, { days: 12, unitsLost: 3, timeMs: 754_000 })], null));
+    expect(shown(html)).toEqual(['S', '299', '12d', '3', '12:34']);
+    expect(html).toContain(`aria-label="${esc(`${t('score.rankOf', { rank: 'S' })} · 299 · ${t('online.score', { days: 12, lost: 3, time: '12:34' })}`)}"`);
+    expect(html).toContain('<svg class="ew-skull"');
+    expect(html).not.toContain('☠');
+  });
+
+  it('shows days, units lost and time alone where there is no score', () => {
     const board = challengePodium([{ rank: 1, player: { id: 'a', name: 'A' }, days: 7, unitsLost: 0, timeMs: 83_000, at: '', verified: true }], null);
-    expect(podiumHtml(board)).toContain('7 d · 1:23');
-    expect(missionPodium([entry(1, { score: null, rank: null })], null)[0]?.value).toBe('7 d · 1:23');
+    expect(shown(podiumHtml(board))).toEqual(['7d', '0', '1:23']);
+    expect(shown(podiumHtml(missionPodium([entry(1, { score: null, rank: null })], null)))).toEqual(['7d', '1', '1:23']);
+  });
+
+  it('marks no unverified result with a "?": the dimmed row says it', () => {
+    expect(shown(podiumHtml(missionPodium([entry(1, { verified: false })], null)))).not.toContain('?');
   });
 
   it('keeps a message in its place while loading, empty or failed', () => {

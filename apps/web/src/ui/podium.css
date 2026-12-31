@@ -1,12 +1,13 @@
 /* A leaderboard's three best (ui/podium.ts): three lines of 10, their room kept while loading or empty. */
 .ew-podium { flex: none; height: calc(var(--k) * 30); margin: 0; padding: 0; list-style: none; overflow: hidden; line-height: calc(var(--k) * 10); color: var(--ew-paper); --ew-gold: var(--ew-brass); --ew-silver: #c0c8d8; --ew-bronze: #d08850; }
-.ew-podium li { display: flex; align-items: center; gap: calc(var(--k) * 4); height: calc(var(--k) * 10); white-space: nowrap; }
+/* Medal, name, then the figures' columns (result-figures.css): the name takes what they leave. */
+ol.ew-podium { display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(6, auto); align-content: start; }
+.ew-podium li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: calc(var(--k) * 10); white-space: nowrap; }
 .ew-podium p { display: grid; place-items: center; height: 100%; margin: 0; text-align: center; color: var(--ew-dim); }
 .ew-medal { flex: none; width: calc(var(--k) * 9); height: calc(var(--k) * 9); line-height: calc(var(--k) * 9); text-align: center; font-weight: normal; color: var(--ew-ink); }
 .ew-medal.p1 { background: var(--ew-gold); }
 .ew-medal.p2 { background: var(--ew-silver); }
 .ew-medal.p3 { background: var(--ew-bronze); }
-.ew-podname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ew-podvalue { flex: none; }
+.ew-podname { min-width: 0; margin-left: calc(var(--k) * 3); overflow: hidden; text-overflow: ellipsis; }
 .ew-podium .ew-me { color: var(--ew-brass); }
 .ew-podium .unverified { color: var(--ew-dim); }
